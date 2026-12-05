@@ -1,0 +1,2 @@
+AI-authored implementation (agent-generated) of SHA-256 (FIPS 180-4) in Haxe, written for this suite from the
+standard; it does not use haxe.crypto.Sha256 and includes no third-party file.

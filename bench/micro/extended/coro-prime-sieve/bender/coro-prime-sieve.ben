@@ -1,0 +1,34 @@
+# AI-authored (agent-generated) Bender implementation of the coro-prime-sieve
+# benchmark (same workload as bench/algorithm/coro-prime-sieve/*.py,*.go etc.
+# of Programming-Language-Benchmarks): a chain of coroutines, one filter per
+# prime found, printing the first N primes, one per line.
+# Usage: bender coro-prime-sieve.ben N
+#
+# Coroutines are Bender fibers (fiber/new, resume, yield) - the language's
+# native coroutine primitive; no channels or threads are involved.
+
+(defn naturals []
+  (fiber/new
+    (fn []
+      (var i 2)
+      (while true
+        (yield i)
+        (++ i)))))
+
+(defn filter-multiples [src prime]
+  (fiber/new
+    (fn []
+      (while true
+        (def v (resume src))
+        (when (not= 0 (% v prime))
+          (yield v))))))
+
+(defn main [&]
+  (def n (scan-number (get (dyn :args) 1 "100")))
+  (var ch (naturals))
+  (for i 0 n
+    (def prime (resume ch))
+    (print prime)
+    (set ch (filter-multiples ch prime))))
+
+(os/exit (do (main) 0))

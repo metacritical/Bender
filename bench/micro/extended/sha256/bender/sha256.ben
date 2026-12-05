@@ -1,0 +1,112 @@
+# AI-authored (agent-generated) Bender implementation of the sha256 benchmark.
+# Workload (workload defined by this suite: 100 strings of 1000 characters, hashed
+# repeatedly):
+#   for ROUNDS rounds, for each of the 100 lines of data.txt: append
+#   hex(sha256(line)) to allHash;  then print
+#     hex(sha256(concatenation of all lines))
+#     hex(sha256(allHash))
+# Usage: bender sha256.ben ROUNDS      (reads data.txt from the cwd)
+#
+# Bender's bitwise operators work on signed 32-bit integers, so 32-bit words
+# are kept as signed int32 values; additions are wrapped back into int32 range
+# with (wrap), logical right shifts use a mask, and hex output converts to
+# unsigned.  This is an explicit pure-Bender SHA-256 (FIPS 180-4).
+
+(defn wrap [x] (- (mod (+ x 2147483648) 4294967296) 2147483648))
+
+(def K
+  (array/slice
+    (map wrap
+         [0x428a2f98 0x71374491 0xb5c0fbcf 0xe9b5dba5 0x3956c25b 0x59f111f1 0x923f82a4 0xab1c5ed5
+          0xd807aa98 0x12835b01 0x243185be 0x550c7dc3 0x72be5d74 0x80deb1fe 0x9bdc06a7 0xc19bf174
+          0xe49b69c1 0xefbe4786 0x0fc19dc6 0x240ca1cc 0x2de92c6f 0x4a7484aa 0x5cb0a9dc 0x76f988da
+          0x983e5152 0xa831c66d 0xb00327c8 0xbf597fc7 0xc6e00bf3 0xd5a79147 0x06ca6351 0x14292967
+          0x27b70a85 0x2e1b2138 0x4d2c6dfc 0x53380d13 0x650a7354 0x766a0abb 0x81c2c92e 0x92722c85
+          0xa2bfe8a1 0xa81a664b 0xc24b8b70 0xc76c51a3 0xd192e819 0xd6990624 0xf40e3585 0x106aa070
+          0x19a4c116 0x1e376c08 0x2748774c 0x34b0bcb5 0x391c0cb3 0x4ed8aa4a 0x5b9cca4f 0x682e6ff3
+          0x748f82ee 0x78a5636f 0x84c87814 0x8cc70208 0x90befffa 0xa4506ceb 0xbef9a3f7 0xc67178f2])))
+
+(def H0
+  (array/slice (map wrap [0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
+                          0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19])))
+
+# (masks k) = 2^k - 1, used to turn an arithmetic shift into a logical one.
+(def masks (array/new-filled 32 0))
+(for k 0 31 (put masks k (- (blshift 1 k) 1)))
+
+(defn lsr [x n] (band (brshift x n) (masks (- 32 n))))
+(defn rotr [x n] (bor (lsr x n) (blshift x (- 32 n))))
+
+(defn process-block [h w buf off]
+  (for i 0 16
+    (def p (+ off (* i 4)))
+    (put w i (bor (blshift (buf p) 24)
+                  (blshift (buf (+ p 1)) 16)
+                  (blshift (buf (+ p 2)) 8)
+                  (buf (+ p 3)))))
+  (for i 16 64
+    (def w15 (w (- i 15)))
+    (def w2 (w (- i 2)))
+    (def s0 (bxor (rotr w15 7) (rotr w15 18) (lsr w15 3)))
+    (def s1 (bxor (rotr w2 17) (rotr w2 19) (lsr w2 10)))
+    (put w i (wrap (+ (w (- i 16)) s0 (w (- i 7)) s1))))
+  (var a (h 0)) (var b (h 1)) (var c (h 2)) (var d (h 3))
+  (var e (h 4)) (var f (h 5)) (var g (h 6)) (var hh (h 7))
+  (for i 0 64
+    (def S1 (bxor (rotr e 6) (rotr e 11) (rotr e 25)))
+    (def ch (bxor (band e f) (band (bnot e) g)))
+    (def t1 (wrap (+ hh S1 ch (K i) (w i))))
+    (def S0 (bxor (rotr a 2) (rotr a 13) (rotr a 22)))
+    (def maj (bxor (band a b) (band a c) (band b c)))
+    (def t2 (+ S0 maj))
+    (set hh g)
+    (set g f)
+    (set f e)
+    (set e (wrap (+ d t1)))
+    (set d c)
+    (set c b)
+    (set b a)
+    (set a (wrap (+ t1 t2))))
+  (put h 0 (wrap (+ (h 0) a))) (put h 1 (wrap (+ (h 1) b)))
+  (put h 2 (wrap (+ (h 2) c))) (put h 3 (wrap (+ (h 3) d)))
+  (put h 4 (wrap (+ (h 4) e))) (put h 5 (wrap (+ (h 5) f)))
+  (put h 6 (wrap (+ (h 6) g))) (put h 7 (wrap (+ (h 7) hh))))
+
+(def hex-digits "0123456789abcdef")
+
+(defn sha256-hex [msg]
+  (def len (length msg))
+  (def buf (buffer/new (+ len 72)))
+  (buffer/push-string buf msg)
+  (buffer/push-byte buf 0x80)
+  (while (not= (% (length buf) 64) 56)
+    (buffer/push-byte buf 0))
+  # 64-bit big-endian bit length; len*8 fits in 31 bits for all inputs here
+  (def bits-lo (blshift len 3))
+  (buffer/push-byte buf 0 0 0 0)
+  (buffer/push-byte buf
+                    (band (brshift bits-lo 24) 255) (band (brshift bits-lo 16) 255)
+                    (band (brshift bits-lo 8) 255) (band bits-lo 255))
+  (def h (array/slice H0))
+  (def w (array/new-filled 64 0))
+  (var off 0)
+  (while (< off (length buf))
+    (process-block h w buf off)
+    (+= off 64))
+  (def out (buffer/new 64))
+  (for i 0 8
+    (buffer/push-string out (string/format "%08x" (mod (h i) 4294967296))))
+  (string out))
+
+(defn main [&]
+  (def rounds (scan-number (get (dyn :args) 1 "2")))
+  (def text (slurp "data.txt"))
+  (def lines (filter |(not= 0 (length $)) (string/split "\n" text)))
+  (def all-hash (buffer/new 1024))
+  (for r 0 rounds
+    (each line lines
+      (buffer/push-string all-hash (sha256-hex line))))
+  (print (sha256-hex (string/join lines "")))
+  (print (sha256-hex (string all-hash))))
+
+(os/exit (do (main) 0))

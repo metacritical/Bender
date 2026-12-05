@@ -1,0 +1,4 @@
+AI-authored implementation (agent-generated) of 2D OpenSimplex noise (OpenSimplexNoise.hx, Main.hx), written for
+this suite from the published algorithm by Kurt Spencer (public domain, https://gist.github.com/KdotJPG/b1270127455a94ac5d19).
+No third-party source file is included (an earlier draft vendored files from a repository without a licence;
+they were removed and replaced).

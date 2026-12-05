@@ -8,21 +8,22 @@ across many languages and Bender, and prints the comparison. The benchmark sourc
 
 ## Run it
 
-    bench/micro/bench-all                 # full panel, 5 blocks; builds Bender (make NATIVE_EXECUTORS=1) first
+    bench/micro/bench-all                 # both suites (eight-row + extended), 5 blocks; builds Bender (make NATIVE_EXECUTORS=1) first
+    bench/micro/bench-all --suites extended --smoke --langs c,python,lua   # extended suite only, one check-size pass
     bench/micro/bench-all --smoke         # one run per language, no warm-start spin (a build/run check, NOT a measurement)
     make bench-all ARGS="--langs c,julia,bender --blocks 3"     # same thing through make (bench-all-smoke too)
 
 (`make bench` is the older Bender concurrency/cross-runtime benchmark and is unchanged.)
 
-Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row[,extended]`,
+Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row[,extended]` (default: both), `--include-mt`, `--build-hl` (extended: builds HashLink `hl` from source for the HL/JIT arm),
 `--out DIR` (scratch/build/results dir, default `$TMPDIR/bender-micro-panel`), `--no-build-bender`.
 Output: tables on the terminal, plus `DIR/results.json` (samples, versions, commands, env, host,
 build status) and `DIR/table.md`. Re-render: `python3 bench/micro/panel/analyze.py DIR/results.json`.
 
 Default languages: julia, c, rust, zig, go, swift, sbcl, javascript, luajit, python, java, haxe (HL/C),
 bender. **Fortran is vendored and builds, but is excluded from the default set** (user decision);
-run it with `--langs fortran,...` or `--all-langs`. There is no plain Lua 5.4 port: the `lua` port is
-LuaJIT FFI code, so a Lua 5.4 arm is not available. Missing toolchains are skipped and reported in
+run it with `--langs fortran,...` or `--all-langs`. The eight-row `lua` port is LuaJIT FFI code (the `luajit` arm); plain `lua`
+(the installed Lua, 5.5.1) exists only in the extended suite and is skipped by the eight-row suite. Missing toolchains are skipped and reported in
 the "Build status" section; they do not fail the run.
 
 ## What is measured and fairness rules
@@ -98,8 +99,8 @@ All other `upstream/<lang>` directories are the official JuliaLang ports.
 
 ## Suites and the extended-suite plug-in point
 
-`--suites` selects suites; `eight-row` is built in. The planned extended suite (time and peak memory,
-`bench/micro/extended/<benchmark>/<lang>/`) plugs in without changing the command: if
+`--suites` selects suites; `eight-row` is built in. The extended suite (`bench/micro/extended/`, see its README) (time and peak memory,
+`bench/micro/extended/<benchmark>/<lang>/`) is implemented by `bench/micro/extended/suite.py`: if
 `bench/micro/extended/suite.py` exists, `--suites extended` loads it and calls `run(ctx)`, which must
 return `(results_dict, markdown_tables)`. `ctx` provides `repo`, `out`, `build`, `deps`, `blocks`,
 `smoke`, `langs` (requested), `ready` (`{lang: (argv, env)}` for languages already built, including

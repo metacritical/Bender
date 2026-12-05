@@ -1,0 +1,3715 @@
+{
+ "version": 1,
+ "description": "Extended multi-language benchmark suite (see README.md)",
+ "placeholders": {
+  "{repo}": "repository root",
+  "{ext}": "{repo}/bench/micro/extended",
+  "{src}": "{ext}/<src_dir>",
+  "{out}": "per-entry scratch build dir",
+  "{bin}": "{out}/app",
+  "{args}": "benchmark args (check or bench)",
+  "{bender}": "Bender build/root dir (has build/bender, build/libbender.a, tools/, src/)",
+  "{srcs}": "source files of the entry",
+  "{java_home}": "JDK home",
+  "{haxelib}": "HAXELIB_PATH dir (with `hashlink` lib installed)",
+  "{hl}": "HashLink `hl` VM binary",
+  "{hl_include}": "HashLink headers",
+  "{hl_lib}": "libhl directory"
+ },
+ "vars": {
+  "bender": "{repo}",
+  "java_home": "/opt/homebrew/opt/openjdk",
+  "haxelib": "{out_root}/haxelib",
+  "hl": "{out_root}/hashlink-src/hl",
+  "hl_include": "/opt/homebrew/include",
+  "hl_lib": "/opt/homebrew/lib"
+ },
+ "setup": [
+  "test -d {haxelib}/hashlink || (mkdir -p {haxelib} && HAXELIB_PATH={haxelib} haxelib install hashlink)",
+  "test -x {hl} || (git clone --depth 1 -b 1.16 https://github.com/HaxeFoundation/hashlink {out_root}/hashlink-src && make -C {out_root}/hashlink-src hl)"
+ ],
+ "run_policy": {
+  "spin_ms": 400,
+  "blocks": 5,
+  "alternate_language_order": true,
+  "time_cmd": "/usr/bin/time -l",
+  "single_thread_env": {
+   "OMP_NUM_THREADS": "1",
+   "VECLIB_MAXIMUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1",
+   "GOMAXPROCS": "1",
+   "JULIA_NUM_THREADS": "1",
+   "RAYON_NUM_THREADS": "1"
+  }
+ },
+ "benchmarks": {
+  "binarytrees": {
+   "desc": "allocate/walk/free perfect binary trees",
+   "check": [
+    "10"
+   ],
+   "bench": [
+    "16"
+   ],
+   "cmp": "exact",
+   "expected": {
+    "check": "binarytrees/expected/10_out",
+    "bench": "binarytrees/expected/16_out"
+   }
+  },
+  "merkletrees": {
+   "desc": "build perfect trees, compute node hashes, check",
+   "check": [
+    "10"
+   ],
+   "bench": [
+    "15"
+   ],
+   "cmp": "exact",
+   "expected": {
+    "check": "merkletrees/expected/10_out",
+    "bench": "merkletrees/expected/15_out"
+   }
+  },
+  "nbody": {
+   "desc": "5-body symplectic integrator",
+   "check": [
+    "1000"
+   ],
+   "bench": [
+    "5000000"
+   ],
+   "cmp": "numeric",
+   "tol": 2e-09,
+   "expected": {
+    "check": "nbody/expected/1000_out",
+    "bench": "nbody/expected/5000000_out"
+   }
+  },
+  "spectral-norm": {
+   "desc": "power method on infinite matrix",
+   "check": [
+    "100"
+   ],
+   "bench": [
+    "2000"
+   ],
+   "cmp": "numeric",
+   "tol": 2e-09,
+   "expected": {
+    "check": "spectral-norm/expected/100_out",
+    "bench": "spectral-norm/expected/2000_out"
+   }
+  },
+  "fannkuch-redux": {
+   "desc": "pancake flips over all permutations",
+   "check": [
+    "7"
+   ],
+   "bench": [
+    "10"
+   ],
+   "cmp": "exact",
+   "expected": {
+    "check": "fannkuch-redux/expected/7_out",
+    "bench": "fannkuch-redux/expected/10_out"
+   }
+  },
+  "nsieve": {
+   "desc": "sieve of Eratosthenes, three sizes",
+   "check": [
+    "4"
+   ],
+   "bench": [
+    "10"
+   ],
+   "cmp": "exact",
+   "expected": {
+    "check": "nsieve/expected/4_out",
+    "bench": "nsieve/expected/10_out"
+   }
+  },
+  "lru": {
+   "desc": "LRU cache with two LCG key streams",
+   "check": [
+    "100",
+    "10000"
+   ],
+   "bench": [
+    "1000",
+    "3000000"
+   ],
+   "cmp": "exact",
+   "expected": {
+    "check": "lru/expected/100_10000_out",
+    "bench": "lru/expected/1000_3000000_out"
+   }
+  },
+  "coro-prime-sieve": {
+   "desc": "coroutine/channel chain prime sieve",
+   "check": [
+    "100"
+   ],
+   "bench": [
+    "1000"
+   ],
+   "cmp": "exact",
+   "expected": {
+    "check": "coro-prime-sieve/expected/100_out",
+    "bench": "coro-prime-sieve/expected/1000_out"
+   }
+  },
+  "json-serde": {
+   "desc": "JSON parse + serialize (sample.json)",
+   "check": [
+    "sample",
+    "10"
+   ],
+   "bench": [
+    "sample",
+    "5000"
+   ],
+   "cmp": "exact-or-md5-lines",
+   "cwd": "data",
+   "expected": {
+    "check": "json-serde/expected/sample_10_out",
+    "bench": "json-serde/expected/sample_5000_out"
+   }
+  },
+  "sha256": {
+   "desc": "pure SHA-256 over 100x1000-char strings, repeated",
+   "check": [
+    "2"
+   ],
+   "bench": [
+    "1000"
+   ],
+   "cmp": "exact",
+   "cwd": "data",
+   "expected": {
+    "check": "sha256/expected/2_out",
+    "bench": "sha256/expected/1000_out"
+   }
+  },
+  "opensimplex": {
+   "desc": "OpenSimplex 2D noise, 1024x1024 maps",
+   "check": [
+    "1"
+   ],
+   "bench": [
+    "8"
+   ],
+   "cmp": "numeric",
+   "tol": 0.0001,
+   "expected": {
+    "check": "opensimplex/expected/1_out",
+    "bench": "opensimplex/expected/8_out"
+   }
+  }
+ },
+ "entries": [
+  {
+   "benchmark": "binarytrees",
+   "lang": "c",
+   "id": "binarytrees/c",
+   "status": "translated",
+   "src_dir": "binarytrees/c",
+   "files": [
+    "binarytrees.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/binarytrees.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "rust",
+   "id": "binarytrees/rust",
+   "status": "vendored",
+   "src_dir": "binarytrees/rust",
+   "files": [
+    "3.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/3.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "zig",
+   "id": "binarytrees/zig",
+   "status": "vendored",
+   "src_dir": "binarytrees/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "go",
+   "id": "binarytrees/go",
+   "status": "vendored",
+   "src_dir": "binarytrees/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "julia",
+   "id": "binarytrees/julia",
+   "status": "vendored",
+   "src_dir": "binarytrees/julia",
+   "files": [
+    "4.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/4.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "luajit",
+   "id": "binarytrees/luajit",
+   "status": "vendored",
+   "src_dir": "binarytrees/luajit",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "lua",
+   "id": "binarytrees/lua",
+   "status": "vendored",
+   "src_dir": "binarytrees/lua",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "haxe_hlc",
+   "id": "binarytrees/haxe_hlc",
+   "status": "vendored",
+   "src_dir": "binarytrees/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "haxe_hl",
+   "id": "binarytrees/haxe_hl",
+   "status": "vendored",
+   "src_dir": "binarytrees/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "java",
+   "id": "binarytrees/java",
+   "status": "vendored",
+   "src_dir": "binarytrees/java",
+   "files": [
+    "2.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/2.java",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "js",
+   "id": "binarytrees/js",
+   "status": "vendored",
+   "src_dir": "binarytrees/js",
+   "files": [
+    "1.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/1.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "python",
+   "id": "binarytrees/python",
+   "status": "vendored",
+   "src_dir": "binarytrees/python",
+   "files": [
+    "1.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/1.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "swift",
+   "id": "binarytrees/swift",
+   "status": "vendored",
+   "src_dir": "binarytrees/swift",
+   "files": [
+    "1.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.swift",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "sbcl",
+   "id": "binarytrees/sbcl",
+   "status": "vendored",
+   "src_dir": "binarytrees/sbcl",
+   "files": [
+    "3.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/3.cl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "binarytrees",
+   "lang": "bender",
+   "id": "binarytrees/bender",
+   "status": "ai-authored",
+   "src_dir": "binarytrees/bender",
+   "files": [
+    "binarytrees.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/binarytrees.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "c",
+   "id": "merkletrees/c",
+   "status": "translated",
+   "src_dir": "merkletrees/c",
+   "files": [
+    "merkletrees.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/merkletrees.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "rust",
+   "id": "merkletrees/rust",
+   "status": "vendored",
+   "src_dir": "merkletrees/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "zig",
+   "id": "merkletrees/zig",
+   "status": "vendored",
+   "src_dir": "merkletrees/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "go",
+   "id": "merkletrees/go",
+   "status": "vendored",
+   "src_dir": "merkletrees/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "julia",
+   "id": "merkletrees/julia",
+   "status": "translated",
+   "src_dir": "merkletrees/julia",
+   "files": [
+    "merkletrees.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/merkletrees.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "luajit",
+   "id": "merkletrees/luajit",
+   "status": "vendored",
+   "src_dir": "merkletrees/luajit",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "lua",
+   "id": "merkletrees/lua",
+   "status": "vendored",
+   "src_dir": "merkletrees/lua",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "haxe_hlc",
+   "id": "merkletrees/haxe_hlc",
+   "status": "vendored",
+   "src_dir": "merkletrees/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "haxe_hl",
+   "id": "merkletrees/haxe_hl",
+   "status": "vendored",
+   "src_dir": "merkletrees/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "java",
+   "id": "merkletrees/java",
+   "status": "vendored",
+   "src_dir": "merkletrees/java",
+   "files": [
+    "1.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/1.java",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "js",
+   "id": "merkletrees/js",
+   "status": "vendored",
+   "src_dir": "merkletrees/js",
+   "files": [
+    "1.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/1.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "python",
+   "id": "merkletrees/python",
+   "status": "vendored",
+   "src_dir": "merkletrees/python",
+   "files": [
+    "1.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/1.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "merkletrees",
+   "lang": "bender",
+   "id": "merkletrees/bender",
+   "status": "ai-authored",
+   "src_dir": "merkletrees/bender",
+   "files": [
+    "merkletrees.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/merkletrees.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "c",
+   "id": "nbody/c",
+   "status": "vendored",
+   "src_dir": "nbody/c",
+   "files": [
+    "2.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/2.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "rust",
+   "id": "nbody/rust",
+   "status": "vendored",
+   "src_dir": "nbody/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "zig",
+   "id": "nbody/zig",
+   "status": "vendored",
+   "src_dir": "nbody/zig",
+   "files": [
+    "2.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/2.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "go",
+   "id": "nbody/go",
+   "status": "vendored",
+   "src_dir": "nbody/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "julia",
+   "id": "nbody/julia",
+   "status": "vendored",
+   "src_dir": "nbody/julia",
+   "files": [
+    "7.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/7.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "luajit",
+   "id": "nbody/luajit",
+   "status": "vendored",
+   "src_dir": "nbody/luajit",
+   "files": [
+    "4.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/4.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "lua",
+   "id": "nbody/lua",
+   "status": "vendored",
+   "src_dir": "nbody/lua",
+   "files": [
+    "4.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/4.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "haxe_hlc",
+   "id": "nbody/haxe_hlc",
+   "status": "vendored",
+   "src_dir": "nbody/haxe",
+   "files": [
+    "2.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/2.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/2.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "haxe_hl",
+   "id": "nbody/haxe_hl",
+   "status": "vendored",
+   "src_dir": "nbody/haxe",
+   "files": [
+    "2.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/2.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/2.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "java",
+   "id": "nbody/java",
+   "status": "vendored",
+   "src_dir": "nbody/java",
+   "files": [
+    "1.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/1.java",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "js",
+   "id": "nbody/js",
+   "status": "vendored",
+   "src_dir": "nbody/js",
+   "files": [
+    "6.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/6.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "python",
+   "id": "nbody/python",
+   "status": "vendored",
+   "src_dir": "nbody/python",
+   "files": [
+    "2.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/2.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "swift",
+   "id": "nbody/swift",
+   "status": "vendored",
+   "src_dir": "nbody/swift",
+   "files": [
+    "7.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/7.swift",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "fortran",
+   "id": "nbody/fortran",
+   "status": "vendored",
+   "src_dir": "nbody/fortran",
+   "files": [
+    "2.f90"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "gfortran -O3 -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/2.f90",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "sbcl",
+   "id": "nbody/sbcl",
+   "status": "vendored",
+   "src_dir": "nbody/sbcl",
+   "files": [
+    "1.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.cl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nbody",
+   "lang": "bender",
+   "id": "nbody/bender",
+   "status": "ai-authored",
+   "src_dir": "nbody/bender",
+   "files": [
+    "nbody.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/nbody.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "c",
+   "id": "spectral-norm/c",
+   "status": "vendored",
+   "src_dir": "spectral-norm/c",
+   "files": [
+    "3.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/3.c",
+   "single_thread": true,
+   "note": "OpenMP pragmas present but built without -fopenmp (ignored): single-threaded"
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "rust",
+   "id": "spectral-norm/rust",
+   "status": "vendored",
+   "src_dir": "spectral-norm/rust",
+   "files": [
+    "2.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/2.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "zig",
+   "id": "spectral-norm/zig",
+   "status": "vendored",
+   "src_dir": "spectral-norm/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "go",
+   "id": "spectral-norm/go",
+   "status": "vendored",
+   "src_dir": "spectral-norm/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "julia",
+   "id": "spectral-norm/julia",
+   "status": "vendored",
+   "src_dir": "spectral-norm/julia",
+   "files": [
+    "3.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/3.jl",
+   "single_thread": true,
+   "note": "Threads.@threads; run with -t 1 / JULIA_NUM_THREADS=1"
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "luajit",
+   "id": "spectral-norm/luajit",
+   "status": "vendored",
+   "src_dir": "spectral-norm/luajit",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "lua",
+   "id": "spectral-norm/lua",
+   "status": "vendored",
+   "src_dir": "spectral-norm/lua",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "haxe_hlc",
+   "id": "spectral-norm/haxe_hlc",
+   "status": "vendored",
+   "src_dir": "spectral-norm/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "haxe_hl",
+   "id": "spectral-norm/haxe_hl",
+   "status": "vendored",
+   "src_dir": "spectral-norm/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "java",
+   "id": "spectral-norm/java",
+   "status": "vendored",
+   "src_dir": "spectral-norm/java",
+   "files": [
+    "2.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/2.java",
+   "single_thread": true,
+   "note": "upstream spawns availableProcessors() threads; run with -XX:ActiveProcessorCount=1 (one worker + barrier overhead)"
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "js",
+   "id": "spectral-norm/js",
+   "status": "translated",
+   "src_dir": "spectral-norm/js",
+   "files": [
+    "spectral-norm.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/spectral-norm.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "python",
+   "id": "spectral-norm/python",
+   "status": "vendored",
+   "src_dir": "spectral-norm/python",
+   "files": [
+    "8.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/8.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "fortran",
+   "id": "spectral-norm/fortran",
+   "status": "vendored",
+   "src_dir": "spectral-norm/fortran",
+   "files": [
+    "2.f90"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "gfortran -O3 -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/2.f90",
+   "single_thread": true
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "sbcl",
+   "id": "spectral-norm/sbcl",
+   "status": "vendored",
+   "src_dir": "spectral-norm/sbcl",
+   "files": [
+    "1.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.cl",
+   "single_thread": false,
+   "note": "upstream uses sb-thread with nproc threads (sysconf 84); no way to pin on macOS"
+  },
+  {
+   "benchmark": "spectral-norm",
+   "lang": "bender",
+   "id": "spectral-norm/bender",
+   "status": "ai-authored",
+   "src_dir": "spectral-norm/bender",
+   "files": [
+    "spectral-norm.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/spectral-norm.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "c",
+   "id": "fannkuch-redux/c",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/c",
+   "files": [
+    "fannkuch-redux.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/fannkuch-redux.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "rust",
+   "id": "fannkuch-redux/rust",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "zig",
+   "id": "fannkuch-redux/zig",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "go",
+   "id": "fannkuch-redux/go",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/go",
+   "files": [
+    "3.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/3.go",
+   "single_thread": true,
+   "note": "goroutines; run with GOMAXPROCS=1"
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "julia",
+   "id": "fannkuch-redux/julia",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/julia",
+   "files": [
+    "2.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/2.jl",
+   "single_thread": true,
+   "note": "Threads.@threads; run with -t 1"
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "luajit",
+   "id": "fannkuch-redux/luajit",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/luajit",
+   "files": [
+    "fannkuch-redux.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/fannkuch-redux.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "lua",
+   "id": "fannkuch-redux/lua",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/lua",
+   "files": [
+    "fannkuch-redux.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/fannkuch-redux.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "haxe_hlc",
+   "id": "fannkuch-redux/haxe_hlc",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/haxe",
+   "files": [
+    "fannkuch-redux.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/fannkuch-redux.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/fannkuch-redux.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "haxe_hl",
+   "id": "fannkuch-redux/haxe_hl",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/haxe",
+   "files": [
+    "fannkuch-redux.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/fannkuch-redux.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/fannkuch-redux.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "java",
+   "id": "fannkuch-redux/java",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/java",
+   "files": [
+    "1.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/1.java",
+   "single_thread": true,
+   "note": "availableProcessors() workers; run with -XX:ActiveProcessorCount=1"
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "js",
+   "id": "fannkuch-redux/js",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/js",
+   "files": [
+    "fannkuch-redux.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/fannkuch-redux.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "python",
+   "id": "fannkuch-redux/python",
+   "status": "translated",
+   "src_dir": "fannkuch-redux/python",
+   "files": [
+    "fannkuch-redux.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/fannkuch-redux.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "swift",
+   "id": "fannkuch-redux/swift",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/swift",
+   "files": [
+    "1.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.swift",
+   "single_thread": true
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "sbcl",
+   "id": "fannkuch-redux/sbcl",
+   "status": "vendored",
+   "src_dir": "fannkuch-redux/sbcl",
+   "files": [
+    "1.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.cl",
+   "single_thread": false,
+   "note": "upstream hard-codes 4 sb-thread workers"
+  },
+  {
+   "benchmark": "fannkuch-redux",
+   "lang": "bender",
+   "id": "fannkuch-redux/bender",
+   "status": "ai-authored",
+   "src_dir": "fannkuch-redux/bender",
+   "files": [
+    "fannkuch-redux.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/fannkuch-redux.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "c",
+   "id": "nsieve/c",
+   "status": "vendored",
+   "src_dir": "nsieve/c",
+   "files": [
+    "1.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "rust",
+   "id": "nsieve/rust",
+   "status": "vendored",
+   "src_dir": "nsieve/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "zig",
+   "id": "nsieve/zig",
+   "status": "vendored",
+   "src_dir": "nsieve/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "go",
+   "id": "nsieve/go",
+   "status": "vendored",
+   "src_dir": "nsieve/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "julia",
+   "id": "nsieve/julia",
+   "status": "vendored",
+   "src_dir": "nsieve/julia",
+   "files": [
+    "1.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/1.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "luajit",
+   "id": "nsieve/luajit",
+   "status": "translated",
+   "src_dir": "nsieve/luajit",
+   "files": [
+    "nsieve.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/nsieve.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "lua",
+   "id": "nsieve/lua",
+   "status": "translated",
+   "src_dir": "nsieve/lua",
+   "files": [
+    "nsieve.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/nsieve.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "haxe_hlc",
+   "id": "nsieve/haxe_hlc",
+   "status": "translated",
+   "src_dir": "nsieve/haxe",
+   "files": [
+    "nsieve.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/nsieve.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/nsieve.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "haxe_hl",
+   "id": "nsieve/haxe_hl",
+   "status": "translated",
+   "src_dir": "nsieve/haxe",
+   "files": [
+    "nsieve.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/nsieve.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/nsieve.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "java",
+   "id": "nsieve/java",
+   "status": "vendored",
+   "src_dir": "nsieve/java",
+   "files": [
+    "1.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/1.java",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "js",
+   "id": "nsieve/js",
+   "status": "translated",
+   "src_dir": "nsieve/js",
+   "files": [
+    "nsieve.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/nsieve.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "python",
+   "id": "nsieve/python",
+   "status": "vendored",
+   "src_dir": "nsieve/python",
+   "files": [
+    "1.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/1.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "sbcl",
+   "id": "nsieve/sbcl",
+   "status": "vendored",
+   "src_dir": "nsieve/sbcl",
+   "files": [
+    "1.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.cl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "nsieve",
+   "lang": "bender",
+   "id": "nsieve/bender",
+   "status": "ai-authored",
+   "src_dir": "nsieve/bender",
+   "files": [
+    "nsieve.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/nsieve.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "c",
+   "id": "lru/c",
+   "status": "translated",
+   "src_dir": "lru/c",
+   "files": [
+    "lru.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/lru.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "rust",
+   "id": "lru/rust",
+   "status": "vendored",
+   "src_dir": "lru/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "zig",
+   "id": "lru/zig",
+   "status": "vendored",
+   "src_dir": "lru/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "go",
+   "id": "lru/go",
+   "status": "vendored",
+   "src_dir": "lru/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "julia",
+   "id": "lru/julia",
+   "status": "translated",
+   "src_dir": "lru/julia",
+   "files": [
+    "lru.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/lru.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "luajit",
+   "id": "lru/luajit",
+   "status": "translated",
+   "src_dir": "lru/luajit",
+   "files": [
+    "lru.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/lru.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "lua",
+   "id": "lru/lua",
+   "status": "translated",
+   "src_dir": "lru/lua",
+   "files": [
+    "lru.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/lru.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "haxe_hlc",
+   "id": "lru/haxe_hlc",
+   "status": "vendored",
+   "src_dir": "lru/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "haxe_hl",
+   "id": "lru/haxe_hl",
+   "status": "vendored",
+   "src_dir": "lru/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/1.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "js",
+   "id": "lru/js",
+   "status": "vendored",
+   "src_dir": "lru/js",
+   "files": [
+    "1.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/1.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "python",
+   "id": "lru/python",
+   "status": "vendored",
+   "src_dir": "lru/python",
+   "files": [
+    "1.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/1.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "lru",
+   "lang": "bender",
+   "id": "lru/bender",
+   "status": "ai-authored",
+   "src_dir": "lru/bender",
+   "files": [
+    "lru.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/lru.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "rust",
+   "id": "coro-prime-sieve/rust",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "ASYNC_STD_THREAD_COUNT": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true,
+   "note": "async-std tasks; ASYNC_STD_THREAD_COUNT=1"
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "zig",
+   "id": "coro-prime-sieve/zig",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/zig",
+   "files": [
+    "1.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "go",
+   "id": "coro-prime-sieve/go",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true,
+   "note": "goroutines + channels; GOMAXPROCS=1"
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "julia",
+   "id": "coro-prime-sieve/julia",
+   "status": "translated",
+   "src_dir": "coro-prime-sieve/julia",
+   "files": [
+    "coro-prime-sieve.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/coro-prime-sieve.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "luajit",
+   "id": "coro-prime-sieve/luajit",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/luajit",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "lua",
+   "id": "coro-prime-sieve/lua",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/lua",
+   "files": [
+    "1.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/1.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "java",
+   "id": "coro-prime-sieve/java",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/java",
+   "files": [
+    "1.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/1.java",
+   "single_thread": true,
+   "note": "virtual threads + SynchronousQueue; scheduler parallelism forced to 1"
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "js",
+   "id": "coro-prime-sieve/js",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/js",
+   "files": [
+    "1.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/1.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "python",
+   "id": "coro-prime-sieve/python",
+   "status": "vendored",
+   "src_dir": "coro-prime-sieve/python",
+   "files": [
+    "1.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/1.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "bender",
+   "id": "coro-prime-sieve/bender",
+   "status": "ai-authored",
+   "src_dir": "coro-prime-sieve/bender",
+   "files": [
+    "coro-prime-sieve.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/coro-prime-sieve.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "rust",
+   "id": "json-serde/rust",
+   "status": "vendored",
+   "src_dir": "json-serde/rust",
+   "files": [
+    "1.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/1.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "go",
+   "id": "json-serde/go",
+   "status": "vendored",
+   "src_dir": "json-serde/go",
+   "files": [
+    "1.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "haxe_hlc",
+   "id": "json-serde/haxe_hlc",
+   "status": "vendored",
+   "src_dir": "json-serde/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl {hl_lib}/fmt.hdll -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/1.hx",
+   "single_thread": true,
+   "disabled": "haxe.Json.stringify output (HL) does not reproduce the expected serialisation md5; needs a custom serialiser or investigation"
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "haxe_hl",
+   "id": "json-serde/haxe_hl",
+   "status": "vendored",
+   "src_dir": "json-serde/haxe",
+   "files": [
+    "1.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/1.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/1.hx",
+   "single_thread": true,
+   "disabled": "haxe.Json.stringify output (HL) does not reproduce the expected serialisation md5; needs a custom serialiser or investigation"
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "js",
+   "id": "json-serde/js",
+   "status": "vendored",
+   "src_dir": "json-serde/js",
+   "files": [
+    "1.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/1.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "python",
+   "id": "json-serde/python",
+   "status": "vendored",
+   "src_dir": "json-serde/python",
+   "files": [
+    "1.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/1.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "bender",
+   "id": "json-serde/bender",
+   "status": "ai-authored",
+   "src_dir": "json-serde/bender",
+   "files": [
+    "json-serde.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/json-serde.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true,
+   "check_override": "md5-lines"
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "c",
+   "id": "sha256/c",
+   "status": "translated",
+   "src_dir": "sha256/c",
+   "files": [
+    "sha256.h",
+    "sha256_bcon.c",
+    "sha256_main.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256_bcon.c {src}/sha256_main.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "julia",
+   "id": "sha256/julia",
+   "status": "translated",
+   "src_dir": "sha256/julia",
+   "files": [
+    "sha256.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/sha256.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "luajit",
+   "id": "sha256/luajit",
+   "status": "translated",
+   "src_dir": "sha256/luajit",
+   "files": [
+    "sha256.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/sha256.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "lua",
+   "id": "sha256/lua",
+   "status": "translated",
+   "src_dir": "sha256/lua",
+   "files": [
+    "sha256.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/sha256.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "haxe_hlc",
+   "id": "sha256/haxe_hlc",
+   "status": "ai-authored",
+   "src_dir": "sha256/haxe",
+   "files": [
+    "sha256.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/sha256.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "haxe_hl",
+   "id": "sha256/haxe_hl",
+   "status": "ai-authored",
+   "src_dir": "sha256/haxe",
+   "files": [
+    "sha256.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/sha256.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/sha256.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "js",
+   "id": "sha256/js",
+   "status": "translated",
+   "src_dir": "sha256/js",
+   "files": [
+    "sha256.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/sha256.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "python",
+   "id": "sha256/python",
+   "status": "translated",
+   "src_dir": "sha256/python",
+   "files": [
+    "sha256.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/sha256.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "bender",
+   "id": "sha256/bender",
+   "status": "ai-authored",
+   "src_dir": "sha256/bender",
+   "files": [
+    "sha256.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "c",
+   "id": "opensimplex/c",
+   "status": "translated",
+   "src_dir": "opensimplex/c",
+   "files": [
+    "opensimplex.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/opensimplex.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "julia",
+   "id": "opensimplex/julia",
+   "status": "translated",
+   "src_dir": "opensimplex/julia",
+   "files": [
+    "opensimplex.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/opensimplex.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "luajit",
+   "id": "opensimplex/luajit",
+   "status": "translated",
+   "src_dir": "opensimplex/luajit",
+   "files": [
+    "opensimplex.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/opensimplex.lua",
+   "note": "LuaJIT",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "lua",
+   "id": "opensimplex/lua",
+   "status": "translated",
+   "src_dir": "opensimplex/lua",
+   "files": [
+    "opensimplex.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/opensimplex.lua",
+   "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "haxe_hlc",
+   "id": "opensimplex/haxe_hlc",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/haxe",
+   "files": [
+    "Main.hx",
+    "OpenSimplexNoise.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/Main.hx {out}/hx/Main.hx && cp {src}/OpenSimplexNoise.hx {out}/hx/OpenSimplexNoise.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m Main -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/Main.hx {src}/OpenSimplexNoise.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "haxe_hl",
+   "id": "opensimplex/haxe_hl",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/haxe",
+   "files": [
+    "Main.hx",
+    "OpenSimplexNoise.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/Main.hx {out}/hx/Main.hx && cp {src}/OpenSimplexNoise.hx {out}/hx/OpenSimplexNoise.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m Main -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
+   "srcs": "{src}/Main.hx {src}/OpenSimplexNoise.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "js",
+   "id": "opensimplex/js",
+   "status": "translated",
+   "src_dir": "opensimplex/js",
+   "files": [
+    "opensimplex.js"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "node --stack-size=10000 {srcs} {args}",
+   "srcs": "{src}/opensimplex.js",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "python",
+   "id": "opensimplex/python",
+   "status": "translated",
+   "src_dir": "opensimplex/python",
+   "files": [
+    "opensimplex.py"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [],
+   "run": "python3 {srcs} {args}",
+   "srcs": "{src}/opensimplex.py",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "bender",
+   "id": "opensimplex/bender",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/bender",
+   "files": [
+    "opensimplex.ben"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "BENDER_NO_PROFILE": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/opensimplex.ben",
+   "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  }
+ ],
+ "setup_notes": [
+  "step 1 (haxelib hashlink, needed by every Haxe entry) runs automatically when haxe is present",
+  "step 2 builds HashLink's `hl` VM (HL/JIT, entries *_hl) from source; it only runs with --build-hl (or BENDER_EXT_BUILD_HL=1) and has NOT been run yet"
+ ]
+}

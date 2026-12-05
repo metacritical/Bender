@@ -1,0 +1,6 @@
+Vendored (unmodified) from hanabi1224/Programming-Language-Benchmarks
+  path: bench/algorithm/binarytrees/2.java
+  commit: ad18b203dd1769724f4eea94fc3ac1e99f6593e0
+  license: MIT, Copyright (c) 2021 hanabi1224 (see ../../LICENSE-PLB)
+Individual files may carry their own header (e.g. Computer Language Benchmarks
+Game 3-clause BSD, retained in the file itself).

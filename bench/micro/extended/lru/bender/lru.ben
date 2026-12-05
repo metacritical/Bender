@@ -1,0 +1,88 @@
+# AI-authored (agent-generated) Bender implementation of the LRU benchmark
+# (same workload as bench/algorithm/lru/*.py etc. of Programming-Language-
+# Benchmarks): two LCG streams, `put` of the first stream's key, `get` of the
+# second stream's key, count hits and misses.
+# Usage: bender lru.ben SIZE N
+#
+# LRU = hash table key -> node plus an intrusive doubly linked list
+# (node = @[key value prev next]), the usual textbook structure (cf. the Go
+# container/list version).  `head` is least recently used, `tail` most.
+#
+# The LCG is seed' = (1103515245*seed + 12345) mod 2^31.  The product exceeds
+# 2^53, so it is computed exactly by splitting seed into 16-bit halves
+# (numbers are doubles); results are identical to 64-bit integer arithmetic.
+
+(def LCG-A 1103515245)
+(def LCG-C 12345)
+
+(defn lcg-next [seed]
+  (def lo (band seed 0xFFFF))
+  (def hi (brshift seed 16))
+  (def t (+ (* (% (* LCG-A hi) 32768) 65536) (* LCG-A lo) LCG-C))
+  (% t 2147483648))
+
+(defn make-lru [size] @{:size size :map @{} :head nil :tail nil :len 0})
+
+(defn unlink [lru node]
+  (def prev (node 2))
+  (def next (node 3))
+  (if prev (put prev 3 next) (put lru :head next))
+  (if next (put next 2 prev) (put lru :tail prev))
+  (put node 2 nil)
+  (put node 3 nil))
+
+(defn push-back [lru node]
+  (def tail (lru :tail))
+  (put node 2 tail)
+  (put node 3 nil)
+  (if tail (put tail 3 node) (put lru :head node))
+  (put lru :tail node))
+
+(defn lru-get [lru key]
+  (def node (get (lru :map) key))
+  (when node
+    (unless (= node (lru :tail))
+      (unlink lru node)
+      (push-back lru node))
+    (node 1)))
+
+(defn lru-put [lru key value]
+  (def m (lru :map))
+  (def node (get m key))
+  (if node
+    (do
+      (put node 1 value)
+      (unless (= node (lru :tail))
+        (unlink lru node)
+        (push-back lru node)))
+    (do
+      (when (= (lru :len) (lru :size))
+        (def old (lru :head))
+        (unlink lru old)
+        (put m (old 0) nil)
+        (put lru :len (- (lru :len) 1)))
+      (def fresh @[key value nil nil])
+      (put m key fresh)
+      (push-back lru fresh)
+      (put lru :len (+ (lru :len) 1)))))
+
+(defn main [&]
+  (def size (scan-number (get (dyn :args) 1 "100")))
+  (def n (scan-number (get (dyn :args) 2 "1000")))
+  (def modulus (* size 10))
+  (def lru (make-lru size))
+  (var seed0 0)
+  (var seed1 1)
+  (var hit 0)
+  (var missed 0)
+  (for i 0 n
+    (set seed0 (lcg-next seed0))
+    (def n0 (% seed0 modulus))
+    (lru-put lru n0 n0)
+    (set seed1 (lcg-next seed1))
+    (def n1 (% seed1 modulus))
+    (if (nil? (lru-get lru n1)) (++ missed) (++ hit)))
+  (print hit)
+  (print missed))
+
+(os/exit (do (main) 0))

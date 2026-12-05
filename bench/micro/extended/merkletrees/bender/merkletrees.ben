@@ -1,0 +1,69 @@
+# AI-authored (agent-generated) Bender implementation of the merkletrees
+# benchmark, following the algorithm of the Programming-Language-Benchmarks
+# merkletrees programs (e.g. their Rust/Python versions): build perfect binary
+# trees, compute node hashes (leaf hash = 1, inner = sum of children), check.
+# Usage: bender merkletrees.ben N   (N=9 / 10 small-check sizes)
+#
+# A node is a 4-slot array [hash value left right]; leaves have value 1 and no
+# children; hash is nil until cal-hash fills it in (as in the reference).
+
+(defn make-tree [depth]
+  (if (> depth 0)
+    (let [d (- depth 1)]
+      (def l (make-tree d))
+      (def r (make-tree d))
+      @[nil nil l r])
+    @[nil 1 nil nil]))
+
+(defn cal-hash [node]
+  (when (nil? (node 0))
+    (if (node 1)
+      (put node 0 (node 1))
+      (do
+        (def l (node 2))
+        (def r (node 3))
+        (cal-hash l)
+        (cal-hash r)
+        (put node 0 (+ (l 0) (r 0)))))))
+
+(defn get-hash [node] (or (node 0) -1))
+
+(defn check [node]
+  (if (node 0)
+    (if (node 1)
+      true
+      (and (check (node 2)) (check (node 3))))
+    false))
+
+(defn main [&]
+  (def n (scan-number (get (dyn :args) 1 "10")))
+  (def min-depth 4)
+  (def max-depth (max (+ min-depth 2) n))
+  (def stretch-depth (+ max-depth 1))
+
+  (def stretch (make-tree stretch-depth))
+  (cal-hash stretch)
+  (print (string "stretch tree of depth " stretch-depth
+                 "\t root hash: " (get-hash stretch)
+                 " check: " (check stretch)))
+
+  (def long-lived (make-tree max-depth))
+
+  (var d min-depth)
+  (while (<= d max-depth)
+    (def iterations (blshift 1 (+ (- max-depth d) min-depth)))
+    (var sum 0)
+    (for i 0 iterations
+      (def t (make-tree d))
+      (cal-hash t)
+      (+= sum (get-hash t)))
+    (print (string iterations "\t trees of depth " d "\t root hash sum: " sum))
+    (+= d 2))
+
+  (cal-hash long-lived)
+  (print (string "long lived tree of depth " max-depth
+                 "\t root hash: " (get-hash long-lived)
+                 " check: " (check long-lived))))
+
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+(os/exit (do (main) 0))

@@ -8,8 +8,10 @@ import glob, os, shutil, subprocess, sys
 
 DARWIN = sys.platform == 'darwin'
 # Default panel (Fortran is vendored and buildable but only runs when requested).
-DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript', 'luajit',
+DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript', 'luajit', 'lua',
                  'python', 'java', 'haxe', 'bender']
+# Languages with no eight-row port: they run in the extended suite only (plain Lua: the installed 5.5.1).
+EXTENDED_ONLY = ['lua']
 ALL_LANGS = DEFAULT_LANGS + ['fortran']
 # TODO(windows): no Windows toolchain recipes yet. Linux paths follow the Homebrew defaults
 # when the tools are on PATH; adjust OPENBLAS_PREFIX for distro layouts.
@@ -194,7 +196,11 @@ def b_bender(c):
     return [exe], run_env
 
 
-BUILDERS = {'c': b_c, 'fortran': b_fortran, 'rust': b_rust, 'go': b_go, 'swift': b_swift, 'zig': b_zig,
+def b_lua(c):
+    return [c.tool('lua')], {}   # extended suite only; the entries are run through the manifest
+
+
+BUILDERS = {'lua': b_lua, 'c': b_c, 'fortran': b_fortran, 'rust': b_rust, 'go': b_go, 'swift': b_swift, 'zig': b_zig,
             'haxe': b_haxe, 'julia': b_julia, 'sbcl': b_sbcl, 'javascript': b_javascript,
             'python': b_python, 'luajit': b_luajit, 'java': b_java, 'bender': b_bender}
 
@@ -202,7 +208,7 @@ VERSION_CMDS = {'c': ['cc', '--version'], 'fortran': ['gfortran', '--version'], 
                 'go': ['go', 'version'], 'swift': ['swift', '--version'], 'zig': ['zig', 'version'],
                 'haxe': ['haxe', '--version'], 'julia': ['julia', '--version'], 'sbcl': ['sbcl', '--version'],
                 'javascript': ['node', '--version'], 'python': ['python3', '--version'],
-                'luajit': ['luajit', '-v'], 'java': ['java', '-version']}
+                'luajit': ['luajit', '-v'], 'lua': ['lua', '-v'], 'java': ['java', '-version']}
 
 
 def version(lang, repo):

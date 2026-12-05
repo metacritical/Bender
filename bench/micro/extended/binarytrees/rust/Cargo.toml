@@ -1,0 +1,22 @@
+# AI-authored build file for the vendored Rust source (PLB builds these inside a
+# larger Cargo workspace; this is the minimal equivalent).  Release profile
+# copied from Programming-Language-Benchmarks bench/include/rust/Cargo.toml.
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[[bin]]
+name = "app"
+path = "3.rs"
+
+[dependencies]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+overflow-checks = false
+strip = true

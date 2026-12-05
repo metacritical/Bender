@@ -1,0 +1,3 @@
+AI-authored (agent-generated) Bender implementation of the "spectral-norm" benchmark (not upstream code).
+Workload/algorithm/output follow Programming-Language-Benchmarks (MIT) where applicable;
+four of them are derived from the repo benchmarks-game ports.

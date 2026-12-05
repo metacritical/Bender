@@ -1,0 +1,2 @@
+sha256_bcon.c/.h: vendored unmodified from https://github.com/B-Con/crypto-algorithms (Brad Conte), public domain.
+sha256_main.c: AI-authored driver.

@@ -3,7 +3,7 @@
 
 Builds every available language from bench/micro/upstream/<lang> (+ panel/patches), runs the
 panel in rotating blocks, and prints/writes median tables, ratios, geomeans, peak RSS and flags.
-Suites: `eight-row` (built in); `extended` plugs in via bench/micro/extended/suite.py (see README).
+Suites (both run by default): `eight-row` (built in); `extended` plugs in via bench/micro/extended/suite.py (see README).
 """
 import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, tempfile, time
 
@@ -89,7 +89,12 @@ def main():
     ap.add_argument('--blocks', type=int, default=5)
     ap.add_argument('--langs', help='comma list (default: %s)' % ','.join(langs.DEFAULT_LANGS))
     ap.add_argument('--all-langs', action='store_true', help='also run non-default languages (fortran)')
-    ap.add_argument('--suites', default='eight-row', help='comma list: eight-row, extended')
+    ap.add_argument('--suites', default='eight-row,extended',
+                    help='comma list: eight-row, extended (default: both)')
+    ap.add_argument('--include-mt', action='store_true',
+                    help='extended suite: also run entries whose upstream is multi-threaded and cannot be pinned')
+    ap.add_argument('--build-hl', action='store_true',
+                    help='extended suite: build HashLink\'s hl VM from source (enables the HL/JIT haxe-jit arm)')
     ap.add_argument('--smoke', action='store_true', help='one run per language, no warm-start spin')
     ap.add_argument('--no-build-bender', action='store_true', help='do not run `make` for the repo Bender')
     a = ap.parse_args()
@@ -102,13 +107,18 @@ def main():
     blocks = 1 if a.smoke else a.blocks
     ctx = langs.Ctx(REPO, out, log)
     ctx.build_bender = not a.no_build_bender
+    ctx.include_mt, ctx.build_hl = a.include_mt, a.build_hl
     ctx.blocks, ctx.smoke, ctx.langs, ctx.measure, ctx.analyze = blocks, a.smoke, wanted, measure, analyze
     results = {'host': host_info(), 'env': measure.SINGLE_THREAD_ENV, 'blocks': blocks, 'smoke': a.smoke,
                'status': {}, 'versions': {}, 'commands': {}, 'lang_env': {}, 'suites': {}}
-    ready = prepare(ctx, wanted, results)
+    suites = a.suites.split(',')
+    if 'eight-row' in suites:
+        ready = prepare(ctx, [l for l in wanted if l not in langs.EXTENDED_ONLY], results)
+    else:
+        ready = {}   # extended-only run: the suite builds its own entries from manifest.json
     ctx.ready = ready
     md_all = []
-    for s in a.suites.split(','):
+    for s in suites:
         if s == 'eight-row':
             res, md = run_eight_row(ctx, ready, blocks, a.smoke)
         elif s == 'extended':
@@ -121,7 +131,7 @@ def main():
             sys.exit(f'unknown suite {s}')
         results['suites'][s] = res
         md_all.append(md)
-    notes = ['## Build status', ''] + [f'- {l}: {results["status"][l]}' for l in wanted] + ['']
+    notes = ['## Build status', ''] + [f'- {l}: {results["status"].get(l, "extended suite only (see its status section)")}' for l in wanted] + ['']
     notes += ['## Versions', ''] + [f'- {l}: {v}' for l, v in results['versions'].items()] + ['']
     table = '\n'.join(md_all) + '\n' + '\n'.join(notes)
     with open(os.path.join(out, 'table.md'), 'w') as f:
@@ -131,6 +141,8 @@ def main():
     print(table)
     print(f'results: {out}/results.json  table: {out}/table.md')
     failed = [l for l in ready if any(s['rc'] != 0 for s in results['suites'].get('eight-row', {}).get('samples', {}).get(l, []))]
+    ext = results['suites'].get('extended', {}).get('results', {})
+    failed += [i for i, r in ext.items() if r.get('warmup_ok') is False]
     return 1 if failed else 0
 
 

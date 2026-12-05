@@ -1,0 +1,3 @@
+AI-authored (agent-generated) translation of the "merkletrees" benchmark into c (no upstream implementation
+exists for this benchmark x language pair, or the upstream one is unusable);
+see the header comment in the source file for the program it was translated from.

@@ -1,0 +1,18 @@
+Tool versions on the preparation machine (macOS arm64, 2026-12-05):
+- cc --version => Apple clang version 21.0.0 (clang-2100.4.1.1)
+- rustc --version => rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew)
+- cargo --version => cargo 1.100.1 (3acc79c0c 2026-11-05) (Homebrew)
+- zig version => 0.17.1
+- go version => go version go1.27.4 darwin/arm64
+- julia --version => julia version 1.13.4
+- luajit -v => LuaJIT 2.1.1795877850 -- Copyright (C) 2005-2026 Mike Pall. https://luajit.org/
+- lua -v => Lua 5.5.1  Copyright (C) 1994-2026 Lua.org, PUC-Rio
+- node --version => v26.14.0
+- python3 --version => Python 3.14.2
+- sbcl --version => SBCL 2.6.11
+- swiftc --version => swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
+- haxe --version => 4.3.7
+- gfortran --version => GNU Fortran (Homebrew GCC 16.2.0) 16.2.0
+- /opt/homebrew/opt/openjdk/bin/java -version => openjdk version "27.0.1.1" 2026-11-17
+- HashLink (libhl): Homebrew hashlink 1.16_1; haxelib hashlink 1.16.0; hl runner built from HaxeFoundation/hashlink tag 1.16 (c3f2a1563cf7aa9f4076b0808a7eaf40e18e8f14)
+- Bender: /private/tmp/bender-aq build (master 7f8b66e11 at preparation; interpreter reports 1.43.0-dev)

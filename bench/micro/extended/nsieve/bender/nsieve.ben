@@ -1,0 +1,24 @@
+# AI-authored (agent-generated) Bender implementation of nsieve (the Computer
+# Language Benchmarks Game "nsieve" sieve of Eratosthenes; algorithm and output
+# format follow bench/algorithm/nsieve/1.c of Programming-Language-Benchmarks).
+# Usage: bender nsieve.ben M    (sieves 10000<<M, 10000<<(M-1), 10000<<(M-2))
+# Flags are one byte each (a buffer), like the C `unsigned char` flags.
+
+(defn nsieve [m]
+  (def flags (buffer/new-filled m 1))
+  (var count 0)
+  (for i 2 m
+    (when (= 1 (flags i))
+      (++ count)
+      (var j (* i 2))
+      (while (< j m)
+        (put flags j 0)
+        (+= j i))))
+  (print (string/format "Primes up to %8d %8d" m count)))
+
+(defn main [&]
+  (def m (scan-number (get (dyn :args) 1 "4")))
+  (for i 0 3
+    (nsieve (blshift 10000 (- m i)))))
+
+(os/exit (do (main) 0))
