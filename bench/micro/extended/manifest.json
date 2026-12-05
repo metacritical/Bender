@@ -4548,6 +4548,6 @@
  ],
  "setup_notes": [
   "step 1 (haxelib hashlink, needed by every Haxe entry) runs automatically when haxe is present",
-  "step 2 builds HashLink's `hl` VM (HL/JIT, entries *_hl) from source; it only runs with --build-hl (or BENDER_EXT_BUILD_HL=1) and has NOT been run yet"
+  "step 2 builds HashLink's `hl` VM (HL/JIT, entries *_hl) from source at a pinned master commit (tag 1.16 has no working arm64 JIT); it only runs with --build-hl (or BENDER_EXT_BUILD_HL=1) and has been run and verified"
  ]
 }

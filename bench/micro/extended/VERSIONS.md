@@ -14,5 +14,6 @@ Tool versions on the preparation machine (macOS arm64, 2026-12-05):
 - haxe --version => 4.3.7
 - gfortran --version => GNU Fortran (Homebrew GCC 16.2.0) 16.2.0
 - /opt/homebrew/opt/openjdk/bin/java -version => openjdk version "27.0.1.1" 2026-11-17
-- HashLink (libhl): Homebrew hashlink 1.16_1; haxelib hashlink 1.16.0; hl runner built from HaxeFoundation/hashlink tag 1.16 (c3f2a1563cf7aa9f4076b0808a7eaf40e18e8f14)
-- Bender: /private/tmp/bender-aq build (master 7f8b66e11 at preparation; interpreter reports 1.43.0-dev)
+- HashLink (libhl): Homebrew hashlink 1.16_1; haxelib hashlink 1.16.0; hl runner built from HaxeFoundation/hashlink master commit 2c65b3183e0acb1532f59d7b2d93052397dad857 (2026-12-05, first revision with an AArch64 JIT; tag 1.16 `hl` segfaults on arm64 macOS)
+- Bender: /private/tmp/bender-ext build (branch bench/extended merged with master 7876389b2; interpreter reports 1.43.0-dev)
+- Go modules: github.com/elliotchance/orderedmap v1.8.0 (lru/go go.mod/go.sum); Cargo crates resolved on first build (serde_json 1 with preserve_order+float_roundtrip, md5 0.7, anyhow 1, hashbrown/async-std as in the PLB entries)

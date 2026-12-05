@@ -17,61 +17,93 @@ Authorship: files marked **AI-authored** (translations, Bender ports, drivers, b
 written by an AI agent at the user's direction; they are labelled in their header comments and in `SOURCE.txt`.
 Vendored files are unmodified copies of third-party work; each keeps its own header/attribution.
 
-## Coverage matrix (V = vendored upstream, T = AI-authored translation, T* = AI-authored Bender, (mt) = upstream multi-threaded, excluded unless `--include-mt`)
+## Coverage matrix (V = vendored upstream [Zig/Rust/Go entries carry small AI-authored build or API-port edits, see their SOURCE.txt], T = AI-authored translation/implementation, T* = AI-authored Bender, x = present but disabled, (mt) = upstream multi-threaded, excluded unless `--include-mt`)
 
 | benchmark | c | rust | zig | go | julia | luajit | lua | haxe_hlc | haxe_hl | java | js | python | swift | fortran | sbcl | bender |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | binarytrees | T | V | V | V | V | V | V | V | V | V | V | V | V | - | V | T* |
-| merkletrees | T | V | V | V | T | V | V | V | V | V | V | V | - | - | - | T* |
+| merkletrees | T | V | V | V | T | V | V | V | V | V | V | V | T | - | T | T* |
 | nbody | V | V | V | V | V | V | V | V | V | V | V | V | V | V | V | T* |
-| spectral-norm | V | V | V | V | V | V | V | V | V | V | T | V | - | V | V(mt) | T* |
+| spectral-norm | V | V | V | V | V | V | V | V | V | V | T | V | T | V | V(mt) | T* |
 | fannkuch-redux | T | V | V | V | V | T | T | T | T | V | T | T | V | - | V(mt) | T* |
-| nsieve | V | V | V | V | V | T | T | T | T | V | T | V | - | - | V | T* |
-| lru | T | V | V | V | T | T | T | V | V | - | V | V | - | - | - | T* |
-| coro-prime-sieve | - | V | V | V | T | V | V | - | - | V | V | V | - | - | - | T* |
-| json-serde | - | V | - | V | - | - | - | V | V | - | V | V | - | - | - | T* |
-| sha256 | T | - | - | - | T | T | T | T | T | - | T | T | - | - | - | T* |
-| opensimplex | T | - | - | - | T | T | T | T | T | - | T | T | - | - | - | T* |
+| nsieve | V | V | V | V | V | T | T | T | T | V | T | V | T | - | V | T* |
+| lru | T | V | V | V | T | T | T | V | V | T | V | V | T | - | T | T* |
+| coro-prime-sieve | T | V | T | V | T | V | T | T | T | V | V | V | T | - | T | T* |
+| json-serde | T | V | T | V | T | T | T | x | x | T | V | V | T | - | T | T* |
+| sha256 | T | T | T | T | T | T | T | T | T | T | T | T | T | - | T | T* |
+| opensimplex | T | T | T | T | T | T | T | T | T | T | T | T | T | - | T | T* |
 
-Empty cells (`-`) are **missing**: no upstream implementation exists and no translation was written (yet).
-Notes on the gaps:
+Empty cells (`-`) are **missing** (Fortran is opt-in and deliberately left at the PLB-provided entries only). Notes on the gaps and
+on what was filled in the second pass (all AI-authored, labelled in each header and `SOURCE.txt`):
 
+- **Filled**: C coro-prime-sieve and json-serde; Rust/Zig/Go sha256 and opensimplex; Zig json-serde; Swift merkletrees, spectral-norm, nsieve,
+  lru, coro-prime-sieve, json-serde, sha256, opensimplex; Java lru, json-serde, sha256, opensimplex; SBCL merkletrees, lru, coro-prime-sieve,
+  json-serde, sha256, opensimplex; Julia/Lua/LuaJIT json-serde; Haxe coro-prime-sieve.
 - **Fortran**: only where PLB has an implementation (nbody, spectral-norm).
-- **Java** is vendored but was not compiled here; JDK is at `/opt/homebrew/opt/openjdk` (not on PATH) -> manifest var `java_home`.
-- **Rust / Zig / Go / Swift / Java translations** for missing pairs (e.g. Rust sha256/opensimplex, Go sha256, Zig json) were not
-  written: they could not be compiled/verified during preparation (heavy build in progress), and unverified translations were
-  judged worse than gaps.  All translations that exist were run against the expected output.
-- **Haxe json-serde** is vendored but disabled in `manifest.json` (HL `haxe.Json.stringify` does not reproduce the expected md5); it needs `fmt.hdll` linked for md5.
-- **Haxe coro-prime-sieve**: Haxe 4.3.7 has no coroutines/channels; not translated.  Haxe json-serde is vendored.
-- **json-serde / coro** for C, Zig, Julia, Lua etc.: no JSON library / no upstream; not translated.
-- **SBCL / Swift / Julia** json: none.
+- **coro-prime-sieve mechanisms**: languages without coroutines or channels use the closest idiom - C and Zig: stackless generator objects
+  (explicit state advanced by a pull call); Swift: `IteratorProtocol` objects; SBCL: closures; Haxe 4.3.7 (no coroutines): pull-generator
+  objects; Lua: coroutines driven by a flat loop (the vendored PLB Lua program overflows Lua's ~195-deep nested-resume C-stack limit and was replaced);
+  Zig: the vendored PLB program uses removed `async`/`suspend`/`resume` and was replaced. These are not equivalent to goroutine/channel versions
+  (the C/Zig/Swift/SBCL/Haxe versions have no scheduler cost), so compare coro-prime-sieve across languages with that in mind.
+- **Haxe json-serde is disabled**: the vendored PLB program (library `haxe.Json`) cannot reproduce the expected md5 on HashLink because HL's Float to
+  String conversion emits at most 15 significant digits (it prints -65.613617 where the reference needs the 17-digit shortest round-trip form).
+  Haxe has no printf, and a correctly rounded shortest-float printer was judged out of scope; the entry stays in the manifest as `disabled`.
+- **Java** is compiled with the JDK at `/opt/homebrew/opt/openjdk` (manifest var `java_home`).
+- **Zig sources** from PLB were written against old Zig; those entries (binarytrees, merkletrees, nbody, spectral-norm, fannkuch-redux, nsieve, lru) were
+  edited (AI-authored) only for the Zig 0.17.1 std API (`process.Init` arguments, `Io` stdout writer, no `async`).
+- **Rust json-serde** needs `serde_json` with `preserve_order` and `float_roundtrip` (the reference serialisation keeps document key order and exact
+  floats) and `anyhow`; Cargo.toml was edited accordingly (network on first build). **Go lru** needs `github.com/elliotchance/orderedmap` (go.mod/go.sum added).
 
 ## Sizes, expected output
 
 PLB (Programming-Language-Benchmarks) per-benchmark sizes live in its `bench/bench.yaml`.  The suite uses the PLB
-*small* size (`check`, with PLB's own expected output file) for correctness and a perf size (`bench`) chosen so C runs
-roughly 0.1-5 s.  Perf-size expected outputs were generated once with the C implementation (nbody, spectral-norm, nsieve,
-binarytrees, merkletrees, lru, fannkuch, opensimplex), Python hashlib (sha256) and the Python PLB program (json-serde,
-coro) and cross-checked against several languages.  Sizes are **not calibrated** - they are first guesses to be adjusted
-after the first timing pass.
+*small* size (`check`, with PLB's own expected output file) for correctness and a perf size (`bench`) calibrated on the
+preparation machine (macOS arm64, single thread) so that the C implementation (the fastest compiled one) runs roughly
+0.1-0.3 s per run, see the calibration table below.  Perf-size expected outputs were generated with the C implementation
+(nbody, spectral-norm, nsieve, binarytrees, merkletrees, lru, fannkuch, opensimplex, json-serde md5-lines, coro), checked against Python
+hashlib (sha256) and the Rust ports (merkletrees, nbody, spectral-norm, nsieve, lru, opensimplex, json-serde).  Different sizes are never
+compared in one ratio: every language runs the same `bench` arguments.
 
 | benchmark | check args (PLB expected) | bench args | check |
 |---|---|---|---|
 | binarytrees | `10` -> `binarytrees/expected/10_out` | `16` -> `binarytrees/expected/16_out` | exact |
-| merkletrees | `10` -> `merkletrees/expected/10_out` | `15` -> `merkletrees/expected/15_out` | exact |
-| nbody | `1000` -> `nbody/expected/1000_out` | `5000000` -> `nbody/expected/5000000_out` | numeric tol=2e-09 |
-| spectral-norm | `100` -> `spectral-norm/expected/100_out` | `2000` -> `spectral-norm/expected/2000_out` | numeric tol=2e-09 |
+| merkletrees | `10` -> `merkletrees/expected/10_out` | `16` -> `merkletrees/expected/16_out` | exact |
+| nbody | `1000` -> `nbody/expected/1000_out` | `8000000` -> `nbody/expected/8000000_out` | numeric tol=2e-09 |
+| spectral-norm | `100` -> `spectral-norm/expected/100_out` | `2800` -> `spectral-norm/expected/2800_out` | numeric tol=2e-09 |
 | fannkuch-redux | `7` -> `fannkuch-redux/expected/7_out` | `10` -> `fannkuch-redux/expected/10_out` | exact |
-| nsieve | `4` -> `nsieve/expected/4_out` | `10` -> `nsieve/expected/10_out` | exact |
-| lru | `100 10000` -> `lru/expected/100_10000_out` | `1000 3000000` -> `lru/expected/1000_3000000_out` | exact |
-| coro-prime-sieve | `100` -> `coro-prime-sieve/expected/100_out` | `1000` -> `coro-prime-sieve/expected/1000_out` | exact |
-| json-serde | `sample 10` -> `json-serde/expected/sample_10_out` | `sample 5000` -> `json-serde/expected/sample_5000_out` | exact-or-md5-lines |
-| sha256 | `2` -> `sha256/expected/2_out` | `1000` -> `sha256/expected/1000_out` | exact |
-| opensimplex | `1` -> `opensimplex/expected/1_out` | `8` -> `opensimplex/expected/8_out` | numeric tol=0.0001 |
+| nsieve | `4` -> `nsieve/expected/4_out` | `12` -> `nsieve/expected/12_out` | exact |
+| lru | `100 10000` -> `lru/expected/100_10000_out` | `1000 10000000` -> `lru/expected/1000_10000000_out` | exact |
+| coro-prime-sieve | `100` -> `coro-prime-sieve/expected/100_out` | `1500` -> `coro-prime-sieve/expected/1500_out` | exact |
+| json-serde | `sample 10` -> `json-serde/expected/sample_10_out` | `sample 10000` -> `json-serde/expected/sample_10000_out` | exact-or-md5-lines |
+| sha256 | `2` -> `sha256/expected/2_out` | `400` -> `sha256/expected/400_out` | exact |
+| opensimplex | `1` -> `opensimplex/expected/1_out` | `16` -> `opensimplex/expected/16_out` | numeric tol=0.0001 |
+
+Calibration (single runs, 2026-12-06; C = `cc -O3`, Python 3.14, Lua 5.5.1, Bender interpreter `build/bender`, seconds):
+
+| benchmark | C | Python | Lua | LuaJIT | Julia | Haxe HL/C | Haxe HL/JIT | bender-interp |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| binarytrees | 0.24 | 1.2 | 1.3 | 0.55 | 0.21 | 4.3 | 0.39 | 2.1 |
+| merkletrees | 0.34 | 4.1 | 3.0 | 2.3 | 0.34 | 8.5 | 0.70 | 2.0 |
+| nbody | 0.33 | 33.9 | 12.7 | 0.68 | 0.68 | 0.58 | 1.1 | 17.6 |
+| spectral-norm | 0.29 | 10.5 | 12.2 | 0.36 | 0.62 | 0.30 | 1.1 | 17.5 |
+| fannkuch-redux | 0.17 | 4.7 | 2.3 | 0.29 | 0.42 | 3.2 | 0.54 | 3.6 |
+| nsieve | 0.26 | 9.4 | 2.5 | 1.2 | 0.42 | 0.28 | 0.57 | 4.4 |
+| lru | 0.36 | 7.0 | 5.3 | 8.6 | 0.76 | 1.2 | 0.98 | 13.0 |
+| coro-prime-sieve | 0.01 | 0.28 | 0.12 | 0.05 | 32.8 | 0.01 | 0.03 | 0.21 |
+| json-serde | 0.21 | 0.26 | 0.69 | 0.50 | 0.97 | - | - | 1.1 |
+| sha256 | 0.20 | 91 | 8.3 | 0.27 | 0.51 | 1.3 | 0.55 | 40.7 |
+| opensimplex | 0.22 | 23.4 | 8.5 | 0.29 | 0.59 | 0.24 | 0.35 | 8.9 |
+
+(C column measured at the final sizes with `/usr/bin/time -p`; Julia includes JIT compile; Haxe json-serde is disabled.  One block per language, so
+these are calibration numbers, not benchmark results.)  Exceptions to the 0.2-2 s C target: **coro-prime-sieve** - the C/Zig/Swift/SBCL/Haxe versions are stackless
+generator chains that cost ~10 ms even at 1500 primes, while the coroutine-based ports (Julia Tasks+Channels 33 s, Java virtual threads, Rust
+async-std, Python async generators) take seconds; 1500 is the largest size that keeps Julia near 30 s (Julia scales roughly quadratically: 15 s at 1000, 57 s at 2000; Python
+is limited by its recursion limit 5000 and Lua by its C-stack limit, handled by the flat Lua driver).  **sha256** - the pure-Python SHA-256 takes 91 s at 400 rounds
+(the only run over the 60 s guideline; C is 0.20 s, so raising the size further was not an option).  Everything else is under ~41 s in the slowest language measured.
 
 Comparison kinds: `exact` byte-equal; `numeric` token-wise float compare with absolute tolerance (FMA/contraction differences:
 nbody/spectral print 9 decimals, opensimplex sums ~1e4 over 8M terms); `exact-or-md5-lines` json-serde (reference programs print
-md5 of the serialisation; Bender prints the serialisations and the harness md5s each line - see non-equivalences).
+md5 of the serialisation; Bender and all AI-authored json-serde ports print the serialisations and the harness md5s each line (`check_override: md5-lines`) - see non-equivalences).
 
 ## Sources and licenses
 
@@ -84,15 +116,17 @@ md5 of the serialisation; Bender prints the serialisations and the harness md5s 
 | HashLink runner/headers (not vendored; `haxelib install hashlink`, and `--build-hl` builds tag 1.16 from source) | https://github.com/HaxeFoundation/hashlink | MIT |
 | all other files marked AI-authored (translations, Bender ports, drivers, build files, `suite.py`, `sha256/data/data.txt`) | this repository | repository license |
 
-Material from repositories **without a license file is not included**: the earlier drafts vendored OpenSimplex files
+Material from repositories **without a license file is not included**. History: the earlier drafts vendored OpenSimplex files
 from `haddock7/hashlink_benchmark` (Haxe and C++) and the sha256 Haxe case plus its data from
-`HaxeBenchmarks/benchmark-runner`; those files were removed and replaced by AI-authored implementations of the same
-published algorithms (`opensimplex/haxe`, `opensimplex/c`, `sha256/haxe`) and AI-generated workload data
-(`sha256/data/data.txt`, with expected outputs regenerated from Python hashlib). Cross-language results were
-re-verified against the existing C and Python versions. The workload shape (1024x1024 grid at step 1/64, seed =
-pass number; 100 strings of 1000 characters hashed repeatedly) is a plain description, not copied code. The other
-opensimplex ports were originally written as translations of those removed files; they implement the same
-public-domain algorithm with this suite's own file headers, but a licensing review of them is advisable before publication.
+`HaxeBenchmarks/benchmark-runner`; those were removed and replaced by AI-authored implementations of the same published
+algorithms (`opensimplex/haxe`, `opensimplex/c`, `sha256/haxe`) and AI-generated workload data (`sha256/data/data.txt`, expected outputs
+from Python hashlib). The opensimplex ports for Python, JavaScript, Lua, LuaJIT, Julia and Bender had been derived from those removed files;
+**they were discarded and regenerated** as fresh AI-authored translations of our own `opensimplex/c/opensimplex.c` (Kurt Spencer's
+public-domain algorithm). Lineage for every opensimplex port: public-domain algorithm -> our AI-authored C file -> the port (stated in each
+file header and `SOURCE.txt`); the Rust, Zig, Go, Swift, Java and SBCL opensimplex ports were written the same way. All outputs still match the expected values.
+A final audit (grep for URLs/attributions in every non-vendored source) found no other material from unlicensed repositories; remaining
+third-party material is the MIT-licensed PLB set (`LICENSE-PLB`) and Brad Conte's public-domain SHA-256 in `sha256/c`.
+The workload shape (1024x1024 grid at step 1/64, seed = pass number; 100 strings of 1000 characters hashed repeatedly) is a plain description, not copied code.
 
 ## Selection rules / single-threaded policy
 
@@ -129,11 +163,11 @@ benchmarksgame ports/idiom use it (nbody, spectral-norm, fannkuch, opensimplex).
 
 ## Known non-equivalences
 
-- **json-serde (Bender)**: Bender has no JSON/md5 library; the port contains its own parser/serialiser (objects as ordered
+- **json-serde (Bender, C, Zig, Java, Swift, SBCL, Julia, Lua, LuaJIT)**: these do not use a JSON or md5 library; each port contains its own parser/serialiser (objects as ordered
   pair lists) and prints the two serialisations; the harness md5s them.  Other languages call library parsers (serde_json, encoding/json,
   V8/JSON...) and library md5, so this compares a library-free implementation against native libraries.
 - **sha256**: all implementations are explicit (no OpenSSL/hashlib/node:crypto/Go stdlib): Haxe uses `haxe.crypto.Sha256`
-  (pure Haxe stdlib).  Bender's version works on signed int32 words because its bit operators are 32-bit signed.  Rust/Go/Zig/Java/Swift/SBCL/Fortran: missing.
+  (pure Haxe stdlib).  Bender's version works on signed int32 words because its bit operators are 32-bit signed.  Rust, Go, Zig, Java, Swift and SBCL are AI-authored explicit implementations of the same workload (no crypto libraries); Fortran: missing.
 - **lru**: structures differ per upstream program (Rust hashbrown + own list, Go container/list, Python OrderedDict, JS Map ...); the
   C/Lua/Julia/Bender versions are AI-authored hash-table + intrusive doubly linked list; the LCG's 64-bit product is computed
   exactly (16-bit split) in Bender and Lua so LuaJIT/doubles stay correct.
@@ -145,14 +179,20 @@ benchmarksgame ports/idiom use it (nbody, spectral-norm, fannkuch, opensimplex).
 - **nbody/spectral-norm**: FMA contraction differs by compiler (Go/Rust/Swift on arm64 may fuse); outputs compared with tolerance.
 - **spectral-norm C** (`3.c`) carries OpenMP pragmas; built without OpenMP = single thread.
 - **fannkuch-redux**: Rust/Zig/Swift/Julia/Java/Go upstream variants differ (Java/Go/Julia/SBCL are multi-worker designs pinned to one thread).
-- **Zig sources** are PLB's, written against older Zig; the installed Zig is 0.17.1 and may need API fixes (not compiled yet).
-- **Java nbody** uses `1.java` (no incubator vector); other Java files not compiled/verified here.
+- **Zig sources** are PLB's, ported (AI-authored edits only for the std API) to Zig 0.17.1 and compiled and verified at check size.
+- **Java nbody** uses `1.java` (no incubator vector); all Java entries compile with the JDK 27 at `java_home` and pass the check-size run.
 - **Julia** includes JIT compile time in every run (PLB uses a sysimage).
 
-Smoke (`--smoke`, check size) verified every entry of c, python, javascript, lua, luajit, julia, bender and haxe (HL/C) in the integration pass.
+Smoke status (`bench/micro/bench-all --suites extended --smoke --langs <lang> [--build-hl]`, check size, every manifest entry built and compared with the
+expected output, run language by language): **clean, no failures** for c, rust, zig, go, swift, sbcl (spectral-norm and fannkuch-redux are `single_thread: false`
+and need `--include-mt`), java, javascript, python, lua, luajit, julia, haxe (HL/C) and haxe-jit (`--build-hl`), and all six Bender modes (`bender-all`).
+The only skipped entries are the two disabled Haxe json-serde entries and fortran (opt-in via `--all-langs`).
 
-## Verification performed (no timing)
+## Verification performed
 
-python, node, lua (5.5), luajit: every vendored/translated implementation at the PLB small size vs expected;
-Julia merkletrees/lru/sha256/opensimplex/coro; Haxe (`haxe --run`) fannkuch/nsieve/sha256, Haxe HL/C opensimplex; C versions
-(clang -O2); Bender interpreter + AOT for all 11.  Not compiled/run: Rust, Zig, Go, Swift, Java, Fortran, SBCL builds, HL/JIT.
+Every non-disabled entry of every language above was built (sequentially) and run at the check size and matched the expected output
+(see smoke status).  Perf-size outputs of the calibration runs (previous section) were verified for the same entries by the harness
+(a mismatch invalidates the sample).  Java builds with `/opt/homebrew/opt/openjdk`.  HL/JIT needs the `hl` VM from HashLink *master* (commit
+2c65b3183e0acb1532f59d7b2d93052397dad857, "AArch64 backend for the IR-based JIT"): tag 1.16's `hl` segfaults on Apple Silicon even for hello-world, so the
+manifest `setup` step builds that commit with `--build-hl` (compatible with haxelib hashlink 1.16.0 bytecode).
+Tool versions: see `VERSIONS.md`.
