@@ -156,8 +156,12 @@
 
 (defn- la-gemm-raw [dt c a ao sa lda b bo ldb m n p sym threads]
   (def f64 (if (= dt :f64) 1 0))
-  (def sy (if sym 1 0))
   (def t (la-threads threads (* 2 m n p) m))
+  # The upper-triangle-plus-mirror path wins single-threaded only: equal row
+  # chunks over a triangle balance badly and the mirror is serial, so a
+  # threaded symmetric product just computes the full (bit-identical) result.
+  (def sym (and sym (= t 1)))
+  (def sy (if sym 1 0))
   (if (= t 1)
     (la-gemm-rows f64 c a ao sa lda b bo ldb m n p sy 0 m)
     (do

@@ -260,6 +260,14 @@ BENDER_CORE_FN(cfun_linalg_parallel,
     if (tv.len > LINALG_TASK_MAX) bender_panic("linalg/parallel: too many tasks");
     if (strlen((const char *) entry) >= sizeof(((LinalgTask *) 0)->entry))
         bender_panic("linalg/parallel: entry name too long");
+    {
+        /* Only the linalg worker task entry points may run on pool threads. */
+        static const char *const allowed[] = {"linalg/gemm-task", "linalg/ew-task", "linalg/sum-task"};
+        int ok = 0;
+        for (size_t k = 0; k < sizeof(allowed) / sizeof(allowed[0]); k++)
+            if (strcmp((const char *) entry, allowed[k]) == 0) ok = 1;
+        if (!ok) bender_panic("linalg/parallel: not a linalg task entry point");
+    }
     if (limit < 1) limit = 1;
     LinalgTask *tasks = bender_smalloc((size_t) tv.len * sizeof(LinalgTask));
     memset(tasks, 0, (size_t) tv.len * sizeof(LinalgTask));

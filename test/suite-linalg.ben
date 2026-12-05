@@ -295,4 +295,11 @@
     (os/proc-wait p)
     (assert (= (string interp) (string o)) (string "AOT image output identical (" (if native "native" "plain") ")"))))
 
+# linalg/parallel runs only the linalg task entry points on worker threads.
+(each [entry args] [['os/exit [[3]]] ['linalg/nope-task [[1]]] ['print [["x"]]]]
+  (def r (protect (linalg/parallel entry args 1)))
+  (assert (not (r 0)) (string "linalg/parallel rejects " entry))
+  (assert (string/find "not a linalg task entry point" (string (r 1)))
+          (string "linalg/parallel error for " entry)))
+
 (end-suite)
