@@ -184,6 +184,41 @@ innermost: element e of iteration b at `e*n + b`), else loops over `eval`;
 iteration b is bit-identical to the b-th of n consecutive evals. One
 `map-eval` call is one crossing (`linalg/stats`).
 
+### Measurements (2026-12-05, Apple M2 Pro, AI-run)
+
+GEMM, `linalg/matmul` on `rand(n,n)` f64 operands, best of 7, interpreter
+with the precompiled kernels (AOT images call the same code):
+
+| n | 1 thread | 2 | 4 | 8 | automatic |
+|---|---|---|---|---|---|
+| 256 | 12.6–14.2 GFLOP/s | 25.0 | 44.8 | 78.8 | 72.8 |
+| 512 | 18.2–18.3 | 35.9 | 68.4 | 122.6 | 127.0 |
+| 1000 | 21.3–21.5 | 41.5 | 78.5 | 152.4 | 151.2 |
+
+For context (measured earlier on this host, not linked): Julia's
+single-thread BLAS 46.7 / 51.5 / 52.5 GFLOP/s at 256 / 512 / 1000 (it uses
+FMA); naive loops: Julia 13.8, Bender's Phase 1 kernel 11.3 GFLOP/s at
+n = 1000. The exact kernels issue a separate `fmul.2d` and `fadd.2d` per
+product (no `fmla`, verified in the disassembly of all 27 vector kernels),
+so their ceiling is about half of an FMA kernel's; single-thread they reach
+about 77% of that no-FMA peak (~28 GFLOP/s at 3.5 GHz) at n = 1000.
+
+`bench/micro/upstream/bender/perf.ben` as an AOT `--native` image (built as
+in the earlier tasks), 5 alternating blocks, 400 ms busy spin before each
+run, medians (ranges in brackets):
+
+| Row | master (FFI/BLAS, loops) | linalg, automatic threads | linalg, matmul `:threads 1` | Julia (this host) |
+|---|---|---|---|---|
+| matrix_statistics | 166.7 ms [165.5–168.2] (loops) | 5.68 [5.44–5.87] | 5.64 [5.52–5.81] | ≈3.1 ms |
+| matrix_multiply | 59.9 [59.3–60.6] (Accelerate via FFI) | 21.1 [20.2–23.6] | 103.9 [101.4–106.6] | ≈39 ms single-thread |
+| matrix_statistics_loops | — | 167.9 [163.6–168.4] | 167.6 [167.2–167.9] | — |
+
+`matrix_statistics` runs single-threaded either way (map-eval is not
+threaded yet); the single-thread `matrix_multiply` column is a scratch copy
+of the port with `:threads 1` (the committed port uses the automatic
+default, as Julia's source does). The other six rows are unchanged within
+noise, and their check values and print bytes are identical to master.
+
 ### Not done yet (Phase 2 part 1)
 
 - The opt-in FMA contract (`:fp :fma`): needs a `math/fma` primitive and its
