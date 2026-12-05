@@ -35,12 +35,68 @@
     (++ k))
   c)
 
+# 2x2 output tile x 4 k per pass, lanes = iterations.
+(defn- la-bk22 {:hint {:params [:f64-array :long :long :long :long :f64-array :long :long :long :long :long :long :long :long :f64-array :long :long :long :long :long :long :long :long :long]}}
+  [c c00 c01 c10 c11 a a00 a01 a02 a03 a10 a11 a12 a13 b b00 b01 b02 b03 b10 b11 b12 b13 n]
+  # a0k = A(i,k+.), a1k = A(i+1,k+.), b0k = B(k+.,j), b1k = B(k+.,j+1)
+  (for t 0 n
+    (def x0 (get a (+ a00 t))) (def x1 (get a (+ a01 t))) (def x2 (get a (+ a02 t))) (def x3 (get a (+ a03 t)))
+    (def y0 (get a (+ a10 t))) (def y1 (get a (+ a11 t))) (def y2 (get a (+ a12 t))) (def y3 (get a (+ a13 t)))
+    (def p0 (get b (+ b00 t))) (def p1 (get b (+ b01 t))) (def p2 (get b (+ b02 t))) (def p3 (get b (+ b03 t)))
+    (def q0 (get b (+ b10 t))) (def q1 (get b (+ b11 t))) (def q2 (get b (+ b12 t))) (def q3 (get b (+ b13 t)))
+    (put c (+ c00 t) (+ (+ (+ (+ (get c (+ c00 t)) (* x0 p0)) (* x1 p1)) (* x2 p2)) (* x3 p3)))
+    (put c (+ c01 t) (+ (+ (+ (+ (get c (+ c01 t)) (* x0 q0)) (* x1 q1)) (* x2 q2)) (* x3 q3)))
+    (put c (+ c10 t) (+ (+ (+ (+ (get c (+ c10 t)) (* y0 p0)) (* y1 p1)) (* y2 p2)) (* y3 p3)))
+    (put c (+ c11 t) (+ (+ (+ (+ (get c (+ c11 t)) (* y0 q0)) (* y1 q1)) (* y2 q2)) (* y3 q3))))
+  c)
+
 (defn- la-bgemm [A sai sak B sbk sbj m n p nn sym]
   # C (m x n) batched; A(i,k) at (i*sai + k*sak)*nn, B(k,j) at (k*sbk + j*sbj)*nn.
+  # 2x2 output tiles share their A and B loads (la-bk22); every C element
+  # still folds its own k terms in order from +0.0. sym: upper triangle
+  # (tiles on the diagonal also fill one lower element, overwritten by the
+  # mirror with the identical value), then mirrored.
   (def c (double-array (* m n nn)))
-  (for i 0 m
-    (for j (if sym i 0) n
-      (la-bdot! c (* nn (+ (* i n) j)) A (* i sai) sak B sbk (* j sbj) p nn)))
+  (def k4 (* 4 (math/floor (/ p 4))))
+  (var i 0)
+  (while (< i m)
+    (if (< (+ i 1) m)
+      (do
+        (var j (if sym i 0))
+        (while (< j n)
+          (if (< (+ j 1) n)
+            (do
+              (def c00 (* nn (+ (* i n) j)))
+              (def c10 (* nn (+ (* (+ i 1) n) j)))
+              (var k 0)
+              (while (< k k4)
+                (def ai (* i sai)) (def ai1 (* (+ i 1) sai))
+                (def bj (* j sbj)) (def bj1 (* (+ j 1) sbj))
+                (la-bk22 c c00 (+ c00 nn) c10 (+ c10 nn)
+                         A (* nn (+ ai (* k sak))) (* nn (+ ai (* (+ k 1) sak))) (* nn (+ ai (* (+ k 2) sak))) (* nn (+ ai (* (+ k 3) sak)))
+                         (* nn (+ ai1 (* k sak))) (* nn (+ ai1 (* (+ k 1) sak))) (* nn (+ ai1 (* (+ k 2) sak))) (* nn (+ ai1 (* (+ k 3) sak)))
+                         B (* nn (+ bj (* k sbk))) (* nn (+ bj (* (+ k 1) sbk))) (* nn (+ bj (* (+ k 2) sbk))) (* nn (+ bj (* (+ k 3) sbk)))
+                         (* nn (+ bj1 (* k sbk))) (* nn (+ bj1 (* (+ k 1) sbk))) (* nn (+ bj1 (* (+ k 2) sbk))) (* nn (+ bj1 (* (+ k 3) sbk)))
+                         nn)
+                (+= k 4))
+              (while (< k p)
+                (def a0 (* nn (+ (* i sai) (* k sak)))) (def a1 (* nn (+ (* (+ i 1) sai) (* k sak))))
+                (def b0 (* nn (+ (* k sbk) (* j sbj)))) (def b1 (* nn (+ (* k sbk) (* (+ j 1) sbj))))
+                (la-bk1 c c00 A a0 B b0 nn)
+                (la-bk1 c (+ c00 nn) A a0 B b1 nn)
+                (la-bk1 c c10 A a1 B b0 nn)
+                (la-bk1 c (+ c10 nn) A a1 B b1 nn)
+                (++ k))
+              (+= j 2))
+            (do
+              (la-bdot! c (* nn (+ (* i n) j)) A (* i sai) sak B sbk (* j sbj) p nn)
+              (la-bdot! c (* nn (+ (* (+ i 1) n) j)) A (* (+ i 1) sai) sak B sbk (* j sbj) p nn)
+              (++ j))))
+        (+= i 2))
+      (do
+        (for j (if sym i 0) n
+          (la-bdot! c (* nn (+ (* i n) j)) A (* i sai) sak B sbk (* j sbj) p nn))
+        (++ i))))
   (when sym
     (for i 1 n
       (for j 0 i (tvec/copy c (* nn (+ (* i n) j)) c (* nn (+ (* j n) i)) nn))))
@@ -63,21 +119,28 @@
 
 (defn- la-bsum [d e nn]
   # Per-iteration sum of the e elements of a batched value, in the sum order
-  # of elementwise.ben (sequential from -0.0 below 4096, else 256 lanes and
-  # the pairwise lane tree).
+  # of elementwise.ben (sequential from -0.0 below 4096; else blocks of
+  # 65536, each by 256 lanes and the pairwise lane tree, blocks added left
+  # to right from -0.0).
   (if (< e 4096)
     (do
       (def s (double-array nn -0.0))
       (for k 0 e (la-add64! s 0 s 0 d (* k nn) nn))
       s)
     (do
-      (def acc (double-array (* 256 nn) -0.0))
-      (for k 0 e (def l (% k 256)) (la-add64! acc (* l nn) acc (* l nn) d (* k nn) nn))
-      (var h 128)
-      (while (>= h 1)
-        (for l 0 h (la-add64! acc (* l nn) acc (* l nn) acc (* (+ l h) nn) nn))
-        (set h (/ h 2)))
-      (tvec/slice acc 0 nn))))
+      (def total (double-array nn -0.0))
+      (var b0 0)
+      (while (< b0 e)
+        (def b1 (min e (+ b0 65536)))
+        (def acc (double-array (* 256 nn) -0.0))
+        (for k b0 b1 (def l (% (- k b0) 256)) (la-add64! acc (* l nn) acc (* l nn) d (* k nn) nn))
+        (var h 128)
+        (while (>= h 1)
+          (for l 0 h (la-add64! acc (* l nn) acc (* l nn) acc (* (+ l h) nn) nn))
+          (set h (/ h 2)))
+        (la-add64! total 0 total 0 acc 0 nn)
+        (set b0 b1))
+      total)))
 
 (defn- la-bstd [d e nn]
   (def mu (la-bsum d e nn))

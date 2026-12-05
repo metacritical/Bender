@@ -17,8 +17,11 @@
 #include "features.h"
 #include <bender.h>
 #include "util.h"
+#include "linalg_rt.h"
 #endif
 
+#include <stdlib.h>
+#include <string.h>
 #ifdef BENDER_APPLE
 #include <sys/types.h>
 #include <sys/sysctl.h>
@@ -173,6 +176,12 @@ BENDER_CORE_FN(cfun_linalg_cpu_info,
     return bender_wrap_struct(bender_struct_end(st));
 }
 
+int bender_linalg_perf_cores(void) {
+    LinalgCpuInfo ci;
+    linalg_cpu_info(&ci);
+    return (int) ci.perf_cores;
+}
+
 void bender_lib_linalg(BenderTable *env) {
     BenderRegExt cfuns[] = {
         BENDER_CORE_REG("linalg/native-attach", cfun_linalg_native_attach),
@@ -180,4 +189,5 @@ void bender_lib_linalg(BenderTable *env) {
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);
+    bender_lib_linalg_pool(env);
 }

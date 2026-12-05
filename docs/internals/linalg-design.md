@@ -82,9 +82,11 @@ call the same core functions, so both produce identical bits (checked by
 - `pow`: binary powering, right to left (squares of the base; products into
   the result in increasing bit order).
 - `sum`: below 4096 elements, left to right from `-0.0` (the identity, so a
-  sum of `-0.0`s is `-0.0`); from 4096 on, 256 lanes (lane `l` adds elements
-  `l, l+256, …` in order, from `-0.0`) and then the fixed pairwise tree over
-  the lanes (`acc[l] += acc[l+h]`, h = 128, 64, …, 1). `mean = sum/n`;
+  sum of `-0.0`s is `-0.0`); from 4096 on, the elements are cut into blocks
+  of 65536; each block is summed with 256 lanes (lane `l` adds elements
+  `l, l+256, …` of the block in order, from `-0.0`) and then the fixed
+  pairwise tree over the lanes (`acc[l] += acc[l+h]`, h = 128, 64, …, 1); the
+  block sums are added left to right from `-0.0`. `mean = sum/n`;
   `std` is the sample deviation (n − 1, as Julia): `sqrt(sum((x-mean)^2)/(n-1))`
   in the same order; `dot = sum(x .* y)`; `trace` is a left-to-right sum of
   the diagonal from `-0.0`.
@@ -124,6 +126,37 @@ number) no longer refuses the strip when the slot is dead there
 (whole-definition liveness); it is then never read and not published at
 exits (the VM never reads it before writing it).
 
+### Threads (`src/core/linalg_pool.c`)
+
+- A persistent pool of worker threads (one per performance core, from
+  `linalg/cpu-info`), created on the first parallel call. Each worker owns a
+  Bender VM of its own (`bender_init` plus the core image, quantum off: a
+  private compute VM) and runs Bender code: the same linalg functions, bound
+  to the same precompiled executors.
+- `(linalg/parallel entry tasks threads)` (internal) runs `(entry ;task)` for
+  every task tuple on at most `threads` workers and returns when all are done.
+  Task arguments are numbers and f64/f32 tvecs; a tvec reaches the worker as a
+  borrowed view of the caller's storage (`bender_tvec_borrow`: no block, so
+  the worker's GC never frees it), detached (length 0) before the task is
+  reported done. Workers never touch the caller's heap.
+- GC safety: the calling fiber stays inside that one C call until every task
+  has finished, so the caller's storage cannot move or die and its GC cannot
+  run meanwhile. The pool serves one call at a time; a call from another VM
+  while it is busy, or from a worker, returns false and the caller runs the
+  tasks itself (same results).
+- Determinism: tasks get disjoint output ranges and each element is computed
+  by exactly one task with the single-thread code, so results are
+  bit-identical for every thread count (tested for 1..8 threads).
+- Users: matmul (row chunks of C, about four per thread, taken in order),
+  element-wise ops from 2^20 elements (chunks), sums from 32 blocks of 65536
+  elements (blocks summed per task, then added left to right).
+- Thread count is automatic: one thread below ~3e7 flops, else the
+  performance cores (at most one per 16 rows). `:threads n` caps it per call
+  (`linalg/matmul a b :threads 1`). No environment variable.
+- Portability: pthreads and `pthread_once` on POSIX; Win32 threads,
+  critical sections, condition variables and `InitOnceExecuteOnce` on
+  Windows. No OpenMP.
+
 ### RNG
 
 `(linalg/rng seed)` is 256 interleaved MRG32k3a generators (L'Ecuyer 1999):
@@ -150,6 +183,25 @@ iterations at once when every node has a batched kernel (iteration index
 innermost: element e of iteration b at `e*n + b`), else loops over `eval`;
 iteration b is bit-identical to the b-th of n consecutive evals. One
 `map-eval` call is one crossing (`linalg/stats`).
+
+### Not done yet (Phase 2 part 1)
+
+- The opt-in FMA contract (`:fp :fma`): needs a `math/fma` primitive and its
+  lowering in vectorizable strip kernels; without FMA the exact kernels
+  peak at about half of Julia's BLAS.
+- Metal, MPS, ANE and CUDA backends (only the device table and `:auto`
+  exist); x86 SIMD dispatch (the kernels are plain C that compilers
+  vectorize, so x86 gets SSE2/AVX through the compiler only).
+- Reverse-mode autodiff (nodes are ready for a vjp table).
+- Batched (`map-eval`) kernels cover rand/randn, transpose (2-D), cat,
+  matmul/gram/pow/trace, element-wise ops on equal shapes and
+  sum/mean/std/dot; other graphs fall back to repeated `eval` (same bits).
+- f32 GEMM stores after every k (exact) and is therefore slower than f64;
+  f32 element-wise ops use the general (unvectorized) strip.
+- Reductions along an axis, and threads for map-eval.
+- The AOT same-file-macro issue found on the way (a macro defined and used in
+  one file compiles to a plain call in plain AOT images) is pre-existing and
+  not fixed here; linalg sources use no macros.
 
 ## REVISED DIRECTION (user decision, 2026-12-05): `linalg` is written in Bender
 

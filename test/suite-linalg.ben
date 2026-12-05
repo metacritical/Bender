@@ -31,15 +31,23 @@
   c)
 
 (defn ref-sum [xs]
+  # The documented order: sequential below 4096 elements, else blocks of
+  # 65536 (256 lanes + pairwise lane tree each) added left to right.
   (def n (length xs))
   (if (< n 4096)
     (do (var s -0.0) (each x xs (set s (+ s x))) s)
     (do
-      (def acc (array/new-filled 256 -0.0))
-      (for i 0 n (put acc (% i 256) (+ (acc (% i 256)) (xs i))))
-      (var h 128)
-      (while (>= h 1) (for l 0 h (put acc l (+ (acc l) (acc (+ l h))))) (set h (/ h 2)))
-      (acc 0))))
+      (var total -0.0)
+      (var b0 0)
+      (while (< b0 n)
+        (def b1 (min n (+ b0 65536)))
+        (def acc (array/new-filled 256 -0.0))
+        (for i b0 b1 (def l (% (- i b0) 256)) (put acc l (+ (acc l) (xs i))))
+        (var h 128)
+        (while (>= h 1) (for l 0 h (put acc l (+ (acc l) (acc (+ l h))))) (set h (/ h 2)))
+        (set total (+ total (acc 0)))
+        (set b0 b1))
+      total)))
 
 (def rg (linalg/rng 2024))
 (defn rnd [m n] (linalg/randn m n :rng rg))
@@ -96,6 +104,26 @@
   (for i 0 11 (set tr (+ tr (g4 (* i 12)))))
   (assert (same? (linalg/trace (linalg/pow g 4)) tr) "trace exact"))
 
+# threads: any thread count gives the same bits
+(let [a (rnd 300 300) b (rnd 300 300)
+      one (linalg/to-array (linalg/matmul a b :threads 1))]
+  (assert (all-same? one (ref-matmul (linalg/to-array a) 300 300 (linalg/to-array b) 300 false)) "matmul 300 exact")
+  (for t 2 9
+    (assert (all-same? one (linalg/to-array (linalg/matmul a b :threads t))) (string "matmul :threads " t " identical")))
+  (assert (all-same? one (linalg/to-array (linalg/matmul a b))) "matmul automatic threads identical")
+  (def g1 (linalg/to-array (linalg/gram a)))
+  (each t [2 3 8]
+    (assert (all-same? g1 (linalg/to-array (linalg/matmul (linalg/transpose a) a :threads t))) (string "gram :threads " t)))
+  (def a32 (linalg/astype a :f32))
+  (def c32 (linalg/to-array (linalg/matmul a32 a32 :threads 1)))
+  (assert (all-same? c32 (linalg/to-array (linalg/matmul a32 a32 :threads 5))) "f32 matmul threads identical"))
+(let [x (linalg/randn 1500000 :rng rg) y (linalg/randn 1500000 :rng rg)
+      xf (linalg/to-array x) yf (linalg/to-array y)
+      z (linalg/to-array (linalg/add x y))]
+  (def ok @[true])
+  (for i 0 (length z) (unless (same? (z i) (+ (xf i) (yf i))) (put ok 0 false)))
+  (assert (ok 0) "large (threaded) add exact"))
+
 # NaN, inf, -0.0 propagate as in the VM
 (let [sp [0.0 -0.0 math/inf (- math/inf) math/nan 1 -2 3 -0.0]
       t (linalg/from-array sp 3 3)]
@@ -120,7 +148,7 @@
   (assert (all-same? (linalg/to-array (linalg/add xt xt)) (map |(+ $ $) (linalg/to-array xt))) "strided add"))
 
 # ---------------------------------------------------------- reductions ---
-(each n [0 1 2 255 256 257 4095 4096 4097 10007]
+(each n [0 1 2 255 256 257 4095 4096 4097 10007 65536 65537 200003 2500000]
   (def x (linalg/randn n :rng rg))
   (def xf (linalg/to-array x))
   (assert (same? (linalg/sum x) (ref-sum xf)) (string "sum order n=" n))
@@ -165,7 +193,15 @@
   (for t 0 4
     (unless (same? (u (* 256 t)) (mrg-ref lane0)) (put ok 0 false))
     (unless (same? (u (+ 3 (* 256 t))) (mrg-ref lane3)) (put ok 0 false)))
-  (assert (ok 0) "each lane is the classic MRG32k3a sequence"))
+  (assert (ok 0) "each lane is the classic MRG32k3a sequence")
+  # many steps of every lane (exact reductions at the modulus boundaries)
+  (def lanes (seq [l :range [0 256]]
+    (def s2 (tvec/to-array (r :state)))
+    @[(s2 l) (s2 (+ 256 l)) (s2 (+ 512 l)) (s2 (+ 768 l)) (s2 (+ 1024 l)) (s2 (+ 1280 l))]))
+  (def u2 (linalg/to-array (linalg/rand 400000 :rng r)))
+  (var bad 0)
+  (for i 0 400000 (unless (same? (u2 i) (mrg-ref (lanes (% i 256)))) (++ bad)))
+  (assert (= 0 bad) "400000 lane outputs match the scalar MRG32k3a"))
 (let [a (linalg/rng 77) b (linalg/rng 77)]
   (def whole (linalg/to-array (linalg/randn 5000 :rng a)))
   (def parts (array/concat (linalg/to-array (linalg/randn 1 :rng b)) (linalg/to-array (linalg/randn 2999 :rng b))

@@ -7731,6 +7731,7 @@
 
   (def local-headers
     ["src/include/bender-native-v2.h"
+     "src/core/linalg_rt.h"
      "src/include/bender-native-private.h"
      "src/core/gc_nursery_pages.h" "src/core/gc_nursery_ticket.h"
      "src/core/gc_nursery.h"
@@ -7930,7 +7931,8 @@
       # AI-authored: automatic (contention-armed) quantum (appended).
       "src/core/quantum_auto.c"
       # AI-authored: linalg's C bridge (appended: layout-neutral).
-      "src/core/linalg_rt.c"])
+      "src/core/linalg_rt.c"
+      "src/core/linalg_pool.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

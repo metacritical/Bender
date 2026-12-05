@@ -134,7 +134,7 @@
                            (if (= :f32 (n :dtype)) (linalg/astype t :f32) t))
                   :transpose (linalg/transpose (a 0) (at :perm))
                   :cat (la-cat (at :axis) a)
-                  :matmul (la-matmul (a 0) (a 1))
+                  :matmul (la-matmul (a 0) (a 1) (at :threads))
                   :gram (la-matmul (linalg/transpose (a 0)) (a 0))
                   :pow (la-pow (a 0) (at :p))
                   :add (la-ew 0 (a 0) (a 1))

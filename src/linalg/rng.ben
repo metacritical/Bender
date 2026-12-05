@@ -28,15 +28,15 @@
     (def s21 (get st (+ l 1024)))
     (def s22 (get st (+ l 1280)))
     (def p1a (- (* 1403580.0 s11) (* 810728.0 s10)))
-    (def p1b (- p1a (* 4294967087.0 (- (+ (* p1a 2.3283064870129361e-10) 6755399441055744.0) 6755399441055744.0))))
+    (def p1b (- p1a (* 4294967087.0 (- (+ (* p1a 2.328306549837829e-10) 6755399441055744.0) 6755399441055744.0))))
     (def p1c (+ p1b 4294967087.0))
-    (def p1 (- p1c (* 4294967087.0 (- (+ (- (* p1c 2.3283064870129361e-10) 0.49999999988358468) 6755399441055744.0) 6755399441055744.0))))
+    (def p1 (- p1c (* 4294967087.0 (- (+ (- (* p1c 2.328306549837829e-10) 0.49999999988358468) 6755399441055744.0) 6755399441055744.0))))
     (def p2a (- (* 527612.0 s22) (* 1370589.0 s20)))
-    (def p2b (- p2a (* 4294944443.0 (- (+ (* p2a 2.3283187437578570e-10) 6755399441055744.0) 6755399441055744.0))))
+    (def p2b (- p2a (* 4294944443.0 (- (+ (* p2a 2.3283188252407387e-10) 6755399441055744.0) 6755399441055744.0))))
     (def p2c (+ p2b 4294944443.0))
-    (def p2 (- p2c (* 4294944443.0 (- (+ (- (* p2c 2.3283187437578570e-10) 0.49999999988358468) 6755399441055744.0) 6755399441055744.0))))
+    (def p2 (- p2c (* 4294944443.0 (- (+ (- (* p2c 2.3283188252407387e-10) 0.49999999988358468) 6755399441055744.0) 6755399441055744.0))))
     (def d (+ (- p1 p2) 4294967087.0))
-    (def u (- d (* 4294967087.0 (- (+ (- (* d 2.3283064870129361e-10) 0.50000000011641532) 6755399441055744.0) 6755399441055744.0))))
+    (def u (- d (* 4294967087.0 (- (+ (- (* d 2.328306549837829e-10) 0.50000000011641532) 6755399441055744.0) 6755399441055744.0))))
     (put st l s11)
     (put st (+ l 256) s12)
     (put st (+ l 512) p1)
@@ -98,15 +98,6 @@
   [seed]
   (set linalg-default-rng (linalg/rng seed))
   linalg-default-rng)
-
-(defn- rng-aux1 [r]
-  # One uniform of the auxiliary lanes (ziggurat slow paths only).
-  (when (>= (r :apos) rng-lanes)
-    (linalg-mrg-step! (r :aux) (r :abuf) 0)
-    (put r :apos 0))
-  (def p (r :apos))
-  (put r :apos (+ p 1))
-  (get (r :abuf) p))
 
 (defn- rng-refill! [r]
   # Refill the uniform buffer: rng-ubuf / 256 steps of every lane.
@@ -172,17 +163,13 @@
 # extra uniforms from the stream's auxiliary lanes. The sequence of normals
 # is therefore a pure function of the stream state, however the draws are
 # split into calls.
-(defn- zig-layer [u1]
-  # floor(128 u1) without a branch: u1 is a multiple of 1/(m1+1), so 128 u1
-  # is never within 2^-26 below an integer it does not equal.
-  (- (+ (+ (* 128.0 u1) -0.4999999850988388) 6755399441055744.0) 6755399441055744.0))
-
 (defn- linalg-zig-pass! {:hint {:params [:f64-array :f64-array :f64-array :f64-array :long :long :f64-array] :returns :long}}
   [u x rt out o n rej]
   (var nr 0)
   (for i 0 n
     (def w (- (* 2.0 (get u (+ i i))) 1.0))
-    # the layer: same operations as zig-layer
+    # the layer: floor(128 u) without a branch (u is a multiple of
+    # 1/(m1+1), so 128 u is never within 2^-26 below an integer it is not)
     (def k (- (+ (+ (* 128.0 (get u (+ i i 1))) -0.4999999850988388) 6755399441055744.0) 6755399441055744.0))
     (def r (get rt k))
     # |w| < r as two comparisons; both branches end in a number (no
@@ -192,34 +179,61 @@
       (do (put rej nr i) (set nr (+ nr 1)))))
   nr)
 
-(defn- zig-continue [r w0 k0]
-  # ZIGNOR after the failed rectangle test of attempt (w0, k0); later
-  # attempts and the tests' uniforms come from the auxiliary lanes.
-  (var w w0)
-  (var k k0)
-  (var result nil)
-  (while (nil? result)
-    (if (= k 0)
-      (do # tail beyond R
-        (var x 0.0) (var y 0.0)
-        (while true
-          (set x (/ (math/log (rng-aux1 r)) zig-r))
-          (set y (math/log (rng-aux1 r)))
-          (if (>= (* -2.0 y) (* x x)) (break)))
-        (set result (if (< w 0.0) (- x zig-r) (- zig-r x))))
-      (do # wedge
-        (def xi (get zig-x k))
-        (def xj (get zig-x (+ k 1)))
-        (def x (* w xi))
-        (def f0 (math/exp (* -0.5 (- (* xi xi) (* x x)))))
-        (def f1 (math/exp (* -0.5 (- (* xj xj) (* x x)))))
-        (if (< (+ f1 (* (rng-aux1 r) (- f0 f1))) 1.0) (set result x))))
-    (when (nil? result)
-      # a fresh attempt
-      (set w (- (* 2.0 (rng-aux1 r)) 1.0))
-      (set k (zig-layer (rng-aux1 r)))
-      (if (< (math/abs w) (get zig-rt k)) (set result (* w (get zig-x k))))))
-  result)
+(defn- zig-fix! [r u x rt tmp to rej nr]
+  # Every attempt recorded by linalg-zig-pass! continues exactly as ZIGNOR
+  # does after a failed rectangle test (wedge or tail test, restarting on
+  # rejection); later attempts and the tests' uniforms come from the
+  # stream's auxiliary lanes (abuf/apos, refilled one lane step at a time,
+  # so the auxiliary sequence never depends on call boundaries).
+  (def ab (r :abuf))
+  (def aux (r :aux))
+  (var ap (r :apos))
+  (for q 0 nr
+    (def j (get rej q))
+    (var w (- (* 2.0 (get u (* 2 j))) 1.0))
+    (var k (- (+ (+ (* 128.0 (get u (+ (* 2 j) 1))) -0.4999999850988388) 6755399441055744.0) 6755399441055744.0))
+    (var result 0.0)
+    (var searching true)
+    (while searching
+      (if (= k 0)
+        (do # tail beyond R
+          (var tx 0.0)
+          (var more true)
+          (while more
+            (when (>= ap 256) (linalg-mrg-step! aux ab 0) (set ap 0))
+            (set tx (/ (math/log (get ab ap)) 3.442619855899))
+            (++ ap)
+            (when (>= ap 256) (linalg-mrg-step! aux ab 0) (set ap 0))
+            (def ty (math/log (get ab ap)))
+            (++ ap)
+            (if (>= (* -2.0 ty) (* tx tx)) (set more false)))
+          (set result (if (< w 0.0) (- tx 3.442619855899) (- 3.442619855899 tx)))
+          (set searching false))
+        (do # wedge
+          (def xi (get x k))
+          (def xj (get x (+ k 1)))
+          (def xx (* w xi))
+          (def f0 (math/exp (* -0.5 (- (* xi xi) (* xx xx)))))
+          (def f1 (math/exp (* -0.5 (- (* xj xj) (* xx xx)))))
+          (when (>= ap 256) (linalg-mrg-step! aux ab 0) (set ap 0))
+          (def ua (get ab ap))
+          (++ ap)
+          (when (< (+ f1 (* ua (- f0 f1))) 1.0) (set result xx) (set searching false))))
+      (when searching
+        # a fresh attempt
+        (when (>= ap 256) (linalg-mrg-step! aux ab 0) (set ap 0))
+        (set w (- (* 2.0 (get ab ap)) 1.0))
+        (++ ap)
+        (when (>= ap 256) (linalg-mrg-step! aux ab 0) (set ap 0))
+        (set k (- (+ (+ (* 128.0 (get ab ap)) -0.4999999850988388) 6755399441055744.0) 6755399441055744.0))
+        (++ ap)
+        (def rk (get rt k))
+        (when (and (< w rk) (< (- 0.0 rk) w))
+          (set result (* w (get x k)))
+          (set searching false))))
+    (put tmp (+ to j) result))
+  (put r :apos ap)
+  tmp)
 
 (def- zig-chunk 2048)
 
@@ -234,10 +248,7 @@
     (rng-fill-uniform! r u 0 (* 2 c) 1.0 0.0)
     (def to (if (= tmp out) (+ o i) 0))
     (def nr (linalg-zig-pass! u zig-x zig-rt tmp to c rej))
-    (for q 0 nr
-      (def j (get rej q))
-      (put tmp (+ to j) (zig-continue r (- (* 2.0 (get u (* 2 j))) 1.0)
-                                      (zig-layer (get u (+ (* 2 j) 1))))))
+    (if (> nr 0) (zig-fix! r u zig-x zig-rt tmp to rej nr))
     (unless (= tmp out) (for q 0 c (put out (+ o i q) (get tmp q))))
     (+= i c))
   (if (or (not= scale 1.0) (not= shift 0.0))

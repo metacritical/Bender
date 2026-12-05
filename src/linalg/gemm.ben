@@ -75,21 +75,6 @@
     (for j j0 j1 (put c (+ c0 j) (+ (get c (+ c0 j)) (* x (get b (+ b0 j)))))))
   c)
 
-# Block sizes: KC (multiple of 4) keeps a k-panel of B in L2, NC keeps the
-# rows of B touched by one pass in L1. From linalg/cpu-info, once per VM.
-(var- la-blocks nil)
-(defn- la-block-sizes []
-  (when (nil? la-blocks)
-    (def ci (linalg/cpu-info))
-    (def l1 (max 32768 (or (ci :l1d) 65536)))
-    (def l2 (max 262144 (or (ci :l2) 4194304)))
-    # 4 rows of B and 4 rows of C per pass in half of L1.
-    (def nc (max 64 (* 16 (math/floor (/ (/ l1 2) (* 8 8 16))))))
-    # A k-panel of B (KC x NC doubles) in a quarter of L2.
-    (def kc (max 64 (* 4 (math/floor (/ (/ l2 4) (* 8 nc 4))))))
-    (set la-blocks {:kc kc :nc nc}))
-  la-blocks)
-
 (defn- la-gemm-block64 [c co ldc a ao sa lda b bo ldb m i0 i1 k0 k1 j0 j1 sym]
   # C rows [i0, i1) += A[i, k0..k1) * B[k0..k1, j0..j1). With sym, only
   # columns j >= the block's first row are computed (upper triangle).
@@ -138,27 +123,58 @@
     (for j 0 i (put c (+ co (* i ldc) j) (get c (+ co (* j ldc) i)))))
   c)
 
-(defn- la-gemm-raw [dt c a ao sa lda b bo ldb m n p sym]
-  # c: fresh zeroed m x n row-major. A element (i,k) = a[ao + i*lda + k*sa],
-  # B element (k,j) = b[bo + k*ldb + j]. sym: the product is known to be
-  # symmetric with identical products in C[i,j] and C[j,i] (gram, square of
-  # a symmetric matrix): compute the upper triangle, mirror it.
+(defn- la-gemm-rows [f64 c a ao sa lda b bo ldb m n p sym i0 i1]
+  # Rows [i0, i1) of c (fresh, zeroed, m x n row-major) += A * B. A element
+  # (i,k) = a[ao + i*lda + k*sa], B element (k,j) = b[bo + k*ldb + j]. sym:
+  # the product is symmetric with identical products in C[i,j] and C[j,i]
+  # (gram, square of a symmetric matrix): only the upper triangle is
+  # computed (la-mirror! completes it). Row ranges are disjoint per task, so
+  # the result does not depend on how rows are split among threads.
   (def bs (la-block-sizes))
   (def kc (bs :kc)) (def nc (bs :nc))
-  (def blk (if (= dt :f64) la-gemm-block64 la-gemm-block32))
   (var j0 0)
   (while (< j0 n)
     (def j1 (min n (+ j0 nc)))
-    (var k0 0)
-    (while (< k0 p)
-      (def k1 (min p (+ k0 kc)))
-      (blk c 0 n a ao sa lda b bo ldb m 0 (if sym (min m j1) m) k0 k1 j0 j1 sym)
-      (set k0 k1))
+    (def r1 (if (= sym 1) (min i1 j1) i1))
+    (when (< i0 r1)
+      (var k0 0)
+      (while (< k0 p)
+        (def k1 (min p (+ k0 kc)))
+        (if (= f64 1)
+          (la-gemm-block64 c 0 n a ao sa lda b bo ldb m i0 r1 k0 k1 j0 j1 (= sym 1))
+          (la-gemm-block32 c 0 n a ao sa lda b bo ldb m i0 r1 k0 k1 j0 j1 (= sym 1)))
+        (set k0 k1)))
     (set j0 j1))
+  c)
+
+(defn linalg/gemm-task
+  "Internal: one worker task of a threaded matmul (rows [i0, i1) of C)."
+  [f64 c a ao sa lda b bo ldb m n p sym i0 i1]
+  (unless la-attached (la-attach))
+  (la-gemm-rows f64 c a ao sa lda b bo ldb m n p sym i0 i1)
+  nil)
+
+(defn- la-gemm-raw [dt c a ao sa lda b bo ldb m n p sym threads]
+  (def f64 (if (= dt :f64) 1 0))
+  (def sy (if sym 1 0))
+  (def t (la-threads threads (* 2 m n p) m))
+  (if (= t 1)
+    (la-gemm-rows f64 c a ao sa lda b bo ldb m n p sy 0 m)
+    (do
+      # About four row chunks (multiples of 4 rows) per thread; workers take
+      # them in order as they free up.
+      (def chunk (* 4 (math/ceil (/ m (* 16 t)))))
+      (def tasks @[])
+      (var i 0)
+      (while (< i m)
+        (array/push tasks [f64 c a ao sa lda b bo ldb m n p sy i (min m (+ i chunk))])
+        (+= i chunk))
+      (unless (linalg/parallel 'linalg/gemm-task tasks t)
+        (each tk tasks (la-gemm-rows ;tk)))))
   (if sym (la-mirror! c 0 n n))
   c)
 
-(defn- la-matmul [a b]
+(defn- la-matmul [a b &opt threads]
   (def sa (a :shape)) (def sb (b :shape))
   (unless (and (= 2 (length sa)) (= 2 (length sb)) (= (sa 1) (sb 0)))
     (errorf "linalg/matmul: shapes %v and %v do not multiply" sa sb))
@@ -179,7 +195,7 @@
   # or unit i-stride (a transposed view: the gram case).
   (la-gemm-raw dt (out :data) (aa :data) (aa :offset) ((aa :strides) 1) ((aa :strides) 0)
                (bb :data) (bb :offset) ((bb :strides) 0) m n p
-               (and (or gram sq) (= m n) (= dt (a :dtype)) (= dt (b :dtype))))
+               (and (or gram sq) (= m n) (= dt (a :dtype)) (= dt (b :dtype))) threads)
   (if (or gram sq) (put out :symmetric true))
   out)
 
@@ -189,6 +205,9 @@
   (while (< i (length args)) (put o (args i) (args (+ i 1))) (+= i 2))
   (when-let [fp (o :fp)]
     (unless (= fp :exact) (errorf "linalg: :fp %v is not available (only :exact)" fp)))
+  (when-let [t (o :threads)]
+    (unless (and (number? t) (= t (math/floor t)) (>= t 1))
+      (errorf "linalg: :threads expects a positive integer, got %v" t)))
   o)
 
 (defn linalg/matmul
@@ -200,8 +219,8 @@
   [a b & opts]
   (if (la-any-node a b) (break ((la-late :node) :matmul [a b] (la-opts opts))))
   (la-cross)
-  (la-opts opts)
-  (la-matmul ((la-late :eval) a) ((la-late :eval) b)))
+  (def o (la-opts opts))
+  (la-matmul ((la-late :eval) a) ((la-late :eval) b) (o :threads)))
 
 (defn linalg/gram
   "AᵀA without forming the transpose (symmetric; same contract as matmul)."

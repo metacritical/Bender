@@ -4,9 +4,12 @@
 # the scalar operation (one IEEE op per element). Broadcasting follows the
 # NumPy rule (trailing dimensions equal or 1). Reductions have a fixed,
 # documented order (docs/internals/linalg-design.md, "Evaluation contract"):
-# sum over n < 4096 elements runs left to right from -0.0; larger sums use
-# 256 lanes (lane l adds elements l, l+256, ... in order) then a fixed
-# pairwise tree over the lanes. trace is a left-to-right sum of the diagonal.
+# sum over n < 4096 elements runs left to right from -0.0; larger sums cut
+# the elements into blocks of 65536, sum each block with 256 lanes (lane l
+# adds elements l, l+256, ... in order) and a fixed pairwise tree over the
+# lanes, then add the block sums left to right from -0.0. Blocks may run on
+# different threads; the order never changes. trace is a left-to-right sum
+# of the diagonal.
 
 # Contiguous f64 kernels (vectorized by the AOT compiler).
 (defn- la-add64! {:hint {:params [:f64-array :long :f64-array :long :f64-array :long :long]}}
@@ -47,6 +50,26 @@
 (def- la-ew-tt [la-add64! la-sub64! la-mul64! la-div64!])
 (def- la-ew-ts [la-adds64! la-subs64! la-muls64! la-divs64!])
 (def- la-ew-st [la-sadd64! la-ssub64! la-smul64! la-sdiv64!])
+
+(defn linalg/ew-task
+  "Internal: one worker task of a threaded element-wise op (o[oo..oo+n))."
+  [op o oo a ao b bo n]
+  (unless la-attached (la-attach))
+  ((la-ew-tt op) o oo a ao b bo n)
+  nil)
+
+(defn- la-ew-par [op o a ao b bo n]
+  # Contiguous f64 element-wise op; chunks on several threads from 2^20
+  # elements (each element is still one IEEE op, so the result is the same).
+  (def t (if (< n 1048576) 1 (la-threads nil (* 32 n) (/ n 16384))))
+  (if (= t 1)
+    ((la-ew-tt op) o 0 a ao b bo n)
+    (do
+      (def per (* 1024 (math/ceil (/ n (* 1024 t)))))
+      (def tasks (seq [s :range [0 n per]] [op o s a (+ ao s) b (+ bo s) (min per (- n s))]))
+      (unless (linalg/parallel 'linalg/ew-task tasks t)
+        (each tk tasks (linalg/ew-task ;tk)))))
+  o)
 
 (defn- la-bshape [sa sb]
   (def na (length sa)) (def nb (length sb))
@@ -97,7 +120,7 @@
       (if (= n 0) (break out))
       (if (and (= dt :f64) (= :f64 (a :dtype)) (= :f64 (b :dtype))
                (deep= shape (a :shape)) (deep= shape (b :shape)) (la-contig? a) (la-contig? b))
-        (do ((la-ew-tt op) (out :data) 0 (a :data) (a :offset) (b :data) (b :offset) n) (break out)))
+        (do (la-ew-par op (out :data) (a :data) (a :offset) (b :data) (b :offset) n) (break out)))
       (def sa (la-bstrides a shape)) (def sb (la-bstrides b shape))
       (def nd (length shape))
       (if (= nd 0)
@@ -157,6 +180,26 @@
   (for l 0 h (put acc l (+ (get acc l) (get acc (+ l h)))))
   acc)
 
+(defn- la-block-sum64 [x o n]
+  # One block: 256 lanes, then the pairwise lane tree.
+  (def acc (double-array 256 -0.0))
+  (def full (* 256 (math/floor (/ n 256))))
+  (var i 0)
+  (while (< i full) (la-lane-acc64! acc x (+ o i) 256) (+= i 256))
+  (if (< full n) (la-lane-acc64! acc x (+ o full) (- n full)))
+  (var h 128)
+  (while (>= h 1) (la-lane-half64! acc h) (set h (/ h 2)))
+  (get acc 0))
+
+(defn linalg/sum-task
+  "Internal: one worker task of a threaded sum (block sums into out[k0..])."
+  [x o n b0 b1 out]
+  (unless la-attached (la-attach))
+  (for b b0 b1
+    (def s (+ o (* b 65536)))
+    (put out b (la-block-sum64 x s (min 65536 (- (+ o n) s)))))
+  nil)
+
 (defn- la-sum-flat [x o n]
   # The documented summation order over x[o .. o+n).
   (cond
@@ -164,14 +207,19 @@
     (do
       (def x64 (if (= :f64 (tvec/kind x)) x (tvec/convert (tvec/slice x o (+ o n)) :f64)))
       (def o64 (if (= :f64 (tvec/kind x)) o 0))
-      (def acc (double-array 256 -0.0))
-      (def full (* 256 (math/floor (/ n 256))))
-      (var i 0)
-      (while (< i full) (la-lane-acc64! acc x64 (+ o64 i) 256) (+= i 256))
-      (if (< full n) (la-lane-acc64! acc x64 (+ o64 full) (- n full)))
-      (var h 128)
-      (while (>= h 1) (la-lane-half64! acc h) (set h (/ h 2)))
-      (get acc 0))))
+      (def nb (math/ceil (/ n 65536)))
+      (def parts (double-array nb))
+      (def t (if (< nb 2) 1 (la-threads nil n nb)))
+      (if (= t 1)
+        (linalg/sum-task x64 o64 n 0 nb parts)
+        (do
+          (def per (math/ceil (/ nb t)))
+          (def tasks (seq [b :range [0 nb per]] [x64 o64 n b (min nb (+ b per)) parts]))
+          (unless (linalg/parallel 'linalg/sum-task tasks t)
+            (each tk tasks (linalg/sum-task ;tk)))))
+      (var s -0.0)
+      (for b 0 nb (set s (+ s (get parts b))))
+      s)))
 
 (defn- la-sum [t]
   (def c (linalg/contiguous t))

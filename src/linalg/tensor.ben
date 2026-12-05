@@ -217,3 +217,29 @@
   [t value & idx]
   (put (t :data) (la-flat-index t idx) value)
   t)
+
+# Block sizes: KC (multiple of 4) keeps a k-panel of B in L2, NC keeps the
+# rows of B touched by one pass in L1. From linalg/cpu-info, once per VM.
+(var- la-blocks nil)
+(defn- la-block-sizes []
+  (when (nil? la-blocks)
+    (def ci (linalg/cpu-info))
+    (def l1 (max 32768 (or (ci :l1d) 65536)))
+    (def l2 (max 262144 (or (ci :l2) 4194304)))
+    # 4 rows of B and 4 rows of C per pass in half of L1.
+    (def nc (max 64 (* 16 (math/floor (/ (/ l1 2) (* 8 8 16))))))
+    # A k-panel of B (KC x NC doubles) in a quarter of L2.
+    (def kc (max 64 (* 4 (math/floor (/ (/ l2 4) (* 8 nc 4))))))
+    (set la-blocks {:kc kc :nc nc :cores (max 1 (or (ci :perf-cores) 1))}))
+  la-blocks)
+
+(defn- la-threads [req work rows]
+  # Automatic: one thread below ~3e7 flops (thread start-up and
+  # synchronization would dominate), else the performance cores, at most
+  # one per 16 rows. :threads n caps it. The result never changes with it.
+  (def cores ((la-block-sizes) :cores))
+  (cond
+    req (max 1 (min req cores (math/ceil (/ rows 4))))
+    (< work 3e7) 1
+    (max 1 (min cores (math/floor (/ rows 16))))))
+

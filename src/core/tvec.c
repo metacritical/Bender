@@ -96,6 +96,27 @@ static BenderTVec *tv_new(int kind, int64_t n) {
     bender_gcpressure(bytes);
     return v;
 }
+/* AI-authored (linalg worker pool, linalg_pool.c): a view of storage owned
+ * by another VM's tvec. No block, so this VM's GC never frees the storage;
+ * the pool detaches the view (length 0, bounds-checked from then on) before
+ * the owner's call returns. */
+Bender bender_tvec_borrow(void *data, int64_t length, int f64, int foreign_nan) {
+    BenderTVec *v = bender_abstract(&tv_type, sizeof(*v));
+    v->block = NULL; v->data = data; v->length = length;
+    v->kind = (uint8_t)(f64 ? TV_F64 : TV_F32); v->foreign_nan = (uint8_t)(foreign_nan != 0);
+    return bender_wrap_abstract(v);
+}
+void bender_tvec_unborrow(Bender x) {
+    BenderTVec *v = bender_unwrap_abstract(x);
+    v->data = NULL; v->length = 0;
+}
+int bender_tvec_raw(Bender x, void **data, int64_t *length, int *f64, int *foreign_nan) {
+    if (!bender_checkabstract(x, &tv_type)) return 0;
+    BenderTVec *v = bender_unwrap_abstract(x);
+    if (v->kind != TV_F64 && v->kind != TV_F32) return 0;
+    *data = v->data; *length = v->length; *f64 = v->kind == TV_F64; *foreign_nan = v->foreign_nan;
+    return 1;
+}
 #ifdef BENDER_INT_TYPES
 #define TV_WIDE_ADVICE "; use tvec/get64"
 #else
