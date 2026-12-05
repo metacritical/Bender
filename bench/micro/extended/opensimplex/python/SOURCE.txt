@@ -1,3 +1,4 @@
-AI-authored (agent-generated) translation of the "opensimplex" benchmark into python (no upstream implementation
-exists for this benchmark x language pair, or the upstream one is unusable);
-see the header comment in the source file for the program it was translated from.
+AI-authored (agent-generated) translation, written fresh from opensimplex/c/opensimplex.c (itself an AI-authored
+implementation of Kurt Spencer's public-domain OpenSimplex algorithm, https://gist.github.com/KdotJPG/b1270127455a94ac5d19).
+Lineage: public-domain algorithm -> our C file -> this file.  No third-party source file is included or was used as a
+source (an earlier version of this port, derived from a repository without a license, was discarded and regenerated).
