@@ -106,11 +106,13 @@
   (def m ((x :shape) 0)) (def p ((x :shape) 1))
   (unless (and (= p ((y :shape) 0)) (= m ((y :shape) 1))) (error "linalg/trace: product is not square"))
   (if (or (not= :f64 (x :dtype)) (not= :f64 (y :dtype))) (break (la-trace (la-matmul x y))))
-  (def ys (if (y :symmetric) 1 m))
+  # A symmetric y is read along rows (the hint is verified: gemm.ben).
+  (def ysym (and (y :symmetric) (la-sym-values? y)))
+  (def ys (if ysym 1 m))
   (var s -0.0)
   (for i 0 m
     (set s (+ s (la-dotk64 (x :data) (+ (x :offset) (* i p)) (y :data)
-                           (+ (y :offset) (if (y :symmetric) (* i m) i)) ys p))))
+                           (+ (y :offset) (if ysym (* i m) i)) ys p))))
   s)
 
 # ------------------------------------------------------------ single eval

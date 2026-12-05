@@ -174,7 +174,43 @@
   (if sym (la-mirror! c 0 n n))
   c)
 
-(defn- la-matmul [a b &opt threads]
+(defn- la-sym-row64 {:hint {:params [:f64-array :long :long :long :long :long] :returns :long}}
+  [d ra sa rb sb m]
+  # How many of the pairs d[ra + j*sa], d[rb + j*sb] (j < m) are not equal
+  # (a NaN is unequal). Written with <= and >= (the loop strip has no eq).
+  (var bad 0)
+  (for j 0 m
+    (set bad (+ bad (let [x (get d (+ ra (* j sa))) y (get d (+ rb (* j sb)))]
+                      (if (<= x y) (if (>= x y) 0 1) 1)))))
+  bad)
+
+(defn- la-sym-values? [t]
+  # t is square and t[i,j] = t[j,i] for every pair. :symmetric is only a
+  # hint: a tensor's storage stays writable (linalg/set-at!, views sharing
+  # :data, tvec puts), so a stale hint must never pick the mirrored triangle.
+  # `=` suffices: products that differ only in the sign of a zero give the
+  # same fold from +0.0; a NaN pair fails (the full product is computed).
+  (def s (t :shape))
+  (unless (and (= 2 (length s)) (= (s 0) (s 1))) (break false))
+  (def n (s 0)) (def d (t :data)) (def o (t :offset))
+  (def s0 ((t :strides) 0)) (def s1 ((t :strides) 1))
+  (def f64 (= :f64 (tvec/kind d)))
+  (var ok true)
+  (var i 1)
+  # Row i left of the diagonal, (i,j) at o + i*s0 + j*s1, against column i
+  # above it, (j,i) at o + i*s1 + j*s0.
+  (while (and ok (< i n))
+    (def ra (+ o (* i s0))) (def rb (+ o (* i s1)))
+    (if f64
+      (if (> (la-sym-row64 d ra s1 rb s0 i) 0) (set ok false))
+      (for j 0 i
+        (unless (= (get d (+ ra (* j s1))) (get d (+ rb (* j s0)))) (set ok false))))
+    (++ i))
+  ok)
+
+(defn- la-matmul [a b &opt threads trusted]
+  # trusted: a's :symmetric hint was set by linalg itself on a value no
+  # caller could have written since (la-pow's own products).
   (def sa (a :shape)) (def sb (b :shape))
   (unless (and (= 2 (length sa)) (= 2 (length sb)) (= (sa 1) (sb 0)))
     (errorf "linalg/matmul: shapes %v and %v do not multiply" sa sb))
@@ -183,7 +219,7 @@
   # Gram fusion: (transpose X) * X on the same storage -> no transposed copy.
   (def gram (and (= (a :data) (b :data)) (= (a :offset) (b :offset))
                  (= ((a :strides) 0) ((b :strides) 1)) (= ((a :strides) 1) ((b :strides) 0))))
-  (def sq (and (a :symmetric) (= a b)))
+  (def sq (and (a :symmetric) (= a b) (or trusted (la-sym-values? a))))
   (def out (la-new dt [m n] (a :device)))
   (if (= m 0) (break out))
   (if (= n 0) (break out))
@@ -237,13 +273,15 @@
   # Binary powering, right to left: squares of the base, products into the
   # result in increasing bit order (a fixed sequence for each p).
   (var result nil)
+  # The caller's :symmetric hint is checked once here; every later operand
+  # is a product made below (hint set by la-matmul itself), so trusted.
   (var base (linalg/contiguous a))
-  (if (a :symmetric) (put base :symmetric true))
+  (if (a :symmetric) (set base (merge base {:symmetric (la-sym-values? base)})))
   (var q p)
   (while (> q 0)
-    (if (= 1 (% q 2)) (set result (if result (la-matmul result base) base)))
+    (if (= 1 (% q 2)) (set result (if result (la-matmul result base nil true) base)))
     (set q (math/floor (/ q 2)))
-    (if (> q 0) (set base (la-matmul base base))))
+    (if (> q 0) (set base (la-matmul base base nil true))))
   result)
 
 (defn linalg/pow

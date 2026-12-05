@@ -82,7 +82,9 @@ call the same core functions, so both produce identical bits (checked by
   structure (vector lanes span different `C[i,j]`).
 - `gram` and squares of symmetric matrices compute the upper triangle and
   mirror it; `C[j,i]` has the same products in the same order as `C[i,j]`,
-  so this is exact.
+  so this is exact. A result's `:symmetric` flag is only a hint (its storage
+  stays writable through `set-at!`, views and tvec puts): a square, `pow` or
+  fused trace checks the values (`a[i,j] = a[j,i]`, O(n²)) before using it.
 - `pow`: binary powering, right to left (squares of the base; products into
   the result in increasing bit order).
 - `sum`: below 4096 elements, left to right from `-0.0` (the identity, so a

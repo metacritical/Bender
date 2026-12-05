@@ -104,6 +104,24 @@
   (for i 0 11 (set tr (+ tr (g4 (* i 12)))))
   (assert (same? (linalg/trace (linalg/pow g 4)) tr) "trace exact"))
 
+# A :symmetric result whose storage was written since (set-at!, a view)
+# is no longer symmetric: products must not mirror a stale triangle.
+(let [s (rnd 9 9)]
+  (def g (linalg/gram s))
+  (linalg/set-at! g 100 0 1)
+  (linalg/set-at! (linalg/slice g 2) -7 5)
+  (def gf (linalg/to-array g))
+  (def g2 (ref-matmul gf 9 9 gf 9 false))
+  (def g4 (ref-matmul g2 9 9 g2 9 false))
+  (assert (all-same? (linalg/to-array (linalg/matmul g g)) g2) "square of a written gram exact")
+  (assert (all-same? (linalg/to-array (linalg/pow g 4)) g4) "pow of a written gram exact")
+  # trace(X * g) with X lazy: the fused trace reads g by rows only when g
+  # really is symmetric.
+  (def x (linalg/rand 9 9 :rng (linalg/rng 77)))
+  (def want (linalg/trace (linalg/matmul x g)))
+  (def got (linalg/eval (linalg/graph (fn [] (linalg/trace (linalg/matmul (linalg/rand 9 9 :rng (linalg/rng 77)) g))))))
+  (assert (same? got want) "fused trace with a written gram exact"))
+
 # A forked child (os/posix-fork) has no pool workers: threaded ops still
 # finish there, with the same bits.
 (when (and (not= :windows (os/which)) (os/getenv "BENDER_LINALG_FORK_TEST" "1"))

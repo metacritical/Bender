@@ -16,7 +16,7 @@
   "Reset the linalg/stats counters to zero."
   []
   (eachk k la-counters (put la-counters k 0))
-  la-counters)
+  (table/clone la-counters))
 
 # Every function of the library, for linalg/native-attach.
 (put la-late :roots
