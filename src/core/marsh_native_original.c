@@ -97,16 +97,17 @@ const uint8_t *bender_unmarshal_native_original(BenderCFunction key,
     BenderSignal sig = bender_try(&ts);
     if (!sig) {
         /* Host birth: see the comment at the top of this file.
-         * bender_restore puts the running fiber back. */
+         * bender_restore puts the running fiber back. No collection runs
+         * inside unmarshal (allocation never collects), so detaching the
+         * running fiber here cannot hide its stack from a collector. */
+        bender_vm.fiber = NULL;
+        bender_vm.gc_alloc_ctx = NULL;
         Bender original = bender_unmarshal(data, len, nflags, NULL, NULL);
-        { BenderFiber *dbg = bender_vm.gc_alloc_ctx ? bender_vm.gc_alloc_ctx : bender_vm.fiber; fprintf(stderr, "DBG mno strict=%d ctx=%p fiber=%p\n", dbg ? dbg->heap_strict : -1, (void*)bender_vm.gc_alloc_ctx, (void*)bender_vm.fiber); }
         /* A discard decode (DECREF) only releases references. Otherwise
          * the wrapper must end up with a fallback: install succeeds, or
          * keeps an already installed original. */
-        fprintf(stderr, "DBG vm=%p key=%p had=%d\n", (void*)&bender_vm, (void*)key, bender_checktype(bender_native_leaf_original(key), BENDER_FUNCTION));
         if (!decref && !bender_native_leaf_install(key, original))
             ok = bender_checktype(bender_native_leaf_original(key), BENDER_FUNCTION);
-        fprintf(stderr, "DBG ok=%d now=%d\n", ok, bender_checktype(bender_native_leaf_original(key), BENDER_FUNCTION));
     }
     bender_restore(&ts);
     bender_vm.gc_alloc_ctx = saved_ctx;

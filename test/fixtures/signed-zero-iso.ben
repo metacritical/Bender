@@ -29,16 +29,19 @@
     (def outer-lane (proc/self-lane))
     (proc/spawn-isolated
       (fn []
-        # Everything inside try: a failure must reach the main VM, not hang it.
+        # The takes must run on the isolated proc's own (strict) fiber:
+        # `try` would run them in a child fiber, which is not strict, and
+        # the decode would then not be under the strict context at all. A
+        # failure kills the proc; the deadline below reports it.
+        (def q (ev/take iso-in))
+        (def [d] (ev/take iso-in))
         (ev/give iso-out
           (try
-            (do
-              (def q (ev/take iso-in))
-              (def [d] (ev/take iso-in))
-              [outer-lane (proc/self-lane)
-               (seq [v :in [1.5 -0.0 3e9 -4 (/ 0 0)]] [(q v) (d v)])])
+            [outer-lane (proc/self-lane)
+             (seq [v :in [1.5 -0.0 3e9 -4 (/ 0 0)]] [(q v) (d v)])]
             ([err] (string "iso-error " err))))))))
-(def res (ev/take iso-out))
+(def res (try (ev/with-deadline 20 (ev/take iso-out))
+           ([err] (string "iso-error no result from the isolated proc: " err))))
 (proc/lanes-stop)
 (if (string? res)
   (print res)
