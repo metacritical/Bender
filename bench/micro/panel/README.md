@@ -1,0 +1,113 @@
+# Multi-language micro-benchmark panel
+
+AI-authored tooling (agent-implemented, at the user's direction) that builds and runs the eight
+JuliaLang micro-benchmarks (`recursion_fibonacci`, `parse_integers`, `userfunc_mandelbrot`,
+`recursion_quicksort`, `iteration_pi_sum`, `matrix_statistics`, `matrix_multiply`, `print_to_file`)
+across many languages and Bender, and prints the comparison. The benchmark sources live in
+`bench/micro/upstream/<lang>/` (official JuliaLang ports, except Bender, Haxe and Zig; see below).
+
+## Run it
+
+    bench/micro/bench-all                 # full panel, 5 blocks; builds Bender (make NATIVE_EXECUTORS=1) first
+    bench/micro/bench-all --smoke         # one run per language, no warm-start spin (a build/run check, NOT a measurement)
+    make bench-all ARGS="--langs c,julia,bender --blocks 3"     # same thing through make (bench-all-smoke too)
+
+(`make bench` is the older Bender concurrency/cross-runtime benchmark and is unchanged.)
+
+Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row[,extended]`,
+`--out DIR` (scratch/build/results dir, default `$TMPDIR/bender-micro-panel`), `--no-build-bender`.
+Output: tables on the terminal, plus `DIR/results.json` (samples, versions, commands, env, host,
+build status) and `DIR/table.md`. Re-render: `python3 bench/micro/panel/analyze.py DIR/results.json`.
+
+Default languages: julia, c, rust, zig, go, swift, sbcl, javascript, luajit, python, java, haxe (HL/C),
+bender. **Fortran is vendored and builds, but is excluded from the default set** (user decision);
+run it with `--langs fortran,...` or `--all-langs`. There is no plain Lua 5.4 port: the `lua` port is
+LuaJIT FFI code, so a Lua 5.4 arm is not available. Missing toolchains are skipped and reported in
+the "Build status" section; they do not fail the run.
+
+## What is measured and fairness rules
+
+- Same workload: each port is the idiomatic upstream program for the same eight rows (sizes and
+  checks as upstream). Ports self-time in-process and print `lang,row,ms` (the minimum of their own
+  repetitions); a non-zero exit (failed check) invalidates the run.
+- Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
+  `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
+  (`BENDER_LANES=0`, `BENDER_JIT=off`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`).
+- Warm start: a 400 ms busy spin (`spin.c`, compiled by the runner) precedes every process so every
+  language starts from the same CPU clock state.
+- Alternating blocks: each block runs every language once; the starting language rotates and every
+  odd block reverses the order. Reported value = median over blocks.
+- Same BLAS where a port uses one: C, Rust, Go, Swift and Zig link the LP64 Homebrew OpenBLAS
+  (`OPENBLAS_PREFIX` overrides); Julia uses its own ILP64 OpenBLAS; Bender reaches that same Julia
+  OpenBLAS through `openblas64-adapter.c` (LP64 `cblas_dgemm` forwarding to ILP64 `cblas_dgemm64_`),
+  built by the runner. Haxe and Bender's scalar rows use no BLAS (see the Haxe README).
+- Bender: the repo's own `build/bender` (built with `NATIVE_EXECUTORS=1`), AOT `--native` image of
+  `upstream/bender/perf.ben`.
+- Versions of every toolchain are recorded in `results.json`; memory is the child's peak RSS
+  (`wait4` rusage `ru_maxrss`, the counter `/usr/bin/time -l` / `-v` print; a wrapper is avoided because
+  macOS `/usr/bin/time` strips `DYLD_*`). It is whole-process, including runtime start-up.
+- Honest flags: a row whose median is below 0.001 ms is treated as constant-folded or optimised away
+  and shown as `INVALID`, listed under "Flagged invalid measurements", and excluded from ratios and
+  geomeans (known cases: Swift `recursion_fibonacci`, Fortran `iteration_pi_sum`). Ratios to C and
+  Julia and the geomean over valid rows are shown; worst per-row spread is shown to expose noisy runs.
+- Rows are not always the same algorithm across languages (RNG streams, BLAS vs scalar loops);
+  read ratios with the per-port READMEs in mind.
+
+## Layout
+
+    bench-all            entry point (sh -> python3 panel/run.py)
+    panel/run.py         CLI, orchestration, suites, results output
+    panel/langs.py       per-language build/run recipes, patch staging, versions
+    panel/measure.py     spin, single-thread env, run with peak RSS
+    panel/analyze.py     tables, ratios, geomeans, invalid flags
+    panel/fetch-deps.sh  dSFMT v2.2.4 (sha256-checked); lua-sci and lua-xsys at pinned commits
+    panel/spin.c, openblas64-adapter.c
+    panel/patches/<lang>/*.patch
+
+Sources are copied from `upstream/<lang>` into `<out>/build/<lang>` and patched there; upstream is
+never modified. Third-party dependencies are fetched, not vendored: lua-sci
+`3fff59405ce1ea6bdee615669b275ce4ccbd02e8`, lua-xsys `aec247aa3a18cdc62338b8eaaec6652fb5127e98`.
+
+## Patches (AI-authored; applied with `patch -p1`)
+
+| language | patch | why |
+|---|---|---|
+| go | `0001-add-go-module`, `0002-add-go-sum` | upstream ships no module files (its Makefile runs `go mod tidy`); pins gonum |
+| rust | `0001-add-Cargo.lock` | reproducible dependency versions |
+| swift | `0001-macos-mrand48` | new macOS SDKs mark `mrand48` unavailable in Swift; bind the same libc symbol via `@_silgen_name` |
+| lua | `0001-macos-clock-monotonic` | `CLOCK_MONOTONIC` is 6 on macOS (1 on Linux) |
+
+Java needs no patch: the runner compiles with Maven and runs `PerfPure` (pure-Java EJML linear
+algebra) because jblas ships no arm64 native library. The Java arm therefore does not use native BLAS.
+
+## AI-authored translations
+
+`upstream/haxe` (HashLink HL/C) and `upstream/zig` are AI-authored translations of the official C
+port, not official JuliaLang ports; `upstream/bender/perf.ben` is the Bender port. Their deviations
+(for example xorshift RNG instead of dSFMT, scalar matrix loops) are documented in their own READMEs.
+All other `upstream/<lang>` directories are the official JuliaLang ports.
+
+## Adding a language
+
+1. Put the port in `bench/micro/upstream/<lang>/`; it must print `<name>,<row>,<ms>` for the eight rows
+   and exit non-zero on a failed check.
+2. Add a builder `b_<lang>(ctx)` in `panel/langs.py` returning `(argv, env)` (stage + patch with
+   `ctx.stage`, build with `ctx.sh`, raise `Skip` if the toolchain is missing), register it in
+   `BUILDERS`, `VERSION_CMDS`, and `DEFAULT_LANGS`/`ALL_LANGS`.
+3. Put any needed patches in `panel/patches/<lang>/`.
+
+## Suites and the extended-suite plug-in point
+
+`--suites` selects suites; `eight-row` is built in. The planned extended suite (time and peak memory,
+`bench/micro/extended/<benchmark>/<lang>/`) plugs in without changing the command: if
+`bench/micro/extended/suite.py` exists, `--suites extended` loads it and calls `run(ctx)`, which must
+return `(results_dict, markdown_tables)`. `ctx` provides `repo`, `out`, `build`, `deps`, `blocks`,
+`smoke`, `langs` (requested), `ready` (`{lang: (argv, env)}` for languages already built, including
+Bender), `stage/sh/tool` helpers, `measure.run_once(cmd, env, spin_bin)` (returns rc, stdout, wall,
+`rss_bytes`) and `analyze`. The results dict is stored under `results.json["suites"]["extended"]`
+and the markdown is printed and written to `table.md` after the eight-row tables.
+
+## TODO
+
+- Windows is not supported (no recipes, `wait4`/`patch`/`sh` assumed).
+- Linux is supported in spirit (`.so` adapter, KiB RSS) but only macOS/arm64 has been exercised.

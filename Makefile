@@ -551,6 +551,16 @@ bench: $(BENDER_TARGET)
 bench-bender: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) bench/concurrency.ben
 
+# Multi-language micro-benchmark panel (AI-authored): builds Bender + every available
+# language, runs the suites, prints tables. See bench/micro/panel/README.md.
+# `make bench-all ARGS="--langs c,julia,bender --blocks 3"`; bench-all-smoke = one quick run each.
+.PHONY: bench-all bench-all-smoke
+bench-all:
+	sh bench/micro/bench-all $(ARGS)
+
+bench-all-smoke:
+	sh bench/micro/bench-all --smoke $(ARGS)
+
 # This fixture requires an external watchdog to verify natural clean exit.
 .PHONY: test-lane-stop
 test-lane-stop: $(BENDER_TARGET)

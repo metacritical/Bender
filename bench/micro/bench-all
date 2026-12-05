@@ -1,0 +1,5 @@
+#!/bin/sh
+# AI-authored single entry point: build and benchmark every available language, print tables.
+# Usage: bench/micro/bench-all [--smoke] [--blocks N] [--langs a,b] [--all-langs] [--suites s1,s2] [--out DIR]
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec python3 "$here/panel/run.py" "$@"

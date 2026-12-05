@@ -1,0 +1,11 @@
+--- a/perf.lua
++++ b/perf.lua
+@@ -15,7 +15,7 @@
+ typedef struct { long tv_sec; long tv_nsec; } timespec;
+ int clock_gettime(int clk_id, timespec *tp);
+ ]]
+-local CLOCK_MONOTONIC = 1
++local CLOCK_MONOTONIC = 6 -- portability patch (AI-authored): macOS value (Linux is 1)
+ local ts = ffi.new('timespec')
+ local function now_ms()
+     ffi.C.clock_gettime(CLOCK_MONOTONIC, ts)

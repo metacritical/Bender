@@ -1,0 +1,223 @@
+"""AI-authored per-language build/run specs for the eight-row micro panel.
+
+Each builder takes a Ctx and returns (argv, env) or raises Skip (toolchain missing) or
+BuildError (toolchain present but build failed). Sources are copied from
+bench/micro/upstream/<lang> into <out>/build/<lang>, then patches/<lang>/*.patch are applied.
+"""
+import glob, os, shutil, subprocess, sys
+
+DARWIN = sys.platform == 'darwin'
+# Default panel (Fortran is vendored and buildable but only runs when requested).
+DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript', 'luajit',
+                 'python', 'java', 'haxe', 'bender']
+ALL_LANGS = DEFAULT_LANGS + ['fortran']
+# TODO(windows): no Windows toolchain recipes yet. Linux paths follow the Homebrew defaults
+# when the tools are on PATH; adjust OPENBLAS_PREFIX for distro layouts.
+
+
+class Skip(Exception):
+    pass
+
+
+class BuildError(Exception):
+    pass
+
+
+class Ctx:
+    def __init__(self, repo, out, log):
+        self.repo, self.out, self.log = repo, out, log
+        self.up = os.path.join(repo, 'bench/micro/upstream')
+        self.panel = os.path.join(repo, 'bench/micro/panel')
+        self.build = os.path.join(out, 'build')
+        self.deps = os.path.join(out, 'deps')
+        self.spin_bin = os.path.join(out, 'build/spin')
+        self.build_bender = True
+        self._blas = None
+
+    def tool(self, name):
+        p = shutil.which(name)
+        if not p:
+            raise Skip(f'{name} not found')
+        return p
+
+    @property
+    def blas(self):
+        """(prefix, libdir) of the LP64 OpenBLAS used by C/Fortran/Go/Rust/Swift/Zig."""
+        if self._blas is None:
+            prefix = os.environ.get('OPENBLAS_PREFIX', '')
+            if not prefix and shutil.which('brew'):
+                r = subprocess.run(['brew', '--prefix', 'openblas'], capture_output=True, text=True)
+                prefix = r.stdout.strip() if r.returncode == 0 else ''
+            prefix = prefix or '/usr'
+            self._blas = (prefix, os.path.join(prefix, 'lib'))
+        return self._blas
+
+    def sh(self, argv, cwd=None, env=None, what=''):
+        e = dict(os.environ)
+        e.update(env or {})
+        self.log(f'  $ {" ".join(map(str, argv))}')
+        p = subprocess.run(argv, cwd=cwd, env=e, capture_output=True, text=True)
+        if p.returncode:
+            raise BuildError(f'{what or argv[0]} failed (rc={p.returncode}): {(p.stdout + p.stderr)[-500:]}')
+        return p.stdout + p.stderr
+
+    def stage(self, lang):
+        """Copy upstream sources to the scratch build dir and apply this language's patches."""
+        dst = os.path.join(self.build, lang)
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(os.path.join(self.up, lang), dst)
+        for pf in sorted(glob.glob(os.path.join(self.panel, 'patches', lang, '*.patch'))):
+            self.sh(['patch', '-p1', '-s', '-d', dst, '-i', pf], what=f'patch {os.path.basename(pf)}')
+        return dst
+
+
+def b_c(c):
+    cc = c.tool('cc'); src = c.stage('c'); pre, lib = c.blas
+    c.sh([os.path.join(c.panel, 'fetch-deps.sh'), c.deps], what='fetch dSFMT')
+    exe = os.path.join(src, 'perf')
+    c.sh([cc, '-std=c99', '-O2', 'perf.c', '-o', exe, '-I.', '-I' + os.path.join(c.deps, 'dSFMT'),
+          '-I' + os.path.join(pre, 'include'), '-L' + lib, '-lopenblas', '-lm', '-lpthread'], cwd=src)
+    return [exe], {}
+
+
+def b_fortran(c):
+    fc = c.tool('gfortran'); src = c.stage('fortran'); pre, lib = c.blas
+    os.makedirs(os.path.join(src, 'mods'), exist_ok=True)
+    exe = os.path.join(src, 'perf')
+    c.sh([fc, '-fexternal-blas', '-fblas-matmul-limit=1', '-Jmods', '-O2', 'perf.f90', '-o', exe,
+          '-L' + lib, '-lopenblas', '-lm', '-lpthread'], cwd=src)
+    return [exe], {}
+
+
+def b_rust(c):
+    cargo = c.tool('cargo'); src = c.stage('rust'); pre, lib = c.blas
+    env = {'RUSTFLAGS': f'-L native={lib}', 'PKG_CONFIG_PATH': os.path.join(lib, 'pkgconfig')}
+    c.sh([cargo, 'build', '--release', '-q'], cwd=src, env=env)
+    return [os.path.join(src, 'target/release/julia-bench')], {}
+
+
+def b_go(c):
+    go = c.tool('go'); src = c.stage('go'); pre, lib = c.blas
+    exe = os.path.join(src, 'perf')
+    env = {'CGO_LDFLAGS': f'-L{lib} -lopenblas'}  # no CGO_CFLAGS: netlib brings its own cblas.h
+    c.sh([go, 'build', '-o', exe, 'perf.go'], cwd=src, env=env)
+    return [exe], {}
+
+
+def b_swift(c):
+    sw = c.tool('swift'); src = c.stage('swift'); pre, lib = c.blas
+    c.sh([sw, 'build', '-c', 'release', '-Xlinker', '-L' + lib, '-Xlinker', '-lopenblas'], cwd=src)
+    return [os.path.join(src, '.build/release/perf')], {}
+
+
+def b_zig(c):
+    c.tool('zig'); pre, lib = c.blas
+    out = os.path.join(c.build, 'zig')
+    o = c.sh([os.path.join(c.up, 'zig/build.sh'), out], env={'OPENBLAS_PREFIX': pre}, what='zig build')
+    return [os.path.join(out, 'zig-perf')], {}
+
+
+def b_haxe(c):
+    c.tool('haxe'); c.tool('clang')
+    out = os.path.join(c.build, 'haxe')
+    c.sh([os.path.join(c.up, 'haxe/build.sh'), out], what='haxe build')
+    return [os.path.join(out, 'haxe-perf')], {}
+
+
+def b_julia(c):
+    return [c.tool('julia'), os.path.join(c.up, 'julia/perf.jl')], {}
+
+
+def b_sbcl(c):
+    return [c.tool('sbcl'), '--noinform', '--non-interactive', '--load', os.path.join(c.up, 'sbcl/perf.lisp')], {}
+
+
+def b_javascript(c):
+    return [c.tool('node'), os.path.join(c.up, 'javascript/perf.js')], {}
+
+
+def b_python(c):
+    py = c.tool('python3')
+    r = subprocess.run([py, '-c', 'import numpy'], capture_output=True)
+    if r.returncode:
+        raise Skip('python3 without numpy')
+    return [py, os.path.join(c.up, 'python/perf.py')], {}
+
+
+def b_luajit(c):
+    lj = c.tool('luajit'); src = c.stage('lua'); pre, lib = c.blas
+    c.sh([os.path.join(c.panel, 'fetch-deps.sh'), c.deps], what='fetch lua deps')
+    lp = os.path.join(c.deps, 'luapath')
+    env = {'LUA_PATH': f'{lp}/?.lua;{lp}/?/init.lua;;', 'DYLD_FALLBACK_LIBRARY_PATH': lib,
+           'LD_LIBRARY_PATH': lib}
+    return [lj, os.path.join(src, 'perf.lua')], env
+
+
+def b_java(c):
+    mvn = c.tool('mvn'); src = c.stage('java')
+    jh = ''
+    for cand in (os.environ.get('JAVA_HOME', ''), '/opt/homebrew/opt/openjdk'):
+        if cand and os.path.exists(os.path.join(cand, 'bin/java')):
+            jh = cand
+            break
+    java = os.path.join(jh, 'bin/java') if jh else c.tool('java')
+    env = {'JAVA_HOME': jh} if jh else {}
+    c.sh([mvn, '-q', '-B', 'compile'], cwd=src, env=env)
+    cp = os.path.join(src, 'cp.txt')
+    c.sh([mvn, '-q', '-B', 'dependency:build-classpath', f'-Dmdep.outputFile={cp}'], cwd=src, env=env)
+    classpath = os.path.join(src, 'target/classes') + os.pathsep + open(cp).read().strip()
+    # PerfPure (pure-Java EJML linear algebra): jblas ships no arm64 native library.
+    return [java, '-XX:+UseSerialGC', '-cp', classpath, 'PerfPure'], env
+
+
+def b_bender(c):
+    cc = c.tool('cc'); julia = c.tool('julia')
+    repo = c.repo
+    if c.build_bender:
+        c.sh(['make', '-C', repo, 'NATIVE_EXECUTORS=1', '-j2'], what='make bender')
+    bender = os.path.join(repo, 'build/bender')
+    if not os.path.exists(bender):
+        raise BuildError('build/bender missing (run without --no-build-bender)')
+    # ILP64 OpenBLAS adapter: the LP64 cblas_dgemm Bender binds, forwarding to the same
+    # ILP64 OpenBLAS Julia loads, so both run the same DGEMM.
+    jl = c.sh([julia, '--startup-file=no', '-e', 'using OpenBLAS_jll; print(OpenBLAS_jll.libopenblas_path)']).strip().splitlines()[-1]
+    ext = 'dylib' if DARWIN else 'so'
+    out = os.path.join(c.build, 'bender'); os.makedirs(out, exist_ok=True)
+    adapter = os.path.join(out, f'openblas64-adapter.{ext}')
+    c.sh([cc, '-shared', '-fPIC', '-O2', '-o', adapter, os.path.join(c.panel, 'openblas64-adapter.c'), jl], what='adapter')
+    exe = os.path.join(out, 'bender-perf')
+    env = {'BENDER_NO_PROFILE': '1', 'BENDER_NATIVE_EXECUTORS': '1'}
+    c.sh([bender, '--aot', os.path.join(c.up, 'bender/perf.ben'), '--native', '--no-auto-pgo', '-o', exe],
+         cwd=out, env=env, what='bender --aot --native')
+    run_env = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_JIT': 'off',
+               'BENDER_ROOT_TURN_REUSE': '1', 'BENDER_BLAS_LIB': adapter}
+    return [exe], run_env
+
+
+BUILDERS = {'c': b_c, 'fortran': b_fortran, 'rust': b_rust, 'go': b_go, 'swift': b_swift, 'zig': b_zig,
+            'haxe': b_haxe, 'julia': b_julia, 'sbcl': b_sbcl, 'javascript': b_javascript,
+            'python': b_python, 'luajit': b_luajit, 'java': b_java, 'bender': b_bender}
+
+VERSION_CMDS = {'c': ['cc', '--version'], 'fortran': ['gfortran', '--version'], 'rust': ['rustc', '--version'],
+                'go': ['go', 'version'], 'swift': ['swift', '--version'], 'zig': ['zig', 'version'],
+                'haxe': ['haxe', '--version'], 'julia': ['julia', '--version'], 'sbcl': ['sbcl', '--version'],
+                'javascript': ['node', '--version'], 'python': ['python3', '--version'],
+                'luajit': ['luajit', '-v'], 'java': ['java', '-version']}
+
+
+def version(lang, repo):
+    if lang == 'bender':
+        r = subprocess.run(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True)
+        return 'bender (repo build) ' + r.stdout.strip()
+    cmd = list(VERSION_CMDS.get(lang) or [])
+    if lang == 'java':
+        jh = os.environ.get('JAVA_HOME', '')
+        for cand in (jh, '/opt/homebrew/opt/openjdk'):
+            if cand and os.path.exists(os.path.join(cand, 'bin/java')):
+                cmd = [os.path.join(cand, 'bin/java'), '-version']
+                break
+    if not cmd or not (shutil.which(cmd[0]) or os.path.exists(cmd[0])):
+        return None
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    txt = (p.stdout + p.stderr).strip().splitlines()
+    return txt[0] if txt else None
