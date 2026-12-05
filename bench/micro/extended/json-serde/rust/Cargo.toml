@@ -13,8 +13,9 @@ name = "app"
 path = "1.rs"
 
 [dependencies]
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 md5 = "0.7"
+anyhow = "1"
 
 [profile.release]
 codegen-units = 1

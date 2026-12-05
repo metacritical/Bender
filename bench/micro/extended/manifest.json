@@ -2676,7 +2676,9 @@
    "status": "vendored",
    "src_dir": "lru/go",
    "files": [
-    "1.go"
+    "1.go",
+    "go.mod",
+    "go.sum"
    ],
    "env": {
     "OMP_NUM_THREADS": "1",
@@ -2689,11 +2691,12 @@
    },
    "cwd": "{out}",
    "build": [
-    "go build -o {bin} {srcs}"
+    "(builtin cd {src} && go build -o {bin} 1.go)"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/1.go",
-   "single_thread": true
+   "single_thread": true,
+   "note": "needs network once for github.com/elliotchance/orderedmap (go.mod/go.sum in the source dir)"
   },
   {
    "benchmark": "lru",

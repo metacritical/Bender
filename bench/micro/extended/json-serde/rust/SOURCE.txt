@@ -4,3 +4,4 @@ Vendored (unmodified) from hanabi1224/Programming-Language-Benchmarks
   license: MIT, Copyright (c) 2021 hanabi1224 (see ../../LICENSE-PLB)
 Individual files may carry their own header (e.g. Computer Language Benchmarks
 Game 3-clause BSD, retained in the file itself).
+AI-authored build-file change: serde_json 'preserve_order' and 'float_roundtrip' features (reference serialisation keeps document key order); anyhow dependency added.
