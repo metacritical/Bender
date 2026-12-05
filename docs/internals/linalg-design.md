@@ -49,8 +49,12 @@ All tensor code is Bender. The C bridge holds no numeric kernel.
    vectorizable kernels), and wraps the emitted executors as
    `src/core/linalg_native_gen.c`: telemetry off, the image entry points
    made static, identifiers prefixed `la`, and an accessor
-   `bender_linalg_native_codes` listing the executors (setup-only functions
-   are left out to save code size). The file is checked in, appended at the
+   `bender_linalg_native_codes` listing the executors. Setup code and
+   drivers that loop once per row or chunk around a native kernel are left
+   out (they stay interpreted; the kernels they call are native): the
+   executors add about 0.5 MB to a native-executor build (`build/bender`
+   2.30 MB on master, 2.80 MB with linalg; 2.31 MB without the executor
+   tier). The file is checked in, appended at the
    very end of the amalgamation (its macros cannot reach core code) and
    compiled separately in `BENDER_NO_AMALG`/meson builds. It is empty unless
    `BENDER_NATIVE_EXECUTORS` is defined and the compiler is clang or GCC.

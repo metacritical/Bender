@@ -64455,16 +64455,13 @@ static __attribute__((unused)) Bender linalg_gen_protected_installer(const char 
 
 static const BenderNativeCode *const linalg_gen_codes[] = {
     &lanx_2_code, /* linalg-mrg-step! */
-    &lanx_6_code, /* rng-refill! */
     &lanx_7_code, /* linalg-copy64! */
     &lanx_8_code, /* rng-fill-uniform! */
     &lanx_10_code, /* linalg-zig-pass! */
     &lanx_11_code, /* zig-fix! */
-    &lanx_12_code, /* rng-fill-normal! */
     &lanx_17_code, /* la-numel-of */
     &lanx_33_code, /* la-copy-strided64! */
     &lanx_34_code, /* la-copy-strided */
-    &lanx_35_code, /* la-copy-rows! */
     &lanx_46_code, /* la-add64! */
     &lanx_47_code, /* la-sub64! */
     &lanx_48_code, /* la-mul64! */
@@ -64479,14 +64476,12 @@ static const BenderNativeCode *const linalg_gen_codes[] = {
     &lanx_57_code, /* la-sdiv64! */
     &lanx_58_code, /* la-ew-row! */
     &lanx_63_code, /* la-ew-scalar */
-    &lanx_64_code, /* la-ew */
     &lanx_67_code, /* la-sum-seq64 */
     &lanx_68_code, /* la-sum-seq */
     &lanx_69_code, /* la-lane-acc64! */
     &lanx_70_code, /* la-lane-half64! */
     &lanx_71_code, /* la-block-sum64 */
     &lanx_72_code, /* linalg/sum-task */
-    &lanx_75_code, /* la-trace */
     &lanx_78_code, /* la-k44 */
     &lanx_79_code, /* la-k14 */
     &lanx_80_code, /* la-k11 */
@@ -64502,14 +64497,11 @@ static const BenderNativeCode *const linalg_gen_codes[] = {
     &lanx_117_code, /* la-bdot! */
     &lanx_118_code, /* la-bk22 */
     &lanx_119_code, /* la-bgemm */
-    &lanx_122_code, /* la-bsum */
-    &lanx_123_code, /* la-bstd */
     &lanx_132_code, /* la-btrace-mm */
-    &lanx_134_code, /* la-bpow */
 };
 const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count);
 const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count) {
-    *count = 52;
+    *count = 44;
     return linalg_gen_codes;
 }
 #else

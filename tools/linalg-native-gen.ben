@@ -42,10 +42,14 @@
     (def parts (string/split " " line))
     (put names (string "nx_" (parts 1) "_code") (parts 2))))
 
-# Executors not worth their code size: one-time setup and glue that only
-# runs a few iterations per call (they stay interpreted).
+# Executors not worth their code size (about 0.55 MB of text for all of
+# them): one-time setup, and drivers whose loops run once per row or chunk
+# around a native kernel (they stay interpreted; the kernels they call are
+# native either way).
 (def skip {"linalg/rng" true "zig-tables" true "la-flat-index" true "la-opts" true
-           "la-walk-all" true "la-pow2?" true "la-bconst" true "la-node-shape" true})
+           "la-walk-all" true "la-pow2?" true "la-bconst" true "la-node-shape" true
+           "la-ew" true "la-copy-rows!" true "la-trace" true "rng-fill-normal!" true
+           "la-bsum" true "la-bstd" true "la-bpow" true "rng-refill!" true})
 
 (def ids @[])
 (each m (string/find-all "bender_native_registry_add(&nx_" native)
