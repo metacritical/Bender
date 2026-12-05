@@ -19,7 +19,7 @@ fn nsieve(io: std.Io, n: usize) !void {
         }
     }
     var buf: [128]u8 = undefined;
-    var w = std.Io.File.stdout().writer(io, &buf);
+    var w = std.Io.File.stdout().writerStreaming(io, &buf);
     try w.interface.print("Primes up to {d:8} {d:8}\n", .{ n, count });
     try w.interface.flush();
 }

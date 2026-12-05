@@ -3010,10 +3010,10 @@
    "benchmark": "coro-prime-sieve",
    "lang": "zig",
    "id": "coro-prime-sieve/zig",
-   "status": "vendored",
+   "status": "ai-authored",
    "src_dir": "coro-prime-sieve/zig",
    "files": [
-    "1.zig"
+    "sieve.zig"
    ],
    "env": {
     "OMP_NUM_THREADS": "1",
@@ -3029,7 +3029,7 @@
     "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
    ],
    "run": "{bin} {args}",
-   "srcs": "{src}/1.zig",
+   "srcs": "{src}/sieve.zig",
    "single_thread": true
   },
   {
@@ -3578,7 +3578,8 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/json_serde.c",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3602,7 +3603,8 @@
    "build": [],
    "run": "lua {srcs} {args}",
    "srcs": "{src}/json_serde.lua",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3626,7 +3628,8 @@
    "build": [],
    "run": "luajit {srcs} {args}",
    "srcs": "{src}/json_serde.lua",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3650,7 +3653,8 @@
    "build": [],
    "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
    "srcs": "{src}/json_serde.jl",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3676,7 +3680,8 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/json_serde.zig",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3702,7 +3707,8 @@
    ],
    "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
    "srcs": "{src}/json_serde.java",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3728,7 +3734,8 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/json_serde.swift",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "json-serde",
@@ -3754,7 +3761,8 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/json_serde.cl",
-   "single_thread": true
+   "single_thread": true,
+   "check_override": "md5-lines"
   },
   {
    "benchmark": "sha256",

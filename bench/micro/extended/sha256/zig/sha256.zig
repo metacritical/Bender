@@ -116,7 +116,7 @@ pub fn main(init: std.process.Init) !void {
     try appendHex(&out, gpa, sha256(all.items));
     try out.append(gpa, '\n');
     var buf: [256]u8 = undefined;
-    var w = std.Io.File.stdout().writer(init.io, &buf);
+    var w = std.Io.File.stdout().writerStreaming(init.io, &buf);
     try w.interface.writeAll(out.items);
     try w.interface.flush();
 }

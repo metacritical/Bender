@@ -118,7 +118,7 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     var buf: [64]u8 = undefined;
-    var w = std.Io.File.stdout().writer(init.io, &buf);
+    var w = std.Io.File.stdout().writerStreaming(init.io, &buf);
     try w.interface.print("{d:.6}\n", .{total});
     try w.interface.flush();
 }

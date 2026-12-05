@@ -203,7 +203,7 @@ pub fn main(init: std.process.Init) !void {
     const text = try std.Io.Dir.cwd().readFileAlloc(init.io, path, a, .unlimited);
 
     var buf: [4096]u8 = undefined;
-    var w = std.Io.File.stdout().writer(init.io, &buf);
+    var w = std.Io.File.stdout().writerStreaming(init.io, &buf);
 
     var p = Parser{ .s = text, .a = a };
     const data = try p.value();

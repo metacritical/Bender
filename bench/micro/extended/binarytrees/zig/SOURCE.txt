@@ -4,3 +4,4 @@ Vendored (unmodified) from hanabi1224/Programming-Language-Benchmarks
   license: MIT, Copyright (c) 2021 hanabi1224 (see ../../LICENSE-PLB)
 Individual files may carry their own header (e.g. Computer Language Benchmarks
 Game 3-clause BSD, retained in the file itself).
+Zig 0.17 API port: the vendored file was modified (AI-authored) for std.process.Init / Io writers only; algorithm unchanged.
