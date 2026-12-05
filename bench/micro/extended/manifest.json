@@ -64,12 +64,12 @@
     "10"
    ],
    "bench": [
-    "15"
+    "16"
    ],
    "cmp": "exact",
    "expected": {
     "check": "merkletrees/expected/10_out",
-    "bench": "merkletrees/expected/15_out"
+    "bench": "merkletrees/expected/16_out"
    }
   },
   "nbody": {
@@ -78,13 +78,13 @@
     "1000"
    ],
    "bench": [
-    "5000000"
+    "8000000"
    ],
    "cmp": "numeric",
    "tol": 2e-09,
    "expected": {
     "check": "nbody/expected/1000_out",
-    "bench": "nbody/expected/5000000_out"
+    "bench": "nbody/expected/8000000_out"
    }
   },
   "spectral-norm": {
@@ -93,13 +93,13 @@
     "100"
    ],
    "bench": [
-    "2000"
+    "2800"
    ],
    "cmp": "numeric",
    "tol": 2e-09,
    "expected": {
     "check": "spectral-norm/expected/100_out",
-    "bench": "spectral-norm/expected/2000_out"
+    "bench": "spectral-norm/expected/2800_out"
    }
   },
   "fannkuch-redux": {
@@ -122,12 +122,12 @@
     "4"
    ],
    "bench": [
-    "11"
+    "12"
    ],
    "cmp": "exact",
    "expected": {
     "check": "nsieve/expected/4_out",
-    "bench": "nsieve/expected/11_out"
+    "bench": "nsieve/expected/12_out"
    }
   },
   "lru": {
@@ -138,12 +138,12 @@
    ],
    "bench": [
     "1000",
-    "6000000"
+    "10000000"
    ],
    "cmp": "exact",
    "expected": {
     "check": "lru/expected/100_10000_out",
-    "bench": "lru/expected/1000_6000000_out"
+    "bench": "lru/expected/1000_10000000_out"
    }
   },
   "coro-prime-sieve": {
@@ -168,13 +168,13 @@
    ],
    "bench": [
     "sample",
-    "5000"
+    "10000"
    ],
    "cmp": "exact-or-md5-lines",
    "cwd": "data",
    "expected": {
     "check": "json-serde/expected/sample_10_out",
-    "bench": "json-serde/expected/sample_5000_out"
+    "bench": "json-serde/expected/sample_10000_out"
    }
   },
   "sha256": {
@@ -198,13 +198,13 @@
     "1"
    ],
    "bench": [
-    "8"
+    "16"
    ],
    "cmp": "numeric",
    "tol": 0.0001,
    "expected": {
     "check": "opensimplex/expected/1_out",
-    "bench": "opensimplex/expected/8_out"
+    "bench": "opensimplex/expected/16_out"
    }
   }
  },
