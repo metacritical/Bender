@@ -1,0 +1,184 @@
+# suite-quantum-refill.ben -- AI-authored differential test for the
+# uncontested quantum refill (src/core/quantum_refill.c,
+# docs/internals/quantum-uncontested-refill.md).
+#
+# A child interpreter runs one workload script under BENDER_QUANTUM_REFILL=1
+# (default) and =0 (today's park/re-queue/resume at every expiry). The script
+# covers a sole compute task, quantum-interleaved tasks (their run-length
+# order is printed), channels beside a hog, ev/cancel (self and peer),
+# ev/interrupt of a running peer, nested resumes (coro, try, protect, defer),
+# ev/sleep 0, runtime ev/timeslice toggling, same-VM proc ping-pong (runnext
+# handoffs), lane probe counters, and a timer that must fire under a hog.
+# Every printed line must be identical across the two arms except the
+# refill counter, which must be positive with refill on and zero with it off.
+# A second pair of runs disables the time-gated fairness tick so the poll
+# counters are deterministic and can be compared too.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-quantum-refill-" (os/getpid)))
+(os/mkdir tmp-dir)
+(def script (string tmp-dir "/child.ben"))
+(spit script ```
+# AI-authored differential workload for the uncontested quantum refill.
+(def out @[])
+(defn trace [& xs] (array/push out (string/join (map (fn [x] (string/format "%q" x)) xs) " ")))
+(defn work [n] (var s 0) (for i 0 n (+= s (% (* i 7) 13))) s)
+
+# A. Sole compute task (main fiber blocked in ev/take): refill applies.
+(def ch (ev/chan 10))
+(ev/go (fn [] (ev/give ch (work 400000))))
+(trace :sole (ev/take ch))
+
+# B. Three interleaved compute tasks: quantum-ordered run-length log.
+(def log @[])
+(defn note [id] (when (not= (last log) id) (array/push log id)))
+(def done (ev/chan 10))
+(each [id n] [[:a 30000] [:b 60000] [:c 90000]]
+  (ev/go (fn [] (for i 0 n (note id)) (ev/give done id))))
+(def order @[])
+(repeat 3 (array/push order (ev/take done)))
+(trace :interleave order (length log) (string/join (map string log) ","))
+
+# C. Channel producer/consumer next to a hog.
+(def clog @[])
+(def q (ev/chan 5))
+(def cdone (ev/chan 10))
+(ev/go (fn [] (for i 0 300 (ev/give q i) (when (= 0 (% i 50)) (array/push clog [:p i]))) (ev/give q :end)))
+(ev/go (fn [] (var s 0) (forever (def v (ev/take q)) (if (= v :end) (break)) (+= s v) (when (= 0 (% v 75)) (array/push clog [:c v]))) (ev/give cdone [:sum s])))
+(ev/go (fn [] (def r (work 150000)) (array/push clog [:hog-done]) (ev/give cdone [:hog r])))
+(def cres @[])
+(repeat 2 (array/push cres (ev/take cdone)))
+(trace :chan cres clog)
+
+# E. ev/cancel: self-cancel mid-compute, and cancel of a running hog by a peer.
+(def sup (ev/chan 10))
+(var self-i 0)
+(def selfc (ev/go (fn [] (for i 0 1000000 (set self-i i) (when (= i 1000) (ev/cancel (fiber/current) "self-stop")))) nil sup))
+(def ev1 (ev/take sup))
+(trace :self-cancel (ev1 0) self-i (fiber/last-value selfc))
+(var hog2-i 0)
+(def hog2 (ev/go (fn [] (forever (++ hog2-i))) nil sup))
+(def killer (ev/go (fn [] (work 20000) (ev/cancel hog2 "peer-stop") (work 20000) :killer-done) nil sup))
+(def evs @[])
+(repeat 2 (let [e (ev/take sup)] (array/push evs [(e 0) (= (e 1) hog2) (= (e 1) killer)])))
+(trace :peer-cancel evs hog2-i (fiber/last-value hog2))
+
+# F. ev/interrupt of a running peer task.
+(var int-i 0)
+(def isup (ev/chan 10))
+(def victim (ev/go (fiber/new (fn [] (for i 0 200000 (set int-i i)) :victim-done) :yie) nil isup))
+(ev/go (fn [] (work 30000) (ev/interrupt victim :pause) (work 30000)) nil isup)
+(def iev @[])
+(repeat 2 (let [e (ev/take isup)] (array/push iev [(e 0) (= (e 1) victim)])))
+(trace :interrupt iev int-i (fiber/last-value victim))
+(ev/cancel victim :finish)
+(def iev2 (ev/take isup))
+(trace :interrupt-resumed (iev2 0) int-i (fiber/last-value victim))
+
+# G. Nested fiber resumes inside a task: generator, try, protect, defer.
+(def gdone (ev/chan 10))
+(ev/go (fn []
+  (def gen (coro (for i 0 20 (yield (work (* 1000 (+ i 1)))))))
+  (var gs 0)
+  (each v gen (+= gs v))
+  (def t (try (do (work 200000) (error :boom)) ([e] [:caught e])))
+  (def [ok pv] (protect (work 150000)))
+  (var d 0)
+  (defer (set d 1) (work 100000))
+  (ev/give gdone [gs t ok pv d])))
+(trace :nested (ev/take gdone))
+
+# H. A task that alternates compute with ev/sleep 0 and channel round trips.
+(def hdone (ev/chan 10))
+(def ping (ev/chan 1))
+(ev/go (fn [] (var s 0) (for k 0 20 (+= s (work 20000)) (ev/sleep 0)) (ev/give hdone s)))
+(ev/go (fn [] (for k 0 50 (ev/give ping k) (work 5000)) (ev/give ping :end)))
+(ev/go (fn [] (var n 0) (forever (def v (ev/take ping)) (if (= v :end) (break)) (+= n v)) (ev/give hdone n)))
+(def hres @[])
+(repeat 2 (array/push hres (ev/take hdone)))
+(trace :sleep0 hres)
+
+# I. Quanta toggled at runtime by the running task.
+(def qdone (ev/chan 10))
+(ev/go (fn [] (ev/timeslice false) (def a (work 100000)) (ev/timeslice true) (def b (work 100000)) (ev/give qdone [a b])))
+(ev/go (fn [] (ev/give qdone (work 50000))))
+(def qres @[])
+(repeat 2 (array/push qres (ev/take qdone)))
+(trace :toggle qres)
+
+# J. Same-VM procs: send/recv ping-pong (runnext handoffs) beside a hog.
+(def pdone (ev/chan 10))
+(def box @[nil])
+(def ponger (proc/spawn-local (fn [] (var n 0) (forever (def m (proc/recv)) (if (= m :bye) (break)) (proc/send (box 0) m) (++ n)) (ev/give pdone [:pong n]))))
+(put box 0 (proc/spawn-local (fn [] (var s 0) (for i 0 500 (proc/send ponger i) (+= s (proc/recv)) (work 300)) (proc/send ponger :bye) (ev/give pdone [:ping s]))))
+(ev/go (fn [] (ev/give pdone [:hog (work 120000)])))
+(def pres @[])
+(repeat 3 (array/push pres (ev/take pdone)))
+(trace :procs pres)
+
+(def st (get-in (proc/lanes-stats) [:lanes 0]))
+# The fairness tick is gated on wall-clock time and steers run-next capping,
+# so these counters are deterministic only with it off (QR_TIMEFREE runs).
+(when (os/getenv "QR_TIMEFREE")
+  (trace :counters (map |(get st $) [:tasks-run :wakes :runq :runq-max :handoffs :handoff-demotes :handoff-inherits :handoff-capped :procs-spawned :procs-done]))
+  (trace :polls (map |(get st $) [:polls :fair-ticks])))
+(def refills-before-timer (get st :quantum-refills))
+
+# D (last: its scheduling depends on wall-clock time, so the counters above
+# exclude it). A timer must fire while a hog runs; report facts only.
+(var hog-progress 0)
+(var progress-at-timer nil)
+(def tdone (ev/chan 10))
+(ev/go (fn [] (ev/sleep 0.005) (set progress-at-timer hog-progress) (ev/give tdone :timer)))
+(ev/go (fn [] (for i 0 3000000 (set hog-progress i)) (ev/give tdone :hog)))
+(def tres @[])
+(repeat 2 (array/push tres (ev/take tdone)))
+(trace :timer (sort tres) (and progress-at-timer (< 0 progress-at-timer 2999999)))
+
+
+(each line out (print line))
+(print "refills " refills-before-timer)
+```)
+
+(defn run-arm [env]
+  # stdout only is compared; stderr (e.g. sanitizer notes) is shown on failure.
+  (def outf (string script ".out"))
+  (def errf (string script ".err"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_QUANTUM_REFILL BENDER_NO_PROFILE=1 " env
+                                 " perl -e 'alarm 120; exec @ARGV' "
+                                 (dyn :executable) " " script " > " outf " 2> " errf)] :p))
+  (def text (slurp outf))
+  (def etext (slurp errf))
+  (os/rm outf)
+  (os/rm errf)
+  [code (if (= 0 code) text (string text etext))])
+
+(defn split-refills [text]
+  (def lines (string/split "\n" (string/trimr text)))
+  (def kept (filter |(not (string/has-prefix? "refills " $)) lines))
+  (def r (find |(string/has-prefix? "refills " $) lines))
+  [(string/join kept "\n") (and r (scan-number (string/slice r 8)))])
+
+(each [lbl base] [["default" ""] ["fairtick-off" "BENDER_SCHED_FAIRTICK=0 QR_TIMEFREE=1"]]
+  (def [c1 t1] (run-arm (string base " BENDER_QUANTUM_REFILL=1")))
+  (def [c0 t0] (run-arm (string base " BENDER_QUANTUM_REFILL=0")))
+  (assert (= 0 c1) (string lbl ": refill-on child exits cleanly (" c1 ") " t1))
+  (assert (= 0 c0) (string lbl ": refill-off child exits cleanly (" c0 ") " t0))
+  (def [b1 r1] (split-refills t1))
+  (def [b0 r0] (split-refills t0))
+  (def l1 (string/split "\n" b1))
+  (def l0 (string/split "\n" b0))
+  (def bad (find |(not= (get l1 $) (get l0 $)) (range (max (length l1) (length l0)))))
+  (assert (nil? bad) (string lbl ": every observable line is identical with refill on and off"
+                             (if bad (string "\n  on:  " (get l1 bad) "\n  off: " (get l0 bad)) "")))
+  (when (= lbl "fairtick-off")
+    (assert (string/find ":counters @[" b1) (string lbl ": lane probe counters were compared"))
+    (assert (string/find ":polls @[" b1) (string lbl ": poll counters were compared")))
+  (assert (string/find ":timer @[:hog :timer] true" b1) (string lbl ": the timer fired while the hog ran"))
+  (assert (and r1 (> r1 1000)) (string lbl ": the refill fired for sole tasks (" r1 ")"))
+  (assert (= 0 r0) (string lbl ": BENDER_QUANTUM_REFILL=0 never refills (" r0 ")")))
+
+(os/execute ["/bin/rm" "-rf" tmp-dir] :p)
+(end-suite)

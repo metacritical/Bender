@@ -1,0 +1,13 @@
+{
+  "cases": 15,
+  "parks": "75",
+  "sha256": "f86566319d9e31639233ed751b5a01fb2f46bd9d6096635af881182fec235f5a",
+  "sanitized": true,
+  "observations": [
+    "native_init: available 15 frame executors",
+    "==50279==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b1f8000; bottom 0x00010cda8000; size: 0x00005e450000 (1581580288)",
+    "False positive error reports may follow",
+    "For details see https://github.com/google/sanitizers/issues/189",
+    "ff: hits=5018 refusals=12 parks=75"
+  ]
+}

@@ -44,6 +44,7 @@
 #include "native_divide.h"
 #include "native_fib_frame.h"
 #include "vm_poll_impl.h"
+#include "quantum_refill.h"
 #endif
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
@@ -200,6 +201,21 @@ static void bender_oph_dump(void) {
 #define vm_pcnext() pc++; vm_next()
 #define vm_checkgc_pcnext() maybe_collect(); vm_pcnext()
 
+/* AI-authored: a tripped quantum poll (interpreter poll site or native
+ * executor interrupt exit) jumps to one shared exit in run_vm,
+ * vm_quantum_exit: the uncontested refill (quantum_refill.c) may apply the
+ * park/turn/resume bookkeeping in place and re-enter exactly as run_vm's
+ * resume prologue would; otherwise it suspends with INTERRUPT as before. */
+#if defined(BENDER_EV) && !defined(BENDER_NO_INTERPRETER_INTERRUPT)
+#define BENDER_VM_QREFILL 1
+#define vm_qrefill_or_suspend() goto vm_quantum_exit
+#else
+#define vm_qrefill_or_suspend() do { \
+    fiber->flags |= (BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP); \
+    vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \
+} while (0)
+#endif
+
 /* Handle certain errors in main vm loop */
 #define vm_throw(e) do { vm_commit(); bender_panic(e); } while (0)
 #define vm_assert(cond, e) do {if (!(cond)) vm_throw((e)); } while (0)
@@ -260,8 +276,7 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
                     bender_vm.native_vm_exits++; \
                     bender_vm.native_exit_opcodes[*pc & 0xFF]++; \
                 } else { \
-                    fiber->flags |= BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP; \
-                    vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \
+                    vm_qrefill_or_suspend(); \
                 } \
             } \
         } \
@@ -600,8 +615,7 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
 #else
 #define vm_maybe_auto_suspend(COND) do { \
     if (vm_poll_condition(COND)) { \
-        fiber->flags |= (BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP); \
-        vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \
+        vm_qrefill_or_suspend(); \
     } \
 } while (0)
 #endif
@@ -2539,6 +2553,23 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     fiber->flags |= BENDER_FIBER_BREAKPOINT | BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP;
     vm_return(BENDER_SIGNAL_DEBUG, bender_wrap_nil());
 
+#ifdef BENDER_VM_QREFILL
+    /* AI-authored: shared quantum-expiry exit. On a refill, re-enter exactly
+     * as the resume prologue above does (the refill already bumped
+     * native_epoch): reload from the committed frame, probe lazy attachment,
+     * then vm_next() runs vm_native() and dispatches the unexecuted
+     * instruction, whose poll is re-executed against the fresh budget. */
+vm_quantum_exit:
+    vm_commit();
+    if (BENDER_QREFILL_TRY(fiber)) {
+        vm_restore();
+        vm_native_attach();
+        vm_next();
+    }
+    fiber->flags |= (BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP);
+    vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil());
+
+#endif
     VM_OP(JOP_NOOP)
     vm_pcnext();
 
@@ -4085,6 +4116,7 @@ int bender_init(void) {
     bender_native_activation_v2_init(); BN_VM_INIT();
     bender_poll_v2_generation_clear();
     BENDER_CALLPROF_INIT(); bender_vm.native_leaf_originals = NULL;
+    bender_vm_identity_issue();
     BENDER_SITE_INIT();
 
     {

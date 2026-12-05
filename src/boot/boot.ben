@@ -6699,6 +6699,7 @@
   (var ldflags "")
   (var native false)
   (var native-fib-frame false)
+  (var native-telemetry false)
   (var jit-policy nil)
   (var jit-tcc-lib nil)
   (var size-opt false)
@@ -6736,6 +6737,7 @@
           (set jit-policy a) (++ i))
       (= a "--jit-tcc-lib") (do (set jit-tcc-lib (aot-next aotargs i a)) (+= i 2))
       (= a "--native-fib-frame") (do (set native-fib-frame true) (++ i))
+      (= a "--native-telemetry") (do (set native-telemetry true) (++ i))
       (= a "-Oz") (do (set size-opt true) (++ i))
       (= a "--release") (do (set release true) (++ i))
       (= a "--upx") (do (set pack-upx true) (++ i))
@@ -6752,7 +6754,7 @@
       (do (when (not (empty? src)) (aot-die "one input only"))
           (set src a) (++ i))))
   (when (empty? src)
-    (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [--jit=auto|arm64|tinycc|clang | --no-jit] [--jit-tcc-lib FILE] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
+    (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [--native-telemetry] [--jit=auto|arm64|tinycc|clang | --no-jit] [--jit-tcc-lib FILE] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
   (when (and jit-tcc-lib (not= jit-policy "--jit=tinycc"))
     (aot-die "--jit-tcc-lib requires --jit=tinycc"))
   (def jit-link
@@ -6769,6 +6771,8 @@
   # Refuse loudly rather than silently ignoring the flag.
   (when (and dce (not native))
     (aot-die "--dce requires --native (the dce-reachable gate runs in the native callgraph pass)"))
+  (when (and native-telemetry (not native))
+    (aot-die "--native-telemetry requires --native"))
   (when native-fib-frame
     (def modes "--native-fib-frame requires --native --no-auto-pgo, without --pgo/--pgo-auto/--release/--dce")
     (def host "--native-fib-frame needs a static macOS arm64 runtime and BENDER_NATIVE_EXECUTORS=1")
@@ -6874,7 +6878,14 @@
       (unless (= 0 (os/execute ["strip" (if (= (os/which) :macos) "-x" "--strip-debug") path] :p))
         (aot-die (string "could not strip size build " path) 1))
       (eprint "bender --aot: -Oz binary " path " " (os/stat path :size) " bytes")))
-  (def release-flags (if release ["-DBENDER_NO_PGO" "-DBENDER_NATIVE_TELEMETRY=0"] []))
+  (def release-flags (if release ["-DBENDER_NO_PGO"] []))
+  # Native telemetry is off by default: the per-operation work counters cost
+  # about 13% on the eight-workload suite and 28% on buffer-fill loops.
+  # --pgo and --pgo-auto need the counters to collect evidence, so they force
+  # it on; --work-profile refuses an image built without it (mkimage.ben).
+  (when (or pgo pgo-auto) (set native-telemetry true))
+  (when release (set native-telemetry false))
+  (def telemetry-flags (if native-telemetry [] ["-DBENDER_NATIVE_TELEMETRY=0"]))
   (def sizelink (if size-opt (case (os/which)
                                     :macos ["-Wl,-dead_strip"]
                                     :linux ["-Wl,--gc-sections"]
@@ -7249,7 +7260,7 @@
           # pragmas; the flag covers compilers that ignore them.
           (def ccbase [cc optflag ;(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
-                       "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags
+                       "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags ;telemetry-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
                        cfile native-c ;extrac libbender ;jit-link
@@ -7732,7 +7743,10 @@
      "src/core/native_strict_fp.h"
      "src/core/native_divide.h"
      "src/core/native_fib_frame.h"
+     "src/core/native_rec_runtime.h"
      "src/core/native_array_scan.h"
+     "src/core/native_fill_primitive.h"
+     "src/core/native_format_fusion.h"
      "src/core/execmem.h"
      "src/core/emit.h"
      "src/core/symcache.h"
@@ -7740,6 +7754,8 @@
      "src/core/superops.h"
      "src/core/vm_gc_gate_impl.h"
      "src/core/vm_poll_impl.h"
+     # AI-authored: uncontested quantum refill interface.
+     "src/core/quantum_refill.h"
      "src/core/vm_superops.h"
      "src/core/tvec.h"
      "src/core/vm_tvec.h"
@@ -7775,7 +7791,11 @@
      "src/core/native_divide.c"
      "src/core/native_captured_state.c"
      "src/core/native_fib_frame.c"
+     "src/core/native_fib_rec.c"
+     "src/core/native_rec_admit.c"
      "src/core/native_array_scan.c"
+     "src/core/native_fill_primitive.c"
+     "src/core/native_format_fusion.c"
      "src/core/execmem.c"
      "src/core/native_registry.c"
      "src/core/native_registry_v2.c"
@@ -7864,6 +7884,8 @@
      "src/core/tuple.c"
      "src/core/util.c"
      "src/core/value.c"
+     "src/core/signed_zero.c"
+     "src/core/marsh_native_original.c"
      "src/core/vector.c"
      "src/core/vm_clock.c"
      "src/core/callprof.c"
@@ -7879,7 +7901,9 @@
      "src/core/native_inline.c"
      # AI-authored (S4) whole-function specialization support; last too.
       "src/core/native_spec.c"
-      "src/core/buffer_bulk.c"])
+      "src/core/buffer_bulk.c"
+      # AI-authored: uncontested quantum refill (appended: layout-neutral).
+      "src/core/quantum_refill.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

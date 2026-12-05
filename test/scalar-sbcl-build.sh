@@ -100,7 +100,7 @@ done
 shasum -a 256 build/c/bender.c "$bender" "$source" \
     test/scalar-sbcl-bender.c test/scalar-sbcl-build.sh \
     tools/callgraph.ben tools/callgraph-native-lib.ben tools/callgraph-executors.ben \
-    tools/loop-executor.ben tools/native-scalar-loop.ben \
+    tools/loop-executor.ben tools/loop-executor-plan.ben tools/native-scalar-loop.ben \
     "$out/generated/native.c" "$out/generated/native-executors.txt" \
     "$out/runtime-0.o" "$out/runtime-1.o" "$out/harness-0.o" "$out/harness-1.o" \
     "$out/scalar-sbcl-bender" "$out/scalar-sbcl-bender-activation" > "$out/sha256.txt"

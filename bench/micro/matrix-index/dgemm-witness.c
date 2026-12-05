@@ -13,7 +13,8 @@ void cblas_dgemm(int layout, int ta, int tb, int m, int n, int k, double alpha,
     if (calls++ || layout != 102 || ta != 111 || tb != 111 || m != 1000 ||
         n != m || k != m || lda != m || ldb != m || ldc != m ||
         alpha != 1.0 || beta != 0.0) abort();
-    void *lib = dlopen("/System/Library/Frameworks/Accelerate.framework/Accelerate", RTLD_NOW|RTLD_LOCAL);
+    const char *path = getenv("MATRIX_BLAS_BACKEND");
+    void *lib = dlopen(path ? path : "/System/Library/Frameworks/Accelerate.framework/Accelerate", RTLD_NOW|RTLD_LOCAL);
     if (!lib) abort();
     Dgemm gemm = (Dgemm)dlsym(lib, "cblas_dgemm");
     if (!gemm || gemm == cblas_dgemm) abort();

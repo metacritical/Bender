@@ -108,49 +108,6 @@ static inline int nx_checkint(Bender x) {
 #endif
 ``)
 
-(def arithmetic {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
-(def comparisons {'lt "<" 'gt ">" 'lte "<=" 'gte ">=" 'eq "==" 'neq "!="
-                  'ltim "<" 'gtim ">" 'eqim "==" 'neqim "!="})
-(def immediate {'addim true 'subim true 'mulim true 'ltim true 'gtim true 'eqim true 'neqim true})
-(def branches {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
-# Bitwise operations use guarded int32 lowering. Ordinary shifts run the VM's
-# masked semantics under its operand guards (tools/loop-executor-shift.ben);
-# the opt-in boxed main region keeps its own boundaries and guarded slim.
-(def bitwise {'band "&" 'bor "|" 'bxor "^"})
-(def shifts {'sl true 'sr true 'slim true 'srim true 'sru true 'sruim true})
-(def simple {'noop true 'ret true 'retn true 'ldn true 'ldt true 'ldf true
-             'ldi true 'ldc true 'ldu true 'movn true 'movf true 'jmp true 'geti true})
-# Explicit VM boundaries: eligible in descriptors, never executed natively.
-# The whole divide/modulo family stays in the VM alongside collection
-# mutation and allocation. Calls, argument pushes, reusable scratch tuples,
-# `next` iteration, `geti`, and primitive equality are handled by
-# `native-control` / explicit emitters below; they fall back to their own PC
-# when their fast path does not apply.
-# Guarded array/tuple/buffer `get` is a pure read. In-range array/buffer
-# `put` cannot grow or allocate; any write that could grow exits at its
-# original PC for JOP_PUT's commit, zero-fill, GC and error semantics.
-# Invalid `get` indices return nil, whereas `in` raises.
-(def boundaries {'tcall true
-                 'put true
-                 'mkarr true 'mkbuf true 'mktup true
-                 'mkstr true 'mkstu true 'mktab true 'mkbtp true
-                 'div true 'divim true 'divf true 'mod true 'rem true})
-# Native control/data operations. These used to be hard VM boundaries; the
-# stage-2 executor now executes them directly when it can prove the fast path
-# (alias cfunction call, fiber-stack push, reusable scratch array, array/tuple
-# iteration). Each op falls back to its original PC before any effect when the
-# fast path does not apply, so the VM remains the semantic authority.
-(def native-control {'call true 'push true 'push2 true 'push3 true
-                     'mkscr true 'next true 'len true
-                     'callk true 'calli true 'call1 true})
-# AI-authored (bytecode increment 2): the one-argument call
-# superinstructions (also admitted through `native-control` above) (callk A B K, calli A B n, call1 A B x). Each is a `call`
-# whose single argument is a constant-pool entry, an integer or a slot
-# rather than a pushed value; they go through the same call ladder
-# (tools/loop-executor-call.ben) and fall back to their own PC, where the
-# VM re-executes the whole superinstruction.
-(def call-superops {'callk true 'calli true 'call1 true})
-
 # C expression of a call superinstruction's argument (z = its C field).
 (defn superop-arg [op z]
   (if (= op 'callk) (string "d->constants[" z "]")
@@ -161,24 +118,7 @@ static inline int nx_checkint(Bender x) {
   (or (nil? x) (boolean? x)
       (and (number? x) (= x x) (< (math/abs x) math/inf))))
 
-(defn- allowed-op? [op]
-  (def op (bc-compat/canonical-op op))
-  (or (get simple op) (get arithmetic op) (get comparisons op)
-      (get branches op) (get boundaries op) (get native-control op)
-      (get bitwise op) (get shifts op) (= op 'bnot)
-      (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
-
-(defn- base-eligible? [d]
-  (and (d :bytecode-words) (not (d :vararg)) (not (d :structarg))
-       # NEEDSENV means this activation exposes its own locals to nested closures.
-       # Reading an existing outer environment does not require that flag.
-       (not (d :namedargs)) (= 0 (band (or (d :flags) 0) 0x20000))
-       (empty? (or (d :defs) []))
-       (every? (map |(allowed-op? ($0 0)) (d :bytecode)))))
-
-(defn has-loop? [d]
-  (some |(or (and (= 'jmp ($0 0)) (<= ($0 1) 0))
-             (and (get branches ($0 0)) (<= ($0 2) 0))) (d :bytecode)))
+(import ./loop-executor-plan :prefix "" :export true)
 
 (defn eligible? [d]
   (if (main-region/selected? d) true (and (base-eligible? d) (has-loop? d))))
@@ -188,24 +128,6 @@ static inline int nx_checkint(Bender x) {
 # use the same region mask, validation, and VM fallback at every boundary.
 (defn straight-line-eligible? [d]
   (and (base-eligible? d) (not (has-loop? d))))
-
-# Native-op run length from each PC: instructions executed natively before the
-# next boundary/return exit, following fall-through only. Returns count for PCs
-# in a run. VM-boundary and ret/retn positions terminate with what precedes.
-(defn- native-run-lengths [bytecode]
-  (def n (length bytecode))
-  (def runs (array/new-filled n 0))
-  (var i (- n 1))
-  (while (>= i 0)
-    (def op (bc-compat/canonical-op ((bytecode i) 0)))
-    (set (runs i) (cond
-                    (get call-superops op) 0
-                    (or (and (get boundaries op) (not= op 'put)) (= op 'call)) 0
-                    (or (= op 'ret) (= op 'retn)) 0
-                    (= i (- n 1)) 1
-                    (+ 1 (runs (+ i 1)))))
-    (-- i))
-  runs)
 
 # AI-authored (S1-a). Emit-time kill switch for the call-tree step:
 # BENDER_NATIVE_S1A=0 restores the pre-S1-a emitter byte for byte (checked by
@@ -217,95 +139,6 @@ static inline int nx_checkint(Bender x) {
 # get / len / mktup body ops). BENDER_NATIVE_S1B=0 restores the S1-a output
 # byte for byte. It only acts when the S1-a inliner itself is on.
 (def s1b-on (not= "0" (os/getenv "BENDER_NATIVE_S1B")))
-
-# A `call` that reads a container -- (p 9), (a :k) -- is executed natively by
-# the call ladder (container fast path / inline field read), so it should not
-# end a native entry run the way a real call does. Otherwise a definition that
-# starts with (p k) reads (ctx-path-step: ldi; push; call) is never entered at
-# PC 0 and its first instructions always run in the VM. A site is a
-# container read when PGO observed a container receiver there (receivers
-# vector of the bytecode's length), or, without that evidence, when its single
-# argument is an integer or keyword constant pushed right before it. This only
-# moves region ENTRY points; every op keeps its exact fallback.
-(defn- callee-loaded? [prev slot]
-  (if (= (get prev 1) slot)
-    (if (= 'ldc (prev 0)) true (if (= 'ldu (prev 0)) true (= 'lds (prev 0))))
-    false))
-
-(defn- container-read-call? [bytecode i receivers]
-  (def op (bc-compat/canonical-op ((bytecode i) 0)))
-  (if (if (= 'call op) false (not (get call-superops op))) false
-    (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
-      (indexed? (receivers i))
-      # Superinstructions: a constant argument is the (p 9) / (a :k) shape
-      # of ldi/ldc + push + call -- unless the callee was loaded right
-      # before the call (a constant or captured function, e.g. (symbol? 'x)),
-      # which the legacy pattern (push directly before call) never matched
-      # either. A slot argument (call1) is not a container read.
-      (if (if (= op 'calli) true (= op 'callk))
-        (if (< i 1) true (not (callee-loaded? (bytecode (- i 1)) ((bytecode i) 2))))
-      (if (= op 'call1) false
-      (if (< i 2) false
-        (if (not= 'push ((bytecode (- i 1)) 0)) false
-          (if (not= ((bytecode (- i 2)) 1) ((bytecode (- i 1)) 1)) false
-            (if (= 'ldi ((bytecode (- i 2)) 0)) true
-              (= 'ldc ((bytecode (- i 2)) 0)))))))))))
-
-(defn- native-run-lengths-s1a [bytecode receivers]
-  (def n (length bytecode))
-  (def runs (array/new-filled n 0))
-  (var i (- n 1))
-  (while (>= i 0)
-    (def op (bc-compat/canonical-op ((bytecode i) 0)))
-    (set (runs i) (cond
-                    (container-read-call? bytecode i receivers)
-                    (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
-                    (if (get boundaries op) (not= op 'put) false) 0
-                    (= op 'call) 0
-                    (get call-superops op) 0
-                    (= op 'ret) 0
-                    (= op 'retn) 0
-                    (= i (- n 1)) 1
-                    (+ 1 (runs (+ i 1)))))
-    (-- i))
-  runs)
-
-# Useful region starts: entry executes at least 3 native operations before the
-# next VM boundary, so whole-definition validation cost is not paid per
-# boundary or per single instruction.
-(def useful-min 3)
-# Small definitions are exempt from the useful-region filter: whole-function
-# validation is already bounded by their instruction count.
-(def small-def-max 16)
-
-# A leaf executor is useful only if its entry PC starts a native run (or the
-# whole definition is small enough to mark every PC). Otherwise the VM would
-# immediately fall back at PC 0 and the emitted code would be dead weight.
-(defn region-entry? [d]
-  (def bc (d :bytecode))
-  (def n (length bc))
-  (or (<= n small-def-max)
-      (>= ((native-run-lengths bc) 0) useful-min)))
-
-(defn- region-mask [bytecode &opt runs]
-  # Array of little-endian 64-bit words as zero-padded 16-digit hex strings,
-  # one bit per instruction PC (bit set = native entry allowed).
-  (def n (length bytecode))
-  (def marked (if (<= n small-def-max)
-               (seq [_ :range [0 n]] true)
-               (map |(>= $ useful-min) (if runs runs (native-run-lengths bytecode)))))
-  (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
-  (def words @[])
-  (for w 0 nwords
-    (def chars @[])
-    (each nib (range 15 -1 -1)
-      (var v 0)
-      (loop [b :range [0 4]]
-        (def i (+ (* w 64) (* nib 4) b))
-        (when (and (< i n) (marked i)) (set v (+ v (blshift 1 b)))))
-      (array/push chars (string/format "%x" v)))
-    (array/push words (string "0x" (string/join chars))))
-  words)
 
 # Exact bytecode contract for a single-loop numeric reduction. The input
 # guard limits execution to a small finite integer domain, so doubles retain
@@ -431,6 +264,11 @@ static inline int nx_checkint(Bender x) {
           (put pc0-env :value (require (string path)))))
       (pc0-env :value))))
 
+(defn loop-strip-load []
+  (def slashes (string/find-all "/" scalar-loop-source))
+  (require (string (if (empty? slashes) "./" (string/slice scalar-loop-source 0 (+ (last slashes) 1)))
+                   "native-loop-strip.ben")))
+
 (defn emit [id d &opt cont-pcs receivers inline-sites]
   (if (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION")) ((((require (string (with-dyns [:current-file scalar-loop-source] (module/expand-path "native-tvec-loop.ben" ":cur:/:all:")))) 'census) :value) d (base-eligible? d)))
   (def b @"")
@@ -454,7 +292,7 @@ static inline int nx_checkint(Bender x) {
   # Do not expand gensym-producing macros here: disabled mode must preserve
   # symbol names even in compiler thunks created later in this process.
   (def strip-module
-    (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_STRIPS")) nil
+    (if (= "0" (os/getenv "BENDER_NATIVE_SCALAR_STRIPS")) nil
       (if (find identity [main scalar-region numeric-sum? numeric-loop? tuple-read? tuple-dot? (pc0-module)]) nil
         (do
           (def slashes (string/find-all "/" scalar-loop-source))
@@ -462,6 +300,12 @@ static inline int nx_checkint(Bender x) {
                      (string/slice scalar-loop-source 0 (+ (last slashes) 1))))
           (require (string dir "native-scalar-strip.ben"))))))
   (def strips (if strip-module (((strip-module 'plan) :value) d (base-eligible? d)) @{}))
+  # AI-authored: general unboxed loop strip for the loops the bounded-sum
+  # strip leaves boxed. BENDER_NATIVE_LOOP_STRIP=0 never loads it.
+  (def loop-strip-module
+    (if strip-module (if (= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP")) nil
+                       (loop-strip-load)) nil))
+  (def loop-strips (if loop-strip-module (((loop-strip-module 'plan) :value) d base-eligible? strips) @{}))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
@@ -473,8 +317,8 @@ static inline int nx_checkint(Bender x) {
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
   (when scalar-region (out "#include <float.h>\n#include <math.h>"))
-  (if (not (empty? strips)) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
-  (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
+  (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
+  (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__\n#error Native executors require NaN/inf semantics (no -ffinite-math-only)\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
@@ -496,6 +340,7 @@ static inline int nx_checkint(Bender x) {
     (out "static const uint64_t " tag "_mask[] = {"
          (string/join mask ",") "};"))
   (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
+  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag))
   (def function-start (length b))
   (def function-head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
@@ -627,7 +472,10 @@ static inline int nx_checkint(Bender x) {
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (if (strips k) (((strip-module 'emit) :value) out (strips k)))
+    (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag))
     (tvec-lower/emit out k op a c z tvec-cache)
+    (def fill-step (dyn :native-linked-fill-site))
+    (if fill-step (fill-step out d k ins))
     (cond
       (if main (((main 'body) :value) out d main-plan k) false) nil
       (and numeric-sum? (= k 1)) (do (out "NX_TICK();")
@@ -680,6 +528,7 @@ static inline int nx_checkint(Bender x) {
         (out "{ Bender nxds_ = s[" (string c) "];")
         (unless (= op 'inim)
           (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { NX_BOUNDARY(" (string k) "); }"))
+        # Range first: converting an out-of-range or NaN double to int32 is UB.
         (out "double nxk_ = " keyexpr ";")
         (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { NX_BOUNDARY(" (string k) "); }")
         (out "int32_t nxi_ = (int32_t) nxk_;")

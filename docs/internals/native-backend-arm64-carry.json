@@ -1,0 +1,522 @@
+{
+  "authorship": "AI-authored scalar-region backend screen",
+  "status": "complete",
+  "n": 4096,
+  "repetitions": 2048,
+  "candidate": "carry",
+  "input_sha256": {
+    "driver": "1a9e4398a97797b5625e15cf03558ece00060a8b13b8aca64b5c6ad72123d57e",
+    "fixture": "fe32f97b280026909821afe10a086d7b2c3f60661ebe62ea40cd479951195e5a"
+  },
+  "before": [
+    4.04296875,
+    4.75048828125,
+    4.68359375
+  ],
+  "cases": {
+    "branch-weighted": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-weighted",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "2477ef276ffac325",
+        "frontier_hash": "de1972574d83328c",
+        "result_bits": "c13ffdfe80000000",
+        "source_words_hash": "541ad8a729381e70",
+        "slotcount": 7,
+        "header": 2,
+        "resume": 13,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 31273000,
+            "carry": 32062000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 32846000,
+            "c": 31377000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 31581000,
+            "carry": 32389000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 32372000,
+            "c": 31664000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 31634000,
+            "carry": 32823000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 31922000,
+            "c": 31479000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 31758000,
+            "carry": 32847000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 31995000,
+            "c": 31424000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 31.53,
+        "carry": 32.3805
+      },
+      "paired_candidate_over_c": 1.0279642515027452,
+      "candidate_wins": 0
+    },
+    "branch-extra": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-extra",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "3f39c1e08c4ee325",
+        "frontier_hash": "bd86a4fe9a880cfd",
+        "result_bits": "c163febf10000000",
+        "source_words_hash": "25c4caf51be042fb",
+        "slotcount": 8,
+        "header": 3,
+        "resume": 16,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 34307000,
+            "carry": 35124000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 34972000,
+            "c": 34242000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 33910000,
+            "carry": 34661000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 34973000,
+            "c": 34311000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 34268000,
+            "carry": 35583000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 35058000,
+            "c": 34230000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 34238000,
+            "carry": 34723000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 35059000,
+            "c": 34112000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 34.24,
+        "carry": 35.0155
+      },
+      "paired_candidate_over_c": 1.0238617700236472,
+      "candidate_wins": 0
+    },
+    "branch-copy": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-copy",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "1a21bbe20b6ee325",
+        "frontier_hash": "eeefaf30e969342d",
+        "result_bits": "c13ffdff80000000",
+        "source_words_hash": "a01e5b3960c23e35",
+        "slotcount": 10,
+        "header": 3,
+        "resume": 15,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 48619000,
+            "carry": 37487000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 37493000,
+            "c": 48798000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 48464000,
+            "carry": 37472000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 37115000,
+            "c": 48159000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 48409000,
+            "carry": 37438000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 37629000,
+            "c": 48744000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 48118000,
+            "carry": 37223000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 37605000,
+            "c": 49806000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 48.5415,
+        "carry": 37.4795
+      },
+      "paired_candidate_over_c": 0.7696260845845165,
+      "candidate_wins": 8
+    },
+    "branch-root": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-root",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "0c0f338126b28325",
+        "frontier_hash": "62ca9ac3c119b2a1",
+        "result_bits": "c15ffdfe80000000",
+        "source_words_hash": "cafd6847d4468b6e",
+        "slotcount": 8,
+        "header": 3,
+        "resume": 13,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 29734000,
+            "carry": 29945000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 29925000,
+            "c": 30294000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 30010000,
+            "carry": 30120000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 30081000,
+            "c": 30219000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 29994000,
+            "carry": 29993000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 30325000,
+            "c": 30449000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "carry"
+          ],
+          "elapsed_ns": {
+            "c": 29589000,
+            "carry": 30124000
+          }
+        },
+        {
+          "order": [
+            "carry",
+            "c"
+          ],
+          "elapsed_ns": {
+            "carry": 29995000,
+            "c": 30001000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 30.0055,
+        "carry": 30.038
+      },
+      "paired_candidate_over_c": 1.0009382982476627,
+      "candidate_wins": 5
+    }
+  },
+  "after": [
+    4.19921875,
+    4.77099609375,
+    4.69091796875
+  ],
+  "base_revision": "f9043e53899d929095363b923cd0a8764436f5fc",
+  "machine": "Apple M2 Pro",
+  "compiler_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "build_sha256": {
+    "native-backend-measure.c": "735e94187602fd4f9428cb3dca30d2e0e56ad172a12a3109c63fac1b708e0d80",
+    "native-backend-measure-build.sh": "17fd451f37337726e44d22de03e026b24d9bfb5b4f575347ad11c651b66f00bd",
+    "native-backend-prototype-emit.ben": "2d9b720b49ebc227b29e19150055d5faa816e748db3fddd4cbc9e3cdd539c3d2",
+    "native-backend-state.h": "15c76ea12eaeaa1ac51f55a5145705864e86c5e0e9d0cd05367a266a613f6319",
+    "native-backend-map.h": "d30c0fed251c438b8dfbb50861e13e4cd584cb4a18eb2670129e0510bb220ac5",
+    "native-scalar-loop.ben": "fe32f97b280026909821afe10a086d7b2c3f60661ebe62ea40cd479951195e5a",
+    "native-backend-common.ben": "3bd6f5bf0a59a301d1e94d6f2742798f0190fb00a34922b0fead9f611b331dfa",
+    "native-backend-c.ben": "74c390e8d20507d69c2c9c74baf4c1e1caf4c54f45a872512f38959909911b7c",
+    "native-backend-llvm.ben": "b18d4b7df14c18f8540666b7c7fc9653faedd1f6ccac0809ba97a230dfcba55f",
+    "native-backend-arm64.ben": "8537cefc94d62aa5f66c839cb6f9bc9477350c9275b95dfa5fdad977adbc2275",
+    "native-backend-arm64-words.ben": "8f405ced4aba2552a99d55e6bf4a863a4d200198786fe2677a557b019ed90c56",
+    "native-backend-arm64-carry.ben": "f813bee65220c48d8d773d1790b1d4aaf719cf653fcb02c01a194dad8102b00b",
+    "native-backend-measure": "1a9e4398a97797b5625e15cf03558ece00060a8b13b8aca64b5c6ad72123d57e",
+    "region-0.c": "82e58b995e92079475232df39884e4d9e00790c6b87be443a0ad277fc1485496",
+    "region-1.c": "ef153d20e280ac9fcb6ebd893a9954129a666e12147550292e358b5c44155dec",
+    "region-2.c": "2bf9bc23a91564caa6790893e57e169564b0c9361c5282fd6b4afe4cec8e9be1",
+    "region-3.c": "50770ae9b52acb8ad87c13dcc9878a19af4f73d798da8bc5ee8093b8f3e17c14",
+    "region-4.c": "35bfc59c1072146418707b5e824213e041f124f33c77e88389ff12f24a54b144",
+    "region-5.c": "4c82537c126e80657ef83ac772df80f98616bbcc13c1773a7ea936858f8439e2",
+    "region-6.c": "ffddfbfd7e339e116f48e3cf684148680a6294dd824c176caa01c20f0a40c88e",
+    "region-7.c": "568822a02d93cbfa61edf3b0f6c208fead875e9248923f851fda6931aa34b8f3",
+    "region-8.c": "f4216e0fd05491326093ec244c098092c140686f1209ff8c6d74a40de9755972",
+    "region-0.ll": "ef4705e98ad7b4d914a948f4fc8b8564a6539dbabb3ba0745b08836af71929a2",
+    "region-1.ll": "081b2470433317516c5fcf00a686089a51c212164d4f04b177df85e974087c85",
+    "region-2.ll": "de83515105ae63006b80c2c286e68949a2f0cbf19e34f66b4245083001fe1975",
+    "region-3.ll": "70dff879c3ab951fe3de5ff1041511debe121c1ace58dbc467192532b194fc41",
+    "region-4.ll": "0747283a75c328b45741e1b3aa809a63a071099b8be82eee8c6516a6defa1271",
+    "region-5.ll": "562b95377d239d41acbb23d60506f301741e6194b97ea9300770526efd444d4b",
+    "region-6.ll": "ebce25ded3d512cec5c14897b50bb8320c46b815f268cbf2d6ca5ad1863656f0",
+    "region-7.ll": "cba67a2de5c389af8ca4f5833a1d4f68ffd72be6ea562c0795a45e8676d3a12c",
+    "region-8.ll": "3bf77e5a64fe7da398f51f6a34f189cb36745e333f113eb1039bc77ddde0510e",
+    "region-0.S": "45c82bbfe972a190e0cf8b19219a476c1580afeeab3cb02b1d69b65e29a2e84d",
+    "region-1.S": "99473648b9a35783b275e239e4b9e919664ff81ad507c400cb41da2b8ed044a1",
+    "region-2.S": "5bec8190ee0d5865f9db1a7295e9cc229b3fd62a0fab77249d2f95d7bcade570",
+    "region-3.S": "49daabc168e05ffb3d6046d953327be4af16ed7083ff085de8512f77f5ebec41",
+    "region-4.S": "8e7da1d73ac906e09393f0d20b424898591b3df90713bfb2ffe3359d4b0cf912",
+    "region-5.S": "ba7e83fd99b8de1bd038418be020ac5c1b43b3d3461518f4381a44031bd6c94c",
+    "region-6.S": "56fefe6c3d8571aae3c109c05e276fc265a1c2724dbdc7e18a1e36e86726cc5d",
+    "region-7.S": "0f299c2e14e207641ec014cb9bed03a3863f42f3a53ad9b3dba9aa5b6f796b55",
+    "region-8.S": "f4cda9226c618851502079a28b44d9513eebf9edde2c98e4a99ceeeb0a844674",
+    "region-0-metadata.jdn": "61e810096c59b66db46d44a70fd40be23e92f617dbe240b3d5639813c7165538",
+    "region-1-metadata.jdn": "94056a3161ac7bf50f7175ace52ec49b7a39162cf09a3eb8b20c6cf63acec569",
+    "region-2-metadata.jdn": "4edb3e8a5b7d7c5aac85f13f65a899da457893f512ed1847a2ea657d1841a970",
+    "region-3-metadata.jdn": "dfd73dd74aedc589f3b5e650574540ce8892d5aec04b238451ae989fe881646b",
+    "region-4-metadata.jdn": "3b2338a69b110f68fb1cafefc256d729564954ca91849c1453e3ebe4a891d6f8",
+    "region-5-metadata.jdn": "09f81c6460b38c73d78ec26f8211568371718c795cc774dc062d9d8266cdf6e1",
+    "region-6-metadata.jdn": "57431afeaee97bf836cb38c4a39ad0930839b7b3825cb8f9402ae1d94569cb41",
+    "region-7-metadata.jdn": "f374389eba9f2fad25194469d51560a327663d1f831d25a47331e26ec23541bd",
+    "region-8-metadata.jdn": "7f63cf75eb6ff7abe0ca1d6789f4c39c2e35253aab44377145f9dc78f1934b24"
+  },
+  "geomean_paired_candidate_over_c": 0.9489134580443259
+}

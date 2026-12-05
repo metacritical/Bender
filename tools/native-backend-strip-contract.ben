@@ -1,0 +1,37 @@
+# AI-authored adapter from the production scalar-strip proof to the offline
+# direct backend. Keeps original bytecode PCs. Cold code and opaque constants
+# outside the selected range are not raw operands and are never lowered here.
+(import ./native-scalar-strip :as strip)
+(import ./bytecode-types :as types)
+
+(defn checked [d header]
+  (def slots (d :slotcount))
+  (types/require! (and (<= 1 slots 64) (<= (length (d :bytecode-words)) 64))
+                  :offline-state-budget)
+  (def p (get (strip/plan d true) header))
+  (types/require! p :unplanned-strip)
+  (def r (p :region))
+  (def latch (r :L))
+  (def entry (r :entry-guards))
+  (def pcs @{})
+  (for pc header (+ latch 1)
+    (def row (types/decode d pc))
+    (def production ((r :decoded) pc))
+    (types/require! (and (= (row :word) (production :word))
+                         (deep= (row :uses) (tuple ;(production :uses)))
+                         (deep= (row :defs) (tuple ;(production :defs)))) :strip-decode-mismatch)
+    # Strip admission already establishes a comparison, its exit branch,
+    # straight-line body, and the unique latch; only the taken path reaches
+    # the body. Keep selected constants out of this initial raw ABI.
+    (def kind (row :kind))
+    (types/require! (not= :constant kind) :selectedconstant-prototype)
+    (types/require! (or (row :supported) (= :division kind)) :unsupported-strip)
+    (def before (if (= pc header) entry (merge entry ((r :resident-after) (- pc 1)))))
+    (def after ((r :resident-after) pc))
+    (each slot (row :uses)
+      (types/require! (or (= :number (get before slot)) (= :bool (get before slot)))
+                      :uninitialized-strip-input))
+    (put pcs pc (merge row {:before before :after after})))
+  {:header header :latch latch :pcs pcs
+   :guards (map (fn [s] [s (entry s)]) (sort (keys entry)))
+   :modified (p :written)})

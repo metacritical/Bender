@@ -5,6 +5,8 @@
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
+static unsigned scan_windows;
+void scan_window_probe(void) { scan_windows++; }
 static void value(Bender x) {
     BenderType t = bender_type(x);
     printf(" %d", (int)t);
@@ -14,23 +16,26 @@ static void value(Bender x) {
 }
 
 int scan_proof(BenderTable *env) {
+    static const int quanta[]={2,3,4,5,6,7,8,9,10,11,129,144,145,146,201,260};
+    int credit_proof=getenv("SCAN_CREDIT_PROOF")!=NULL;
     if (getenv("SCAN_VM_ORACLE")) assert(bender_native_registry_count() == 0);
     for (int which = 0; which < 2; which++) {
         Bender v = bender_table_get(env, bender_ckeywordv(which ? "scan-sort" : "scan-prefix"));
         assert(bender_checktype(v, BENDER_FUNCTION));
         BenderFunction *fn = bender_unwrap_function(v);
         if (getenv("SCAN_VM_ORACLE")) assert(!fn->def->native_code);
-        for (int q = 2; q <= 11; q++) for (int mode = 0; mode < (which ? 2 : 7); mode++) {
-            BenderArray *a = bender_array(16);
+        for (int qi = 0; qi < (credit_proof?16:10); qi++) for (int mode = 0; mode < (which ? 2 : 7); mode++) {
+            int q=quanta[qi], n=qi>=10?180:16, edge=qi>=10?30:4;
+            BenderArray *a = bender_array(n);
             Bender arr = bender_wrap_array(a);
             bender_gcroot(arr);
-            for (int i = 0; i < 16; i++) bender_array_push(a, bender_wrap_number(
-                which ? ((i * (mode ? 6 : 3)) % 11) : (i == 15 && !mode ? 2 : -0.5)));
-            if (!which && mode == 2) a->data[6] = bender_wrap_keyword(bender_ckeyword("x"));
-            if (!which && mode == 3) a->data[4] = bender_wrap_number(-0.0);
-            if (!which && mode == 4) a->data[4] = bender_wrap_number(INFINITY);
-            if (!which && mode == 5) a->data[4] = bender_wrap_number(NAN);
-            Bender args[] = {arr,bender_wrap_number(which ? 0 : 1),bender_wrap_number(15)};
+            for (int i = 0; i < n; i++) bender_array_push(a, bender_wrap_number(
+                which ? ((i * (mode ? 6 : 3)) % 11) : (i == n-1 && !mode ? 2 : -0.5)));
+            if (!which && mode == 2) a->data[edge+2] = bender_wrap_keyword(bender_ckeyword("x"));
+            if (!which && mode == 3) a->data[edge] = bender_wrap_number(-0.0);
+            if (!which && mode == 4) a->data[edge] = bender_wrap_number(INFINITY);
+            if (!which && mode == 5) a->data[edge] = bender_wrap_number(NAN);
+            Bender args[] = {arr,bender_wrap_number(which ? 0 : 1),bender_wrap_number(n-1)};
             BenderFiber *f = bender_fiber(fn, 64, which ? 3 : 2, args);
             bender_gcroot(bender_wrap_fiber(f));
             printf("case %d %d %d\n", which, q, mode);
@@ -88,5 +93,9 @@ int scan_proof(BenderTable *env) {
     bender_gcunroot(bender_wrap_fiber(peer));
     bender_gcunroot(bender_wrap_fiber(worker));
     bender_gcunroot(args[0]);
+    if (getenv("SCAN_EXPECT_WINDOW")) {
+        assert(scan_windows>0);
+        fprintf(stderr,"scan credit windows: %u\n",scan_windows);
+    } else assert(!scan_windows);
     return 0;
 }

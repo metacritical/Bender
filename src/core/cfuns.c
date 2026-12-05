@@ -26,6 +26,7 @@
 #include "compile.h"
 #include "emit.h"
 #include "vector.h"
+#include "util.h"
 #endif
 
 static int arity1or2(BenderFopts opts, BenderSlot *args) {
@@ -96,8 +97,11 @@ static BenderSlot opfunction(
 }
 
 /* Check if a value can be coerced to an immediate value */
+/* -0.0 is excluded: as an immediate it would act as +0 (x * -0.0, x + -0.0
+ * and x / -0.0 differ from the +0 forms in the sign of the result). */
 static int can_be_imm(Bender x, int8_t *out) {
     if (!bender_checkint(x)) return 0;
+    if (bender_is_negzero(bender_unwrap_number(x))) return 0;
     int32_t integer = bender_unwrap_integer(x);
     if (integer > INT8_MAX || integer < INT8_MIN) return 0;
     *out = (int8_t) integer;

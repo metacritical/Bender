@@ -26,7 +26,8 @@ typedef char FibFrameExactHeader[
     BENDER_FRAME_SIZE == 4 && sizeof(BenderStackFrame) == 4 * sizeof(Bender) ? 1 : -1];
 
 /* The stock trampoline may have arrived here from another descriptor;
- * only its initial dispatch grants the private 64-transition budget. */
+ * only its initial dispatch grants private authority (and, in the legacy
+ * diagnostic build, the 64-transition budget). */
 static BenderNativeStep nff_unavailable(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     (void)f; (void)d; (void)pc;
     return BENDER_NATIVE_VM;
@@ -53,23 +54,55 @@ const BenderNativeCode bender_native_fib_frame_code = {
 #define NFF_CAP(capped, f, pc, kind) ((void)0)
 #endif
 
-/* Inspect the representation without touching FP, including sNaNs, -0 and
- * tagged values. The interval bounds the exponent to 0..4 before shifting. */
-static inline int nff_natural(Bender value) {
-    uint64_t x = bender_u64(value);
-    if (x == 0) return 1;
-    if (x < UINT64_C(0x3ff0000000000000) || x > UINT64_C(0x4034000000000000)) return 0;
-    unsigned fractional_bits = 1075 - (unsigned)(x >> 52);
-    return !(x & ((UINT64_C(1) << fractional_bits) - 1));
-}
+#ifndef BENDER_NATIVE_FIB_REC
+/* Lazy frame fill (AI-authored). The VM's funcframe nils a new frame's slots
+ * 1..5 and the four reserved words above them. The collector scans only a
+ * frame's six slots ([frame, stackstart - BENDER_FRAME_SIZE), gc_mark.c), and
+ * the next push overwrites the reserved words with its header, so those four
+ * stores are unobservable. Slots 1..5 are observable: the executor skips the
+ * eager stores and writes the nils the VM would hold at every exit and before
+ * every collection. In between, it reads only slots it has already written.
+ * BENDER_NATIVE_FIB_FRAME_LEGACY restores eager fill and the 64-transition
+ * budget, as a same-image diagnostic control. */
+#ifndef BENDER_NATIVE_FIB_FRAME_LEGACY
+#define NFF_LAZY 1
+#else
+#define NFF_LAZY 0
+#endif
 
-/* Per-thread mode check, not the general strict-FP capability. Every
- * accepted arithmetic operation is exact and bounded by 6765. */
-static inline int nff_fp_ok(void) {
-    uint64_t fpcr;
-    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
-    return fpcr == 0;
+/* Restore VM-identical slots for frames pushed in this entry. `cur` is the
+ * current frame and `from` its first slot not yet written by the executor
+ * (6 = none). Every other frame between `cur` and the entrance `root` is
+ * suspended at its committed call PC: at PC 5 neither result slot has been
+ * written, at PC 7 only slot 4 has. The entrance frame belongs to the VM. */
+#if NFF_LAZY
+__attribute__((noinline, cold))
+static void nff_materialize(BenderFiber *f, int32_t root, int from, const uint32_t *base) {
+    Bender nil = bender_wrap_nil();
+    int32_t i = f->frame;
+    if (i == root) return;
+    for (int j = from; j < 6; ++j) f->data[i + j] = nil;
+    for (i = bender_stack_frame(f->data + i)->prevframe; i != root;
+            i = bender_stack_frame(f->data + i)->prevframe) {
+        Bender *s = f->data + i;
+        if (bender_stack_frame(s)->pc != base + 7) s[4] = nil;
+        s[5] = nil;
+    }
 }
+#endif
+
+#if NFF_LAZY
+#define NFF_FLUSH(from) nff_materialize(f, root, (from), base)
+/* Audit builds snapshot every frame slot at each poll and gate hook. */
+#ifdef NFF_AUDIT_MATERIALIZE
+#define NFF_AUDIT_FLUSH(from) NFF_FLUSH(from)
+#else
+#define NFF_AUDIT_FLUSH(from) ((void)0)
+#endif
+#else
+#define NFF_FLUSH(from) ((void)0)
+#define NFF_AUDIT_FLUSH(from) ((void)0)
+#endif
 
 __attribute__((noinline, cold))
 static void nff_collect(void) {
@@ -100,9 +133,17 @@ BenderNativeStep bender_native_fib_frame_execute(BenderFiber *f, BenderFuncDef *
         return BENDER_NATIVE_VM;
 
     NFF_COUNT(entries);
+#if NFF_LAZY
+    /* Every push polls (and so debits the quantum) and every pop removes a
+     * frame pushed in this entry, so a transition cap adds no service point. */
+#else
     unsigned budget = 64;
+#endif
     Bender self_box = bender_wrap_function(self);
-    Bender nil = bender_wrap_nil(), yes = bender_wrap_true(), no = bender_wrap_false();
+#if !NFF_LAZY
+    Bender nil = bender_wrap_nil();
+#endif
+    Bender yes = bender_wrap_true(), no = bender_wrap_false();
     double arg = bender_unwrap_number(s[0]), child;
     Bender ret, boxed;
     int site, retpc, due;
@@ -144,17 +185,21 @@ call_child:
      * polling, maxstack/arity after polling, and push/frame growth. */
     if (f->stack_overflowed || top != f->stackstart || top >= f->maxstack ||
             top > INT32_MAX - (6 + BENDER_FRAME_SIZE)) {
+        NFF_FLUSH(4 + site);
         *pc = callpc;
         return BENDER_NATIVE_VM;
     }
     if (top + 6 + BENDER_FRAME_SIZE > f->capacity) {
         NFF_COUNT(growth_exits);
+        NFF_FLUSH(4 + site);
         *pc = callpc;
         return BENDER_NATIVE_VM;
     }
+    NFF_AUDIT_FLUSH(4 + site);
     NFF_POLL(f, callpc);
     if (vm_poll_at(v, 1)) {
         NFF_COUNT(park[site]);
+        NFF_FLUSH(4 + site);
         *pc = callpc;
         return BENDER_NATIVE_INTERRUPT;
     }
@@ -162,25 +207,33 @@ call_child:
     caller = f->frame;
     s = f->data + top;
     s[0] = boxed;
+#if !NFF_LAZY
     /* Match funcframe's nil fill, including space reserved for the next
      * frame header. No writes outside the already available backing store. */
     s[1] = s[2] = s[3] = s[4] = s[5] = nil;
     s[6] = s[7] = s[8] = s[9] = nil;
+#endif
     *bender_stack_frame(s) = (BenderStackFrame){
         .func = self, .pc = base, .env = NULL, .prevframe = caller, .flags = 0
     };
     f->frame = top;
     f->stacktop = f->stackstart = top + 6 + BENDER_FRAME_SIZE;
     NFF_COUNT(push[site]);
+    NFF_AUDIT_FLUSH(1);
     NFF_GATE(f, 1, 0);
     due = vm_gc_due_at(v, f);
     if (__builtin_expect(due, 0)) {
         NFF_COUNT(gc[0]);
+        NFF_FLUSH(1);
         nff_collect();
     }
     NFF_GATE(f, 1, 1);
+#if NFF_LAZY
+    if (__builtin_expect(due, 0)) {
+#else
     if (--budget == 0 || __builtin_expect(due, 0)) {
         NFF_CAP(!budget, f, base, 1);
+#endif
         *pc = base;
         return BENDER_NATIVE_VM;
     }
@@ -202,21 +255,28 @@ return_child:
     site = callpc == base + 7;
     s[4 + site] = ret;
     NFF_COUNT(pop[site]);
+    NFF_AUDIT_FLUSH(5 + site);
     NFF_GATE(f, 2, 0);
     due = vm_gc_due_at(v, f);
     if (__builtin_expect(due, 0)) {
         NFF_COUNT(gc[1]);
+        NFF_FLUSH(5 + site);
         nff_collect(); /* Caller's old call PC is still visible. */
     }
     NFF_GATE(f, 2, 1);
+#if NFF_LAZY
+    if (__builtin_expect(due, 0)) {
+#else
     if (--budget == 0 || __builtin_expect(due, 0)) {
         NFF_CAP(!budget, f, callpc + 1, 2);
+#endif
         *pc = callpc + 1;
         return BENDER_NATIVE_VM;
     }
     if (site) goto after_second;
     goto after_first;
 }
+#endif /* !BENDER_NATIVE_FIB_REC */
 #else
 const BenderNativeCode bender_native_fib_frame_code = {0};
 #endif

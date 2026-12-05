@@ -1,0 +1,42 @@
+{
+  "authorship": "AI-authored default-change probe under user direction",
+  "revision": "6e5983466f41bc0b46d364ed193d4be504a0fb80",
+  "change": "native work telemetry is opt-in via --native-telemetry; --pgo/--pgo-auto force it on and --work-profile refuses an image built without it",
+  "method": "native AOT images of the unmodified vendored port from one rebuilt runtime; three launches per arm; medians",
+  "tool_sha256": "ad1f0b8d2b44e2c6dd06137fcdaf0884907a614ee3dddf9cf2b6a5759d576ad0",
+  "workload": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+  "rows_ms": {
+    "default_telemetry_off": {
+      "recursion_fibonacci": 0.533,
+      "parse_integers": 0.09,
+      "userfunc_mandelbrot": 0.186,
+      "recursion_quicksort": 1.43,
+      "iteration_pi_sum": 7.892,
+      "matrix_statistics": 427.621,
+      "matrix_multiply": 124.227,
+      "print_to_file": 11.315
+    },
+    "native_telemetry_on": {
+      "recursion_fibonacci": 0.542,
+      "parse_integers": 0.091,
+      "userfunc_mandelbrot": 0.192,
+      "recursion_quicksort": 1.566,
+      "iteration_pi_sum": 8.013,
+      "matrix_statistics": 459.908,
+      "matrix_multiply": 172.038,
+      "print_to_file": 12.466
+    }
+  },
+  "totals_ms": {
+    "default_telemetry_off": 573.294,
+    "native_telemetry_on": 654.816
+  },
+  "ratio": 0.876,
+  "checks": {
+    "default_refuses_work_profile": true,
+    "opt_in_accepts_work_profile": true,
+    "opt_in_native_entries": 35519669,
+    "opt_in_native_ops": 2219148776
+  },
+  "caveat": "three-launch probe; --pgo forcing is by construction and was not exercised because no replayable auto-PGO evidence key exists on this host"
+}

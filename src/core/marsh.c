@@ -93,6 +93,11 @@ enum {
     LB_FUNCDEF_CACHE_REF, /* 234 */
     /* An old reader rejects this tag instead of silently losing arguments. */
     LB_FIBER_PENDING = 235,
+    /* LB_UNSAFE_CFUNCTION followed by the sending VM's boxed original for
+     * that native wrapper (bender_native_leaf_original) as a length-prefixed,
+     * self-contained image; the receiving VM installs its own copy
+     * (marsh_native_original.c). Unsafe (same-process) marshalling only. */
+    LB_UNSAFE_CFUNCTION_ORIGINAL = 236,
 } LeadBytes;
 
 /* Helper to look inside an entry in an environment */
@@ -476,6 +481,10 @@ void bender_marshal_bender(BenderMarshalContext *ctx, Bender x) {
         bender_table_put_raw(&st->seen, x, bender_wrap_integer(st->nextid++)); \
     } } while (0)
 #endif
+#define MARK_SEEN_KEY(k) \
+    do { if (st->maybe_cycles) { \
+        bender_table_put_raw(&st->seen, (k), bender_wrap_integer(st->nextid++)); \
+    } } while (0)
 
 void bender_marshal_abstract(BenderMarshalContext *ctx, void *abstract) {
     MarshalState *st = (MarshalState *)(ctx->m_state);
@@ -534,7 +543,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
             return;
         case BENDER_NUMBER: {
             double xval = bender_unwrap_number(x);
-            if (bender_checkintrange(xval)) {
+            if (bender_checkintrange(xval) && !bender_is_negzero(xval)) {
                 pushint(st, (int32_t) xval);
                 return;
             }
@@ -542,11 +551,27 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
         }
     }
 
+    /* Reference sharing is keyed by value (bender_equals), which treats
+     * -0.0 as 0: [0 -0.0] must not come back as an earlier [-0.0 0]. A
+     * tuple/struct is looked up sign-exactly; when only a sign-different
+     * equal key exists, x is keyed by its identity instead. */
+    Bender seen_key = x;
+
     /* Check reference and registry value */
     {
         Bender check;
         if (st->maybe_cycles) {
-            check = bender_table_get(&st->seen, x);
+            if (type == BENDER_TUPLE || type == BENDER_STRUCT) {
+                int same;
+                const BenderKV *kv = bender_signed_table_find(&st->seen, x, &same);
+                check = kv ? kv->value : bender_wrap_nil();
+                if (kv && !same) {
+                    seen_key = bender_wrap_pointer((void *) bender_unwrap_pointer(x));
+                    check = bender_table_get(&st->seen, seen_key);
+                }
+            } else {
+                check = bender_table_get(&st->seen, x);
+            }
             if (bender_checkint(check)) {
                 pushbyte(st, LB_REFERENCE);
                 pushint(st, bender_unwrap_integer(check));
@@ -555,8 +580,14 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
         }
         if (st->rreg) {
             check = bender_table_get(st->rreg, x);
+            /* The registry is value-keyed too: a sign-different hit
+             * ([-0.0 1] against a registered [0 1]) is not a reference. */
+            if (bender_checktype(check, BENDER_SYMBOL) &&
+                    (type == BENDER_NUMBER || type == BENDER_TUPLE || type == BENDER_STRUCT) &&
+                    !bender_signed_table_hit_same(st->rreg, x))
+                check = bender_wrap_nil();
             if (bender_checktype(check, BENDER_SYMBOL)) {
-                MARK_SEEN();
+                MARK_SEEN_KEY(seen_key);
                 const uint8_t *regname = bender_unwrap_symbol(check);
                 pushbyte(st, LB_REGISTRY);
                 pushint(st, bender_string_length(regname));
@@ -656,7 +687,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
             for (i = 0; i < count; i++)
                 marshal_one(st, tup[i], flags + 1);
             /* Mark as seen AFTER marshaling */
-            MARK_SEEN();
+            MARK_SEEN_KEY(seen_key);
             return;
         }
         case BENDER_TABLE: {
@@ -698,7 +729,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
                 marshal_one(st, struct_[i].value, flags + 1);
             }
             /* Mark as seen AFTER marshaling */
-            MARK_SEEN();
+            MARK_SEEN_KEY(seen_key);
             return;
         }
         case BENDER_ABSTRACT: {
@@ -726,9 +757,15 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
         case BENDER_CFUNCTION: {
             if (!(flags & BENDER_MARSHAL_UNSAFE)) goto no_registry;
             MARK_SEEN();
-            pushbyte(st, LB_UNSAFE_CFUNCTION);
             BenderCFunction cfn = bender_unwrap_cfunction(x);
+            /* A native wrapper's boxed fallback lives in this VM's heap;
+             * ship a copy so the receiving VM can install its own. */
+            Bender original = bender_native_leaf_original(cfn);
+            int with_original = bender_checktype(original, BENDER_FUNCTION);
+            pushbyte(st, with_original ? LB_UNSAFE_CFUNCTION_ORIGINAL : LB_UNSAFE_CFUNCTION);
             pushbytes(st, (uint8_t *) &cfn, sizeof(BenderCFunction));
+            /* Self-contained image (marsh_native_original.c). */
+            if (with_original) bender_marshal_native_original(st->buf, original, flags);
             return;
         }
         case BENDER_POINTER: {
@@ -1861,8 +1898,10 @@ static const uint8_t *unmarshal_one(
             return data;
         }
 #endif
-        case LB_UNSAFE_CFUNCTION: {
+        case LB_UNSAFE_CFUNCTION:
+        case LB_UNSAFE_CFUNCTION_ORIGINAL: {
             MARSH_EOS(st, data + sizeof(BenderCFunction));
+            int with_original = (*data == LB_UNSAFE_CFUNCTION_ORIGINAL);
             data++;
             if (!(flags & BENDER_MARSHAL_UNSAFE)) {
                 bender_panicf("unsafe flag not given, "
@@ -1875,8 +1914,13 @@ static const uint8_t *unmarshal_one(
             } u;
             memcpy(u.bytes, data, sizeof(BenderCFunction));
             data += sizeof(BenderCFunction);
-            *out = bender_wrap_cfunction(u.ptr);
-            bender_v_push(st->lookup, *out);
+            Bender cfv = bender_wrap_cfunction(u.ptr);
+            bender_v_push(st->lookup, cfv);
+            /* Builds and installs the VM-owned copy as a host birth, also
+             * inside a strict proc (marsh_native_original.c). */
+            if (with_original)
+                data = bender_unmarshal_native_original(u.ptr, data, st->end, flags);
+            *out = cfv;
             return data;
         }
 #ifdef BENDER_EV

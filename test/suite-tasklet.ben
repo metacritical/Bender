@@ -99,6 +99,17 @@
   (assert (nil? (tasklet/whereis :svc)) "unregister")
   (tasklet/quit t))
 
+# AI-authored regression: foreign numeric serials must never hit a tasklet.
+(let [local (tasklet/spawn (fn [tag _] tag))
+      pid (local :pid)
+      other (ev/ichan 1)
+      foreign [:pid (pid 1) (math/abs (pid 2)) other]]
+  (assert (< (pid 2) 0) "tasklet serial outside proc and mailbox namespaces")
+  (tasklet/send foreign :foreign 7)
+  (assert (deep= [:foreign 7 nil] (ev/try-take other)) "foreign pid uses its own mailbox")
+  (assert (= :local (tasklet/call pid :local nil)) "original pid still resolves")
+  (tasklet/quit local))
+
 # 9. Task errors re-raise in callers; the loop survives.
 (let [t (tasklet/spawn (fn [tag payload]
                          (if (= tag :bad) (error "task-boom") :fine)))]

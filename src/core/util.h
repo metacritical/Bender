@@ -83,6 +83,34 @@ static inline int64_t bender_shr64(int64_t x, int64_t n) {
     if (x < 0 && k) r |= (uint64_t)((uintmax_t)UINT64_MAX << (64u - k));
     return bender_shift_signed64(r);
 }
+
+/* True only for IEEE negative zero. -0.0 compares equal to 0 and passes
+ * every integer-range test, so encoders that shorten integral doubles to
+ * integers (LOAD_INTEGER, marshal's int form) must check this first or the
+ * sign is lost. */
+static inline int bender_is_negzero(double x) {
+    return x == 0.0 && signbit(x);
+}
+/* Sign-exact value identity (signed_zero.c). bender_equals and value-keyed
+ * tables treat -0.0 as 0, so constant-pool sharing and marshal reference
+ * sharing must not merge [0 -0.0] with [-0.0 0]. bender_signed_same: equal
+ * and the same in every nested zero sign. bender_signed_table_find: the
+ * bucket of a value-keyed table holding a key equal to x (NULL if none),
+ * *same = 1 when that key is also sign-exact. bender_signed_table_hit_same:
+ * after bender_table_get(t, x) hits, is the key it matched (prototype
+ * chain included) sign-exact with x? All are iterative (exact at any
+ * depth) and linear in the unshared part of the values; pointer-equal
+ * sub-structure is not walked. */
+int bender_signed_same(Bender x, Bender y);
+const BenderKV *bender_signed_table_find(const BenderTable *t, Bender x, int *same);
+int bender_signed_table_hit_same(BenderTable *t, Bender x);
+/* LB_UNSAFE_CFUNCTION_ORIGINAL payload (marsh_native_original.c): append a
+ * native wrapper's boxed original as a self-contained image; read one and
+ * install it as the VM-owned fallback of key (built as a host birth, so a
+ * strict receiving fiber cannot make the install fail). */
+void bender_marshal_native_original(BenderBuffer *buf, Bender original, int flags);
+const uint8_t *bender_unmarshal_native_original(BenderCFunction key,
+        const uint8_t *data, const uint8_t *end, int flags);
 /* Java's >>> on long: a logical right shift of the int64 bit pattern, so a
  * negative x gives a nonnegative result for any masked count 1..63. */
 static inline int64_t bender_lshr64(int64_t x, int64_t n) {

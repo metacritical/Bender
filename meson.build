@@ -230,7 +230,11 @@ core_src = [
   'src/core/native_divide.c',
   'src/core/native_captured_state.c',
   'src/core/native_fib_frame.c',
+  'src/core/native_fib_rec.c',
+  'src/core/native_rec_admit.c',
   'src/core/native_array_scan.c',
+  'src/core/native_fill_primitive.c',
+  'src/core/native_format_fusion.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',
@@ -265,6 +269,8 @@ core_src = [
   'src/core/tuple.c',
   'src/core/util.c',
   'src/core/value.c',
+  'src/core/signed_zero.c',
+  'src/core/marsh_native_original.c',
   'src/core/vector.c',
   'src/core/vm.c',
   'src/core/vm_site_profile.c',
@@ -274,7 +280,8 @@ core_src = [
   'src/core/superops.c',
   'src/core/callprof_ident.c',
   'src/core/native_inline.c',
-  'src/core/native_spec.c'
+  'src/core/native_spec.c',
+  'src/core/quantum_refill.c'
 ]
 
 boot_src = [
@@ -452,7 +459,7 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
-install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
+install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Offline executor emitter and its import/optional scalar-strip dependencies.
 install_data(
@@ -460,10 +467,16 @@ install_data(
   'tools/callgraph-ctypes.ben',
   'tools/callgraph-state.ben',
   'tools/native-fib-frame.ben',
+  'tools/native-recursive.ben',
+  'tools/native-recursive-emit.ben',
   'tools/native-array-regions.ben',
+  'tools/native-array-scan-types.ben',
   'tools/native-array-clip.ben',
+  'tools/native-array-affine.ben',
+  'tools/native-fill-primitive.ben',
   'tools/bytecode-compat.ben',
   'tools/loop-executor.ben',
+  'tools/loop-executor-plan.ben',
   'tools/loop-executor-call.ben',
   'tools/loop-executor-shift.ben',
   'tools/loop-executor-tvec.ben',
@@ -473,6 +486,9 @@ install_data(
   'tools/native-tuple-dot.ben',
   'tools/native-scalar-strip.ben',
   'tools/native-tvec-loop.ben',
+  'tools/native-loop-strip.ben',
+  'tools/native-loop-strip-plan.ben',
+  'tools/native-loop-strip-array.ben',
   'tools/native-tvec-decode.ben',
   'tools/native-tvec-cfg.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools')

@@ -11,7 +11,8 @@ static uint64_t samples[32];
 static int used;
 
 __attribute__((constructor)) static void setup(void) {
-    void *lib = dlopen("/System/Library/Frameworks/Accelerate.framework/Accelerate", RTLD_NOW | RTLD_LOCAL);
+    const char *path = getenv("MATRIX_BLAS_BACKEND");
+    void *lib = dlopen(path ? path : "/System/Library/Frameworks/Accelerate.framework/Accelerate", RTLD_NOW | RTLD_LOCAL);
     if (!lib || !(backend = (Gemm)dlsym(lib, "cblas_dgemm"))) abort();
 }
 

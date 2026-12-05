@@ -16,6 +16,7 @@
 (import ./callgraph-executors :prefix "")
 (import ./callgraph-linkage :prefix "")
 (import ./loop-executor :as loop-executor)
+(def- native-lib-source-file (dyn :current-file))
 (import ./infer)
 
 (def- fib-frame-source-file (dyn :current-file))
@@ -209,6 +210,7 @@
     (def entry (pure-leaf-certificate id (get pts id) (rts id)))
     (when entry (put protected id entry)))
   (def kernels @[])
+  (def fallback-names @[])
   (def lib-skip-reason @{})
   (var round 0)
   (var changed true)
@@ -228,11 +230,17 @@
             (def nm (string (d :name)))
             (put completed id true)
             (unless entry (put emitted-names id nm))
+            # Unhinted int-family params are inferred from static call
+            # sites only; their wrapper falls back to the boxed body.
+            (def fallback (and (nil? entry) (nil? (get (hint-of id) :params))
+                               (some |(and (get int-hints $) (not= $ :u64)) (get pts id))))
+            (when fallback (array/push fallback-names nm))
             (array/push kernels {:name nm :code (if entry (string "static " (res :code)) (res :code))
                                  :externs (res :externs) :protected entry
                                  :id id :pt (get pts id) :rt (rts id)
+                                 :fallback (truthy? fallback)
                                  :wrapper (if entry (pure-leaf-wrapper entry)
-                                            (wrapper-for nm (get pts id) (rts id) id))})
+                                            (wrapper-for nm (get pts id) (rts id) id (truthy? fallback)))})
             (set changed true))
           (put lib-skip-reason id reason)))))
   (each id (filter (fn [k] (number? k)) (sort (keys cand)))
@@ -247,7 +255,7 @@
   # dispatcher itself replaces the function's wrapper under its plain
   # name. All-or-nothing per function: one failed branch => the whole
   # function stays boxed.
-  (def disp-names @[])
+  (def disp-names (array/slice fallback-names))
   (each id (sort (keys joint-cand))
     (def info (get defs id))
     (def d (info :d))
@@ -312,6 +320,16 @@
         (print "native-dispatch " id " " nm " slot " slot " "
                (string/join (map string (disp :types)) " ")))))
   (each [id nm r] lib-skips (print "native-skip " id " " nm " " r))
+  # AI-authored: generated recursive executors, analysis only for now
+  # (docs/internals/native-recursive-executor-design.md). Loaded and printed
+  # only on explicit opt-in, so default emission is byte-identical.
+  (when (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE_REPORT"))
+    (def path (with-dyns [:current-file native-lib-source-file]
+                (module/expand-path "native-recursive.ben" ":cur:/:all:")))
+    (def verdict-line (get-in (require (string path)) ['verdict-line :value]))
+    (each id (range (length defs))
+      (def info (get defs id))
+      (print (verdict-line id (string (or ((info :d) :name) "?")) (info :d)))))
   # FFI alias tier census: extracted declarations and fail-closed refusals
   # (the extraction runs in every mode; these lines only print when a native
   # lib is being emitted, same contract as native-skip).
@@ -323,6 +341,39 @@
   (buffer/push-string cout (native-lib-preamble loop-executor/nanbox-inline-prelude))
   (set native-inline-kernels kernels)
   (def executors (emit-executors cout outdir))
+  # AI-authored: generated native-recursion executors, on by default for
+  # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
+  # loaded or emitted; docs/internals/native-recursive-executor-design.md).
+  # The pinned --native-fib-frame descriptor
+  # takes precedence; a definition that already has an executor is left to it,
+  # and structurally identical definitions share one descriptor.
+  (def recursive-emits @[])
+  (if (not= "0" (os/getenv "BENDER_NATIVE_RECURSIVE"))
+    (if fib-frame
+      (print "recursive-off --native-fib-frame selected")
+      (let [load (fn [nm] (require (string (with-dyns [:current-file native-lib-source-file]
+                                             (module/expand-path nm ":cur:/:all:")))))
+            analyze ((get (load "native-recursive.ben") 'analyze) :value)
+            emit ((get (load "native-recursive-emit.ben") 'emit) :value)
+            taken @{}
+            seen @{}]
+        (each id executors (put taken id true))
+        (each id (range (length defs))
+          (def d ((get defs id) :d))
+          (def [tag plan] (analyze d))
+          (if (= tag :ok)
+            (let [key (string/format "%j" [(d :bytecode-words) (d :constants)])]
+              (cond
+                (get taken id) (print "recursive-skip " id " has another executor")
+                (get seen key) (print "recursive-dup " id " shares nr" (get seen key))
+                (do
+                  (put seen key id)
+                  (array/push recursive-emits (emit id d plan))
+                  (print "recursive-native " id " " (or (d :name) "?")))))
+            # Skip reasons only on explicit request: by default they would add
+            # a line per definition to every native build's output.
+            (if (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE"))
+              (print "recursive-skip " id " " (or (d :name) "?") " " plan)))))))
   (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
   # Phase 2/3: one static slot per distinct string/keyword/symbol
   # literal referenced by any kernel in this build, declared here and
@@ -332,24 +383,6 @@
     (buffer/push-string cout (string "static " (emit-c-type (key 0)) " "
                                       (get atom-const-ids key) ";\n")))
   (when (> (length atom-const-order) 0) (buffer/push-string cout "\n"))
-  # Phase 4: boxed-fallback registry for dispatch wrappers. The AOT
-  # image keeps the original (boxed) defn of every dispatch function
-  # under <name>%boxed (mkimage rename, see native-dispatch.txt); the
-  # image prelude registers it here right after the defn runs, before
-  # any call site can reach the dispatcher. GC-rooted once, on first
-  # registration.
-  (when (not (empty? (filter |(get $0 :dispatch) kernels)))
-    (buffer/push-string cout
-      "static BenderTable *n_disp_boxed = NULL;\n"
-      "static Bender cfun_disp_set_boxed(int32_t argc, Bender *argv) {\n"
-      "    bender_fixarity(argc, 2);\n"
-      "    if (NULL == n_disp_boxed) {\n"
-      "        n_disp_boxed = bender_table(4);\n"
-      "        bender_gcroot(bender_wrap_table(n_disp_boxed));\n"
-      "    }\n"
-      "    bender_table_put(n_disp_boxed, argv[0], argv[1]);\n"
-      "    return bender_wrap_nil();\n"
-      "}\n\n"))
   # extern C declarations used by the emitted kernels (raylib story)
   (each k kernels
     (each en (k :externs)
@@ -364,6 +397,34 @@
     (buffer/push-string cout "\n")
     (buffer/push-string cout (k :wrapper))
     (buffer/push-string cout "\n"))
+  # Phase 4: boxed-fallback registration for dispatch and fallback
+  # wrappers. The AOT image keeps the original (boxed) defn of each such
+  # function under <name>%boxed (mkimage rename, see native-dispatch.txt);
+  # the image prelude registers it right after the defn runs, before any
+  # call site can reach the wrapper. It is stored as the VM-owned original
+  # keyed by the wrapper (bender_native_leaf_install): per VM, GC-rooted
+  # with that VM's heap, and carried along when the wrapper is marshalled
+  # to another VM (ev/thread, threaded channels), so a thread VM never
+  # reaches an object of another VM's heap.
+  (def boxed-kernels (filter |(or (get $0 :dispatch) (get $0 :fallback)) kernels))
+  (unless (empty? boxed-kernels)
+    (buffer/push-string cout
+      (string
+        "static Bender cfun_disp_set_boxed(int32_t argc, Bender *argv) {\n"
+        "    bender_fixarity(argc, 2);\n"
+        "    const uint8_t *k = bender_getkeyword(argv, 0);\n"
+        "    bender_getfunction(argv, 1);\n"
+        "    BenderCFunction w = NULL;\n"
+        (string/join
+          (seq [k :in boxed-kernels]
+            (string "    if (!bender_cstrcmp(k, \"" (emit-c-string-literal (k :name)) "\")) w = "
+                    (emit-c-name (k :name)) "_wrapper;\n")) "")
+        "    if (NULL == w) bender_panicf(\"native: no boxed-fallback wrapper named %S\", k);\n"
+        # A refusal (strict/isolated heap) leaves the wrapper without a
+        # fallback: it then panics only if a guard ever fails.
+        "    (void) bender_native_leaf_install(w, argv[1]);\n"
+        "    return bender_wrap_nil();\n"
+        "}\n\n")))
   (def linked (emit-linked-kernels cout kernels))
   # AI-authored (S1-b): inline bodies that may call linked wrappers.
   (if native-inline-deferred (buffer/push-string cout (native-inline-deferred linked)) nil)
@@ -412,6 +473,7 @@
     (buffer/push-string cout (string "    n_link_" (l :id) "_report();\n")))
   (buffer/push-string cout "}\n#endif\n\n")
   (if fib-frame (buffer/push-string cout ((fib-frame 'declaration) :value)) nil)
+  (each e recursive-emits (buffer/push-string cout (e :decl)))
   (buffer/push-string cout "void native_init(BenderTable *env) {\n")
   (each k kernels
     (when (k :protected)
@@ -433,7 +495,7 @@
     (unless (k :protected)
       (buffer/push-string cout
         (string "    { \"" (k :name) "\", " (emit-c-name (k :name)) "_wrapper, NULL },\n"))))
-  (when (not (empty? (filter |(get $0 :dispatch) kernels)))
+  (unless (empty? boxed-kernels)
     (buffer/push-string cout "    { \"dispatch-set-boxed\", cfun_disp_set_boxed, NULL },\n"))
   (when (not (empty? alias-plans))
     (buffer/push-string cout "    { \"ffi-alias-install\", cfun_ffi_alias_install, NULL },\n"))
@@ -451,6 +513,7 @@
   (each id executors
     (buffer/push-string cout (string "    bender_native_registry_add(&nx_" id "_code);\n")))
   (if fib-frame (buffer/push-string cout ((fib-frame 'publish) :value)) nil)
+  (each e recursive-emits (buffer/push-string cout (e :publish)))
   (when (= "1" (os/getenv "BENDER_NATIVE_PRIVATE_CALLS"))
     (buffer/push-string cout "    nx_private_register_all();\n"))
   (eachp [id p] alias-plans
@@ -511,9 +574,16 @@
       (def m (array-region-module "native-array-regions.ben"))
       (def scans (((m 'transform) :value) (string cout) defs outdir))
       (def clip (array-region-module "native-array-clip.ben"))
-      (spit (string outdir "/native.c") (((clip 'transform) :value) scans defs outdir)))
+      (def clipped (((clip 'transform) :value) scans defs outdir))
+      (def affine (array-affine-module))
+      (spit (string outdir "/native.c")
+            (if affine (((affine 'transform) :value) clipped defs) clipped)))
     (do
-      (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
+       (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
+       # Avoid a macro-generated binding here: this module loads before
+       # analyzed source and generated symbol names are observable.
+       (if (os/stat (string outdir "/native-array-scan-types.jdn"))
+         (os/rm (string outdir "/native-array-scan-types.jdn")) nil)
       (spit (string outdir "/native.c") cout)))
   (def nl @"")
   (each k kernels
@@ -523,7 +593,7 @@
   (spit (string outdir "/native-names.txt") nl)
   # Phase 4: dispatch function names -- mkimage keeps (rather than
   # strips) these defns, renamed to <name>%boxed, and registers them
-  # into n_disp_boxed from the image prelude.
+  # as the wrapper's VM-owned original from the image prelude.
   (when (not (empty? disp-names))
     (def dnl @"")
     (each n2 disp-names (buffer/push-string dnl n2) (buffer/push-string dnl "\n"))

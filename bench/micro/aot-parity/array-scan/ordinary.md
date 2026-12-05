@@ -33,6 +33,28 @@ and the archive verifier rejects branches back to it. The normal structural
 match and bytecode verifier still apply. Other eligible executors can use a
 strip directly. `native-array-scans.jdn` records the function and selected PCs.
 
+`native-array-scan-types.jdn` also records the generator's type facts for
+those same PCs, bound to the original words and operand slots. There is no
+replacement instruction stream. Per-region facts include the live receiver,
+finite pivot and exact-integer index guards; C takes its native-local types
+from these facts. `:before` and `:after` describe the guarded execution
+path. Unlisted slots are unknown. A loaded array element stays dynamic
+and boxed until the finite-number guard at the comparison PC. The bounds
+check and both original poll sites are explicit in the metadata. The
+manifest itself is not a runtime input or a substitute for live guards.
+
+The separate AI-authored ARM64 read-only prototype (`make NATIVE_EXECUTORS=1
+test-native-array-scan-words`) verifies those same annotations before emitting
+code. Its C wrapper checks one live affine range and reserves room for both
+original poll debits per continuing iteration, in batches of at most 64.
+If it cannot reserve room, it leaves the current PC and slots for the VM.
+The leaf borrows the data only for the call, makes no calls or stores, and
+returns a count, not a pointer or object. The wrapper publishes the exact
+index, element, condition and resume PC before consuming the actual debits.
+Tests compare 8,442 bounded state/credit cases and the full output vectors of
+unchanged `qsort!` at six lengths. The breakpoint-based harness is not a new
+production dispatch path.
+
 An archive guard checks the live stack, observers and FP mode before acquiring
 poll state. A strip keeps the array read and the backedge polls at their
 original debits; on interrupt it publishes the exact slots and PC. Mixed or
@@ -40,6 +62,100 @@ out-of-range operands resume at the first operation still owed. Numeric
 in-range PUTs use the ordinary write barrier and collection check; after a
 collection, the VM resumes at the successor. No array storage pointer is
 retained across a park or collection.
+
+The intended hybrid boundary is one call per admitted batch: C owns the
+guards, credits, and state publication; the body is either C or a verified
+per-architecture leaf. If a whole batch is not safe, C or the VM handles the
+remaining bytecode. In a JIT the leaf can be emitted directly as machine
+words. In an AOT image the same body could be assembled at build time.
+There is no call across the boundary per array element.
+
+### Matched offline leaf comparison
+
+The AI-authored timing harness changes only the call-free leaf. C and both
+ARM64 variants use the same checked extent, credit reservation and writeback.
+Full QSort runs the original function on 5,000 deterministic mixed-sign
+numbers, including duplicates and negative zero; every output cell is
+checked against the VM after every timed sort. The isolated scan follows
+the original ascending QSort read path for 5,000 elements and checks its
+exact state and 9,999 poll debits. Both exclude process startup, code mapping
+and warm-up. Full-sort time includes the identical breakpoint handoff in
+each arm; it is not production AOT timing.
+
+| Case | Matched C median | Raw ARM64 median | Compact ARM64 median | Compact/C paired | Compact wins |
+|---|---:|---:|---:|---:|---:|
+| Full QSort | 3.454 ms | 3.444 ms | 3.448 ms | 0.978 | 11/18 |
+| Isolated scan | 2.545 µs | 3.699 µs | 2.541 µs | 1.018 | 11/18 |
+
+The compact form adopts the conditional comparison seen in Clang's output
+and uses a fixed base with a signed index. It skips the floating comparison
+on nonfinite boxes and never loads beyond the proved extent. The compact
+medians are nearly identical to C, and the paired ratios favor different
+arms on the two inputs. This is not a consistent replacement for C. No
+default dispatch changes. The [timing receipt](raw-words-matched.json)
+preserves every trial and verifies the complete output contract.
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-array-scan-words
+# Pass the artifact directory printed by the target.
+python3 -B test/native-array-scan-words-screen.py /path/to/artifacts \
+  build/scan-words-timing.json --compact
+```
+
+### C credit-window experiment
+
+This AI-authored opt-in keeps C on both sides of the batch boundary. After
+eight successful steps, it can reserve up to 64 more in-range iterations
+instead of reading and updating the quantum counter at each poll.
+It still samples the asynchronous interrupt flag at both original poll PCs.
+It pays only the original successful debits, and falls back to the per-step
+loop when there is not enough credit. No indexed store is changed.
+
+On the ordinary AOT binaries, the [12-block comparison](c-credit-window-timing.json)
+gave these results:
+
+| Case | Default C median | C window median | Median paired window/default | Window wins |
+|---|---:|---:|---:|---:|
+| Full QSort | 1.458 ms | 1.492 ms | 1.031 | 2/12 |
+| Long threshold scan | 26.0 µs | 16.75 µs | 0.623 | 12/12 |
+
+All 144 differential cases and 1,857 park snapshots matched the VM,
+including 64 observed window entries in the separate proof image. The
+same differential also passed under ASan and UBSan.
+The optimization pays for long scans but is not the fastest full sort,
+so this does **not** change the default. To reproduce the experiment:
+
+```sh
+python3 -IB bench/micro/aot-parity/array-scan/integrated.py \
+  build/credit-window --runtime "$PWD" --credit-window
+```
+
+The development switch is `BENDER_NATIVE_ARRAY_SCAN_C_BATCH=1` at AOT
+emission. It applies to eligible scan shapes, not to a benchmark name.
+
+### Known in-range overwrite
+
+The array store fast path already proved the receiver is an array, the key
+is an exact integer, and the index is in range, then called the general
+`bender_put` only to re-dispatch through those same tests. It now performs
+the array overwrite branch directly: the same data store, the same
+`bender_gc_barrier_value`, the same PC and no-useval protocol, and the same
+post-store collection check. Growth, other receivers, and invalid keys still
+refuse before mutation and leave the original `JOP_PUT` to the VM.
+
+The AI-authored [archive-only receipt](known-overwrite-timing.json) links the
+same emitted C twice: the baseline `88063d28a` archive and the candidate
+archive. Sixteen interleaved blocks per case:
+
+| Case | Baseline median | Direct median | Paired candidate/baseline | Candidate wins |
+|---|---:|---:|---:|---:|
+| 40,000-element clip | 284.75 µs | 272.50 µs | 0.954 | 16/16 |
+| Complete 5,000-element QSort | 1.495 ms | 1.445 ms | 0.964 | 13/16 |
+
+Both lanes produced identical output vectors, and the dedicated differential
+still matched the VM trace with 628 committed writes and 108 post-PUT
+collection exits. The same proof passed under ASan and UBSan. This is a
+general redundant-dispatch removal, so it becomes the default C store path.
 
 ### Reproduce
 

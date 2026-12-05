@@ -122,6 +122,12 @@ def refresh(args):
         save()
     report["commands"] = {k: {"argv": list(map(str, cmd)), "extra_env": extra}
                           for k, (cmd, extra) in arms.items()}
+    # Audit the matching emitted code, not the scored image's telemetry mode.
+    witness = inputs.bender(True, telemetry=True)
+    assert sha(out / "bender-native-native/native.c") == sha(out / "bender-native-audit-native/native.c")
+    report["native_work_audit"] = {"argv": list(map(str, witness[0])),
+                                   "binary_sha256": sha(witness[0][0]),
+                                   "native_sha256": sha(out / "bender-native-audit-native/native.c")}
     report["artifacts_sha256"] = {k: sha(cmd[0]) for k, (cmd, _) in arms.items()
                                  if isinstance(cmd[0], Path)}
     report["versions"] = {}
@@ -135,14 +141,14 @@ def refresh(args):
             report["versions"][name] = version["stdout"].strip() or version["stderr"].strip()
 
     def run(name, extra=None, trailing=()):
-        cmd, settings = arms[name]
+        cmd, settings = witness if name == "bender-native-audit" else arms[name]
         return capture([*cmd, *trailing], {**env, **settings, **(extra or {})})
 
     expected = b"".join(f"{i} {i+1}\n".encode("ascii") for i in range(1, 100001))
     oracle = None
-    for name in tuple(arms):
+    for name in (*arms, "bender-native-audit"):
         check = out / f"{name}.print-check"
-        native = name == "bender-native"
+        native = name == "bender-native-audit"
         bender = name.startswith("bender-")
         profile = out / "native-work.json"
         row = run(name, {"BENDER_MICRO_CHECK_FILE": str(check)} if bender else None,

@@ -1,5 +1,5 @@
 // AI-authored ABI-only fixture for offline native backend differential tests.
-// int nb_abi_canary(void (*fn)(State *), State *state);
+// int nb_abi_canary(void (*fn)(State *), State *state, int (*poll)(int));
 // Seeds all callee-saved scalar registers and the ABI-preserved low64 of v8..15.
 // A malformed SP/FP can crash rather than return false: either is test failure.
 .text
@@ -40,6 +40,7 @@ _nb_abi_canary:
   stp d12, d13, [sp, #128]
   stp d14, d15, [sp, #144]
   stp x0, x1, [sp, #160]
+  str x2, [sp, #176]
 
   NB_ABI_CONSTANT x19, 0x1919
   NB_ABI_CONSTANT x20, 0x2020
@@ -71,6 +72,7 @@ _nb_abi_canary:
   // fn/state are stack-resident, not hidden in a seeded register.
   ldr x16, [sp, #160]
   ldr x0, [sp, #168]
+  ldr x1, [sp, #176] // Optional second argument for the raw-word backend.
   blr x16
 
   mov x9, sp

@@ -1,0 +1,70 @@
+# AI-authored type facts for the original five bytecode PCs of a read scan.
+# Decode exact words; neither symbolic disassembly nor profiles prove a type.
+(import ./native-tvec-decode :as dec)
+
+(def boxed {:type :dynamic-boxed :representation :boxed})
+(def bool {:type :bool :representation :boxed})
+(def array-receiver {:type :array :representation :boxed})
+(def finite {:type :number :representation :boxed :finite true})
+(def index {:type :number :representation :boxed :integer :i32})
+
+(defn- annotate [d k]
+  (def words (d :bytecode-words))
+  (def slots (d :slotcount))
+  (dec/check (and (indexed? words) (indexed? (d :bytecode))
+                  (= (length words) (length (d :bytecode)))
+                  (dec/nat? k (- (length words) 6))
+                  (dec/nat? slots 65535)) :scan-bounds)
+  (def rows (map (fn [pc] (dec/decode d pc)) (range k (+ k 5))))
+  (def [read compare branch step back] rows)
+  (dec/check (and (= 'call1 (read :op))
+                  (get {'lt true 'lte true 'gt true 'gte true} (compare :op))
+                  (= 'jmpno (branch :op))
+                  (or (= 'addim (step :op)) (= 'subim (step :op)))
+                  (= 'jmp (back :op))) :scan-ops)
+  (def [value receiver ix] (read :args))
+  (def [test lhs pivot] (compare :args))
+  (dec/check (and (= lhs value) (= 5 (length (distinct [receiver ix pivot value test])))
+                  (deep= (tuple ;(branch :args)) [test 3])
+                  (deep= (tuple ;(step :args)) [ix ix 1])
+                  (deep= (tuple ;(back :args)) [-4])) :scan-shape)
+  (def slots-at-entry (struct receiver array-receiver ix index pivot finite value boxed test boxed))
+  (def compared (struct ;(kvs slots-at-entry) value finite test bool))
+  (def read-pc (read :pc))
+  (def compare-pc (compare :pc))
+  (def step-pc (step :pc))
+  (def latch (back :pc))
+  {:schema :typed-bytecode-array-scan-v1
+   :header k :latch latch :exit (+ latch 1)
+   :binding {:slotcount slots :flags (d :flags) :arity (d :arity)
+             :words (tuple ;(map |($ :word) rows))}
+   :slots {:receiver receiver :index ix :pivot pivot :element value :condition test}
+   :locals {receiver :guarded-array ix :i64 pivot :f64 value :boxed test :bool}
+   :entry {:observer-free true :fpcr 0
+           :guards {receiver array-receiver ix index pivot finite}}
+   :pcs {
+    read-pc {:before slots-at-entry :after slots-at-entry
+             :guard {:kind :current-array-bounds :owner receiver :index ix
+                     :failure-pc read-pc :before-poll true}
+             :poll {:credits 1 :resume-pc read-pc}}
+    compare-pc {:before slots-at-entry :after compared
+                :guard {:kind :slot :slot value :type finite :failure-pc compare-pc}}
+    (branch :pc) {:before compared :after compared
+                  :true-pc step-pc :false-pc (+ latch 1)}
+    step-pc {:before compared :after compared
+             :range {:slot ix :min -1 :max 2147483647 :requires-successful-read read-pc}}
+    latch {:before compared :after compared
+           :poll {:credits 1 :resume-pc latch}}}})
+
+(defn scan [d k]
+  # Fail closed on unsupported/mismatched raw operands, including debug words.
+  (def worker (fiber/new (fn [] (annotate d k)) :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) value nil))
+
+(defn verify [d claimed]
+  # A later consumer can reload the artifact, but only the original words
+  # plus fresh proof checking can authorize its use.
+  (when (dictionary? claimed)
+    (def expected (scan d (get claimed :header)))
+    (if (and expected (deep= expected claimed)) expected nil)))

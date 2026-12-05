@@ -67,7 +67,11 @@
             bender_vm.quantum_inherit = left > 0 ? left : 1;
             bender_lane_probe_self()->handoff_inherits += 1;
         }
+        /* AI-authored: arm the uncontested quantum refill for exactly this
+         * top-level resume (quantum_refill.c checks everything else). */
+        bender_qrefill_armed = (owned && NULL == bender_vm.fiber) ? task.fiber : NULL;
         BenderSignal sig = bender_continue_signal(task.fiber, task.value, &res, task.sig);
+        bender_qrefill_armed = NULL;
         bender_vm.quantum_inherit = 0;
         /* M4b quantum yield: the fiber WILL be re-queued below (same
          * signal, budget exhausted). It must bypass the completion

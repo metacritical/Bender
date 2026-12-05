@@ -76,5 +76,23 @@ fi
 BENDER_TOOLS="$tools"
 export BENDER_TOOLS
 build_and_check "BENDER_TOOLS"
+# A real installed-tool emission must be able to resolve the lazily loaded
+# array-scan verifier, and leave its typed original PCs beside generated C.
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64)
+        cat > scan.ben <<'EOF'
+(defn prefix [features threshold]
+  (var i 0)
+  (while (< (features i) threshold) (++ i))
+  i)
+(print (prefix @[-3 -1 0 2] 0))
+EOF
+        BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_ARRAY_REGIONS=1 \
+            "$prefix/bin/bender" --aot scan.ben --native --no-auto-pgo -o scan > scan.log 2>&1 || {
+            cat scan.log >&2; exit 1; }
+        test -s ./scan-native/native-array-scan-types.jdn
+        test "$(./scan)" = 2
+        ;;
+esac
 cd "$here"
 echo "installed AOT tools regression passed"

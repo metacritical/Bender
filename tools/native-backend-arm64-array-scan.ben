@@ -1,0 +1,64 @@
+# AI-authored offline ARM64 leaf consuming verified original array-scan PCs.
+# uint32_t scan(const Bender *first in x0, uint32_t extent in w1, double pivot in d0)
+# The caller proves the entire range is in bounds and reserves the poll
+# credits before borrowing the backing storage. No call or collector runs
+# in this leaf. Return only the number of matching cells, never a pointer.
+(import ./native-array-scan-types :as types)
+(import ./native-tvec-decode :as dec)
+(import ./native-backend-arm64-words :as words)
+
+(defn- compact-code [direction ascending]
+  # Every NaN box or nonfinite value has all exponent bits set. FCCMP
+  # suppresses the FP comparison for those values and sets Z instead. Z
+  # makes the following stop branch true for either strict comparison.
+  # Keep the guarded base fixed. x2 is a signed, element-scaled offset;
+  # only offsets strictly inside the proved extent reach a load.
+  (def forward (= 1 direction))
+  (tuple
+    [:movz "w2" 0]
+    [:cbz "w1" "done"]
+    ;(if forward [] [[:negw "w1" "w1"]])
+    [:movz "x10" 0x7ff0 3]
+    [:label "loop"]
+    [:ldr-index-x "x9" "x0" "x2"]
+    [:bic "x11" "x10" "x9"]
+    [:fmov-d "d1" "x9"]
+    [:cmpi "x11" 0]
+    [:fccmp "d0" "d1" 4 "ne"]
+    [:b-cond (if ascending "le" "ge") "done"]
+    [(if forward :addi :subi) "x2" "x2" 1]
+    [:cmpw "w2" "w1"]
+    [:b-cond "ne" "loop"]
+    [:label "done"]
+    [(if forward :mov-w :negw) "w0" "w2"]
+    [:ret]))
+
+(defn emit [d claimed &opt compact]
+  (def scan (types/verify d claimed))
+  (dec/check scan :unverified-scan)
+  (def h (scan :header))
+  (def stop (case ((dec/decode d (+ h 1)) :op)
+                'lt "ge" 'gt "le" (error :scan-comparison)))
+  (def direction (if (= 'addim ((dec/decode d (+ h 3)) :op)) 1 -1))
+  # Tested only with NANBOX_64 under FPCR=0. A finite bit pattern is a
+  # number; every tag and nonfinite number stops before the comparison.
+  (def code [[:movz "w2" 0]
+             [:cbz "w1" "done"]
+             [:movz "x10" 0x7ff0 3]
+             [:label "loop"]
+             [:ldr "x9" ["x0" 0]]
+             [:fmov-d "d1" "x9"]
+             [:clear-sign "x9" "x9"]
+             [:cmp "x9" "x10"]
+             [:b-cond "hs" "done"]
+             [:fcmp "d1" "d0"]
+             [:b-cond stop "done"]
+             [:addiw "w2" "w2" 1]
+             [:subiw "w1" "w1" 1]
+             [:cbz "w1" "done"]
+             [(if (= 1 direction) :addi :subi) "x0" "x0" 8]
+             [:b "loop"]
+             [:label "done"]
+             [:mov-w "w0" "w2"]
+             [:ret]])
+  {:words (words/encode (if compact (compact-code direction (= stop "ge")) code)) :step direction})

@@ -52,6 +52,12 @@ installed AOT executor, or switch an already running invocation to native
 code. [Full execution contract](internals/auto-jit.md) ·
 [Matched timings](../bench/micro/desktop-jit/backend-screen.md)
 
+Starting or resuming a fiber does not trigger this automatic tier. A fiber
+can call an eligible function through the usual dispatch and share its compiled
+code with other fibers. The function runs against the current fiber's frame.
+Channel waits, wakes and scheduler operations stay in the existing C runtime.
+See the [million-fiber audit](../bench/micro/trampoline-wave-screen/README.md#where-arm64-code-can-run-inside-a-fiber).
+
 ## The live-bytecode → C → dylib experiment
 
 This is a **separate launcher**, not what ordinary `--jit=clang` selects:

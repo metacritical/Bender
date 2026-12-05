@@ -132,6 +132,21 @@ int bender_native_leaf_install(BenderCFunction key, Bender original) {
     return 1;
 }
 
+/* AI-authored VM lifetime identity (bender_vm_identity). One process-wide
+ * counter; 0 is never issued, so a zeroed cache tag matches no VM. */
+static volatile BenderAtomicInt bender_vm_identity_counter;
+void bender_vm_identity_issue(void) {
+    BenderAtomicInt v;
+    do {
+        v = bender_atomic_inc(&bender_vm_identity_counter);
+    } while (0 == v);
+    bender_vm.identity = (uint64_t) v;
+}
+
+uint64_t bender_vm_identity(void) {
+    return bender_vm.identity;
+}
+
 /* Trigger suspension of the Bender vm by trying to
  * exit the interpreter loop when convenient. You can optionally
  * use NULL to interrupt the current VM when convenient */

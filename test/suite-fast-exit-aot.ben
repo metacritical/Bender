@@ -70,7 +70,8 @@
   (def src (path (string name ".ben")))
   (def bin (path name))
   (spit src source)
-  (def [bs bo be] (capture [(dyn :executable) "--aot" src "--native" "--no-auto-pgo" "-o" bin]
+  (def [bs bo be] (capture [(dyn :executable) "--aot" src "--native" "--native-telemetry"
+                            "--no-auto-pgo" "-o" bin]
                            base-env))
   (assert (= 0 bs) (string name ": native AOT image builds"))
   (unless (= 0 bs) (eprint bo be))
@@ -96,6 +97,26 @@
   (each r reports
     (assert (deep= r (first reports))
             (string name ": deterministic work counters equal in every teardown mode"))))
+
+# The ordinary executable still works, but must not accept a work profile.
+(def default-bin (path "default-image"))
+(def [default-build default-stdout default-stderr]
+  (capture [(dyn :executable) "--aot" (path "return.ben") "--native"
+            "--no-auto-pgo" "-o" default-bin] base-env))
+(assert (= 0 default-build) "ordinary native image builds")
+(if (not= 0 default-build)
+  (eprint default-stdout default-stderr)
+  (do
+    (def [status output diagnostics] (capture [default-bin] base-env))
+    (assert (= 0 status) "ordinary native image exits 0")
+    (assert (= "12497500\n" output) "ordinary native image output")
+    (assert (not (string/find "native-telemetry id=" diagnostics)) "ordinary native image does not report telemetry")
+    (def report (path "disabled.json"))
+    (def [work-status _ work-stderr] (capture [default-bin "--work-profile" report] base-env))
+    (assert (= 2 work-status) "ordinary native image refuses a work profile")
+    (assert (string/find "--work-profile requires a telemetry-enabled native build" work-stderr)
+            "ordinary native image explains why a work profile is unavailable")
+    (assert (not (os/stat report)) "refused work profile leaves no report")))
 
 (rmrf root)
 (end-suite)

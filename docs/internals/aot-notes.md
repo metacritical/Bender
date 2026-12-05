@@ -63,6 +63,38 @@ widen conservatively to `:number`.
 - Boxed bender truncates at 2^53 in both modes — native-vs-boxed
   divergence past 2^53 is by design, now explicit and flagged.
 
+### Integer lowering and signed zero (AI-authored)
+
+Boxed numbers are IEEE doubles, and an integer kernel has no `-0.0`.
+The rules that keep unhinted code bit-exact with the VM:
+
+- Inferred `:long` is only assigned to values that are integral, within
+  ±2^53 and never `-0.0`: integer constants of that kind (`-0.0`, inf and
+  larger literals type `:double`), `len`, and add/sub of such values
+  (`x - x` and `x + -x` are `+0` in IEEE as well).
+- A product can be `-0.0` (`(* -1 0)`, `(* 0 -5)`, `(- x)` = `x * -1`).
+  In a definition without an int param hint, an int × int `mul`/`mulim`
+  types `:long` only for `mulim` by a positive immediate; every other one
+  types `:double` and multiplies in double (`infer/arith-result-type`). The int paths of `rem`/`mod`/`divf` already
+  require guarded non-negative operands, where the results are `+0`.
+- Call sites that disagree on a param's numeric type (or pass a
+  `:number`) keep the param `:number` for good; it is never re-narrowed
+  to a width by later call sites.
+- Unhinted kernels with an inferred int param get a boundary guard: the
+  argument must be integral, within ±2^53 and not `-0.0`; anything else
+  (dynamic callers such as `(map f xs)` can pass any value) calls the
+  boxed original, kept as `<name>%boxed` like dispatch fallbacks. `:long`
+  params unbox and returns rebox through int64/double, never through the
+  int32 `bender_unwrap_integer`/`bender_wrap_integer`.
+
+An explicit integer hint is the user's contract that the value is an
+integer of that width: the wrapper checks integrality and the width's
+range and panics on a violation (no boxed fallback), and accepts `-0.0`
+as the integer 0. Inside a definition with an int param hint, int
+products stay int64, and a hinted integer result is an integer, so a zero
+product gives `+0` where the boxed `(* -1 0)` gives `-0.0`; hint
+`:double` (or leave the function unhinted) when the zero sign matters.
+
 ## 3. Opcode coverage (fail-closed)
 
 A def emits only when params + return are concrete (hinted or

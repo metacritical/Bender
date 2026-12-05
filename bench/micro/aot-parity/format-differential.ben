@@ -1,0 +1,112 @@
+# AI-authored deterministic string/format differential corpus.
+# The seeded checksum folds each hash, length and byte modulo 2^32.
+(def digits "0123456789abcdef")
+(defn hex-bytes [s]
+  (def out @"")
+  (for i 0 (length s)
+    (def byte (get s i))
+    (buffer/push-byte out (get digits (math/floor (/ byte 16))))
+    (buffer/push-byte out (get digits (% byte 16))))
+  (string out))
+(var total 0)
+(defn emit-result [id result]
+  (print "CASE " id " ok len=" (length result) " bytes=" (hex-bytes result)
+         " hash=" (hash result) " keyeq=" (= 1 (get {result 1} (string result)))
+         " type=" (type result)))
+(defn run-case [id & args]
+  (++ total)
+  (try
+    (emit-result id (string/format ;args))
+    ([err]
+      (def text (describe err))
+      # Fiber descriptions contain a process-specific address; normalize only it.
+      (if (= id "bad-fiber")
+        (do
+          (def start (string/find "<fiber 0x" text))
+          (def end (string/find ">" text start))
+          (print "CASE " id " err " (string (slice text 0 start) "<fiber 0xADDR>" (slice text (+ end 1)))))
+        (print "CASE " id " err " text)))))
+
+(run-case "arity-none")
+(run-case "arity-nil" nil)
+(run-case "arity-keyword" :kw)
+(run-case "arity-buffer" @"%x")
+(run-case "arity-number" 42)
+(run-case "missing-x" "%x")
+(run-case "missing-xx-zero" "%x%x")
+(run-case "missing-xx-one" "%x%x" 1)
+(run-case "missing-X" "%X")
+(run-case "extra-two" "%x" 1 nil)
+(run-case "extra-three" "%x" 1 {} :kw)
+(run-case "extra-xx" "%x%x" 1 2 3)
+(run-case "escape-plain" "%%x")
+(run-case "escape-extra" "%%x" 1)
+(run-case "escape-triple" "%%%x" 1)
+(run-case "prefix" "x%x" 1)
+(run-case "suffix" "%xx" 1)
+(run-case "two-spaced" "%x %x" 1 2)
+(each [id fmt] [["zero-pad" "%08x"] ["left" "%-8x"] ["plus" "%+x"]
+                ["space" "% x"] ["alternate" "%#x"] ["precision" "%.3x"]
+                ["width-16" "%16x"] ["width-1" "%1x"] ["upper-pad" "%08X"]]
+  (run-case id fmt 48879))
+(run-case "invalid-length" "%lx" 48879)
+(run-case "trailing-percent" "%")
+(run-case "value-trailing-percent" "%x%" 1)
+(run-case "invalid-conversion" "%z" 48879)
+
+(each [id n] [["0" 0] ["1" 1] ["15" 15] ["16" 16] ["255" 255] ["256" 256]
+              ["4095" 4095] ["4096" 4096] ["65535" 65535] ["65536" 65536]
+              ["16777215" 16777215] ["16777216" 16777216]
+              ["268435455" 268435455] ["268435456" 268435456]
+              ["4294967295" 4294967295] ["4294967296" 4294967296]
+              ["2p53" 9007199254740992]
+              ["above-2p53" (math/next 9007199254740992 math/inf)]
+              ["2p64" 18446744073709551616.0]]
+  (run-case (string "lower-" id) "%x" n)
+  (run-case (string "upper-" id) "%X" n))
+(run-case "zero" "%x" 0)
+(run-case "negative-zero-literal" "%x" -0.0)
+(run-case "negative-zero-negated" "%x" (- 0.0))
+(each [id value] [["negative-one" -1] ["negative-fraction" -0.5] ["fraction-half" 0.5]
+                  ["fraction-one-half" 1.5] ["nan" math/nan] ["infinity" math/inf]
+                  ["negative-infinity" (- math/inf)] ["nil" nil] ["true" true]
+                  ["false" false] ["keyword" :kw] ["symbol" 'sym] ["empty-string" ""]
+                  ["buffer" @"7"] ["tuple" [1]] ["array" @[1]] ["struct" {}]
+                  ["table" @{}] ["fiber" (fiber/new (fn [] 1))]]
+  (run-case (string "bad-" id) "%x" value))
+(each [id value] [["one" "1"] ["hex" "0xFF"] ["255" "255"]
+                  ["u64-max" "18446744073709551615"] ["zero" "0"]
+                  ["leading-space" " 1"] ["trailing-space" "1 "] ["negative" "-1"]
+                  ["fraction" "1.5"] ["alpha" "abc"] ["overflow" "99999999999999999999"]
+                  ["incomplete-hex" "0x"]]
+  (run-case (string "string-" id) "%x" value))
+(each [id value] [["s64-negative-one" (int/s64 -1)]
+                  ["s64-min" (int/s64 "-9223372036854775808")]
+                  ["s64-max" (int/s64 "9223372036854775807")]
+                  ["u64-high" (int/u64 "9223372036854775808")]
+                  ["u64-max" (int/u64 "18446744073709551615")]
+                  ["u64-zero" (int/u64 0)] ["s64-zero" (int/s64 0)]]
+  (run-case (string "abstract-" id) "%x" value))
+(run-case "nul-middle" (string "%x" "\0" "q") 255)
+(run-case "nul-first" (string "\0%x") 255)
+(run-case "nul-last" (string "%x" "\0") 255)
+(++ total)
+(try (emit-result "buffer-format" (string (buffer/format @"" "%x" 48879)))
+     ([err] (print "CASE buffer-format err " (describe err))))
+(def a (string/format "%x" 48879))
+(def b (string/format "%x" 48879))
+(++ total)
+(print "CASE live-equal eq=" (= a b) " hasheq=" (= (hash a) (hash b)) " keyeq=" (get {a 1} b))
+(def rng (math/rng 1776))
+(var acc 0)
+(var last "")
+(for i 0 4096
+  (def n (math/floor (* 4294967296.0 (math/rng-uniform rng))))
+  (set last (string/format "%x" n))
+  (set acc (% (+ (* acc 33) (hash last)) 4294967296))
+  (set acc (% (+ (* acc 33) (length last)) 4294967296))
+  (for j 0 (length last)
+    (set acc (% (+ (* acc 33) (get last j)) 4294967296))))
+(++ total)
+(print "CASE seeded-4096 acc=" acc " last=" (hex-bytes last))
+(print "TOTAL " total)

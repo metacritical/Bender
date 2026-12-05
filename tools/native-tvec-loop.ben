@@ -154,7 +154,7 @@
    # Descriptor remains mutable: commit 2 MUST independently revalidate words
    # and descriptor fields before consuming this planning record.
    :binding {:words (tuple ;(d :bytecode-words)) :descriptor d}})
-(defn analyze [d executor-eligible &opt scalar]
+(defn analyze-1 [d executor-eligible &opt scalar]
   (if (not executor-eligible) {:ok false :reason :executor-ineligible :regions []}
     (attempt (fn []
       (check (<= (length (d :bytecode-words)) 4096) :function-pc-budget)
@@ -180,7 +180,21 @@
             (do (set budget (+ budget ((r :value) :decoded-pcs))) (array/push regions (r :value)))
             (array/push rejected {:H h :L l :reason :function-copy-budget}))
           (array/push rejected {:H h :L l :reason (r :reason)})))
-      {:regions regions :rejections rejected :facts facts}))))
+      {:regions regions :rejections rejected :facts facts :rows rows :backedges backedges}))))
+# AI-authored: the scalar strip and the general loop strip
+# (native-loop-strip-plan.ben) analyze the same definition back to back in
+# scalar mode; keep the last scalar-mode result so the whole-function dataflow
+# runs once per definition. Typed-vector (non-scalar) analyses are never
+# memoized, so their independent revalidation stays fresh.
+(def- memo @{})
+(defn analyze [d executor-eligible &opt scalar]
+  (if (not scalar) (analyze-1 d executor-eligible scalar)
+    (if (if (= d (memo :d)) (= executor-eligible (memo :eligible)) false)
+      (memo :value)
+      (do
+        (def value (analyze-1 d executor-eligible scalar))
+        (put memo :d d) (put memo :eligible executor-eligible) (put memo :value value)
+        value))))
 (defn census [d eligible]
   (if (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))
     (do

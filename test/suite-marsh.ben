@@ -406,4 +406,74 @@ neldb\0\0\0\xD8\x05printG\x01\0\xDE\xDE\xDE'\x03\0marshal_tes/\x02
 (assert (deep= (getproto t) (getproto tclone)) "marsh weak tables with prototypes 5")
 ))
 
+# AI-authored: reference sharing must keep zero signs exact ([0 -0.0] is
+# bender_equals to [-0.0 0]) and stay linear in distinct objects for shared
+# DAGs (a per-object deep scan made this exponential in depth).
+(defn- zsigns [tup] (map |(if (= $ 0) (if (neg? (/ 1 $)) :n :p) $) tup))
+((fn []
+(def za [-0.0 0])
+(def zb [0 -0.0])
+(def s1 {:x -0.0 :y [zb]})
+(def s2 {:x 0 :y [za]})
+(def u (unmarshal (marshal [za zb za zb [[za]] [[zb]] s1 s2])))
+(assert (deep= (map zsigns (slice u 0 4)) @[@[:n :p] @[:p :n] @[:n :p] @[:p :n]])
+        "marsh signed zeros in value-equal tuples")
+(assert (and (= (u 0) (u 2)) (= (u 1) (u 3))) "marsh signed zeros keep sharing")
+(assert (deep= (zsigns (((u 4) 0) 0)) @[:n :p]) "marsh signed zeros nested 1")
+(assert (deep= (zsigns (((u 5) 0) 0)) @[:p :n]) "marsh signed zeros nested 2")
+(assert (and (neg? (/ 1 ((u 6) :x))) (pos? (/ 1 ((u 7) :x)))) "marsh signed zeros in structs")
+(assert (deep= (zsigns (((u 6) :y) 0)) @[:p :n]) "marsh signed zeros struct nested 1")
+(assert (deep= (zsigns (((u 7) :y) 0)) @[:n :p]) "marsh signed zeros struct nested 2")
+))
+((fn []
+(var x [1 2])
+(repeat 9 (set x (tuple ;(array/new-filled 10 x))))
+(def t0 (os/clock))
+(def m (marshal x))
+(assert (< (length m) 300) "marsh shared DAG is reference-shared")
+(assert (< (- (os/clock) t0) 1) "marsh shared DAG is linear in distinct objects")
+))
+
+# AI-authored: the sign-exact comparison is exact at any depth (it used to
+# give up past 64 levels and key every deep equal value by identity, so k
+# equal deep chains were re-emitted: quadratic time, megabytes of output).
+((fn []
+(defn chain [n leaf] (var x leaf) (repeat n (set x [x 1])) x)
+(defn leaf-of [x] (var y x) (while (tuple? y) (set y (y 0))) y)
+(def copies (seq [_ :range [0 200]] (chain 900 :z)))
+(def t0 (os/clock))
+(def m (marshal copies))
+(def dt (- (os/clock) t0))
+(def one (chain 900 :z))
+(assert (= (string m) (string (marshal (seq [_ :range [0 200]] one))))
+        "marsh deep equal chains share like one chain (byte-identical)")
+(assert (< (length m) 12000) "marsh deep equal chains are reference-shared")
+(assert (< dt 0.5) "marsh deep equal chains are linear")
+(assert (deep= (unmarshal m) copies) "marsh deep equal chains round-trip")
+(def u (unmarshal (marshal [(chain 900 -0.0) (chain 900 0) (chain 900 -0.0)])))
+(assert (neg? (/ 1 (leaf-of (u 0)))) "marsh deep signed zero 1")
+(assert (pos? (/ 1 (leaf-of (u 1)))) "marsh deep signed zero 2")
+(assert (neg? (/ 1 (leaf-of (u 2)))) "marsh deep signed zero 3")
+(assert (= (u 0) (u 2)) "marsh deep signed zero keeps sharing")
+))
+
+# AI-authored: the reverse registry is value-keyed as well, so a value that
+# is only sign-different from a registered one must be marshalled, not
+# turned into a registry reference.
+((fn []
+(defn- zs [x] (map |(if (= $ 0) (if (neg? (/ 1 $)) :n :p) $) x))
+(def obj [0 1])
+(def rreg @{obj (quote zero-one) 0 (quote zero)})
+(def reg @{(quote zero-one) obj (quote zero) 0})
+(def u (unmarshal (marshal [[-0.0 1] [0 1] obj] rreg) reg))
+(assert (deep= (map zs u) @[@[:n 1] @[:p 1] @[:p 1]]) "marsh registry keeps -0.0 in tuples")
+(assert (= (u 2) obj) "marsh registry still references the registered value")
+(def u2 (unmarshal (marshal [obj [-0.0 1] [-0.0 1]] rreg) reg))
+(assert (deep= (map zs u2) @[@[:p 1] @[:n 1] @[:n 1]]) "marsh registry keeps -0.0 after a hit")
+(def nz (unmarshal (marshal [-0.0 0.0] rreg) reg))
+(assert (and (neg? (/ 1 (nz 0))) (pos? (/ 1 (nz 1)))) "marsh registry keeps -0.0 numbers")
+(def s (unmarshal (marshal {:a -0.0} @{{:a 0} (quote sa)}) @{(quote sa) {:a 0}}))
+(assert (neg? (/ 1 (s :a))) "marsh registry keeps -0.0 in structs")
+))
+
 (end-suite)

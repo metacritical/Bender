@@ -233,6 +233,9 @@ typedef struct BenderLaneProbe {
     double stop_begin_ns, stop_end_ns, stop_steps, stop_runq_sum, stop_runq_max, exit_ns;
     /* GC root-array size after this lane's latest C inbox drain. */
     double gc_roots;
+    /* AI-authored: quantum expiries applied in place by the uncontested
+     * refill (quantum_refill.c) instead of a park/re-queue/resume. */
+    double quantum_refills;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

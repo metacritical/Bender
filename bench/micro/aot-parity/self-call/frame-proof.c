@@ -11,13 +11,39 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef FIB_FRAME_INTEGRATED
+#if defined(FIB_GEN_DESC)
+/* A generated executor's descriptor is static in the image's native.c: the
+ * proof takes whatever the image attached to fib's definition. */
+static const BenderNativeCode *fib_gen_code;
+#define fib_frame_code (*fib_gen_code)
+#elif defined(FIB_FRAME_INTEGRATED)
 #include "native_fib_frame.h"
 #define fib_frame_code bender_native_fib_frame_code
 #else
 extern const BenderNativeCode fib_frame_code;
 #endif
+/* Candidate B's production path (exits mode) has no per-call hooks: its
+ * callee frames are virtual between exits. There the hook trace is not
+ * compared, hook statistics come from the VM arm, and every exit still
+ * compares whole fibers (same_frames). Audit modes compare every hook. */
+#if defined(FIB_FRAME_EXIT_SLOTS_ONLY) && !defined(BENDER_NATIVE_FIB_FRAME_A) && \
+    !defined(BENDER_NATIVE_FIB_FRAME_LEGACY)
+#define FIB_REC_EXITS 1
+#endif
 FibFrameCounts ff_counts;
+#ifdef FIB_GEN_DESC
+/* NRG_PROOF_COUNTS hook of <bender-native-rec.h>, fed into the same counts. */
+#include <bender-native-rec.h>
+void nrg_proof_count(int event, int site) {
+    switch (event) {
+    case NRG_EV_ENTRY: ++ff_counts.entries; break;
+    case NRG_EV_PUSH: ++ff_counts.push[site]; break;
+    case NRG_EV_POP: ++ff_counts.pop[site]; break;
+    case NRG_EV_PARK: ++ff_counts.park[site]; break;
+    case NRG_EV_GROWTH: ++ff_counts.growth_exits; break;
+    }
+}
+#endif
 static BenderFunction *fib;
 static BenderFiber *observed;
 static int replay, trace_on, force_gate, forced, gc_pending;
@@ -34,6 +60,10 @@ static Stats stats;
 
 static void emit(uint64_t x) {
     if (!trace_on) return;
+#ifdef FIB_REC_EXITS
+    (void)x;
+    return;
+#endif
     if (replay) {
         if (pos >= used || words[pos] != x) {
             fprintf(stderr, "case %u resume %u word %zu/%zu: %016" PRIx64 " vs %016" PRIx64 "\n",
@@ -64,7 +94,14 @@ static void snapshot(BenderFiber *f, const uint32_t *current) {
          * is compared for every inactive frame, and for all frames at gates. */
         emit((uintptr_t)(depth || !current ? fr->pc : current));
         emit((unsigned)fr->flags); emit((unsigned)fr->prevframe);
-        for (int j = 0; j < 6; ++j) emit(bender_u64(f->data[i + j]));
+        for (int j = 0; j < 6; ++j) {
+#ifdef FIB_FRAME_EXIT_SLOTS_ONLY
+            /* Lazily filled slots 1..5 may be stale between exits;
+             * same_frames() still compares all six slots at every exit. */
+            if (j >= 1) { emit(0); continue; }
+#endif
+            emit(bender_u64(f->data[i + j]));
+        }
         i = fr->prevframe;
     }
     emit(depth);
@@ -224,6 +261,7 @@ static unsigned same_frames(BenderFiber *a, BenderFiber *b) {
 static BenderSignal resume(Pair *p, int q, int suspend, int force, int exceptions) {
     BenderSignal signal[2];
     int left[2], flags[2];
+    Stats vm_stats = {0};
     Bender out[2];
     used = pos = 0;
     trace_on = 1;
@@ -250,9 +288,21 @@ static BenderSignal resume(Pair *p, int q, int suspend, int force, int exception
         left[i] = bender_vm.quantum_remaining;
         if (suspend) bender_interpreter_interrupt_handled(NULL);
         if (!i) bender_gcroot(out[0]);
-        if (force) assert(stats.forced_gc[force - 1] == 1);
+#ifdef FIB_REC_EXITS
+        /* The forced gate is a hook-time mutation; only the VM arm has it. */
+        if (force && !i) assert(stats.forced_gc[force - 1] == 1);
+        if (!i) vm_stats = stats;
     }
+    stats = vm_stats;
+#else
+        if (force) assert(stats.forced_gc[force - 1] == 1);
+        (void)vm_stats;
+    }
+#endif
     assert(pos == used && signal[0] == signal[1] && same(out[0], out[1]));
+    if (left[0] != left[1] || flags[0] != flags[1])
+        fprintf(stderr, "case %u resume %u: quantum left %d vs %d, fp flags %#x vs %#x, q=%d signal %d\n",
+                differential_cases, compared_resumes, left[0], left[1], flags[0], flags[1], q, signal[1]);
     assert(left[0] == left[1] && flags[0] == flags[1]);
     unsigned depth = same_frames(p->vm, p->frame);
     if (signal[1] == BENDER_SIGNAL_INTERRUPT) {
@@ -310,7 +360,11 @@ static void vector(const char *path) {
             assert(p.sum.pop[0] == 10945 && p.sum.pop[1] == 10945);
             assert(p.native.push[0] && p.native.push[1] && p.native.pop[0] && p.native.pop[1]);
             assert(p.sum.growth == 2 && p.native.growth_exits == 2);
+#ifdef BENDER_NATIVE_FIB_FRAME_LEGACY
             assert(p.sum.cap[0] && p.sum.cap[1]);
+#else
+            assert(!p.sum.cap[0] && !p.sum.cap[1]); /* no transition cap */
+#endif
             printf("{\"test\":\"fib20-trace\",\"frames\":21891,\"result\":6765,"
                    "\"retries\":[58,51],\"max_park_depth\":18,\"growth\":%u,"
                    "\"native_entries\":%u,\"native_pushes\":%u,\"native_pops\":%u,\"native_parks\":%u,"
@@ -349,7 +403,14 @@ static void matrix(void) {
                 /* Stop invalid divergent recursions with a real VM limit. */
                 if (i > 20) p.vm->maxstack = p.frame->maxstack = 54;
                 resume(&p, budgets[b], 0, 0, b % 2 ? FE_DIVBYZERO : 0);
+#ifdef FIB_GEN_DESC
+                /* The generated executor admits any number (B admits only
+                 * naturals); it must still refuse other rounding modes and
+                 * non-number arguments. Every case compares whole fibers. */
+                if (m || !bender_checktype(args[i], BENDER_NUMBER)) assert(p.native.entries == 0);
+#else
                 if (m || (i > 20 && i != 25)) assert(p.native.entries == 0);
+#endif
                 release(&p);
                 ++differential_cases;
             }
@@ -367,6 +428,12 @@ static void seed_pc(BenderFiber *f, int pc) {
     s[4] = bender_wrap_number(2);
     s[5] = bender_wrap_number(1);
     f->flags |= BENDER_FIBER_RESUME_NO_SKIP | BENDER_FIBER_RESUME_NO_USEVAL;
+}
+
+static Bender hundred(int32_t argc, Bender *argv) {
+    assert(argc == 1);
+    (void)argv;
+    return bender_wrap_number(100);
 }
 
 static Bender identity(int32_t argc, Bender *argv) {
@@ -395,7 +462,7 @@ static void edges(void) {
     release(&p);
     ++differential_cases;
 
-    for (int variant = 0; variant < 4; ++variant) {
+    for (int variant = 0; variant < 7; ++variant) {
         p = pair(bender_wrap_number(4), 64);
         if (variant == 0) {
             p.vm->maxstack = p.vm->stacktop;
@@ -415,6 +482,52 @@ static void edges(void) {
             p.vm->data[p.vm->frame + 1] = p.frame->data[p.frame->frame + 1] = bender_wrap_cfunction(identity);
             finish(&p, 2);
             assert(same(p.result, bender_wrap_number(5)));
+        } else if (variant == 6) {
+            /* An ancestor suspended at its SECOND call with slot 4 replaced
+             * by a non-number: `add 3 4 5` must raise the VM's own error, so
+             * a native continuation must hand PC 8 back to the VM. */
+            release(&p);
+            p = pair(bender_wrap_number(6), 64);
+            int32_t mid = 0;
+            for (int tries = 0; !mid; ++tries) {
+                assert(tries < 200);
+                assert(resume(&p, 2, 0, 0, 0) == BENDER_SIGNAL_INTERRUPT);
+                BenderFiber *g = p.frame;
+                for (int32_t i = bender_fiber_frame(g)->prevframe; i; i = bender_stack_frame(g->data + i)->prevframe)
+                    if (bender_stack_frame(g->data + i)->pc == fib->def->bytecode + 7 &&
+                            bender_stack_frame(g->data + i)->prevframe) { mid = i; break; }
+            }
+            for (int i = 0; i < 2; ++i) {
+                BenderFiber *g = i ? p.frame : p.vm;
+                assert(bender_stack_frame(g->data + mid)->pc == fib->def->bytecode + 7);
+                g->data[mid + 4] = bender_ckeywordv("not-a-number");
+            }
+            assert(resume(&p, 0, 0, 0, 0) == BENDER_SIGNAL_ERROR);
+        } else if (variant == 5) {
+            /* The same ancestor's callee slot replaced: its second call must
+             * go to the replacement, so a native continuation must refuse. */
+            assert(resume(&p, 3, 0, 0, 0) == BENDER_SIGNAL_INTERRUPT);
+            for (int i = 0; i < 2; ++i) {
+                BenderFiber *g = i ? p.frame : p.vm;
+                int32_t mid = bender_fiber_frame(g)->prevframe;
+                assert(mid && bender_stack_frame(g->data + mid)->pc == fib->def->bytecode + 5);
+                g->data[mid + 1] = bender_wrap_cfunction(hundred);
+            }
+            finish(&p, 0); /* no parks: the chain itself returns into `mid` */
+            assert(same(p.result, bender_wrap_number(102))); /* (1 + 100) + 1 */
+        } else if (variant == 4) {
+            /* A suspended, non-entrance ancestor with a tampered slot 5 (not
+             * yet written by its second return). A native chain that later
+             * continues it must leave that slot alone until the VM would. */
+            assert(resume(&p, 3, 0, 0, 0) == BENDER_SIGNAL_INTERRUPT);
+            for (int i = 0; i < 2; ++i) {
+                BenderFiber *g = i ? p.frame : p.vm;
+                int32_t mid = bender_fiber_frame(g)->prevframe;
+                assert(mid && bender_stack_frame(g->data + mid)->pc == fib->def->bytecode + 5);
+                g->data[mid + 5] = bender_wrap_number(42);
+            }
+            finish(&p, 2);
+            assert(same(p.result, bender_wrap_number(3)));
         } else {
             assert(resume(&p, 1, 0, 0, 0) == BENDER_SIGNAL_INTERRUPT);
             p.vm->stack_overflowed = p.frame->stack_overflowed = 1;
@@ -439,7 +552,10 @@ static void edges(void) {
     for (int kind = 1; kind <= 2; ++kind) {
         p = pair(bender_wrap_number(4), 64);
         assert(resume(&p, 20, 0, kind, 0) == BENDER_SIGNAL_OK);
-        assert(same(p.result, bender_wrap_number(3)) && ff_counts.gc[kind - 1] == 1);
+        assert(same(p.result, bender_wrap_number(3)));
+#ifndef FIB_REC_EXITS
+        assert(ff_counts.gc[kind - 1] == 1);
+#endif
         release(&p);
         ++differential_cases;
     }
@@ -490,7 +606,13 @@ static void queued_peer(BenderFunction *fn) {
     observed = NULL;
     assert(bender_fiber_status(peer) == BENDER_STATUS_DEAD && bender_fiber_status(worker) == BENDER_STATUS_DEAD);
     assert(same(worker->last_value, bender_wrap_number(6765)));
+#ifdef FIB_REC_EXITS
+    /* Without hooks, the executor's own parks are counted by NFF_COUNT. */
+    assert(stats.park[0] + stats.park[1] + ff_counts.park[0] + ff_counts.park[1] == 109);
+    assert(ff_counts.entries);
+#else
     assert(stats.park[0] + stats.park[1] == 109 && ff_counts.entries);
+#endif
     assert(same(peer->last_value, bender_wrap_number(7)));
     printf("{\"test\":\"queued-peer\",\"peers\":1,\"observed_pc\":%d,\"parks\":109,\"result\":6765,"
            "\"entries\":%u}\n", bender_unwrap_integer(peer->last_value), ff_counts.entries);
@@ -500,12 +622,16 @@ static void queued_peer(BenderFunction *fn) {
 
 void fib_frame_proof(BenderFunction *fn, BenderFunction *peer, const char *path) {
     fib = fn;
+#ifdef FIB_GEN_DESC
+    fib_gen_code = fn->def->native_code;
+    assert(fib_gen_code);
+#endif
     vector(path);
     matrix();
     edges();
-    assert(differential_cases == 1265);
+    assert(differential_cases == 1268);
     refusals(peer);
-    printf("{\"test\":\"differential\",\"cases\":1265,\"arbitrary_pcs\":9,\"matched_resumes\":%u,"
+    printf("{\"test\":\"differential\",\"cases\":1268,\"arbitrary_pcs\":9,\"matched_resumes\":%u,"
            "\"matched_parks\":%u,\"matched_trace_words\":%zu,\"forced_call_gc\":1,\"forced_return_gc\":1,"
            "\"registration_refusals\":16,\"quantum_2_retry_witness\":[90,88]}\n",
            compared_resumes, compared_parks, compared_words);

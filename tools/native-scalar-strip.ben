@@ -147,27 +147,12 @@
   (out "}")
   (out "if (!bender_native_poll_room_visible(&nxss_view_, nxss_cap_ - nxss_poll_last_)) goto " generic ";"))
 
-(defn- emit-body [out plan generic]
+(defn- emit-c-iterations [out plan]
   (def region (plan :region))
   (def rows (region :decoded))
   (def head (region :H))
   (def latch (region :L))
-  (def condition (((rows head) :defs) 0))
-  (def proof (plan :proof))
-  (def integers (proof :integers))
-  (each slot (sort (keys integers))
-    (when (integers slot)
-       (out "int64_t " (local slot integers) " = "
-            (if ((region :entry-guards) slot) (string "(int64_t)" (local slot)) "0") ";")))
-  # AI-authored: consecutive strips have no calls into user code and cannot
-  # yield without exiting. Carry proven values, never a reservation. The
-  # frame still describes the header at every subsequent failed room check.
-  (out "for (;;) {")
-  (reserve-strip out generic)
-  (out "int32_t nxss_trips_ = (int32_t)(" (local (proof :bound) integers)
-       " - " (local (proof :counter) integers) ");")
-  (out "int32_t nxss_count_ = nxss_trips_ < nxss_cap_ ? nxss_trips_ : nxss_cap_;")
-  (out "int32_t nxss_done_ = 0;")
+  (def integers ((plan :proof) :integers))
   (out "for (; nxss_done_ < nxss_count_; ++nxss_done_) {")
   (retire-test out head)
   (for pc (+ head 2) latch
@@ -192,7 +177,33 @@
     (out "NX_TICK(); NX_RETIRE(" (string pc) ");"))
   (out "NX_EDGE(); NX_TICK();")
   (out "if (!nxss_poll_last_ || nxss_done_ + 1 != nxss_cap_) { NX_RETIRE(" (string latch) "); }")
-  (out "}")
+  (out "}"))
+
+(defn- emit-body [out plan generic native-body]
+  (def region (plan :region))
+  (def rows (region :decoded))
+  (def head (region :H))
+  (def latch (region :L))
+  (def condition (((rows head) :defs) 0))
+  (def proof (plan :proof))
+  (def integers (proof :integers))
+  (each slot (sort (keys integers))
+    (when (integers slot)
+       (out "int64_t " (local slot integers) " = "
+            (if ((region :entry-guards) slot) (string "(int64_t)" (local slot)) "0") ";")))
+  # AI-authored: consecutive strips have no calls into user code and cannot
+  # yield without exiting. Carry proven values, never a reservation. The
+  # frame still describes the header at every subsequent failed room check.
+  (out "for (;;) {")
+  (reserve-strip out generic)
+  (out "int32_t nxss_trips_ = (int32_t)(" (local (proof :bound) integers)
+       " - " (local (proof :counter) integers) ");")
+  (out "int32_t nxss_count_ = nxss_trips_ < nxss_cap_ ? nxss_trips_ : nxss_cap_;")
+  (out "int32_t nxss_done_ = 0;")
+  # Optional private body over the same proved locals; it must finish exactly
+  # max(0, nxss_count_) iterations. The wrapper alone may charge VM credits,
+  # publish frame state or exit. The production emitter uses the C body.
+  (if native-body (native-body out plan) (emit-c-iterations out plan))
   (out "if (nxss_done_ < nxss_cap_) {")
   (out (local condition) " = 0;")
   (retire-test out head)
@@ -213,7 +224,7 @@
   (out "if (fabs(" (local (proof :sum)) ") > 0x1p100) goto " generic ";")
   (out "}"))
 
-(defn emit [out plan]
+(defn emit [out plan &opt native-body]
   (def region (plan :region))
   (def proof (plan :proof))
   (def integers (proof :integers))
@@ -241,7 +252,7 @@
          " && " value " == (double)(int32_t)" value " &&"))
   # At most 128 terms <= 2^52, starting within ±2^100.
   (out "    fabs(" (local (proof :sum)) ") <= 0x1p100)) goto " generic ";")
-  (emit-body out plan generic)
+  (emit-body out plan generic native-body)
   (out "}")
   (out generic ":;")
   (out "#endif"))

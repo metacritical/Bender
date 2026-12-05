@@ -48,6 +48,9 @@
 (defn array-region-module [file]
   (def path (with-dyns [:current-file s1a-self-file] (module/expand-path file ":cur:/:all:")))
   (require (string path)))
+(defn array-affine-module []
+  (if (= "0" (os/getenv "BENDER_NATIVE_ARRAY_AFFINE")) nil
+    (array-region-module "native-array-affine.ben")))
 (var- s1a-env nil)
 (defn- s1a-module []
   (if s1a-env s1a-env
@@ -104,7 +107,14 @@
   (def regions (if (array-regions-enabled?) (array-region-module "native-array-regions.ben") nil))
   (def clip (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP"))
                           (array-region-module "native-array-clip.ben") nil) nil))
+  (def affine (if regions (array-affine-module) nil))
   (def full-tier (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")))
+  (def fill (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_FILL_PRIMITIVES"))
+                          (array-region-module "native-fill-primitive.ben"))))
+  # Opt-in original-PC fusion of string/format + buffer/push-string. Loaded
+  # only on explicit request, so the default module/gensym path is untouched.
+  (def format-fusion (if (= "1" (os/getenv "BENDER_NATIVE_FORMAT_FUSION"))
+                        (array-region-module "native-format-fusion.ben") nil))
   (def private-env (private-module))
   (def captured-env (captured-module))
   (def captured-plans @{})
@@ -148,8 +158,15 @@
       (def private-eligible (if private-plan (private-plan :ok) false))
       (def captured-eligible (if captured-env (((captured-env 'pattern?) :value) d) false))
       (def part (if regions (((regions 'partition?) :value) d) nil))
-      (def picked (if full-tier true (if part true (if (empty? (((regions 'heads) :value) d))
-                     (if clip (((clip 'candidate?) :value) d) false) true))))
+      (def affine-eligible (if full-tier false
+                             (if affine (not (empty? (((affine 'plans) :value) d))) false)))
+      # Plain ifs, not `or`: the macro's gensym would shift the analysed
+      # program's extern names even with the fusion switch off.
+      (def fill-covered (if fill (((fill 'candidate?) :value) d) false))
+      (def fusion-covered (if format-fusion (((format-fusion 'candidate?) :value) d) false))
+      (def covered (if full-tier true (if fill-covered true fusion-covered)))
+      (def picked (if covered true (if part true (if (empty? (((regions 'heads) :value) d))
+                     (if affine-eligible true (if clip (((clip 'candidate?) :value) d) false)) true))))
       (def loop-eligible (if part true (if picked (loop-executor/eligible? d) false)))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
@@ -418,6 +435,10 @@
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
+    (def fill-site? (if fill (if (((fill 'has-site?) :value) (info :d)) true false) false))
+    (def fusion-site? (if format-fusion
+                        (if (((format-fusion 'has-site?) :value) (info :d)) true false)
+                        false))
     (buffer/push-string cout
       (if (get captured-plans id)
         (((captured-env 'emit) :value) id)
@@ -427,13 +448,18 @@
         (get (s4-plan :early) id)
       (if (get s1a-shape id)
         (s1a-emit-shape id (info :d))
-        (loop-executor/emit id (info :d)
+        (with-dyns [:native-linked-fill-site
+                    (if fusion-site?
+                      (((format-fusion 'combined) :value)
+                        (if fill-site? ((fill 'emit-site) :value)))
+                      (if fill-site? ((fill 'emit-site) :value)))]
+          (loop-executor/emit id (info :d)
                             (get cont-by-key (get executor-keys id))
                             (if bucket (fold-receivers bucket)
                               (if profile-index
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil))))))))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))))))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors

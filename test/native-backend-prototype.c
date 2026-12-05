@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <fenv.h>
 #include <float.h>
+#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,16 +15,35 @@
 #endif
 #include NATIVE_BACKEND_GLUE
 
-static BenderFunction *targets[9];
+enum { NB_CASES = sizeof generic / sizeof generic[0] };
+static BenderFunction *targets[NB_CASES];
 static const char *names[]={"branch-weighted","branch-extra","branch-copy","branch-root"};
-static const int counters[]={3,3,5,4,3,3,3,3,3};
+static const int counters[]={3,3,5,4,3,3,3,3,3,4,3};
 static const int accumulators[]={2,4,4,5,2,2,2,2,2};
-static uint64_t coverage[9][64], cases;
+static uint64_t coverage[NB_CASES][64], cases;
 static int status_seen[3];
 static Bender heap_root;
 static int last_remaining, autosuspend_case, frame_only_case;
+#ifdef NB_MANDEL
+static uint64_t last_retired;
+#endif
 #ifdef NB_ABI_TEST
-extern int nb_abi_canary(BenderNativeBackendRegion,BenderNativeBackendState *);
+extern int nb_abi_canary(BenderNativeBackendRegion,BenderNativeBackendState *,int (*)(int));
+#endif
+#ifdef NB_RAW
+#if !defined(NB_ABI_TEST)
+#error raw-region correctness harness requires the arm64 macOS ABI canary
+#endif
+#include "native-backend-map.h"
+#ifdef NB_CLOBBER_POLL
+extern int nb_clobber_poll(int);
+#define NB_RAW_POLL nb_clobber_poll
+#else
+#define NB_RAW_POLL bender_native_poll
+#endif
+enum { NB_RAW_INDEX = 3, NB_BACKENDS = NB_RAW_INDEX + NB_RAW_VARIANTS };
+#else
+enum { NB_BACKENDS = 3 };
 #endif
 static Bender *slots(BenderFiber *f) { return f->data+f->frame; }
 static int pc_of(BenderFiber *f) {
@@ -104,7 +124,17 @@ static void raw_call(int k,int m,BenderNativeBackendState *state,int budget) {
     box.post[0]=UINT64_C(0xfedcba9876543210); box.post[1]=~box.post[0];
     box.state=*state; poll_budget(budget);
 #ifdef NB_ABI_TEST
-    assert(nb_abi_canary(regions[k][m],&box.state));
+#ifdef NB_RAW
+    if(m>=NB_RAW_INDEX) {
+        NBRawRegion raw=nb_raw_functions[m-NB_RAW_INDEX][k];
+        BenderNativeBackendRegion entry;
+        _Static_assert(sizeof entry == sizeof raw, "canary pointer layout");
+        memcpy(&entry,&raw,sizeof entry);
+        assert(nb_abi_canary(entry,&box.state,NB_RAW_POLL));
+    }
+    else
+#endif
+    assert(nb_abi_canary(regions[k][m],&box.state,NULL));
 #else
     regions[k][m](&box.state);
 #endif
@@ -116,12 +146,12 @@ static void raw_call(int k,int m,BenderNativeBackendState *state,int budget) {
 static void finish_vm(BenderFiber *f,Bender *out) {
     poll_budget(0); assert(bender_continue(f,bender_wrap_nil(),out)==BENDER_SIGNAL_OK);
 }
-static void run_case(int k,const Bender *s,int budget) {
-    BenderNativeBackendState initial,obs={0},states[3];
+static Bender run_case(int k,const Bender *s,int budget) {
+    BenderNativeBackendState initial,obs={0},states[NB_BACKENDS];
     assert(prepare(k,s,&initial));
     BenderFiber *ref=spawn(k,s,heads[k]), *oracle=spawn(k,s,heads[k]);
-    BenderFiber *vm=spawn(k,s,heads[k]), *frames[3];
-    for(int m=0;m<3;m++) frames[m]=spawn(k,s,heads[k]);
+    BenderFiber *vm=spawn(k,s,heads[k]), *frames[NB_BACKENDS];
+    for(int m=0;m<NB_BACKENDS;m++) frames[m]=spawn(k,s,heads[k]);
     if(frame_only_case) bender_gcunroot(heap_root); /* Only rooted VM frames retain it. */
     if(autosuspend_case) bender_interpreter_interrupt(NULL);
     poll_budget(budget); references[k](slots(ref),&obs);
@@ -129,7 +159,7 @@ static void run_case(int k,const Bender *s,int budget) {
     if(autosuspend_case) assert(remaining==budget); /* auto_suspend short-circuits decrement */
     assert(obs.status<=2); status_seen[obs.status]=1;
     bender_fiber_frame(ref)->pc=targets[k]->def->bytecode+obs.resume;
-    for(int m=0;m<3;m++) {
+    for(int m=0;m<NB_BACKENDS;m++) {
         states[m]=initial; raw_call(k,m,&states[m],budget);
         assert(last_remaining==remaining);
         same_observation(&obs,&states[m]);
@@ -145,6 +175,9 @@ static void run_case(int k,const Bender *s,int budget) {
         coverage[k][pc]+=obs.retired[pc];
     }
     assert(obs.ticks<10000 && obs.edges<100 && retired<=obs.ticks);
+#ifdef NB_MANDEL
+    last_retired=retired;
+#endif
     if(obs.status==BENDER_NATIVE_BACKEND_INTERRUPT) {
         assert(obs.resume==(uint32_t)latches[k]);
         if(BACKEND_OBSERVE) assert(retired+1==obs.ticks && obs.edges>0);
@@ -153,7 +186,7 @@ static void run_case(int k,const Bender *s,int budget) {
         assert(last_remaining==remaining);
         same_frame(k,oracle,ref);
         bender_collect();
-        for(int m=0;m<3;m++) same_frame(k,oracle,frames[m]);
+        for(int m=0;m<NB_BACKENDS;m++) same_frame(k,oracle,frames[m]);
     } else if(obs.status==BENDER_NATIVE_BACKEND_NONFINITE) {
         assert(obs.resume>=(uint32_t)heads[k] && obs.resume<=(uint32_t)latches[k]);
         assert(retired==obs.ticks); /* failed arithmetic is unticked/unretired */
@@ -172,15 +205,16 @@ static void run_case(int k,const Bender *s,int budget) {
     assert(expected==BENDER_NATIVE_VM);
     assert(generic_step(k,ref,0)==expected);
     same_frame(k,oracle,ref);
-    for(int m=0;m<3;m++) {
+    for(int m=0;m<NB_BACKENDS;m++) {
         assert(generic_step(k,frames[m],0)==expected); same_frame(k,oracle,frames[m]);
     }
     bender_collect();
-    for(int m=0;m<3;m++) same_frame(k,oracle,frames[m]);
+    for(int m=0;m<NB_BACKENDS;m++) same_frame(k,oracle,frames[m]);
     Bender answer,actual; finish_vm(vm,&answer); finish_vm(oracle,&actual); same_value(answer,actual);
     finish_vm(ref,&actual); same_value(answer,actual);
-    for(int m=0;m<3;m++) { finish_vm(frames[m],&actual); same_value(answer,actual); release(frames[m]); }
+    for(int m=0;m<NB_BACKENDS;m++) { finish_vm(frames[m],&actual); same_value(answer,actual); release(frames[m]); }
     release(ref); release(oracle); release(vm); cases++;
+    return answer;
 }
 static int prepare_entry(int k,BenderFiber *f,BenderNativeBackendState *st) {
     BenderFuncDef *d=targets[k]->def;
@@ -190,7 +224,7 @@ static int prepare_entry(int k,BenderFiber *f,BenderNativeBackendState *st) {
 }
 static void reentry_and_oracle(void) {
     Bender s[16]; seed(0,s,4,0.25);
-    for(int m=0;m<3;m++) {
+    for(int m=0;m<NB_BACKENDS;m++) {
         BenderNativeBackendState st; assert(prepare(0,s,&st)); raw_call(0,m,&st,0);
         if(BACKEND_OBSERVE) {
             const uint64_t expected[64]={[2]=5,[3]=5,[4]=4,[5]=4,[6]=3,[7]=3,[8]=3,
@@ -249,14 +283,67 @@ static void floating_environment(void) {
     assert(!(fpcr&((UINT64_C(3)<<22)|(UINT64_C(1)<<24)|(UINT64_C(1)<<25)|(UINT64_C(31)<<8)|(UINT64_C(1)<<15))));
 #endif
 }
+#ifdef NB_MANDEL
+static void check_mandel(BenderTable *env,const char *path) {
+    char *source=read_source(path);
+    assert(bender_dostring(env,source,"native-backend-canonical-mandel.ben",NULL)==BENDER_SIGNAL_OK);
+    free(source);
+    const int k=9;
+    targets[k]=lookup(env,"mandel");
+    BenderFuncDef *d=targets[k]->def;
+    assert(!d->native_code && bender_native_matches(d,generic[k]));
+    assert(d->arity==2 && d->slotcount<=16);
+    double sum=0;
+    uint64_t retired=0;
+    unsigned entries=0;
+    for(int i=-10;i<=10;i++) for(int j=-20;j<=5;j++) {
+        Bender args[]={bender_wrap_number(j/10.0),bender_wrap_number(i/10.0)};
+        BenderFiber *f=bender_fiber(targets[k],64,2,args); assert(f);
+        bender_gcroot(bender_wrap_fiber(f));
+        uint32_t saved=d->bytecode[heads[k]];
+        assert(!(saved&0x80));
+        d->bytecode[heads[k]]=saved|0x80;
+        Bender ignored;
+        assert(bender_continue(f,bender_wrap_nil(),&ignored)==BENDER_SIGNAL_DEBUG);
+        d->bytecode[heads[k]]=saved;
+        assert(pc_of(f)==heads[k] && bender_native_matches(d,generic[k]));
+        Bender s[16];
+        memcpy(s,slots(f),(size_t)d->slotcount*sizeof(Bender));
+        for(int budget=0;budget<=2;budget++) {
+            Bender answer=run_case(k,s,budget);
+            assert(bender_checktype(answer,BENDER_NUMBER));
+            if(!budget) {
+                sum+=bender_unwrap_number(answer);
+                retired+=last_retired;
+                entries++;
+            }
+        }
+        release(f);
+    }
+    assert(entries==546 && sum==14791);
+    printf("canonical Mandelbrot: %u points x 3 budgets, exact sum=14791\n",entries);
+    if(BACKEND_OBSERVE)
+        printf("canonical Mandelbrot completed entries=%u retired=%" PRIu64 " ops/entry=%.3f\n",
+               entries,retired,(double)retired/entries);
+}
+#endif
 int main(int argc,char **argv) {
-    assert(argc==2); floating_environment(); char *source=read_source(argv[1]);
+#ifdef NB_MANDEL
+    assert(argc==3);
+#else
+    assert(argc==2);
+#endif
+    floating_environment(); char *source=read_source(argv[1]);
     bender_init(); poll_budget(0);
+#ifdef NB_RAW
+    nb_map_regions();
+#endif
     BenderTable *env=bender_core_env(NULL); bender_gcroot(bender_wrap_table(env));
     assert(bender_dostring(env,source,"native-backend-source.ben",NULL)==BENDER_SIGNAL_OK);
     heap_root=bender_wrap_table(bender_table(1)); bender_gcroot(heap_root);
     bender_table_put(bender_unwrap_table(heap_root),bender_ckeywordv("alive"),bender_wrap_integer(73));
-    for(int k=0;k<9;k++) {
+    for(int k=0;k<NB_CASES;k++) {
+        if(k==9) continue; /* Canonical source uses its own real preheaders. */
         if(k<4) targets[k]=lookup(env,names[k]);
         else {
             const BenderNativeCode *c=generic[k]; BenderFuncDef *d=bender_funcdef_alloc();
@@ -297,13 +384,21 @@ int main(int argc,char **argv) {
         frame_only_case=1; autosuspend_case=1; run_case(3,extra,budget);
         frame_only_case=0; autosuspend_case=0;
     }
+#ifdef NB_MANDEL
+    check_mandel(env,argv[2]);
+#endif
     assert(status_seen[0] && status_seen[1]);
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
     assert(status_seen[2]);
 #endif
     assert(bender_unwrap_integer(bender_table_get(bender_unwrap_table(heap_root),bender_ckeywordv("alive")))==73);
-    for(int k=4;k<9;k++) bender_gcunroot(bender_wrap_function(targets[k]));
+    for(int k=4;k<NB_CASES;k++) if(k!=9) bender_gcunroot(bender_wrap_function(targets[k]));
     bender_gcunroot(heap_root); bender_gcunroot(bender_wrap_table(env));
-    free(source); bender_deinit(); printf("native backend correctness passed: %llu cases\n",(unsigned long long)cases);
+    free(source); bender_deinit();
+#ifdef NB_RAW
+    nb_unmap_regions();
+    printf("raw ARM64 executable-memory differential passed: %llu cases\n",(unsigned long long)cases);
+#endif
+    printf("native backend correctness passed: %llu cases\n",(unsigned long long)cases);
     return 0;
 }

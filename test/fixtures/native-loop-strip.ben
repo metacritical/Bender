@@ -1,0 +1,184 @@
+# AI-authored differential workload for the general unboxed loop strip
+# (tools/native-loop-strip.ben). Every loop below is an innermost loop of
+# double/bool computation; results are printed with doubles as raw IEEE bits,
+# so the strip-enabled image, the strip-disabled image and the interpreter
+# must print byte-identical output. The quantum section interleaves two ev
+# tasks so the exact back-edge poll count is observable.
+
+(defn bits [x]
+  (def b @"")
+  (buffer/push-float64 b :le x)
+  (string/join (map |(string/format "%02x" $) (reverse b)) ""))
+
+(defn show [x]
+  (cond
+    (number? x) (string "n" (bits x))
+    (indexed? x) (string "[" (string/join (map show x) " ") "]")
+    (string/format "%q" x)))
+
+(defn line [& xs] (print (string/join (map show xs) " ")))
+
+(defn outcome [f & args]
+  (try (f ;args) ([e] [:error (string e)])))
+
+(def nan (/ 0 0))
+(def inf (/ 1 0))
+(def ninf (/ -1 0))
+(def nzero -0.0)
+
+# Header compare + early break, carried state written in the body.
+(defn mandel [cr ci lim]
+  (var zr cr) (var zi ci) (var n 0)
+  (while (< n lim)
+    (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+    (def t (+ (- (* zr zr) (* zi zi)) cr))
+    (set zi (+ (* 2.0 zr zi) ci))
+    (set zr t)
+    (++ n))
+  [n zr zi])
+
+# Immediate header (ltim) as in the benchmark row.
+(defn mandel80 [cr ci]
+  (var zr cr) (var zi ci) (var n 0)
+  (while (< n 80)
+    (if (> (+ (* zr zr) (* zi zi)) 4.0) (break n))
+    (def t (+ (- (* zr zr) (* zi zi)) cr))
+    (set zi (+ (* 2.0 zr zi) ci))
+    (set zr t)
+    (++ n))
+  n)
+
+# Division, including x/0, 0/0, inf/inf and signed zeros.
+(defn divloop [x y n]
+  (var a x) (var b y) (var i 0) (var acc 0)
+  (while (< i n)
+    (set acc (+ acc (/ a b)))
+    (set a (- a 1))
+    (set b (- b 0.5))
+    (++ i))
+  [acc a b i])
+
+(defn divim-loop [x n]
+  (var v x) (var i 0)
+  (while (< i n)
+    (set v (/ v 3))
+    (set v (* v 3))
+    (++ i))
+  [v i])
+
+# Comparisons and (in)equality against immediates and constants.
+(defn cmploop [x step n]
+  (var c 0) (var i 0) (var v x)
+  (while (< i n)
+    (if (= v 0) (++ c))
+    (if (not= v 3) (+= c 10))
+    (if (>= v 2) (+= c 100))
+    (if (<= v -1) (+= c 1000))
+    (if (< v 1.5) (+= c 7))
+    (if (> v 0.25) (+= c 3))
+    (set v (- v step))
+    (++ i))
+  [c v i])
+
+# Infinite loop with breaks at different points, header is not a compare.
+(defn grow-until [x lim cap]
+  (var v x) (var k 0)
+  (while true
+    (set v (* v 1.5))
+    (++ k)
+    (if (> v lim) (break))
+    (if (> k cap) (break)))
+  [v k])
+
+# Boolean carried state (read before written), joins of ldt/ldf.
+(defn flip-loop [n init]
+  (var f init) (var i 0) (var c 0)
+  (while (< i n)
+    (if f (++ c))
+    (set f (if f false true))
+    (++ i))
+  [f c i])
+
+# Inner loop of a nest: only the innermost loop is a strip candidate.
+(defn nested-sum [n m]
+  (var total 0)
+  (for i 0 n
+    (var s 0.0)
+    (var k 0)
+    (while (< k m)
+      (set s (+ s (/ 1.0 (+ k i 0.5))))
+      (if (> s 3.0) (break))
+      (++ k))
+    (+= total s))
+  total)
+
+# Long loop without a quantum: crosses many 128-iteration chunks.
+(defn spin-loop [n]
+  (var x 0.5) (var i 0)
+  (while (< i n)
+    (set x (+ (* x 1.000001) 0.25))
+    (if (> x 1000.0) (set x (- x 999.5)))
+    (++ i))
+  [x i])
+
+(def specials [0 nzero 1 -1 0.5 -2.5 1e308 -1e308 5e-324 nan inf ninf])
+
+(each cr [-2 -0.75 0 0.25 nzero nan inf]
+  (each ci [-1 0 0.1 nzero nan]
+    (each lim [0 1 2 80]
+      (line :mandel cr ci lim (mandel cr ci lim)))))
+(for i 0 21
+  (def ci (/ (- i 10) 10.0))
+  (line :row ci (seq [j :range [0 26]] (mandel80 (/ (- j 20) 10.0) ci))))
+(each x specials
+  (each y [2 0.5 0 nzero 1 inf nan]
+    (each n [0 1 2 5 200]
+      (line :div x y n (divloop x y n)))))
+(each x specials
+  (each n [0 1 7 300]
+    (line :divim x n (divim-loop x n))))
+(each x specials
+  (each step [1 0.5 nan]
+    (each n [0 1 4 9]
+      (line :cmp x step n (cmploop x step n)))))
+(each x [1 2 0.001 -1 0 nzero nan inf]
+  (each lim [10 1e10 nan]
+    (line :until x lim (grow-until x lim 50))))
+(each init [true false]
+  (each n [0 1 2 3 10 301]
+    (line :toggle init n (flip-loop n init))))
+(line :nest (nested-sum 30 40) (nested-sum 0 5) (nested-sum 3 0))
+(line :spin (spin-loop 100000) (spin-loop 0) (spin-loop 1))
+
+# Entry slots of the wrong type: the strip refuses and the boxed code runs
+# (including its error, raised by the VM exactly once).
+(line :fallback-nil (outcome divloop nil 1 0))
+(line :fallback-nil-run (outcome divloop nil 1 3))
+(line :fallback-str (outcome mandel "x" 0 5))
+(line :fallback-bool-init (outcome flip-loop 4 nil))
+(line :fallback-num-init (outcome flip-loop 4 1))
+(line :fallback-mixed (outcome cmploop :k 1 2))
+
+# Quantum parks inside strip loops: two ev tasks, one running strip loops,
+# one noting every iteration. The run-length log depends on every back-edge
+# poll, so it must be identical with and without the strip.
+(ev/timeslice true)
+(def log @[])
+(defn note [id]
+  (if (= (get (last log) 0) id)
+    (put (last log) 1 (+ 1 ((last log) 1)))
+    (array/push log @[id 1])))
+(def done (ev/chan 4))
+(ev/go (fn []
+  (var acc 0)
+  (for j 0 40
+    (note :a)
+    (+= acc ((spin-loop (+ 500 (* j 37))) 0))
+    (+= acc ((mandel -0.75 0.1 (+ 100 j)) 0)))
+  (ev/give done [:a acc])))
+(ev/go (fn []
+  (for i 0 20000 (note :b))
+  (ev/give done [:b 20000])))
+(def finished @[(ev/take done) (ev/take done)])
+(line :quantum finished (length log) log)
+(ev/timeslice true)

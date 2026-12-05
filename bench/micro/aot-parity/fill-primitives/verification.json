@@ -1,0 +1,10 @@
+{
+  "cases": 234,
+  "parks": 1268,
+  "sha256": "51b8021b480076addca75690de38378b1c6cb07c1df303db2751aceb0dfb9daa",
+  "sanitized": true,
+  "observations": [
+    "draw: parks=605 refusals=257 hits=1280",
+    "append: parks=278 refusals=330 hits=1202"
+  ]
+}

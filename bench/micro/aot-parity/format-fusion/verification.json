@@ -1,0 +1,10 @@
+{
+  "cases": 15,
+  "parks": "75",
+  "sha256": "f86566319d9e31639233ed751b5a01fb2f46bd9d6096635af881182fec235f5a",
+  "sanitized": false,
+  "observations": [
+    "native_init: available 15 frame executors",
+    "ff: hits=5018 refusals=12 parks=75"
+  ]
+}

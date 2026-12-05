@@ -32,13 +32,15 @@
 ### thread-chans (pointer passthrough) for pid-carrying traffic.
 ###
 
-(var *tasklet-serial* 0)
+# Tasklet pids keep their serial across mailbox copies. Use negative serials:
+# both directory procs and the mailbox example allocate nonnegative ones.
+(var *tasklet-serial* -1)
 (var *tasks* @{})   # serial -> task table; same-VM only, never pruned
 (var *task-names* @{})
 
 (defn- next-pid [chan]
   (def s *tasklet-serial*)
-  (++ *tasklet-serial*)
+  (-- *tasklet-serial*)
   [:pid 0 s chan])
 
 (defn pid?

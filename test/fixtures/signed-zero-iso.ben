@@ -1,0 +1,49 @@
+# AI-authored fixture for test/suite-signed-zero-aot.ben: native kernels whose
+# int-family params are inferred from static call sites first reach a worker
+# lane's VM inside an isolated (heap_strict) proc. Each kernel must still get
+# that VM's own boxed fallback, so 1.5, -0.0, 3e9 and NaN give the
+# interpreter's bits instead of "no boxed fallback registered".
+#
+# Two routes: a bare kernel over a thread channel (an immediate, which the
+# channel used to pass without its fallback) and a kernel inside a tuple
+# (marshalled). Both are queued before the proc exists, so the isolated proc
+# decodes them itself, under its strict allocation context. The proc never
+# references any other native wrapper, so these are first arrivals.
+(defn bits [x]
+  (def b @"")
+  (buffer/push-float64 b :le x)
+  (string/join (map |(string/format "%02x" $) (reverse b)) ""))
+
+(defn iso-quad [x] (* 4 x))
+(defn iso-dec [x] (- x 1))
+(print "iso-quad " (bits (iso-quad 5)))
+(print "iso-dec " (bits (iso-dec 6)))
+
+(def iso-in (ev/thread-chan 4))
+(def iso-out (ev/thread-chan 4))
+(ev/give iso-in iso-quad)
+(ev/give iso-in [iso-dec])
+(proc/lanes-start 2)
+(proc/spawn
+  (fn []
+    (def outer-lane (proc/self-lane))
+    (proc/spawn-isolated
+      (fn []
+        # Everything inside try: a failure must reach the main VM, not hang it.
+        (ev/give iso-out
+          (try
+            (do
+              (def q (ev/take iso-in))
+              (def [d] (ev/take iso-in))
+              [outer-lane (proc/self-lane)
+               (seq [v :in [1.5 -0.0 3e9 -4 (/ 0 0)]] [(q v) (d v)])])
+            ([err] (string "iso-error " err))))))))
+(def res (ev/take iso-out))
+(proc/lanes-stop)
+(if (string? res)
+  (print res)
+  (let [[l1 l2 rows] res]
+    # The interpreter may place the proc anywhere; only report whether the
+    # isolated proc ran on a worker lane, which the suite requires.
+    (print "iso-worker-lane " (and (> l1 0) (= l1 l2)))
+    (each [a b] rows (print "iso " (bits a) " " (bits b)))))

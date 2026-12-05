@@ -1,0 +1,519 @@
+{
+  "authorship": "AI-authored scalar-region backend screen",
+  "status": "complete",
+  "n": 4096,
+  "repetitions": 2048,
+  "input_sha256": {
+    "driver": "3537624dd99f2c43cc7e5f254557142375fe743ec0354547a4b400c5a1071e9f",
+    "fixture": "fe32f97b280026909821afe10a086d7b2c3f60661ebe62ea40cd479951195e5a"
+  },
+  "before": [
+    6.9521484375,
+    4.9990234375,
+    4.4833984375
+  ],
+  "cases": {
+    "branch-weighted": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-weighted",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "2477ef276ffac325",
+        "frontier_hash": "de1972574d83328c",
+        "result_bits": "c13ffdfe80000000",
+        "source_words_hash": "541ad8a729381e70",
+        "slotcount": 7,
+        "header": 2,
+        "resume": 13,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 32251000,
+            "raw": 34975000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 35507000,
+            "c": 33444000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 32131000,
+            "raw": 55588000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 42419000,
+            "c": 37813000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 32338000,
+            "raw": 34869000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 36908000,
+            "c": 32474000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 32468000,
+            "raw": 35337000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 35271000,
+            "c": 31660000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 32.403,
+        "raw": 35.422
+      },
+      "paired_raw_over_c": 1.1618426316304808,
+      "raw_wins": 0
+    },
+    "branch-extra": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-extra",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "3f39c1e08c4ee325",
+        "frontier_hash": "bd86a4fe9a880cfd",
+        "result_bits": "c163febf10000000",
+        "source_words_hash": "25c4caf51be042fb",
+        "slotcount": 8,
+        "header": 3,
+        "resume": 16,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 34174000,
+            "raw": 38125000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 39576000,
+            "c": 34780000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 34087000,
+            "raw": 37645000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 38663000,
+            "c": 40004000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 34461000,
+            "raw": 37784000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 37661000,
+            "c": 34119000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 34081000,
+            "raw": 37501000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 37853000,
+            "c": 33919000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 34.1465,
+        "raw": 37.8185
+      },
+      "paired_raw_over_c": 1.0914373217639093,
+      "raw_wins": 1
+    },
+    "branch-copy": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-copy",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "1a21bbe20b6ee325",
+        "frontier_hash": "eeefaf30e969342d",
+        "result_bits": "c13ffdff80000000",
+        "source_words_hash": "a01e5b3960c23e35",
+        "slotcount": 10,
+        "header": 3,
+        "resume": 15,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 50982000,
+            "raw": 38654000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 38370000,
+            "c": 52928000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 48794000,
+            "raw": 38515000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 39380000,
+            "c": 49206000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 48490000,
+            "raw": 37887000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 37869000,
+            "c": 48752000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 48447000,
+            "raw": 37395000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 37669000,
+            "c": 48440000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 48.773,
+        "raw": 38.1285
+      },
+      "paired_raw_over_c": 0.7722494937299164,
+      "raw_wins": 8
+    },
+    "branch-root": {
+      "oracle": {
+        "study": "offline-native-backend",
+        "roi": "region+common-boundary+full-frame-hash",
+        "case": "branch-root",
+        "n": 4096,
+        "scale_bits": "3fd0000000000000",
+        "repetitions": 2048,
+        "preflight_only": false,
+        "checksum_bits": "0c0f338126b28325",
+        "frontier_hash": "62ca9ac3c119b2a1",
+        "result_bits": "c15ffdfe80000000",
+        "source_words_hash": "cafd6847d4468b6e",
+        "slotcount": 8,
+        "header": 3,
+        "resume": 13,
+        "state_bytes": 1816,
+        "instrumented": false,
+        "fpcr": "0000000000000000",
+        "preflight_calls": 1,
+        "source_vm_oracle": true
+      },
+      "trials": [
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 29626000,
+            "raw": 33594000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 33976000,
+            "c": 30214000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 30840000,
+            "raw": 34014000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 33792000,
+            "c": 49594000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 66540000,
+            "raw": 37834000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 34556000,
+            "c": 30001000
+          }
+        },
+        {
+          "order": [
+            "c",
+            "raw"
+          ],
+          "elapsed_ns": {
+            "c": 30052000,
+            "raw": 34261000
+          }
+        },
+        {
+          "order": [
+            "raw",
+            "c"
+          ],
+          "elapsed_ns": {
+            "raw": 33895000,
+            "c": 30362000
+          }
+        }
+      ],
+      "median_ms": {
+        "c": 30.288,
+        "raw": 33.995
+      },
+      "paired_raw_over_c": 0.9722993416980821,
+      "raw_wins": 2
+    }
+  },
+  "after": [
+    6.9521484375,
+    4.9990234375,
+    4.4833984375
+  ],
+  "base_revision": "788ec7994ee6f5ed09d6d32ebcc506728989df7e",
+  "machine": "Apple M2 Pro",
+  "compiler_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "build_sha256": {
+    "native-backend-measure.c": "2c97a0af8ce89a054a5fef5d1f939fff37dba0dcbbb6bdcf504d3e03694ad56e",
+    "native-backend-measure-build.sh": "149d48140bc4b15cb57f6fbbb61164ab9d3d64939073f0759f81243449463291",
+    "native-backend-prototype-emit.ben": "be357f1df1582bfb2e71af9953e742bc787718a15032e0a801893ea14d6196e2",
+    "native-backend-state.h": "15c76ea12eaeaa1ac51f55a5145705864e86c5e0e9d0cd05367a266a613f6319",
+    "native-backend-map.h": "2c72852c0e896ffba94a47dcc1e22cc72f8e11b135794d2a12657c44b4cd1f98",
+    "native-scalar-loop.ben": "fe32f97b280026909821afe10a086d7b2c3f60661ebe62ea40cd479951195e5a",
+    "native-backend-common.ben": "3bd6f5bf0a59a301d1e94d6f2742798f0190fb00a34922b0fead9f611b331dfa",
+    "native-backend-c.ben": "74c390e8d20507d69c2c9c74baf4c1e1caf4c54f45a872512f38959909911b7c",
+    "native-backend-llvm.ben": "b18d4b7df14c18f8540666b7c7fc9653faedd1f6ccac0809ba97a230dfcba55f",
+    "native-backend-arm64.ben": "f18e0c94688cf1534e03aa0b78445c5065384695b03c906a15fca3d1eefe4c36",
+    "native-backend-arm64-words.ben": "da8d8836c9e8b1af96ed54a8708dd3b4e8cbb3563cfcc4c1e4a331ac42026b0f",
+    "native-backend-measure": "3537624dd99f2c43cc7e5f254557142375fe743ec0354547a4b400c5a1071e9f",
+    "region-0.c": "82e58b995e92079475232df39884e4d9e00790c6b87be443a0ad277fc1485496",
+    "region-1.c": "ef153d20e280ac9fcb6ebd893a9954129a666e12147550292e358b5c44155dec",
+    "region-2.c": "2bf9bc23a91564caa6790893e57e169564b0c9361c5282fd6b4afe4cec8e9be1",
+    "region-3.c": "50770ae9b52acb8ad87c13dcc9878a19af4f73d798da8bc5ee8093b8f3e17c14",
+    "region-4.c": "35bfc59c1072146418707b5e824213e041f124f33c77e88389ff12f24a54b144",
+    "region-5.c": "4c82537c126e80657ef83ac772df80f98616bbcc13c1773a7ea936858f8439e2",
+    "region-6.c": "ffddfbfd7e339e116f48e3cf684148680a6294dd824c176caa01c20f0a40c88e",
+    "region-7.c": "568822a02d93cbfa61edf3b0f6c208fead875e9248923f851fda6931aa34b8f3",
+    "region-8.c": "f4216e0fd05491326093ec244c098092c140686f1209ff8c6d74a40de9755972",
+    "region-0.ll": "ef4705e98ad7b4d914a948f4fc8b8564a6539dbabb3ba0745b08836af71929a2",
+    "region-1.ll": "081b2470433317516c5fcf00a686089a51c212164d4f04b177df85e974087c85",
+    "region-2.ll": "de83515105ae63006b80c2c286e68949a2f0cbf19e34f66b4245083001fe1975",
+    "region-3.ll": "70dff879c3ab951fe3de5ff1041511debe121c1ace58dbc467192532b194fc41",
+    "region-4.ll": "0747283a75c328b45741e1b3aa809a63a071099b8be82eee8c6516a6defa1271",
+    "region-5.ll": "562b95377d239d41acbb23d60506f301741e6194b97ea9300770526efd444d4b",
+    "region-6.ll": "ebce25ded3d512cec5c14897b50bb8320c46b815f268cbf2d6ca5ad1863656f0",
+    "region-7.ll": "cba67a2de5c389af8ca4f5833a1d4f68ffd72be6ea562c0795a45e8676d3a12c",
+    "region-8.ll": "3bf77e5a64fe7da398f51f6a34f189cb36745e333f113eb1039bc77ddde0510e",
+    "region-0.S": "45c82bbfe972a190e0cf8b19219a476c1580afeeab3cb02b1d69b65e29a2e84d",
+    "region-1.S": "99473648b9a35783b275e239e4b9e919664ff81ad507c400cb41da2b8ed044a1",
+    "region-2.S": "5bec8190ee0d5865f9db1a7295e9cc229b3fd62a0fab77249d2f95d7bcade570",
+    "region-3.S": "49daabc168e05ffb3d6046d953327be4af16ed7083ff085de8512f77f5ebec41",
+    "region-4.S": "8e7da1d73ac906e09393f0d20b424898591b3df90713bfb2ffe3359d4b0cf912",
+    "region-5.S": "ba7e83fd99b8de1bd038418be020ac5c1b43b3d3461518f4381a44031bd6c94c",
+    "region-6.S": "56fefe6c3d8571aae3c109c05e276fc265a1c2724dbdc7e18a1e36e86726cc5d",
+    "region-7.S": "0f299c2e14e207641ec014cb9bed03a3863f42f3a53ad9b3dba9aa5b6f796b55",
+    "region-8.S": "f4cda9226c618851502079a28b44d9513eebf9edde2c98e4a99ceeeb0a844674",
+    "region-0-metadata.jdn": "61e810096c59b66db46d44a70fd40be23e92f617dbe240b3d5639813c7165538",
+    "region-1-metadata.jdn": "94056a3161ac7bf50f7175ace52ec49b7a39162cf09a3eb8b20c6cf63acec569",
+    "region-2-metadata.jdn": "4edb3e8a5b7d7c5aac85f13f65a899da457893f512ed1847a2ea657d1841a970",
+    "region-3-metadata.jdn": "dfd73dd74aedc589f3b5e650574540ce8892d5aec04b238451ae989fe881646b",
+    "region-4-metadata.jdn": "3b2338a69b110f68fb1cafefc256d729564954ca91849c1453e3ebe4a891d6f8",
+    "region-5-metadata.jdn": "09f81c6460b38c73d78ec26f8211568371718c795cc774dc062d9d8266cdf6e1",
+    "region-6-metadata.jdn": "57431afeaee97bf836cb38c4a39ad0930839b7b3825cb8f9402ae1d94569cb41",
+    "region-7-metadata.jdn": "f374389eba9f2fad25194469d51560a327663d1f831d25a47331e26ec23541bd",
+    "region-8-metadata.jdn": "7f63cf75eb6ff7abe0ca1d6789f4c39c2e35253aab44377145f9dc78f1934b24"
+  }
+}

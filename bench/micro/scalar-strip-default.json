@@ -1,0 +1,54 @@
+{
+  "authorship": "AI-authored default-change probe under user direction",
+  "revision": "d0436a5edd0081b61a3f1a58485332807ba0e374",
+  "worktree_state": "this commit (tools/loop-executor.ben default flip)",
+  "tool_sha256": "2a6940815db116171cae25a9d81aa0f6cc74b0b03b0bdb14bc3e82f476f9cf3d",
+  "workload": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+  "runtime_build": "fresh arm64 macOS make -j6 NATIVE_EXECUTORS=1, Julia 1.13.4 reference unchanged",
+  "method": "native AOT images of the unmodified vendored port; three launches per arm; medians",
+  "rows_ms": {
+    "disabled": {
+      "recursion_fibonacci": 0.549,
+      "parse_integers": 0.097,
+      "userfunc_mandelbrot": 0.193,
+      "recursion_quicksort": 1.555,
+      "iteration_pi_sum": 119.857,
+      "matrix_statistics": 458.954,
+      "matrix_multiply": 173.155,
+      "print_to_file": 12.615
+    },
+    "default": {
+      "recursion_fibonacci": 0.58,
+      "parse_integers": 0.098,
+      "userfunc_mandelbrot": 0.196,
+      "recursion_quicksort": 1.789,
+      "iteration_pi_sum": 8.039,
+      "matrix_statistics": 459.692,
+      "matrix_multiply": 172.427,
+      "print_to_file": 13.246
+    }
+  },
+  "total_ms": {
+    "disabled": 766.975,
+    "default": 656.067
+  },
+  "correctness": {
+    "check_rows": 8,
+    "check_rows_identical_to_pre_change": true,
+    "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+    "print_bytes": 1177795,
+    "note": "all eight returned values and the exact print file match the pre-change image and the disabled arm"
+  },
+  "measured_effect": {
+    "pi_sum_ms": [
+      119.857,
+      8.039
+    ],
+    "suite_total_ms": [
+      766.98,
+      656.07
+    ],
+    "saving_percent": 14.5
+  },
+  "caveat": "three-launch probe, not the five-block panel; other rows within noise"
+}

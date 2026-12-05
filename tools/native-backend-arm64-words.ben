@@ -1,0 +1,136 @@
+# AI-authored encoder for the verified scalar backend's instruction stream.
+# Not a general assembler: only the structured operations used by the
+# lowering are accepted. Branch labels are scoped to one code object.
+
+(def- regs {"x0" 0 "x1" 1 "x2" 2 "x3" 3 "x4" 4 "x5" 5 "x6" 6 "x7" 7 "x8" 8
+            "w0" 0 "w1" 1 "w2" 2 "w9" 9 "x9" 9 "x10" 10 "x11" 11
+            "x19" 19 "x20" 20 "x21" 21 "x29" 29 "x30" 30 "sp" 31
+            "d0" 0 "d1" 1 "d2" 2 "d3" 3 "d4" 4 "d5" 5 "d6" 6 "d7" 7
+            "d8" 8 "d9" 9 "d10" 10 "d11" 11 "d12" 12 "d13" 13 "d14" 14 "d15" 15
+            "d16" 16 "d17" 17 "d18" 18 "d19" 19 "d20" 20 "d21" 21 "d22" 22 "d23" 23})
+(def- conditions {"ne" 1 "hs" 2 "lo" 3 "mi" 4 "ls" 9 "ge" 10 "gt" 12 "le" 13})
+
+(defn- reg [name]
+  (def id (get regs name))
+  (assert (not (nil? id)) :arm64-register)
+  id)
+
+(defn- between [n lo hi]
+  (assert (and (number? n) (<= lo n hi) (= n (math/trunc n))) :arm64-immediate)
+  n)
+
+(defn- unsigned [n bits]
+  (between n 0 (- (blshift 1 bits) 1)))
+
+(defn- signed [n bits]
+  (def half (blshift 1 (- bits 1)))
+  (between n (- half) (- half 1))
+  (if (< n 0) (+ n (* 2 half)) n))
+
+(defn- branch-offset [labels pc name bits]
+  (def target (get labels name))
+  (assert (not (nil? target)) :arm64-undefined-label)
+  (signed (- target pc) bits))
+
+(defn- memory-word [op dst address]
+  (def family (string/slice dst 0 1))
+  (def scale (if (= family "w") 4 8))
+  (def [base offset] address)
+  (assert (= (mod offset scale) 0) :arm64-unaligned-offset)
+  (def opcode
+    (case family
+      "x" (if (= op :ldr) 0xf9400000 0xf9000000)
+      "w" (if (= op :ldr) 0xb9400000 0xb9000000)
+      "d" (if (= op :ldr) 0xfd400000 0xfd000000)
+      (error :arm64-memory-family)))
+  (+ opcode (* 1024 (unsigned (div offset scale) 12)) (* 32 (reg base)) (reg dst)))
+
+(defn- wide-immediate [op name value shift]
+  (def family (string/slice name 0 1))
+  (assert (or (= family "w") (= family "x")) :arm64-wide-family)
+  (def wide (= family "x"))
+  (def opcode (if (= op :movz) 0x52800000 0x72800000))
+  (+ (if wide 0x80000000 0) opcode (* 32 (unsigned value 16))
+     (* 2097152 (between shift 0 (if wide 3 1))) (reg name)))
+
+(defn- encode-op [row labels pc]
+  (def [op a b c] row)
+  (case op
+    :enter (+ 0xa9807bfd (* 32768 (signed (- (div a 8)) 7)))
+    :leave (+ 0xa8c07bfd (* 32768 (signed (div a 8) 7)))
+    :ret 0xd65f03c0
+    :mov (+ (if (= b "sp") 0x91000000 0xaa0003e0)
+            (if (= b "sp") (* 32 (reg b)) (* 65536 (reg b))) (reg a))
+    :mov-w (+ 0x2a0003e0 (* 65536 (reg b)) (reg a))
+    :movz (wide-immediate op a b (or c 0))
+    :movk (wide-immediate op a b c)
+    :ldr (memory-word op a b)
+    :str (memory-word op a b)
+    :ldr-index-x (+ 0xf8607800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :addi (+ 0x91000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :subi (+ 0xd1000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :addiw (+ 0x11000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :subiw (+ 0x51000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :negw (+ 0x4b0003e0 (* 65536 (reg b)) (reg a))
+    :add (+ 0x8b000000 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :mul (+ 0x9b007c00 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :b (+ 0x14000000 (branch-offset labels pc a 26))
+    :b-cond (+ 0x54000000 (* 32 (branch-offset labels pc b 19)) (get conditions a))
+    :cbz (+ 0x34000000 (* 32 (branch-offset labels pc b 19)) (reg a))
+    :cbnz (+ 0x35000000 (* 32 (branch-offset labels pc b 19)) (reg a))
+    :tbz (+ 0x36000000 (* 0x80000000 (div (unsigned b 6) 32))
+            (* 0x80000 (mod b 32)) (* 32 (branch-offset labels pc c 14)) (reg a))
+    # ORR Xd, Xd, #(1 << bit): a single one in a rotated 64-bit element.
+    :set-bit (+ 0xb2400000 (* 65536 (mod (- (unsigned b 6)) 64)) (* 32 (reg a)) (reg a))
+    :blr (+ 0xd63f0000 (* 32 (reg a)))
+    :fmov-x (+ 0x9e660000 (* 32 (reg b)) (reg a))
+    :fmov-d (+ 0x9e670000 (* 32 (reg b)) (reg a))
+    :fmov (+ 0x1e604000 (* 32 (reg b)) (reg a))
+    :clear-sign (+ 0x9240f800 (* 32 (reg b)) (reg a)) # and Xd, Xn, #0x7fffffffffffffff
+    :bic (+ 0x8a200000 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :cmp (+ 0xeb00001f (* 65536 (reg b)) (* 32 (reg a)))
+    :cmpw (+ 0x6b00001f (* 65536 (reg b)) (* 32 (reg a)))
+    :cmpi (+ 0xf100001f (* 1024 (unsigned b 12)) (* 32 (reg a)))
+    :scvtf (+ 0x1e620000 (* 32 (reg b)) (reg a))
+    :scvtf-x (+ 0x9e620000 (* 32 (reg b)) (reg a))
+    :fadd (+ 0x1e602800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :fsub (+ 0x1e603800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :fmul (+ 0x1e600800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :fdiv (+ 0x1e601800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :fcmp (+ 0x1e602000 (* 65536 (reg b)) (* 32 (reg a)))
+    :fccmp (+ 0x1e600400 (* 65536 (reg b)) (* 4096 (get conditions (row 4)))
+              (* 32 (reg a)) (unsigned c 4))
+    :cset (+ 0x1a9f07e0 (* 4096 (bxor 1 (get conditions b))) (reg a))
+    (error :arm64-unsupported-encoding)))
+
+(defn- drop-fallthrough [code]
+  # Pure physical layout change: a branch to the adjacent label is the
+  # same fall-through. Original-PC retirement and polls are separate rows.
+  (def out @[])
+  (for i 0 (length code)
+    (def row (code i))
+    (def next-row (get code (+ i 1)))
+    (unless (and (= :b (row 0)) (= :label (get next-row 0))
+                 (= (row 1) (next-row 1)))
+      (array/push out row)))
+  out)
+
+(defn encode [code]
+  (def rows (drop-fallthrough code))
+  (def labels @{})
+  (var pc 0)
+  (each row rows
+    (if (= :label (row 0))
+      (do
+        (assert (nil? (get labels (row 1))) :arm64-duplicate-label)
+        (put labels (row 1) pc))
+      (++ pc)))
+  # Regions are small. Bound allocations and refuse labels beyond the code.
+  (between pc 1 4096)
+  (each [_ target] (pairs labels)
+    (between target 0 (- pc 1)))
+  (def words @[])
+  (each row rows
+    (unless (= :label (row 0))
+      (array/push words (encode-op row labels (length words)))))
+  (tuple ;words))

@@ -186,7 +186,7 @@
 # stripped -- the C dispatcher's default arm needs the boxed body at
 # runtime via bender_call. Instead the defn stays, renamed to
 # <name>%boxed, and a registration form immediately after it installs
-# the boxed fn into native.c's n_disp_boxed table (native/dispatch-set-boxed,
+# the boxed fn as the wrapper's VM-owned original (native/dispatch-set-boxed,
 # registered by native_init pre-unmarshal -- hence the indirect
 # (curenv) resolution, same reason as the prelude rebinds below).
 (var executor-names @{})

@@ -1,0 +1,8 @@
+# AI-authored fixture: a native FFI alias taking a 32-byte struct, whose
+# wrapper caches the decoded struct by tuple identity in thread-local state
+# tagged with the owning VM (bender_vm_identity).
+(compwhen (dyn 'ffi/native)
+  (comptime (ffi/context (os/getenv "BENDER_NATIVE_FFI_CACHE_LIB") :lazy true)))
+
+(def quad-type (ffi/struct :double :double :double :double))
+(ffi/defbind-alias bender_test_quad_dot quad-dot :double [q quad-type k :double])

@@ -1,0 +1,98 @@
+# AI-authored array element reads and writes for the general unboxed loop
+# strip (tools/native-loop-strip.ben; planner tools/native-loop-strip-plan.ben).
+#
+# VM semantics reproduced (src/core/vm.c, src/core/vm_superops.h, value.c):
+#  - call1 A B C (`(a i)`): native-stack-overflow check, then JOP_CALL's one
+#    quantum poll, then, for an ARRAY/TUPLE callee with no pending argument
+#    (stacktop == stackstart) and room for one push (stacktop < maxstack), the
+#    read: an integer key (bender_checkint: a number equal to its int32
+#    conversion, so -0.0 reads index 0) in [0, count) yields the element;
+#    anything else is bender_in, which raises. No frame, no GC check, no call
+#    counter (receiver profiling only with a profile table, which the boxed
+#    executor's container path skips too).
+#  - in / inim / get / geti: the same read with no poll; get/geti return nil
+#    where in raises.
+#  - put / puti: bender_put. The boxed executor runs exactly
+#    bender_native_array_put_fast (in-range integer index on an ARRAY: store
+#    plus generational barrier) and leaves everything else to the VM.
+#
+# Native fast path: receivers are entry-guarded (planner :arr = ARRAY, :seq =
+# ARRAY or TUPLE) and never written in the region. Inside the strip nothing
+# can grow, shrink or reallocate an array (writes are in range only and no
+# other code runs), so each receiver's element pointer and count are read
+# once at entry; element VALUES are re-read at every access (the store helper
+# is an opaque call, so nothing is cached across a write, aliases included).
+# A read needs an exact integer key in [0, count) and a NUMBER element, a
+# write an in-range integer key (the helper's own check); every other case
+# jumps to `xb`, the caller's exit that publishes the state before this PC
+# and resumes the boxed op there, which then performs it -- poll, error,
+# nil, growth -- exactly once. The read's guards run before its poll is
+# charged: they are pure, so the swap is unobservable, and an exit after a
+# failed guard leaves the poll to the boxed op.
+
+(defn- elems [slot] (string "nxls_e" slot "_"))
+(defn- cnt [slot] (string "nxls_n" slot "_"))
+
+(defn entry
+  "Receiver guards and element pointer/count setup (after the slot guards)."
+  [out p]
+  (def recv (p :receivers))
+  (each slot (sort (keys recv))
+    (def v (string "s[" slot "]"))
+    (if (= :arr (recv slot))
+      (out "if (!bender_checktype(" v ", BENDER_ARRAY)) NXLS_RETURN(-1);")
+      (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE)) NXLS_RETURN(-1);")))
+  (each slot (sort (keys recv))
+    (def v (string "s[" slot "]"))
+    (out "const Bender *" (elems slot) "; int32_t " (cnt slot) ";")
+    (out "if (bender_checktype(" v ", BENDER_ARRAY)) { " (elems slot) " = bender_unwrap_array(" v ")->data; "
+         (cnt slot) " = bender_unwrap_array(" v ")->count; }")
+    (out "else { " (elems slot) " = bender_unwrap_tuple(" v "); " (cnt slot) " = bender_tuple_length(" (elems slot) "); }")
+    (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
+
+(defn macros [out]
+  (out "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE")
+  (out "#define NXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)")
+  (out "#else\n#define NXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast((A), (K), (V))\n#endif"))
+
+(defn- index-guard [out key-local recv xb]
+  # Exact bender_checkint + range: quiet compares (NaN fails), then the int32
+  # conversion is defined and must round-trip.
+  (out "  double nxls_ky_ = " key-local ";")
+  (out "  if (!(__builtin_isgreaterequal(nxls_ky_, 0.0) && __builtin_isless(nxls_ky_, (double)" (cnt recv) "))) goto " xb ";")
+  (out "  int32_t nxls_ix_ = (int32_t)nxls_ky_;")
+  (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
+
+(defn emit-read
+  "call1/in/get (slot key) or inim/geti (immediate key) into a :num local."
+  [out p pc row local xb]
+  (def op (row :op))
+  (def args (row :args))
+  (def recv (args 1))
+  (out "{")
+  (if (or (= op 'inim) (= op 'geti))
+    (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+        (out "  Bender nxls_el_ = " (elems recv) "[" (string (args 2)) "];"))
+    (do (index-guard out (local (args 2) :num) recv xb)
+        (out "  Bender nxls_el_ = " (elems recv) "[nxls_ix_];")))
+  (out "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";")
+  (when (= op 'call1)
+    # vm_superop_call: overflow check, the poll, then the container fast path
+    # (no pending argument, push room). Charged only after every guard.
+    (out "  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto " xb ";")
+    (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";")
+    (out "  nxls_done_++;"))
+  (out "  " (local (args 0) :num) " = bender_unwrap_number(nxls_el_);")
+  (out "}"))
+
+(defn emit-write
+  "put (slot key) or puti (immediate key) of a :num value: the boxed
+  executor's exact store helper; a refusal (no mutation) exits."
+  [out p pc row local xb]
+  (def args (row :args))
+  (def ds (string "s[" (args 0) "]"))
+  (if (= 'put (row :op))
+    (out "if (!NXLS_ARRAY_PUT(" ds ", bender_wrap_number(" (local (args 1) :num) "), bender_wrap_number("
+         (local (args 2) :num) "))) goto " xb ";")
+    (out "if (!NXLS_ARRAY_PUT(" ds ", bender_wrap_integer(" (string (args 2)) "), bender_wrap_number("
+         (local (args 1) :num) "))) goto " xb ";")))

@@ -10,6 +10,7 @@
 
 BENDER_HOT BENDER_ROOT_NOINLINE static BenderFiber *bender_run_root_turns(int drive) {
     int uncontested;
+    const int owned = 1; /* AI-authored: an owned loop (quantum_refill.c) */
 bender_next_turn:
     uncontested = 0;
 #define BENDER_ROOT_TURN_BODY

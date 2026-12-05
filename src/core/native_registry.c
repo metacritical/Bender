@@ -50,6 +50,7 @@
 #ifndef BENDER_AMALG
 #include "native_captured_state.h"
 #include "native_fib_frame.h"
+#include "native_rec_runtime.h"
 #include "native_array_scan.h"
 #endif
 
@@ -150,7 +151,8 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
     for (int32_t i = 0; i < n->length; i++) {
         switch (n->words[i] & 0xFF) {
             case JOP_LOAD_SELF:
-                if (i != 0 || d->environments_length || !bender_native_array_scan_vm_self(n)) return 0;
+                if (i != 0 || d->environments_length ||
+                        !(bender_native_array_scan_vm_self(n) || bender_native_rec_vm_self(n))) return 0;
                 break;
             case JOP_NOOP: case JOP_RETURN: case JOP_RETURN_NIL:
             case JOP_LOAD_NIL: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE:
