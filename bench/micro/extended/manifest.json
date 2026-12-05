@@ -3475,6 +3475,84 @@
    "single_thread": true
   },
   {
+   "benchmark": "sha256",
+   "lang": "rust",
+   "id": "sha256/rust",
+   "status": "ai-authored",
+   "src_dir": "sha256/rust",
+   "files": [
+    "sha256.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/sha256.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "go",
+   "id": "sha256/go",
+   "status": "ai-authored",
+   "src_dir": "sha256/go",
+   "files": [
+    "sha256.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "sha256",
+   "lang": "zig",
+   "id": "sha256/zig",
+   "status": "ai-authored",
+   "src_dir": "sha256/zig",
+   "files": [
+    "sha256.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256.zig",
+   "single_thread": true
+  },
+  {
    "benchmark": "opensimplex",
    "lang": "c",
    "id": "opensimplex/c",
@@ -3705,6 +3783,84 @@
    "run": "{bin} {args}",
    "srcs": "{src}/opensimplex.ben",
    "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "rust",
+   "id": "opensimplex/rust",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/rust",
+   "files": [
+    "opensimplex.rs"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cargo build --release --manifest-path {src}/Cargo.toml --target-dir {out}/target"
+   ],
+   "run": "{out}/target/release/app {args}",
+   "srcs": "{src}/opensimplex.rs",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "go",
+   "id": "opensimplex/go",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/go",
+   "files": [
+    "opensimplex.go"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "go build -o {bin} {srcs}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/opensimplex.go",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "zig",
+   "id": "opensimplex/zig",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/zig",
+   "files": [
+    "opensimplex.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/opensimplex.zig",
    "single_thread": true
   }
  ],

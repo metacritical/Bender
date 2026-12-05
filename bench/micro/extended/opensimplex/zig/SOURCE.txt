@@ -1,0 +1,1 @@
+AI-authored (agent-generated) translation/implementation: written fresh from opensimplex/c/opensimplex.c (AI-authored implementation of Kurt Spencer's public-domain OpenSimplex algorithm, https://gist.github.com/KdotJPG/b1270127455a94ac5d19); no third-party source included.

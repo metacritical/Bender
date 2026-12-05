@@ -1,0 +1,1 @@
+AI-authored (agent-generated) translation/implementation: SHA-256 (FIPS 180-4), written for this suite from the workload in sha256/c/sha256_main.c; no third-party source included.

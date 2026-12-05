@@ -1,8 +1,9 @@
+// Vendored from Programming-Language-Benchmarks; modified (AI-authored) for the Zig 0.17 std API (process.Init, Io writer).
 const std = @import("std");
 
 const global_allocator = std.heap.c_allocator;
 
-fn nsieve(n: usize) !void {
+fn nsieve(io: std.Io, n: usize) !void {
     var count: usize = 0;
     var flags = try global_allocator.alloc(bool, n);
     @memset(flags, false);
@@ -17,22 +18,23 @@ fn nsieve(n: usize) !void {
             }
         }
     }
-    const stdout = std.io.getStdOut().writer();
-    try stdout.print("Primes up to {d:8} {d:8}\n", .{ n, count });
+    var buf: [128]u8 = undefined;
+    var w = std.Io.File.stdout().writer(io, &buf);
+    try w.interface.print("Primes up to {d:8} {d:8}\n", .{ n, count });
+    try w.interface.flush();
 }
 
-pub fn main() !void {
-    const n = try get_n();
+pub fn main(init: std.process.Init) !void {
+    const n = try get_n(init);
     var i: u6 = 0;
     while (i < 3) : (i += 1) {
         const base: usize = 10000;
-        try nsieve(base << (n - i));
+        try nsieve(init.io, base << (n - i));
     }
 }
 
-fn get_n() !u6 {
-    const args = try std.process.argsAlloc(global_allocator);
-    defer std.process.argsFree(global_allocator, args);
+fn get_n(init: std.process.Init) !u6 {
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len > 1) {
         return try std.fmt.parseInt(u6, args[1], 10);
     } else {
