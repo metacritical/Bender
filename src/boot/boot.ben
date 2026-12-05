@@ -7740,6 +7740,7 @@
      "src/core/native_strict_fp.h"
      "src/core/native_divide.h"
      "src/core/native_fib_frame.h"
+     "src/core/native_rec_runtime.h"
      "src/core/native_array_scan.h"
      "src/core/native_fill_primitive.h"
      "src/core/native_format_fusion.h"

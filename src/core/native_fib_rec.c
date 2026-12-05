@@ -51,49 +51,18 @@
 #if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && defined(BENDER_NATIVE_FIB_REC)
 
 #define NFR_STRIDE (6 + BENDER_FRAME_SIZE) /* slots + header of one frame */
-#define NFR_DEPTH_MAX 256                  /* virtual frames per entry */
-#define NFR_STACK_NEED (128 * 1024)        /* native headroom for the cap */
 
-enum { NFR_FRESH, NFR_AT_CALL, NFR_AFTER_RET };
-
-typedef struct {
-    BenderVM *v;
-    BenderFiber *f;
-    uint32_t *base;
-    BenderFunction *self;
-    int32_t root, top0;       /* entrance frame; index of level 1 */
-    int kcall, kms, kcap;     /* calls allowed from levels below these */
-    int quantum;              /* v->quantum at entry (fixed in the chain) */
-    BenderNativeStep step;    /* exit kind once a level stops */
-    uint32_t *exit_pc;
-#ifdef NFF_AUDIT_MATERIALIZE
-    struct { double n, first, second; int at, state; } lv[NFR_DEPTH_MAX + 1];
+#ifndef BENDER_AMALG
+#include "native_rec_runtime.h"
 #endif
-} NfrCtx;
 
-/* A level's result and the quantum count after its calls, both doubles so
- * AArch64 returns them in two FP registers (no GPR/FP moves on the result
- * path). The count is an exact integer-valued double, int32-ranged as in the
- * VM; v->quantum_remaining is written back at every exit and, in proof
- * builds, before every hook. With no quantum the VM never decrements, so the
- * count starts at +inf and is never written back. A stop is a NaN result:
- * every real result here is a natural number. */
-typedef double NfrCount;
-typedef struct { double r; NfrCount q; } NfrRet;
-#define NFR_STOP_RESULT __builtin_nan("")
-#define NFR_STOPPED(x) ((x).r != (x).r)
+/* Proof builds record each level's state so a hook can write the whole
+ * chain. Single-threaded harness; the executor never re-enters itself. */
+#ifdef NFF_AUDIT_MATERIALIZE
+static struct { double n, first, second; int at, state; } nfr_lv[NFR_DEPTH_MAX + 1];
+#endif
 
-/* Out of line and FP-strict: with no quantum the count is +inf, and a
- * conversion speculated above the test would raise FE_INVALID. */
-__attribute__((noinline, cold))
-static void nfr_sync_q(NfrCtx *c, NfrCount q) {
-#pragma clang fp exceptions(strict)
-    if (c->quantum) c->v->quantum_remaining = (int32_t)q;
-}
-
-static inline int32_t nfr_index(const NfrCtx *c, int k) {
-    return k ? c->top0 + NFR_STRIDE * (k - 1) : c->root;
-}
+static inline int32_t nfr_index(const NfrCtx *c, int k) { return nfr_index_s(c, k, NFR_STRIDE); }
 
 /* Write level k as the VM would hold it. FRESH: just pushed, PC 0 not yet
  * run. AT_CALL: suspended at (or parked before) the call at `site`; at site
@@ -130,11 +99,7 @@ static void nfr_write(NfrCtx *c, int k, double n, int state, int site, double fi
     if (site && state == NFR_AFTER_RET) s[5] = bender_wrap_number(second);
 }
 
-/* Publish level k as the current frame. */
-static inline void nfr_top(NfrCtx *c, int k) {
-    c->f->frame = nfr_index(c, k);
-    c->f->stacktop = c->f->stackstart = k ? nfr_index(c, k) + NFR_STRIDE : c->top0;
-}
+static inline void nfr_top(NfrCtx *c, int k) { nfr_top_s(c, k, NFR_STRIDE); }
 
 #ifdef NFF_AUDIT_MATERIALIZE
 /* Proof builds: write the whole chain, 0..k, and the quantum count before a
@@ -142,17 +107,17 @@ static inline void nfr_top(NfrCtx *c, int k) {
 static void nfr_audit(NfrCtx *c, NfrCount q, int k, double n, int state, int site, double first,
                       double second) {
     nfr_sync_q(c, q);
-    c->lv[k].n = n; c->lv[k].state = state; c->lv[k].at = site;
-    c->lv[k].first = first; c->lv[k].second = second;
+    nfr_lv[k].n = n; nfr_lv[k].state = state; nfr_lv[k].at = site;
+    nfr_lv[k].first = first; nfr_lv[k].second = second;
     for (int j = 0; j <= k; ++j)
-        nfr_write(c, j, c->lv[j].n, c->lv[j].state, c->lv[j].at, c->lv[j].first, c->lv[j].second);
+        nfr_write(c, j, nfr_lv[j].n, nfr_lv[j].state, nfr_lv[j].at, nfr_lv[j].first, nfr_lv[j].second);
     nfr_top(c, k);
 }
 #define NFR_AUDIT(k, n, state, site, first, second) nfr_audit(c, q, k, n, state, site, first, second)
 /* Hooks see the VM's view, so they exist only where it is materialized. */
 #define NFR_POLL_HOOK(pc) NFF_POLL(c->f, pc)
 /* After a return the parent is again suspended at its call, for the audit. */
-#define NFR_AUDIT_RESUME(k, site) (c->lv[k].state = NFR_AT_CALL, c->lv[k].at = (site))
+#define NFR_AUDIT_RESUME(k, site) (nfr_lv[k].state = NFR_AT_CALL, nfr_lv[k].at = (site))
 __attribute__((noinline, cold))
 static void nfr_collect(void) { bender_native_alias_after_call(); }
 /* The production chain cannot make this gate true (see the header comment);
@@ -258,27 +223,6 @@ audit_exit:
 #endif
 }
 
-/* Native headroom: the chain must not reach this thread's red zone, whose
- * handler would set stack_overflowed where the VM would not. On a stack the
- * fiber does not map (the thread's own stack) the cap alone bounds use. */
-static inline int nfr_stack_ok(BenderFiber *f) {
-    char *base = f->shared_stack ? (char *)bender_vm.shared_stack_base : (char *)f->native_stack_base;
-    char *lo = f->shared_stack ? (char *)bender_vm.shared_stack : (char *)f->native_stack;
-    char *hi = f->shared_stack
-        ? (char *)bender_vm.shared_stack_base + bender_vm.shared_stack_size
-        : (char *)f->native_stack_base + f->native_stack_size;
-    char *sp = (char *)__builtin_frame_address(0);
-    if (!base || !lo || sp < base || sp >= hi) return 1; /* not this fiber's mapping */
-    /* Inside the mapping: the red zone and hard guard [base, lo) refuse. */
-    return sp >= lo && (size_t)(sp - lo) >= NFR_STACK_NEED;
-}
-
-static inline int nfr_count(int64_t room, int64_t need) {
-    /* Levels k >= 0 with top0 + STRIDE*k + need <= room, clamped to the cap. */
-    if (room < need) return 0;
-    int64_t n = (room - need) / NFR_STRIDE + 1;
-    return n > NFR_DEPTH_MAX ? NFR_DEPTH_MAX + 1 : (int)n;
-}
 
 __attribute__((noinline, visibility("hidden")))
 BenderNativeStep bender_native_fib_frame_execute(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -308,8 +252,7 @@ BenderNativeStep bender_native_fib_frame_execute(BenderFiber *f, BenderFuncDef *
     NfrCtx c = {.v = v, .f = f, .base = base, .self = self};
     c.quantum = v->quantum != 0;
     NfrCount q = c.quantum ? (NfrCount)v->quantum_remaining : __builtin_inf();
-    int64_t ms = (int64_t)f->maxstack < (int64_t)INT32_MAX - NFR_STRIDE + 1
-        ? (int64_t)f->maxstack : (int64_t)INT32_MAX - NFR_STRIDE + 1;
+    int64_t ms = nfr_maxstack_s(f, NFR_STRIDE);
     s[1] = self_box; /* lds 1 */
     if (n < 2.0) {
         s[2] = bender_wrap_true();
@@ -322,14 +265,9 @@ BenderNativeStep bender_native_fib_frame_execute(BenderFiber *f, BenderFuncDef *
 chain:
     c.root = root;
     c.top0 = f->stacktop;
-    /* Overflow/maxstack refusal: child top < maxstack and no int32 wrap.
-     * Growth: child top + one frame <= capacity. */
-    c.kms = nfr_count(ms - c.top0, 1);
-    c.kcap = nfr_count((int64_t)f->capacity - c.top0, NFR_STRIDE);
-    c.kcall = c.kms < c.kcap ? c.kms : c.kcap;
-    if (c.kcall > NFR_DEPTH_MAX) c.kcall = NFR_DEPTH_MAX;
+    nfr_limits_s(&c, f, ms, NFR_STRIDE);
 #ifdef NFF_AUDIT_MATERIALIZE
-    c.lv[0].n = n;
+    nfr_lv[0].n = n;
 #endif
     if (nfr_root(&c, n, start, first, &q, &first, &second)) {
         *pc = c.exit_pc;
