@@ -3316,6 +3316,59 @@
    "single_thread": true
   },
   {
+   "benchmark": "coro-prime-sieve",
+   "lang": "haxe_hlc",
+   "id": "coro-prime-sieve/haxe_hlc",
+   "status": "ai-authored",
+   "src_dir": "coro-prime-sieve/haxe_hlc",
+   "files": [
+    "sieve.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/sieve.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/c/main.c",
+    "cc -O3 -std=c11 -I{out}/hx/c -I{hl_include} {out}/hx/c/main.c -L{hl_lib} -lhl -Wl,-rpath,{hl_lib} -o {bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sieve.hx",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "haxe_hl",
+   "id": "coro-prime-sieve/haxe_hl",
+   "status": "ai-authored",
+   "src_dir": "coro-prime-sieve/haxe_hl",
+   "files": [
+    "sieve.hx"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/hx && cp {src}/sieve.hx {out}/hx/App.hx && HAXELIB_PATH={haxelib} haxe --cwd {out}/hx -m App -lib hashlink --hl {out}/hx/app.hl"
+   ],
+   "run": "{hl} {out}/hx/app.hl {args}",
+   "srcs": "{src}/sieve.hx",
+   "single_thread": true
+  },
+  {
    "benchmark": "json-serde",
    "lang": "rust",
    "id": "json-serde/rust",
@@ -3393,7 +3446,7 @@
    "run": "{bin} {args}",
    "srcs": "{src}/1.hx",
    "single_thread": true,
-   "disabled": "haxe.Json.stringify output (HL) does not reproduce the expected serialisation md5; needs a custom serialiser or investigation"
+   "disabled": "vendored program fails at the expected md5 on HL: HashLink's Float->String emits at most 15 significant digits (e.g. -65.613617 where the reference needs the 17-digit shortest round-trip -65.61361699999998), so haxe.Json.stringify cannot match; Haxe has no printf and a correctly rounded shortest-float printer was out of scope"
   },
   {
    "benchmark": "json-serde",
@@ -3421,7 +3474,7 @@
    "note": "needs the `hl` runner (HashLink JIT VM): build from {repo}/.. hashlink source, see README (Homebrew ships only libhl)",
    "srcs": "{src}/1.hx",
    "single_thread": true,
-   "disabled": "haxe.Json.stringify output (HL) does not reproduce the expected serialisation md5; needs a custom serialiser or investigation"
+   "disabled": "vendored program fails at the expected md5 on HL: HashLink's Float->String emits at most 15 significant digits (e.g. -65.613617 where the reference needs the 17-digit shortest round-trip -65.61361699999998), so haxe.Json.stringify cannot match; Haxe has no printf and a correctly rounded shortest-float printer was out of scope"
   },
   {
    "benchmark": "json-serde",

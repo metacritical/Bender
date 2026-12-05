@@ -1,0 +1,1 @@
+AI-authored (agent-generated) Haxe translation for this suite (workload of the PLB coro-prime-sieve benchmark, MIT; pull-generator objects because Haxe 4.3.7 has no coroutines; see header comment).
