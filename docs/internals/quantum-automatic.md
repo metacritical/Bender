@@ -110,13 +110,24 @@ Only preemption points and interleavings change:
   nothing a program can see (the uncontested refill already did it in place).
 - Fairness guarantee: once another task is runnable, or a timer, an I/O
   listener, an inbox item or a post is pending, the running task yields
-  within one budget (200 polls) of the moment the contention appeared. A
-  timer added while a hog runs arms immediately; a timer already pending
-  keeps the VM armed, so expired timers fire within a budget; posts are
-  sampled at the yield; I/O readiness is sampled by the fairness tick, as
-  before. A slice now starts at arming, not at resume, so the first slice
-  after contention appears can be longer (by at most the polls run dormant
-  before it), never shorter than a full budget.
+  within one budget (200 polls) plus one native reservation chunk of the
+  moment the contention appeared. While dormant, native strips reserve whole
+  chunks of polls without reading `auto_suspend`: up to 4096 crossings for
+  vector kernels (`tools/native-loop-strip-vector.ben`), 128 for loop and
+  scalar strips, and up to 4096 resident ops in `tvec-resident`. The arm
+  request is therefore seen at the next chunk boundary; in real time that is
+  microseconds to a few tens of microseconds. The same bound applies to
+  external interrupts (`bender_interpreter_interrupt`, the sigaction
+  interrupt mode, `bender_loop1_interrupt`), which are noticed at the same
+  poll boundaries. A timer added while a hog runs arms immediately; a timer
+  already pending keeps the VM armed, so expired timers fire within a
+  budget; posts are sampled at the yield; I/O readiness is sampled by the
+  fairness tick, as before. A slice now starts at arming, not at resume, so
+  the first slice after contention appears can be longer than a budget (by
+  at most the polls run dormant before it). It can also be shorter than 200:
+  in a `:calls` strip a callee that trips mid-chunk is granted a fresh 200,
+  and the strip then subtracts the crossings it had reserved, so the first
+  armed slice may be shorter. Only the bound above is guaranteed.
 - Results are unchanged: preemption was already transparent
   (`RESUME_NO_USEVAL | NO_SKIP`), and the arm path suspends nothing.
 - Lane counters (`(proc/lanes-stats)`): `:quantum-refills` no longer counts

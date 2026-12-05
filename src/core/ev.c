@@ -4057,6 +4057,9 @@ static void *bender_thread_body(void *ptr) {
         sleep(1);
         tries--;
     }
+    /* AI-authored: the event was never delivered; undo the post count so
+     * the VM can go dormant again. */
+    if (tries <= 0) bender_quantum_auto_post_abort(owner);
     return NULL;
 }
 #endif
@@ -7355,7 +7358,10 @@ BENDER_CORE_FN(cfun_ev_timeslice,
               "round-robin quanta for the current VM, and return the new "
               "setting. Quanta are ON by default (Step 2 preemptive "
               "reductions; BENDER_TIMESLICE=0 starts a process with them "
-              "off): every scheduled task runs at most "
+              "off). Quanta are automatic: a VM that is uncontested (nothing else "
+              "runnable, no timers, I/O listeners, posted events or inbox "
+              "work) runs dormant with a large budget; when contention "
+              "appears the quantum arms and a task runs at most "
               "BENDER_QUANTUM_BUDGET back-edge/call polls before it is "
               "transparently re-queued: compute hogs can no longer starve "
               "sleepers and takers, with results bit-exact. Quanta never "

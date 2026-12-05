@@ -45,7 +45,7 @@
 
 (defn check-facts [what out]
   (def facts (filter |(string/has-prefix? "fact " $) (string/split "\n" out)))
-  (assert (= (length facts) 13) (string what ": facts printed (" (length facts) ")"))
+  (assert (= (length facts) 17) (string what ": facts printed (" (length facts) ")"))
   (each f facts
     (assert (string/has-suffix? " true" f) (string what ": " f))))
 

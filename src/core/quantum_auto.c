@@ -19,6 +19,10 @@
  *
  * Armed -> dormant: only at an owned turn, right before a resume.
  *
+ * Same-thread conditions (spawn queue, timers, I/O listeners) are checked
+ * first and need no ordering; only when they say uncontested does the turn
+ * do the dormant store and the cross-thread loads below.
+ *
  * Posting threads read quantum_dormant to skip the bit when the target is
  * already armed. The turn publishes dormant=1 BEFORE clearing the bit and
  * sampling quantum_posts; a poster increments quantum_posts BEFORE reading
@@ -121,23 +125,33 @@ int bender_quantum_auto_trip(void) {
 int bender_proc_inbox_pending(void);
 int32_t bender_ev_runq_count(void);
 
-/* Anything that could need the scheduler while the popped task runs. */
-static int qa_contended(void) {
+/* Same-thread sources: only this thread changes them, so no ordering
+ * against posting threads is needed. */
+static int qa_local_contended(void) {
     if (bender_vm.spawn.head != bender_vm.spawn.tail) return 1;   /* runnable / run-next */
     if (0 != bender_vm.tq_count) return 1;                         /* timers, deadlines */
     if (bender_vm.quantum_io > 0) return 1;                        /* I/O listeners */
-    if (qa_load(&bender_vm.quantum_posts) > 0) return 1;           /* cross-thread, signals */
-    if (bender_proc_inbox_pending()) return 1;                     /* lane inbox work */
+    return 0;
+}
+
+/* Cross-thread sources (posts, signals, lane inbox). Must run after the
+ * dormant=1 store. */
+static int qa_remote_contended(void) {
+    if (qa_load(&bender_vm.quantum_posts) > 0) return 1;
+    if (bender_proc_inbox_pending()) return 1;
     return 0;
 }
 
 void bender_quantum_auto_turn(int owned) {
 #if BENDER_QUANTUM_AUTO
     int dormant = owned && bender_vm.quantum;
+    /* Cheap same-thread checks first; the seq-cst dormant store and the
+     * posts/inbox loads (the Dekker part) only when those say uncontested. */
+    if (dormant && qa_local_contended()) dormant = 0;
     if (dormant) qa_store(&bender_vm.quantum_dormant, 1);
     if (bender_atomic_load_relaxed(&bender_vm.auto_suspend) & BENDER_AUTO_SUSPEND_ARM)
         (void) qa_fetch_and(&bender_vm.auto_suspend, ~BENDER_AUTO_SUSPEND_ARM);
-    if (dormant && qa_contended()) dormant = 0;
+    if (dormant && qa_remote_contended()) dormant = 0;
     if (dormant) {
         bender_lane_probe_self()->quantum_dormant += 1;
     } else if (bender_vm.quantum_dormant) {
@@ -176,6 +190,10 @@ void bender_quantum_auto_post(BenderVM *vm) {
 
 void bender_quantum_auto_post_done(void) {
     qa_add(&bender_vm.quantum_posts, -1);
+}
+
+void bender_quantum_auto_post_abort(BenderVM *vm) {
+    qa_add(&vm->quantum_posts, -1);
 }
 
 int bender_quantum_auto_sample_posts(void) {

@@ -129,6 +129,63 @@
 (fact :lane-served-during-hog (= :flag (find keyword? r6)))
 (proc/lanes-stop)
 
+# --- 6b. threaded-call post path: os/proc-wait on a short child -------------
+# The wait completes through bender_thread_body's post; it must be served
+# during a dormant hog, not after it.
+(def flag6b (double-array 1))
+(def c6b (ev/chan 4))
+(def t6b (os/clock :monotonic))
+(var waited6b nil)
+# (the process handle stays local: a top-level def would be captured by the
+# marshalled ev/thread closures in the AOT image, and processes do not marshal)
+(ev/go (fn [] (def p (os/spawn ["sleep" "0.05"] :p)) (os/proc-wait p) (set waited6b (os/clock :monotonic)) (put flag6b 0 1) (ev/give c6b :waited)))
+(ev/go (fn [] (ev/give c6b (hog-until flag6b 5))))
+(def r6b (sort @[(ev/take c6b) (ev/take c6b)]))
+(line :procwait r6b)
+(fact :procwait-served-during-hog (deep= r6b @[:flag :waited]))
+(fact :procwait-delay-bounded (and waited6b (< (- waited6b t6b) 2)))
+
+# --- 6c. os/sigaction handler to self during a dormant hog -------------------
+(def have-sig (and (not= :windows (os/which)) (os/sigaction :usr1 (fn [] nil)) true))
+(when have-sig
+  (def flag6c (double-array 1))
+  (def c6c (ev/chan 4))
+  (def t6c (os/clock :monotonic))
+  (var got6c nil)
+  (os/sigaction :usr1 (fn [] (set got6c (os/clock :monotonic)) (put flag6c 0 1)))
+  (def pid6c (os/getpid))
+  (ev/thread (fn [] (ev/sleep 0.05) (os/execute ["kill" "-USR1" (string pid6c)] :p)) nil :n)
+  (ev/go (fn [] (ev/give c6c (hog-until flag6c 5))))
+  (line :sigaction (ev/take c6c))
+  (fact :sigaction-handler-prompt (and got6c (< (- got6c t6c) 2))))
+(unless have-sig (line :sigaction :flag) (fact :sigaction-handler-prompt true))
+
+# --- 6d. dormant hog on a worker lane receiving a proc message ---------------
+(proc/lanes-start 1)
+(def c6d (ev/chan 1))
+(proc/spawn-local (fn []
+  (def main (proc/self-pid))
+  (proc/spawn (fn []
+    (def flag (double-array 1))
+    (def m main)
+    (proc/spawn-local (fn []
+      (proc/send m [:rpid (proc/self-pid)])
+      (def x (proc/recv))
+      (put flag 0 1)
+      (proc/send m [:got x])))
+    (def r (hog-until flag 5))
+    (proc/send m [:hog r])))
+  (def [_ rpid] (proc/recv))
+  (ev/sleep 0.05)
+  (proc/send rpid :ping)
+  (def a (proc/recv))
+  (def b (proc/recv))
+  (ev/give c6d (sort @[a b]))))
+(def r6d (ev/take c6d))
+(line :lane-worker r6d)
+(proc/lanes-stop)
+(fact :lane-worker-served-during-hog (deep= r6d @[[:got :ping] [:hog :flag]]))
+
 # --- 7. ev/cancel and ev/interrupt of a dormant hog -------------------------
 (def never (double-array 1))
 (def sup7 (ev/chan 4))

@@ -55,6 +55,8 @@ void bender_quantum_auto_io(int delta);
  * the owning thread when the event is handled. */
 void bender_quantum_auto_post(BenderVM *vm);
 void bender_quantum_auto_post_done(void);
+/* The posted event could not be delivered: undo its count (any thread). */
+void bender_quantum_auto_post_abort(BenderVM *vm);
 /* Quantum-yield poll section: 1 when a posted event is pending and the
  * yielding task is the only runnable one, so the turn should sample I/O
  * with a zero deadline instead of skipping the poller. */
