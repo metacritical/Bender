@@ -1,0 +1,164 @@
+# AI-authored fixture (Phase 3b): statically resolved helper calls from native
+# loop executors (tools/native-helper.ben) and exact native division / mod /
+# rem (tools/native-exact-divide.ben). Run by test/suite-native-helper.sh as
+# an interpreter run and as a --native image; the outputs must be identical.
+# Every number is printed with its IEEE bits, so a NaN sign or a -0.0 that
+# differs from the VM fails the comparison.
+
+(defn bits [x]
+  (if (number? x)
+    (string/join (map |(string/format "%02x" $) (buffer/push-float64 @"" :be x)))
+    (string/format "%j" x)))
+
+# --- int32 bit helpers, nested helpers, mod (the sha256 pattern) -----------
+(def masks (array/new-filled 32 0))
+(for k 0 31 (put masks k (- (blshift 1 k) 1)))
+(defn wrap [x] (- (mod (+ x 2147483648) 4294967296) 2147483648))
+(defn lsr [x n] (band (brshift x n) (masks (- 32 n))))
+(defn rotr [x n] (bor (lsr x n) (blshift x (- 32 n))))
+(defn mix [a b] (bxor (rotr a 7) (rotr b 18) (lsr a 3) (bnot b) (band a 0xff) (bxor b 0x5a)))
+(defn bit-loop [xs]
+  (var acc 0)
+  (for i 0 (length xs)
+    (def x (xs i))
+    (set acc (wrap (+ acc (mix x acc) (blshift x 3) (brushift (band x 0x7fffffff) 5)))))
+  acc)
+
+# Out of int32 range inside a helper: the VM raises; native code must too.
+# A non-number argument: the helper body refuses, the VM raises as before.
+
+# --- float helpers with a loop, floor, upvalue numbers (mandel/noise) ------
+(def SCALE 0.25)
+(defn iter [cr ci]
+  (var zr cr) (var zi ci) (var n 0)
+  (while (< n 50)
+    (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+    (def t (+ (- (* zr zr) (* zi zi)) cr))
+    (set zi (+ (* 2.0 zr zi) ci))
+    (set zr t)
+    (++ n))
+  n)
+(defn fl [x y] (+ (math/floor (* x SCALE)) (* (- y (math/floor y)) SCALE)))
+(defn grid []
+  (var total 0) (var f 0)
+  (for i 0 12
+    (def ci (/ (- i 6) 5.0))
+    (for j 0 15
+      (def cr (/ (- j 9) 6.0))
+      (+= total (iter cr ci))
+      (+= f (fl (* i 1.5) (/ j 7)))))
+  [total f])
+
+# --- tail calls, eq on numbers and other values, container reads -----------
+(def table-data @{:a 1 :b 2})
+(defn pick [k] (table-data k))
+(defn same [a b] (if (= a b) 1 0))
+(defn tail-helper [x] (wrap (+ x 1)))
+(defn misc-loop [n]
+  (var acc 0)
+  (for i 0 n
+    (+= acc (tail-helper i))
+    (+= acc (same i 3))
+    (+= acc (same (/ i 0) (/ i 0)))
+    (+= acc (pick (if (even? i) :a :b))))
+  acc)
+
+# --- division, mod, rem edge cases in executors and in helpers -------------
+(def specials @[0 -0.0 1 -1 2.5 -7 3 1e308 -1e-310 math/inf (- math/inf) math/nan (- math/nan)])
+(defn hdiv [a b] (/ a b))
+(defn hmod [a b] (mod a b))
+(defn hrem [a b] (% a b))
+(defn hdivf [a b] (div a b))
+(defn hneg [a] (/ a -1))
+# Results are stored with in-range puts (native) so the loop never leaves
+# native code; the bits are taken afterwards.
+(def nspec (length specials))
+(def edge-count (* nspec (+ 5 (* 8 nspec))))
+(defn edge-loop [out]
+  (var k 0)
+  (for i 0 nspec
+    (def a (specials i))
+    (put out k (/ a -1)) (put out (+ k 1) (/ a 0)) (put out (+ k 2) (/ a 64))
+    (put out (+ k 3) (* a -1)) (put out (+ k 4) (hneg a))
+    (set k (+ k 5))
+    (for j 0 nspec
+      (def b (specials j))
+      (put out k (/ a b)) (put out (+ k 1) (mod a b)) (put out (+ k 2) (% a b))
+      (put out (+ k 3) (div a b)) (put out (+ k 4) (hdiv a b)) (put out (+ k 5) (hmod a b))
+      (put out (+ k 6) (hrem a b)) (put out (+ k 7) (hdivf a b))
+      (set k (+ k 8))))
+  out)
+
+# --- rebinding: a var-held helper and an upvalue it reads change mid-run ---
+(var scale 2)
+(defn scaled [x] (* x scale))
+(defn inc1 [x] (+ x 1))
+(defn dec1 [x] (- x 1))
+(var hv inc1)
+(defn flip! [] (set scale 3) (set hv dec1))
+(defn rebind-loop [n]
+  (var acc 0)
+  (for i 0 n
+    (when (= i 10) (flip!))
+    (+= acc (scaled i))
+    (+= acc (hv i)))
+  acc)
+
+# --- redefinition: each loop calls the binding in scope where it was defined
+(defn redef [x] (* x 10))
+(defn redef-loop-a [n] (var a 0) (for i 0 n (+= a (redef i))) a)
+(defn redef [x] (* x 100))
+(defn redef-loop-b [n] (var a 0) (for i 0 n (+= a (redef i))) a)
+
+# --- quantum: the interleaving of two ev tasks depends on every poll, so a
+# helper body must charge exactly the VM's polls (and never hide a trip).
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (for j 0 30
+      (note :a)
+      (+= acc (bit-loop (array/new-filled (+ 50 j) j)))
+      (+= acc ((grid) 0)))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 20000 (note :b))
+    (ev/give done [:b 20000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+# All output from one function, called once (an AOT image would call `main`
+# again after the unit ran).
+(defn main [&]
+  (print "bits " (bit-loop @[0 1 -1 2147483647 -2147483648 12345 -987654 0x7fffffff 3 1e3]))
+  (print "range " (try (bit-loop @[1 2 4294967296]) ([e] (string "error: " e))))
+  (print "frac " (try (bit-loop @[1 2.5]) ([e] (string "error: " e))))
+  (print "nonnum " (try (bit-loop @[1 :x]) ([e] (string "error: " e))))
+  (print "grid " (string/join (map bits (grid)) " "))
+  (print "misc " (misc-loop 20))
+  (def edges (map bits (edge-loop (array/new-filled edge-count 0))))
+  (print "edges " (length edges) " " (hash (string/join edges ",")))
+  (each e (array/slice edges 0 40) (prin e " "))
+  (print)
+  (print "rebind " (rebind-loop 20))
+  (print "redef " (redef-loop-a 10) " " (redef-loop-b 10))
+  (print "quantum " (string/format "%j" (quantum-run)))
+  # Also called with keywords: no Tier-A kernel (mkimage would rebind it).
+  (print "same " (same :a :a) (same :a :b))
+  # Native images only: helper calls must not reach the VM (stderr).
+  (def entry (get (curenv) 'executor-global-stats))
+  (when entry
+    (def gs (if (function? entry) entry (entry :value)))
+    (def before ((gs) 9))
+    (bit-loop (array/new-filled 1000 7))
+    (grid)
+    (eprint "helper-vm-calls " (- ((gs) 9) before))))
+
+(os/exit (do (main) 0))

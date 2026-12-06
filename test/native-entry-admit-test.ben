@@ -47,8 +47,8 @@
        "a native continuation keeps the loop's entries")
 # An inline site ahead of a definite exit repays the transition by itself.
 #   0 ldi 1 0   1 lt <- header   2 jmpno   3 push   4 call (inline site)
-#   5 rem (exit)   6 addim   7 jmp -6   8 ret
-(def inl '[(ldi 1 0) (lt 3 1 2) (jmpno 3 7) (push 1) (call 5 4) (rem 6 5 2)
+#   5 mktab (exit)   6 addim   7 jmp -6   8 ret
+(def inl '[(ldi 1 0) (lt 3 1 2) (jmpno 3 7) (push 1) (call 5 4) (mktab 6)
            (addim 1 1 1) (jmp -6) (ret 1)])
 (def inlf (admit/worth {:bytecode inl} @{} @{4 3} @{4 {}} nil))
 (check (inlf 3) "an entry just before an inline site stays")
@@ -58,8 +58,8 @@
        "a strip-lowered loop keeps its entries")
 
 # Straight-line code: entry-min instructions before an exit repay the
-# transition, fewer do not. Division always exits a Tier-B executor.
-(defn straight [n] (tuple ;(seq [_ :range [0 n]] '(addim 0 0 1)) '(divim 1 0 3) '(ret 0)))
+# transition, fewer do not. Allocation always exits a Tier-B executor.
+(defn straight [n] (tuple ;(seq [_ :range [0 n]] '(addim 0 0 1)) '(mktab 1) '(ret 0)))
 (def long-run (straight (+ admit/entry-min 2)))
 (def lf (admit/worth {:bytecode long-run} @{} @{} nil nil))
 (check (lf 0) "a long straight run before an exit is an entry")

@@ -19,8 +19,9 @@
 (def boundaries {'tcall true
                  'put true
                  'mkarr true 'mkbuf true 'mktup true
-                 'mkstr true 'mkstu true 'mktab true 'mkbtp true
-                 'div true 'divim true 'divf true 'mod true 'rem true})
+                 'mkstr true 'mkstu true 'mktab true 'mkbtp true})
+# AI-authored (Phase 3b): lowered exactly (tools/native-exact-divide.ben).
+(def exact-numeric {'div true 'divim true 'divf true 'mod true 'rem true})
 (def native-control {'call true 'push true 'push2 true 'push3 true
                      'mkscr true 'next true 'len true
                      'callk true 'calli true 'call1 true})
@@ -30,7 +31,7 @@
   (def op (bc-compat/canonical-op op))
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
-      (get bitwise op) (get shifts op) (= op 'bnot)
+      (get bitwise op) (get shifts op) (= op 'bnot) (get exact-numeric op)
       (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
 
 (defn base-eligible? [d]

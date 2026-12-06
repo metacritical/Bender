@@ -73,8 +73,11 @@ static void cross_limit(BenderTable *env, int supported) {
         assert(bender_continue(native, bender_wrap_nil(), &actual) == signal);
         assert(bender_vm.quantum_remaining == remaining);
         assert(consumes == (unsigned)supported);
+        /* AI-authored (Phase 3b): the generic body divides natively
+         * (tools/native-exact-divide.ben), so its iterations no longer show
+         * up as divide exits; the strip itself is still counted by consumes. */
         uint64_t generic = bender_native_exit_stat(JOP_DIVIDE) - before;
-        assert(generic == (uint64_t)((resume ? TOTAL : BUDGET) - (supported ? WIDTH : 0)));
+        assert(generic == 0);
         if (!resume) {
             /* Interrupt two iterations after the first strip, in generic code. */
             assert(signal == BENDER_SIGNAL_INTERRUPT && remaining == 0);
@@ -133,12 +136,13 @@ int main(int argc, char **argv) {
         assert(bender_checktype(actual, BENDER_NUMBER));
         assert(bender_unwrap_number(actual) == bender_unwrap_number(expected));
         uint64_t fallbacks = bender_native_exit_stat(JOP_DIVIDE) - before;
+        /* Phase 3b: generic-body iterations divide natively (no exits). */
+        assert(fallbacks == 0);
         if (mode == COMPLETE && supported) {
             assert(acquisitions == OUTER && consumes == OUTER * (FULL + 1));
-            assert(fallbacks == 0);
         } else {
             assert((acquisitions > 0) == can_attempt);
-            assert(consumes == 0 && fallbacks == OUTER * TRIPS);
+            assert(consumes == 0);
         }
     }
     cross_limit(env, supported);

@@ -94,6 +94,16 @@
       (set s4c-env (dofile (string dir "native-spec-cfun.ben")))
       s4c-env)))
 (defn- s4c-fn [sym] (get (get (s4c-module) sym) :value))
+# AI-authored (Phase 3b): statically resolved helper calls, tools/native-helper.ben,
+# loaded the same way whenever the S1-a inliner is on and executors exist.
+(var- helper-env nil)
+(defn- helper-fn [sym]
+  (if (nil? helper-env)
+    (do
+      (def cuts (string/find-all "/" s1a-self-file))
+      (def dir (if (empty? cuts) "./" (string/slice s1a-self-file 0 (+ 1 (last cuts)))))
+      (set helper-env (dofile (string dir "native-helper.ben")))))
+  (get (get helper-env sym) :value))
 # AI-authored (native-regression fix): call PC -> callee def id for the calls of `id` that
 # certainly run a Bender function in the VM: the callee resolved to a unit
 # definition that is neither a Tier-A kernel or dispatcher
@@ -375,6 +385,28 @@
   (if s1b-ext ((s1b-fn 'merge-sites) s1b-ext (s1a-plan :sites)) nil)
   (def s1a-shape (if s1a-plan (s1a-plan :shape) @{}))
   (def s1a-emit-shape (if s1a-plan (get (get (s1a-module) 'emit-shape) :value) nil))
+  # AI-authored (Phase 3b): helper sites resolved by callgraph, merged into
+  # the S1-a site table (the call ladder emits them; the entry cost model
+  # counts them as native). Their shape descriptors join the S1-a shapes.
+  (def helper-plan
+    (if s1a-plan
+      (if (empty? executors) nil
+        (do
+          (def skip @{})
+          (eachk nm native-direct-names (put skip nm true))
+          (eachk nm ffi-alias-names (put skip nm true))
+          ((helper-fn 'plan)
+            {:defs defs :executors executors :executor-keys executor-keys
+             :call-map call-map :extern-call-map extern-call-map :shape s1a-shape
+             :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
+             :taken (s1a-plan :sites) :skip-names skip})))
+      nil))
+  (when helper-plan
+    (eachp [eid per] (helper-plan :sites)
+      (def merged (or (get (s1a-plan :sites) eid) @{}))
+      (eachp [pc site] per (put merged pc site))
+      (put (s1a-plan :sites) eid merged))
+    (each line (helper-plan :lines) (print line)))
   (if s1b-ext
     (do
       (buffer/push-string cout (s1a-plan :head))
@@ -383,6 +415,7 @@
       (set native-inline-deferred
            (fn [linked] ((s1b-fn 'deferred-c) s1b-ext linked s1b-body))))
     (if s1a-plan (buffer/push-string cout (s1a-plan :c)) nil))
+  (if helper-plan (buffer/push-string cout (helper-plan :c)) nil)
   (var s1a-i 0)
   (def s1a-ids (sort (keys s1a-shape)))
   (while (< s1a-i (length s1a-ids))
@@ -489,7 +522,9 @@
       (if (get s4-ids id)
         (get (s4-plan :early) id)
       (if (get s1a-shape id)
-        (s1a-emit-shape id (info :d))
+        (if (if helper-plan (get (helper-plan :shapes) id) false)
+          ((helper-fn 'emit-shape) id (info :d))
+          (s1a-emit-shape id (info :d)))
         (with-dyns [:native-linked-fill-site
                     (if fusion-site?
                       (((format-fusion 'combined) :value)

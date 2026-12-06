@@ -1433,6 +1433,8 @@ BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
                                        const BenderNativeCode *code, int32_t argc);
 BENDER_API int bender_native_poll_room(int32_t n);
 BENDER_API void bender_native_poll_consume(int32_t n);
+/* AI-authored (Phase 3b): helper-call guards for executors live in
+ * <bender-native-helper.h> (src/core/native_helper.c). */
 /* Pure cfunctions an inline body may call directly (see math.c/corelib.c). */
 BENDER_API int bender_native_pure_math_cfun(BenderCFunction f);
 BENDER_API int bender_native_is_indexed_cfun(BenderCFunction f);

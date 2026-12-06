@@ -89,8 +89,8 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
                 assert(rejected && consumed - initial == 128);
                 uint32_t latch = *bender_fiber_frame(vm)->pc;
                 assert((latch & 0xff) == JOP_JUMP && (int32_t)latch < 0);
-                /* Only the generic body exits to the VM for its divide. */
-                ++expected_div_exits;
+                /* AI-authored (Phase 3b): the generic body divides natively
+                 * (tools/native-exact-divide.ben), so no divide exit at all. */
                 assert(bender_vm.native_exit_opcodes[JOP_DIVIDE] == expected_div_exits);
             }
             bender_interpreter_interrupt_handled(&bender_vm);

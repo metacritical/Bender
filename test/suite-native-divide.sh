@@ -1,19 +1,24 @@
 #!/bin/sh
-# AI-authored exact VM/native division checks, rebuilt in both boxing modes.
+# AI-authored exact VM/native division/mod/rem checks, rebuilt in both boxing
+# modes. Since Phase 3b ordinary loop executors lower division, floor
+# division, mod, rem and arithmetic natively behind an opaque operand barrier
+# (tools/native-exact-divide.ben); the opt-in main region stays quarantined.
 set -eu
 : "${BENDER_AOT_TEST_ROOT:?unique workspace scratch required}"
 root=$(mktemp -d "$BENDER_AOT_TEST_ROOT/native-divide-XXXXXXXX")
-echo "division quarantine evidence: $root"
+echo "native division evidence: $root"
 sh test/suite-native-main-divide-shape.sh
-# These compiler switches must not enable division in ordinary loop executors.
+# The legacy division switches must not change the ordinary executors' code.
 for flags in default strict all; do
  case "$flags" in
  default) BENDER_NO_PROFILE=1 BENDER_NATIVE_S4B=1 ./build/bender test/native-divide-emit.ben "$root/$flags.c" ;;
  strict) BENDER_NO_PROFILE=1 BENDER_NATIVE_S4B=1 BENDER_NATIVE_STRICT_DIV=1 ./build/bender test/native-divide-emit.ben "$root/$flags.c" ;;
  all) BENDER_NO_PROFILE=1 BENDER_NATIVE_S4B=1 BENDER_NATIVE_STRICT_DIV=1 BENDER_NATIVE_MAIN_DIV=1 BENDER_NATIVE_MAIN_CFUN=1 BENDER_NATIVE_MAIN_REGION_V2=1 ./build/bender test/native-divide-emit.ben "$root/$flags.c" ;;
  esac
- if grep -q 'nxdiv_right_' "$root/$flags.c"; then echo "$root/$flags.c: unexpected match" >&2; exit 1; fi
- test "$(grep -c ': VM executes once' "$root/$flags.c")" -ge 5
+ if grep -q 'nxdiv_right_\|: VM executes once' "$root/$flags.c"; then echo "$root/$flags.c: unexpected match" >&2; exit 1; fi
+ test "$(grep -c 'NXH_OPAQUE(nxd1_); NXH_OPAQUE(nxd2_);' "$root/$flags.c")" -eq 8
+ test "$(grep -c 'NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_);' "$root/$flags.c")" -eq 2
+ cmp "$root/default.c" "$root/$flags.c"
  done
 cp "$root/default.c" "$root/divide.c"
 for mode in ordinary nonnanbox; do

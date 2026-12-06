@@ -80,6 +80,28 @@
           (put known-env :value (require (string path)))))
       (known-env :value))))
 
+# AI-authored (Phase 3b): executor-level locals of the helper sites -- the
+# poll gate, and per site the proven definition, the last refused one and a
+# count of body refusals (after 16 the site stops trying for the rest of the
+# invocation: a body that cannot handle the live arguments costs at most 16
+# wasted attempts per executor entry). All valid for one executor
+# invocation. (No gensym-producing macros, as above.)
+(defn helper-decls [inline-sites]
+  (def b @"")
+  (if inline-sites
+    (do
+      (def ks (sort (keys inline-sites)))
+      (var i 0)
+      (while (< i (length ks))
+        (def site (get inline-sites (ks i)))
+        (if (if (dictionary? site) (get site :helper) false)
+          (buffer/push-string b "const BenderFuncDef *nxhd_" (string (ks i)) "_ = NULL, *nxhx_"
+                              (string (ks i)) "_ = NULL; int nxhn_" (string (ks i)) "_ = 0;\n"))
+        (++ i))
+      (if (empty? b) nil
+        (buffer/push-string b "BenderNativeHelperGate nxhg_ = {{0, 0, 0}, 0};\n(void) nxhg_;\n"))))
+  (string b))
+
 (defn emit-call-site [out d k a c inline-sites field-pcs cont-pcs fused]
   # AI-authored (bytecode increment 3): in generation-3 definitions the
   # fused sites check the fiber's push capacity only on the paths that push
@@ -122,6 +144,36 @@
       # with exact poll accounting; any refusal falls through to the
       # ordinary call path below with nothing changed.
       (def isite (if inline-sites (get inline-sites k) nil))
+      # AI-authored (Phase 3b) statically resolved helper site
+      # (tools/native-helper.ben). bender_native_helper_prove proves the live
+      # callee once per definition and executor invocation (no Bender code
+      # runs inside one invocation, so the proof and the poll gate stay
+      # valid: nxhd_<pc>_ and nxhg_ are locals, see helper-decls); the trace
+      # flag, the frames the VM would push and the poll budget are checked
+      # at every call. A refusal or a deopting body touches nothing and the
+      # ordinary ladder below performs the call.
+      (if (if isite (isite :helper) false)
+        (do
+          (def hd (string "nxhd_" k "_"))
+          (def hx (string "nxhx_" k "_"))
+          (def hn (string "nxhn_" k "_"))
+          (out "  if ((nxs1_ & 1) && nxargc_ == " (string (isite :argc)) " && " hn " < 16 && bender_checktype(nxcallee_, BENDER_FUNCTION)) {")
+          (out "    BenderFunction *nxhf_ = bender_unwrap_function(nxcallee_);")
+          (out "    if (nxhf_->def != " hd " && nxhf_->def != " hx ") {")
+          (out "      if (bender_native_helper_prove(f, nxcallee_, &" (isite :code) ", nxargc_, &nxhg_)) " hd " = nxhf_->def; else " hx " = nxhf_->def;")
+          (out "    }")
+          (out "    if (nxhf_->def == " hd " && !(nxhf_->gc.flags & BENDER_FUNCFLAG_TRACE) && f->stacktop <= f->maxstack && f->stackstart + " (string (isite :headroom)) " <= f->maxstack) {")
+          (out "      int32_t nxhb_ = bender_native_helper_budget(&nxhg_);")
+          (out "      Bender nxir_; int32_t nxip_ = 1;")
+          (out "      if (nxhb_ > 0 && " (isite :fn) "(nxhf_, " argv ", &nxir_, &nxip_, nxhb_, nxhg_.epoch1)) {")
+          (out "        bender_native_helper_consume(&nxhg_, nxip_);")
+          (out "        s[" (string a) "] = nxir_;")
+          (out "        f->stacktop = f->stackstart;")
+          (out "        goto L" (string (+ k 1)) ";")
+          (out "      }")
+          (out "      " hn "++;")
+          (out "    }")
+          (out "  }"))
       (if isite
         (do
           (out "  if ((nxs1_ & 1) && nxargc_ == " (string (isite :argc))
@@ -144,7 +196,7 @@
           (out "      goto L" (string (+ k 1)) ";")
           (out "    }")
           (out "  }"))
-        nil)
+        nil))
       # AI-authored call-ladder specialisation. The four helpers below were
       # tried in a fixed order for every call (predicate, push-string,
       # container, alias), each an out-of-line call that fails on its first

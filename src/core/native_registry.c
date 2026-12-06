@@ -198,6 +198,12 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             case JOP_BOR_IMMEDIATE:
                 if (!n->shift_boundary_contract) return 0;
                 break;
+            /* AI-authored (Phase 3b): helper bodies (tools/native-helper-
+             * body.ben) evaluate these under the VM's exact operand guards;
+             * only a versioned descriptor (shape) may carry them. */
+            case JOP_BAND_IMMEDIATE: case JOP_BXOR_IMMEDIATE:
+                if (!n->shift_boundary_contract) return 0;
+                break;
             case JOP_SHIFT_LEFT: case JOP_SHIFT_LEFT_IMMEDIATE:
             case JOP_SHIFT_RIGHT: case JOP_SHIFT_RIGHT_IMMEDIATE:
             case JOP_SHIFT_RIGHT_UNSIGNED: case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:

@@ -1,7 +1,8 @@
-# AI-authored shared S4b/v2 divide bit oracle emission (exact original ops).
+# AI-authored Tier-B divide/mod/rem/arithmetic bit oracle emission (exact original ops).
 (import ../tools/loop-executor :as executor)
 (def args (dyn :args)) (def out @"")
-(each [id op rhs] [[950 'div 1] [951 'divim 0] [952 'divim -1] [953 'divim -128] [954 'divim 127]]
+(each [id op rhs] [[950 'div 1] [951 'divim 0] [952 'divim -1] [953 'divim -128] [954 'divim 127]
+                   [955 'divf 1] [956 'mod 1] [957 'rem 1] [958 'mulim -1] [959 'mul 1]]
   (def d (disasm (asm {:arity 2 :slotcount 2 :bytecode [(tuple op 0 0 rhs) '(ret 0) '(jmp 0)]})))
   (buffer/push-string out (executor/emit id d) "\n"))
 (spit (args 1) out)

@@ -1,0 +1,83 @@
+# tools/native-exact-divide.ben -- AI-authored (Phase 3b): native `/`, `div`
+# (divf), `mod` and `%` (rem) in Tier-B executors, bit-exact with the VM.
+#
+# These ops were VM boundaries in executors: helper-heavy loops such as
+# (/ x 64.0) followed by a call left native code on every iteration. The VM
+# computes them as plain C on two unwrapped doubles:
+#   div / divim / divd   x1 / x2                          (vm_binop, or the
+#                        same quotient through bender_numeric_divide_shared)
+#   divf                 floor(x1 / x2)                   (JOP_DIVIDE_FLOOR)
+#   mod                  x2 == 0 ? x1 : x1 - x2 * floor(x1 / x2)  (JOP_MODULO)
+#   rem                  fmod(x1, x2)                     (JOP_REMAINDER)
+# The native code is the same expression on the same doubles, after the
+# same number guards (a non-number exits at the original PC before any
+# effect, so the VM runs the overload or error exactly once).
+#
+# The one way C could disagree is constant folding: the earlier native
+# division was quarantined because the compiler turned `x / -1` into a
+# negation, which flips a NaN's sign (docs/internals/native-divide-final-
+# review.md). Here BOTH operands pass through an opaque register barrier
+# (NXH_OPAQUE: an empty asm on GCC/Clang aarch64/x86-64, a volatile round
+# trip elsewhere), so the compiler knows nothing about either value and must
+# emit the division (or floor/fmod call) itself, as the VM's generic code
+# does. FP contraction is off in native.c, so x2 * floor(...) is never fused.
+# x87 excess precision does not arise: each result is stored to a boxed
+# slot, exactly as in the VM.
+
+(import ./bytecode-compat :as bc-compat)
+
+(def ops {'div true 'divim true 'divf true 'mod true 'rem true})
+
+(def prelude
+  (string
+    "#ifndef NXH_OPAQUE\n"
+    "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
+    "#define NXH_OPAQUE(v) __asm__(\"\" : \"+w\"(v))\n"
+    "#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || (defined(__i386__) && defined(__SSE2_MATH__)))\n"
+    "#define NXH_OPAQUE(v) __asm__(\"\" : \"+x\"(v))\n"
+    "#else\n"
+    "#define NXH_OPAQUE(v) do { volatile double nxh_v_ = (v); (v) = nxh_v_; } while (0)\n"
+    "#endif\n"
+    "#endif\n"
+    "#include <math.h>\n"))
+
+# True when `bc` has an op emitted here (division family, or any op of the
+# executor's `arithmetic` table).
+(defn uses? [bc arithmetic]
+  (var hit false)
+  (var i 0)
+  (while (< i (length bc))
+    (def op (bc-compat/canonical-op ((bc i) 0)))
+    (if (get ops op) (set hit true))
+    (if (get arithmetic op) (set hit true))
+    (++ i))
+  hit)
+
+# add/sub/mul (and their immediate forms) in a Tier-B executor: vm_binop /
+# vm_binop_immediate's expression on the barriered operands.
+(defn emit-arith [out sym a c z k imm?]
+  (def a (string a)) (def c (string c)) (def z (string z)) (def k (string k))
+  (out "NX_TICK();")
+  (out "NX_NUM(" c "," k ");")
+  (if imm? nil (out "NX_NUM(" z "," k ");"))
+  (out "{ double nxa1_ = bender_unwrap_number(s[" c "]); double nxa2_ = "
+       (if imm? (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ";")
+  (out "  NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_);")
+  (out "  s[" a "] = bender_wrap_number(nxa1_ " sym " nxa2_); }"))
+
+# `op` is canonical (divd -> div); (op a c z): destination a, operands c and z
+# (z the signed immediate for divim).
+(defn emit [out op a c z k]
+  (def a (string a)) (def c (string c)) (def z (string z)) (def k (string k))
+  (out "NX_TICK(); NX_NUM(" c "," k ");")
+  (if (= op 'divim) nil (out "NX_NUM(" z "," k ");"))
+  (out "{ double nxd1_ = bender_unwrap_number(s[" c "]); double nxd2_ = "
+       (if (= op 'divim) (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ";")
+  (out "  NXH_OPAQUE(nxd1_); NXH_OPAQUE(nxd2_);")
+  (out "  s[" a "] = bender_wrap_number("
+       (cond
+         (= op 'divf) "floor(nxd1_ / nxd2_)"
+         (= op 'mod) "(nxd2_ == 0) ? nxd1_ : (nxd1_ - nxd2_ * floor(nxd1_ / nxd2_))"
+         (= op 'rem) "fmod(nxd1_, nxd2_)"
+         "nxd1_ / nxd2_")
+       "); }"))

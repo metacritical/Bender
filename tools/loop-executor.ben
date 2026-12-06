@@ -120,6 +120,7 @@ static inline int nx_checkint(Bender x) {
 
 (import ./loop-executor-plan :prefix "" :export true)
 (import ./native-entry-admit :as entry-admit)
+(import ./native-exact-divide :as exact-divide)
 
 (defn eligible? [d]
   (if (main-region/selected? d) true (and (base-eligible? d) (has-loop? d))))
@@ -321,6 +322,7 @@ static inline int nx_checkint(Bender x) {
   # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
   (def shift-use (if main nil (shift-lower/census shifts (d :bytecode))))
   (if shift-use (out shift-lower/helpers))
+  (if (exact-divide/uses? (d :bytecode) arithmetic) (out exact-divide/prelude))
   (tvec-lower/declarations out)
   (when numeric-loop? (out "#include <float.h>"))
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
@@ -414,7 +416,8 @@ static inline int nx_checkint(Bender x) {
          "")
        # AI-authored (S1-a): run-time switch for call-tree inline sites.
        (if (if inline-sites (not (empty? inline-sites)) false)
-         "const int nxs1_ = bender_native_s1a;\n(void) nxs1_;\n"
+         (string "const int nxs1_ = bender_native_s1a;\n(void) nxs1_;\n"
+                 (call-ladder/helper-decls inline-sites))
          "")
        "NX_ENTRY();"
        "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
@@ -724,18 +727,11 @@ static inline int nx_checkint(Bender x) {
       # carries its complete C, ending in this same boundary on refusal.
       (if (= op 'tcall) (if inline-sites (if (get inline-sites k) ((get inline-sites k) :tail-c) nil) nil) nil)
       (out ((get inline-sites k) :tail-c))
-      (if (= op 'div) (= "1" (os/getenv "BENDER_NATIVE_DIVIDE" "0"))
-        (if (= op 'divim) (= "1" (os/getenv "BENDER_NATIVE_DIVIDE" "0")) false))
-      (do
-        (out "#if BENDER_NATIVE_DIVIDE_AVAILABLE")
-        (out "if (!bender_native_divide_enabled()) { NX_BOUNDARY(" (string k) "); }")
-        (out "NX_TICK(); NX_NUM(" (string c) "," (string k) ");")
-        (if (= op 'divim) nil (out "NX_NUM(" (string z) "," (string k) ");"))
-        (out "s[" (string a) "] = bender_numeric_divide_shared(bender_unwrap_number(s[" (string c) "]), "
-             (if (= op 'divim) (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ");")
-        (out "#else")
-        (out "NX_BOUNDARY(" (string k) "); /* " (string op) ": VM executes once */")
-        (out "#endif"))
+      # AI-authored (Phase 3b): exact native division, floor division, mod
+      # and rem (tools/native-exact-divide.ben: the VM's C expressions behind
+      # an opaque operand barrier, so no literal can be folded).
+      (get exact-divide/ops op)
+      (exact-divide/emit out op a c z k)
       (get boundaries op) (out "NX_BOUNDARY(" (string k) "); /* " (string op) ": VM executes once */")
 
       # Equality on primitive non-numbers. The generic comparison path below
@@ -776,7 +772,13 @@ static inline int nx_checkint(Bender x) {
         (out "  } else { NX_BOUNDARY(" (string k) "); }")
         (out "}"))
 
-      (or (get arithmetic op) (get comparisons op))
+      # AI-authored (Phase 3b): arithmetic is the VM's C expression behind an
+      # opaque operand barrier (tools/native-exact-divide.ben), so a literal
+      # or a forwarded constant store cannot fold x * -1 into a negation
+      # (a NaN's sign would differ from the VM's fmul).
+      (get arithmetic op)
+      (exact-divide/emit-arith out (get arithmetic op) a c z k (get immediate op))
+      (get comparisons op)
       (do
         (out "NX_TICK();")
         (out "NX_NUM(" (string c) "," (string k) ");")

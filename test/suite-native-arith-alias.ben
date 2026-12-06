@@ -53,13 +53,15 @@
   (def ec (executor/emit 701 d))
   (def ac (executor/emit 701 a))
   (check (= (without-words ec d) (without-words ac a)) "loop alias emission identical except original descriptor words")
-  # Default generation remains quarantined; only explicit experimental generation adds a macro-gated helper.
+  # AI-authored (Phase 3b): division is lowered exactly behind the operand
+  # barrier (tools/native-exact-divide.ben), the alias like the generic op.
   (if (= generic 'div)
     (do
-      (check (string/find "NX_BOUNDARY(0); /* div: VM executes once */" ac) "division alias reaches VM boundary")
-      (check (not (string/find " / bender_unwrap_number(s[1])" ac)) "division alias is not lowered to C division")
-      (when (= "1" (os/getenv "BENDER_NATIVE_DIVIDE" "0"))
-        (check (string/find "bender_numeric_divide_shared(" ac) "opt-in division alias uses shared helper")))
+      (check (not (string/find "VM executes once" ac)) "division alias runs natively")
+      (check (string/find "NXH_OPAQUE(nxd1_); NXH_OPAQUE(nxd2_);" ac) "division alias operands pass the barrier")
+      (check (string/find "bender_wrap_number(nxd1_ / nxd2_)" ac) "division alias is the VM's C division")
+      (check (string/find "NX_NUM(0,0);" ac) "division alias guards its first operand")
+      (check (string/find "NX_NUM(1,0);" ac) "division alias guards its second operand"))
     (do
       (check (string/find "NX_NUM(0,0);" ac) "loop preserves first operand guard")
       (check (string/find "NX_NUM(1,0);" ac) "loop preserves second operand guard")))

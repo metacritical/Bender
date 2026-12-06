@@ -1,0 +1,208 @@
+# tools/native-helper.ben -- AI-authored (Phase 3b): statically resolved helper
+# calls from Tier-B executors.
+#
+# A call site of a Tier-B executor whose callee callgraph resolved to a unit
+# Bender definition (tools/callgraph-walk.ben: ldu/ldc/lds/clo provenance,
+# exact upvalue-name resolution, fail-closed) gets a typed C body for that
+# callee (tools/native-helper-body.ben) and a guarded site in the call ladder
+# (tools/loop-executor-call.ben):
+#
+#   bender_native_helper_prove(f, callee, &nx_<code>_code, argc, &gate)
+#     (once per definition and executor invocation), frames and budget
+#   if budget > 0 and nx_hb_<id>(callee, args, &result, &polls, budget, ep1):
+#       charge polls, store result, continue at the next PC
+#   else: the ordinary call ladder at the same PC (nothing was touched)
+#
+# Static resolution is only a choice of body; it is never trusted. The live
+# callee is proven at run time (src/core/native_helper.c): its definition
+# must carry the descriptor of exactly this structure (every bytecode word,
+# primitive constants, arity, flags). So rebinding or redefining the helper,
+# passing it a closure over different upvalues, calling it with a non-number
+# or with the wrong arity all keep the VM's exact behaviour: the body reads
+# the live closure's upvalues and constants, and refuses every case it does
+# not handle before any effect. Helpers a body calls are resolved and proven
+# the same way (nested bodies, no recursion cycles, depth-limited). A body
+# with a loop is a direct C call; small loop-free bodies are left to the C
+# compiler to inline.
+#
+# Descriptors: a callee that is itself an executor is identified by its
+# executor descriptor; any other callee gets an S1-a shape-only descriptor
+# (never entered; shared by structure so attachment is never ambiguous).
+#
+# Enabled with the S1-a inliner (BENDER_NATIVE_S1A, emit time and run time);
+# no switch of its own.
+
+(import ./native-helper-body :as body)
+(import ./loop-executor :as lx)
+
+(def- max-depth 4)
+(def- call-family {'call true 'call1 true 'callk true 'calli true})
+
+# A callee name bound in the root environment to a function or cfunction.
+(defn- core-callable? [name]
+  (if (nil? name) false
+    (let [e (get root-env (symbol name))
+          v (if (table? e) (get e :value) nil)]
+      (if (function? v) true (cfunction? v)))))
+
+(defn- descriptor-key [d]
+  [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
+   (map (fn [x] (if (lx/primitive-constant? x) (tuple (type x) x) :opaque))
+        (or (d :constants) []))
+   (d :bytecode-words)])
+
+# NEEDSENV (0x20000 in the analysis flags, as loop-executor-plan) exposes the
+# frame to nested closures; no body can honour that.
+(defn- eligible? [d]
+  (if (d :bytecode-words)
+    (if (d :vararg) false
+      (if (d :structarg) false
+        (if (d :namedargs) false
+          (if (not= 0 (band (or (d :flags) 0) 0x20000)) false
+            (if (not (empty? (or (d :defs) []))) false
+              (if (= (d :arity) (d :min-arity)) (= (d :arity) (d :max-arity)) false))))))
+    false))
+
+# Shape key -> id for the S1-a shape table, so helper shapes reuse them.
+(defn shape-keys [defs shape]
+  (def out @{})
+  (eachk sid shape
+    (def info (get defs sid))
+    (if info (put out (string/format "%j" (descriptor-key (info :d))) sid)))
+  out)
+
+# opts:
+#   :defs :executors :executor-keys :call-map :extern-call-map  callgraph state
+#   :shape :shape-key->id     the S1-a shape tables (shared, extended here)
+#   :taken                    executor id -> {pc site} already planned (S1-a)
+#   :skip-names               names whose calls another tier owns (Tier-A
+#                             kernels, FFI aliases)
+# Returns @{:sites @{eid @{pc site}} :c "C" :lines @[...]}.
+(defn plan [opts]
+  (def defs (opts :defs))
+  (def call-map (opts :call-map))
+  (def extern-map (or (opts :extern-call-map) @{}))
+  (def shape (opts :shape))
+  (def shape-key->id (opts :shape-key->id))
+  (def skip-names (or (opts :skip-names) @{}))
+  (def key->id @{})
+  (eachp [id key] (opts :executor-keys)
+    (def sk (string/format "%j" key))
+    (unless (get key->id sk) (put key->id sk id)))
+  (def memo @{})
+  (def new-shapes @{})
+  (def order @[])
+  (def refusals @{})
+  (defn body-for [cid stack]
+    (def hit (get memo cid))
+    (cond
+      (not (nil? hit)) (if hit hit nil)
+      (index-of cid stack) nil
+      (>= (length stack) max-depth) nil
+      (do
+        (def info (get defs cid))
+        (def d (if info (info :d) nil))
+        (def name (if d (string (d :name)) ""))
+        (def res
+          (if (and d (eligible? d) (not (get skip-names name)))
+            (do
+              (def ckey (string/format "%j" (descriptor-key d)))
+              (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
+              (def fname (string "nx_hb_" cid))
+              (def nested-hr @[0])
+              (def ext (or (get extern-map cid) @{}))
+              (def built
+                (body/build fname d (or (get call-map cid) @{})
+                            (fn [tid]
+                              (def sub (body-for tid [;stack cid]))
+                              (when sub (put nested-hr 0 (max (nested-hr 0) (sub :headroom))))
+                              sub)
+                            (fn [pc] (core-callable? (get ext pc)))))
+              (if built
+                (do
+                  (unless (or (get key->id ckey) (get shape code-id))
+                    (put shape code-id true)
+                    (put new-shapes code-id true)
+                    (put shape-key->id ckey code-id))
+                  @{:fn fname :code (string "nx_" code-id "_code") :code-id code-id
+                    :arity (d :arity) :name name :c (built :c)
+                    # VM frames along the deepest chain: slots, frame
+                    # header (counted as 16) and up to 8 pushed arguments.
+                    :headroom (+ (d :slotcount) 24 (nested-hr 0))})
+                (do (put refusals cid "body not translatable") false)))
+            (do (put refusals cid (if d "not eligible" "unknown definition")) false)))
+        # A refusal is memoized only at the top level: deeper down it may
+        # come from the recursion stack or the depth limit.
+        (if res (put memo cid res) (if (empty? stack) (put memo cid false)))
+        (when res (array/push order cid))
+        (if res res nil))))
+  (def sites @{})
+  (def lines @[])
+  (each eid (opts :executors)
+    (def info (get defs eid))
+    (def d (info :d))
+    (def bc (d :bytecode))
+    (def cmap (or (get call-map eid) @{}))
+    (def taken (or (get (opts :taken) eid) @{}))
+    (var k 0)
+    (while (< k (- (length bc) 1))
+      (def op ((bc k) 0))
+      (def tid (get cmap k))
+      (when (and (get call-family op) (number? tid) (nil? (get taken k)))
+        (def b (body-for tid @[]))
+        (if b
+          (do
+            (def per (or (get sites eid) @{}))
+            (put per k {:helper true :fn (b :fn) :code (b :code) :argc (b :arity)
+                        :headroom (b :headroom) :maxp 1})
+            (put sites eid per)
+            (array/push lines (string "native-helper " eid " " k " " (b :name) " callee=" tid
+                                      " code=" (b :code-id))))
+          (array/push lines (string "native-helper-skip " eid " " k " "
+                                    (((get defs tid) :d) :name) " callee=" tid " "
+                                    (or (get refusals tid) "recursive")))))
+      (++ k)))
+  (def c @"")
+  (unless (empty? order)
+    (buffer/push-string c body/prelude)
+    (def codes @{})
+    (each cid order (put codes ((memo cid) :code-id) true))
+    (each id (sort (keys codes))
+      (buffer/push-string c (string "static const BenderNativeCode nx_" id "_code;\n")))
+    (each cid order
+      (buffer/push-string c (string "static int " ((memo cid) :fn)
+                                    "(BenderFunction *fn, const Bender *argv, Bender *out, int32_t *polls, int32_t budget, uint64_t ep1);\n")))
+    (each cid order (buffer/push-string c ((memo cid) :c))))
+  @{:sites sites :c (string c) :lines lines :shapes new-shapes})
+
+# Shape-only descriptor of a helper (never entered: an all-zero region mask;
+# it exists so lazy attachment proves the live definition's identity). Like
+# the S1-a shape, plus shift contract 2: the body evaluates shifts and the
+# bit immediates with the VM's masked semantics under its operand guards.
+(defn emit-shape [id d]
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (def tag (string "nx_" id))
+  (def n (length (d :bytecode)))
+  (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
+  (out "/* AI-authored (Phase 3b) shape-only descriptor for " (d :name) ": identity proof for helper bodies; never entered. */")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) { (void) f; (void) d; (void) pc; return BENDER_NATIVE_VM; }")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {")
+  (each x (or (d :constants) [])
+    (if (lx/primitive-constant? x)
+      (out "{" (case (type x) :number "BENDER_NUMBER" :boolean "BENDER_BOOLEAN" "BENDER_NIL")
+           "," (if (number? x) (string/format "%#.17g" x) (if x "1" "0")) "},")
+      (out "{((BenderType)BENDER_NATIVE_OPAQUE),0},")))
+  (out "{BENDER_NIL,0}};")
+  (when (> nwords 0)
+    (out "static const uint64_t " tag "_mask[] = {"
+         (string/join (seq [_ :range [0 nwords]] "0x0000000000000000") ",") "};"))
+  (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"
+       (if (zero? nwords) "NULL," (string tag "_mask,"))
+       (string/join (map string [n (d :slotcount) (d :arity) (d :min-arity) (d :max-arity)
+                                 (d :flags) (length (or (d :constants) []))]) ",") ","
+       nwords ",2,NULL};")
+  (string b))

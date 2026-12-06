@@ -7932,7 +7932,9 @@
       "src/core/quantum_auto.c"
       # AI-authored: linalg's C bridge (appended: layout-neutral).
       "src/core/linalg_rt.c"
-      "src/core/linalg_pool.c"])
+      "src/core/linalg_pool.c"
+      # AI-authored (Phase 3b): static helper call guards (appended).
+      "src/core/native_helper.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

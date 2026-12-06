@@ -1,0 +1,553 @@
+# tools/native-helper-body.ben -- AI-authored (Phase 3b): typed C bodies for
+# statically resolved helper calls from Tier-B executors.
+#
+# A body is a C translation of one Bender function definition:
+#
+#   static int nx_hb_<id>(BenderFunction *fn, const Bender *argv, Bender *out,
+#                         int32_t *polls, int32_t budget, uint64_t ep1)
+#
+# It computes the function's result for the live closure `fn` without a VM
+# frame and returns 1, or returns 0 ("deopt") BEFORE any observable effect,
+# after which the caller performs the ordinary call at the original PC. The
+# body is PURE by construction: it loads constants (the live pool) and
+# upvalues (the live closure, with JOP_LOAD_UPVALUE's checks), does number
+# arithmetic, comparisons, int32 bit operations and container reads, calls
+# pure math cfunctions and other helper bodies (each identity-proven at run
+# time), and never mutates, allocates or signals. Every operation the VM
+# would route to an overload, a method or an error deopts instead.
+#
+# Types: a forward data-flow pass (to a fixpoint, so loops are allowed)
+# tracks per slot whether it is a known number (`:num`, its double lives in a
+# C local hx<i>) or a comparison result (`:bool`, a C int hc<i>). Every slot
+# write is stored through to its boxed local hr<i>, so a merge never needs
+# glue code; facts die where a predecessor lacks them. A parameter that is
+# used as a number is checked once at entry (a deopt for any other argument).
+#
+# Exactness: each operation is the VM's own C expression on the same doubles
+# (vm.c vm_binop, JOP_MODULO, JOP_REMAINDER, JOP_DIVIDE_FLOOR, _vm_bitop,
+# bender_shl32/shr32/ushr32, JOP_BNOT). Literal operands pass through an
+# opaque barrier (nxh_k), so the C compiler cannot fold x * -1 or x / -1
+# into a negation (which changes a NaN's sign) or otherwise use a literal's
+# value; constant-pool numbers are runtime loads. The file is compiled with
+# FP contraction off (the native.c prelude), and a body refuses to run where
+# FLT_EVAL_METHOD != 0 (excess precision in C locals).
+#
+# Polls: one per evaluated call (the VM's JOP_CALL/JOP_TAILCALL poll) and one
+# per taken backward jump (vm_backedge_poll), counted in `np`; a body deopts
+# as soon as the count would exceed `budget` (bender_native_helper_budget).
+# `ep1` is the code-mutation epoch (+1) the outermost site's proof holds for.
+#
+# Written without gensym-producing macros where it runs at emit time on the
+# analysed program's data (the callgraph-golden contract of loop-executor).
+
+(import ./bytecode-compat :as bc-compat)
+
+(def max-ops 320)
+(def- max-pend 8)
+
+(def- arith {'add "+" 'sub "-" 'mul "*" 'div "/"})
+(def- arith-im {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
+(def- cmp {'lt "<" 'gt ">" 'lte "<=" 'gte ">="})
+(def- cmp-im {'ltim "<" 'gtim ">"})
+(def- bit {'band "&" 'bor "|" 'bxor "^"})
+(def- bit-im {'bandim "&" 'borim "|" 'bxorim "^"})
+(def- shift {'sl "nxh_shl32" 'sr "nxh_shr32" 'sru "nxh_ushr32"})
+(def- shift-im {'slim "nxh_shl32" 'srim "nxh_shr32" 'sruim "nxh_ushr32"})
+(def- branch {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+(def- fused {'call1 true 'callk true 'calli true})
+(def pure-math
+  {"math/floor" 1 "math/ceil" 1 "math/sqrt" 1 "math/sin" 1 "math/cos" 1
+   "math/tan" 1 "math/exp" 1 "math/log" 1 "math/abs" 1 "math/trunc" 1
+   "math/round" 1 "math/pow" 2 "math/atan2" 2 "math/hypot" 2})
+
+(defn- cfun-name [v]
+  (if (cfunction? v)
+    (let [s (string v)]
+      (if (string/has-prefix? "<cfunction " s) (string/slice s 11 -2) nil))
+    nil))
+
+(defn primitive-number? [x]
+  (if (number? x) (if (= x x) (< (math/abs x) math/inf) false) false))
+
+# The shared prelude: the literal barrier and the VM's 32-bit shift helpers
+# (src/core/util.h, copied exactly), emitted once before the bodies.
+(def prelude
+  (string
+    "/* AI-authored (Phase 3b) helper bodies (tools/native-helper-body.ben). */\n"
+    "#include <float.h>\n#include <math.h>\n#include <stdint.h>\n#include <bender-native-helper.h>\n"
+    "#ifdef __FAST_MATH__\n#error Native helper bodies require strict floating-point semantics\n#endif\n"
+    "#pragma STDC FP_CONTRACT OFF\n"
+    "#ifndef NXH_PRELUDE\n#define NXH_PRELUDE 1\n#if defined(__GNUC__) || defined(__clang__)\n#define NXH_MAYBE_UNUSED __attribute__((unused))\n#else\n#define NXH_MAYBE_UNUSED\n#endif\n"
+    "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
+    "#define NXH_OPAQUE(v) __asm__(\"\" : \"+w\"(v))\n"
+    "#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || (defined(__i386__) && defined(__SSE2_MATH__)))\n"
+    "#define NXH_OPAQUE(v) __asm__(\"\" : \"+x\"(v))\n"
+    "#else\n"
+    "#define NXH_OPAQUE(v) do { volatile double nxh_v_ = (v); (v) = nxh_v_; } while (0)\n"
+    "#endif\n"
+    "NXH_MAYBE_UNUSED static inline double nxh_k(double v) { NXH_OPAQUE(v); return v; }\n"
+    "NXH_MAYBE_UNUSED static inline int32_t nxh_signed32(uint32_t u) {\n"
+    "    return (int32_t)(u <= INT32_MAX ? (int64_t)u : (int64_t)u - INT64_C(4294967296));\n}\n"
+    "NXH_MAYBE_UNUSED static inline int32_t nxh_shl32(int32_t x, int32_t n) {\n"
+    "    return nxh_signed32((uint32_t)((uintmax_t)(uint32_t)x << ((uint32_t)n & 31u)));\n}\n"
+    "NXH_MAYBE_UNUSED static inline int32_t nxh_shr32(int32_t x, int32_t n) {\n"
+    "    uint32_t k = (uint32_t)n & 31u, u = (uint32_t)x;\n"
+    "    uint32_t r = (uint32_t)((uintmax_t)u >> k);\n"
+    "    if (x < 0 && k) r |= (uint32_t)((uintmax_t)UINT32_MAX << (32u - k));\n"
+    "    return nxh_signed32(r);\n}\n"
+    "NXH_MAYBE_UNUSED static inline uint32_t nxh_ushr32(uint32_t x, int32_t n) {\n"
+    "    return (uint32_t)((uintmax_t)x >> ((uint32_t)n & 31u));\n}\n"
+    "#endif\n"))
+
+# ------------------------------------------------------------------ state ---
+# @{:f facts (nil | :num | :bool per slot) :p pending argument facts}
+(defn- st-clone [st] @{:f (array/slice (st :f)) :p (array/slice (st :p))})
+
+(defn- st-merge [old st]
+  # Returns [merged changed?] or :conflict.
+  (if (nil? old) [(st-clone st) true]
+    (if (not= (length (old :p)) (length (st :p))) :conflict
+      (do
+        (var changed false)
+        (def f (array/slice (old :f)))
+        (var i 0)
+        (while (< i (length f))
+          (when (and (f i) (not= (f i) ((st :f) i))) (put f i nil) (set changed true))
+          (++ i))
+        (def p (array/slice (old :p)))
+        (set i 0)
+        (while (< i (length p))
+          (when (and (p i) (not= (p i) ((st :p) i))) (put p i nil) (set changed true))
+          (++ i))
+        [@{:f f :p p} changed]))))
+
+(defn- jump-target [pc ins]
+  (if (= 'jmp (ins 0)) (+ pc (ins 1)) (+ pc (ins 2))))
+
+# Parameters used as a number operand somewhere: checked once at entry.
+(defn- numeric-params [bc arity]
+  (def out @{})
+  (defn mark [s] (if (< s arity) (put out s true)))
+  (each ins bc
+    (def op (bc-compat/canonical-op (ins 0)))
+    (cond
+      (or (get arith op) (get cmp op) (get bit op) (get shift op)
+          (= op 'mod) (= op 'rem) (= op 'divf))
+      (do (mark (ins 2)) (mark (ins 3)))
+      (or (get arith-im op) (get cmp-im op) (get bit-im op) (get shift-im op) (= op 'bnot))
+      (mark (ins 2))
+      nil))
+  out)
+
+# ------------------------------------------------------------- transfer ---
+# One instruction: appends its C to `b`, updates `st` in place and returns
+# the successor list [[pc state] ...], or :fail when the body cannot be
+# translated. `cx` holds the definition, the constants, the static call
+# classification (`calls`: pc -> {:helper info} / {:math n} / {:any true}).
+(defn- xfer [cx pc st b]
+  (def bc (cx :bc))
+  (def K (cx :K))
+  (def n (length bc))
+  (def ins (bc pc))
+  (def op (bc-compat/canonical-op (ins 0)))
+  (def f (st :f))
+  (def nslots (length f))
+  (var fail false)
+  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (defn R [i] (string "hr" i))
+  (defn X [i] (string "hx" i))
+  (defn C [i] (string "hc" i))
+  (defn slot-ok [i] (if (and (>= i 0) (< i nslots)) true (do (set fail true) false)))
+  (defn num! [i]
+    (when (slot-ok i)
+      (unless (= :num (f i))
+        (out "    if (!bender_checktype(" (R i) ", BENDER_NUMBER)) return 0; " (X i) " = bender_unwrap_number(" (R i) ");")
+        (put f i :num))))
+  (defn set-num [a expr]
+    (when (slot-ok a)
+      (out "    " (X a) " = " expr "; " (R a) " = bender_wrap_number(" (X a) ");")
+      (put f a :num)))
+  (defn set-bool [a expr]
+    (when (slot-ok a)
+      (out "    " (C a) " = (" expr "); " (R a) " = bender_wrap_boolean(" (C a) ");")
+      (put f a :bool)))
+  (defn set-box [a expr]
+    (when (slot-ok a)
+      (out "    " (R a) " = " expr ";")
+      (put f a nil)))
+  (defn truth [i] (if (= :bool (f i)) (C i) (string "bender_truthy(" (R i) ")")))
+  (defn poll [] (out "    if (++np > budget) return 0;"))
+  (defn int32! [i] (out "    if (!bender_checkintrange(" (X i) ")) return 0;"))
+  (defn uint32! [i] (out "    if (!bender_checkuintrange(" (X i) ")) return 0;"))
+  (def next1 [[(+ pc 1) st]])
+  (defn flow-to [t] (if (or (< t 0) (>= t n)) (do (set fail true) @[]) [[t st]]))
+  # A call with `argc` arguments in a[0..argc) (their facts in `pf`); the
+  # result goes to `dst` (a slot) or, for a tail call, is returned.
+  (defn emit-call [cslot argc pf dst]
+    (def cls (get (cx :calls) pc))
+    (out "    { Bender nxc = " (R cslot) "; Bender nxv;")
+    (def helper (if cls (cls :helper) nil))
+    (def math (if cls (cls :math) nil))
+    (cond
+      # A static argument count that is not the helper's arity is the VM's
+      # arity error: always the VM's case.
+      (if helper (not= argc (helper :arity)) false)
+      (out "      return 0;")
+      helper
+      (do
+        # Identity of the nested callee (its descriptor fixes the arity): the full proof of
+        # bender_native_helper_nested_ok, short-cut when the definition was
+        # already proven at this epoch (native_inline_epoch == ep1, set only
+        # by a complete proof; the profiler and breakpoints were checked by
+        # the outermost site and cannot change inside the tree).
+        (out "      if (!bender_checktype(nxc, BENDER_FUNCTION)) return 0;")
+        (out "      { BenderFunction *nf = bender_unwrap_function(nxc); const BenderFuncDef *nd = nf->def;")
+        (out "        if ((nd->native_code != &" (helper :code) " || nd->native_verified != &" (helper :code)
+             " || nd->native_inline_epoch != ep1 || (nf->gc.flags & BENDER_FUNCFLAG_TRACE))"
+             " && !bender_native_helper_nested_ok(nxc, &" (helper :code) ", " argc ")) return 0;")
+        (out "        if (++np > budget) return 0;")
+        (out "        *polls = np; if (!" (helper :fn) "(nf, a, &nxv, polls, budget, ep1)) return 0; np = *polls; }"))
+      math
+      (do
+        (out "      if (!bender_checktype(nxc, BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(nxc)) != " argc ") return 0;")
+        (var j 0)
+        (while (< j argc)
+          (unless (= :num (get pf j)) (out "      if (!bender_checktype(a[" j "], BENDER_NUMBER)) return 0;"))
+          (++ j))
+        (out "      if (++np > budget) return 0;")
+        (out "      nxv = bender_unwrap_cfunction(nxc)(" argc ", a);"))
+      (= argc 1)
+      (do
+        # A container called as a function: the executors' guarded array
+        # read, then their exact container fast path; anything else deopts.
+        (if (= :num (get pf 0))
+          (out "      if (bender_checktype(nxc, BENDER_ARRAY) && bender_checkintrange(ad[0]) && (uint32_t)(int32_t)ad[0] < (uint32_t)bender_unwrap_array(nxc)->count) {")
+          (out "      if (bender_checktype(nxc, BENDER_ARRAY) && bender_checktype(a[0], BENDER_NUMBER) && bender_checkintrange(bender_unwrap_number(a[0])) && (uint32_t)(int32_t)bender_unwrap_number(a[0]) < (uint32_t)bender_unwrap_array(nxc)->count) {"))
+        (out "        nxv = bender_unwrap_array(nxc)->data[(int32_t)bender_unwrap_number(a[0])];")
+        (out "      } else {")
+        (out "        if (!bender_checktypes(nxc, BENDER_TFLAG_DICTIONARY | BENDER_TFLAG_INDEXED | BENDER_TFLAG_STRING | BENDER_TFLAG_BUFFER)) return 0;")
+        (out "        if (!bender_native_container_call_fast(nxc, 1, a, &nxv)) return 0;")
+        (out "      }")
+        (out "      if (++np > budget) return 0;"))
+      (set fail true))
+    (if (nil? dst)
+      (out "      *out = nxv; *polls = np; return 1; }")
+      (do (out "      " (R dst) " = nxv; }") (when (slot-ok dst) (put f dst nil))))
+    (put st :p @[]))
+  (def succ
+    (cond
+      (= op 'noop) next1
+      (= op 'ldi) (do (set-num (ins 1) (string "nxh_k((double)(" (ins 2) "))")) next1)
+      (= op 'ldc)
+      (let [k (ins 2)]
+        (if (>= k (length K)) (do (set fail true) @[])
+          (do
+            (if (primitive-number? (K k))
+              (when (slot-ok (ins 1))
+                (out "    " (R (ins 1)) " = K[" k "]; " (X (ins 1)) " = bender_unwrap_number(" (R (ins 1)) ");")
+                (put f (ins 1) :num))
+              (set-box (ins 1) (string "K[" k "]")))
+            next1)))
+      (= op 'ldn) (do (set-box (ins 1) "bender_wrap_nil()") next1)
+      (= op 'ldt) (do (set-box (ins 1) "bender_wrap_true()") next1)
+      (= op 'ldf) (do (set-box (ins 1) "bender_wrap_false()") next1)
+      (= op 'ldu)
+      (let [a (ins 1) e (ins 2) i (ins 3)]
+        (out "    { BenderFuncEnv *nxe = (" e " < fn->def->environments_length) ? fn->envs[" e "] : NULL;")
+        (out "      if (!nxe || nxe->length <= " i " || (nxe->offset < 0 && !bender_env_valid(nxe))) return 0;")
+        (out "      " (R a) " = nxe->offset > 0 ? nxe->as.fiber->data[nxe->offset + " i "] : nxe->as.values[" i "]; }")
+        (when (slot-ok a) (put f a nil))
+        next1)
+      (or (= op 'movn) (= op 'movf))
+      (let [dst (if (= op 'movn) (ins 1) (ins 2)) src (if (= op 'movn) (ins 2) (ins 1))]
+        (when (and (slot-ok dst) (slot-ok src))
+          (def fact (f src))
+          (out "    " (R dst) " = " (R src) ";"
+               (cond (= fact :num) (string " " (X dst) " = " (X src) ";")
+                     (= fact :bool) (string " " (C dst) " = " (C src) ";")
+                     ""))
+          (put f dst fact))
+        next1)
+      (get arith op)
+      (do (num! (ins 2)) (num! (ins 3))
+        (set-num (ins 1) (string (X (ins 2)) " " (arith op) " " (X (ins 3)))) next1)
+      (get arith-im op)
+      (do (num! (ins 2))
+        (set-num (ins 1) (string (X (ins 2)) " " (arith-im op) " nxh_k((double)(" (ins 3) "))")) next1)
+      (= op 'mod)
+      (do (num! (ins 2)) (num! (ins 3))
+        (def x1 (X (ins 2))) (def x2 (X (ins 3)))
+        (set-num (ins 1) (string "(" x2 " == 0) ? " x1 " : (" x1 " - " x2 " * floor(" x1 " / " x2 "))"))
+        next1)
+      (= op 'rem)
+      (do (num! (ins 2)) (num! (ins 3))
+        (set-num (ins 1) (string "fmod(" (X (ins 2)) ", " (X (ins 3)) ")")) next1)
+      (= op 'divf)
+      (do (num! (ins 2)) (num! (ins 3))
+        (set-num (ins 1) (string "floor(" (X (ins 2)) " / " (X (ins 3)) ")")) next1)
+      (get cmp op)
+      (do (num! (ins 2)) (num! (ins 3))
+        (set-bool (ins 1) (string (X (ins 2)) " " (cmp op) " " (X (ins 3)))) next1)
+      (get cmp-im op)
+      (do (num! (ins 2))
+        (set-bool (ins 1) (string (X (ins 2)) " " (cmp-im op) " (double)(" (ins 3) ")")) next1)
+      (or (= op 'eq) (= op 'neq))
+      (let [x (ins 2) y (ins 3) neg (if (= op 'eq) "" "!")]
+        (when (and (slot-ok x) (slot-ok y))
+          (if (and (= :num (f x)) (= :num (f y)))
+            # bender_equals on two numbers is bender_equals_leaf's `==`.
+            (set-bool (ins 1) (string neg "(" (X x) " == " (X y) ")"))
+            (do
+              # JOP_EQUALS is bender_equals; the cases that can traverse or
+              # run a hook (same-type tuple, struct, abstract) deopt.
+              (out "    { BenderType ta = bender_type(" (R x) "), tb = bender_type(" (R y) ");")
+              (out "      if (ta == tb && (ta == BENDER_TUPLE || ta == BENDER_STRUCT || ta == BENDER_ABSTRACT)) return 0; }")
+              (set-bool (ins 1) (string neg "bender_equals(" (R x) ", " (R y) ")")))))
+        next1)
+      (or (= op 'eqim) (= op 'neqim))
+      (let [x (ins 2) neg (if (= op 'eqim) "" "!")]
+        (when (slot-ok x)
+          (set-bool (ins 1)
+                    (if (= :num (f x))
+                      (string neg "(" (X x) " == (double)(" (ins 3) "))")
+                      (string neg "(bender_checktype(" (R x) ", BENDER_NUMBER) && bender_unwrap_number(" (R x) ") == (double)(" (ins 3) "))"))))
+        next1)
+      (get bit op)
+      (do (num! (ins 2)) (num! (ins 3)) (int32! (ins 2)) (int32! (ins 3))
+        (set-num (ins 1) (string "(double)(int32_t)((int32_t)" (X (ins 2)) " " (bit op) " (int32_t)" (X (ins 3)) ")"))
+        next1)
+      (get bit-im op)
+      (do (num! (ins 2)) (int32! (ins 2))
+        (set-num (ins 1) (string "(double)(int32_t)((int32_t)" (X (ins 2)) " " (bit-im op) " (int32_t)" (ins 3) ")"))
+        next1)
+      (get shift op)
+      (do (num! (ins 2)) (num! (ins 3))
+        (if (= op 'sru) (uint32! (ins 2)) (int32! (ins 2)))
+        (int32! (ins 3))
+        (set-num (ins 1) (string "(double)" (shift op) "((" (if (= op 'sru) "uint32_t" "int32_t") ")" (X (ins 2)) ", (int32_t)" (X (ins 3)) ")"))
+        next1)
+      (get shift-im op)
+      (do (num! (ins 2))
+        (if (= op 'sruim) (uint32! (ins 2)) (int32! (ins 2)))
+        (set-num (ins 1) (string "(double)" (shift-im op) "((" (if (= op 'sruim) "uint32_t" "int32_t") ")" (X (ins 2)) ", " (ins 3) ")"))
+        next1)
+      (= op 'bnot)
+      (do (num! (ins 2))
+        (out "    if (!(" (X (ins 2)) " >= -2147483648.0 && " (X (ins 2)) " <= 2147483647.0)) return 0;")
+        (set-num (ins 1) (string "(double)(int32_t)(~(int32_t)" (X (ins 2)) ")"))
+        next1)
+      (or (= op 'push) (= op 'push2) (= op 'push3))
+      (do
+        (var j 1)
+        (while (< j (length ins))
+          (def s (ins j))
+          (when (slot-ok s)
+            (def p (length (st :p)))
+            (if (>= p max-pend) (set fail true)
+              (do
+                (out "    a[" p "] = " (R s) ";" (if (= :num (f s)) (string " ad[" p "] = " (X s) ";") ""))
+                (array/push (st :p) (f s)))))
+          (++ j))
+        next1)
+      (= op 'call)
+      (do (emit-call (ins 2) (length (st :p)) (st :p) (ins 1)) next1)
+      (= op 'tcall)
+      (do (emit-call (ins 1) (length (st :p)) (st :p) nil) @[])
+      (get fused op)
+      (if (not (empty? (st :p))) (do (set fail true) @[])
+        (do
+          (def arg (ins 3))
+          (cond
+            (= op 'callk)
+            (if (>= arg (length K)) (set fail true)
+              (if (primitive-number? (K arg))
+                (out "    a[0] = K[" arg "]; ad[0] = bender_unwrap_number(a[0]);")
+                (out "    a[0] = K[" arg "];")))
+            (= op 'calli) (out "    a[0] = bender_wrap_integer(" arg "); ad[0] = (double)(" arg ");")
+            (when (slot-ok arg)
+              (out "    a[0] = " (R arg) ";" (if (= :num (f arg)) (string " ad[0] = " (X arg) ";") ""))))
+          (def pf (cond (= op 'calli) @[:num]
+                        (= op 'callk) @[(if (primitive-number? (get K arg)) :num nil)]
+                        @[(if (slot-ok arg) (f arg) nil)]))
+          (emit-call (ins 2) 1 pf (ins 1))
+          next1))
+      (= op 'len)
+      (let [x (ins 2)]
+        (out "    { Bender lx = " (R x) "; int32_t ln;")
+        (out "      switch (bender_type(lx)) {")
+        (out "      case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: ln = bender_string_length(bender_unwrap_string(lx)); break;")
+        (out "      case BENDER_ARRAY: ln = bender_unwrap_array(lx)->count; break;")
+        (out "      case BENDER_BUFFER: ln = bender_unwrap_buffer(lx)->count; break;")
+        (out "      case BENDER_TUPLE: ln = bender_tuple_length(bender_unwrap_tuple(lx)); break;")
+        (out "      case BENDER_STRUCT: ln = bender_struct_length(bender_unwrap_struct(lx)); break;")
+        (out "      case BENDER_TABLE: ln = bender_unwrap_table(lx)->count; break;")
+        (out "      default: return 0; }")
+        (set-num (ins 1) "(double)ln")
+        (out "    }")
+        next1)
+      (= op 'get)
+      (let [dst (R (ins 1))]
+        (out "    { Bender ds = " (R (ins 2)) ", key = " (R (ins 3)) ";")
+        (out "      if (bender_checktype(ds, BENDER_ARRAY)) { BenderArray *xa = bender_unwrap_array(ds);")
+        (out "        " dst " = (bender_checkint(key) && (uint32_t) bender_unwrap_integer(key) < (uint32_t) xa->count) ? xa->data[bender_unwrap_integer(key)] : bender_wrap_nil();")
+        (out "      } else if (bender_checktype(ds, BENDER_TUPLE)) { const Bender *xt = bender_unwrap_tuple(ds);")
+        (out "        " dst " = (bender_checkint(key) && (uint32_t) bender_unwrap_integer(key) < (uint32_t) bender_tuple_length(xt)) ? xt[bender_unwrap_integer(key)] : bender_wrap_nil();")
+        (out "      } else if (bender_checktype(ds, BENDER_BUFFER)) { BenderBuffer *xb = bender_unwrap_buffer(ds);")
+        (out "        " dst " = (bender_checkint(key) && (uint32_t) bender_unwrap_integer(key) < (uint32_t) xb->count) ? bender_wrap_integer(xb->data[bender_unwrap_integer(key)]) : bender_wrap_nil();")
+        (out "      } else { Bender xo; if (!bender_native_table_get_fast(ds, key, &xo)) return 0; " dst " = xo; } }")
+        (when (slot-ok (ins 1)) (put f (ins 1) nil))
+        next1)
+      (= op 'geti)
+      (let [dst (R (ins 1)) z (ins 3)]
+        (out "    { Bender ds = " (R (ins 2)) ";")
+        (out "      if (bender_checktype(ds, BENDER_ARRAY)) { BenderArray *xa = bender_unwrap_array(ds);")
+        (out "        " dst " = ((uint32_t)(" z ") < (uint32_t)xa->count) ? xa->data[" z "] : bender_wrap_nil();")
+        (out "      } else if (bender_checktype(ds, BENDER_TUPLE)) { const Bender *xt = bender_unwrap_tuple(ds);")
+        (out "        " dst " = ((uint32_t)(" z ") < (uint32_t)bender_tuple_length(xt)) ? xt[" z "] : bender_wrap_nil();")
+        (out "      } else if (bender_checktype(ds, BENDER_STRING) || bender_checktype(ds, BENDER_SYMBOL) || bender_checktype(ds, BENDER_KEYWORD)) {")
+        (out "        BenderString xs = bender_unwrap_string(ds);")
+        (out "        " dst " = ((uint32_t)(" z ") < (uint32_t)bender_string_length(xs)) ? bender_wrap_integer(xs[" z "]) : bender_wrap_nil();")
+        (out "      } else if (bender_checktype(ds, BENDER_BUFFER)) { BenderBuffer *xb = bender_unwrap_buffer(ds);")
+        (out "        " dst " = ((uint32_t)(" z ") < (uint32_t)xb->count) ? bender_wrap_integer(xb->data[" z "]) : bender_wrap_nil();")
+        (out "      } else return 0; }")
+        (when (slot-ok (ins 1)) (put f (ins 1) nil))
+        next1)
+      (= op 'ret)
+      (do (when (slot-ok (ins 1)) (out "    *out = " (R (ins 1)) "; *polls = np; return 1;")) @[])
+      (= op 'retn) (do (out "    *out = bender_wrap_nil(); *polls = np; return 1;") @[])
+      (= op 'jmp)
+      (let [t (jump-target pc ins)]
+        (if (<= t pc) (poll))
+        (out "    goto L" t ";")
+        (flow-to t))
+      (get branch op)
+      (let [t (jump-target pc ins) a (ins 1)]
+        (when (slot-ok a)
+          (def test (cond (= op 'jmpif) (truth a)
+                          (= op 'jmpno) (string "!" (truth a))
+                          (= op 'jmpni) (string "bender_checktype(" (R a) ", BENDER_NIL)")
+                          (string "!bender_checktype(" (R a) ", BENDER_NIL)")))
+          (out "    if (" test ") { " (if (<= t pc) "if (++np > budget) return 0; " "") "goto L" t "; }"))
+        (def st2 (st-clone st))
+        (def r @[[(+ pc 1) st]])
+        (if (or (< t 0) (>= t n)) (set fail true) (array/push r [t st2]))
+        r)
+      (do (set fail true) @[])))
+  (if fail :fail
+    (do
+      # Falling off the end of the bytecode is malformed.
+      (var bad false)
+      (each s succ (if (>= (s 0) n) (set bad true)))
+      (if bad :fail succ))))
+
+# Static call classification for every call-family PC of `d`: a helper body
+# (callgraph resolved the callee to a unit definition and `resolve` built its
+# body), a pure math cfunction loaded by the preceding ldc, or an unknown
+# callee (container reads only when it has one argument). Returns nil when a
+# site would certainly deopt (a resolved Bender function without a body, a
+# non-math cfunction constant).
+(defn- classify-calls [d cmap resolve callable?]
+  (def bc (d :bytecode))
+  (def K (or (d :constants) []))
+  (def out @{})
+  (var ok true)
+  (var pc 0)
+  (while (< pc (length bc))
+    (def ins (bc pc))
+    (def op (bc-compat/canonical-op (ins 0)))
+    (when (or (= op 'call) (= op 'tcall) (get fused op))
+      (def cslot (if (= op 'tcall) (ins 1) (ins 2)))
+      (def prev (if (> pc 0) (bc (- pc 1)) nil))
+      (def kconst (if (and prev (= 'ldc (prev 0)) (= (prev 1) cslot) (< (prev 2) (length K))) (K (prev 2)) nil))
+      (def tid (get cmap pc))
+      (cond
+        (number? tid)
+        (let [info (resolve tid)]
+          (if info (put out pc {:helper info}) (set ok false)))
+        (cfunction? kconst)
+        (let [m (get pure-math (cfun-name kconst))]
+          (if m (put out pc {:math m}) (set ok false)))
+        (function? kconst) (set ok false)
+        # A name callgraph saw bound to a core function or cfunction: the
+        # body could only deopt there (core predicates poll on their own).
+        (if (callable? pc) (set ok false) (put out pc {:any true}))))
+    (++ pc))
+  (if ok out nil))
+
+# Plan and emit the body of definition `d` as C function `fname`.
+# `cmap`: callgraph's pc -> target map for `d`; `resolve`: target id -> helper
+# info {:fn :code ...} or nil; `callable?`: pc -> true when the callee is a
+# known core function. Returns {:c text :calls classification
+# :ops reachable-count} or nil.
+(defn build [fname d cmap resolve callable?]
+  (def bc (d :bytecode))
+  (def n (length bc))
+  (def nslots (d :slotcount))
+  (def arity (d :arity))
+  (def calls (classify-calls d cmap resolve callable?))
+  (if (or (nil? calls) (zero? n) (> n (* 2 max-ops))) nil
+    (do
+      (def cx @{:bc bc :K (or (d :constants) []) :calls calls})
+      (def specs (numeric-params bc arity))
+      (def f0 (array/new-filled nslots nil))
+      (eachk p specs (if (< p nslots) (put f0 p :num)))
+      (def states (array/new-filled n nil))
+      (put states 0 @{:f f0 :p @[]})
+      (var ok true)
+      (var changed true)
+      (var rounds 0)
+      (while (and ok changed)
+        (set changed false)
+        (++ rounds)
+        (if (> rounds 64) (set ok false))
+        (var pc 0)
+        (while (and ok (< pc n))
+          (when (states pc)
+            (def succ (xfer cx pc (st-clone (states pc)) @""))
+            (if (= succ :fail) (set ok false)
+              (each s succ
+                (def m (st-merge (states (s 0)) (s 1)))
+                (if (= m :conflict) (set ok false)
+                  (when (m 1) (put states (s 0) (m 0)) (set changed true))))))
+          (++ pc)))
+      (var count 0)
+      (each s states (if s (++ count)))
+      (if (or (not ok) (> count max-ops)) nil
+        (do
+          (def b @"")
+          (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+          (out "static int " fname "(BenderFunction *fn, const Bender *argv, Bender *out, int32_t *polls, int32_t budget, uint64_t ep1) {")
+          (out "#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0")
+          (out "    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) ep1; return 0;")
+          (out "#else")
+          (out "    const Bender *K = fn->def->constants; int32_t np = *polls;")
+          (out "    Bender a[" max-pend "]; double ad[" max-pend "];")
+          (var i 0)
+          (while (< i nslots)
+            (out "    Bender hr" i " = " (if (< i arity) (string "argv[" i "]") "bender_wrap_nil()")
+                 "; double hx" i " = 0; int hc" i " = 0;")
+            (out "    (void) hr" i "; (void) hx" i "; (void) hc" i ";")
+            (++ i))
+          (out "    (void) K; (void) a; (void) ad; (void) budget; (void) ep1;")
+          (eachk p specs
+            (if (< p nslots)
+              (out "    if (!bender_checktype(hr" p ", BENDER_NUMBER)) return 0; hx" p " = bender_unwrap_number(hr" p ");")))
+          # Labels only where a jump lands (no unused-label warnings).
+          (def targets @{})
+          (var pc 0)
+          (while (< pc n)
+            (def ins (bc pc))
+            (def op (ins 0))
+            (if (states pc)
+              (if (= op 'jmp) (put targets (+ pc (ins 1)) true)
+                (if (get branch op) (put targets (+ pc (ins 2)) true))))
+            (++ pc))
+          (set pc 0)
+          (while (< pc n)
+            (when (states pc)
+              (if (get targets pc) (out "L" pc ":;"))
+              (xfer cx pc (st-clone (states pc)) b))
+            (++ pc))
+          (out "#endif")
+          (out "}")
+          {:c (string b) :calls calls :ops count})))))

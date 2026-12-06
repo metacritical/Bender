@@ -26,11 +26,13 @@
 #     definite exit (that call's native work replaces a whole VM call); or
 #   * it is PC 0: entered at most once per call, so bounded by the call.
 # Only exits that are certain from the bytecode count: a return or tail
-# call, an instruction the executor always hands to the VM (allocation,
-# division and remainder outside strips), and a call whose callee
-# callgraph resolved to a Bender function of the unit that is neither an
-# inline site nor a native continuation. Calls of C functions, container
-# reads and unresolved callees are assumed to stay native, as before.
+# call, an instruction the executor always hands to the VM (allocation),
+# and a call whose callee callgraph resolved to a Bender function of the
+# unit that is neither an inline site nor a native continuation. Calls of C
+# functions, container reads and unresolved callees are assumed to stay
+# native, as before.
+# (Division, floor division, mod and rem run natively since Phase 3b,
+# tools/native-exact-divide.ben.)
 
 (def entry-min
   "Minimum native instructions per entry (about one transition's worth)."
@@ -41,9 +43,7 @@
 # `boundaries`, minus `put`, which runs natively when in range).
 (def- always-exit {'tcall true 'ret true 'retn true
                    'mkarr true 'mkbuf true 'mktup true 'mkstr true
-                   'mkstu true 'mktab true 'mkbtp true
-                   'div true 'divim true 'divf true 'divd true
-                   'mod true 'rem true})
+                   'mkstu true 'mktab true 'mkbtp true})
 (def- call-ops {'call true 'callk true 'calli true 'call1 true})
 
 (defn- successors [bytecode i]
