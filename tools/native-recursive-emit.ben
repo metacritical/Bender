@@ -13,6 +13,14 @@
 #            stop and at its RETURN; it can resume after any call site.
 # A stop returns a NaN quantum count (real counts are integers or +inf), so
 # any double, including NaN, is a valid result.
+#
+# Extended plans (AI-authored, Phase 3d; tools/native-recursive.ben) add
+# array parameters (invariant for the chain, held in the context), element
+# reads and in-range numeric puts, immediate shifts and backward jumps. Each
+# of those ops is an extra stop point numbered after the call sites: a failed
+# guard stops before any effect (the VM re-executes the op), a tripped poll
+# stops at the op with an interrupt. A level keeps the boxed value of every
+# slot that is of indefinite kind at some stop (the plan's :shadow slots).
 
 # A C double literal: never an integer literal, which strict FP would convert
 # at run time (no folding under exceptions(strict)).
@@ -30,6 +38,7 @@
     "{((BenderType)BENDER_NATIVE_OPAQUE),0}"))
 
 (def- arith {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
+(def- int-cmp {'lt "<" 'gt ">" 'lte "<=" 'gte ">=" 'ltim "<" 'gtim ">"})
 (def- quiet-cmp {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"
                  'ltim "isless" 'gtim "isgreater"})
 
@@ -47,6 +56,28 @@
   (eachp [j s] sites (put site-of (s :pc) j))
   (def consts (or (d :constants) @[]))
   (def STRIDE (string P "_STRIDE"))
+  (def stops (or (plan :stops) @[]))
+  (def nsites (length sites))
+  (def stop-of @{})
+  (eachp [i s] stops (put stop-of (s :pc) (+ nsites i)))
+  (def all-stops (array/concat @[] sites stops))
+  (def arrays (or (plan :arrays) @[]))
+  (def array-param @{})
+  (each i arrays (put array-param i true))
+  (def ret-kind (or (plan :ret-kind) :num))
+  (def ret-array (if (= ret-kind :num) nil ret-kind))
+  (def shadow @{})
+  (each i (or (plan :shadow) @[]) (put shadow i true))
+  (def shadows (sorted (keys shadow)))
+  (defn arr-of [kind] (if (and (keyword? kind) (string/has-prefix? "arr" kind))
+                        (scan-number (string/slice kind 3))))
+  # Extended plans count the quantum in an integer register inside a level
+  # (one-cycle decrements in the scan loops); the ABI keeps the double count.
+  (def iq (plan :extended))
+  (def QD (if iq "nrg_qd(c, q)" "q"))
+  (def POLL (if iq "nrg_poll_i(c, &q)" "nrg_poll(c, &q)"))
+  # Numeric parameters, in order: the level function's arguments.
+  (def num-params (seq [i :range [0 A] :unless (array-param i)] i))
   # Parameters the body never reassigns. At a stop below a call, the child
   # has already written its frame, whose slot i (such a parameter) still
   # holds argument i: the parent's cold path reads it back from there, so the
@@ -56,9 +87,9 @@
     (def op (ins 0))
     (cond
       (= op 'movf) (put written (ins 2) true)
-      (get {'jmp true 'jmpif true 'jmpno true 'push true 'push2 true 'push3 true 'ret true} op) nil
-      (put written (ins 1) true)))
-  (defn stable-param? [i] (and (< i A) (not (written i))))
+      (get {'jmp true 'jmpif true 'jmpno true 'push true 'push2 true 'push3 true 'ret true 'put true 'puti true} op) nil
+      (when-let [x (get ins 1)] (put written x true))))
+  (defn stable-param? [i] (and (< i A) (not (written i)) (not (array-param i))))
   # Labels: jump targets, PC 0, and the PC after every call (root resume).
   (def labels @{0 true})
   (for pc 0 n
@@ -70,12 +101,16 @@
   (each s sites (put labels (+ (s :pc) 1) true))
   (def b @"")
   (defn out [& xs] (each x xs (buffer/push-string b (string x))) (buffer/push-string b "\n"))
+  (def int-ops (or (plan :int-ops) {}))
+  (def pkinds (or (plan :params) (seq [i :range [0 A]] :num)))
+  (defn int-param? [i] (= :i32 (pkinds i)))
   (defn box [kind val]
     (case kind
       :num (string "bender_wrap_number(" val ")")
+      :i32 (string "bender_wrap_number(" val ")")
       :bool (string "((" val ") != 0 ? bender_wrap_true() : bender_wrap_false())")
       :self "bender_wrap_function(c->self)"
-      "bender_wrap_nil()"))
+      (if (arr-of kind) (string "bender_wrap_array(c->arr[" (arr-of kind) "])") "bender_wrap_nil()")))
   # Slot values for a stop, as scalar arguments: a local array in the hot
   # function would bring a stack-protector check onto every call.
   (defn vals-args [kinds &opt from-child]
@@ -83,10 +118,11 @@
                    (def child-arg (if from-child (get from-child i)))
                    (cond
                      child-arg "0.0 /* read back from the child's frame */"
-                     (= k :num) (string "s" i)
+                     (or (= k :num) (= k :i32)) (string "s" i)
                      (= k :bool) (string "(b" i " ? 1.0 : 0.0)")
                      "0.0")) ", "))
   (defn imm [ins i] (cnum (ins i)))
+  (defn shadow-args [] (string/join (map |(string ", Bender w" $) shadows)))
 
   (out "/* AI-authored generated native-recursion executor for definition " id
        " (" (or (d :name) "?") "); docs/internals/native-recursive-executor-design.md. */")
@@ -103,7 +139,7 @@
   # pushed arguments pending; 2: stops before the site's first push (refusal,
   # growth or depth: the VM re-runs the pushes and the call itself).
   (out "__attribute__((noinline, cold)) static void " P "_write(NrgCtx *c, int k, int j, int mode, NrgCount q, "
-       (string/join (seq [i :range [0 S]] (string "double v" i)) ", ") ") {")
+       (string/join (seq [i :range [0 S]] (string "double v" i)) ", ") (shadow-args) ") {")
   (out "    double v[" S "] = {" (string/join (seq [i :range [0 S]] (string "v" i)) ", ") "};")
   (out "    if (mode) nrg_sync_q(c, q); /* the stopping level owns the count */")
   (out "    Bender *s = c->f->data + nrg_index(c, k, " STRIDE ");")
@@ -111,28 +147,29 @@
   (out "    uint32_t *pc = c->base;")
   (out "    int pending = 0;")
   (out "    switch (j) {")
-  (eachp [j site] sites
+  (eachp [j site] all-stops
     (def kinds (site :slots))
     (def pending (if (= (site :op) 'call) (length (site :args)) 0))
     (out "    case " j ":")
-    (def from-child (seq [[ai slot] :pairs (site :args) :when (stable-param? ai)] [slot ai]))
+    (def from-child (seq [[ai slot] :pairs (or (site :args) []) :when (stable-param? ai)] [slot ai]))
     (unless (empty? from-child)
       (out "        if (mode == 0) { const Bender *cs = c->f->data + nrg_index(c, k + 1, " STRIDE ");")
       (each [slot ai] from-child
         (out "            v[" slot "] = bender_unwrap_number(cs[" ai "]);"))
       (out "        }"))
-    (out "        pc = c->base + (mode == 2 ? " (site :push-start) " : " (site :pc) ");")
+    (out "        pc = c->base + (mode == 2 ? " (or (site :push-start) (site :pc)) " : " (site :pc) ");")
     (out "        pending = mode == 1 ? " pending " : 0;")
     (out "        if (k) {")
     (out "            *h = (BenderStackFrame){.func = c->self, .pc = pc, .env = NULL, .prevframe = nrg_index(c, k - 1, " STRIDE "), .flags = 0};")
-    (for i 0 S (out "            s[" i "] = " (box (kinds i) (string "v[" i "]")) ";"))
+    (for i 0 S (out "            s[" i "] = " (if (= :mixed (kinds i)) (string "w" i)
+                                               (box (kinds i) (string "v[" i "]"))) ";"))
     (out "        } else {")
     (out "            h->pc = pc; /* the root's slots are already stored */")
     (out "        }")
     (when (> pending 0)
       (out "        if (mode == 1) {")
       (out "            Bender *t = c->f->data + (k ? nrg_index(c, k, " STRIDE ") + " STRIDE " : c->top0);")
-      (eachp [ai slot] (site :args) (out "            t[" ai "] = bender_wrap_number(v[" slot "]);"))
+      (eachp [ai slot] (site :args) (out "            t[" ai "] = " (box (kinds slot) (string "v[" slot "]")) ";"))
       (out "        }"))
     (out "        break;"))
   (out "    }")
@@ -149,7 +186,10 @@
   (defn body [mode]
     (def root (= mode :root))
     (defn store [a kind]
-      (when root (out "    R[" a "] = " (box kind (case kind :num (string "s" a) :bool (string "b" a) "0")) ";")))
+      (def val (box kind (case kind :num (string "s" a) :i32 (string "s" a) :bool (string "b" a) "0")))
+      (if root
+        (out "    R[" a "] = " val ";")
+        (when (shadow a) (out "    w" a " = " val ";"))))
     (defn stop [j m]
       # mode 0: slot -> argument position, for slots passed to a stable parameter
       (def from-child @{})
@@ -158,9 +198,98 @@
           (when (stable-param? ai) (put from-child slot ai))))
       # mode 0 does not sync the count (the stopping descendant did): passing
       # q there would keep it live across the call.
-      (string "{ " P "_write(c, k, " j ", " m ", " (if (zero? m) "0.0" "q") ", "
-              (vals-args ((sites j) :slots) from-child) "); "
+      (string "{ " P "_write(c, k, " j ", " m ", " (if (zero? m) "0.0" QD) ", "
+              (vals-args ((all-stops j) :slots) from-child)
+              (string/join (map |(if root ", bender_wrap_nil()" (string ", w" $)) shadows)) "); "
               (if root "return 1; }" "return (NrgRet){0.0, NRG_STOP_COUNT}; }")))
+    (defn guard-stop [j]
+      (string "{ c->step = BENDER_NATIVE_VM; " (stop j 2) " }"))
+    # A taken backward jump polls first, as the VM's back edge does.
+    (defn edge [pc off]
+      (def target (string "goto L" (+ pc off)))
+      (if (> off 0) target
+        (string "{ if (" POLL ") { c->step = BENDER_NATIVE_INTERRUPT; "
+                (stop (stop-of pc) 1) " } " target "; }")))
+    # Index guard: an integer-valued double in [0, count), else the VM.
+    (defn index-guard [key kind p j]
+      (if (= kind :i32)
+        (do (out "      if (__builtin_expect((uint32_t)n" key " >= (uint32_t)NI" p ", 0)) " (guard-stop j))
+            (out "      int32_t i_ = n" key ";"))
+        (let [x (string "s" key)]
+          (out "      if (__builtin_expect(!(__builtin_isgreaterequal(" x ", 0.0) && __builtin_isless(" x ", N" p ")), 0)) " (guard-stop j))
+          (out "      int32_t i_ = (int32_t)" x ";")
+          (out "      if (__builtin_expect((double)i_ != " x ", 0)) " (guard-stop j)))))
+    # An exact int32 result: both locals.
+    (defn set-int [a expr]
+      (out "      n" a " = " expr "; s" a " = (double)n" a ";"))
+    (defn int-arith [pc a x y how j]
+      (out "    {")
+      (out "      int32_t r_;")
+      (out "      if (__builtin_expect(__builtin_" how "_overflow(" x ", " y ", &r_), 0)) " (guard-stop j))
+      (set-int a "r_")
+      (out "    }")
+      (store a :i32))
+    (defn int2? [st x y] (and (= :i32 (st x)) (= :i32 (st y))))
+    (defn extended-op [pc ins j]
+      (def op (ins 0))
+      (def a (ins 1))
+      (case op
+        # (a i): JOP_CALL_1's container path on an in-range integer key, after
+        # its poll; the element must be a number. Level k's stacktop must be
+        # below maxstack (the superinstruction's own condition).
+        'call1
+        (let [p (arr-of ((states pc) (ins 2)))]
+          (out "    {")
+          (out "      if (__builtin_expect(!kread_, 0)) " (guard-stop j))
+          (index-guard (ins 3) ((states pc) (ins 3)) p j)
+          (out "      Bender e_ = D" p "[i_];")
+          (out "      if (__builtin_expect(!nrg_isnumber(e_), 0)) " (guard-stop j))
+          (out "      if (" POLL ") { c->step = BENDER_NATIVE_INTERRUPT; " (stop j 1) " }")
+          (out "      s" a " = bender_unwrap_number(e_);")
+          (out "    }")
+          (store a :num))
+        'calli
+        (let [p (arr-of ((states pc) (ins 2)))]
+          (out "    {")
+          (out "      if (__builtin_expect(!kread_ || " (ins 3) " >= NI" p ", 0)) " (guard-stop j))
+          (out "      Bender e_ = D" p "[" (ins 3) "];")
+          (out "      if (__builtin_expect(!nrg_isnumber(e_), 0)) " (guard-stop j))
+          (out "      if (" POLL ") { c->step = BENDER_NATIVE_INTERRUPT; " (stop j 1) " }")
+          (out "      s" a " = bender_unwrap_number(e_);")
+          (out "    }")
+          (store a :num))
+        'puti
+        (let [p (arr-of ((states pc) a))]
+          (out "    if (__builtin_expect(" (ins 3) " >= NI" p ", 0)) " (guard-stop j))
+          (out "    D" p "[" (ins 3) "] = bender_wrap_number(s" (ins 2) ");"))
+        # In-range overwrite with a number: no growth, no GC edge, no dispatch.
+        'put
+        (let [p (arr-of ((states pc) a))]
+          (out "    {")
+          (index-guard (ins 2) ((states pc) (ins 2)) p j)
+          (out "      D" p "[i_] = bender_wrap_number(s" (ins 3) ");")
+          (out "    }"))
+        # Exact int32 add/sub: an overflow stops before the op (the VM then
+        # computes the double result).
+        'addim (int-arith pc a (string "n" (ins 2)) (string (ins 3)) "add" j)
+        'subim (int-arith pc a (string "n" (ins 2)) (string (ins 3)) "sub" j)
+        'add (int-arith pc a (string "n" (ins 2)) (string "n" (ins 3)) "add" j)
+        'sub (int-arith pc a (string "n" (ins 2)) (string "n" (ins 3)) "sub" j)
+        # The VM's int32 range check, then its masked shift (util.h).
+        (let [x (string "s" (ins 2))
+              f (if (= op 'srim) "nrg_shr32" "nrg_shl32")]
+          (out "    {")
+          (if (= :i32 ((states pc) (ins 2)))
+            (out "      int32_t v_ = n" (ins 2) ";")
+            (do
+              (out "      if (__builtin_expect(!(__builtin_isgreaterequal(" x ", -2147483648.0) && __builtin_islessequal(" x ", 2147483647.0)), 0)) " (guard-stop j))
+              (out "      int32_t v_ = (int32_t)" x ";")
+              (out "      if (__builtin_expect((double)v_ != " x ", 0)) " (guard-stop j))))
+          (if iq
+            (set-int a (string f "(v_, " (ins 3) ")"))
+            (out "      s" a " = (double)" f "(v_, " (ins 3) ");"))
+          (out "    }")
+          (store a (if iq :i32 :num)))))
     (for pc 0 n
       (def st (states pc))
       (when st
@@ -170,63 +299,98 @@
         (def a (get ins 1))
         (cond
           (= op 'lds) (store a :self)
-          (= op 'ldi) (do (out "    s" a " = " (imm ins 2) ";") (store a :num))
+          (= op 'ldi)
+          (if iq
+            (do (out "    n" a " = " (ins 2) "; s" a " = " (imm ins 2) ";") (store a :i32))
+            (do (out "    s" a " = " (imm ins 2) ";") (store a :num)))
           (= op 'ldt) (do (out "    b" a " = 1;") (store a :bool))
           (= op 'ldf) (do (out "    b" a " = 0;") (store a :bool))
-          (= op 'ldc) (do (out "    s" a " = " (cnum (consts (ins 2))) ";") (store a :num))
+          (= op 'ldc)
+          (let [x (consts (ins 2))]
+            (out "    s" a " = " (cnum x) ";")
+            (if (and iq (= x (math/trunc x)) (>= x -2147483648) (<= x 2147483647)
+                     (not (and (zero? x) (< (/ 1 x) 0))))
+              (do (out "    n" a " = " (string/format "%.0f" x) ";") (store a :i32))
+              (store a :num)))
           (or (= op 'movn) (= op 'movf))
           (let [[dst src] (if (= op 'movn) [a (ins 2)] [(ins 2) a])
                 k (st src)]
             (case k
               :num (out "    s" dst " = s" src ";")
+              :i32 (out "    n" dst " = n" src "; s" dst " = s" src ";")
               :bool (out "    b" dst " = b" src ";"))
             (store dst k))
+          (int-ops pc) (extended-op pc ins (stop-of pc))
           (get {'add true 'sub true 'mul true} op)
           (do (out "    s" a " = s" (ins 2) " " (arith op) " s" (ins 3) ";") (store a :num))
           (get {'addim true 'subim true 'mulim true} op)
           (do (out "    s" a " = s" (ins 2) " " (arith op) " " (imm ins 3) ";") (store a :num))
           (get {'lt true 'gt true 'lte true 'gte true} op)
-          (do (out "    b" a " = __builtin_" (quiet-cmp op) "(s" (ins 2) ", s" (ins 3) ");") (store a :bool))
+          (do (if (int2? st (ins 2) (ins 3))
+                (out "    b" a " = n" (ins 2) " " (int-cmp op) " n" (ins 3) ";")
+                (out "    b" a " = __builtin_" (quiet-cmp op) "(s" (ins 2) ", s" (ins 3) ");"))
+              (store a :bool))
           (get {'ltim true 'gtim true} op)
-          (do (out "    b" a " = __builtin_" (quiet-cmp op) "(s" (ins 2) ", " (imm ins 3) ");") (store a :bool))
+          (do (if (= :i32 (st (ins 2)))
+                (out "    b" a " = n" (ins 2) " " (int-cmp op) " " (ins 3) ";")
+                (out "    b" a " = __builtin_" (quiet-cmp op) "(s" (ins 2) ", " (imm ins 3) ");"))
+              (store a :bool))
           (= op 'eqim) (do (out "    b" a " = s" (ins 2) " == " (imm ins 3) ";") (store a :bool))
           (= op 'neqim) (do (out "    b" a " = s" (ins 2) " != " (imm ins 3) ";") (store a :bool))
-          (= op 'jmp) (out "    goto L" (+ pc a) ";")
-          (= op 'jmpif) (out "    if (b" a ") goto L" (+ pc (ins 2)) ";")
-          (= op 'jmpno) (out "    if (!b" a ") goto L" (+ pc (ins 2)) ";")
+          (= op 'jmp) (out "    " (edge pc a) ";")
+          (= op 'jmpif) (out "    if (b" a ") " (edge pc (ins 2)) ";")
+          (= op 'jmpno) (out "    if (!b" a ") " (edge pc (ins 2)) ";")
+          (stop-of pc) (extended-op pc ins (stop-of pc))
           (get {'push true 'push2 true 'push3 true} op) nil
           (or (= op 'call) (= op 'call1))
           (let [j (site-of pc) site (sites j) dest (site :dest)]
             (out "    /* self-call site " j " at pc " pc " */")
+            (each ai (or (site :checks) [])
+              (out "    if (__builtin_expect(!nrg_isi32(s" ((site :args) ai) "), 0)) { c->step = BENDER_NATIVE_VM; " (stop j 2) " }"))
             (out "    if (__builtin_expect(k >= c->kcall, 0)) {")
             (out "        if (k < c->kms && k < NRG_DEPTH_MAX) NRG_COUNT(NRG_EV_GROWTH, " j ");")
             (out "        c->step = BENDER_NATIVE_VM; " (stop j 2) " }")
-            (out "    if (nrg_poll(c, &q)) { NRG_COUNT(NRG_EV_PARK, " j "); c->step = BENDER_NATIVE_INTERRUPT; " (stop j 1) " }")
+            (out "    if (" POLL ") { NRG_COUNT(NRG_EV_PARK, " j "); c->step = BENDER_NATIVE_INTERRUPT; " (stop j 1) " }")
             (out "    NRG_COUNT(NRG_EV_PUSH, " j ");")
             (when root (out "    NRG_FRAME(R)->pc = c->base + " pc "; /* JOP_CALL commits the PC */"))
             (out "    { NrgRet r_ = " P "_level(c, k + 1, "
-                 (string/join (map |(string "s" $) (site :args)) ", ") ", q);")
+                 (string/join (seq [[ai s] :pairs (site :args) :unless (array-param ai)] (string "s" s)) ", ")
+                 (if (empty? num-params) "" ", ") QD ");")
             (out "      if (__builtin_expect(NRG_STOPPED(r_), 0)) " (stop j 0))
-            (out "      s" dest " = r_.r; q = r_.q; NRG_COUNT(NRG_EV_POP, " j "); }")
-            (store dest :num))
+            (out "      " (if ret-array "(void)r_.r" (string "s" dest " = r_.r")) "; q = " (if iq "nrg_qi(c, r_.q)" "r_.q") "; NRG_COUNT(NRG_EV_POP, " j "); }")
+            (store dest ret-kind))
           (= op 'ret)
           (if root
-            (out "    *qp = q; *retpc = " pc "; return 0;")
-            (out "    return (NrgRet){s" a ", q};")))))
+            (out "    *qp = " QD "; *retpc = " pc "; return 0;")
+            (out "    return (NrgRet){" (if ret-array "0.0" (string "s" a)) ", " QD "};")))))
     (out "    __builtin_unreachable();"))
 
-  (defn locals []
+  (defn locals [&opt level]
     (out "    double " (string/join (seq [i :range [0 S]] (string "s" i " = 0.0")) ", ") ";")
     (out "    int " (string/join (seq [i :range [0 S]] (string "b" i " = 0")) ", ") ";")
-    (for i 0 S (out "    (void)s" i "; (void)b" i ";")))
+    (for i 0 S (out "    (void)s" i "; (void)b" i ";"))
+    (when iq
+      (out "    int32_t " (string/join (seq [i :range [0 S]] (string "n" i " = 0")) ", ") ";")
+      (for i 0 S (out "    (void)n" i ";"))
+      (out "    const int kread_ = k < c->kread; (void)kread_;"))
+    # The chain's arrays: neither count nor storage changes inside a chain.
+    (each p arrays
+      (out "    Bender *const D" p " = c->arr[" p "]->data; const int32_t NI" p " = c->arr[" p "]->count; const double N" p " = (double)NI" p ";")
+      (out "    (void)N" p "; (void)NI" p ";"))
+    (when level
+      (each i shadows (out "    Bender w" i " = bender_wrap_nil(); (void)w" i ";"))))
 
-  (def params (string/join (seq [i :range [0 A]] (string "double a" i)) ", "))
-  (out "static NrgRet " P "_level(NrgCtx *c, int k, " params ", NrgCount q);")
-  (out "static NrgRet " P "_level(NrgCtx *c, int k, " params ", NrgCount q) {")
+  (def params (string/join (array/concat (seq [i :in num-params] (string "double a" i)) @[(if iq "NrgCount qd" "NrgCount q")]) ", "))
+  (out "static NrgRet " P "_level(NrgCtx *c, int k, " params ");")
+  (out "static NrgRet " P "_level(NrgCtx *c, int k, " params ") {")
   (out "#pragma STDC FP_CONTRACT OFF")
   (out "#pragma clang fp exceptions(strict)")
-  (locals)
-  (for i 0 A (out "    s" i " = a" i ";"))
+  (locals true)
+  (when iq (out "    int64_t q = nrg_qi(c, qd);"))
+  (each i num-params
+    (out "    s" i " = a" i ";")
+    (when (int-param? i) (out "    n" i " = (int32_t)a" i ";"))
+    (when (shadow i) (out "    w" i " = bender_wrap_number(s" i ");")))
   (body :level)
   (out "}")
 
@@ -234,18 +398,21 @@
   (out "#pragma STDC FP_CONTRACT OFF")
   (out "#pragma clang fp exceptions(strict)")
   (out "    const int k = 0;")
-  (out "    NrgCount q = *qp;")
+  (out (if iq "    int64_t q = nrg_qi(c, *qp);" "    NrgCount q = *qp;"))
   (out "    Bender *R = c->f->data + c->root;")
   (locals)
   (out "    switch (start) {")
   (out "    case 0:")
-  (for i 0 A (out "        s" i " = bender_unwrap_number(R[" i "]);"))
+  (each i num-params
+    (out "        s" i " = bender_unwrap_number(R[" i "]);")
+    (when (int-param? i) (out "        n" i " = (int32_t)s" i ";")))
   (out "        goto L0;")
   (eachp [j site] sites
     (out "    case " (+ j 1) ":")
     (eachp [i k] (states (+ (site :pc) 1))
       (case k
         :num (out "        s" i " = bender_unwrap_number(R[" i "]);")
+        :i32 (out "        s" i " = bender_unwrap_number(R[" i "]); n" i " = (int32_t)s" i ";")
         :bool (out "        b" i " = bender_unwrap_boolean(R[" i "]);")))
     (out "        goto L" (+ (site :pc) 1) ";"))
   (out "    default: return 1;")
@@ -260,9 +427,13 @@
   (out "#pragma clang fp exceptions(strict)")
   (out "    if (*pc != d->bytecode) return BENDER_NATIVE_VM;")
   (out "    Bender *R = f->data + f->frame;")
-  (for i 0 A (out "    if (!bender_checktype(R[" i "], BENDER_NUMBER)) return BENDER_NATIVE_VM;"))
+  (for i 0 A
+    (out "    if (!" (cond (array-param i) (string "bender_checktype(R[" i "], BENDER_ARRAY)")
+                          (int-param? i) (string "nrg_isi32_box(R[" i "])")
+                          (string "bender_checktype(R[" i "], BENDER_NUMBER)")) ") return BENDER_NATIVE_VM;"))
   (out "    NrgCtx c; NrgCount q;")
   (out "    if (!nrg_enter(&c, f, d, &q)) return BENDER_NATIVE_VM;")
+  (each p arrays (out "    c.arr[" p "] = bender_unwrap_array(R[" p "]);"))
   (out "    NRG_COUNT(NRG_EV_ENTRY, 0);")
   (out "    Bender selfbox = bender_wrap_function(c.self);")
   (out "    int start = 0, retpc = 0;")
@@ -300,7 +471,10 @@
       (case k
         :num (out "            ok = ok && bender_checktype(ps[" i "], BENDER_NUMBER);")
         :bool (out "            ok = ok && bender_checktype(ps[" i "], BENDER_BOOLEAN);")
-        :self (out "            ok = ok && ps[" i "].u64 == selfbox.u64;")))
+        :self (out "            ok = ok && ps[" i "].u64 == selfbox.u64;")
+        :i32 (out "            ok = ok && nrg_isi32_box(ps[" i "]);")
+        (when (arr-of k)
+          (out "            ok = ok && bender_checktype(ps[" i "], BENDER_ARRAY) && bender_unwrap_array(ps[" i "]) == c.arr[" (arr-of k) "];"))))
     (out "            if (!ok) { *pc = c.base + " (+ (site :pc) 1) "; return BENDER_NATIVE_VM; }")
     (out "            break;"))
   (out "        }")
@@ -310,5 +484,5 @@
   (out "}")
   (out "static const BenderNativeCode " P "_code = {" P "," P "_words," P "_constants," P "_mask,"
        (string/join (map string [n S A (d :min-arity) (d :max-arity) (d :flags) (length consts) mask-words]) ",")
-       ",0,NULL};")
+       "," (if (some |(= :shift ($ :kind)) stops) 2 0) ",NULL};")
   {:decl (string b) :publish (string "    bender_native_rec_registry_add(&" P "_code);\n") :tag P})

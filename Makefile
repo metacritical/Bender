@@ -1122,7 +1122,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC
 test-gc-proc-minor-no-candidates: build/c/bender.c
 	BENDER_AOT_TEST_ROOT="$${TMPDIR:-/tmp}" CC="$(HOSTCC)" sh test/suite-gc-proc-minor-no-candidates.sh
 
-test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-divide test-native-cfun-contained test-native-tvec test-fast-exit
+test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -1175,6 +1175,15 @@ test-native-helper: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-helper does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-helper.sh
+
+# AI-authored Phase 3d gate: generated recursive executors with loops, array
+# element reads and writes, immediate shifts and exact-int32 index slots.
+.PHONY: test-native-recursive-loops
+test-native-recursive-loops: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-recursive-loops requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-recursive-loops does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-recursive-loops.sh
 
 # AI-authored Track N3 gates. Direct C calls remain deliberately contained.
 # Ordinary Tier-B executors lower division exactly since Phase 3b

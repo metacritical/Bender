@@ -120,8 +120,9 @@
 (defn emit-executors
   `Select and emit Tier-B executors into cout and write their manifests
   under outdir. Returns the emitted ids. The full tier is the default of
-  --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out.`
-  [cout outdir]
+  --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out. Ids in
+  `claimed` belong to a generated recursive executor and are skipped.`
+  [cout outdir &opt claimed]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:
@@ -206,7 +207,7 @@
                " namebucket=" (length (get name-ids (string (d :name)) @[]))
                " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
                " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
-      (when (and picked (nil? ((get defs id) :name-duplicate))
+      (when (and picked (nil? ((get defs id) :name-duplicate)) (not (get (or claimed {}) id))
                  (or loop-eligible leaf-eligible private-eligible captured-eligible))
         (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
                   (map (fn [x] (if (loop-executor/primitive-constant? x)

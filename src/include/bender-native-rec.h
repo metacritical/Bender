@@ -25,6 +25,7 @@ BENDER_API int bender_native_rec_admit(BenderFiber *f, BenderNativePollView *vie
 BENDER_API void bender_native_rec_registry_add(const BenderNativeCode *n);
 
 #define NRG_DEPTH_MAX 256 /* virtual frames per entry (matches the admit headroom) */
+#define NRG_ARRAYS_MAX 4  /* array parameters of an extended plan */
 #define NRG_INLINE __attribute__((always_inline)) static inline
 #define NRG_FRAME(s) ((BenderStackFrame *)((s) - BENDER_FRAME_SIZE))
 
@@ -49,6 +50,12 @@ typedef struct {
     BenderNativeStep step;    /* exit kind once a level stops */
     uint32_t *exit_pc;
     BenderNativePollView view;
+    /* Extended plans (AI-authored, Phase 3d): array element reads, which are
+     * JOP_CALL_1's container path, need the level's stacktop below maxstack:
+     * levels below kread qualify. arr[] holds the chain's array parameters
+     * (never reassigned and passed through by every self-call). */
+    int kread;
+    BenderArray *arr[NRG_ARRAYS_MAX];
 } NrgCtx;
 
 /* Result and quantum count, both doubles: AArch64 returns them in two FP
@@ -106,6 +113,69 @@ NRG_INLINE void nrg_limits(NrgCtx *c, BenderFiber *f, int32_t stride, int32_t ar
     c->kcap = nrg_count((int64_t)f->capacity - c->top0, stride, stride);
     c->kcall = c->kms < c->kcap ? c->kms : c->kcap;
     if (c->kcall > NRG_DEPTH_MAX) c->kcall = NRG_DEPTH_MAX;
+    /* Level k's own stacktop, top0 + stride * k, is below maxstack. */
+    c->kread = nrg_count(ms - c->top0, 1, stride);
+}
+
+/* Integer quantum count inside an extended plan's level (AI-authored,
+ * Phase 3d): a one-cycle decrement where the double count costs an FP add
+ * per poll on the loop-carried path. With the quantum off the count is a
+ * large sentinel; reaching zero then only re-arms it, so no poll ever trips
+ * on the count, exactly as with +inf. The ABI between levels stays the
+ * double count. */
+#define NRG_QI_OFF INT64_C(0x4000000000000000)
+NRG_INLINE int64_t nrg_qi(const NrgCtx *c, NrgCount q) {
+    return c->quantum ? (int64_t)q : NRG_QI_OFF;
+}
+NRG_INLINE NrgCount nrg_qd(const NrgCtx *c, int64_t q) {
+    return c->quantum ? (NrgCount)q : __builtin_inf();
+}
+/* JOP_CALL's and the back edge's poll (vm_poll_at): an interrupt does not
+ * decrement. Fully inline, so the count stays in a register. */
+NRG_INLINE int nrg_poll_i(const NrgCtx *c, int64_t *q) {
+    if (__atomic_load_n(c->view.auto_suspend, __ATOMIC_RELAXED)) return 1;
+    if (__builtin_expect(--*q > 0, 1)) return 0;
+    if (c->quantum) return 1;
+    *q = NRG_QI_OFF;
+    return 0;
+}
+
+/* An exact int32 value other than -0.0: the :i32 kind of extended plans.
+ * Its arithmetic never produces -0.0 (round to nearest, the admitted mode). */
+NRG_INLINE int nrg_isi32(double x) {
+    if (!(__builtin_isgreaterequal(x, -2147483648.0) && __builtin_islessequal(x, 2147483647.0)))
+        return 0;
+    int32_t i = (int32_t)x;
+    return (double)i == x && (i != 0 || !__builtin_signbit(x));
+}
+NRG_INLINE int nrg_isi32_box(Bender x) {
+    return bender_checktype(x, BENDER_NUMBER) && nrg_isi32(bender_unwrap_number(x));
+}
+/* bender_checktype(x, BENDER_NUMBER), with the finite case decided on the
+ * integer side first under NaN boxing (a value whose exponent is not all
+ * ones is a number). */
+#ifdef BENDER_NANBOX_64
+NRG_INLINE int nrg_isnumber(Bender x) {
+    return __builtin_expect((x.u64 & UINT64_C(0x7FF0000000000000)) != UINT64_C(0x7FF0000000000000), 1) ||
+           bender_checktype(x, BENDER_NUMBER);
+}
+#else
+#define nrg_isnumber(x) bender_checktype((x), BENDER_NUMBER)
+#endif
+
+/* The VM's masked int32 shifts (src/core/util.h): never shift a negative
+ * value or by 32. */
+NRG_INLINE int32_t nrg_shift_signed(uint32_t u) {
+    return (int32_t)(u <= INT32_MAX ? (int64_t)u : (int64_t)u - INT64_C(4294967296));
+}
+NRG_INLINE int32_t nrg_shl32(int32_t x, int32_t n) {
+    return nrg_shift_signed((uint32_t)((uintmax_t)(uint32_t)x << ((uint32_t)n & 31u)));
+}
+NRG_INLINE int32_t nrg_shr32(int32_t x, int32_t n) {
+    uint32_t k = (uint32_t)n & 31u, u = (uint32_t)x;
+    uint32_t r = (uint32_t)((uintmax_t)u >> k);
+    if (x < 0 && k) r |= (uint32_t)((uintmax_t)UINT32_MAX << (32u - k));
+    return nrg_shift_signed(r);
 }
 
 /* Entry: admission, poll view and quantum count. 0 refuses (no effects). */

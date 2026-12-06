@@ -1,0 +1,147 @@
+# AI-authored fixture for extended recursive executors (Phase 3d,
+# tools/native-recursive.ben): self-recursive functions with loops, array
+# element reads and writes and immediate shifts. Every line printed here must
+# be identical under the interpreter and in a --native image (see
+# test/suite-native-recursive-loops.sh), including errors, NaN and signed-zero
+# ordering, out-of-range indices, stack overflow and an ev interleaving that
+# depends on every quantum poll.
+
+(defn qsort! [a lo0 hi0]
+  (var lo lo0) (var hi hi0)
+  (var i lo) (var j hi)
+  (while (< i hi)
+    (def pivot (a (brshift (+ lo hi) 1)))
+    (while (<= i j)
+      (while (< (a i) pivot) (++ i))
+      (while (> (a j) pivot) (-- j))
+      (when (<= i j)
+        (def t (a i))
+        (put a i (a j))
+        (put a j t)
+        (++ i) (-- j)))
+    (when (< lo j) (qsort! a lo j))
+    (set lo i) (set j hi))
+  a)
+
+# Grows its array through out-of-range puts (the VM's path) between native
+# in-range overwrites, and recurses with a left shift.
+(defn grow! [a i n]
+  (var k i)
+  (while (< k n)
+    (put a k (* k 0.5))
+    (++ k))
+  (if (< n 64) (do (grow! a k (blshift n 1)) a) a))
+
+# Recursion whose depth is the argument: reaches the VM's stack limit.
+(defn deep! [a i n]
+  (var j 0)
+  (while (< j 3) (put a 0 (+ (a 0) j)) (++ j))
+  (if (< i n) (do (deep! a (+ i 1) n) a) a))
+
+# A numeric accumulator parameter (not an index) and a float pivot.
+(defn sum-split [a lo hi acc]
+  (var s acc) (var k lo)
+  (while (<= k hi) (set s (+ s (a k))) (++ k))
+  (if (< (- hi lo) 4) s
+    (let [mid (brshift (+ lo hi) 1)]
+      (+ (sum-split a lo mid acc) (sum-split a (+ mid 1) hi s)))))
+
+(defn bits [x]
+  (def b (buffer/new 8))
+  (buffer/push-float64 b :le x)
+  (string/join (map |(string/format "%02x" $) (reverse b))))
+
+(defn rng-array [n seed]
+  (def rng (math/rng seed))
+  (def a (array/new-filled n 0.0))
+  (for i 0 n (put a i (math/rng-uniform rng)))
+  a)
+
+(defn sorted? [a]
+  (var ok true)
+  (for k 1 (length a) (when (< (a k) (a (- k 1))) (set ok false)))
+  ok)
+
+(defn show [tag thunk]
+  (def [ok v] (protect (thunk)))
+  (print tag " " (if ok "ok " "error ")
+         (if (indexed? v) (string/join (map |(if (number? $) (bits $) (string/format "%j" $)) v) ",")
+           # Addresses in messages differ between runs.
+           (let [m (string/format "%j" v)] (string/slice m 0 (or (string/find "<" m) (length m)))))))
+
+(defn quantum-run []
+  (def qlog @[])
+  (defn note [id]
+    (if (= (get (last qlog) 0) id)
+      (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+      (array/push qlog @[id 1])))
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (for r 0 12
+      (note :a)
+      (def a (rng-array (+ 300 (* 50 r)) (+ 7 r)))
+      (+= acc (sum-split a 0 (- (length a) 1) 0.0))
+      (qsort! a 0 (- (length a) 1))
+      (+= acc ((deep! @[r] 0 (* 40 r)) 0))
+      (+= acc (a 0)))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 30000 (note :b))
+    (ev/give done [:b 30000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(defn main [&]
+  (def big (rng-array 3000 1776))
+  (qsort! big 0 2999)
+  (print "random " (sorted? big) " " (bits (big 0)) " " (bits (big 1500)) " " (bits (big 2999)))
+  (def asc (array/new-filled 1000 0))
+  (for k 0 1000 (put asc k k))
+  (qsort! asc 0 999)
+  (print "ascending " (sorted? asc) " " (asc 500))
+  (def desc (array/new-filled 1000 0))
+  (for k 0 1000 (put desc k (- 1000 k)))
+  (qsort! desc 0 999)
+  (print "descending " (sorted? desc) " " (desc 0) " " (desc 999))
+  (def dup (array/new-filled 500 0))
+  (for k 0 500 (put dup k (% (* k 7919) 13)))
+  (qsort! dup 0 499)
+  (print "duplicates " (sorted? dup) " " (string/join (map string (array/slice dup 0 40)) ","))
+  # Signed zeros compare equal: the result order is the algorithm's own.
+  (show "zeros" |(qsort! @[0.0 -0.0 1 -0.0 0.0 -1 -0.0 0.0 0.0 -0.0 2 -0.0] 0 11))
+  # NaN compares false either way.
+  (def nan (/ 0.0 0.0))
+  (show "nan" |(qsort! @[3 nan 1 2 nan -5 0.5 nan 9 -0.0 4] 0 10))
+  (show "inf" |(qsort! @[math/inf 1 (- math/inf) 0 math/inf -3] 0 5))
+  # Non-numbers: compare in the VM (keywords and numbers are ordered there).
+  (show "mixed" |(qsort! @[3 1 :x 2 :a 0] 0 5))
+  (show "nil-elt" |(qsort! @[3 1 nil 2] 0 3))
+  # Out-of-range indices: the VM's read error at the same point.
+  (show "oob-hi" |(qsort! @[5 4 3 2 1] 0 7))
+  (show "oob-lo" |(qsort! @[5 4 3 2 1] -2 4))
+  (show "frac" |(qsort! @[5 4 3 2 1] 0.5 4))
+  (show "huge" |(qsort! @[5 4 3 2 1] 0 4294967296))
+  (show "tuple" |(qsort! [5 4 3 2 1] 0 4))
+  (show "grow" |(grow! @[] 0 3))
+  (show "grow-from" |(grow! @[9 9 9 9 9 9 9 9 9 9] 2 5))
+  (show "sum-split" |[(sum-split (rng-array 200 3) 0 199 0.0)])
+  (show "sum-split-nan" |[(sum-split @[1 2 nan 4 5 6 7 8 9 10 11 12] 0 11 -0.0)])
+  (show "deep-ok" |(deep! @[0] 0 300))
+  (def f (fiber/new (fn [] (deep! @[0] 0 100000)) :e))
+  (fiber/setmaxstack f 20000)
+  (def r (resume f))
+  (print "deep-overflow " (fiber/status f) " " r)
+  (print "quantum " (string/format "%j" (quantum-run)))
+  # Native images only (stderr): the sorts must not reach the interpreter.
+  (def entry (get (curenv) 'executor-global-stats))
+  (when entry
+    (def gs (if (function? entry) entry (entry :value)))
+    (def a (rng-array 4000 99))
+    (def before ((gs) 9))
+    (qsort! a 0 3999)
+    (eprint "recursive-vm-calls " (- ((gs) 9) before))))
+
+(os/exit (do (main) 0))

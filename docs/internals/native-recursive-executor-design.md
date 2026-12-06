@@ -212,3 +212,43 @@ wiring in `tools/callgraph-native-lib.ben` behind `BENDER_NATIVE_RECURSIVE=1`.
   threads); continuation statistics are not counted by native chains.
 - **Measurement note.** An AOT image's first run collects auto-PGO data and every native tier is
   refused while `profile_table` is set. Differentials and timings must set `BENDER_NO_PROFILE=1`.
+
+## 9. Extended plans: loops, arrays, shifts (Phase 3d, AI-authored)
+
+Agent-implemented under user direction, 2026-12-07, for the `recursion_quicksort` row. Before this
+change `qsort!` ran as a frame executor: every self-call and every inner scan loop entry went back
+through the VM (1.14 ms against Julia 0.259 ms). The recursive analysis now accepts:
+
+- **Backward jumps.** The analysis is a dataflow fixpoint (one pass, as before, when every jump is
+  forward). A taken backward jump polls first (`vm_backedge_poll`); a trip stops at the jump PC with an
+  interrupt, as the VM does.
+- **Array parameters.** A parameter the body never reassigns, used as `(a i)` (`call1`/`calli` on it)
+  or `(put a i x)` (`put`/`puti`), gets the kind `:arrN`. Every self-call must pass it through unchanged,
+  so one array is invariant for the whole native chain (`NrgCtx.arr`); entry checks the tag.
+  - A read is JOP_CALL_1's container path: the level's stacktop must be below maxstack (`kread`), the
+    key an integer in `[0, count)` and the element a number, all checked before the op's poll; any
+    failure stops before the op and the VM re-executes it (nil-free errors, growth, non-numbers).
+  - A write is only the in-range overwrite with a number: no growth, no GC edge, no dispatch, and the
+    GC check after JOP_PUT cannot fire inside a chain that does not allocate.
+- **Immediate shifts** (`srim`, `slim`) under the VM's int32 guard, with the masked semantics of
+  `util.h`; such descriptors carry shift contract 2, which `nra_shape_ok` now admits.
+- **Indefinite slots.** A slot of `:mixed` kind at a stop is never read; a level keeps its boxed value
+  (`w<i>`, the plan's `:shadow`) only to materialize it. The root frame stores eagerly, as before.
+- **Exact int32 slots (`:i32`).** A refinement of `:num` with both an `int32_t` and the double kept.
+  `ldi`, int32 `ldc`, shifts and add/sub of `:i32` operands produce it; an overflow stops before the op
+  (the VM computes the double). It never holds -0.0 (round-to-nearest is admitted only). A numeric
+  parameter is assumed `:i32` (checked at entry and at self-calls that cannot prove it) only when that
+  makes more array indices or shift operands `:i32`; otherwise it stays `:num` and any number enters.
+- **Integer quantum count** inside extended levels (`nrg_poll_i`): one-cycle decrements; the ABI
+  between levels keeps the double count.
+
+An extended plan claims its definition from the frame-executor selection on AArch64 (where the runtime
+admits recursive executors); elsewhere the frame executor keeps it. Gate:
+`make test-native-recursive-loops` (part of `test-executors`).
+
+Measured (Apple M-series, median of 5 alternating runs, `BENDER_NO_PROFILE=1 BENDER_LANES=0
+BENDER_ROOT_TURN_REUSE=1 BENDER_JIT=off`): `recursion_quicksort` interpreter 1.61 ms, master
+`--native` 1.14 ms, this change 0.36 ms (Julia 0.259, C 0.250). The sort itself is about 0.26 ms
+against 0.235 ms for the C port on this machine; the rest is `sortperf`'s fill loop (about 0.07 ms,
+5,000 `math/rng-uniform` draws through a frame executor). Other perf.ben rows and the extended
+benchmarks (whose generated native code is byte-identical) are unchanged within noise.

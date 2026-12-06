@@ -63,9 +63,12 @@ int bender_native_rec_admit(BenderFiber *f, BenderNativePollView *view) {
  * bender_native_rec_registry_add, which records them here before the ordinary
  * registry publication. The registry then admits LOAD_SELF at PC 0 for a
  * recorded descriptor only if the runtime itself re-verifies, from the words,
- * that it is inside the v1 shape the generator compiles: the opcode list
- * below, forward jumps, LOAD_SELF only at PC 0, native entry at PC 0 only,
- * no capture mask and no shift contract. The image's executor is trusted as
+ * that it is inside the shape the generator compiles: the opcode list below,
+ * jumps inside the body, LOAD_SELF only at PC 0, native entry at PC 0 only,
+ * no capture mask, and no shift contract unless it is 2 (the masked shifts
+ * under the VM's operand guards) for a body with immediate shifts. Backward
+ * jumps, PUT and the immediate shifts belong to the extended plans
+ * (AI-authored, Phase 3d; tools/native-recursive.ben). The image's executor is trusted as
  * any linked executor is; this check keeps the registry from admitting LOAD_SELF
  * for anything outside the generator's contract. Recording happens in
  * native_init, before the registry lock publishes the descriptor. */
@@ -76,7 +79,8 @@ static int nra_codes_len;
 static int nra_shape_ok(const BenderNativeCode *n) {
     if (!n || !n->words || !n->region_mask || n->length < 2 || n->length > 64 ||
             n->region_mask_words != 1 || n->region_mask[0] != 1 || n->known_capture_mask ||
-            n->shift_boundary_contract || n->arity != n->min_arity || n->arity != n->max_arity ||
+            (n->shift_boundary_contract != 0 && n->shift_boundary_contract != 2) ||
+            n->arity != n->min_arity || n->arity != n->max_arity ||
             (n->words[0] & 255) != JOP_LOAD_SELF)
         return 0;
     int calls = 0;
@@ -90,9 +94,14 @@ static int nra_shape_ok(const BenderNativeCode *n) {
                     return 0;
                 break;
             }
-            case JOP_JUMP: if (((int32_t)w >> 8) <= 0 || i + ((int32_t)w >> 8) >= n->length) return 0; break;
+            case JOP_JUMP:
+                if (i + ((int32_t)w >> 8) < 0 || i + ((int32_t)w >> 8) >= n->length) return 0;
+                break;
             case JOP_JUMP_IF: case JOP_JUMP_IF_NOT:
-                if (((int32_t)w >> 16) <= 0 || i + ((int32_t)w >> 16) >= n->length) return 0;
+                if (i + ((int32_t)w >> 16) < 0 || i + ((int32_t)w >> 16) >= n->length) return 0;
+                break;
+            case JOP_SHIFT_LEFT_IMMEDIATE: case JOP_SHIFT_RIGHT_IMMEDIATE:
+                if (n->shift_boundary_contract != 2) return 0;
                 break;
             case JOP_CALL: case JOP_CALL_1: ++calls; break;
             case JOP_LOAD_INTEGER: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE:
@@ -104,7 +113,7 @@ static int nra_shape_ok(const BenderNativeCode *n) {
             case JOP_LESS_THAN_IMMEDIATE: case JOP_GREATER_THAN_IMMEDIATE:
             case JOP_EQUALS_IMMEDIATE: case JOP_NOT_EQUALS_IMMEDIATE:
             case JOP_PUSH: case JOP_PUSH_2: case JOP_PUSH_3:
-            case JOP_RETURN:
+            case JOP_RETURN: case JOP_PUT: case JOP_PUT_INDEX: case JOP_CALL_I:
                 break;
             default: return 0;
         }

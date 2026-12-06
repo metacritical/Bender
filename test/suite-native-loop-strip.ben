@@ -56,7 +56,10 @@
 (defn build [arm switch &opt fx]
   (default fx fixture)
   (def base (string root "/" arm))
+  # Frame-executor strips under test: generated recursive executors would
+  # claim hoare! (test/suite-native-recursive-loops.sh covers that tier).
   (def env (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"
+                           "BENDER_NATIVE_RECURSIVE" "0"
                            "BENDER_NATIVE_LOOP_STRIP" switch
                            "BENDER_NATIVE_LOOP_STRIP_LOG" "1"}))
   (def [code _ log] (sh-run ["./build/bender" "--aot" fx "--native" "--no-auto-pgo"

@@ -3,15 +3,23 @@
 # Analysis only: no C is emitted here. Given a disassembled definition it
 # returns [:ok plan] or [:skip reason].
 #
-# The analysis is one forward pass in PC order. v1 admits only forward jumps,
-# so every predecessor of a PC is visited before it. Each reachable PC gets an
-# abstract state: a kind per slot plus the count of pushed, not yet called
-# arguments.
+# The analysis is a forward dataflow fixpoint in PC order (one pass when every
+# jump is forward, as in v1). Each reachable PC gets an abstract state: a kind
+# per slot plus the count of pushed, not yet called arguments.
 #   :unset   never written on any path (nil in a fresh VM frame)
 #   :num     a number      :bool  true or false      :self  this closure
+#   :arrN    the array passed as parameter N, which the body never reassigns
+#            and every self-call passes through unchanged (invariant for a
+#            whole native chain)
 #   :mixed   paths disagree (written on some, or different kinds)
-# A materializer must reproduce every slot at every stop, so a self-call site
-# with a :mixed slot is refused in v1, as is anything this table does not list.
+# A materializer must reproduce every slot at every stop. A :mixed slot is
+# never read (every use needs a definite kind), so a level keeps its boxed
+# value only for materialization (the plan's :shadow slots).
+#
+# Beyond v1 (AI-authored, Phase 3d): backward jumps (the VM's back-edge poll),
+# array element reads `(a i)` (call1 on an array parameter) and in-range
+# numeric `put`, and the immediate shifts. Each such op is a stop point: a
+# guard that fails stops before any effect and the VM re-executes the op.
 
 (def- arith-ops {'add true 'sub true 'mul true})
 (def- arith-imm-ops {'addim true 'subim true 'mulim true})
@@ -19,9 +27,32 @@
 # to the VM. The compiler emits no lteim/gteim (it uses ldi + lte/gte).
 (def- cmp-ops {'lt true 'gt true 'lte true 'gte true})
 (def- cmp-imm-ops {'ltim true 'gtim true 'eqim true 'neqim true})
+(def- shift-imm-ops {'srim true 'slim true})
 (def- max-slots 16)
+(def- max-arrays 4)
 
-(defn- join-kind [a b] (if (= a b) a :mixed))
+(defn arr-kind [i] (keyword "arr" i))
+(defn arr-kind? [k] (and (keyword? k) (string/has-prefix? "arr" k)))
+(defn arr-index [k] (scan-number (string/slice k 3)))
+
+(defn written-slots
+  "Slots some instruction of `code` writes (put and pushes write no slot)."
+  [code]
+  (def written @{})
+  (each ins code
+    (def op (ins 0))
+    (cond
+      (= op 'movf) (put written (ins 2) true)
+      (get {'jmp true 'jmpif true 'jmpno true 'push true 'push2 true 'push3 true
+            'ret true 'put true 'puti true} op) nil
+      (when-let [x (get ins 1)] (put written x true))))
+  written)
+
+(defn- num-like? [k] (or (= k :num) (= k :i32)))
+(defn- join-kind [a b]
+  (cond (= a b) a
+        (and (num-like? a) (num-like? b)) :num
+        :mixed))
 
 (defn- join-state [x y]
   (if (not= (x :pending) (y :pending))
@@ -34,17 +65,20 @@
   (put slots i kind)
   (merge st {:slots slots}))
 
-(defn analyze
-  "Classify one disassembled definition (a `disasm` table). Returns
-  [:ok plan] or [:skip reason]. The plan lists each self-call site with its PC,
-  destination slot, argument slots and the slot kinds at that PC; the
-  materializer generator uses those kinds."
-  [d]
+(defn- int32-constant? [k]
+  (and (number? k) (= k (math/trunc k)) (>= k -2147483648) (<= k 2147483647)
+       (not (and (zero? k) (< (/ 1 k) 0)))))
+
+(defn- analyze-with
+  "One fixpoint run. `ints`: numeric parameters assumed exact int32 values
+  (guarded at entry; nil disables the :i32 kind)."
+  [d ints]
   (def code (or (d :bytecode) @[]))
   (def n (length code))
   (def arity (d :arity))
   (def nslots (d :slotcount))
   (def consts (or (d :constants) @[]))
+  (def i32 (not (nil? ints)))
   (prompt :skip
     (defn skip [why] (return :skip [:skip why]))
     (when (or (d :vararg) (d :structarg)) (skip "vararg or struct arguments"))
@@ -55,104 +89,224 @@
     (unless (empty? (or (d :defs) @[])) (skip "creates closures"))
     (when (> nslots max-slots) (skip (string "more than " max-slots " slots")))
     (when (zero? n) (skip "empty body"))
+    # Array parameters: never reassigned, used as an array (read by call1 or
+    # written by put). Their value is invariant for a whole native chain.
+    (def written (written-slots code))
+    (def arrays @{})
+    (each ins code
+      (case (ins 0)
+        'call1 (when (and (number? (get ins 2)) (< (ins 2) arity) (not (written (ins 2))))
+                 (put arrays (ins 2) true))
+        'calli (when (and (number? (get ins 2)) (< (ins 2) arity) (not (written (ins 2))))
+                 (put arrays (ins 2) true))
+        'puti (when (and (number? (get ins 1)) (< (ins 1) arity) (not (written (ins 1))))
+                (put arrays (ins 1) true))
+        'put (when (and (number? (get ins 1)) (< (ins 1) arity) (not (written (ins 1))))
+               (put arrays (ins 1) true))))
+    (when (> (length arrays) max-arrays) (skip "too many array parameters"))
+    (def ret-kind
+      (or (some |(if (and (= ($ 0) 'ret) (arrays ($ 1))) (arr-kind ($ 1))) code) :num))
+    (def params (seq [i :range [0 arity]]
+                  (cond (arrays i) (arr-kind i) (and i32 (ints i)) :i32 :num)))
     (def in (array/new-filled n nil))
     (put in 0 {:pending 0 :pushed @[] :push-pc false
-               :slots (seq [i :range [0 nslots]] (if (< i arity) :num :unset))})
-    (def sites @[])
-    (def returns @[])
+               :slots (seq [i :range [0 nslots]] (if (< i arity) (params i) :unset))})
+    (var sites @[])
+    (var returns @[])
+    (var stops @[])
+    (var int-ops @{})
+    (var int-uses 0)
+    (var changed true)
     (defn flow [pc st]
       (when (or (< pc 0) (>= pc n)) (skip (string "jump out of range at " pc)))
       (def old (in pc))
       (if (nil? old)
-        (put in pc st)
+        (do (put in pc st) (set changed true))
         (let [j (join-state old st)]
           (unless j (skip (string "pending arguments disagree at pc " pc)))
-          (put in pc j))))
+          (unless (deep= j old) (put in pc j) (set changed true)))))
+    (defn kind [st s] (get (st :slots) s))
+    (defn int? [st s] (= :i32 (kind st s)))
     (defn need [st pc & slots]
       (each s slots
-        (def k (get (st :slots) s))
-        (unless (= k :num)
+        (def k (kind st s))
+        (unless (num-like? k)
           (skip (string "slot " s " is " (or k :out-of-range) " at pc " pc ", not a number")))))
-    (for pc 0 n
-      (def st (in pc))
-      (when st
-        (def ins (code pc))
-        (def op (ins 0))
-        (def a (get ins 1))
-        (when (or (= op 'tcall) (= op 'tcall1))
-          (skip (string "tail self-call at pc " pc " (v1)")))
-        (when (and (> (st :pending) 0)
-                   (not (get {'push true 'push2 true 'push3 true 'call true} op)))
-          (skip (string "op " op " between argument pushes and the call at pc " pc)))
-        (cond
-          (= op 'lds) (if (zero? pc) (flow (+ pc 1) (with-slot st a :self))
-                        (skip (string "lds at pc " pc "; the registry admits it only at pc 0")))
-          (= op 'ldi) (flow (+ pc 1) (with-slot st a :num))
-          (or (= op 'ldt) (= op 'ldf)) (flow (+ pc 1) (with-slot st a :bool))
-          (= op 'ldc)
-          (do (def k (get consts (ins 2)))
-              (unless (number? k)
-                (skip (if (or (function? k) (cfunction? k))
-                        (string "calls another function (constant " k ") at pc " pc)
-                        (string "non-numeric constant at pc " pc))))
-              (unless (and (= k k) (< (math/abs k) math/inf))
-                (skip (string "non-finite constant at pc " pc)))
-              (flow (+ pc 1) (with-slot st a :num)))
-          (or (= op 'movn) (= op 'movf))
-          (let [[dst src] (if (= op 'movn) [a (ins 2)] [(ins 2) a])
-                k (get (st :slots) src)]
-            # Only definite kinds are copied (a root copy must be exact).
-            (unless (get {:num true :bool true :self true} k)
-              (skip (string "move of a " (or k :out-of-range) " slot at pc " pc)))
-            (flow (+ pc 1) (with-slot st dst k)))
-          (arith-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :num)))
-          (arith-imm-ops op) (do (need st pc (ins 2)) (flow (+ pc 1) (with-slot st a :num)))
-          (cmp-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :bool)))
-          (cmp-imm-ops op) (do (need st pc (ins 2)) (flow (+ pc 1) (with-slot st a :bool)))
-          (= op 'jmp)
-          (do (unless (> a 0) (skip (string "backward jump at pc " pc)))
-              (flow (+ pc a) st))
-          (or (= op 'jmpif) (= op 'jmpno))
-          (do (unless (= :bool (get (st :slots) a))
-                (skip (string "branch on non-boolean slot " a " at pc " pc)))
-              (unless (> (ins 2) 0) (skip (string "backward jump at pc " pc)))
-              (flow (+ pc 1) st)
-              (flow (+ pc (ins 2)) st))
-          (get {'push true 'push2 true 'push3 true} op)
-          (do (def args (slice ins 1))
-              (apply need st pc args)
-              (flow (+ pc 1) (merge st {:pending (+ (st :pending) (length args))
-                                        :push-pc (or (st :push-pc) pc)
-                                        :pushed (array/concat (array/slice (st :pushed)) args)})))
-          (or (= op 'call) (= op 'call1))
-          (do (def callee (if (= op 'call1) (ins 2) (ins 2)))
-              (def args (if (= op 'call1) [(ins 3)] (st :pushed)))
-              (unless (= :self (get (st :slots) callee))
-                (skip (string "call at pc " pc " is not a self-call")))
-              (when (and (= op 'call1) (> (st :pending) 0))
-                (skip (string "call1 with pushed arguments at pc " pc)))
-              (unless (= (length args) arity)
-                (skip (string "self-call with " (length args) " arguments at pc " pc)))
-              (when (= op 'call1) (need st pc (ins 3)))
-              (each [i k] (pairs (st :slots))
-                (when (= k :mixed)
-                  (skip (string "slot " i " not definitely assigned at self-call pc " pc))))
-              (array/push sites {:pc pc :op op :dest a :callee callee :args (tuple ;args)
-                                 # A capacity exit resumes at the first push. (false, not nil, marks "no
-                                 # pushes pending": a nil struct value would vanish in merge.)
-                                 :push-start (or (st :push-pc) pc)
-                                 :slots (tuple ;(st :slots))})
-              (flow (+ pc 1) (merge (with-slot st a :num) {:pending 0 :pushed @[] :push-pc false})))
-          (= op 'ret)
-          (do (unless (= :num (get (st :slots) a))
-                (skip (string "returns slot " a " which is " (get (st :slots) a) " at pc " pc)))
-              (array/push returns pc))
-          (= op 'retn) (skip (string "returns nil at pc " pc))
-          (skip (string "op " op " at pc " pc)))))
+    (defn stop [pc st what]
+      (array/push stops {:pc pc :kind what :slots (tuple ;(st :slots))}))
+    (defn branch [pc st off]
+      (when (<= off 0) (stop pc st :edge))
+      (flow (+ pc off) st))
+    # An exact int32 result: a guarded integer op (overflow stops before it).
+    (defn int-result [pc st a]
+      (put int-ops pc true)
+      (stop pc st :arith)
+      (flow (+ pc 1) (with-slot st a :i32)))
+    (while changed
+      (set changed false)
+      (set sites @[])
+      (set returns @[])
+      (set stops @[])
+      (set int-ops @{})
+      (set int-uses 0)
+      (for pc 0 n
+        (def st (in pc))
+        (when st
+          (def ins (code pc))
+          (def op (ins 0))
+          (def a (get ins 1))
+          (when (or (= op 'tcall) (= op 'tcall1))
+            (skip (string "tail self-call at pc " pc " (v1)")))
+          (when (and (> (st :pending) 0)
+                     (not (get {'push true 'push2 true 'push3 true 'call true} op)))
+            (skip (string "op " op " between argument pushes and the call at pc " pc)))
+          (cond
+            (= op 'lds) (if (zero? pc) (flow (+ pc 1) (with-slot st a :self))
+                          (skip (string "lds at pc " pc "; the registry admits it only at pc 0")))
+            (= op 'ldi) (flow (+ pc 1) (with-slot st a (if i32 :i32 :num)))
+            (or (= op 'ldt) (= op 'ldf)) (flow (+ pc 1) (with-slot st a :bool))
+            (= op 'ldc)
+            (do (def k (get consts (ins 2)))
+                (unless (number? k)
+                  (skip (if (or (function? k) (cfunction? k))
+                          (string "calls another function (constant " k ") at pc " pc)
+                          (string "non-numeric constant at pc " pc))))
+                (unless (and (= k k) (< (math/abs k) math/inf))
+                  (skip (string "non-finite constant at pc " pc)))
+                (flow (+ pc 1) (with-slot st a (if (and i32 (int32-constant? k)) :i32 :num))))
+            (or (= op 'movn) (= op 'movf))
+            (let [[dst src] (if (= op 'movn) [a (ins 2)] [(ins 2) a])
+                  k (kind st src)]
+              # Only definite kinds are copied (a root copy must be exact).
+              (unless (or (get {:num true :i32 true :bool true :self true} k) (arr-kind? k))
+                (skip (string "move of a " (or k :out-of-range) " slot at pc " pc)))
+              (flow (+ pc 1) (with-slot st dst k)))
+            (arith-ops op)
+            (do (need st pc (ins 2) (ins 3))
+                (if (and (not= op 'mul) (int? st (ins 2)) (int? st (ins 3)))
+                  (int-result pc st a)
+                  (flow (+ pc 1) (with-slot st a :num))))
+            (arith-imm-ops op)
+            (do (need st pc (ins 2))
+                (if (and (not= op 'mulim) (int? st (ins 2)))
+                  (int-result pc st a)
+                  (flow (+ pc 1) (with-slot st a :num))))
+            (shift-imm-ops op)
+            (do (need st pc (ins 2))
+                (when (int? st (ins 2)) (++ int-uses))
+                (stop pc st :shift)
+                (flow (+ pc 1) (with-slot st a (if i32 :i32 :num))))
+            (cmp-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :bool)))
+            (cmp-imm-ops op) (do (need st pc (ins 2)) (flow (+ pc 1) (with-slot st a :bool)))
+            (= op 'jmp) (branch pc st a)
+            (or (= op 'jmpif) (= op 'jmpno))
+            (do (unless (= :bool (kind st a))
+                  (skip (string "branch on non-boolean slot " a " at pc " pc)))
+                (flow (+ pc 1) st)
+                (branch pc st (ins 2)))
+            (get {'push true 'push2 true 'push3 true} op)
+            (do (def args (slice ins 1))
+                (each s args
+                  (def k (kind st s))
+                  (unless (or (num-like? k) (arr-kind? k))
+                    (skip (string "argument slot " s " is " (or k :out-of-range) " at pc " pc))))
+                (flow (+ pc 1) (merge st {:pending (+ (st :pending) (length args))
+                                          :push-pc (or (st :push-pc) pc)
+                                          :pushed (array/concat (array/slice (st :pushed)) args)})))
+            (and (= op 'call1) (arr-kind? (kind st (ins 2))))
+            (do (need st pc (ins 3))
+                (when (int? st (ins 3)) (++ int-uses))
+                (stop pc st :read)
+                (flow (+ pc 1) (with-slot st a :num)))
+            # (a 3): JOP_CALL_I, the same read with an immediate index.
+            (and (= op 'calli) (arr-kind? (kind st (ins 2))))
+            (do (stop pc st :read)
+                (flow (+ pc 1) (with-slot st a :num)))
+            (or (= op 'call) (= op 'call1))
+            (do (def callee (ins 2))
+                (def args (if (= op 'call1) [(ins 3)] (st :pushed)))
+                (unless (= :self (kind st callee))
+                  (skip (string "call at pc " pc " is not a self-call")))
+                (when (and (= op 'call1) (> (st :pending) 0))
+                  (skip (string "call1 with pushed arguments at pc " pc)))
+                (unless (= (length args) arity)
+                  (skip (string "self-call with " (length args) " arguments at pc " pc)))
+                # Argument i is a number (an exact int32 one for an :i32
+                # parameter, checked at the call when not proven), or the
+                # chain's array i passed through.
+                (def checks @[])
+                (eachp [i s] args
+                  (def want (params i))
+                  (def k (kind st s))
+                  (cond
+                    (= want k) nil
+                    (and (= want :num) (= k :i32)) nil
+                    (and (= want :i32) (= k :num)) (array/push checks i)
+                    (skip (string "argument " i " at pc " pc " is " k ", not " want))))
+                (array/push sites {:pc pc :op op :dest a :callee callee :args (tuple ;args)
+                                   # A capacity exit resumes at the first push. (false, not nil, marks "no
+                                   # pushes pending": a nil struct value would vanish in merge.)
+                                   :push-start (or (st :push-pc) pc)
+                                   :checks (tuple ;checks)
+                                   :slots (tuple ;(st :slots))})
+                (flow (+ pc 1) (merge (with-slot st a ret-kind) {:pending 0 :pushed @[] :push-pc false})))
+            (= op 'put)
+            (do (unless (arr-kind? (kind st a))
+                  (skip (string "put into slot " a " which is " (kind st a) " at pc " pc)))
+                (need st pc (ins 2) (ins 3))
+                (when (int? st (ins 2)) (++ int-uses))
+                (stop pc st :put)
+                (flow (+ pc 1) st))
+            # (put a 3 x): JOP_PUT_INDEX (puti ds value index).
+            (= op 'puti)
+            (do (unless (arr-kind? (kind st a))
+                  (skip (string "put into slot " a " which is " (kind st a) " at pc " pc)))
+                (need st pc (ins 2))
+                (stop pc st :put)
+                (flow (+ pc 1) st))
+            (= op 'ret)
+            (do (def k (kind st a))
+                (unless (or (= ret-kind k) (and (= ret-kind :num) (= k :i32)))
+                  (skip (string "returns slot " a " which is " k " at pc " pc)))
+                (array/push returns pc))
+            (= op 'retn) (skip (string "returns nil at pc " pc))
+            (skip (string "op " op " at pc " pc))))))
     (when (empty? sites) (skip "no self-call"))
     (when (empty? returns) (skip "no return"))
+    # Slots of indefinite kind at a stop: a level keeps their boxed value.
+    (def shadow @{})
+    (each s (array/concat @[] sites stops)
+      (eachp [i k] (s :slots) (when (= k :mixed) (put shadow i true))))
     [:ok {:arity arity :slots nslots :sites sites :returns returns
+          :stops stops :arrays (sorted (keys arrays)) :ret-kind ret-kind
+          :params (tuple ;params) :int-ops int-ops :int-uses int-uses
+          :shadow (sorted (keys shadow))
+          :extended (not (and (empty? stops) (empty? arrays) (empty? shadow)))
           :states (tuple ;(map |(if $ (tuple ;($ :slots)) nil) in))}]))
+
+(defn analyze
+  "Classify one disassembled definition (a `disasm` table). Returns
+  [:ok plan] or [:skip reason]. The plan lists each self-call site with its PC,
+  destination slot, argument slots and the slot kinds at that PC; the
+  materializer generator uses those kinds. Extended plans (loops, array
+  parameters, shifts) also list their other stop points in :stops, and use
+  the exact-int32 kind :i32: a numeric parameter is assumed int32 (guarded
+  at entry) when that makes more array indices or shift operands int32."
+  [d]
+  (def base (analyze-with d nil))
+  (if (or (= :skip (base 0)) (not ((base 1) :extended)))
+    base
+    (let [arity (d :arity)
+          none (analyze-with d @{})
+          floor (if (= :ok (none 0)) ((none 1) :int-uses) -1)
+          ints @{}]
+      (for i 0 arity
+        (def r (analyze-with d @{i true}))
+        (when (and (= :ok (r 0)) (> ((r 1) :int-uses) floor)
+                   (= :i32 (((r 1) :params) i)))
+          (put ints i true)))
+      (def best (analyze-with d ints))
+      (if (= :ok (best 0)) best (if (= :ok (none 0)) none base)))))
 
 (defn verdict-line
   "One diagnostic line for a definition, as the AOT driver prints it."

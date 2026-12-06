@@ -343,7 +343,27 @@
   (set native-direct-names @{})
   (each k kernels (put native-direct-names (string (k :name)) true))
   (each n2 disp-names (put native-direct-names (string n2) true))
-  (def executors (emit-executors cout outdir))
+  # AI-authored (Phase 3d): recursive plans are analysed before the frame
+  # executors. An extended plan (loops, array parameters, shifts) claims its
+  # definition: one native chain runs the loops and the self-calls, where a
+  # frame executor would leave every self-call to the VM. Claims are made
+  # only where the runtime admits recursive executors (AArch64, see
+  # nra_fp_ok); elsewhere the frame executor keeps the definition.
+  (def recursive-on (if fib-frame false (not= "0" (os/getenv "BENDER_NATIVE_RECURSIVE"))))
+  (def recursive-claim-on (and recursive-on (= :aarch64 (os/arch))))
+  (def recursive-load
+    (fn [nm] (require (string (with-dyns [:current-file native-lib-source-file]
+                                (module/expand-path nm ":cur:/:all:"))))))
+  (def recursive-plans @{})
+  (def recursive-claims @{})
+  (when recursive-on
+    (def analyze ((get (recursive-load "native-recursive.ben") 'analyze) :value))
+    (each id (range (length defs))
+      (def r (analyze ((get defs id) :d)))
+      (put recursive-plans id r)
+      (when (and recursive-claim-on (= :ok (r 0)) ((r 1) :extended))
+        (put recursive-claims id true))))
+  (def executors (emit-executors cout outdir recursive-claims))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
   # loaded or emitted; docs/internals/native-recursive-executor-design.md).
@@ -354,16 +374,13 @@
   (if (not= "0" (os/getenv "BENDER_NATIVE_RECURSIVE"))
     (if fib-frame
       (print "recursive-off --native-fib-frame selected")
-      (let [load (fn [nm] (require (string (with-dyns [:current-file native-lib-source-file]
-                                             (module/expand-path nm ":cur:/:all:")))))
-            analyze ((get (load "native-recursive.ben") 'analyze) :value)
-            emit ((get (load "native-recursive-emit.ben") 'emit) :value)
+      (let [emit ((get (recursive-load "native-recursive-emit.ben") 'emit) :value)
             taken @{}
             seen @{}]
         (each id executors (put taken id true))
         (each id (range (length defs))
           (def d ((get defs id) :d))
-          (def [tag plan] (analyze d))
+          (def [tag plan] (recursive-plans id))
           (if (= tag :ok)
             (let [key (string/format "%j" [(d :bytecode-words) (d :constants)])]
               (cond
