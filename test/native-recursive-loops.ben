@@ -23,6 +23,30 @@
     (set lo i) (set j hi))
   a)
 
+# Over the runtime's 64-word recursive-descriptor limit: must stay with the
+# frame executor (not claimed for a descriptor the runtime would refuse).
+(defn long-qsort! [a lo0 hi0]
+  (var lo lo0) (var hi hi0)
+  (var i lo) (var j hi)
+  (var n1 0)
+  (while (< i hi)
+    (def pivot (a (brshift (+ lo hi) 1)))
+    (while (<= i j)
+      (while (< (a i) pivot) (++ i) (++ n1))
+      (while (> (a j) pivot) (-- j) (-- n1))
+      (when (<= i j)
+        (def t (a i))
+        (put a i (a j))
+        (put a j t)
+        (+= n1 1) (+= n1 2) (+= n1 3) (+= n1 4) (+= n1 5) (+= n1 6) (+= n1 7)
+        (+= n1 1) (+= n1 2) (+= n1 3) (+= n1 4) (+= n1 5) (+= n1 6) (+= n1 7)
+        (+= n1 1) (+= n1 2) (+= n1 3) (+= n1 4) (+= n1 5) (+= n1 6) (+= n1 7)
+        (+= n1 1) (+= n1 2) (+= n1 3) (+= n1 4)
+        (++ i) (-- j)))
+    (when (< lo j) (long-qsort! a lo j))
+    (set lo i) (set j hi))
+  a)
+
 # Grows its array through out-of-range puts (the VM's path) between native
 # in-range overwrites, and recurses with a left shift.
 (defn grow! [a i n]
@@ -45,6 +69,23 @@
   (if (< (- hi lo) 4) s
     (let [mid (brshift (+ lo hi) 1)]
       (+ (sum-split a lo mid acc) (sum-split a (+ mid 1) hi s)))))
+
+# Array parameters at high parameter indices (review finding: the context
+# holds arrays by ordinal, not by parameter index).
+(defn hi-arr [x0 x1 x2 x3 x4 x5 x6 a i]
+  (var s 0) (var k i)
+  (while (< k (+ i 3)) (set s (+ s (a k))) (++ k))
+  (put a i (+ s x0 x1 x2 x3 x4 x5 x6))
+  (if (< i 5) (+ s (hi-arr x0 x1 x2 x3 x4 x5 x6 a (+ i 1))) s))
+(defn last-arr [x0 x1 x2 x3 x4 x5 x6 x7 i a]
+  (var s x7) (var k 0)
+  (while (< k 4) (set s (+ s (a (+ i k)))) (++ k))
+  (put a i (- s x0 x1 x2 x3 x4 x5 x6))
+  (if (< i 6) (+ s (last-arr x0 x1 x2 x3 x4 x5 x6 x7 (+ i 1) a)) s))
+(defn two-arr [x0 x1 x2 x3 x4 x5 i a b]
+  (var k i)
+  (while (< k (+ i 2)) (put b k (+ (a k) x0 x1 x2 x3 x4 x5)) (++ k))
+  (if (< i 8) (do (two-arr x0 x1 x2 x3 x4 x5 (+ i 1) a b) b) b))
 
 (defn bits [x]
   (def b (buffer/new 8))
@@ -98,6 +139,9 @@
   (def big (rng-array 3000 1776))
   (qsort! big 0 2999)
   (print "random " (sorted? big) " " (bits (big 0)) " " (bits (big 1500)) " " (bits (big 2999)))
+  (def big2 (rng-array 2000 5))
+  (long-qsort! big2 0 1999)
+  (print "long " (sorted? big2) " " (bits (big2 1000)))
   (def asc (array/new-filled 1000 0))
   (for k 0 1000 (put asc k k))
   (qsort! asc 0 999)
@@ -130,6 +174,9 @@
   (show "sum-split" |[(sum-split (rng-array 200 3) 0 199 0.0)])
   (show "sum-split-nan" |[(sum-split @[1 2 nan 4 5 6 7 8 9 10 11 12] 0 11 -0.0)])
   (show "deep-ok" |(deep! @[0] 0 300))
+  (show "hi-arr" |[(hi-arr 1 2 3 4 5 6 7 (array/new-filled 20 1) 0)])
+  (show "last-arr" |[(last-arr 1 2 3 4 5 6 7 0.5 0 (array/new-filled 20 1.5))])
+  (show "two-arr" |(two-arr 1 2 3 4 5 6 0 (array/new-filled 12 2) (array/new-filled 12 0)))
   (def f (fiber/new (fn [] (deep! @[0] 0 100000)) :e))
   (fiber/setmaxstack f 20000)
   (def r (resume f))

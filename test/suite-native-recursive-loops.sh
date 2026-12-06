@@ -18,18 +18,29 @@ set -eu
 root=$(mktemp -d "$BENDER_AOT_TEST_ROOT/native-recursive-loops-XXXXXXXX")
 echo "native recursive loops evidence: $root"
 cp test/native-recursive-loops.ben "$root/r.ben"
-BENDER_NO_PROFILE=1 ./build/bender --aot "$root/r.ben" --native \
+# BENDER_NATIVE_RECURSIVE=1 also prints each recursive-skip reason.
+BENDER_NO_PROFILE=1 BENDER_NATIVE_RECURSIVE=1 ./build/bender --aot "$root/r.ben" --native \
     --no-auto-pgo --no-jit -o "$root/r" >"$root/build.log" 2>&1
 case "$(uname -m)" in
     arm64|aarch64)
-        for fn in 'qsort!' 'grow!' 'deep!' sum-split; do
+        for fn in 'qsort!' 'grow!' 'deep!' sum-split hi-arr last-arr two-arr; do
             grep -q "^recursive-native [0-9]* $fn\$" "$root/build.log" ||
                 { echo "no recursive executor for $fn" >&2; exit 1; }
             if grep -q "^native-executor [0-9]* $fn\$" "$root/build.log"; then
                 echo "$fn also got a frame executor" >&2; exit 1
             fi
-        done ;;
+        done
+        # Over the runtime's 64-word limit: the analysis refuses it (no claim,
+        # no descriptor the runtime would refuse).
+        grep -q '^recursive-skip [0-9]* long-qsort! more than 64 instructions$' "$root/build.log" ||
+            { echo "long-qsort! not refused for its length" >&2; exit 1; }
+        if grep -q '^recursive-native [0-9]* long-qsort!$' "$root/build.log"; then
+            echo "long-qsort! got a recursive descriptor over the runtime limit" >&2; exit 1
+        fi ;;
 esac
+# Static guard on the generated recursive executors' context indexing.
+${CC:-cc} -std=c99 -O2 -Warray-bounds -Werror=array-bounds -fsyntax-only \
+    -DBENDER_AOT_NATIVE_INIT -Ibuild -Isrc/include "$root/r-native/native.c"
 BENDER_NO_PROFILE=1 ./build/bender test/native-recursive-loops.ben >"$root/interp.out"
 grep -q '^random true ' "$root/interp.out" || { echo "fixture sort failed" >&2; exit 1; }
 grep -q '^deep-overflow error stack overflow' "$root/interp.out" ||

@@ -29,7 +29,8 @@
 (def- cmp-imm-ops {'ltim true 'gtim true 'eqim true 'neqim true})
 (def- shift-imm-ops {'srim true 'slim true})
 (def- max-slots 16)
-(def- max-arrays 4)
+(def- max-arrays 4)   # NRG_ARRAYS_MAX in src/include/bender-native-rec.h
+(def- max-words 64)   # nra_shape_ok's length limit
 
 (defn arr-kind [i] (keyword "arr" i))
 (defn arr-kind? [k] (and (keyword? k) (string/has-prefix? "arr" k)))
@@ -89,6 +90,10 @@
     (unless (empty? (or (d :defs) @[])) (skip "creates closures"))
     (when (> nslots max-slots) (skip (string "more than " max-slots " slots")))
     (when (zero? n) (skip "empty body"))
+    # The runtime's shape check (nra_shape_ok in src/core/native_rec_admit.c)
+    # admits at most 64 words (one region-mask word); a longer body would
+    # get a descriptor the runtime refuses.
+    (when (> n max-words) (skip (string "more than " max-words " instructions")))
     # Array parameters: never reassigned, used as an array (read by call1 or
     # written by put). Their value is invariant for a whole native chain.
     (def written (written-slots code))

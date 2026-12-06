@@ -64,6 +64,12 @@
   (def arrays (or (plan :arrays) @[]))
   (def array-param @{})
   (each i arrays (put array-param i true))
+  # NrgCtx.arr is indexed by the array's ordinal among the array parameters,
+  # never by its parameter index (which may exceed NRG_ARRAYS_MAX).
+  (def arr-slot @{})
+  (eachp [o i] arrays (put arr-slot i o))
+  (assert (<= (length arrays) 4) "more array parameters than NRG_ARRAYS_MAX")
+  (defn AX [p] (def o (arr-slot p)) (assert o "array kind without an array parameter") o)
   (def ret-kind (or (plan :ret-kind) :num))
   (def ret-array (if (= ret-kind :num) nil ret-kind))
   (def shadow @{})
@@ -110,7 +116,7 @@
       :i32 (string "bender_wrap_number(" val ")")
       :bool (string "((" val ") != 0 ? bender_wrap_true() : bender_wrap_false())")
       :self "bender_wrap_function(c->self)"
-      (if (arr-of kind) (string "bender_wrap_array(c->arr[" (arr-of kind) "])") "bender_wrap_nil()")))
+      (if (arr-of kind) (string "bender_wrap_array(c->arr[" (AX (arr-of kind)) "])") "bender_wrap_nil()")))
   # Slot values for a stop, as scalar arguments: a local array in the hot
   # function would bring a stack-protector check onto every call.
   (defn vals-args [kinds &opt from-child]
@@ -128,6 +134,8 @@
        " (" (or (d :name) "?") "); docs/internals/native-recursive-executor-design.md. */")
   (out "#include <bender-native-rec.h>")
   (out "#define " STRIDE " (" S " + BENDER_FRAME_SIZE)")
+  (unless (empty? arrays)
+    (out "typedef char " P "_arrays_fit[(" (length arrays) " <= NRG_ARRAYS_MAX) ? 1 : -1];"))
   (out "static const uint32_t " P "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
   (out "static const BenderNativeConstant " P "_constants[] = {"
        (string/join (map primitive-constant consts) ",") (if (empty? consts) "" ",") "{BENDER_NIL,0}};")
@@ -375,7 +383,7 @@
       (out "    const int kread_ = k < c->kread; (void)kread_;"))
     # The chain's arrays: neither count nor storage changes inside a chain.
     (each p arrays
-      (out "    Bender *const D" p " = c->arr[" p "]->data; const int32_t NI" p " = c->arr[" p "]->count; const double N" p " = (double)NI" p ";")
+      (out "    Bender *const D" p " = c->arr[" (AX p) "]->data; const int32_t NI" p " = c->arr[" (AX p) "]->count; const double N" p " = (double)NI" p ";")
       (out "    (void)N" p "; (void)NI" p ";"))
     (when level
       (each i shadows (out "    Bender w" i " = bender_wrap_nil(); (void)w" i ";"))))
@@ -433,7 +441,7 @@
                           (string "bender_checktype(R[" i "], BENDER_NUMBER)")) ") return BENDER_NATIVE_VM;"))
   (out "    NrgCtx c; NrgCount q;")
   (out "    if (!nrg_enter(&c, f, d, &q)) return BENDER_NATIVE_VM;")
-  (each p arrays (out "    c.arr[" p "] = bender_unwrap_array(R[" p "]);"))
+  (each p arrays (out "    c.arr[" (AX p) "] = bender_unwrap_array(R[" p "]);"))
   (out "    NRG_COUNT(NRG_EV_ENTRY, 0);")
   (out "    Bender selfbox = bender_wrap_function(c.self);")
   (out "    int start = 0, retpc = 0;")
@@ -474,7 +482,7 @@
         :self (out "            ok = ok && ps[" i "].u64 == selfbox.u64;")
         :i32 (out "            ok = ok && nrg_isi32_box(ps[" i "]);")
         (when (arr-of k)
-          (out "            ok = ok && bender_checktype(ps[" i "], BENDER_ARRAY) && bender_unwrap_array(ps[" i "]) == c.arr[" (arr-of k) "];"))))
+          (out "            ok = ok && bender_checktype(ps[" i "], BENDER_ARRAY) && bender_unwrap_array(ps[" i "]) == c.arr[" (AX (arr-of k)) "];"))))
     (out "            if (!ok) { *pc = c.base + " (+ (site :pc) 1) "; return BENDER_NATIVE_VM; }")
     (out "            break;"))
   (out "        }")

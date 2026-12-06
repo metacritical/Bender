@@ -83,7 +83,7 @@ static int nra_shape_ok(const BenderNativeCode *n) {
             n->arity != n->min_arity || n->arity != n->max_arity ||
             (n->words[0] & 255) != JOP_LOAD_SELF)
         return 0;
-    int calls = 0;
+    int calls = 0, shifts = 0;
     for (int32_t i = 0; i < n->length; ++i) {
         uint32_t w = n->words[i];
         switch (w & 255) {
@@ -102,6 +102,7 @@ static int nra_shape_ok(const BenderNativeCode *n) {
                 break;
             case JOP_SHIFT_LEFT_IMMEDIATE: case JOP_SHIFT_RIGHT_IMMEDIATE:
                 if (n->shift_boundary_contract != 2) return 0;
+                ++shifts;
                 break;
             case JOP_CALL: case JOP_CALL_1: ++calls; break;
             case JOP_LOAD_INTEGER: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE:
@@ -118,6 +119,8 @@ static int nra_shape_ok(const BenderNativeCode *n) {
             default: return 0;
         }
     }
+    /* Contract 2 only on a body that has immediate shifts. */
+    if (n->shift_boundary_contract == 2 && !shifts) return 0;
     return calls > 0;
 }
 

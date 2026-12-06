@@ -348,7 +348,11 @@
   # definition: one native chain runs the loops and the self-calls, where a
   # frame executor would leave every self-call to the VM. Claims are made
   # only where the runtime admits recursive executors (AArch64, see
-  # nra_fp_ok); elsewhere the frame executor keeps the definition.
+  # nra_fp_ok); elsewhere the frame executor keeps the definition. The
+  # architecture is the host's: --native compiles with the host C compiler,
+  # so the host is the target (cross builds are not supported here).
+  # The runtime records at most NRA_CODES_MAX (64) recursive descriptors;
+  # definitions past that are not claimed.
   (def recursive-on (if fib-frame false (not= "0" (os/getenv "BENDER_NATIVE_RECURSIVE"))))
   (def recursive-claim-on (and recursive-on (= :aarch64 (os/arch))))
   (def recursive-load
@@ -356,13 +360,16 @@
                                 (module/expand-path nm ":cur:/:all:"))))))
   (def recursive-plans @{})
   (def recursive-claims @{})
+  (var recursive-ok-count 0)
   (when recursive-on
     (def analyze ((get (recursive-load "native-recursive.ben") 'analyze) :value))
     (each id (range (length defs))
       (def r (analyze ((get defs id) :d)))
       (put recursive-plans id r)
-      (when (and recursive-claim-on (= :ok (r 0)) ((r 1) :extended))
-        (put recursive-claims id true))))
+      (when (and recursive-claim-on (= :ok (r 0)) ((r 1) :extended)
+                 (< recursive-ok-count 64))
+        (put recursive-claims id true))
+      (when (= :ok (r 0)) (++ recursive-ok-count))))
   (def executors (emit-executors cout outdir recursive-claims))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
