@@ -1,0 +1,9 @@
+# AI-authored fixture (review repro): ff captures h from a still-open let whose
+# slot an ended each-block variable `v` used first. The call of h must never
+# resolve to the top-level function v.
+(defn v [x] (* x 1000))
+(defn g [x] (+ x 1))
+(each v [1 2 3] (g v))
+(def f (let [p1 0 p2 0 h (fn [x] (* x 2))]
+         (fn ff [n] (var acc 0) (for i 0 n (set acc (+ acc (g i) (h i)))) acc)))
+(defn main [&] (var t 0) (for r 0 2000 (set t (+ t (f 100)))) (print t (v 1)))

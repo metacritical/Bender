@@ -135,24 +135,41 @@
 
 
 # AI-authored (native-regression fix): true when a macro's (do ...)
-# expansion binds a name other than a gensym at its top level. Gensyms
-# print as `_` followed by six base-36 digits. Plain ifs, no and/or: their
+# expansion is a pure definition block -- every top-level form binds a name
+# (def/var/defn/...) and at least one of them is not a gensym -- as
+# ffi/defstruct produces for the names later forms call. Scoping macros
+# (for/each/loop, let/with/if-let/when-let) end in body expressions and stay
+# one nested form, as mkimage.ben compiles them. Plain ifs, no and/or: their
 # gensyms would renumber the analysed program's gensyms.
 (def- binding-heads {'def true 'var true 'defn true 'defn- true
                      'defmacro true 'def- true 'var- true})
+# Bender gensyms are `_` plus a six-digit base-62 counter starting at
+# `_000000` (symcache.c); the leading digit stays 0 for 62^5 gensyms.
 (defn- gensym-name? [sym]
   (def n (string sym))
-  (if (= 7 (length n)) (= (n 0) 95) false))
+  (if (= 7 (length n))
+    (if (= (n 0) 95)
+      (if (= (n 1) 48)
+        (do
+          (var ok true)
+          (for i 2 7
+            (def c (n i))
+            (unless (if (<= 48 c 57) true (if (<= 97 c 122) true (<= 65 c 90)))
+              (set ok false)))
+          ok)
+        false)
+      false)
+    false))
 (defn- block-binds-names? [block]
-  (var hit false)
+  (var all-bind true)
+  (var named false)
   (each x (tuple/slice block 1)
-    (if (tuple? x)
-      (if (>= (length x) 2)
-        (if (get binding-heads (x 0))
-          (if (symbol? (x 1))
-            (if (gensym-name? (x 1)) nil (set hit true))
-            (set hit true))))))
-  hit)
+    (if (if (tuple? x) (if (>= (length x) 2) (get binding-heads (x 0)) false) false)
+      (if (symbol? (x 1))
+        (if (gensym-name? (x 1)) nil (set named true))
+        (set named true))
+      (set all-bind false)))
+  (if all-bind named false))
 
 (defn analyze-unit [f]
   (when (get analyzed-files f) (break))

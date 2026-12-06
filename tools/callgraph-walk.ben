@@ -28,7 +28,53 @@
       (break)))
   found)
 
-(defn upvalue-name [d envidx upidx]
+# AI-authored (native-regression fix): Bender gensyms print as `_` plus a
+# six-digit base-62 counter (symcache.c bender_symbol_gen) that starts at
+# `_000000`; its leading digit stays 0 for the first 62^5 gensyms, so a
+# name of that exact shape with a 0 first digit is a gensym, while user
+# names such as `_result` are not.
+(defn gensym-name? [nm]
+  (if (= 7 (length nm))
+    (if (= (nm 0) 95)
+      (if (= (nm 1) 48)
+        (do
+          (var ok true)
+          (for i 2 7
+            (def c (nm i))
+            (unless (if (<= 48 c 57) true (if (<= 97 c 122) true (<= 65 c 90)))
+              (set ok false)))
+          ok)
+        false)
+      false)
+    false))
+
+# id -> [parent-id child-index], built on first use (pre-order layout).
+(def- parent-index @{})
+(defn- parent-of [id]
+  (when (empty? parent-index)
+    (def sizes @{})
+    (defn size [i]
+      (if (get sizes i) (get sizes i)
+        (do
+          (var n 1)
+          (var cid (+ i 1))
+          (each _ (or (((defs i) :d) :defs) @[])
+            (def s (size cid))
+            (+= n s)
+            (+= cid s))
+          (put sizes i n)
+          n)))
+    (for i 0 (length defs)
+      (var cid (+ i 1))
+      (var k 0)
+      (each _ (or (((defs i) :d) :defs) @[])
+        (put parent-index cid [i k])
+        (+= cid (size cid))
+        (++ k)))
+    (put parent-index -1 true))
+  (get parent-index id))
+
+(defn upvalue-name [d envidx upidx &opt id]
   # upvalue entries are [:upvalue envidx slot name] (the compiler encodes
   # the environment index in the entry's second field); ldu carries the
   # environment index in its second operand and the slot in its third.
@@ -38,28 +84,65 @@
   # bindings reuse temp slot numbers more often) exposed this on ttfx as a
   # call resolved to the wrong definition. Aliases (each's gensym) share a
   # slot with their name.
-  # AI-authored (native-regression fix): the LAST named (non-gensym)
-  # matching entry wins; a gensym is used only when no named entry exists
-  # (the first one, as before). The compiler lists every binding of the
-  # captured scope in order, including ones whose block has ended and whose
-  # slot a later binding reuses: a top-level (for k ...) or (each v ...)
-  # before (defn rotr ...) leaves the loop's bindings at rotr's slot first,
-  # so first-wins named the call target `_0000qH` or `v`. Since the unit
-  # thunk compiles such blocks unspliced (callgraph-units.ben), slot reuse
-  # is the norm; the latest named binding of a slot is the one live when
-  # later code runs, and an alias gensym (each's) never shadows its name.
+  # AI-authored (native-regression fix): resolve exactly or not at all.
+  # The closure's upvalue entries list the names of the FIRST capture's
+  # scope, including bindings of blocks that have ended (whose slot a later
+  # binding reuses) and omitting bindings of a still-open nested let/do.
+  # With the closure's definition id, the parent's symbolmap decides: a
+  # range entry [birth death slot name] of the captured slot that covers
+  # the parent's `clo` PC is the live binding; a listed name whose parent
+  # range does NOT cover it is stale and is dropped. A captured env of the
+  # parent (environments[envidx] >= 0) recurses into the parent's own
+  # upvalue. Otherwise the name stands only if exactly one distinct
+  # non-gensym name remains (or, with none, the first gensym alias);
+  # anything ambiguous is unresolved (nil), never guessed: Tier-A emits
+  # unguarded direct calls from resolved names.
   # (No extra and/or operands: their gensyms would renumber the analysed
   # program's gensyms and churn every golden output.)
-  (var found nil)
-  (var first-gensym nil)
-  (each e (or (d :symbolmap) @[])
-    (when (and (= 4 (length e)) (= :upvalue (e 0)) (= (e 2) upidx))
-      (when (= (e 1) envidx)
-        (def nm (string (e 3)))
-        (if (if (= 7 (length nm)) (= (nm 0) 95) false)
-          (if (nil? first-gensym) (set first-gensym nm))
-          (set found nm)))))
-  (if (nil? found) first-gensym found))
+  (def link (if id (parent-of id) nil))
+  (def penv (if link (get (or (d :environments) []) envidx) nil))
+  (def pd (if link ((defs (link 0)) :d) nil))
+  (def clo-pc
+    (if pd
+      (do
+        (var found nil)
+        (var pc 0)
+        (each ins (or (pd :bytecode) @[])
+          (if (nil? found)
+            (if (= 'clo (ins 0)) (if (= (ins 2) (link 1)) (set found pc))))
+          (++ pc))
+        found)
+      nil))
+  (cond
+    # Captured from the parent's own captured environment: ask the parent.
+    (if clo-pc (if (number? penv) (>= penv 0) false) false)
+    (upvalue-name pd penv upidx (link 0))
+    (do
+      (var live nil)
+      (def stale @{})
+      (when (if clo-pc (= penv -1) false)
+        (each e (or (pd :symbolmap) @[])
+          (when (and (= 4 (length e)) (number? (e 0)) (= (e 2) upidx))
+            (if (if (<= (e 0) clo-pc) (<= clo-pc (e 1)) false)
+              (set live (string (e 3)))
+              (put stale (string (e 3)) true)))))
+      (if live live
+        (do
+          (def named @{})
+          (var first-gensym nil)
+          (each e (or (d :symbolmap) @[])
+            (when (and (= 4 (length e)) (= :upvalue (e 0)) (= (e 2) upidx))
+              (when (= (e 1) envidx)
+                (def nm (string (e 3)))
+                (unless (get stale nm)
+                  (if (gensym-name? nm)
+                    (if (nil? first-gensym) (set first-gensym nm))
+                    (put named nm true))))))
+          (def ks (keys named))
+          (cond
+            (= 1 (length ks)) (ks 0)
+            (empty? ks) first-gensym
+            nil))))))
 
 # Ops without a destination slot (everything else writes (ins 1)).
 (def no-dest-ops
@@ -226,7 +309,7 @@
                 (++ resolved)
                 (set target caller-id))
               (= op 'ldu)
-              (do (def uname (if (>= (length ins) 4) (upvalue-name d (ins 2) (ins 3)) nil))
+              (do (def uname (if (>= (length ins) 4) (upvalue-name d (ins 2) (ins 3) caller-id) nil))
                 (if uname
                   (set target (resolve-name caller-id uname pc))
                   (array/push edges ["unknown" caller-id slot])))

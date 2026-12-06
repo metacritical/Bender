@@ -28,4 +28,28 @@ if grep -q 'registration refused' "$root/native.err"; then
     cat "$root/native.err" >&2; exit 1
 fi
 cmp "$root/native.out" "$root/interp.out"
+# A top-level let (scoping macro) stays one nested form, as in mkimage.
+cp test/native-unit-let.ben "$root/let.ben"
+BENDER_NO_PROFILE=1 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$root/let.ben" --native \
+    --no-auto-pgo --no-jit -o "$root/let" >"$root/let-build.log" 2>&1
+BENDER_NO_PROFILE=1 BENDER_JIT=off "$root/let" >"$root/let.out" 2>"$root/let.err"
+BENDER_NO_PROFILE=1 ./build/bender test/native-unit-let.ben >"$root/let-interp.out"
+if grep -q 'registration refused' "$root/let.err"; then
+    echo "top-level let: executor descriptor did not match the image" >&2
+    cat "$root/let.err" >&2; exit 1
+fi
+cmp "$root/let.out" "$root/let-interp.out"
+# Review repro: an upvalue captured from a still-open let at a slot an ended
+# block's named variable used first resolves exactly or not at all.
+cp test/native-upvalue-scope.ben "$root/scope.ben"
+BENDER_NO_PROFILE=1 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$root/scope.ben" --native \
+    --no-auto-pgo --no-jit -o "$root/scope" >"$root/scope-build.log" 2>&1
+grep -q '^def 4 ff ' "$root/scope-build.log"
+grep -q '^def 1 v ' "$root/scope-build.log"
+if grep -q '^calls 4 1$' "$root/scope-build.log"; then
+    echo "ff's call of h resolved to the top-level function v" >&2; exit 1
+fi
+BENDER_NO_PROFILE=1 BENDER_JIT=off "$root/scope" >"$root/scope.out" 2>/dev/null
+BENDER_NO_PROFILE=1 ./build/bender test/native-upvalue-scope.ben >"$root/scope-interp.out"
+cmp "$root/scope.out" "$root/scope-interp.out"
 echo "PASS native entry cost model, unit slot analysis and output parity"

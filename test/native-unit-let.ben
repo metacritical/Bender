@@ -1,0 +1,8 @@
+# AI-authored fixture: a top-level let block (a scoping macro) before the
+# definitions that main captures; must stay unspliced like mkimage compiles it.
+(def tbl @[1 2 3])
+(let [a 1 b 2] (put tbl 0 (+ a b)))
+(defn helper [x] (+ x (tbl 0)))
+(defn work [n] (var s 0) (for i 0 n (set s (+ s (band i 7) (tbl (band i 1))))) (+ s (helper 1)))
+(defn main [&] (var t 0) (for r 0 300 (set t (+ t (work 100)))) (print t))
+(os/exit (do (main) 0))

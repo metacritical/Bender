@@ -265,12 +265,14 @@
 (assert (= "helper" (W/upvalue-name upd 1 0)) "env 1 slot 0")
 (assert (= "groups" (W/upvalue-name upd 0 3)) "first entry of an env/slot wins (aliases)")
 (assert (nil? (W/upvalue-name upd 1 3)) "no entry for that env/slot: unresolved")
-# AI-authored (native-regression fix): a slot reused after a top-level
-# loop block ended resolves to its latest named binding.
+# AI-authored (native-regression fix): without the parent's ranges a reused
+# slot resolves only when one named binding remains (gensyms are aliases).
 (def reuse {:symbolmap [[:upvalue 0 4 '_000005] [:upvalue 0 7 'k] [:upvalue 0 7 'v]
                         [:upvalue 0 4 'lsr] [:upvalue 0 7 'rotr]]})
-(assert (= "lsr" (W/upvalue-name reuse 0 4)) "a reused slot names its latest binding, not a gensym")
-(assert (= "rotr" (W/upvalue-name reuse 0 7)) "a reused slot names its latest binding, not a stale name")
+(assert (= "lsr" (W/upvalue-name reuse 0 4)) "a slot with one named binding and a gensym resolves to the name")
+(assert (nil? (W/upvalue-name reuse 0 7)) "several named bindings of a slot without parent ranges: unresolved")
+(assert (W/gensym-name? "_0000qH") "gensym shape")
+(assert (not (W/gensym-name? "_result")) "a user name of gensym length is not a gensym")
 (assert (= "_000005" (W/upvalue-name {:symbolmap [[:upvalue 0 4 '_000005]]} 0 4)) "gensym-only slot")
 
 (end-suite)

@@ -3506,7 +3506,9 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
 #endif
     BenderSignal signal = bender_continue(fiber, in, out);
 #ifdef BENDER_NATIVE_EXECUTORS
-    bender_vm.native_stepping--;
+    /* Saturating: a bender_init on this thread during the step resets the
+     * count, and the gate must not stay closed by a negative count. */
+    if (bender_vm.native_stepping > 0) bender_vm.native_stepping--;
     bender_native_gate_refresh();
 #endif
 
