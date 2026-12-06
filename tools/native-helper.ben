@@ -9,7 +9,7 @@
 #
 #   bender_native_helper_prove(f, callee, &nx_<code>_code, argc, &gate)
 #     (once per definition and executor invocation), frames and budget
-#   if budget > 0 and nx_hb_<id>(callee, args, &result, &polls, budget, ep1):
+#   if budget > 0 and nx_hb_<id>(callee, args, &result, &polls, budget, &gate):
 #       charge polls, store result, continue at the next PC
 #   else: the ordinary call ladder at the same PC (nothing was touched)
 #
@@ -96,7 +96,9 @@
   (defn body-for [cid stack]
     (def hit (get memo cid))
     (cond
-      (not (nil? hit)) (if hit hit nil)
+      # A memoized body brings its whole subtree: refuse it where the
+      # current nesting plus that subtree would exceed max-depth.
+      (not (nil? hit)) (if hit (if (> (+ (length stack) (hit :depth)) max-depth) nil hit) nil)
       (index-of cid stack) nil
       (>= (length stack) max-depth) nil
       (do
@@ -110,12 +112,15 @@
               (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
               (def fname (string "nx_hb_" cid))
               (def nested-hr @[0])
+              (def nested-depth @[0])
               (def ext (or (get extern-map cid) @{}))
               (def built
                 (body/build fname d (or (get call-map cid) @{})
                             (fn [tid]
                               (def sub (body-for tid [;stack cid]))
-                              (when sub (put nested-hr 0 (max (nested-hr 0) (sub :headroom))))
+                              (when sub
+                                (put nested-hr 0 (max (nested-hr 0) (sub :headroom)))
+                                (put nested-depth 0 (max (nested-depth 0) (sub :depth))))
                               sub)
                             (fn [pc] (core-callable? (get ext pc)))))
               (if built
@@ -126,6 +131,8 @@
                     (put shape-key->id ckey code-id))
                   @{:fn fname :code (string "nx_" code-id "_code") :code-id code-id
                     :arity (d :arity) :name name :c (built :c)
+                    # Bodies on the deepest nesting chain, this one included.
+                    :depth (+ 1 (nested-depth 0))
                     # VM frames along the deepest chain: slots, frame
                     # header (counted as 16) and up to 8 pushed arguments.
                     :headroom (+ (d :slotcount) 24 (nested-hr 0))})
@@ -171,7 +178,7 @@
       (buffer/push-string c (string "static const BenderNativeCode nx_" id "_code;\n")))
     (each cid order
       (buffer/push-string c (string "static int " ((memo cid) :fn)
-                                    "(BenderFunction *fn, const Bender *argv, Bender *out, int32_t *polls, int32_t budget, uint64_t ep1);\n")))
+                                    "(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g);\n")))
     (each cid order (buffer/push-string c ((memo cid) :c))))
   @{:sites sites :c (string c) :lines lines :shapes new-shapes})
 

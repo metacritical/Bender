@@ -4,7 +4,8 @@
 # A body is a C translation of one Bender function definition:
 #
 #   static int nx_hb_<id>(BenderFunction *fn, const Bender *argv, Bender *out,
-#                         int32_t *polls, int32_t budget, uint64_t ep1)
+#                         int64_t *polls, int64_t budget,
+#                         const BenderNativeHelperGate *g)
 #
 # It computes the function's result for the live closure `fn` without a VM
 # frame and returns 1, or returns 0 ("deopt") BEFORE any observable effect,
@@ -34,8 +35,13 @@
 #
 # Polls: one per evaluated call (the VM's JOP_CALL/JOP_TAILCALL poll) and one
 # per taken backward jump (vm_backedge_poll), counted in `np`; a body deopts
-# as soon as the count would exceed `budget` (bender_native_helper_budget).
-# `ep1` is the code-mutation epoch (+1) the outermost site's proof holds for.
+# as soon as the count would exceed `budget` (bender_native_helper_budget;
+# 64-bit, so an unlimited budget cannot wrap). Every back edge also re-reads
+# the interrupt flag (bender_native_helper_suspended, a relaxed load): an
+# interrupt requested by another thread while a long loop runs makes the
+# body deopt, and the VM's re-executed call takes it at its own poll.
+# `g` is the outermost site's gate: its epoch1 is the code-mutation epoch
+# (+1) the identity proofs hold for.
 #
 # Written without gensym-producing macros where it runs at emit time on the
 # analysed program's data (the callgraph-golden contract of loop-executor).
@@ -76,6 +82,7 @@
     "/* AI-authored (Phase 3b) helper bodies (tools/native-helper-body.ben). */\n"
     "#include <float.h>\n#include <math.h>\n#include <stdint.h>\n#include <bender-native-helper.h>\n"
     "#ifdef __FAST_MATH__\n#error Native helper bodies require strict floating-point semantics\n#endif\n"
+    "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"fp-contract=off\")\n#endif\n"
     "#pragma STDC FP_CONTRACT OFF\n"
     "#ifndef NXH_PRELUDE\n#define NXH_PRELUDE 1\n#if defined(__GNUC__) || defined(__clang__)\n#define NXH_MAYBE_UNUSED __attribute__((unused))\n#else\n#define NXH_MAYBE_UNUSED\n#endif\n"
     "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
@@ -176,7 +183,7 @@
       (out "    " (R a) " = " expr ";")
       (put f a nil)))
   (defn truth [i] (if (= :bool (f i)) (C i) (string "bender_truthy(" (R i) ")")))
-  (defn poll [] (out "    if (++np > budget) return 0;"))
+  (defn poll [] (out "    if (++np > budget || bender_native_helper_suspended(g)) return 0;"))
   (defn int32! [i] (out "    if (!bender_checkintrange(" (X i) ")) return 0;"))
   (defn uint32! [i] (out "    if (!bender_checkuintrange(" (X i) ")) return 0;"))
   (def next1 [[(+ pc 1) st]])
@@ -206,7 +213,7 @@
              " || nd->native_inline_epoch != ep1 || (nf->gc.flags & BENDER_FUNCFLAG_TRACE))"
              " && !bender_native_helper_nested_ok(nxc, &" (helper :code) ", " argc ")) return 0;")
         (out "        if (++np > budget) return 0;")
-        (out "        *polls = np; if (!" (helper :fn) "(nf, a, &nxv, polls, budget, ep1)) return 0; np = *polls; }"))
+        (out "        *polls = np; if (!" (helper :fn) "(nf, a, &nxv, polls, budget, g)) return 0; np = *polls; }"))
       math
       (do
         (out "      if (!bender_checktype(nxc, BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(nxc)) != " argc ") return 0;")
@@ -427,7 +434,7 @@
                           (= op 'jmpno) (string "!" (truth a))
                           (= op 'jmpni) (string "bender_checktype(" (R a) ", BENDER_NIL)")
                           (string "!bender_checktype(" (R a) ", BENDER_NIL)")))
-          (out "    if (" test ") { " (if (<= t pc) "if (++np > budget) return 0; " "") "goto L" t "; }"))
+          (out "    if (" test ") { " (if (<= t pc) "if (++np > budget || bender_native_helper_suspended(g)) return 0; " "") "goto L" t "; }"))
         (def st2 (st-clone st))
         (def r @[[(+ pc 1) st]])
         (if (or (< t 0) (>= t n)) (set fail true) (array/push r [t st2]))
@@ -516,11 +523,11 @@
         (do
           (def b @"")
           (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
-          (out "static int " fname "(BenderFunction *fn, const Bender *argv, Bender *out, int32_t *polls, int32_t budget, uint64_t ep1) {")
+          (out "static int " fname "(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g) {")
           (out "#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0")
-          (out "    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) ep1; return 0;")
+          (out "    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) g; return 0;")
           (out "#else")
-          (out "    const Bender *K = fn->def->constants; int32_t np = *polls;")
+          (out "    const Bender *K = fn->def->constants; int64_t np = *polls; const uint64_t ep1 = g->epoch1;")
           (out "    Bender a[" max-pend "]; double ad[" max-pend "];")
           (var i 0)
           (while (< i nslots)

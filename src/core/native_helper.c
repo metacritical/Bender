@@ -98,6 +98,14 @@ BENDER_API int32_t bender_native_poll_budget(void) {
 #endif
 }
 
+BENDER_API int bender_native_suspend_pending(void) {
+#ifdef BENDER_NO_INTERPRETER_INTERRUPT
+    return 0;
+#else
+    return 0 != bender_atomic_load_relaxed(&bender_vm.auto_suspend);
+#endif
+}
+
 BENDER_API int bender_native_helper_prove(BenderFiber *fiber, Bender callee,
         const BenderNativeCode *code, int32_t argc, BenderNativeHelperGate *gate) {
 #ifdef BENDER_NATIVE_EXECUTORS

@@ -55,6 +55,7 @@
 (import ./bytecode-compat :as bc-compat)
 
 (import ./loop-executor :as loop-executor)
+(import ./native-exact-divide :as exact-divide)
 
 (def- max-inline-ops 200)
 (def- min-site-calls 64)
@@ -276,6 +277,7 @@
   (def nslots (cd :slotcount))
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (out exact-divide/prelude)
   (out "static int " fname "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {")
   (out "    const Bender *K = cd->constants;")
   (out "    Bender r[" (max 1 nslots) "]; Bender a[8]; int32_t na = 0;")
@@ -299,12 +301,16 @@
         (= op 'ldf) (out "    " (r (ins 1)) " = bender_wrap_false(); " nxt)
         (= op 'movn) (out "    " (r (ins 1)) " = " (r (ins 2)) "; " nxt)
         (= op 'movf) (out "    " (r (ins 2)) " = " (r (ins 1)) "; " nxt)
+        # AI-authored (Phase 3b review): operands behind the opaque barrier
+        # (tools/native-exact-divide.ben), so no literal folds x * -1.
         (get arith op)
         (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
-             (r (ins 1)) " = bender_wrap_number(" (un (r (ins 2))) " " (arith op) " " (un (r (ins 3))) "); " nxt)
+             "{ double nxa1_ = " (un (r (ins 2))) ", nxa2_ = " (un (r (ins 3))) "; NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_); "
+             (r (ins 1)) " = bender_wrap_number(nxa1_ " (arith op) " nxa2_); } " nxt)
         (get arith-im op)
         (out "    if (!" (num (r (ins 2))) ") return 0; "
-             (r (ins 1)) " = bender_wrap_number(" (un (r (ins 2))) " " (arith-im op) " (double)(" (ins 3) ")); " nxt)
+             "{ double nxa1_ = " (un (r (ins 2))) ", nxa2_ = (double)(" (ins 3) "); NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_); "
+             (r (ins 1)) " = bender_wrap_number(nxa1_ " (arith-im op) " nxa2_); } " nxt)
         (= op 'mod)
         (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
              "{ double x1 = " (un (r (ins 2))) ", x2 = " (un (r (ins 3))) "; "

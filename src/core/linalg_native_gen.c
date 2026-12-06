@@ -75,6 +75,9 @@ static inline int lanx_checkint(Bender x) {
 #ifdef __FAST_MATH__
 #error Native helper bodies require strict floating-point semantics
 #endif
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("fp-contract=off")
+#endif
 #pragma STDC FP_CONTRACT OFF
 #ifndef laNXH_PRELUDE
 #define laNXH_PRELUDE 1
@@ -108,12 +111,12 @@ laNXH_MAYBE_UNUSED static inline uint32_t lanxh_ushr32(uint32_t x, int32_t n) {
 }
 #endif
 static const BenderNativeCode lanx_96_code;
-static int lanx_hb_96(BenderFunction *fn, const Bender *argv, Bender *out, int32_t *polls, int32_t budget, uint64_t ep1);
-static int lanx_hb_96(BenderFunction *fn, const Bender *argv, Bender *out, int32_t *polls, int32_t budget, uint64_t ep1) {
+static int lanx_hb_96(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g);
+static int lanx_hb_96(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g) {
 #if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0
-    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) ep1; return 0;
+    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) g; return 0;
 #else
-    const Bender *K = fn->def->constants; int32_t np = *polls;
+    const Bender *K = fn->def->constants; int64_t np = *polls; const uint64_t ep1 = g->epoch1;
     Bender a[8]; double ad[8];
     Bender hr0 = argv[0]; double hx0 = 0; int hc0 = 0;
     (void) hr0; (void) hx0; (void) hc0;
@@ -194,7 +197,7 @@ L19:;
 L20:;
     hx6 = hx6 + hx11; hr6 = bender_wrap_number(hx6);
     hx7 = hx7 + lanxh_k((double)(1)); hr7 = bender_wrap_number(hx7);
-    if (++np > budget) return 0;
+    if (++np > budget || bender_native_helper_suspended(g)) return 0;
     goto L2;
 L23:;
     *out = hr6; *polls = np; return 1;
@@ -398,6 +401,9 @@ static const BenderNativeConstant lanx_2_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_2_mask[] = {0xffffffffffffffff,0x00000fffffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_2_2_probe_[3];
@@ -884,7 +890,7 @@ laNXLS_TICK(); laNXLS_RETIRE(3);
   lanxls_d6_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_d7_ = 256.0;
+lanxls_d7_ = laNXLS_OPAQUE(256.0);
 laNXLS_TICK(); laNXLS_RETIRE(5);
 lanxls_d8_ = lanxls_d3_ + lanxls_d7_;
 laNXLS_TICK(); laNXLS_RETIRE(6);
@@ -896,7 +902,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_d7_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d9_ = 512.0;
+lanxls_d9_ = laNXLS_OPAQUE(512.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 lanxls_d8_ = lanxls_d3_ + lanxls_d9_;
 laNXLS_TICK(); laNXLS_RETIRE(9);
@@ -908,7 +914,7 @@ laNXLS_TICK(); laNXLS_RETIRE(9);
   lanxls_d9_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d10_ = 768.0;
+lanxls_d10_ = laNXLS_OPAQUE(768.0);
 laNXLS_TICK(); laNXLS_RETIRE(11);
 lanxls_d8_ = lanxls_d3_ + lanxls_d10_;
 laNXLS_TICK(); laNXLS_RETIRE(12);
@@ -920,7 +926,7 @@ laNXLS_TICK(); laNXLS_RETIRE(12);
   lanxls_d10_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(13);
-lanxls_d11_ = 1024.0;
+lanxls_d11_ = laNXLS_OPAQUE(1024.0);
 laNXLS_TICK(); laNXLS_RETIRE(14);
 lanxls_d8_ = lanxls_d3_ + lanxls_d11_;
 laNXLS_TICK(); laNXLS_RETIRE(15);
@@ -932,7 +938,7 @@ laNXLS_TICK(); laNXLS_RETIRE(15);
   lanxls_d11_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(16);
-lanxls_d12_ = 1280.0;
+lanxls_d12_ = laNXLS_OPAQUE(1280.0);
 laNXLS_TICK(); laNXLS_RETIRE(17);
 lanxls_d8_ = lanxls_d3_ + lanxls_d12_;
 laNXLS_TICK(); laNXLS_RETIRE(18);
@@ -1088,7 +1094,7 @@ laNXLS_TICK(); laNXLS_RETIRE(87);
   lanxls_e0_[lanxls_ix_] = lanxls_d7_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(88);
-lanxls_d23_ = 256.0;
+lanxls_d23_ = laNXLS_OPAQUE(256.0);
 laNXLS_TICK(); laNXLS_RETIRE(89);
 lanxls_d19_ = lanxls_d3_ + lanxls_d23_;
 laNXLS_TICK(); laNXLS_RETIRE(90);
@@ -1100,7 +1106,7 @@ laNXLS_TICK(); laNXLS_RETIRE(90);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(91);
-lanxls_d23_ = 512.0;
+lanxls_d23_ = laNXLS_OPAQUE(512.0);
 laNXLS_TICK(); laNXLS_RETIRE(92);
 lanxls_d19_ = lanxls_d3_ + lanxls_d23_;
 laNXLS_TICK(); laNXLS_RETIRE(93);
@@ -1112,7 +1118,7 @@ laNXLS_TICK(); laNXLS_RETIRE(93);
   lanxls_e0_[lanxls_ix_] = lanxls_d16_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(94);
-lanxls_d23_ = 768.0;
+lanxls_d23_ = laNXLS_OPAQUE(768.0);
 laNXLS_TICK(); laNXLS_RETIRE(95);
 lanxls_d19_ = lanxls_d3_ + lanxls_d23_;
 laNXLS_TICK(); laNXLS_RETIRE(96);
@@ -1124,7 +1130,7 @@ laNXLS_TICK(); laNXLS_RETIRE(96);
   lanxls_e0_[lanxls_ix_] = lanxls_d11_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(97);
-lanxls_d23_ = 1024.0;
+lanxls_d23_ = laNXLS_OPAQUE(1024.0);
 laNXLS_TICK(); laNXLS_RETIRE(98);
 lanxls_d19_ = lanxls_d3_ + lanxls_d23_;
 laNXLS_TICK(); laNXLS_RETIRE(99);
@@ -1136,7 +1142,7 @@ laNXLS_TICK(); laNXLS_RETIRE(99);
   lanxls_e0_[lanxls_ix_] = lanxls_d12_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(100);
-lanxls_d23_ = 1280.0;
+lanxls_d23_ = laNXLS_OPAQUE(1280.0);
 laNXLS_TICK(); laNXLS_RETIRE(101);
 lanxls_d19_ = lanxls_d3_ + lanxls_d23_;
 laNXLS_TICK(); laNXLS_RETIRE(102);
@@ -1162,7 +1168,7 @@ laNXLS_TICK(); laNXLS_RETIRE(106);
   lanxls_e1_[lanxls_ix_] = lanxls_d23_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(107);
-lanxls_d3_ = lanxls_d3_ + 1.0;
+lanxls_d3_ = lanxls_d3_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(108);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(109); goto lanxls_iter_2_; }
@@ -1884,6 +1890,9 @@ laNX_TICK();
 s[4] = bender_wrap_integer(256); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_2_2(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -5288,6 +5297,9 @@ static const BenderNativeConstant lanx_7_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_7_mask[] = {0x00000000000003ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_7_1_probe_[3];
@@ -5533,7 +5545,7 @@ laNXLS_TICK(); laNXLS_RETIRE(5);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d5_ = lanxls_d5_ + 1.0;
+lanxls_d5_ = lanxls_d5_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(7);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(8); goto lanxls_iter_1_; }
@@ -5653,6 +5665,9 @@ laNX_TICK();
 s[5] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_7_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -5959,6 +5974,9 @@ static const BenderNativeConstant lanx_8_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_8_mask[] = {0xfffff8e3c7e3fff1,0x000000000000003f};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_8_64_probe_[3];
@@ -6186,7 +6204,7 @@ laNXLS_TICK(); laNXLS_RETIRE(68);
   lanxls_e1_[lanxls_ix_] = lanxls_d11_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(69);
-lanxls_d9_ = lanxls_d9_ + 1.0;
+lanxls_d9_ = lanxls_d9_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(70);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(71); goto lanxls_iter_64_; }
@@ -7836,6 +7854,9 @@ laNX_TICK();
 s[9] = s[2]; laNX_RETIRE(63);
 L64:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_8_64(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -8141,6 +8162,9 @@ static const BenderNativeConstant lanx_9_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_9_mask[] = {0x001ffe3e23fff8f0};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_9_45_probe_[3];
@@ -8361,7 +8385,7 @@ bender_native_poll_consume_visible(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(54);
 }
 laNXLS_TICK(); laNXLS_RETIRE(46);
-lanxls_d6_ = lanxls_d2_ + 1.0;
+lanxls_d6_ = lanxls_d2_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(47);
 {
   double lanxls_ky_ = lanxls_d6_;
@@ -8391,7 +8415,7 @@ laNXLS_TICK(); laNXLS_RETIRE(50);
   lanxls_e0_[lanxls_ix_] = lanxls_d8_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(51);
-lanxls_d2_ = lanxls_d2_ + 1.0;
+lanxls_d2_ = lanxls_d2_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(52);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(53); goto lanxls_iter_45_; }
@@ -9390,6 +9414,9 @@ laNX_TICK();
 s[4] = bender_wrap_integer(128); laNX_RETIRE(44);
 L45:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_9_45(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -9728,6 +9755,9 @@ static const BenderNativeConstant lanx_10_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_10_mask[] = {0x00000007ffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_10_2_probe_[3];
@@ -9916,15 +9946,15 @@ laNXLS_TICK(); laNXLS_RETIRE(5);
   lanxls_d12_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d13_ = 2.0;
+lanxls_d13_ = laNXLS_OPAQUE(2.0);
 laNXLS_TICK(); laNXLS_RETIRE(7);
 lanxls_d11_ = lanxls_d13_ * lanxls_d12_;
 laNXLS_TICK(); laNXLS_RETIRE(8);
-lanxls_d12_ = lanxls_d11_ - 1.0;
+lanxls_d12_ = lanxls_d11_ - laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(9);
 lanxls_d11_ = lanxls_d8_ + lanxls_d8_;
 laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d11_ = lanxls_d11_ + 1.0;
+lanxls_d11_ = lanxls_d11_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(11);
 {
   double lanxls_ky_ = lanxls_d11_;
@@ -9934,7 +9964,7 @@ laNXLS_TICK(); laNXLS_RETIRE(11);
   lanxls_d13_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(12);
-lanxls_d14_ = 128.0;
+lanxls_d14_ = laNXLS_OPAQUE(128.0);
 laNXLS_TICK(); laNXLS_RETIRE(13);
 lanxls_d11_ = lanxls_d14_ * lanxls_d13_;
 laNXLS_TICK(); laNXLS_RETIRE(14);
@@ -9962,7 +9992,7 @@ lanxls_b14_ = __builtin_isless(lanxls_d12_, lanxls_d11_);
 laNXLS_TICK(); laNXLS_RETIRE(22);
 laNXLS_TICK(); laNXLS_RETIRE(23);
 if (!lanxls_b14_) goto lanxls_2_pc33_;
-lanxls_d15_ = 0.0;
+lanxls_d15_ = laNXLS_OPAQUE(0.0);
 lanxls_w15_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(24);
 lanxls_d16_ = lanxls_d15_ - lanxls_d11_;
@@ -10006,10 +10036,10 @@ lanxls_2_pc33_:;
   lanxls_e6_[lanxls_ix_] = lanxls_d10_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(33);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(34);
 lanxls_2_pc35_:;
-lanxls_d8_ = lanxls_d8_ + 1.0;
+lanxls_d8_ = lanxls_d8_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(35);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(36); goto lanxls_iter_2_; }
@@ -10259,6 +10289,9 @@ laNX_TICK();
 s[8] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_10_2(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -13411,6 +13444,9 @@ static const BenderNativeConstant lanx_12_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_12_mask[] = {0xfc7e3ff1f8f8f011,0x00000000000fffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_12_62_probe_[3];
@@ -13607,7 +13643,7 @@ laNXLS_TICK(); laNXLS_RETIRE(66);
   lanxls_e1_[lanxls_ix_] = lanxls_d19_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(67);
-lanxls_d16_ = lanxls_d16_ + 1.0;
+lanxls_d16_ = lanxls_d16_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(68);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(69); goto lanxls_iter_62_; }
@@ -13798,7 +13834,7 @@ laNXLS_TICK(); laNXLS_RETIRE(82);
   lanxls_e1_[lanxls_ix_] = lanxls_d15_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(83);
-lanxls_d10_ = lanxls_d10_ + 1.0;
+lanxls_d10_ = lanxls_d10_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(84);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(85); goto lanxls_iter_78_; }
@@ -15059,6 +15095,9 @@ laNX_TICK();
 s[16] = bender_wrap_integer(0); laNX_RETIRE(61);
 L62:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_12_62(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -15192,6 +15231,9 @@ laNX_NUM(3,77);
   s[12] = bender_wrap_number(lanxa1_ + lanxa2_); }
 L78:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_12_78(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -18697,6 +18739,9 @@ static const BenderNativeConstant lanx_34_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_34_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_34_1_probe_[3];
@@ -18869,7 +18914,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -18982,6 +19027,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_34_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -19289,6 +19337,9 @@ static const BenderNativeConstant lanx_35_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_35_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_35_1_probe_[3];
@@ -19409,7 +19460,7 @@ laNXLS_TICK(); laNXLS_RETIRE(5);
 laNXLS_TICK(); laNXLS_RETIRE(6);
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d8_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_7_;
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -19522,6 +19573,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_35_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -19834,6 +19888,9 @@ static const BenderNativeConstant lanx_36_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_36_mask[] = {0xc63f00ff8c040807,0x00000000003f0811};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_36_64_probe_[3];
@@ -19918,7 +19975,7 @@ if (*lanxls_view_.quantum) {
 if (!bender_native_poll_room_visible(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_64_:;
-lanxls_d18_ = 0.0;
+lanxls_d18_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(64);
 lanxls_b17_ = __builtin_isgreaterequal(lanxls_d16_, lanxls_d18_);
 laNXLS_TICK(); laNXLS_RETIRE(65);
@@ -19954,7 +20011,7 @@ laNXLS_TICK(); laNXLS_RETIRE(66);
   lanxls_d18_ = bender_unwrap_number(lanxls_el_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(67);
-lanxls_d20_ = 1.0;
+lanxls_d20_ = laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(68);
 lanxls_d19_ = lanxls_d20_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(69);
@@ -20045,11 +20102,11 @@ lanxls_d20_ = lanxls_d18_ * lanxls_d19_;
 laNXLS_TICK(); laNXLS_RETIRE(80);
 lanxls_d10_ = lanxls_d10_ - lanxls_d20_;
 laNXLS_TICK(); laNXLS_RETIRE(81);
-lanxls_d18_ = 0.0;
+lanxls_d18_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(82);
 if (!laNXLS_ARRAY_PUT(s[7], bender_wrap_number(lanxls_d16_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_64_83_;
 laNXLS_TICK(); laNXLS_RETIRE(83);
-lanxls_d16_ = lanxls_d16_ - 1.0;
+lanxls_d16_ = lanxls_d16_ - laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(84);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(85); goto lanxls_iter_64_; }
@@ -21768,6 +21825,9 @@ laNX_NUM(6,63);
   s[16] = bender_wrap_number(lanxa1_ - lanxa2_); }
 L64:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_36_64(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -22643,6 +22703,9 @@ static const BenderNativeConstant lanx_47_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_47_mask[] = {0x0000000000001fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_47_1_probe_[3];
@@ -22922,7 +22985,7 @@ laNXLS_TICK(); laNXLS_RETIRE(8);
   lanxls_e0_[lanxls_ix_] = lanxls_d10_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(10);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(11); goto lanxls_iter_1_; }
@@ -23067,6 +23130,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_47_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -23412,6 +23478,9 @@ static const BenderNativeConstant lanx_48_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_48_mask[] = {0x0000000000001fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_48_1_probe_[3];
@@ -23691,7 +23760,7 @@ laNXLS_TICK(); laNXLS_RETIRE(8);
   lanxls_e0_[lanxls_ix_] = lanxls_d10_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(10);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(11); goto lanxls_iter_1_; }
@@ -23836,6 +23905,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_48_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -24181,6 +24253,9 @@ static const BenderNativeConstant lanx_49_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_49_mask[] = {0x0000000000001fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_49_1_probe_[3];
@@ -24460,7 +24535,7 @@ laNXLS_TICK(); laNXLS_RETIRE(8);
   lanxls_e0_[lanxls_ix_] = lanxls_d10_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(10);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(11); goto lanxls_iter_1_; }
@@ -24605,6 +24680,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_49_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -24950,6 +25028,9 @@ static const BenderNativeConstant lanx_50_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_50_mask[] = {0x0000000000001fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_50_1_probe_[3];
@@ -25231,7 +25312,7 @@ laNXLS_TICK(); laNXLS_RETIRE(8);
   lanxls_e0_[lanxls_ix_] = lanxls_d10_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(10);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(11); goto lanxls_iter_1_; }
@@ -25370,6 +25451,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_50_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -25714,6 +25798,9 @@ static const BenderNativeConstant lanx_51_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_51_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_51_1_probe_[3];
@@ -25965,7 +26052,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -26086,6 +26173,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_51_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -26393,6 +26483,9 @@ static const BenderNativeConstant lanx_52_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_52_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_52_1_probe_[3];
@@ -26644,7 +26737,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -26765,6 +26858,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_52_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -27072,6 +27168,9 @@ static const BenderNativeConstant lanx_53_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_53_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_53_1_probe_[3];
@@ -27323,7 +27422,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -27444,6 +27543,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_53_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -27751,6 +27853,9 @@ static const BenderNativeConstant lanx_54_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_54_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_54_1_probe_[3];
@@ -28004,7 +28109,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -28121,6 +28226,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_54_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -28427,6 +28535,9 @@ static const BenderNativeConstant lanx_55_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_55_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_55_1_probe_[3];
@@ -28678,7 +28789,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -28799,6 +28910,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_55_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -29106,6 +29220,9 @@ static const BenderNativeConstant lanx_56_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_56_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_56_1_probe_[3];
@@ -29357,7 +29474,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -29478,6 +29595,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_56_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -29785,6 +29905,9 @@ static const BenderNativeConstant lanx_57_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_57_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_57_1_probe_[3];
@@ -30036,7 +30159,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -30157,6 +30280,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_57_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -30464,6 +30590,9 @@ static const BenderNativeConstant lanx_58_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_58_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_58_1_probe_[3];
@@ -30717,7 +30846,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d9_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -30834,6 +30963,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_58_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -31140,6 +31272,9 @@ static const BenderNativeConstant lanx_59_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_59_mask[] = {0x0fffffffffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_59_3_probe_[3];
@@ -31293,7 +31428,7 @@ lanxls_d16_ = lanxls_d14_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d13_), bender_wrap_number(lanxls_d16_))) goto lanxls_xb_3_13_;
 laNXLS_TICK(); laNXLS_RETIRE(13);
-lanxls_d11_ = lanxls_d11_ + 1.0;
+lanxls_d11_ = lanxls_d11_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(14);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(15); goto lanxls_iter_3_; }
@@ -31499,7 +31634,7 @@ lanxls_d18_ = lanxls_d15_ - lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(28);
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_19_29_;
 laNXLS_TICK(); laNXLS_RETIRE(29);
-lanxls_d12_ = lanxls_d12_ + 1.0;
+lanxls_d12_ = lanxls_d12_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(30);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(31); goto lanxls_iter_19_; }
@@ -31705,7 +31840,7 @@ lanxls_d19_ = lanxls_d16_ * lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(44);
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_35_45_;
 laNXLS_TICK(); laNXLS_RETIRE(45);
-lanxls_d17_ = lanxls_d17_ + 1.0;
+lanxls_d17_ = lanxls_d17_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(46);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(47); goto lanxls_iter_35_; }
@@ -31913,7 +32048,7 @@ lanxls_d19_ = lanxls_d16_ / lanxls_q_; }
 laNXLS_TICK(); laNXLS_RETIRE(58);
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_49_59_;
 laNXLS_TICK(); laNXLS_RETIRE(59);
-lanxls_d17_ = lanxls_d17_ + 1.0;
+lanxls_d17_ = lanxls_d17_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(60);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(61); goto lanxls_iter_49_; }
@@ -32103,6 +32238,9 @@ laNX_TICK();
 s[11] = bender_wrap_integer(0); laNX_RETIRE(2);
 L3:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_3(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -32268,6 +32406,9 @@ laNX_TICK();
 s[12] = bender_wrap_integer(0); laNX_RETIRE(18);
 L19:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_19(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -32433,6 +32574,9 @@ laNX_TICK();
 s[17] = bender_wrap_integer(0); laNX_RETIRE(34);
 L35:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_35(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -32589,6 +32733,9 @@ laNX_TICK();
 s[17] = bender_wrap_integer(0); laNX_RETIRE(48);
 L49:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_49(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -32953,6 +33100,9 @@ static const BenderNativeConstant lanx_64_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_64_mask[] = {0xfffffff800003800,0x00000000000fffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_64_39_probe_[3];
@@ -33198,7 +33348,7 @@ laNXLS_TICK(); laNXLS_RETIRE(82);
 lanxls_39_pc83_:;
 if (!laNXLS_ARRAY_PUT(s[8], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d15_))) goto lanxls_xb_39_83_;
 laNXLS_TICK(); laNXLS_RETIRE(83);
-lanxls_d12_ = lanxls_d12_ + 1.0;
+lanxls_d12_ = lanxls_d12_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(84);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(85); goto lanxls_iter_39_; }
@@ -35632,6 +35782,9 @@ laNX_TICK();
 s[12] = bender_wrap_integer(0); laNX_RETIRE(38);
 L39:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_64_39(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -36101,6 +36254,9 @@ static const BenderNativeConstant lanx_65_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_65_mask[] = {0x3fc00001c1c00020,0xf181fffc00000000,0x1c7031e3fffe31ff,0x0000000000fc0201};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_65_188_probe_[3];
@@ -36192,7 +36348,7 @@ if (*lanxls_view_.quantum) {
 if (!bender_native_poll_room_visible(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_188_:;
-lanxls_d25_ = 0.0;
+lanxls_d25_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(188);
 lanxls_b22_ = __builtin_isgreaterequal(lanxls_d23_, lanxls_d25_);
 laNXLS_TICK(); laNXLS_RETIRE(189);
@@ -36230,7 +36386,7 @@ laNXLS_TICK(); laNXLS_RETIRE(190);
   lanxls_d25_ = bender_unwrap_number(lanxls_el_);
 }
 laNXLS_TICK(); laNXLS_RETIRE(191);
-lanxls_d26_ = 1.0;
+lanxls_d26_ = laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(192);
 lanxls_d24_ = lanxls_d26_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(193);
@@ -36367,11 +36523,11 @@ lanxls_d26_ = lanxls_d25_ * lanxls_d24_;
 laNXLS_TICK(); laNXLS_RETIRE(210);
 lanxls_d16_ = lanxls_d16_ - lanxls_d26_;
 laNXLS_TICK(); laNXLS_RETIRE(211);
-lanxls_d25_ = 0.0;
+lanxls_d25_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(212);
 if (!laNXLS_ARRAY_PUT(s[14], bender_wrap_number(lanxls_d23_), bender_wrap_number(lanxls_d25_))) goto lanxls_xb_188_213_;
 laNXLS_TICK(); laNXLS_RETIRE(213);
-lanxls_d23_ = lanxls_d23_ - 1.0;
+lanxls_d23_ = lanxls_d23_ - laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(214);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(215); goto lanxls_iter_188_; }
@@ -42825,6 +42981,9 @@ laNX_NUM(12,187);
   s[23] = bender_wrap_number(lanxa1_ - lanxa2_); }
 L188:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_65_188(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -43995,6 +44154,9 @@ static const BenderNativeConstant lanx_68_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_68_mask[] = {0x00000000000003ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_68_2_probe_[3];
@@ -44219,7 +44381,7 @@ laNXLS_TICK(); laNXLS_RETIRE(4);
 laNXLS_TICK(); laNXLS_RETIRE(5);
 lanxls_d3_ = lanxls_d3_ + lanxls_d7_;
 laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d4_ = lanxls_d4_ + 1.0;
+lanxls_d4_ = lanxls_d4_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(7);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(8); goto lanxls_iter_2_; }
@@ -44332,6 +44494,9 @@ laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_68_2(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -44619,6 +44784,9 @@ static const BenderNativeConstant lanx_69_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_69_mask[] = {0x00000000000003ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_69_2_probe_[3];
@@ -44728,7 +44896,7 @@ laNXLS_TICK(); laNXLS_RETIRE(4);
 laNXLS_TICK(); laNXLS_RETIRE(5);
 lanxls_d3_ = lanxls_d3_ + lanxls_d7_;
 laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d4_ = lanxls_d4_ + 1.0;
+lanxls_d4_ = lanxls_d4_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(7);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(8); goto lanxls_iter_2_; }
@@ -44840,6 +45008,9 @@ laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_69_2(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -45126,6 +45297,9 @@ static const BenderNativeConstant lanx_70_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_70_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_70_1_probe_[3];
@@ -45375,7 +45549,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d7_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d4_ = lanxls_d4_ + 1.0;
+lanxls_d4_ = lanxls_d4_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -45509,6 +45683,9 @@ laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_70_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -45840,6 +46017,9 @@ static const BenderNativeConstant lanx_71_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_71_mask[] = {0x00000000000007ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_71_1_probe_[3];
@@ -46081,7 +46261,7 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
   lanxls_e0_[lanxls_ix_] = lanxls_d5_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d2_ = lanxls_d2_ + 1.0;
+lanxls_d2_ = lanxls_d2_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
@@ -46213,6 +46393,9 @@ laNX_TICK();
 s[2] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_71_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -48142,6 +48325,9 @@ static const BenderNativeConstant lanx_76_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_76_mask[] = {0x000000001fffc7ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_76_24_probe_[3];
@@ -48253,7 +48439,7 @@ lanxls_d3_ = lanxls_d3_ + lanxls_d9_;
 laNXLS_TICK(); laNXLS_RETIRE(27);
 lanxls_d5_ = lanxls_d5_ + lanxls_d4_;
 laNXLS_TICK(); laNXLS_RETIRE(28);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(29);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(30); goto lanxls_iter_24_; }
@@ -49587,6 +49773,9 @@ laNX_TICK();
   } }
 L24:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_76_24(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -49875,6 +50064,9 @@ static const BenderNativeConstant lanx_79_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_79_mask[] = {0x0000000000003fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_79_2_probe_[3];
@@ -50134,7 +50326,7 @@ laNXLS_TICK(); laNXLS_RETIRE(8);
 laNXLS_TICK(); laNXLS_RETIRE(9);
 lanxls_d5_ = lanxls_fm_;
 laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(11);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 2 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(12); goto lanxls_iter_2_; }
@@ -50275,6 +50467,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_79_2(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -50689,6 +50884,9 @@ static const BenderNativeConstant lanx_80_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_80_mask[] = {0x0000000000007fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_80_1_probe_[3];
@@ -50976,7 +51174,7 @@ laNXLS_TICK(); laNXLS_RETIRE(10);
   lanxls_e0_[lanxls_ix_] = lanxls_d12_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(11);
-lanxls_d6_ = lanxls_d6_ + 1.0;
+lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(12);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 2 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(13); goto lanxls_iter_1_; }
@@ -51148,6 +51346,9 @@ laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_80_1(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -53331,6 +53532,9 @@ static const BenderNativeConstant lanx_83_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_83_mask[] = {0xffffffffffffffff,0x1fffffffffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_83_45_probe_[3];
@@ -54031,7 +54235,7 @@ laNXLS_TICK(); laNXLS_RETIRE(121);
   lanxls_e0_[lanxls_ix_] = lanxls_d47_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(122);
-lanxls_d44_ = lanxls_d44_ + 1.0;
+lanxls_d44_ = lanxls_d44_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(123);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(124); goto lanxls_iter_45_; }
@@ -55147,6 +55351,9 @@ laNX_TICK();
 s[44] = s[16]; laNX_RETIRE(44);
 L45:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_83_45(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -56438,6 +56645,9 @@ static const BenderNativeConstant lanx_84_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_84_mask[] = {0x00003fffffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_84_23_probe_[3];
@@ -56793,7 +57003,7 @@ laNXLS_TICK(); laNXLS_RETIRE(42);
   lanxls_e0_[lanxls_ix_] = lanxls_d26_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(43);
-lanxls_d23_ = lanxls_d23_ + 1.0;
+lanxls_d23_ = lanxls_d23_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(44);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(45); goto lanxls_iter_23_; }
@@ -57238,6 +57448,9 @@ laNX_TICK();
 s[23] = s[10]; laNX_RETIRE(22);
 L23:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_84_23(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -57749,6 +57962,9 @@ static const BenderNativeConstant lanx_85_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_85_mask[] = {0x00000000000fffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_85_9_probe_[3];
@@ -58017,7 +58233,7 @@ laNXLS_TICK(); laNXLS_RETIRE(16);
   lanxls_e0_[lanxls_ix_] = lanxls_d21_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(17);
-lanxls_d15_ = lanxls_d15_ + 1.0;
+lanxls_d15_ = lanxls_d15_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(18);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(19); goto lanxls_iter_9_; }
@@ -58242,6 +58458,9 @@ laNX_TICK();
 s[15] = s[10]; laNX_RETIRE(8);
 L9:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_85_9(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -58598,6 +58817,9 @@ static const BenderNativeConstant lanx_86_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_86_mask[] = {0x01ffffffffffffff,0x3ff8007ff000ffe0,0x0000000000001c00};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_86_45_probe_[3];
@@ -59360,7 +59582,7 @@ laNXLS_TICK(); laNXLS_RETIRE(137);
   lanxls_e0_[lanxls_ix_] = lanxls_d49_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(138);
-lanxls_d44_ = lanxls_d44_ + 1.0;
+lanxls_d44_ = lanxls_d44_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(139);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 17 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(140); goto lanxls_iter_45_; }
@@ -60718,6 +60940,9 @@ laNX_TICK();
 s[44] = s[16]; laNX_RETIRE(44);
 L45:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_86_45(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -63322,6 +63547,9 @@ static const BenderNativeConstant lanx_87_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_87_mask[] = {0x00038007ffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_87_23_probe_[3];
@@ -63703,7 +63931,7 @@ laNXLS_TICK(); laNXLS_RETIRE(46);
   lanxls_e0_[lanxls_ix_] = lanxls_d28_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(47);
-lanxls_d23_ = lanxls_d23_ + 1.0;
+lanxls_d23_ = lanxls_d23_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(48);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 5 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(49); goto lanxls_iter_23_; }
@@ -64219,6 +64447,9 @@ laNX_TICK();
 s[23] = s[10]; laNX_RETIRE(22);
 L23:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_87_23(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -65059,6 +65290,9 @@ static const BenderNativeConstant lanx_88_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_88_mask[] = {0x00000000001c7fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_88_9_probe_[3];
@@ -65331,7 +65565,7 @@ laNXLS_TICK(); laNXLS_RETIRE(17);
   lanxls_e0_[lanxls_ix_] = lanxls_d19_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(18);
-lanxls_d15_ = lanxls_d15_ + 1.0;
+lanxls_d15_ = lanxls_d15_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(19);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 2 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(20); goto lanxls_iter_9_; }
@@ -65560,6 +65794,9 @@ laNX_TICK();
 s[15] = s[10]; laNX_RETIRE(8);
 L9:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_88_9(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -65997,6 +66234,9 @@ static const BenderNativeConstant lanx_89_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_89_mask[] = {0x000001ffffffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_89_15_probe_[3];
@@ -66390,7 +66630,7 @@ laNXLS_TICK(); laNXLS_RETIRE(37);
   lanxls_e0_[lanxls_ix_] = (float)lanxls_d32_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(38);
-lanxls_d21_ = lanxls_d21_ + 1.0;
+lanxls_d21_ = lanxls_d21_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(39);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(40); goto lanxls_iter_15_; }
@@ -66810,6 +67050,9 @@ laNX_TICK();
 s[21] = s[16]; laNX_RETIRE(14);
 L15:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_89_15(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -67363,6 +67606,9 @@ static const BenderNativeConstant lanx_90_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_90_mask[] = {0x00000000000fffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_90_9_probe_[3];
@@ -67631,7 +67877,7 @@ laNXLS_TICK(); laNXLS_RETIRE(16);
   lanxls_e0_[lanxls_ix_] = (float)lanxls_d21_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(17);
-lanxls_d15_ = lanxls_d15_ + 1.0;
+lanxls_d15_ = lanxls_d15_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(18);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(19); goto lanxls_iter_9_; }
@@ -67856,6 +68102,9 @@ laNX_TICK();
 s[15] = s[10]; laNX_RETIRE(8);
 L9:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_90_9(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -71199,6 +71448,9 @@ static const BenderNativeConstant lanx_93_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_93_mask[] = {0x000000000001ffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_93_5_probe_[3];
@@ -71318,7 +71570,7 @@ laNXLS_TICK(); laNXLS_RETIRE(12);
 laNXLS_TICK(); laNXLS_RETIRE(13);
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_5_14_;
 laNXLS_TICK(); laNXLS_RETIRE(14);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(15);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(16); goto lanxls_iter_5_; }
@@ -71454,6 +71706,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(4);
 L5:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_93_5(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -73102,6 +73357,9 @@ static const BenderNativeConstant lanx_96_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_96_mask[] = {0x00000000001fffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_96_2_probe_[3];
@@ -73295,13 +73553,13 @@ lanxls_w13_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 laNXLS_TICK(); laNXLS_RETIRE(13);
 if (!lanxls_b13_) goto lanxls_2_pc16_;
-lanxls_d14_ = 0.0;
+lanxls_d14_ = laNXLS_OPAQUE(0.0);
 lanxls_w14_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(14);
 laNXLS_TICK(); laNXLS_RETIRE(15);
 goto lanxls_2_pc17_;
 lanxls_2_pc16_:;
-lanxls_d14_ = 1.0;
+lanxls_d14_ = laNXLS_OPAQUE(1.0);
 lanxls_w14_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(16);
 lanxls_2_pc17_:;
@@ -73310,12 +73568,12 @@ laNXLS_TICK(); laNXLS_RETIRE(17);
 laNXLS_TICK(); laNXLS_RETIRE(18);
 goto lanxls_2_pc20_;
 lanxls_2_pc19_:;
-lanxls_d11_ = 1.0;
+lanxls_d11_ = laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(19);
 lanxls_2_pc20_:;
 lanxls_d6_ = lanxls_d6_ + lanxls_d11_;
 laNXLS_TICK(); laNXLS_RETIRE(20);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(21);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(22); goto lanxls_iter_2_; }
@@ -73471,6 +73729,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_96_2(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -75254,9 +75515,9 @@ laNX_TICK();
     }
     if (lanxhf_->def == lanxhd_36_ && !(lanxhf_->gc.flags & BENDER_FUNCFLAG_TRACE) && f->stacktop <= f->maxstack && f->stackstart + 39 <= f->maxstack) {
       int32_t lanxhb_ = bender_native_helper_budget(&lanxhg_);
-      Bender lanxir_; int32_t lanxip_ = 1;
-      if (lanxhb_ > 0 && lanx_hb_96(lanxhf_, f->data + f->stackstart, &lanxir_, &lanxip_, lanxhb_, lanxhg_.epoch1)) {
-        bender_native_helper_consume(&lanxhg_, lanxip_);
+      Bender lanxir_; int64_t lanxip_ = 1;
+      if (lanxhb_ > 0 && lanx_hb_96(lanxhf_, f->data + f->stackstart, &lanxir_, &lanxip_, (int64_t) lanxhb_, &lanxhg_)) {
+        bender_native_helper_consume(&lanxhg_, (int32_t) lanxip_);
         s[10] = lanxir_;
         f->stacktop = f->stackstart;
         goto L37;
@@ -76479,6 +76740,9 @@ static const BenderNativeConstant lanx_117_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_117_mask[] = {0x0000000000003fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_117_2_probe_[3];
@@ -76659,7 +76923,7 @@ lanxls_d11_ = lanxls_d10_ * lanxls_d9_;
 laNXLS_TICK(); laNXLS_RETIRE(9);
 lanxls_d6_ = lanxls_d6_ + lanxls_d11_;
 laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(11);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(12); goto lanxls_iter_2_; }
@@ -76788,6 +77052,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_117_2(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -77127,6 +77394,9 @@ static const BenderNativeConstant lanx_118_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_118_mask[] = {0x0000000000007fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_118_2_probe_[3];
@@ -77312,7 +77582,7 @@ laNXLS_TICK(); laNXLS_RETIRE(9);
 laNXLS_TICK(); laNXLS_RETIRE(10);
 lanxls_d6_ = lanxls_fm_;
 laNXLS_TICK(); laNXLS_RETIRE(11);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(12);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 2 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(13); goto lanxls_iter_2_; }
@@ -77445,6 +77715,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_118_2(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -77865,6 +78138,9 @@ static const BenderNativeConstant lanx_125_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_125_mask[] = {0x00000000000000ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_125_1_probe_[3];
@@ -78077,7 +78353,7 @@ laNXLS_TICK(); laNXLS_RETIRE(3);
   lanxls_e0_[lanxls_ix_] = lanxls_d3_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_d4_ = lanxls_d4_ + 1.0;
+lanxls_d4_ = lanxls_d4_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(5);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(6); goto lanxls_iter_1_; }
@@ -78174,6 +78450,9 @@ laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_125_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -78436,6 +78715,9 @@ static const BenderNativeConstant lanx_126_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_126_mask[] = {0x000000003fffffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_126_1_probe_[3];
@@ -78870,7 +79152,7 @@ laNXLS_TICK(); laNXLS_RETIRE(28);
   lanxls_e0_[lanxls_ix_] = lanxls_d16_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(29);
-lanxls_d13_ = lanxls_d13_ + 1.0;
+lanxls_d13_ = lanxls_d13_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(30);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(31); goto lanxls_iter_1_; }
@@ -79117,6 +79399,9 @@ laNX_TICK();
 s[13] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_126_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -79770,6 +80055,9 @@ static const BenderNativeConstant lanx_127_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_127_mask[] = {0x0000000000007fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_127_1_probe_[3];
@@ -80066,7 +80354,7 @@ laNXLS_TICK(); laNXLS_RETIRE(10);
   lanxls_e0_[lanxls_ix_] = lanxls_d12_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(11);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(12);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(13); goto lanxls_iter_1_; }
@@ -80235,6 +80523,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_127_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -80619,6 +80910,9 @@ static const BenderNativeConstant lanx_128_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_128_mask[] = {0x00000002001fffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_128_1_probe_[3];
@@ -81093,7 +81387,7 @@ laNXLS_TICK(); laNXLS_RETIRE(32);
   lanxls_e0_[lanxls_ix_] = lanxls_d19_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(33);
-lanxls_d13_ = lanxls_d13_ + 1.0;
+lanxls_d13_ = lanxls_d13_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(34);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 5 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(35); goto lanxls_iter_1_; }
@@ -81517,6 +81811,9 @@ laNX_TICK();
 s[13] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_128_1(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -82499,6 +82796,9 @@ static const BenderNativeConstant lanx_129_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_129_mask[] = {0x000000000000ffff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_129_1_probe_[3];
@@ -82799,7 +83099,7 @@ laNXLS_TICK(); laNXLS_RETIRE(11);
   lanxls_e0_[lanxls_ix_] = lanxls_d10_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(12);
-lanxls_d7_ = lanxls_d7_ + 1.0;
+lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(13);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 2 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(14); goto lanxls_iter_1_; }
@@ -82973,6 +83273,9 @@ laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_129_1(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY
@@ -83438,6 +83741,9 @@ static const BenderNativeConstant lanx_130_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_130_mask[] = {0xffffffffffffffff,0x0000000000007fff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_130_1_probe_[3];
@@ -84272,7 +84578,7 @@ laNXLS_TICK(); laNXLS_RETIRE(77);
   lanxls_e0_[lanxls_ix_] = lanxls_d43_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(78);
-lanxls_d24_ = lanxls_d24_ + 1.0;
+lanxls_d24_ = lanxls_d24_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(79);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(80); goto lanxls_iter_1_; }
@@ -85298,6 +85604,9 @@ laNX_TICK();
 s[24] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_130_1(s, d, lanxls_c_);
 #if BENDER_NATIVE_TELEMETRY
@@ -86580,6 +86889,9 @@ static const BenderNativeConstant lanx_131_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_131_mask[] = {0x000e001fffffffff,0x0000000040038007};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
 static unsigned long lanxls_nx_131_1_probe_[3];
@@ -87458,7 +87770,7 @@ laNXLS_TICK(); laNXLS_RETIRE(93);
   lanxls_e0_[lanxls_ix_] = lanxls_d43_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(94);
-lanxls_d24_ = lanxls_d24_ + 1.0;
+lanxls_d24_ = lanxls_d24_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(95);
 laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
 if (lanxls_done_ + 17 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(96); goto lanxls_iter_1_; }
@@ -88875,6 +89187,9 @@ laNX_TICK();
 s[24] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_131_1(s, d, lanxls_c_, f);
 #if BENDER_NATIVE_TELEMETRY

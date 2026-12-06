@@ -173,7 +173,11 @@
     (do
       (def sym (if (lsp/binary-ops op) (lsp/binary-ops op) (lsp/immediate-ops op)))
       (def lhs (local (uses 0) :num))
-      (def rhs (if (lsp/binary-ops op) (local (uses 1) :num) (lit (args 2))))
+      # AI-authored (Phase 3b review): every compile-time literal (this
+      # immediate, and ldi below) passes an opaque register barrier, so the
+      # compiler cannot fold x * -1 into a negation (a NaN's sign would
+      # differ from the VM's fmul). ldc values are already runtime loads.
+      (def rhs (if (lsp/binary-ops op) (local (uses 1) :num) (string "NXLS_OPAQUE(" (lit (args 2)) ")")))
       (if (= sym "/")
         (do (out "{ double nxls_q_ = " rhs ";")
             (out "__asm__ volatile(\"\" : \"+w\"(nxls_q_));")
@@ -190,7 +194,7 @@
         # Quiet IEEE equality: -0.0 == 0, NaN != c, as the VM's C == / !=.
         (out (local dst :bool) " = (" x " " f " " (lit (args 2)) ");")
         (out (local dst :bool) " = __builtin_" f "(" x ", " (lit (args 2)) ");")))
-    (= op 'ldi) (out (local dst :num) " = " (lit (args 1)) ";")
+    (= op 'ldi) (out (local dst :num) " = NXLS_OPAQUE(" (lit (args 1)) ");")
     (= op 'ldc) (out (local dst :num) " = nxls_k" (string (args 1)) "_;")
     (= op 'ldt) (out (local dst :bool) " = 1;")
     (= op 'ldf) (out (local dst :bool) " = 0;")
@@ -212,7 +216,7 @@
   (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
 
 (def- guard-condition
-  "#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)")
+  "#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)\n#ifndef NXLS_OPAQUE\n#define NXLS_OPAQUE(x) ({ double nxls_o_ = (x); __asm__(\"\" : \"+w\"(nxls_o_)); nxls_o_; })\n#endif")
 
 (defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
 

@@ -18,11 +18,17 @@ echo "native helper evidence: $root"
 cp test/native-helper-calls.ben "$root/h.ben"
 BENDER_NO_PROFILE=1 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$root/h.ben" --native \
     --no-auto-pgo --no-jit -o "$root/h" >"$root/build.log" 2>&1
-for callee in mix wrap iter fl tail-helper pick hneg hdiv hmod hrem hdivf scaled; do
+for callee in mix wrap iter fl tail-helper pick hneg hdiv hmod hrem hdivf scaled f5; do
     grep -q "^native-helper [0-9]* [0-9]* $callee callee=" "$root/build.log" ||
         { echo "no helper site planned for $callee" >&2; exit 1; }
 done
+# Nesting depth: f5 (4 bodies deep) is planned; f1 would nest 8 and is not.
+if grep -q "^native-helper [0-9]* [0-9]* f1 callee=" "$root/build.log"; then
+    echo "f1 planned beyond the nesting limit" >&2; exit 1
+fi
 BENDER_NO_PROFILE=1 ./build/bender test/native-helper-calls.ben >"$root/interp.out"
+grep -q '^nan fff8000000000022 7ff8000000000022 ' "$root/interp.out" ||
+    { echo "fixture lacks a negative NaN" >&2; exit 1; }
 BENDER_NO_PROFILE=1 BENDER_JIT=off "$root/h" >"$root/native.out" 2>"$root/native.err"
 if grep -q 'registration refused' "$root/native.err"; then
     echo "a helper or executor descriptor did not register:" >&2

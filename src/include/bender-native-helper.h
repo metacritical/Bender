@@ -59,6 +59,17 @@ static inline void bender_native_helper_consume(const BenderNativeHelperGate *g,
 #endif
     bender_native_poll_consume(n);
 }
+/* 1 when an interrupt has been requested (another thread's auto_suspend):
+ * helper bodies re-read it at every back edge and deopt, so the VM takes the
+ * interrupt at its own poll. A relaxed load, as vm_poll_condition's. */
+BENDER_API int bender_native_suspend_pending(void);
+static inline int bender_native_helper_suspended(const BenderNativeHelperGate *g) {
+#ifdef BENDER_INLINE_HELPER_BUDGET
+    if (g->view.auto_suspend) return __atomic_load_n(g->view.auto_suspend, __ATOMIC_RELAXED) != 0;
+#endif
+    (void)g;
+    return bender_native_suspend_pending();
+}
 #undef BENDER_INLINE_HELPER_BUDGET
 #ifdef __cplusplus
 }

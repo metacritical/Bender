@@ -64,7 +64,16 @@
   acc)
 
 # --- division, mod, rem edge cases in executors and in helpers -------------
-(def specials @[0 -0.0 1 -1 2.5 -7 3 1e308 -1e-310 math/inf (- math/inf) math/nan (- math/nan)])
+# A genuinely negative NaN with a payload (fff8000000000022): (- math/nan)
+# stays positive on arm64, so the bits come from an edited marshal image.
+(defn nan-bits [hi lo]
+  (def b (buffer (marshal math/nan)))
+  (put b 8 hi) (put b 1 lo)
+  (unmarshal b))
+(def neg-nan (nan-bits 0xff 0x22))
+(def pos-nan-payload (nan-bits 0x7f 0x22))
+(def specials @[0 -0.0 1 -1 2.5 -7 3 1e308 -1e-310 math/inf (- math/inf) math/nan
+                neg-nan pos-nan-payload])
 (defn hdiv [a b] (/ a b))
 (defn hmod [a b] (mod a b))
 (defn hrem [a b] (% a b))
@@ -110,6 +119,24 @@
 (defn redef [x] (* x 100))
 (defn redef-loop-b [n] (var a 0) (for i 0 n (+= a (redef i))) a)
 
+# --- nesting depth: f1 -> ... -> f8. f5's body (f5..f8) is planned first;
+# f1 may not reuse it 4 levels down (the limit is 4 nested bodies).
+# (A container read keeps the chain out of Tier-A: mkimage's rebinding of
+# Tier-A names would shift this unit's slots.)
+(def eight @[8])
+(defn f8 [x] (+ x (eight 0)))
+(defn f7 [x] (* 2 (f8 x)))
+(defn f6 [x] (- (f7 x) 1))
+(defn f5 [x] (+ 3 (f6 x)))
+(defn f4 [x] (* 3 (f5 x)))
+(defn f3 [x] (- (f4 x) 2))
+(defn f2 [x] (+ 1 (f3 x)))
+(defn f1 [x] (* 5 (f2 x)))
+(defn chain-loop [n]
+  (var acc 0)
+  (for i 0 n (+= acc (f5 i)) (+= acc (f1 i)))
+  acc)
+
 # --- quantum: the interleaving of two ev tasks depends on every poll, so a
 # helper body must charge exactly the VM's polls (and never hide a trip).
 (def qlog @[])
@@ -145,6 +172,8 @@
   (print "misc " (misc-loop 20))
   (def edges (map bits (edge-loop (array/new-filled edge-count 0))))
   (print "edges " (length edges) " " (hash (string/join edges ",")))
+  (print "nan " (bits neg-nan) " " (bits pos-nan-payload) " " (bits (hneg neg-nan)) " " (bits (/ neg-nan -1)))
+  (print "chain " (chain-loop 100))
   (each e (array/slice edges 0 40) (prin e " "))
   (print)
   (print "rebind " (rebind-loop 20))
