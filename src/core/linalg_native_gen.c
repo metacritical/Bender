@@ -2633,7 +2633,7 @@ static const BenderNativeConstant lanx_4_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_4_mask[] = {0xe0ffff1e3c70203f,0x03ffe23fc1fffe3f};
+static const uint64_t lanx_4_mask[] = {0x000003181c000001,0x000002380000063c};
 static BenderNativeStep lanx_4(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -7748,7 +7748,7 @@ static const BenderNativeConstant lanx_9_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_9_mask[] = {0x0018fe3e207fe0f0};
+static const uint64_t lanx_9_mask[] = {0x0018f800200fe000};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -10315,7 +10315,7 @@ static const BenderNativeConstant lanx_11_constants[] = {
 {BENDER_NUMBER,-0.50000000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_11_mask[] = {0xfc47c11fffffffff,0xffc7fff1e3c7ffff,0x000000001ffffff8};
+static const uint64_t lanx_11_mask[] = {0xfc47c01fffffffff,0xffc7fff1e3c7ffff,0x000000001ffffff8};
 static BenderNativeStep lanx_11(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -16799,7 +16799,7 @@ static const BenderNativeConstant lanx_33_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_33_mask[] = {0x0000003f811fff06};
+static const uint64_t lanx_33_mask[] = {0x00000000011fff06};
 static BenderNativeStep lanx_33(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -19144,7 +19144,7 @@ static const BenderNativeConstant lanx_36_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_36_mask[] = {0xc63f00ff8c040807,0x00000000003f0811};
+static const uint64_t lanx_36_mask[] = {0xc63f00ff8c040007,0x00000000003f0811};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -31919,7 +31919,7 @@ static const BenderNativeConstant lanx_64_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_64_mask[] = {0xfffffffc781e381c,0x00000000000f81ff};
+static const uint64_t lanx_64_mask[] = {0xfffffff800003800,0x00000000000f81ff};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -35032,7 +35032,7 @@ static const BenderNativeConstant lanx_65_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_65_mask[] = {0xffc02031c1c04460,0xf101fffc00ff0063,0x1c7031e3fffe31ff,0x0000000000fc0201};
+static const uint64_t lanx_65_mask[] = {0x3fc00001c1c00020,0xf101fffc00000000,0x1c7031e3fffe31ff,0x0000000000fc0201};
 #if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -45350,7 +45350,7 @@ static const BenderNativeConstant lanx_72_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_72_mask[] = {0x000000878ff1fe03};
+static const uint64_t lanx_72_mask[] = {0x000000878ff1fe01};
 static BenderNativeStep lanx_72(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -95898,7 +95898,7 @@ static const BenderNativeConstant lanx_136_constants[] = {
 {BENDER_NUMBER,65536.000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_136_mask[] = {0xffc78e3c7c71ffc7,0x000000000000f81f};
+static const uint64_t lanx_136_mask[] = {0xff07823c7c71ffc7,0x000000000000f81f};
 static BenderNativeStep lanx_136(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -97296,7 +97296,7 @@ static const BenderNativeConstant lanx_137_constants[] = {
 {BENDER_NUMBER,65536.000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_137_mask[] = {0xffc78e3c7c71ffc7,0x000000000000f81f};
+static const uint64_t lanx_137_mask[] = {0xff07823c7c71ffc7,0x000000000000f81f};
 static BenderNativeStep lanx_137(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -99850,7 +99850,7 @@ static const BenderNativeConstant lanx_149_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_149_mask[] = {0x0000000118c7fe01};
+static const uint64_t lanx_149_mask[] = {0x0000000000c7fe01};
 static BenderNativeStep lanx_149(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -101506,7 +101506,7 @@ static const BenderNativeConstant lanx_151_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_151_mask[] = {0x00000000e01f1e07};
+static const uint64_t lanx_151_mask[] = {0x0000000000000001};
 static BenderNativeStep lanx_151(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY
@@ -103519,7 +103519,7 @@ static const BenderNativeConstant lanx_156_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_156_mask[] = {0x7fffc7f8f881f87f,0x3fff1f1fff8e3ffc,0x8f18fffff1e1fffe,0xe1ffe3fe38c7ffff,0x3e38e23118f00e18,0xffe3c47c1f021fc4,0x00000000000000f1};
+static const uint64_t lanx_156_mask[] = {0x7fffc7f8f881f801,0x3fff1f1fff8e3ffc,0x8f18fffff1e1fffe,0xe1ffe3fe38c7ffff,0x3e38e23118f00e18,0xffe3c47c1f021fc4,0x00000000000000f1};
 static BenderNativeStep lanx_156(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 #ifndef BENDER_NATIVE_TELEMETRY

@@ -134,6 +134,26 @@
     (each child form (record-dynamic-requires child false))))
 
 
+# AI-authored (native-regression fix): true when a macro's (do ...)
+# expansion binds a name other than a gensym at its top level. Gensyms
+# print as `_` followed by six base-36 digits. Plain ifs, no and/or: their
+# gensyms would renumber the analysed program's gensyms.
+(def- binding-heads {'def true 'var true 'defn true 'defn- true
+                     'defmacro true 'def- true 'var- true})
+(defn- gensym-name? [sym]
+  (def n (string sym))
+  (if (= 7 (length n)) (= (n 0) 95) false))
+(defn- block-binds-names? [block]
+  (var hit false)
+  (each x (tuple/slice block 1)
+    (if (tuple? x)
+      (if (>= (length x) 2)
+        (if (get binding-heads (x 0))
+          (if (symbol? (x 1))
+            (if (gensym-name? (x 1)) nil (set hit true))
+            (set hit true))))))
+  hit)
+
 (defn analyze-unit [f]
   (when (get analyzed-files f) (break))
   (put analyzed-files f true)
@@ -182,6 +202,18 @@
   # block's body joins the stream as siblings. User-written do-blocks
   # (head already do) stay intact.
   (def expanded @[])
+  # AI-authored (native-regression fix): `program` is the stream the unit
+  # thunk compiles. It splices a macro's do-block only when the block binds
+  # a user-visible name at its top level (ffi/defstruct's defns, which later
+  # forms call). A block that binds only gensyms -- a top-level for, each
+  # or loop -- stays one nested form, exactly as mkimage.ben compiles it:
+  # spliced, its loop locals stayed live in the unit thunk's frame and
+  # shifted every later top-level binding's slot, so the analysed closures
+  # loaded upvalues from other indices than the real image and every
+  # Tier-B descriptor of such a closure failed the exact bytecode compare
+  # and never registered. If that program does not compile, the fully
+  # spliced stream is the fallback (the previous behaviour).
+  (def program-forms @[])
   (each form forms
     (def res
       (if (and (tuple? form) (>= (length form) 1) (symbol? (form 0))
@@ -191,14 +223,23 @@
         form))
     (if (and (not= res form) (tuple? res) (>= (length res) 1)
              (= (get res 0) 'do))
-      (each x (tuple/slice res 1) (array/push expanded x))
-      (array/push expanded res)))
+      (do
+        (each x (tuple/slice res 1) (array/push expanded x))
+        (if (block-binds-names? res)
+          (each x (tuple/slice res 1) (array/push program-forms x))
+          (array/push program-forms res)))
+      (do
+        (array/push expanded res)
+        (array/push program-forms res))))
   (put unit-forms f expanded)
   (put unit-envs f env)
-  (def program (tuple/slice @['do ;expanded] 0))
-  (def res
-    (try (compile program env f)
+  (defn compile-forms [fs]
+    (try (compile (tuple/slice @['do ;fs] 0) env f)
       ([e] [:thrown e])))
+  (def first-res (compile-forms program-forms))
+  (def res
+    (if (= :function (type first-res)) first-res
+      (if (deep= program-forms expanded) first-res (compile-forms expanded))))
   (def thunk (if (and (indexed? res) (= :thrown (res 0))) nil res))
   (cond
     (nil? thunk)

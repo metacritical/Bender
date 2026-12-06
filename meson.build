@@ -483,6 +483,7 @@ install_data(
   'tools/bytecode-compat.ben',
   'tools/loop-executor.ben',
   'tools/loop-executor-plan.ben',
+  'tools/native-entry-admit.ben',
   'tools/loop-executor-call.ben',
   'tools/loop-executor-shift.ben',
   'tools/loop-executor-tvec.ben',

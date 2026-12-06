@@ -1,0 +1,80 @@
+# AI-authored regression test for tools/native-entry-admit.ben, the Tier-B
+# region-entry cost model (an entry PC must repay the native transition).
+# Run: build/bender test/native-entry-admit-test.ben
+
+(import ../tools/native-entry-admit :as admit)
+
+(var failures 0)
+(defn check [ok what]
+  (if ok (print "ok   " what)
+    (do (++ failures) (print "FAIL " what))))
+(defn none-in [flags lo hi]
+  (var hit false)
+  (for i lo hi (when (flags i) (set hit true)))
+  (not hit))
+(defn all-in [flags lo hi]
+  (var ok true)
+  (for i lo hi (unless (flags i) (set ok false)))
+  ok)
+
+# A loop whose body calls a unit Bender function (pc 7) every iteration:
+# an entry inside it would run a handful of instructions per transition.
+#   0 ldi 1 0        1 ldi 2 1024
+#   2 lt 3 1 2   <- header           3 jmpno 3 8
+#   4 addim 1 1 1    5 push 1        6 ldu 4 0 1
+#   7 call 5 4   <- VM call (callgraph target: def id 3)
+#   8 add 0 0 5      9 mulim 6 5 2   10 jmp -8      11 ret 0
+(def churn '[(ldi 1 0) (ldi 2 1024) (lt 3 1 2) (jmpno 3 8) (addim 1 1 1)
+             (push 1) (ldu 4 0 1) (call 5 4) (add 0 0 5) (mulim 6 5 2)
+             (jmp -8) (ret 0)])
+(def churn-d {:bytecode churn})
+(def flags (admit/worth churn-d @{} @{7 3} nil nil))
+(check (= (length flags) (length churn)) "one flag per PC")
+(check (none-in flags 2 11) "no entry inside a loop that leaves for the VM every iteration")
+(check (flags 0) "the function entry (PC 0) stays admitted")
+(check (not (flags 11)) "a return is never an entry")
+
+# The same loop when the call stays native: a callee that is not a unit
+# Bender function (no def id), an inline site, a native continuation, or a
+# strip that lowers the whole loop.
+(check (all-in (admit/worth churn-d @{} @{7 "math/floor"} nil nil) 2 11)
+       "a call of a non-unit callee keeps the loop's entries")
+(check (all-in (admit/worth churn-d @{} @{} nil nil) 2 11)
+       "an unresolved callee keeps the loop's entries")
+(check (all-in (admit/worth churn-d @{} @{7 3} @{7 {}} nil) 2 11)
+       "an inline site keeps the loop's entries")
+(check (all-in (admit/worth churn-d @{} @{7 3} nil @{7 true}) 2 11)
+       "a native continuation keeps the loop's entries")
+# An inline site ahead of a definite exit repays the transition by itself.
+#   0 ldi 1 0   1 lt <- header   2 jmpno   3 push   4 call (inline site)
+#   5 rem (exit)   6 addim   7 jmp -6   8 ret
+(def inl '[(ldi 1 0) (lt 3 1 2) (jmpno 3 7) (push 1) (call 5 4) (rem 6 5 2)
+           (addim 1 1 1) (jmp -6) (ret 1)])
+(def inlf (admit/worth {:bytecode inl} @{} @{4 3} @{4 {}} nil))
+(check (inlf 3) "an entry just before an inline site stays")
+(check (inlf 6) "an entry after the exit reaches the next iteration's inline site")
+(check (not (inlf 5)) "the exit itself is not an entry")
+(check (all-in (admit/worth churn-d @{2 {:H 2 :L 10}} @{7 3} nil nil) 2 11)
+       "a strip-lowered loop keeps its entries")
+
+# Straight-line code: entry-min instructions before an exit repay the
+# transition, fewer do not. Division always exits a Tier-B executor.
+(defn straight [n] (tuple ;(seq [_ :range [0 n]] '(addim 0 0 1)) '(divim 1 0 3) '(ret 0)))
+(def long-run (straight (+ admit/entry-min 2)))
+(def lf (admit/worth {:bytecode long-run} @{} @{} nil nil))
+(check (lf 0) "a long straight run before an exit is an entry")
+(check (not (lf (- (length long-run) 4))) "the last few instructions before an exit are not")
+(check (not (lf (- (length long-run) 2))) "the exiting instruction is not an entry")
+
+# An exit-free inner loop reached from a short prefix is worth entering.
+#   0 ldi 1 0   1 ldi 2 8   2 lt 3 1 2 <- header   3 jmpno 3 3
+#   4 addim 1 1 1   5 jmp -3   6 ret 1
+(def inner '[(ldi 1 0) (ldi 2 8) (lt 3 1 2) (jmpno 3 3) (addim 1 1 1) (jmp -3) (ret 1)])
+(def inf (admit/worth {:bytecode inner} @{} @{} nil nil))
+(check (and (inf 0) (inf 2) (inf 4)) "entries that reach an exit-free loop stay")
+(check (= 1 (length (admit/loops inner))) "one loop found")
+(check (deep= @[[2 5]] (admit/loops inner)) "loop is [header latch]")
+
+(if (zero? failures)
+  (print "native-entry-admit: all checks passed")
+  (do (eprint "native-entry-admit: " failures " check(s) failed") (os/exit 1)))

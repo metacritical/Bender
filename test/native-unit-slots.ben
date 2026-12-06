@@ -1,0 +1,20 @@
+# AI-authored fixture: a top-level loop before the definitions that later
+# closures capture (slot reuse in the one-thunk AOT unit).
+(def tbl (array/new-filled 8 0))
+(for k 0 8 (put tbl k (* k k)))
+(each v [1 2 3] (put tbl v (+ (tbl v) 1)))
+(defn helper [x] (+ x 1))
+(defn mix [w buf]
+  (for i 0 16
+    (put w i (bor (blshift (buf i) 8) (buf (+ i 1)))))
+  (var acc 0)
+  (for i 0 16
+    (set acc (+ (band acc 65535) (bxor (helper (w i)) (tbl (band i 7))))))
+  acc)
+(defn main [&]
+  (def buf (array/new-filled 17 3))
+  (def w (array/new-filled 16 0))
+  (var t 0)
+  (for r 0 200 (set t (+ t (mix w buf))))
+  (print t))
+(os/exit (do (main) 0))

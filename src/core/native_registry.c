@@ -268,6 +268,7 @@ int bender_native_register(BenderFunction *f, const BenderNativeCode *n) {
     if (bender_native_matches(f->def, n)) {
         f->def->native_code = n;
         bender_vm.native_possible = 1;
+        bender_native_gate_refresh();
         /* Validation just ran; seed the re-entry cache at this epoch. */
         f->def->native_verified = n;
         f->def->native_verified_epoch = bender_vm.native_epoch;
@@ -417,6 +418,7 @@ void bender_native_registry_add(const BenderNativeCode *n) {
     if (warn) fprintf(stderr, "bender: native descriptor registry full (%d); "
                       "further executors cannot attach\n", BENDER_NATIVE_REGISTRY_MAX);
     bender_vm.native_possible = 1;
+    bender_native_gate_refresh();
     bender_vm.native_epoch++; /* conservative: publication can enable attachment */
     bender_vm.native_code_epoch++;
 #else

@@ -340,6 +340,9 @@
   (def cout @"")
   (buffer/push-string cout (native-lib-preamble loop-executor/nanbox-inline-prelude))
   (set native-inline-kernels kernels)
+  (set native-direct-names @{})
+  (each k kernels (put native-direct-names (string (k :name)) true))
+  (each n2 disp-names (put native-direct-names (string n2) true))
   (def executors (emit-executors cout outdir))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is

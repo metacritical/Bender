@@ -96,7 +96,16 @@ void bender_vm_save(BenderVM *into) {
 
 void bender_vm_load(BenderVM *from) {
     bender_native_activation_v2_snapshot(from);
+#ifdef BENDER_NATIVE_EXECUTORS
+    /* AI-authored: the single-step nesting count describes this thread's C
+     * stack, not the loaded VM; keep it and re-derive the dispatch gate. */
+    int stepping = bender_vm.native_stepping;
+#endif
     BENDER_CALLPROF_NOTE(CALLPROF_VM_LOAD); bender_vm = *from;
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_vm.native_stepping = stepping;
+    bender_native_gate_refresh();
+#endif
     bender_poll_v2_generation_activate();
 }
 

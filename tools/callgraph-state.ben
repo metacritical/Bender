@@ -193,6 +193,11 @@
 # linked-kernel entries, emitted after the linked wrappers it references.
 (var native-inline-kernels nil)
 (var native-inline-deferred nil)
+# AI-authored (native-regression fix): names whose calls stay native C calls in this output
+# (Tier-A kernel wrappers and dispatchers), published by emit-native-lib
+# before the executors; the executor entry cost model
+# (native-entry-admit.ben) does not count calls to them as VM exits.
+(var native-direct-names @{})
 # AI-authored: true only when this output has a captured-state descriptor.
 (var native-captured-stats false)
 

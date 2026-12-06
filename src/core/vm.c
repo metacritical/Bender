@@ -233,7 +233,6 @@ static void bender_oph_dump(void) {
     } \
 } while (0)
 #ifdef BENDER_NATIVE_EXECUTORS
-static BENDER_THREAD_LOCAL int native_stepping;
 /* Flat native-to-native trampoline (defined below, next to the call-enter
  * and native-return primitives it drives). It runs executors back to back
  * across pushed and popped FIBER frames without ever recursing in C, so a
@@ -254,10 +253,24 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
  * Lazy attachment is probed at frame-install points instead, never per
  * dispatch (C1): see vm_native_attach.h. */
 #define vm_native() do { \
-    if (BENDER_UNLIKELY(bender_vm.native_possible) && !native_stepping) { \
+    if (BENDER_UNLIKELY(native_here)) { \
         BenderFuncDef *ndef_ = func->def; \
-        if (NULL != ndef_->native_code) { \
-            if (bender_native_region_allowed(ndef_->native_code, (uint32_t)(pc - ndef_->bytecode))) { \
+        if (!bender_vm.native_gate) { native_here = 0; break; } \
+        if (NULL == ndef_->native_code) { \
+            bender_native_attach_probe(ndef_); \
+            if (NULL == ndef_->native_code) { native_here = 0; break; } \
+        } \
+        if (!bender_native_region_allowed(ndef_->native_code, (uint32_t)(pc - ndef_->bytecode))) { \
+            /* Not an entry PC. After an attach point (1) stop testing \
+             * this frame until its next one when no later PC is an entry; \
+             * otherwise, or after a native exit (2), keep testing: the \
+             * next entry PC may follow straight-line VM code \
+             * (vm_native_attach.h). */ \
+            if (native_here == 1) \
+                native_here = bender_native_region_after(ndef_->native_code, \
+                    (uint32_t)(pc - ndef_->bytecode)) ? 2 : 0; \
+        } else { \
+            { \
                 if ((ndef_->native_verified != ndef_->native_code || \
                         ndef_->native_verified_epoch != bender_vm.native_epoch) && \
                         !bender_native_revalidate(ndef_)) break; \
@@ -271,7 +284,8 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
                  * and constants agree, and probe the frame it returned \
                  * into: a return is a lazy-attach point (C1). */ \
                 func = bender_stack_frame(stack)->func; \
-                bender_native_attach_probe(func->def); \
+                vm_native_attach(); \
+                native_here += native_here; \
                 vm_commit(); \
                 if (result == BENDER_NATIVE_VM) { \
                     bender_vm.native_vm_exits++; \
@@ -2496,6 +2510,12 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     register Bender *stack;
     register uint32_t *pc;
     register BenderFunction *func;
+#ifdef BENDER_NATIVE_EXECUTORS
+    /* AI-authored (native-regression fix): per-frame native-entry hint,
+     * see vm_native_attach (vm_native_attach.h). Set at every
+     * frame-install/attach point; 2 after a native exit. */
+    int native_here = 0;
+#endif
 
     /* NOTE: Flag smuggling! We "smuggle" the fiber sigal in the gc.flags field instead of the usual flags field */
     if (fiber->flags & BENDER_FIBER_RESUME_SIGNAL) {
@@ -3481,11 +3501,13 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
 
     /* Go */
 #ifdef BENDER_NATIVE_EXECUTORS
-    native_stepping++;
+    bender_vm.native_stepping++;
+    bender_native_gate_refresh();
 #endif
     BenderSignal signal = bender_continue(fiber, in, out);
 #ifdef BENDER_NATIVE_EXECUTORS
-    native_stepping--;
+    bender_vm.native_stepping--;
+    bender_native_gate_refresh();
 #endif
 
     /* Restore */
@@ -4143,6 +4165,8 @@ int bender_init(void) {
      * registration or later publication sets this flag as soon as it can
      * affect dispatch. */
     bender_vm.native_possible = bender_native_registry_count() != 0;
+    bender_vm.native_stepping = 0;
+    bender_native_gate_refresh();
 #endif
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */

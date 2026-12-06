@@ -11,6 +11,25 @@ typedef struct {
     int ambiguous;
 } BenderNativeRegistrySnapshot;
 uint32_t bender_native_registry_generation_hint(void);
+/* AI-authored (native-regression fix): inline twin of bender_native_region_allowed for the VM's
+ * attach points, where `n` is known non-NULL. */
+static inline int bender_native_region_bit(const BenderNativeCode *n, uint32_t pc) {
+    return n->region_mask && pc < (uint32_t)n->length &&
+           ((n->region_mask[pc >> 6] >> (pc & 63)) & 1u);
+}
+/* AI-authored (native-regression fix): 1 when `n` admits entry at some PC
+ * after `pc` (cold: run once per attach point that missed). */
+static inline int bender_native_region_after(const BenderNativeCode *n, uint32_t pc) {
+    if (!n->region_mask) return 0;
+    uint32_t next = pc + 1u;
+    int32_t words = n->region_mask_words;
+    if (next >= (uint32_t)n->length) return 0;
+    uint32_t w = next >> 6;
+    if (n->region_mask[w] >> (next & 63)) return 1;
+    for (w = w + 1; (int32_t)w < words; w++)
+        if (n->region_mask[w]) return 1;
+    return 0;
+}
 #ifdef BENDER_NATIVE_EXECUTORS
 /* AI-authored (C1): locked half of the VM lazy-attach probe (vm_native_attach.h). */
 void bender_native_attach_recheck(BenderFuncDef *d);

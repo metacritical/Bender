@@ -224,6 +224,17 @@ struct BenderVM {
      * with executor support must not pay registry/shape checks in a
      * completely ordinary interpreter/AOT program. */
     int native_possible;
+    /* AI-authored (native-regression fix): bender_vm.native_stepping counts nested
+     * single-step resumes (vm.c's bender_step), which never enter native
+     * code. native_gate is the combined dispatch gate, kept equal to
+     * (native_possible && native_stepping == 0) by
+     * bender_native_gate_refresh at every write of either field. It
+     * lives in the VM struct (whose address run_vm already holds) so the
+     * per-dispatch gate is one load: a separate thread-local would cost
+     * a TLS-descriptor call on every dispatch on some targets (Mach-O
+     * TLV, ELF general-dynamic). */
+    int native_stepping;
+    int native_gate;
 #endif
     /* Validation epoch for cached whole-definition native verdicts.
      * Bumped on every VM resume entry, debugger breakpoint write and
@@ -530,6 +541,12 @@ struct BenderVM {
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;
+#ifdef BENDER_NATIVE_EXECUTORS
+/* AI-authored (native-regression fix): recompute the combined native dispatch gate after a
+ * write of bender_vm.native_possible or bender_vm.native_stepping. */
+#define bender_native_gate_refresh() \
+    (bender_vm.native_gate = bender_vm.native_possible && bender_vm.native_stepping == 0)
+#endif
 
 void bender_poll_v2_generation_activate(void);
 void bender_poll_v2_generation_clear(void);

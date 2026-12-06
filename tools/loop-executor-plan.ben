@@ -112,12 +112,19 @@
   (or (<= n small-def-max)
       (>= ((native-run-lengths bc) 0) useful-min)))
 
-(defn region-mask [bytecode &opt runs]
+(defn region-mask [bytecode &opt runs worth]
   # Existing descriptor encoding: one bit per original entry PC.
   (def n (length bytecode))
+  # Larger definitions: a PC whose fall-through run reaches useful-min is
+  # a candidate; `worth` (per-PC booleans from native-entry-admit.ben, when
+  # the caller has the facts for it) keeps only candidates whose native
+  # work per entry repays the transition.
   (def marked (if (<= n small-def-max)
                (seq [_ :range [0 n]] true)
-               (map |(>= $ useful-min) (if runs runs (native-run-lengths bytecode)))))
+               (do
+                 (def rl (if runs runs (native-run-lengths bytecode)))
+                 (seq [i :range [0 n]]
+                   (and (>= (rl i) useful-min) (if worth (worth i) true))))))
   (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
   (def words @[])
   (for w 0 nwords

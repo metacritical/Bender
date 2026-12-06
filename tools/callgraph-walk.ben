@@ -36,17 +36,30 @@
   # alone could take the name of a binding of ANOTHER captured environment
   # that happens to use the same slot number; copy coalescing (named
   # bindings reuse temp slot numbers more often) exposed this on ttfx as a
-  # call resolved to the wrong definition. Within one environment the first
-  # entry still wins, as before (aliases such as each's gensym share a slot).
+  # call resolved to the wrong definition. Aliases (each's gensym) share a
+  # slot with their name.
+  # AI-authored (native-regression fix): the LAST named (non-gensym)
+  # matching entry wins; a gensym is used only when no named entry exists
+  # (the first one, as before). The compiler lists every binding of the
+  # captured scope in order, including ones whose block has ended and whose
+  # slot a later binding reuses: a top-level (for k ...) or (each v ...)
+  # before (defn rotr ...) leaves the loop's bindings at rotr's slot first,
+  # so first-wins named the call target `_0000qH` or `v`. Since the unit
+  # thunk compiles such blocks unspliced (callgraph-units.ben), slot reuse
+  # is the norm; the latest named binding of a slot is the one live when
+  # later code runs, and an alias gensym (each's) never shadows its name.
   # (No extra and/or operands: their gensyms would renumber the analysed
   # program's gensyms and churn every golden output.)
   (var found nil)
+  (var first-gensym nil)
   (each e (or (d :symbolmap) @[])
     (when (and (= 4 (length e)) (= :upvalue (e 0)) (= (e 2) upidx))
       (when (= (e 1) envidx)
-        (set found (string (e 3)))
-        (break))))
-  found)
+        (def nm (string (e 3)))
+        (if (if (= 7 (length nm)) (= (nm 0) 95) false)
+          (if (nil? first-gensym) (set first-gensym nm))
+          (set found nm)))))
+  (if (nil? found) first-gensym found))
 
 # Ops without a destination slot (everything else writes (ins 1)).
 (def no-dest-ops

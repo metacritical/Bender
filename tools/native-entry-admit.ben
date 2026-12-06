@@ -1,0 +1,150 @@
+# AI-authored (native-regression fix) region-entry cost model for Tier-B frame executors
+# (tools/loop-executor.ben).
+#
+# A region-mask bit lets the VM enter the executor at that PC. Each entry
+# and its VM exit cost a fixed transition (verdict checks, the trampoline,
+# the executor's PC switch, the exit bookkeeping): measured on arm64 at
+# roughly 25-35 ns, about 15-20 interpreted dispatches. The older rule
+# admitted any PC whose fall-through run was >= 3 instructions, so a loop
+# whose body calls a non-native Bender function entered and left native
+# code once per iteration for a handful of instructions, which made the
+# --native image slower than the plain VM (opensimplex: 1M entries of
+# about 5 native instructions per pass).
+#
+# This module only REMOVES entry bits. Clearing a bit never changes
+# semantics: the VM simply runs those instructions itself. A PC stays an
+# entry when native code can keep running from it long enough to repay
+# the transition:
+#   * it lies in a loop with no definite exit (see `exit?`) or in a loop a
+#     strip lowers as a whole (`free-headers`), so the executor iterates
+#     without leaving; or
+#   * following the control flow from it (both arms of a branch,
+#     optimistically), staying inside its innermost loop for one pass,
+#     `entry-min` instructions run before the first definite exit, or the
+#     flow reaches such an exit-free loop; or
+#   * the flow reaches an inline site or native continuation before a
+#     definite exit (that call's native work replaces a whole VM call); or
+#   * it is PC 0: entered at most once per call, so bounded by the call.
+# Only exits that are certain from the bytecode count: a return or tail
+# call, an instruction the executor always hands to the VM (allocation,
+# division and remainder outside strips), and a call whose callee
+# callgraph resolved to a Bender function of the unit that is neither an
+# inline site nor a native continuation. Calls of C functions, container
+# reads and unresolved callees are assumed to stay native, as before.
+
+(def entry-min
+  "Minimum native instructions per entry (about one transition's worth)."
+  16)
+
+(def- branch-ops {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+# Instructions every Tier-B executor exits on (loop-executor-plan.ben
+# `boundaries`, minus `put`, which runs natively when in range).
+(def- always-exit {'tcall true 'ret true 'retn true
+                   'mkarr true 'mkbuf true 'mktup true 'mkstr true
+                   'mkstu true 'mktab true 'mkbtp true
+                   'div true 'divim true 'divf true 'divd true
+                   'mod true 'rem true})
+(def- call-ops {'call true 'callk true 'calli true 'call1 true})
+
+(defn- successors [bytecode i]
+  (def ins (bytecode i))
+  (def op (ins 0))
+  (cond
+    (= op 'jmp) [(+ i (ins 1))]
+    (get branch-ops op) [(+ i 1) (+ i (ins 2))]
+    [(+ i 1)]))
+
+(defn loops
+  "Loops as [header latch] pairs, one per backward jump or branch."
+  [bytecode]
+  (def out @[])
+  (for i 0 (length bytecode)
+    (def ins (bytecode i))
+    (def op (ins 0))
+    (def off (cond (= op 'jmp) (ins 1) (get branch-ops op) (ins 2) nil))
+    (when (and off (<= off 0))
+      (array/push out [(+ i off) i])))
+  out)
+
+(defn exit?
+  "True when the instruction at `i` certainly leaves the executor.
+  `targets` maps call PC -> callgraph target (a def id for a unit Bender
+  function); `inline-sites` and `cont-pcs` are the emitter's sets of call
+  PCs that stay native."
+  [bytecode i targets inline-sites cont-pcs]
+  (def op (get (bytecode i) 0))
+  (cond
+    # An inline site (including a tail site's inlined body) stays native.
+    (get inline-sites i) false
+    (get always-exit op) true
+    (get call-ops op)
+    (and (number? (get targets i))
+         (nil? (get inline-sites i))
+         (nil? (get cont-pcs i)))
+    false))
+
+(defn- innermost [ls i]
+  (var best nil)
+  (each l ls
+    (when (and (<= (l 0) i) (<= i (l 1))
+               (or (nil? best) (< (- (l 1) (l 0)) (- (best 1) (best 0)))))
+      (set best l)))
+  best)
+
+(defn entry-flags
+  "Per-PC booleans: true when an entry at that PC is expected to repay the
+  native transition. `stop?` is called with a PC; loops whose header is a
+  key of `free-headers` count as exit-free; reaching a PC for which
+  `rich?` holds (a call the executor performs natively in place of a VM
+  call, e.g. an inline site) repays the transition by itself."
+  [bytecode stop? &opt free-headers rich?]
+  (def n (length bytecode))
+  (def ls (loops bytecode))
+  (def free-pc (array/new-filled n false))
+  (each l ls
+    (var ok (not (nil? (get free-headers (l 0)))))
+    (unless ok
+      (set ok true)
+      (for i (max 0 (l 0)) (min n (+ 1 (l 1)))
+        (when (stop? i) (set ok false))))
+    (when ok
+      (for i (max 0 (l 0)) (min n (+ 1 (l 1))) (put free-pc i true))))
+  # Depth-first search, bounded by entry-min steps: true when some path
+  # from p runs entry-min native instructions or reaches an exit-free loop.
+  (defn enough? [p]
+    (def home (innermost ls p))
+    (def seen @{})
+    (defn walk [q d]
+      (cond
+        (or (< q 0) (>= q n)) false
+        (free-pc q) true
+        (if rich? (rich? q) false) true
+        (stop? q) false
+        (and home (or (< q (home 0)) (> q (home 1)))) false
+        (>= (+ d 1) entry-min) true
+        (get seen q) false
+        (do
+          (put seen q true)
+          (var hit false)
+          (each s (successors bytecode q)
+            (when (and (not hit) (walk s (+ d 1))) (set hit true)))
+          hit)))
+    (walk p 0))
+  (seq [i :range [0 n]]
+    (cond
+      (free-pc i) true
+      (stop? i) false
+      (enough? i))))
+
+(defn worth
+  "Entry flags for a Tier-B definition `d` (see the module comment).
+  `free-headers`: loop headers lowered whole by a strip; `targets`: the
+  callgraph call-PC -> target map of `d`."
+  [d free-headers targets inline-sites cont-pcs]
+  (def bc (d :bytecode))
+  (def flags (entry-flags bc |(exit? bc $ targets inline-sites cont-pcs) free-headers
+                          |(if (get inline-sites $) true (not (nil? (get cont-pcs $))))))
+  # PC 0 is entered at most once per call, a cost bounded by the VM call
+  # itself, so the function entry stays admitted whatever follows it.
+  (when (> (length flags) 0) (put flags 0 true))
+  flags)
