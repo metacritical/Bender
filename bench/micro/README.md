@@ -149,8 +149,8 @@ is an end-to-end result with Accelerate vs OpenBLAS, not matched-BLAS parity.
 ## Refresh the eight Julia workloads
 
 The AI-authored [`refresh.py`](refresh.py) runs the vendored ports serially.
-Give it a clean executor-enabled checkout built with `make -j6
-NATIVE_EXECUTORS=1` on arm64 macOS:
+Give it a clean checkout built with a plain `make -j6` (the native executor
+tier is the default) on arm64 macOS:
 
 ```sh
 python3 -B bench/micro/refresh.py \

@@ -161,6 +161,24 @@ extern "C" {
 #define BENDER_LITTLE_ENDIAN 1
 #endif
 
+/* AI-authored: the native executor tier (the runtime half of
+ * `bender --aot --native`, docs/internals/native-loop-executors.md) is
+ * compiled in by default wherever its registry backend is validated: 64-bit
+ * little-endian POSIX hosts with a GCC-compatible compiler. Plan 9, Cygwin and
+ * Windows are excluded (src/core/native_registry.c refuses Plan 9 and
+ * Windows; Cygwin is unvalidated), as is the
+ * bootstrap interpreter, which never runs native code. Elsewhere the tier
+ * compiles to inert stubs and `--native` images run on the bytecode VM.
+ * Define BENDER_NO_NATIVE_EXECUTORS to opt out (`make NATIVE_EXECUTORS=0`,
+ * meson `-Dnative_executors=false`). */
+#if !defined(BENDER_NATIVE_EXECUTORS) && !defined(BENDER_NO_NATIVE_EXECUTORS) && \
+    !defined(BENDER_BOOTSTRAP) && defined(BENDER_POSIX) && defined(BENDER_64) && \
+    defined(BENDER_LITTLE_ENDIAN) && !defined(BENDER_PLAN9) && !defined(__plan9__) && \
+    !defined(BENDER_WINDOWS) && !defined(__CYGWIN__) && \
+    (defined(__GNUC__) || defined(__clang__))
+#define BENDER_NATIVE_EXECUTORS
+#endif
+
 /* Limits for converting doubles to 64 bit integers */
 #define BENDER_INTMAX_DOUBLE 9007199254740992.0
 #define BENDER_INTMIN_DOUBLE (-9007199254740992.0)

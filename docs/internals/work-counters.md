@@ -6,7 +6,7 @@ The headline is **interpreted bytecode instructions retired per rendered frame**
 
 ## Invocation
 
-Build the compiler with `make NATIVE_EXECUTORS=1`, set `BENDER_NATIVE_EXECUTORS=1` while **emitting** the AOT image, and compile a telemetry-enabled native image (`--aot ... --native`, **not `--release`**). An already-built image with linked native descriptors and a native-enabled runtime does **not** require that environment variable at execution; it is not a runtime toggle. A normal image supports:
+A default `make` build and a plain `--aot ... --native` emission already have the executor tier (before 2026-12-06 this needed `make NATIVE_EXECUTORS=1` plus `BENDER_NATIVE_EXECUTORS=1` while emitting); compile a telemetry-enabled native image (**not `--release`**). An already-built image with linked native descriptors and a native-enabled runtime does **not** require that environment variable at execution; it is not a runtime toggle. A normal image supports:
 
 ```sh
 BENDER_NO_PROFILE=1 ./effect \

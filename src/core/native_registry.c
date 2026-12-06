@@ -327,7 +327,12 @@ __declspec(align(4)) static volatile long native_registry_hint;
 #define registry_publish_hint() ((void)_InterlockedExchange(&native_registry_hint, (long)native_registry_gen))
 #define registry_load_hint() ((uint32_t)_InterlockedOr(&native_registry_hint, 0))
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__GCC_ATOMIC_INT_LOCK_FREE) && __GCC_ATOMIC_INT_LOCK_FREE == 2 && UINT_MAX == UINT32_MAX
+/* GCC does not accept __atomic_always_lock_free in a file-scope array bound
+ * (a VLA error, found when the executor tier became the default build); there
+ * the __GCC_ATOMIC_INT_LOCK_FREE == 2 test above is the proof. */
+#if defined(__clang__)
 typedef char registry_atomic_is_lock_free[__atomic_always_lock_free(sizeof(unsigned int), 0) ? 1 : -1];
+#endif
 static unsigned int native_registry_hint __attribute__((aligned(4)));
 #define registry_publish_hint() __atomic_store_n(&native_registry_hint, native_registry_gen, __ATOMIC_RELEASE)
 #define registry_load_hint() __atomic_load_n(&native_registry_hint, __ATOMIC_ACQUIRE)

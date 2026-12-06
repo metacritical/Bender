@@ -328,9 +328,11 @@
         (do
           # Separate rounded double; no destination or census change on refusal.
           # AI-authored (Phase 3b review): operands behind the opaque barrier
-          # (tools/native-exact-divide.ben), so no literal folds x * -1.
-          (out "double nxsl_a_ = " (local "n" (uses 0)) ", nxsl_b_ = " rhs "; NXH_OPAQUE(nxsl_a_); NXH_OPAQUE(nxsl_b_);")
-          (out "double nxsl_result_ = nxsl_a_ " (get arithmetic op) " nxsl_b_;")
+          # (tools/native-exact-divide.ben), so no literal folds x * -1. Not
+          # nxsl_a_/nxsl_b_: nxsl_b_ is the resident boolean array, which the
+          # fallback below indexes.
+          (out "double nxsl_lhs_ = " (local "n" (uses 0)) ", nxsl_rhs_ = " rhs "; NXH_OPAQUE(nxsl_lhs_); NXH_OPAQUE(nxsl_rhs_);")
+          (out "double nxsl_result_ = nxsl_lhs_ " (get arithmetic op) " nxsl_rhs_;")
           # Only the independently checked FAST site's finite check is absent.
           (when (not= pc (ctx :skip-site))
             (out "if (!isfinite(nxsl_result_)) {")

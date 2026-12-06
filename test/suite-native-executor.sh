@@ -228,6 +228,6 @@ build_case nointerrupt -DBENDER_NATIVE_EXECUTORS -DBENDER_NO_INTERPRETER_INTERRU
 # explicitly reports partial coverage with no gate, so the fused numeric-sum
 # region stays uncounted here.
 build_case census -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 -DBENDER_NATIVE_RETIRE_CENSUS
-build_case disabled -DTEST_NATIVE_DISABLED
+build_case disabled -DTEST_NATIVE_DISABLED -DBENDER_NO_NATIVE_EXECUTORS
 build_case sanitized -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 -fsanitize=address,undefined -fno-omit-frame-pointer
 echo "native executor matrix passed: $root"

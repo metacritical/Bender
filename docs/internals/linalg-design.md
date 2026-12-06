@@ -34,7 +34,7 @@ sections from "REVISED DIRECTION" on, and "Devices", "Multi-core CPU" and
 | `src/linalg/linalg.ben` | Wiring (late bindings, `stats`, the attach roots). |
 | `src/core/linalg_rt.c` | The thin C bridge: `linalg/native-attach`, `linalg/cpu-info` (OS helpers). |
 | `src/core/linalg_native_gen.c` | Generated: the library compiled by Bender's AOT compiler. |
-| `tools/linalg-native-gen.ben` | The generator (`make NATIVE_EXECUTORS=1 linalg-native`). |
+| `tools/linalg-native-gen.ben` | The generator (`make linalg-native`). |
 | `test/suite-linalg.ben`, `test/fixtures/linalg-diff.ben` | Differential tests. |
 
 All tensor code is Bender. The C bridge holds no numeric kernel.
@@ -44,7 +44,7 @@ All tensor code is Bender. The C bridge holds no numeric kernel.
 1. `boot.ben` compiles `src/linalg/*.ben` into the core image (after the rest
    of boot.ben, in the order of `LINALG_SOURCES`), so `linalg/*` are core
    functions in every VM, interpreted or AOT.
-2. `make NATIVE_EXECUTORS=1 linalg-native` runs `tools/linalg-native-gen.ben`:
+2. `make linalg-native` runs `tools/linalg-native-gen.ben`:
    it concatenates the same sources in the same order, compiles them with
    `bender --aot --native` (the normal AOT pipeline: typed-array strips,
    vectorizable kernels), and wraps the emitted executors as
@@ -59,6 +59,10 @@ All tensor code is Bender. The C bridge holds no numeric kernel.
    very end of the amalgamation (its macros cannot reach core code) and
    compiled separately in `BENDER_NO_AMALG`/meson builds. It is empty unless
    `BENDER_NATIVE_EXECUTORS` is defined and the compiler is clang or GCC.
+   In the default `make` build that is the AOT runtime `build/libbender.a`
+   (`--native` images and embedders); the CLI interpreter and plain AOT
+   images use the executor-free core and run linalg on the VM unless the
+   tree is built with `make NATIVE_EXECUTORS=1` (see the Makefile).
 3. The first tensor a VM creates calls `linalg/native-attach` with every
    linalg function. It binds a function to an executor through the normal
    registration (`bender_native_register`): the descriptor's bytecode,

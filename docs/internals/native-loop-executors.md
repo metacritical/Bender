@@ -1,10 +1,21 @@
 # Generated VM-frame numeric executors (stage 1 and stage 2)
 
-This tier is **off by default**, independent of scalar native wrappers. Build
-the runtime with `-DBENDER_NATIVE_EXECUTORS` in CFLAGS; set the environment variable
-`BENDER_NATIVE_EXECUTORS=1` when running callgraph or the `--aot --native` driver
-to request emission. Both opt-ins are necessary. A runtime built without the
-macro refuses registration and has no native-entry checks in its dispatch path.
+This tier is **on by default** (since 2026-12-06), independent of scalar native
+wrappers: a plain `make` followed by a plain `bender --aot X.ben --native`
+emits and attaches it, with no make variable and no environment variable.
+`src/include/bender.h` defines `BENDER_NATIVE_EXECUTORS` on supported hosts
+(64-bit little-endian POSIX, GCC or clang; not Plan 9, Windows or Cygwin) and
+the AOT runtime `build/libbender.a` that `--native` images link carries the
+tier. The CLI interpreter `build/bender` and plain (non `--native`) AOT images
+use the executor-free core (`build/bender-vm.o`, `build/libbender-vm.a`),
+because compiled-in executor support costs the bytecode VM 10-18% on scalar
+code even when nothing is attached; `make NATIVE_EXECUTORS=1` gives them the
+tier too (in-process native tests), and `make NATIVE_EXECUTORS=0` (or
+`-DBENDER_NO_NATIVE_EXECUTORS`) removes it everywhere. A runtime built without
+the macro refuses registration and has no native-entry checks in its dispatch
+path. At emission, `BENDER_NATIVE_EXECUTORS=0` is an emergency opt-out that
+reduces `--native` to the array-region tier; any other value, or none, emits the
+full tier (it used to require `BENDER_NATIVE_EXECUTORS=1`).
 Do not use fast-math. Generated code disables FP contraction (including GCC's
 nonstandard contraction control) and rejects `__FAST_MATH__`.
 
@@ -96,7 +107,7 @@ header, where a due interrupt still fires at the original latch. An asynchronous
 suspend arriving during a reserved strip is observed at the next reservation
 or ordinary poll.
 
-`make NATIVE_EXECUTORS=1 test-native-scalar-strip` checks the emitted path
+`make test-native-scalar-strip` checks the emitted path
 against the interpreter at both strip and quantum boundaries, including
 original PCs, slot bits, remaining poll counts, and final results.
 

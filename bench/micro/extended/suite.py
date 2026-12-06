@@ -49,7 +49,7 @@ def expand_bender(man):
                 d['build'] = [f'(builtin cd {{bender}} && BENDER_TOOLS={{bender}}/tools ./build/bender --aot {{srcs}} {flags} -o {{bin}})']
                 d['run'] = '{bin} {args}'
             else:
-                d['build'] = [f'(builtin cd {{bender}} && BENDER_TOOLS={{bender}}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {{srcs}} {flags} -c -o {{out}}/img)',
+                d['build'] = [f'(builtin cd {{bender}} && BENDER_TOOLS={{bender}}/tools ./build/bender --aot {{srcs}} {flags} -c -o {{out}}/img)',
                               e['build'][1]]
                 d['run'] = '{bin} {args}'
             d['bender_env'] = bender_modes.run_env(n)
@@ -226,8 +226,8 @@ def run(ctx):
             subprocess.run(['/bin/bash', '-c', cmd])
             x.vars['hl'] = x.sub('{hl}')
     if any(l.startswith('bender') for l in wanted) and getattr(ctx, 'build_bender', True):
-        log('[ext] make -C repo NATIVE_EXECUTORS=1 (no-op when up to date)')
-        r = subprocess.run(['make', '-C', ctx.repo, 'NATIVE_EXECUTORS=1', '-j2'], capture_output=True, text=True)
+        log('[ext] make -C repo (default build; no-op when up to date)')
+        r = subprocess.run(['make', '-C', ctx.repo, '-j2'], capture_output=True, text=True)
         if r.returncode:
             notes.append('bender make failed: ' + (r.stdout + r.stderr)[-300:])
     ents = [e for e in man['entries'] if e['lang'] in keys and (include_mt or e.get('single_thread', True))]

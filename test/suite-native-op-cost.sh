@@ -98,7 +98,7 @@ run_fixture() {
     build_case nointerrupt -DBENDER_NATIVE_EXECUTORS -DBENDER_NO_INTERPRETER_INTERRUPT
     build_case default -DBENDER_NATIVE_EXECUTORS
     build_case notelemetry -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0
-    build_case disabled -DTEST_NATIVE_DISABLED
+    build_case disabled -DTEST_NATIVE_DISABLED -DBENDER_NO_NATIVE_EXECUTORS
     # shellcheck disable=SC2086
     build_case sanitized -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 $san_flags
 }

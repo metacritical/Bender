@@ -117,18 +117,42 @@ COMMON_CFLAGS:=-std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidd
 BOOT_CFLAGS:=-DBENDER_BOOTSTRAP -DBENDER_BUILD=$(BENDER_BUILD) -O0 $(COMMON_CFLAGS) -g
 BUILD_CFLAGS:=$(CFLAGS) $(COMMON_CFLAGS)
 
-# `make NATIVE_EXECUTORS=1` compiles the executor tier into the archive.
-# The AOT emitter normally selects just supported array regions; setting
-# BENDER_NATIVE_EXECUTORS=1 at emission enables the broader tier. Without the compile-time
-# define the tier is inert: every registration is refused and
-# bender_native_stat reports zeros, so any measurement taken against a plain
-# `make` build measures the interpreter only. See
-# docs/internals/native-loop-executors.md and `make test-executors`.
-ifdef NATIVE_EXECUTORS
-BUILD_CFLAGS+=-DBENDER_NATIVE_EXECUTORS
-NATIVE_EXECUTORS_MODE=enabled
-else
+# AI-authored: the native executor tier (the runtime half of
+# `bender --aot --native`; docs/internals/native-loop-executors.md) is on by
+# default, so a plain `make` followed by a plain `bender --aot X --native`
+# gives the full native tier. src/include/bender.h defines
+# BENDER_NATIVE_EXECUTORS wherever the tier is supported (64-bit
+# little-endian POSIX with GCC or clang); elsewhere it compiles to inert
+# stubs. Three build modes:
+#   (default)            the AOT runtime (build/libbender.a, libbender.so,
+#                        linked by --native images and embedders) has the
+#                        tier; the CLI interpreter build/bender and plain
+#                        (non --native) AOT images use build/bender-vm.o /
+#                        build/libbender-vm.a, the same amalgamation compiled
+#                        with -DBENDER_NO_NATIVE_EXECUTORS. Compiled-in
+#                        executor support costs the bytecode VM 10-18% on
+#                        scalar code even when nothing native is attached
+#                        (fib, pi_sum, mandel in perf.ben), which ordinary
+#                        interpreted programs should not pay.
+#   NATIVE_EXECUTORS=1   the CLI interpreter and plain images get the tier
+#                        too (in-process native tests, precompiled linalg
+#                        kernels in the interpreter).
+#   NATIVE_EXECUTORS=0   no executors anywhere (every registration refused,
+#                        bender_native_stat reports zeros).
+# With BENDER_NO_AMALG=1 the CLI shares the runtime's objects.
+ifeq ($(NATIVE_EXECUTORS),0)
+BUILD_CFLAGS+=-DBENDER_NO_NATIVE_EXECUTORS
 NATIVE_EXECUTORS_MODE=disabled
+NATIVE_RUNTIME=
+BENDER_VM_CORE_OBJECT=build/bender.o
+else ifeq ($(NATIVE_EXECUTORS),)
+NATIVE_EXECUTORS_MODE=runtime
+NATIVE_RUNTIME=1
+BENDER_VM_CORE_OBJECT=build/bender-vm.o
+else
+NATIVE_EXECUTORS_MODE=enabled
+NATIVE_RUNTIME=1
+BENDER_VM_CORE_OBJECT=build/bender.o
 endif
 ifeq ($(NO_JIT),1)
 BUILD_CFLAGS+=-DBENDER_NO_JIT
@@ -155,7 +179,12 @@ ifeq ($(BENDER_NO_AMALG), 1)
 	BENDER_AMALGAMATION_MODE=image-only
 	BENDER_TARGET_OBJECTS+=$(patsubst src/%.c,build/%.bin.o,$(BENDER_CORE_SOURCES)) build/core/linalg_native_gen.bin.o
 	BENDER_BOOT_FLAGS+=image-only
+	BENDER_VM_CORE_OBJECT=build/bender.o
 endif
+# The CLI interpreter and build/libbender-vm.a (plain --aot images): the
+# runtime objects with the executor-free core object (see NATIVE_EXECUTORS).
+BENDER_CLI_OBJECTS=$(patsubst build/bender.o,$(BENDER_VM_CORE_OBJECT),$(BENDER_TARGET_OBJECTS))
+BENDER_VM_STATIC_LIBRARY=build/libbender-vm.a
 
 # For installation
 LDCONFIG:=ldconfig "$(LIBDIR)"
@@ -217,7 +246,7 @@ endif
 
 
 $(shell mkdir -p build/core build/c build/boot build/mainclient)
-all: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+all: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 ifeq ($(HAS_SHARED), 1)
 all: $(BENDER_LIBRARY)
 endif
@@ -507,10 +536,14 @@ build/benderconf.h: $(BENDERCONF_HEADER)
 build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
+# AI-authored: the executor-free core object of the default build mode.
+build/bender-vm.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+
 build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h src/include/bender-auto-jit.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
-$(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
+$(BENDER_TARGET): $(BENDER_CLI_OBJECTS)
 	$(HOSTCC) $(LDFLAGS) $(BUILD_CFLAGS) -o $@ $^ $(CLIBS)
 
 $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
@@ -524,6 +557,12 @@ $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
 $(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
 	rm -f $@
 	$(HOSTAR) rcs $@ $(BENDER_TARGET_OBJECTS)
+
+# AI-authored: the runtime plain (non --native) AOT images link, without the
+# executor tier in the default mode (same objects as the CLI interpreter).
+$(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
+	rm -f $@
+	$(HOSTAR) rcs $@ $(BENDER_CLI_OBJECTS)
 
 ###################
 ##### Testing #####
@@ -1016,8 +1055,8 @@ test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) bu
 # `make test`: an intended output change fails it against an older base.
 .PHONY: test-callgraph-golden
 # AI-authored: regenerate src/core/linalg_native_gen.c, the linalg kernels
-# compiled AOT by Bender's own compiler (requires a NATIVE_EXECUTORS=1
-# build). test-linalg-native-fresh fails when the checked-in file is stale.
+# compiled AOT by Bender's own compiler. test-linalg-native-fresh fails when
+# the checked-in file is stale.
 .PHONY: linalg-native test-linalg-native-fresh test-linalg
 linalg-native: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben src/core/linalg_native_gen.c $(LINALG_SOURCES)
@@ -1052,21 +1091,22 @@ test-matrix-fill: $(BENDER_TARGET)
 
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and
-# therefore REQUIRES a NATIVE_EXECUTORS=1 build; against a plain build it
-# fails on inert counters rather than on a defect. Run it explicitly:
-#   make NATIVE_EXECUTORS=1 test-executors
-# Do not omit the flag in the second make invocation: mode switches now rebuild.
+# therefore REQUIRES the native executor runtime (the default; a
+# NATIVE_EXECUTORS=0 build fails on inert counters rather than on a defect).
+# Run it explicitly:
+#   make test-executors
+# Use the same NATIVE_EXECUTORS value as the build: mode switches rebuild.
 # NATIVE_TEST_RUNTIME is the runtime products every native fixture needs (the
 # AOT images link build/libbender.a and include build/bender.h), so the
 # targets below rebuild them in the requested mode instead of trusting a
 # leftover archive from another mode.
-NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
 # AI-authored: test-fast-exit and suite-fast-exit-aot.ben also run here, so
 # the process-exit teardown and the AOT exit-time work/telemetry reports are
-# checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
+# checked against the native executor runtime (the suite then requires
 # native executor entries).
 .PHONY: test-gc-proc-minor-no-candidates
 test-gc-proc-minor-no-candidates: build/c/bender.c
@@ -1083,16 +1123,16 @@ test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-nat
 # AI-authored exact captured-state integration and selection gate.
 .PHONY: test-native-captured-state
 test-native-captured-state: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-captured-state requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-captured-state requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@sh test/suite-native-captured-state.sh
 
 # AI-authored native-vs-VM differential fixtures for the per-op cost work on
 # executor code (inline NaN-box helpers, telemetry counters, call ladder).
-# Needs the same explicit opt-in on this make invocation:
-#   make NATIVE_EXECUTORS=1 test-native-op-cost
+# Needs the native executor runtime (default; not NATIVE_EXECUTORS=0):
+#   make test-native-op-cost
 .PHONY: test-native-op-cost
 test-native-op-cost: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-op-cost requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-op-cost requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-op-cost does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1112,7 +1152,7 @@ include test/native-pc0-entry.mk
 # model, unit-thunk slot analysis and native/interpreter output parity.
 .PHONY: test-native-entry-cost
 test-native-entry-cost: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-entry-cost requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-entry-cost requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-entry-cost does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-entry-cost.sh
@@ -1121,7 +1161,7 @@ test-native-entry-cost: $(NATIVE_TEST_RUNTIME)
 # exact native division/mod/rem and arithmetic, and their fallback paths.
 .PHONY: test-native-helper
 test-native-helper: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-helper requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-helper requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-helper does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-helper.sh
@@ -1131,13 +1171,13 @@ test-native-helper: $(NATIVE_TEST_RUNTIME)
 # (tools/native-exact-divide.ben); the opt-in main-region path stays quarantined.
 .PHONY: test-native-divide test-native-cfun-contained
 test-native-divide: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-divide requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-divide requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-divide does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-divide.sh
 
 test-native-cfun-contained: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-cfun-contained requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-cfun-contained requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-cfun-contained does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-cfun-contained.sh
@@ -1145,7 +1185,7 @@ test-native-cfun-contained: $(NATIVE_TEST_RUNTIME)
 # AI-authored opt-in weighted-loop state/materialization differential matrix.
 .PHONY: test-native-weighted-loop
 test-native-weighted-loop: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-weighted-loop requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-weighted-loop requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-weighted-loop does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1154,7 +1194,7 @@ test-native-weighted-loop: $(NATIVE_TEST_RUNTIME)
 # AI-authored ordinary-source resident eligibility and pipeline activation.
 .PHONY: test-native-numeric-source
 test-native-numeric-source: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-numeric-source requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-numeric-source requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-numeric-source does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1163,7 +1203,7 @@ test-native-numeric-source: $(NATIVE_TEST_RUNTIME)
 # AI-authored verified scalar CFG residency and exact-state differential.
 .PHONY: test-native-scalar-loop
 test-native-scalar-loop: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-loop requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-scalar-loop requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-scalar-loop does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1171,7 +1211,7 @@ test-native-scalar-loop: $(NATIVE_TEST_RUNTIME)
 
 .PHONY: test-native-scalar-strip
 test-native-scalar-strip: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-strip requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-scalar-strip requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-scalar-strip does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-scalar-strip.sh
@@ -1179,7 +1219,7 @@ test-native-scalar-strip: $(NATIVE_TEST_RUNTIME)
 # AI-authored scalar value materialization audit (not a pointer-root proof).
 .PHONY: test-native-scalar-audit
 test-native-scalar-audit: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-audit requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-scalar-audit requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-scalar-audit does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1189,7 +1229,7 @@ test-native-scalar-audit: $(NATIVE_TEST_RUNTIME)
 # AI-authored bounded immutable tuple fold exact-state matrix.
 .PHONY: test-native-tuple-read
 test-native-tuple-read: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-tuple-read requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-tuple-read requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-tuple-read does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1198,7 +1238,7 @@ test-native-tuple-read: $(NATIVE_TEST_RUNTIME)
 # AI-authored exact two-tuple dot product and frontier matrix.
 .PHONY: test-native-tuple-dot
 test-native-tuple-dot: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-tuple-dot requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-tuple-dot requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-tuple-dot does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1207,7 +1247,7 @@ test-native-tuple-dot: $(NATIVE_TEST_RUNTIME)
 # AI-authored independently verified finite-increment proof/clone differential.
 .PHONY: test-native-scalar-range
 test-native-scalar-range: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-range requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-scalar-range requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-scalar-range does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1216,7 +1256,7 @@ test-native-scalar-range: $(NATIVE_TEST_RUNTIME)
 # AI-authored conditional successful-write materialization differential.
 .PHONY: test-native-scalar-write-tags
 test-native-scalar-write-tags: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-write-tags requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-scalar-write-tags requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-scalar-write-tags does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1225,7 +1265,7 @@ test-native-scalar-write-tags: $(NATIVE_TEST_RUNTIME)
 # AI-authored actual collector/finalizer saved-PC parity regression.
 .PHONY: test-native-return-gc
 test-native-return-gc: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-return-gc requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-return-gc requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-return-gc does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1234,7 +1274,7 @@ test-native-return-gc: $(NATIVE_TEST_RUNTIME)
 # AI-authored real private-call packet/GC/frontier differential.
 .PHONY: test-native-private-call
 test-native-private-call: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-private-call requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-private-call requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-private-call does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1244,7 +1284,7 @@ test-native-private-call: $(NATIVE_TEST_RUNTIME)
 # Explicit target, not a portable default-suite dependency or production backend.
 .PHONY: test-native-backend-prototype
 test-native-backend-prototype: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-backend-prototype requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-backend-prototype requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-backend-prototype does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1253,16 +1293,16 @@ test-native-backend-prototype: $(NATIVE_TEST_RUNTIME)
 # AI-authored read-only ARM64 array-scan prototype; not a shipping backend.
 .PHONY: test-native-array-scan-words
 test-native-array-scan-words: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' && test -z '$(RUN)' || { echo 'test-native-array-scan-words requires local NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'test-native-array-scan-words requires a local native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-array-scan-words.sh
 
 # AI-authored native-vs-VM differential fixtures for executor fast paths
-# (identity-hashed table keys, puti). Needs the same explicit opt-in:
-#   make NATIVE_EXECUTORS=1 test-native-diff
+# (identity-hashed table keys, puti). Needs the native executor runtime:
+#   make test-native-diff
 .PHONY: test-native-diff
 test-native-diff: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-diff requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-diff requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-diff does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
@@ -1271,22 +1311,22 @@ test-native-diff: $(NATIVE_TEST_RUNTIME)
 
 # AI-authored regression: private (defn-) functions of an imported module get
 # their executor descriptor from the real loaded function (tools/callgraph.ben
-# register-real-import-functions). Needs the same explicit opt-in:
-#   make NATIVE_EXECUTORS=1 test-native-private-registration
+# register-real-import-functions). Needs the native executor runtime:
+#   make test-native-private-registration
 .PHONY: test-native-private-registration
 test-native-private-registration: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-private-registration requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-private-registration requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-private-registration does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-private-registration.sh
 
 # AI-authored: descriptor registry overflow is counted, not only warned about.
-# Fills the registry with synthetic descriptors; needs the same explicit opt-in:
-#   make NATIVE_EXECUTORS=1 test-native-registry-overflow
+# Fills the registry with synthetic descriptors; needs the native executor runtime:
+#   make test-native-registry-overflow
 .PHONY: test-native-registry-overflow
 test-native-registry-overflow: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registry-overflow requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-registry-overflow requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-registry-overflow does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' N_BUILD_CFLAGS='$(BUILD_CFLAGS)' N_LDFLAGS='$(LDFLAGS)' N_CLIBS='$(CLIBS)' \
@@ -1295,7 +1335,7 @@ test-native-registry-overflow: $(NATIVE_TEST_RUNTIME)
 # AI-authored POSIX registry concurrency stress (also supports sanitizer flags).
 .PHONY: test-native-registry-concurrent
 test-native-registry-concurrent: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registry-concurrent requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-registry-concurrent requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' N_BUILD_CFLAGS='$(BUILD_CFLAGS)' N_LDFLAGS='$(LDFLAGS)' N_CLIBS='$(CLIBS)' \
 	 sh test/suite-native-registry-concurrent.sh
@@ -1321,7 +1361,7 @@ test-native-registry-matching-tsan:
 # caller's ordinary build products. The script builds both ABI modes.
 .PHONY: test-native-commit-probe
 test-native-commit-probe: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-commit-probe requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-commit-probe requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-commit-probe does not support cross-RUN' >&2; exit 1; }
 	@CC='$(HOSTCC)' sh test/native-commit-probe.sh
 
@@ -1417,7 +1457,7 @@ build/bender.pc: $(BENDER_TARGET)
 	echo 'Libs: -L$${libdir} -lbender' >> $@
 	echo 'Libs.private: $(CLIBS)' >> $@
 
-install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bender.pc build/bender.h
+install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.pc build/bender.h
 	$(eval BENDER_VERSION := $(shell $(BENDER_TARGET) -e '(print bender/version)'))
 	mkdir -p '$(DESTDIR)$(BINDIR)'
 	cp $(BENDER_TARGET) '$(DESTDIR)$(BINDIR)/bender'
@@ -1450,6 +1490,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
+	cp $(BENDER_VM_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender-vm.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	cp '$(BENDER_IMPORT_LIB)' '$(DESTDIR)$(LIBDIR)' || echo 'no import lib to install (mingw only)'
@@ -1484,7 +1525,7 @@ uninstall:
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender'
-	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/bender-native-private.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
+	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/bender-native-private.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a' '$(DESTDIR)$(LIBDIR)/bender/build/libbender-vm.a'
 	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
 	# -rm -rf '$(DESTDIR)$(BENDER_PATH)'/* - err on the side of correctness here
 
@@ -1528,7 +1569,7 @@ help:
 	@echo '   make test       Test a built Bender'
 	@echo '   make test-profiled  Run the suites with the VM type profiler on'
 	@echo '   make test-build-mode  Test plain/native build transitions in isolation'
-	@echo '   make NATIVE_EXECUTORS=1 test-executors  Test native executors and build mode'
+	@echo '   make test-executors  Test native executors and build mode'
 	@echo '   make valgrind   Assess Bender with Valgrind'
 	@echo '   make callgrind  Assess Bender with Valgrind, using Callgrind'
 	@echo '   make valtest    Run the test suite and examples with Valgrind to check for memory leaks'
@@ -1626,7 +1667,7 @@ test-shift-ubsan: build/c/bender.c build/bender.h
 # AI-authored restored-frame refusal (EXTRA_TEST_FLAGS accepts ASan).
 .PHONY: test-native-unmarshal-v2
 test-native-unmarshal-v2: $(BENDER_STATIC_LIBRARY)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-unmarshal-v2-test.o
 	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-unmarshal-v2.c build/native-unmarshal-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-unmarshal-v2
 	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-unmarshal-v2
@@ -1685,7 +1726,7 @@ test-native-binding-v2-mutants: test-native-binding-v2
 # AI-authored synthetic activation checks; no executor dispatch.
 .PHONY: test-native-activation-v2
 test-native-activation-v2: $(BENDER_STATIC_LIBRARY) test-native-activation-v2-real test-native-activation-v2-parking
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2 requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-activation-v2 requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-v2-test.o
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-activation-v2.c build/native-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2
 	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2
@@ -1694,7 +1735,7 @@ test-native-activation-v2: $(BENDER_STATIC_LIBRARY) test-native-activation-v2-re
 # AI-authored independent review probes.
 .PHONY: test-native-activation-v2-real
 test-native-activation-v2-real: $(BENDER_STATIC_LIBRARY)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2-real requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-activation-v2-real requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-v2-test.o
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-activation-v2-real.c build/native-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2-real
 	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2-real
@@ -1703,7 +1744,7 @@ test-native-activation-v2-real: $(BENDER_STATIC_LIBRARY)
 # AI-authored independent parking probes.
 .PHONY: test-native-activation-v2-parking
 test-native-activation-v2-parking: $(BENDER_STATIC_LIBRARY)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2-parking requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-activation-v2-parking requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-v2-parking-test.o
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-activation-v2-parking.c build/native-v2-parking-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2-parking
 	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2-parking
@@ -1712,7 +1753,7 @@ test-native-activation-v2-parking: $(BENDER_STATIC_LIBRARY)
 # AI-authored admission-only major-2 registry checks.
 .PHONY: test-native-registration-v2
 test-native-registration-v2: $(BENDER_STATIC_LIBRARY)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registration-v2 requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-registration-v2 requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/include test/c/test-native-registration-v2.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-native-registration-v2
 	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-registration-v2
 	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-registration-v2
@@ -1732,7 +1773,7 @@ test-tvec-nan: $(BENDER_TARGET)
 
 .PHONY: test-native-tvec
 test-native-tvec: $(NATIVE_TEST_RUNTIME)
-	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-tvec requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-tvec requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-tvec does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \

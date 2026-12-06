@@ -2,9 +2,11 @@
 # Run the real Makefile in a disposable source tree; never switch the caller's
 # build artifacts while another test or agent might be using them.
 set -eu
-# A parent `make NATIVE_EXECUTORS=1 test-executors` propagates command-line
-# assignments through MAKEFLAGS. Clear them so the inner plain phases really
-# are plain, rather than silently inheriting the parent's native opt-in.
+# A parent `make NATIVE_EXECUTORS=... test-executors` propagates command-line
+# assignments through MAKEFLAGS. Clear them so each inner phase builds exactly
+# the mode it names. AI-authored (2026-12-06): the native executor runtime is
+# now the default; "plain" is the explicit NATIVE_EXECUTORS=0 opt-out and
+# "native" is a plain `make` with no variables.
 unset MAKEFLAGS MFLAGS NATIVE_EXECUTORS
 root=$(mktemp -d "${TMPDIR:-/tmp}/bender-native-mode-XXXXXXXX")
 trap 'rm -rf "$root"' EXIT HUP INT TERM
@@ -17,13 +19,16 @@ for path in src/core/native_activation_v2.c src/core/native_activation_v2.h src/
     mkdir -p "$root/repo/$(dirname "$path")"
     cp "$path" "$root/repo/$path"
 done
+# The AOT emitter in tools/ decides what `--native` emits; test the working
+# tree's, not HEAD's.
+cp -R tools/. "$root/repo/tools/"
 cd "$root/repo"
 
 previous=
 for mode in plain native plain; do
     case "$mode" in
-        native) make -j2 NATIVE_EXECUTORS=1 > "$root/$mode-build.log" 2>&1 ;;
-        *) make -j2 > "$root/$mode-build.log" 2>&1 ;;
+        native) make -j2 > "$root/$mode-build.log" 2>&1 ;;
+        *) make -j2 NATIVE_EXECUTORS=0 > "$root/$mode-build.log" 2>&1 ;;
     esac
     # The two compiled objects and all three linked products must refresh,
     # even if a future compiler happens to emit identical object bytes.
@@ -38,7 +43,7 @@ for mode in plain native plain; do
     fi
     previous=$current
     case "$mode" in
-        native) expected=enabled ;;
+        native) expected=runtime ;;
         *) expected=disabled ;;
     esac
     test "$(cat build/.native-executors-mode)" = "$expected"
@@ -46,14 +51,14 @@ for mode in plain native plain; do
     before=$(python3 -c 'import os, sys; print(" ".join(str(os.stat(p).st_mtime_ns) for p in sys.argv[1:]))' \
         build/.native-executors-mode build/bender.o build/shell.o build/bender build/libbender.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
     case "$mode" in
-        native) make -j2 NATIVE_EXECUTORS=1 > "$root/$mode-repeat.log" 2>&1 ;;
-        *) make -j2 > "$root/$mode-repeat.log" 2>&1 ;;
+        native) make -j2 > "$root/$mode-repeat.log" 2>&1 ;;
+        *) make -j2 NATIVE_EXECUTORS=0 > "$root/$mode-repeat.log" 2>&1 ;;
     esac
     after=$(python3 -c 'import os, sys; print(" ".join(str(os.stat(p).st_mtime_ns) for p in sys.argv[1:]))' \
         build/.native-executors-mode build/bender.o build/shell.o build/bender build/libbender.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
     test "$before" = "$after"
-    BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot \
-        test/fixtures/native-executor.ben --native --no-auto-pgo \
+    ./build/bender --aot \
+        test/fixtures/native-executor.ben --native --native-telemetry --no-auto-pgo \
         -o "$root/image-$mode" > "$root/$mode-aot.log" 2>&1
     if "$root/image-$mode" > "$root/$mode-image.log" 2>&1; then result=0; else result=$?; fi
     case "$mode" in
@@ -74,7 +79,7 @@ done
 for target in test-executors test-native-op-cost test-native-diff \
         test-native-private-registration test-native-registry-overflow \
         test-forced-quantum; do
-    make -pn NATIVE_EXECUTORS=1 "$target" 2> /dev/null \
+    make -pn "$target" 2> /dev/null \
         | awk -v t="$target" 'index($0, t ":") == 1 && !/^#/ { print }' > "$root/$target.deps"
     for need in build/bender build/libbender.a build/bender.h; do
         grep -Eq "(^|[ :])$need( |\$)" "$root/$target.deps" || {
@@ -84,13 +89,13 @@ done
 archive_before=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mtime_ns)')
 mkdir "$root/native-test-aot" "$root/native-test-cache"
 BENDER_AOT_TEST_ROOT="$root/native-test-aot" XDG_CACHE_HOME="$root/native-test-cache" \
-    make -j2 NATIVE_EXECUTORS=1 test-native-private-registration \
+    make -j2 test-native-registry-overflow \
     > "$root/native-target-build.log" 2>&1 || {
     cat "$root/native-target-build.log" >&2
     echo "native test target did not rebuild a plain-mode archive" >&2; exit 1; }
 archive_after=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mtime_ns)')
 test "$archive_after" -gt "$archive_before"
-test "$(cat build/.native-executors-mode)" = enabled
+test "$(cat build/.native-executors-mode)" = runtime
 echo "native test targets rebuild the runtime archive from a stale plain tree"
 
 # AI-authored: the mode switch must not depend on sub-second mtime ordering.
@@ -108,7 +113,7 @@ for path in sys.argv[1:]:
 print(os.stat(sys.argv[1]).st_mtime_ns)
 PY
 )
-make -j2 > "$root/same-second-plain-build.log" 2>&1
+make -j2 NATIVE_EXECUTORS=0 > "$root/same-second-plain-build.log" 2>&1
 test "$(cat build/.native-executors-mode)" = disabled
 python3 - "$planted" build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
 import os, sys
@@ -122,7 +127,7 @@ echo "a mode switch in the same second rebuilds every product"
 # the sibling targets do (checked on the recipe text, no compiler run needed).
 for target in test-native-op-cost test-native-diff test-native-private-registration \
         test-native-registry-overflow; do
-    make -n NATIVE_EXECUTORS=1 HOSTCC=sentinel-hostcc "$target" 2> /dev/null \
+    make -n HOSTCC=sentinel-hostcc "$target" 2> /dev/null \
         | grep -q "CC='sentinel-hostcc'" || {
         echo "$target does not pass CC='\$(HOSTCC)' to its fixture" >&2; exit 1; }
 done

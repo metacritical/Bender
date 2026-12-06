@@ -101,6 +101,7 @@ conf.set('BENDER_NO_INTERPRETER_INTERRUPT', not get_option('interpreter_interrup
 conf.set('BENDER_NO_FFI', not get_option('ffi'))
 conf.set('BENDER_NO_FFI_JIT', not get_option('ffi_jit'))
 conf.set('BENDER_NO_JIT', not get_option('jit'))
+conf.set('BENDER_NO_NATIVE_EXECUTORS', not get_option('native_executors'))
 conf.set('BENDER_NO_FILEWATCH', not get_option('filewatch'))
 conf.set('BENDER_NO_CRYPTORAND', not get_option('cryptorand'))
 if get_option('os_name') != ''

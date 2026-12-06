@@ -118,8 +118,9 @@
   out)
 
 (defn emit-executors
-  `With BENDER_NATIVE_EXECUTORS=1, select and emit Tier-B executors into
-  cout and write their manifests under outdir. Returns the emitted ids.`
+  `Select and emit Tier-B executors into cout and write their manifests
+  under outdir. Returns the emitted ids. The full tier is the default of
+  --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out.`
   [cout outdir]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
@@ -131,7 +132,9 @@
   (def clip (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP"))
                           (array-region-module "native-array-clip.ben") nil) nil))
   (def affine (if regions (array-affine-module) nil))
-  (def full-tier (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")))
+  # AI-authored: the full executor tier is on by default (it used to need
+  # BENDER_NATIVE_EXECUTORS=1 at emission); "0" keeps only the opt-out.
+  (def full-tier (not= "0" (os/getenv "BENDER_NATIVE_EXECUTORS")))
   (def fill (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_FILL_PRIMITIVES"))
                           (array-region-module "native-fill-primitive.ben"))))
   # Opt-in original-PC fusion of string/format + buffer/push-string. Loaded
@@ -432,7 +435,7 @@
   # ordinary executors join the profile-selected ones, marked :s4 so the
   # emitted attempt is gated by the run-time S4 bit.
   (def s4-plan
-    (if (if (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")) (not= "0" (os/getenv "BENDER_NATIVE_S4")) false)
+    (if (if (not= "0" (os/getenv "BENDER_NATIVE_EXECUTORS")) (not= "0" (os/getenv "BENDER_NATIVE_S4")) false)
       (if profile-index
         (do
           (def skip @{})

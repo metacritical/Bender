@@ -24,6 +24,11 @@ for source in $core; do
     "$cc" $flags -c "$source" -o "$obj"
     objects="$objects $obj"
 done
+# AI-authored: linalg's precompiled executors are not in BENDER_CORE_SOURCES
+# (the Makefile adds them beside it); linalg_rt.c references them.
+# shellcheck disable=SC2086
+"$cc" $flags -c src/core/linalg_native_gen.c -o "$root/linalg_native_gen.o"
+objects="$objects $root/linalg_native_gen.o"
 for policy in default 0 1; do
     policy_flag=
     [ "$policy" = default ] || policy_flag="-DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=$policy"

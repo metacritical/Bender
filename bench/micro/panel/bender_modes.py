@@ -62,7 +62,10 @@ def run_env(name):
 
 
 def build_env(name):
-    return {'BENDER_NATIVE_EXECUTORS': '1'} if VARIANTS[name]['kind'] == 'aot-native' else {}
+    # AI-authored: the full native tier is the default of a plain `make` plus a plain
+    # `--aot --native` (no BENDER_NATIVE_EXECUTORS, no NATIVE_EXECUTORS make variable), so the
+    # panel measures exactly what users get. Kept as a hook for per-variant build settings.
+    return {}
 
 
 def aot_flags(name):

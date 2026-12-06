@@ -588,8 +588,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/binarytrees.ben",
@@ -923,8 +923,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/merkletrees.ben",
@@ -1388,8 +1388,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/nbody.ben",
@@ -1779,8 +1779,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/spectral-norm.ben",
@@ -2196,8 +2196,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/fannkuch-redux.ben",
@@ -2557,8 +2557,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/nsieve.ben",
@@ -2895,8 +2895,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/lru.ben",
@@ -3232,8 +3232,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/coro-prime-sieve.ben",
@@ -3548,8 +3548,8 @@
    },
    "cwd": "{ext}/json-serde/data",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/json-serde.ben",
@@ -3992,8 +3992,8 @@
    },
    "cwd": "{ext}/sha256/data",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/sha256.ben",
@@ -4381,8 +4381,8 @@
    },
    "cwd": "{out}",
    "build": [
-    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
-    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
+    "(builtin cd {bender} && BENDER_TOOLS={bender}/tools ./build/bender --aot {srcs} --native --no-auto-pgo --no-jit -c -o {out}/img)",
+    "cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -I{bender}/build -I{bender}/src/include -iquote {bender}/src/core -I{bender}/src/conf {out}/img.c {out}/img-native/native.c {bender}/build/libbender.a -lm -ldl -lpthread -o {bin}"
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/opensimplex.ben",

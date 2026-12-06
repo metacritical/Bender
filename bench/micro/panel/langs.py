@@ -181,7 +181,7 @@ def _bender_prep(c):
     cc = c.tool('cc'); julia = c.tool('julia')
     repo = c.repo
     if c.build_bender:
-        c.sh(['make', '-C', repo, 'NATIVE_EXECUTORS=1', '-j2'], what='make bender')
+        c.sh(['make', '-C', repo, '-j2'], what='make bender')
     bender = os.path.join(repo, 'build/bender')
     if not os.path.exists(bender):
         raise BuildError('build/bender missing (run without --no-build-bender)')

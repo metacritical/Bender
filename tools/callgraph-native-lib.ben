@@ -532,8 +532,9 @@
     (buffer/push-string cout (string "    fprintf(stderr, \"native_init: " (length linked)
                                      " imported-module kernels linkable\\n\");\n")))
   (when (not (empty? executors))
-    # Report the RUNTIME verdict, not the build manifest. Without the
-    # compile-time -DBENDER_NATIVE_EXECUTORS opt-in, bender_native_register is
+    # Report the RUNTIME verdict, not the build manifest. In a runtime built
+    # without BENDER_NATIVE_EXECUTORS (`make NATIVE_EXECUTORS=0`, or a host
+    # src/include/bender.h does not enable it on), bender_native_register is
     # a stub returning 0 and bender_native_registry_add is a no-op, so the
     # whole tier is inert -- yet this line used to print "available N" all
     # the same. Two independent investigations then read the two eagerly

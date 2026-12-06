@@ -6775,7 +6775,7 @@
     (aot-die "--native-telemetry requires --native"))
   (when native-fib-frame
     (def modes "--native-fib-frame requires --native --no-auto-pgo, without --pgo/--pgo-auto/--release/--dce")
-    (def host "--native-fib-frame needs a static macOS arm64 runtime and BENDER_NATIVE_EXECUTORS=1")
+    (def host "--native-fib-frame needs a static macOS arm64 runtime with native executors (not BENDER_NATIVE_EXECUTORS=0)")
     (cond (not native) (aot-die modes)
           (not no-auto-pgo) (aot-die modes)
           pgo (aot-die modes)
@@ -6784,7 +6784,7 @@
           dce (aot-die modes)
           (not= :macos (os/which)) (aot-die host)
           (not= :aarch64 (os/arch)) (aot-die host)
-          (not= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")) (aot-die host)))
+          (= "0" (os/getenv "BENDER_NATIVE_EXECUTORS")) (aot-die host)))
   (when (and size-opt (or only-c print-c run-mode))
     (aot-die "-Oz needs a real binary build (no -c/-S/-E)"))
   (when pack-upx
@@ -6894,6 +6894,13 @@
     (unless (= 0 (os/execute [cc optflag "-ffunction-sections" "-fdata-sections"
                                      "-x" "c" "-c" "-o" "/dev/null" "/dev/null"] :p))
       (aot-die "C compiler does not support -Oz section flags")))
+  # AI-authored: plain images run only the bytecode VM, so they link the
+  # executor-free runtime of a default build (build/libbender-vm.a; see
+  # NATIVE_EXECUTORS in the Makefile), whose VM does not pay for executor
+  # support. A tree or install without it links build/libbender.a.
+  (defn aot-vm-runtime [root]
+    (def vm (string root "/build/libbender-vm.a"))
+    (if (os/stat vm) vm (string root "/build/libbender.a")))
   (if (not native)
     # plain image build (also serves -E below)
     (do (aot-run-tool tooldir "mkimage.ben" [src (or jit-policy "--jit=auto") cfile])
@@ -6912,7 +6919,7 @@
                        "-fno-math-errno" "-fno-trapping-math"
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile (string root "/build/libbender.a") ;jit-link
+                       cfile (aot-vm-runtime root) ;jit-link
                        ;sizelink "-lm" "-lpthread" "-o" target])
           (size-finish target)
           (when size-opt (os/rename target out))

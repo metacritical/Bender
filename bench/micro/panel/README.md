@@ -8,7 +8,7 @@ across many languages and Bender, and prints the comparison. The benchmark sourc
 
 ## Run it
 
-    bench/micro/bench-all                 # both suites (eight-row + extended), 5 blocks; builds Bender (make NATIVE_EXECUTORS=1) first
+    bench/micro/bench-all                 # both suites (eight-row + extended), 5 blocks; builds Bender (plain `make`) first
     bench/micro/bench-all --suites extended --smoke --langs c,python,lua   # extended suite only, one check-size pass
     bench/micro/bench-all --smoke         # one run per language, no warm-start spin (a build/run check, NOT a measurement)
     make bench-all ARGS="--langs c,julia,bender --blocks 3"     # same thing through make (bench-all-smoke too)
@@ -42,7 +42,8 @@ the "Build status" section; they do not fail the run.
   (`OPENBLAS_PREFIX` overrides); Julia uses its own ILP64 OpenBLAS; Bender reaches that same Julia
   OpenBLAS through `openblas64-adapter.c` (LP64 `cblas_dgemm` forwarding to ILP64 `cblas_dgemm64_`),
   built by the runner. Haxe and Bender's scalar rows use no BLAS (see the Haxe README).
-- Bender: the repo's own `build/bender` (built with `NATIVE_EXECUTORS=1`), measured in six execution configurations,
+- Bender: the repo's own `build/bender` (a plain `make`, no make variables or environment flags: the default build is
+  what is measured), measured in six execution configurations,
   each its own column in both suites (`--langs bender-all` selects all six; the old name `bender` means
   `bender-aot-native`; all six are in the default set). AI-authored definitions: `panel/bender_modes.py`; the exact
   build/run commands and environment of every variant are recorded per suite in `results.json` under `bender_modes`.
@@ -59,8 +60,14 @@ the "Build status" section; they do not fail the run.
   | `bender-jit` | none; `build/bender FILE.ben` | `BENDER_JIT` unset |
   | `bender-aot` | `build/bender --aot FILE.ben --no-auto-pgo --no-jit -o EXE` (plain VM image, no `--native`; `-o` without `-c` lets the CLI compile and link it) | `BENDER_JIT=off` |
   | `bender-aot-jit` | `build/bender --aot FILE.ben --no-auto-pgo -o EXE` | `BENDER_JIT` unset |
-  | `bender-aot-native` | `BENDER_NATIVE_EXECUTORS=1 build/bender --aot FILE.ben --native --no-auto-pgo --no-jit [-c -o IMG + cc link in the extended suite]` | `BENDER_JIT=off` |
+  | `bender-aot-native` | `build/bender --aot FILE.ben --native --no-auto-pgo --no-jit [-c -o IMG + cc link in the extended suite]` | `BENDER_JIT=off` |
   | `bender-aot-native-jit` | same without `--no-jit` | `BENDER_JIT` unset |
+
+  In the default build the interpreter and plain-AOT columns run the executor-free VM (`build/bender`,
+  `build/libbender-vm.a`) and the `--native` columns link `build/libbender.a`, which has the native executor tier
+  (see `NATIVE_EXECUTORS` in the Makefile). Panels recorded before 2026-12-06 built everything with
+  `NATIVE_EXECUTORS=1` and `BENDER_NATIVE_EXECUTORS=1`: their interpreter and plain-AOT columns ran the
+  executor-enabled VM (about 10-18% slower on scalar rows, but with linalg's precompiled kernels attached).
 
   Eight-row runs also set `BENDER_BLAS_LIB` (ILP64 adapter, see above). The analysis adds a compact "Bender modes"
   table per suite (rows x variants, plus ratios to `bender-interp` and to Julia). Smoke check, one variant combination

@@ -85,8 +85,8 @@ Record each decision in the table below, filling in the Purpose, Class and Decis
 - **`BENDER_NATIVE_RECURSIVE`, `BENDER_NATIVE_LOOP_STRIP`, `…_ARRAYS`, `…_LOG`,
   `BENDER_NATIVE_TVEC`.** These features are default-on or should be. Remove the switches, and turn
   the log switches into internal debug output.
-- **`BENDER_NATIVE_EXECUTORS` and the `NATIVE_EXECUTORS=1` build flag.** Decide whether executors
-  should simply always be built in.
+- **`BENDER_NATIVE_EXECUTORS` and the `NATIVE_EXECUTORS=1` build flag.** Done (AI-authored,
+  2026-12-06, branch `perf/p3-native-default`): see "Native executors by default" below.
 - **`BENDER_SCHED_FAIRTICK`, `BENDER_ROOT_TURN_REUSE`, `BENDER_LANES`, `BENDER_JIT`.** Check which
   are still needed.
 
@@ -160,7 +160,7 @@ Record each decision in the table below, filling in the Purpose, Class and Decis
 | `BENDER_NATIVE_CAPTURED_STATE_LEAF` | tools | | | |
 | `BENDER_NATIVE_DIVIDE` | C+tools | | | |
 | `BENDER_NATIVE_EQ_IDENTITY` | tools | | | |
-| `BENDER_NATIVE_EXECUTORS` | tools | | | |
+| `BENDER_NATIVE_EXECUTORS` | tools | Emit the full executor tier | Internal (opt-out) | Done: full tier is the `--native` default; `=0` is an emergency opt-out only. |
 | `BENDER_NATIVE_FIELD_HINT` | tools | | | |
 | `BENDER_NATIVE_FILL_PRIMITIVES` | tools | | | |
 | `BENDER_NATIVE_FORCE_DEOPT` | C runtime | | | |
@@ -242,3 +242,62 @@ Record each decision in the table below, filling in the Purpose, Class and Decis
 | `BENDER_TOOLS` | tools | | | |
 | `BENDER_TRACE_STRICT` | C runtime | | | |
 | `BENDER_TTFX_SITE_PROFILE` | C runtime | | | |
+
+## Native executors by default (2026-12-06, AI-authored)
+
+`make` with no variables and `bender --aot X.ben --native` with no environment now give the full native tier.
+
+- **Runtime.** `src/include/bender.h` defines `BENDER_NATIVE_EXECUTORS` on 64-bit little-endian POSIX hosts with
+  GCC or clang (not Plan 9, Windows or Cygwin, whose registry backend is unvalidated); elsewhere the tier is
+  inert. `-DBENDER_NO_NATIVE_EXECUTORS` opts out (`make NATIVE_EXECUTORS=0`, meson `-Dnative_executors=false`).
+- **The interpreter keeps an executor-free VM.** Compiled-in executor support costs the bytecode VM 10-18% on
+  scalar code even when nothing is attached (perf.ben interp, `--no-jit`, median of 3: fib 0.426 -> 0.469 ms,
+  pi_sum 36.4 -> 43.2 ms, mandel 0.352 -> 0.388 ms, quicksort 1.62 -> 1.81 ms). Shrinking the inline per-dispatch
+  slow path (out-of-line helper, shared label, dispatch-table swap) did not recover it: clang then tail-merges
+  run_vm's computed-goto dispatch. So the default make mode builds the amalgamation twice: `build/bender.o`
+  (with the tier) for `build/libbender.a`/`.so`, which `--native` images and embedders link, and
+  `build/bender-vm.o` (`-DBENDER_NO_NATIVE_EXECUTORS`) for the CLI `build/bender` and `build/libbender-vm.a`,
+  which plain (non `--native`) AOT images link. `make NATIVE_EXECUTORS=1` puts the tier in the CLI too
+  (in-process native tests, linalg's precompiled kernels in the interpreter). Removing the per-dispatch cost
+  from run_vm would let the two halves merge.
+- **Emission.** `tools/callgraph-executors.ben` no longer needs `BENDER_NATIVE_EXECUTORS=1`: the full tier (and
+  the S4 specialised leaves, still profile-gated) is on unless the variable is `0`. `--native-fib-frame` likewise
+  only refuses `=0`. No sub-tier was gated on `BENDER_NATIVE_EXECUTORS` for being unsafe; the opt-ins below are
+  independent switches and are unchanged.
+- **Benchmarks.** `bench/micro/panel` and `bench/micro/extended` no longer set either flag.
+
+### Inventory: `BENDER_NATIVE_*` / `BENDER_EXECUTOR_*` emission switches in `tools/` (2026-12-06)
+
+Read at AOT emission (`os/getenv` in the tools). Default is what a plain `--native` build does. None was changed
+by this task. "Opt-in" switches emit nothing new unless set; each needs its own differential and golden-refresh
+work before it can become a default.
+
+| Switch | Read in | Default | Recommendation |
+|---|---|---|---|
+| `BENDER_NATIVE_EXECUTORS` | callgraph-executors, callgraph-cli, boot.ben | on (`=0` opts out) | Keep only as an emergency opt-out; drop once no test uses it. |
+| `BENDER_NATIVE_ARRAY_REGIONS` | callgraph-executors | on, macOS arm64 only | Remove the switch; porting the region tier off arm64 macOS is separate work. |
+| `BENDER_NATIVE_ARRAY_AFFINE`, `..._ARRAY_CLIP`, `..._FILL_PRIMITIVES` | callgraph-executors, native-array-clip | on (region hosts) | Already default; remove the kill switches. |
+| `BENDER_NATIVE_ARRAY_READ` | loop-executor-call | on | Already default; remove (callgraph-golden pins it to 0, so update that first). |
+| `BENDER_NATIVE_S1A`, `..._S1B`, `..._S3LITE`, `..._FIELD_HINT`, `..._EQ_IDENTITY` | loop-executor | on | Already default; remove. |
+| `BENDER_NATIVE_S4`, `..._S4_CFUN` | callgraph-executors, loop-executor-call | on (needs a profile) | Already default; remove. `BENDER_NATIVE_S4_MIN_CALLS` (threshold) can stay internal. |
+| `BENDER_NATIVE_SCALAR_STRIPS`, `..._LOOP_STRIP`, `..._LOOP_STRIP_ARRAYS` | loop-executor, native-loop-strip-plan | on | Already default; remove. `..._LOOP_STRIP_LOG` becomes internal debug output. |
+| `BENDER_NATIVE_RECURSIVE` | callgraph-native-lib | on (`=1` also prints skip reasons) | Remove the switch; move the skip report to a debug variable. |
+| `BENDER_NATIVE_TUPLE_READ`, `..._TUPLE_DOT` | loop-executor, jit-executor-unit | on (default value "1") | Already default; remove. |
+| `BENDER_NATIVE_FORMAT_FUSION` | callgraph-executors | off (opt-in) | Candidate default: string/format + buffer/push-string fusion. Needs a differential over format directives and a golden refresh. |
+| `BENDER_NATIVE_KNOWN_CALL` | loop-executor-call | off | Candidate default after a continuation differential; the runtime still proves every call. |
+| `BENDER_NATIVE_PC0_ENTRY` | loop-executor | off | Candidate default: only narrows where the entry guard is emitted. Needs golden refresh plus entry-cost suite. |
+| `BENDER_NATIVE_CONT_STATIC` | callgraph-executors | off (linalg-native-gen sets it) | Candidate default: selection-only, guarded at run time. Measure code size first. |
+| `BENDER_EXECUTOR_LEAF_MIN_CALLS` | callgraph-executors | infinite, so leaf executors are off | Pick a measured default threshold (profile-gated tier). |
+| `BENDER_EXECUTOR_EDGE_MIN_CALLS` | callgraph-executors | built-in threshold | Internal tuning knob; keep undocumented. |
+| `BENDER_NATIVE_SCALAR_LOOP`, `..._SCALAR_RANGE`, `..._SCALAR_WRITE_TAGS`, `..._SCALAR_LOOP_TAIL` | loop-executor, native-scalar-loop | off | Experimental scalar residency; each has its own suite. Promote one at a time after review. |
+| `BENDER_NATIVE_NUMERIC_LOOP` | native-numeric-loop | off | User-directed bounded experiment; keep opt-in or delete. |
+| `BENDER_NATIVE_TVEC` | loop-executor-tvec | off (linalg-native-gen sets it) | Candidate default: boxed tvec access inline. The precompiled linalg kernels already rely on it. |
+| `BENDER_NATIVE_TVEC_REGION`, `..._TVEC_REGION_BOUNDS`, `..._TVEC_HOIST`, `..._TVEC_REGION_INLINE_NORMALIZE`, `..._TVEC_STRIPS`, `..._TVEC_REGION_DIV` | loop-executor, native-tvec-* | off | Experimental; the tvec suite is a known failure on master. Keep opt-in until it passes. |
+| `BENDER_NATIVE_DIVIDE` | native-tvec-loop (C runtime reads it too) | off | Only together with `TVEC_REGION_DIV`; follow that tier. |
+| `BENDER_NATIVE_STRICT_DIV` | native-divide | off | Make default: without it a constant -1 divisor can let the C optimizer flip a NaN's sign, unlike the VM (noted in native-divide.ben). Changes emitted bytes, so it needs a golden refresh. |
+| `BENDER_NATIVE_MAIN_REGION`, `..._MAIN_REGION_V2`, `..._MAIN_DIV`, `..._MAIN_CFUN` | native-main-*, native-divide (runtime reads some) | off | Experimental main-region tier; keep opt-in. |
+| `BENDER_NATIVE_PRIVATE_CALLS` | callgraph-executors, callgraph-native-lib | off | Private ABI producer; the private-registration suite is a known failure on master. Keep opt-in. |
+| `BENDER_NATIVE_CAPTURED_STATE_LEAF` | callgraph-executors | off | Captured-state suite is a known failure on master. Keep opt-in. |
+| `BENDER_NATIVE_ARRAY_SCAN_C_BATCH` | native-array-regions | off | Credit-window variant of the array scan; measure, then pick one behaviour. |
+| `BENDER_NATIVE_MANDEL_REGION`, `..._REGION_PROOF`, `..._REGION_ARG_BOUND`, `..._REGION_PUBLISH`, `..._POLL_VISIBLE` | native-pc0-entry, native-region-emit | off | Research modes of the proof-carrying region work; keep as internal test hooks. |
+| `BENDER_EXEC_DEBUG`, `BENDER_CALL_DEBUG`, `BENDER_INLINE_DEBUG`, `BENDER_SHAPE_REPORT`, `BENDER_SEED_DEBUG`, `BENDER_NATIVE_RECURSIVE_REPORT` | various | off | Debug output; fold into one debug variable. |
