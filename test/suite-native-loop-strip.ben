@@ -40,6 +40,19 @@
   (file/close ferr)
   [code (string (slurp out)) (string (slurp err))])
 
+# AI-authored: strips are executor code; `bender --aot --native` emits none
+# when build/bender.h (the runtime the image links) lacks the executor tier
+# (`make NATIVE_EXECUTORS=0`, unsupported hosts). Ask the compiler, as
+# boot.ben does, and skip the suite there.
+(spit (string root "/capability.c")
+      "#include <bender.h>\n#ifdef BENDER_NATIVE_EXECUTORS\nbender_native_executors_compiled_in\n#endif\n")
+(def [cap-code cap-out _] (sh-run [cc "-E" "-P" "-Ibuild" "-Isrc/include" (string root "/capability.c")]
+                                  run-env "capability"))
+(when (and (= 0 cap-code) (not (string/find "bender_native_executors_compiled_in" cap-out)))
+  (print "suite-native-loop-strip: skipped (runtime built without the native executor tier)")
+  (os/execute ["/bin/rm" "-rf" root] :p)
+  (os/exit 0))
+
 (defn build [arm switch &opt fx]
   (default fx fixture)
   (def base (string root "/" arm))
@@ -102,7 +115,7 @@
 (def executors-live (peg/find ~(* "available " (range "19") :d* " frame executors") eon))
 (when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
   (assert (= 9 (length probe-lines)) "every strip reports its probe"))
-(unless (empty? probe-lines)
+(when (and executors-live (not (empty? probe-lines)))
   (assert (> (totals :exits) 1000) (string "strips ran and exited " (totals :exits)))
   (assert (> (totals :refused) 0) "wrong-typed entry slots fell back to the boxed code")
   (assert (> (totals :interrupts) 0) "quantum expiry inside a strip interrupted at the latch"))
@@ -138,7 +151,7 @@
   (if id (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" id "_") $) aprobes) nil))
 (when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
   (assert (>= (length aprobes) 14) (string "array strips report probes " (length aprobes))))
-(unless (empty? aprobes)
+(when (and executors-live (not (empty? aprobes)))
   (def asum-probe (probe-of "asum"))
   (assert asum-probe "asum strip reports a probe")
   (assert (not (peg/find " interrupts=0" asum-probe)) "quantum expiry interrupted a call1 strip")

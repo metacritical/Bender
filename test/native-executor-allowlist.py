@@ -115,7 +115,8 @@ def verifier_opcodes(source, assembler, contract=False):
     guarded = set()
     for labels in re.findall(r"((?:case JOP_[A-Z0-9_]+:\s*)+)(?:(?!break;).)*?if \(!n->shift_boundary_contract\) return 0;\s*break;", cases, re.DOTALL):
         guarded.update(by_opcode[op] for op in re.findall(r"case (JOP_[A-Z0-9_]+):", labels))
-    required = {"borim", "sl", "slim", "sr", "srim", "sru", "sruim"}
+    # AI-authored (Phase 3b): bandim/bxorim are contract-gated too.
+    required = {"borim", "bandim", "bxorim", "sl", "slim", "sr", "srim", "sru", "sruim"}
     if guarded != required:
         raise ValueError(f"{VERIFIER}: exact shift_boundary_contract guard required: {guarded}")
     return admitted - captured_only if contract else admitted - guarded - captured_only
@@ -126,8 +127,8 @@ def main():
         emitted = emitter_opcodes(EMITTER.read_text())
         verified = verifier_opcodes(VERIFIER.read_text(), ASSEMBLER.read_text())
         flagged = verifier_opcodes(VERIFIER.read_text(), ASSEMBLER.read_text(), contract=True)
-        assert not (verified & (SHIFTS | {"borim"}))
-        assert flagged - verified == SHIFTS | {"borim"}
+        assert not (verified & (SHIFTS | {"borim", "bandim", "bxorim"}))
+        assert flagged - verified == SHIFTS | {"borim", "bandim", "bxorim"}
     except ValueError as exc:
         print(f"native opcode contract: {exc}", file=sys.stderr)
         return 1
@@ -143,7 +144,7 @@ def main():
         print("native opcode contract mismatch:\n  " + "\n  ".join(failures), file=sys.stderr)
         return 1
     print(f"native opcode contract: {len(verified)}/{len(emitted)} emitter opcodes admitted; "
-          "unflagged shifts/borim refused; descriptor shift_boundary_contract admits boundary-only subset")
+          "unflagged shifts/borim/bandim/bxorim refused; descriptor shift_boundary_contract admits boundary-only subset")
     return 0
 
 

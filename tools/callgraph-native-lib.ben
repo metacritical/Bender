@@ -544,8 +544,13 @@
     # specific functions failing rather than every registration failing.
     # bender_native_registry_count() is 0 exactly when the tier is absent.
     (buffer/push-string cout
+      # AI-authored: the success line is telemetry output (every default
+      # --native image has executors now and is built without telemetry);
+      # the inert-runtime warning always prints.
       (string "    if (bender_native_registry_count() > 0) {\n"
+              "#if !defined(BENDER_NATIVE_TELEMETRY) || BENDER_NATIVE_TELEMETRY\n"
               "        fprintf(stderr, \"native_init: available " (length executors) " frame executors\\n\");\n"
+              "#endif\n"
               "    } else {\n"
               "        fprintf(stderr, \"native_init: " (length executors)
               " frame executors in this image, but this runtime was built WITHOUT"

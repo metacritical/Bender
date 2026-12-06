@@ -138,9 +138,13 @@ BUILD_CFLAGS:=$(CFLAGS) $(COMMON_CFLAGS)
 #                        too (in-process native tests, precompiled linalg
 #                        kernels in the interpreter).
 #   NATIVE_EXECUTORS=0   no executors anywhere (every registration refused,
-#                        bender_native_stat reports zeros).
+#                        bender_native_stat reports zeros); also accepted as
+#                        no/false/off. build/bender.h then defines
+#                        BENDER_NO_NATIVE_EXECUTORS, so embedders and the
+#                        `--native` emitter (which probes that header) see it.
 # With BENDER_NO_AMALG=1 the CLI shares the runtime's objects.
-ifeq ($(NATIVE_EXECUTORS),0)
+NATIVE_EXECUTORS_OFF:=$(filter 0 no false off NO FALSE OFF No False Off,$(strip $(NATIVE_EXECUTORS)))
+ifneq ($(NATIVE_EXECUTORS_OFF),)
 BUILD_CFLAGS+=-DBENDER_NO_NATIVE_EXECUTORS
 NATIVE_EXECUTORS_MODE=disabled
 NATIVE_RUNTIME=
@@ -527,8 +531,11 @@ build/bender-auto-jit.h: src/include/bender-auto-jit.h
 build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 	cp $< $@
 
-build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) build/bender-auto-jit.h build/bender-jit-c-leaf.h
+build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) build/bender-auto-jit.h build/bender-jit-c-leaf.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
+ifneq ($(NATIVE_EXECUTORS_OFF),)
+	{ printf '/* make NATIVE_EXECUTORS=0: this runtime has no native executor tier. */\n#ifndef BENDER_NO_NATIVE_EXECUTORS\n#define BENDER_NO_NATIVE_EXECUTORS 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
+endif
 
 build/benderconf.h: $(BENDERCONF_HEADER)
 	cp $< $@
@@ -560,7 +567,10 @@ $(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
 
 # AI-authored: the runtime plain (non --native) AOT images link, without the
 # executor tier in the default mode (same objects as the CLI interpreter).
-$(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
+# It also depends on the runtime's objects, so it is never older than the
+# sources build/libbender.a was made from (boot.ben's aot-vm-runtime treats a
+# libbender-vm.a much older than libbender.a as stale).
+$(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_TARGET_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
 	rm -f $@
 	$(HOSTAR) rcs $@ $(BENDER_CLI_OBJECTS)
 
@@ -979,7 +989,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
@@ -1043,7 +1053,7 @@ test-windows-native-gate:
 # a temp prefix never touches the system linker cache). Note: because the
 # recipe line mentions $(MAKE), `make -n test-install-aot` still executes it.
 .PHONY: test-install-aot
-test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bender.h
+test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
 	@MAKE='$(MAKE)' sh test/install-aot-tools.sh
 

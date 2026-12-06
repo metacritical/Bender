@@ -33,7 +33,7 @@ for mode in plain native plain; do
     # The two compiled objects and all three linked products must refresh,
     # even if a future compiler happens to emit identical object bytes.
     current=$(python3 -c 'import os, sys; print(" ".join(str(os.stat(p).st_mtime_ns) for p in sys.argv[1:]))' \
-        build/bender.o build/shell.o build/bender build/libbender.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
+        build/bender.o build/shell.o build/bender build/libbender.a build/libbender-vm.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
     if test -n "$previous" && test "$current" = "$previous"; then
         echo "native build mode $mode reused previous runtime products" >&2
         exit 1
@@ -47,15 +47,21 @@ for mode in plain native plain; do
         *) expected=disabled ;;
     esac
     test "$(cat build/.native-executors-mode)" = "$expected"
+    # AI-authored: the default mode's executor-free core object (CLI and
+    # plain-image runtime) must be rebuilt by the switch too.
+    if test "$mode" = native; then
+        python3 -c 'import os, sys; assert os.stat(sys.argv[1]).st_mtime_ns > os.stat(sys.argv[2]).st_mtime_ns, "bender-vm.o not rebuilt"' \
+            build/bender-vm.o build/.native-executors-mode
+    fi
     # Repeating the same mode must not touch the stamp or rebuild any product.
     before=$(python3 -c 'import os, sys; print(" ".join(str(os.stat(p).st_mtime_ns) for p in sys.argv[1:]))' \
-        build/.native-executors-mode build/bender.o build/shell.o build/bender build/libbender.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
+        build/.native-executors-mode build/bender.o build/shell.o build/bender build/libbender.a build/libbender-vm.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
     case "$mode" in
         native) make -j2 > "$root/$mode-repeat.log" 2>&1 ;;
         *) make -j2 NATIVE_EXECUTORS=0 > "$root/$mode-repeat.log" 2>&1 ;;
     esac
     after=$(python3 -c 'import os, sys; print(" ".join(str(os.stat(p).st_mtime_ns) for p in sys.argv[1:]))' \
-        build/.native-executors-mode build/bender.o build/shell.o build/bender build/libbender.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
+        build/.native-executors-mode build/bender.o build/shell.o build/bender build/libbender.a build/libbender-vm.a "$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)")
     test "$before" = "$after"
     ./build/bender --aot \
         test/fixtures/native-executor.ben --native --native-telemetry --no-auto-pgo \
@@ -66,8 +72,20 @@ for mode in plain native plain; do
             test "$result" -eq 0
             grep -Eq 'native_init: available [1-9][0-9]* frame executors' "$root/$mode-image.log"
             grep -q 'image shared-stack resumes: passed' "$root/$mode-image.log" ;;
-        *) test "$result" -ne 0
-           grep -q 'runtime was built WITHOUT BENDER_NATIVE_EXECUTORS' "$root/$mode-image.log" ;;
+        *) test "$result" -eq 0
+           # AI-authored: --native probes build/bender.h and emits no
+           # executors against an executor-free runtime: a quiet image.
+           if grep -q 'native_init' "$root/$mode-image.log"; then
+               echo "plain-mode --native image still carries executors" >&2; exit 1
+           fi
+           # Forced emission (BENDER_NATIVE_EXECUTORS=1) is refused by the
+           # runtime, loudly.
+           BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot \
+               test/fixtures/native-executor.ben --native --native-telemetry --no-auto-pgo \
+               -o "$root/image-$mode-forced" > "$root/$mode-forced-aot.log" 2>&1
+           if "$root/image-$mode-forced" > "$root/$mode-forced-image.log" 2>&1; then forced=0; else forced=$?; fi
+           test "$forced" -ne 0
+           grep -q 'runtime was built WITHOUT BENDER_NATIVE_EXECUTORS' "$root/$mode-forced-image.log" ;;
     esac
     echo "native build mode $mode: object refresh and runtime registration verified"
 done
@@ -105,7 +123,7 @@ echo "native test targets rebuild the runtime archive from a stale plain tree"
 # case: a build that ended this second) and switch back to plain: all of them
 # must still be rebuilt, with the stamp following the new mode.
 shared=$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)
-planted=$(python3 - build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
+planted=$(python3 - build/bender.o build/shell.o build/bender build/libbender.a build/libbender-vm.a "$shared" <<'PY'
 import os, sys, time
 now = time.time()
 for path in sys.argv[1:]:
@@ -115,7 +133,7 @@ PY
 )
 make -j2 NATIVE_EXECUTORS=0 > "$root/same-second-plain-build.log" 2>&1
 test "$(cat build/.native-executors-mode)" = disabled
-python3 - "$planted" build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
+python3 - "$planted" build/bender.o build/shell.o build/bender build/libbender.a build/libbender-vm.a "$shared" <<'PY'
 import os, sys
 planted = int(sys.argv[1])
 for path in sys.argv[2:]:

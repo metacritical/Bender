@@ -6898,9 +6898,15 @@
   # executor-free runtime of a default build (build/libbender-vm.a; see
   # NATIVE_EXECUTORS in the Makefile), whose VM does not pay for executor
   # support. A tree or install without it links build/libbender.a.
+  # One that predates build/libbender.a by more than a build's duration is
+  # stale (e.g. `make build/libbender.a` alone after an edit): use
+  # libbender.a, which is always correct, merely slower for the VM.
   (defn aot-vm-runtime [root]
     (def vm (string root "/build/libbender-vm.a"))
-    (if (os/stat vm) vm (string root "/build/libbender.a")))
+    (def lib (string root "/build/libbender.a"))
+    (def vm-time (os/stat vm :modified))
+    (def lib-time (os/stat lib :modified))
+    (if (and vm-time (or (nil? lib-time) (>= (+ vm-time 600) lib-time))) vm lib))
   (if (not native)
     # plain image build (also serves -E below)
     (do (aot-run-tool tooldir "mkimage.ben" [src (or jit-policy "--jit=auto") cfile])
@@ -6926,6 +6932,30 @@
           (unless run-mode (print "built " out)))))
     # native (hybrid) build
     (do (def ndir (string out "-native"))
+      # AI-authored: emit the native executor tier only when the runtime this
+      # image links has it. Ask the C compiler whether build/bender.h (the
+      # header the image is compiled against) enables BENDER_NATIVE_EXECUTORS:
+      # it does not after `make NATIVE_EXECUTORS=0` or on hosts the tier does
+      # not support (src/include/bender.h). Otherwise every executor would be
+      # refused at start-up with a warning. A failing probe changes nothing.
+      # An explicit BENDER_NATIVE_EXECUTORS (=1 forces emission, e.g. source
+      # generated for another runtime; =0 disables it) skips the probe.
+      (unless (os/stat ndir) (os/mkdir ndir))
+      (when (nil? (os/getenv "BENDER_NATIVE_EXECUTORS"))
+        (def probe-c (string ndir "/native-capability-probe.c"))
+        (spit probe-c "#include <bender.h>\n#ifdef BENDER_NATIVE_EXECUTORS\nbender_native_executors_compiled_in\n#endif\n")
+        (def probe-err-path (string ndir "/native-capability-probe.err"))
+        (def probe-err (file/open probe-err-path :w))
+        (def probe (os/spawn [cc "-E" "-P" "-I" (string root "/build") "-I" (string root "/src/include") probe-c]
+                             :p {:out :pipe :err probe-err}))
+        (def probe-out (:read (probe :out) :all))
+        (def probe-status (os/proc-wait probe))
+        (file/close probe-err)
+        (os/rm probe-c)
+        (os/rm probe-err-path)
+        (when (and (= 0 probe-status) probe-out
+                   (not (string/find "bender_native_executors_compiled_in" probe-out)))
+          (os/setenv "BENDER_NATIVE_EXECUTORS" "0")))
       (var profile-args @[])
       (var expected nil)
       # gate inputs: explicit --pgo fills them by collecting now;

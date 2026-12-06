@@ -15,7 +15,17 @@ tier too (in-process native tests), and `make NATIVE_EXECUTORS=0` (or
 the macro refuses registration and has no native-entry checks in its dispatch
 path. At emission, `BENDER_NATIVE_EXECUTORS=0` is an emergency opt-out that
 reduces `--native` to the array-region tier; any other value, or none, emits the
-full tier (it used to require `BENDER_NATIVE_EXECUTORS=1`).
+full tier (it used to require `BENDER_NATIVE_EXECUTORS=1`). The driver also
+asks the C compiler whether `build/bender.h` enables the tier and emits no
+executors when it does not, so `--native` against an executor-free runtime
+builds a quiet image instead of one whose every registration is refused
+(an explicit `BENDER_NATIVE_EXECUTORS` skips that probe; `=1` forces emission).
+`make NATIVE_EXECUTORS=0` (also `no`/`false`/`off`) writes
+`BENDER_NO_NATIVE_EXECUTORS` into `build/bender.h` for that reason and for
+embedders. Meson has no executor-free CLI split: its `bender` executable and
+library share one build, so `-Dnative_executors=true` (the default) gives the
+meson CLI the tier and its 10-18% VM cost; use `-Dnative_executors=false` for
+an interpreter-only meson build.
 Do not use fast-math. Generated code disables FP contraction (including GCC's
 nonstandard contraction control) and rejects `__FAST_MATH__`.
 

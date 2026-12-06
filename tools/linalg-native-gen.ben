@@ -25,6 +25,9 @@
 (each k (keys env)
   (if (string/has-prefix? "BENDER_NATIVE_" (string k)) (put env k nil)))
 (put env "BENDER_TOOLS" (string (os/cwd) "/tools"))
+# The generated file serves every runtime, whatever this tree's build mode:
+# force emission rather than let --native probe the local runtime.
+(put env "BENDER_NATIVE_EXECUTORS" "1")
 # Boxed tvec reads and writes inline in the executors (tools/loop-executor-tvec.ben):
 # the per-k / per-row driver code around the vector kernels reads matrix
 # elements, and without this every such read leaves the executor. This is
@@ -117,6 +120,14 @@
 (buffer/push buf "#include <bender.h>\n")
 (buffer/push buf "#if defined(BENDER_NATIVE_EXECUTORS) && !defined(BENDER_BOOTSTRAP) && \\\n    (defined(__GNUC__) || defined(__clang__))\n")
 (buffer/push buf "#undef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 0\n")
+# AI-authored: the AOT emitter's output is compiled with -w in --native
+# images; here it is part of libbender, so keep the core -Wall -Wextra build
+# quiet about what generated code legitimately leaves unused (per-executor
+# scratch locals, unreferenced helpers) and the optional trailing
+# BenderNativeCode fields (zero: no shift contract, no capture mask).
+(buffer/push buf "#pragma GCC diagnostic push\n")
+(each w ["-Wunused-variable" "-Wunused-function" "-Wunused-parameter" "-Wunused-but-set-variable" "-Wmissing-field-initializers"]
+  (buffer/push buf "#pragma GCC diagnostic ignored \"" w "\"\n"))
 (buffer/push buf body)
 (buffer/push buf "\nstatic const BenderNativeCode *const linalg_gen_codes[] = {\n")
 (each id ids (buffer/push buf "    &la" id ", /* " (names id) " */\n"))
@@ -124,6 +135,7 @@
 (buffer/push buf "const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count);\n")
 (buffer/push buf "const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count) {\n")
 (buffer/push buf (string "    *count = " (length ids) ";\n    return linalg_gen_codes;\n}\n"))
+(buffer/push buf "#pragma GCC diagnostic pop\n")
 (buffer/push buf "#else\ntypedef int bender_linalg_native_gen_empty;\n#endif\n")
 (spit out-path buf)
 (print "linalg-native-gen: " (length ids) " executors -> " out-path)

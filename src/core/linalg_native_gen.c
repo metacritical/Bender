@@ -6,6 +6,12 @@
     (defined(__GNUC__) || defined(__clang__))
 #undef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 0
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include <bender.h>
 #include <inttypes.h>
 #include <math.h>
@@ -115675,7 +115681,9 @@ static __attribute__((unused)) void linalg_gen_image_init(BenderTable *env) {
     bender_native_registry_add(&lanx_155_code);
     bender_native_registry_add(&lanx_156_code);
     if (bender_native_registry_count() > 0) {
+#if !defined(BENDER_NATIVE_TELEMETRY) || BENDER_NATIVE_TELEMETRY
         fprintf(stderr, "native_init: available 76 frame executors\n");
+#endif
     } else {
         fprintf(stderr, "native_init: 76 frame executors in this image, but this runtime was built WITHOUT BENDER_NATIVE_EXECUTORS -- the executor tier is inert and every registration will fail\n");
     }
@@ -115756,6 +115764,7 @@ const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count) {
     *count = 65;
     return linalg_gen_codes;
 }
+#pragma GCC diagnostic pop
 #else
 typedef int bender_linalg_native_gen_empty;
 #endif
