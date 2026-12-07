@@ -2694,7 +2694,8 @@ vm_quantum_exit:
             if (x2 == 0) {
                 stack[A] = bender_wrap_number(x1);
             } else {
-                double intres = x2 * floor(x1 / x2);
+                /* BENDER_FP_MUL: no fmsub contraction under gnu dialects (fp_order.h). */
+                double intres = BENDER_FP_MUL(x2, floor(x1 / x2));
                 stack[A] = bender_wrap_number(x1 - intres);
             }
             vm_pcnext();

@@ -1,0 +1,15 @@
+# AI-authored fixture for test/suite-native-small-followups.sh: NaN constants
+# with a payload and either sign reach Tier-A kernels as ldc constants (the
+# comptime value lands in the function's own constant table) and are emitted
+# by exact bits (NXTA_BITS). Compared bit for bit against the interpreter.
+(defn bits [x]
+  (def b (marshal x))
+  (string/format "%02x%02x%02x%02x%02x%02x%02x%02x" (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1)))
+(defn kadd {:hint {:params [:double] :returns :double}} [x]
+  (+ x (comptime (do (def b (buffer (marshal math/nan))) (put b 8 0x7f) (put b 7 0xf8) (put b 1 0x11) (unmarshal b)))))
+(defn ksub {:hint {:params [:double] :returns :double}} [x]
+  (- (comptime (do (def b (buffer (marshal math/nan))) (put b 8 0xff) (put b 7 0xf8) (put b 1 0x22) (unmarshal b))) x))
+(defn kmul {:hint {:params [:double] :returns :double}} [x]
+  (* (comptime (do (def b (buffer (marshal math/nan))) (put b 8 0x7f) (put b 7 0xf8) (put b 2 0x44) (put b 1 0x33) (unmarshal b))) x))
+(each x [1.5 -0.0 math/inf 0 -3]
+  (print (bits (kadd x)) " " (bits (ksub x)) " " (bits (kmul x))))
