@@ -138,3 +138,26 @@
       (set created path)
       (break)))
   (or created (error "could not create a fresh scratch root")))
+
+# Child processes started by a suite must never inherit the suite's stdin:
+# `make test` without a terminal (or with a pipe that never closes) would
+# otherwise block any child that reads it. Default :in to the null device;
+# an explicit :in (for example :pipe from os/spawn) is respected. Suites
+# import this module with an empty prefix, so these shadow the core
+# functions of the same name.
+(def- null-stdin (file/open (if (= (os/which) :windows) "NUL" "/dev/null") :r))
+(def- core-execute os/execute)
+(def- core-spawn os/spawn)
+(defn- with-null-stdin [env]
+  (cond
+    (nil? env) {:in null-stdin}
+    (get env :in) env
+    (merge env {:in null-stdin})))
+(defn os/execute
+  "Like core os/execute, but the child's stdin defaults to the null device."
+  [args &opt flags env]
+  (core-execute args (or flags :) (with-null-stdin env)))
+(defn os/spawn
+  "Like core os/spawn, but the child's stdin defaults to the null device."
+  [args &opt flags env]
+  (core-spawn args (or flags :) (with-null-stdin env)))
