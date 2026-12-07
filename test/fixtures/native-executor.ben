@@ -42,7 +42,8 @@
 (assert (= 3 (numeric-fraction 10)))
 (when (get (curenv) 'executor-stats)
   (def stats ((get (curenv) 'executor-stats) :value))
-  # ids: 1 container-call, 2 boundary, 4 tail-boundary, 7 build-buffer,
+  # ids (callgraph def order; see native-executors.txt): 0 unsupported-bit,
+  # 2 tail-boundary, 5 container-call, 6 boundary, 7 build-buffer,
   # 8 iterate-table, 10 numeric-sum, 11 numeric-nested, 13 unsupported-loop,
   # 14 numeric-fraction
   (each id [10 11 14]
@@ -64,7 +65,7 @@
   (assert (= (gs 10) 0) "descriptor registry overflowed in a small image")
   # Mixed-op imported functions: native ops executed AND VM boundary exits.
   # Mixed-op imported functions: native ops executed AND VM boundary exits.
-  (each id [1 2 4 7 8 13]
+  (each id [0 2 5 6 7 8 13]
     (def counts (stats id))
     (assert (> (counts 0) 0) (string "mixed executor " id " never entered"))
     (assert (> (counts 3) 0) (string "mixed executor " id " executed no native ops"))
