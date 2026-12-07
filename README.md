@@ -77,6 +77,13 @@ compiler uses that profile to generate native executors: specialised,
 unboxed kernels for the hot paths. The next build consumes that profile and
 produces a faster binary.
 
+*Choosing a C compiler:* `--native` compiles its generated C with `$CC`, or
+`cc` when `CC` is unset. GCC and Clang both produce correct, bit-exact
+results, but Clang currently generates noticeably faster code for Bender's
+native kernels (for example, matrix multiply runs about 1.6x faster). For the
+best performance, build Bender and your native images with Clang, e.g.
+`make CC=clang` and `CC=clang bender --aot app.ben --native`.
+
 Ordinary `bender app.ben` runs do not profile, so everyday development stays
 fast. Set `BENDER_PROFILE=1` to record a development profile for a script
 run; `BENDER_NO_PROFILE=1` turns off AOT-binary profiling as well.
