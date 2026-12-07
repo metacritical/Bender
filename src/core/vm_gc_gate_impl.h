@@ -3,6 +3,21 @@
 /* Next instruction variations */
 #define BENDER_FIBER_MINOR_SCALE 256
 #define BENDER_FULL_SCALE 1024
+/* AI-authored: the nursery trigger of a plain (non-proc) fiber, which runs a
+ * program's main computation. Its scoped minors now reclaim memory
+ * (gc_minor_reclaim.c), so the nursery is what peak memory is made of:
+ * 256 bytes per live block let it grow to about five times the live data
+ * (binarytrees: 194 MiB). 96 bytes per block plus a fixed 8 MiB keeps the
+ * collection work per allocated byte proportional to the live set as
+ * before, while the base keeps small-heap programs, whose minors mostly
+ * re-mark the runtime's own boot objects, from collecting more often
+ * (measured: binarytrees 109 MiB, lru unchanged). Proc fibers keep
+ * BENDER_FIBER_MINOR_SCALE: their trigger paces the million-process paths. */
+#define BENDER_PLAIN_FIBER_MINOR_SCALE 96
+#define BENDER_PLAIN_FIBER_MINOR_BASE ((size_t) 8 << 20)
+#define BENDER_FIBER_MINOR_EXTRA(f) (NULL != (f)->proc \
+    ? (size_t) (f)->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE \
+    : BENDER_PLAIN_FIBER_MINOR_BASE + (size_t) (f)->gc_minor_blocks * BENDER_PLAIN_FIBER_MINOR_SCALE)
 
 /* Pure predicate for a materialized native gate. Use the very same pressure
  * and scoped-vs-global thresholds as maybe_collect below. */
@@ -15,7 +30,7 @@ static inline int vm_gc_due_at(BenderVM *v, BenderFiber *f) {
     if (NULL != f && f->gc_nursery_bytes >= v->gc_minor_threshold) {
         size_t fth = v->gc_minor_threshold;
         if (!(f->heap_strict && NULL != f->proc))
-            fth += (size_t) f->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE;
+            fth += BENDER_FIBER_MINOR_EXTRA(f);
         if (f->gc_nursery_bytes >= fth) return 1;
     }
     return v->gc_young_bytes >= v->gc_minor_threshold
@@ -78,7 +93,7 @@ static inline int vm_gc_due_at(BenderVM *v, BenderFiber *f) {
         if (BENDER_UNLIKELY(NULL != mcf_ && mcf_->gc_nursery_bytes >= bender_vm.gc_minor_threshold)) { \
             size_t fth_ = bender_vm.gc_minor_threshold; \
             if (!(mcf_->heap_strict && NULL != mcf_->proc)) { \
-                fth_ += (size_t) mcf_->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE; } \
+                fth_ += BENDER_FIBER_MINOR_EXTRA(mcf_); } \
             if (mcf_->gc_nursery_bytes >= fth_) { \
                 if (mcf_->heap_strict && NULL != mcf_->proc) bender_collect_process_probed(mcf_->proc); \
                 else bender_collect_fiber_minor_probed(mcf_); \
