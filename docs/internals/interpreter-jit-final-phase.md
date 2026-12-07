@@ -1,11 +1,11 @@
-# Interpreter JIT: Phase 5, the final phase (plan)
+# Interpreter JIT: Phase 6, the final phase (plan)
 
-AI-authored planning note, written 2026-12-06 at the user's direction. **Status: deferred.** The user decided this is **Phase 5, the last phase**, to start only after every current phase and remaining work item is finished. Those are:
+AI-authored planning note, written 2026-12-06 at the user's direction. **Status: deferred.** The user decided this is the **last phase** (numbered Phase 6 since 2026-12-07, when the tree/GC memory work became Phase 5), to start only after every current phase and remaining work item is finished. Those are:
 
-- Phase 3: native-by-default, quicksort, parse/print, integer typing, the GEMM micro-kernel, `STRICT_DIV` as the default, tree/GC memory.
+- Phase 3: native performance (done so far: native-by-default, quicksort, parse/print, GCC loop strips, single-thread panel, NaN exactness; remaining: integer typing and the extended-suite gap analysis, the GEMM micro-kernel, x86-64 loop strips, tree/GC groundwork).
 - Phase 4: device backends and autodiff groundwork.
 - The full benchmark table.
-- The binarytrees/merkletrees memory and speed phase.
+- Phase 5: tree allocation and GC memory ([plan](tree-gc-memory-phase.md)).
 
 ## Motivation (the user's idea)
 
@@ -60,7 +60,7 @@ A JIT can combine them at runtime, and runtime profile feedback can specialise t
 - **Targets:** AArch64 first, then x86-64. **Neither has a real instruction emitter yet** (checked 2026-12-07):
   - The auto-JIT's AArch64 "emitter" is `aj_translate` in `src/include/bender-auto-jit.h`, about 40 lines encoding six instructions (`fadd`, `fsub`, `fmul`, `ldr d`, `str d`, `ret`) for straight-line numeric leaves. What is reusable is its mechanism: executable memory, W^X sealing (`src/core/execmem.c`, `MAP_JIT`) and safe entry. The emitter itself must be written.
   - `src/core/asm.c` and `emit.c` come from Janet and are the **bytecode** assembler and emitter, not machine code.
-- **Long-term (user question, 2026-12-07):** a complete Phase 5 back end, written in Bender on top of the existing analysis, is also the foundation for self-hosting native code generation: later, whole-program output to object files (Mach-O/ELF/PE) so `--native` no longer needs a C compiler. That needs every opcode, calls and the calling convention, register allocation, GC safe points and stack maps, on arm64 and x86-64.
+- **Long-term (user question, 2026-12-07):** a complete Phase 6 back end, written in Bender on top of the existing analysis, is also the foundation for self-hosting native code generation: later, whole-program output to object files (Mach-O/ELF/PE) so `--native` no longer needs a C compiler. That needs every opcode, calls and the calling convention, register allocation, GC safe points and stack maps, on arm64 and x86-64.
 
 ### Tier 2: optimising JIT
 
@@ -91,7 +91,7 @@ Rules for using them, because the current native tier and its performance must s
 
 - **Read, never merge or copy wholesale.** Study the design, the proofs and the tests. Anything worth keeping is re-implemented on the then-current master, in its own module, as new reviewed work.
 - **Prefer their tests and verification ideas** (for example, exactness models and differential checks) over their code; those carry over best.
-- **No regression gate.** Before any Phase 5 change lands:
+- **No regression gate.** Before any Phase 6 change lands:
   - the full native suites must pass (`make test`, `test-executors`, the differential suites);
   - `test-callgraph-golden` must be byte-identical against the base, unless a change is intended and reviewed;
   - the 8-row and extended panels must show no regression in any `--native` row.
@@ -104,7 +104,7 @@ The user suggested (2026-12-07) using Meta LLM Compiler 7B, already installed at
 Where it may help, all offline:
 
 1. **Assembly review of AOT output (developer tool).** Compile the `--native` C of benchmark and test programs, give the hot functions' arm64/x86 assembly (or LLVM IR) to the model, and ask it to point out waste: boxing left in hot loops, spills, redundant guards or polls, missed vectorisation. Findings become ordinary generator changes, made and reviewed like any other change.
-2. **Phase 5 copy-and-patch templates.** Propose shorter machine-code templates. Each is accepted only if exhaustive differential tests or an equivalence checker prove it bit-exact.
+2. **Phase 6 copy-and-patch templates.** Propose shorter machine-code templates. Each is accepted only if exhaustive differential tests or an equivalence checker prove it bit-exact.
 3. **clang pass and flag settings for generated C.** Kept only if the panel improves and every exactness suite passes.
 4. **Bytecode peephole rules and superinstructions.** Needs fine-tuning (the model knows LLVM IR and assembly, not Bender bytecode); accepted rules become deterministic compiler code with tests.
 

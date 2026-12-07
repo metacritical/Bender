@@ -1,0 +1,144 @@
+# Tree allocation and GC memory: Phase 5 (plan)
+
+AI-authored planning note, written 2026-12-07 at the user's direction. **Status:
+planned.**
+
+**Position in the roadmap:**
+
+- Phase 3: native performance. Its sub-phase 3k does the diagnosis groundwork for
+  this phase; the GC policy part may be pulled into Phase 3 because 3 of the 11
+  extended programs depend on it.
+- Phase 4: device backends and autodiff groundwork.
+- **Phase 5: this phase.**
+- Phase 6: the interpreter JIT, the final phase
+  ([plan](interpreter-jit-final-phase.md)).
+
+**Goal (the user's):** "super extreme performance" on binarytrees and merkletrees,
+in memory as well as speed, because Bender is meant for game programming. The
+first target is to use less memory than the other garbage-collected runtimes; the
+second is to get within a few times C.
+
+## Where we are (measured 2026-12-07, binarytrees N=16, current master)
+
+Peak memory (MiB) on the 6 December panel:
+
+| Program | C | Rust | Java | JavaScript | Julia | Bender native |
+|---|---:|---:|---:|---:|---:|---:|
+| binarytrees | 5.4 | 9.6 | 149 | 198 | 242 | **438** |
+| merkletrees | 13.5 | 13.6 | 162 | 132 | 244 | **723** |
+
+Time: binarytrees is 7.6× C, merkletrees 6.0× C.
+
+What the 425 MiB peak is made of, from probes on `build/bender`:
+
+| Probe | Result |
+|---|---|
+| Live data at the program's peak | about 400K nodes × ~55 B ≈ **22 MB** |
+| Peak with the GC interval made 4× tighter (`gcsetinterval`) | 466 MiB: no better |
+| 10M short-lived 2-slot arrays, each dropped at once | 19 MiB peak: fine |
+| Live size per node: 2-slot array / 2-tuple / `{:l :r}` struct | ~55 B / ~74 B / ~151 B (C: a 16 B struct) |
+
+**Conclusions:**
+
+1. **About 20× is garbage that is not reclaimed in time.** The heap grows to about
+   20 times the live data. The GC interval does not help, so the cause is the
+   collection policy, not a setting. Likely mechanism (to verify): each tree lives
+   long enough while being built and walked to survive a young-generation
+   collection, so it is promoted. It dies right after, but the old generation is
+   collected far too rarely, so dead trees pile up there. Plain churn of objects
+   that die at once is handled well.
+2. **About 3.5× is node size.** A 2-slot array costs ~55 B; tuples and structs cost
+   more. A C node is 16 B.
+3. **The benchmark port is not the problem.** It already uses the smallest node
+   type Bender has. Rewriting it around special structures would be
+   benchmark-specific tuning, which the project rules forbid.
+
+## Work items, in order
+
+### 1. GC policy for medium-lived data (the biggest win)
+
+- Measure first: young and old collection counts, promoted bytes, old-generation
+  size over time, and time to reclaim a dead tree. Add a GC statistics probe if
+  one is missing.
+- Fix promotion and the old-generation trigger. For example, start an old
+  collection based on bytes promoted since the last one, or detect objects that
+  die soon after promotion. Keep the million-fiber design (per-fiber nurseries,
+  non-moving) intact; see [the GC design](copying-nursery-design.md) and
+  [module map](gc-module-map.md).
+- **Expected:** binarytrees from ~430 MiB toward tens of MB, also faster. It helps
+  every allocation-heavy program (merkletrees, lru, json) and games.
+
+### 2. GC-managed C-layout structs (the user's idea)
+
+`ffi/defstruct` (`src/boot/boot.ben`, around line 5483;
+[native-memory.md](native-memory.md)) already builds C-layout structs with
+offsets, accessors and direct native-kernel field access. Today:
+
+- they are allocated with `calloc` and freed by hand (`Name/free`); **the GC
+  cannot see them**;
+- fields can only be C types (`:double`, `:float`, `:int` natively). A field cannot
+  hold a Bender value such as a child node, so a tree cannot be built safely from
+  them.
+
+**The plan:** a GC-managed variant, with the same C layout but allocated on the
+GC heap, plus a per-type layout map telling the GC which fields are pointers so it
+traces them. Numeric fields stay raw and unboxed.
+
+- A tree node becomes ~16–24 B like C's, freed automatically.
+- Native code can read and write its fields directly, as AOT kernels already do
+  for `ffi/defstruct` numeric fields.
+- **Reuse:** the layout code in `ffi/defstruct`.
+- **Needs design:**
+  - the name and syntax (a plain `defstruct`/record form; keep the language
+    small, see `docs/design-principles.md`);
+  - mutability;
+  - equality and hashing;
+  - printing and marshalling;
+  - type checks;
+  - interaction with the write barrier.
+- This is a general language feature, valuable for games well beyond this
+  benchmark.
+
+### 3. Compact small arrays
+
+Store the elements of small arrays inline in the array object, instead of in a
+separate allocation. That takes a 2-slot node from ~55 B toward 24–32 B, with no
+code changes for users. Check growth (`array/push` past the inline capacity),
+the native tiers' assumptions about `data` pointers, and marshalling.
+
+### 4. Background GC work on a spare core
+
+Do marking and sweeping concurrently on an efficiency core while the program runs.
+That cuts both peak memory and pause times, which matter for games.
+
+- The concurrency design must keep the exact poll and quantum semantics and the
+  fiber model.
+- Add a **GC pause histogram** (p50, p99, worst) as a standard report, for games.
+
+### 5. Return freed pages to the OS
+
+After a large collection, give empty pages back (`madvise` and the Windows
+equivalent), so peak and steady-state memory fall back.
+
+### Considered and set aside
+
+- **Compressing heap memory on a spare core (the user's question):** not a good
+  fit. Live data would have to be decompressed on every access, and macOS
+  already compresses idle pages at the OS level.
+- **Compaction (moving live objects to remove fragmentation):** possible later if
+  fragmentation shows up in measurements. It is hard while native code holds raw
+  pointers into objects.
+
+## Rules
+
+- **General improvements only.** No benchmark-specific code. The vendored ports
+  stay as they are, unless a new language feature (item 2) is adopted by idiomatic
+  ports of *all* languages' equivalents.
+- **Exact semantics:** native output stays bit-exact with the VM.
+- **Cross-platform:** Linux, Windows and macOS; GCC, Clang and MSVC.
+- **Automatic, not flags.**
+- **Review gate:** every change passes the GC verification builds
+  (`BENDER_HEAP_VERIFY`, `BENDER_GC_VERIFY`), the full test suites and an
+  independent strong-tier review before merging.
+- **Measure every step** with time, peak memory and the GC pause histogram, on
+  binarytrees, merkletrees, lru and json-serde.
