@@ -704,7 +704,7 @@
                 (do (set pending @[])
                   (array/push lines
                               (string "    s" (ins 1) " = " d1 " / "
-                                      (ins 3) ";")))
+                                      (opaque-double-imm {(ins 2) :double} (ins 2) (ins 3) 'divim) ";")))
                 (and (not= (ins 3) 0)
                      (nonneg-operand? (get nnp id) pwritten (ins 2) st))
                 (do (set pending @[])
@@ -1036,14 +1036,15 @@
             (do (set pending @[])
               (array/push lines
                           (string "    s" (ins 1) " = "
-                                  (or mul-cast-now "") (emit-slot (ins 2) arity) " " (emit-arith-c op) " "
-                                  (emit-slot (ins 3) arity) ";")))
+                                  (or mul-cast-now "")
+                                  (double-arith st op (emit-arith-c op) (ins 2) (ins 3)
+                                                (emit-slot (ins 2) arity) (emit-slot (ins 3) arity)) ";")))
             (get emit-arith-im-c op)
             (do (set pending @[])
               (array/push lines
                           (string "    s" (ins 1) " = "
                                   (or mul-cast-now "") (emit-slot (ins 2) arity) " " (emit-arith-im-c op) " "
-                                  (ins 3) ";")))
+                                  (opaque-double-imm st (ins 2) (ins 3) op) ";")))
             # Stream F: u64-domain bitwise (int/u64 abstract semantics:
             # band/bor/bxor both-u64; shifts mask count & 63; negative
             # count aborts, fail loud like OOB).

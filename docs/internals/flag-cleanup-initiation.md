@@ -196,7 +196,7 @@ Record each decision in the table below, filling in the Purpose, Class and Decis
 | `BENDER_NATIVE_SCALAR_RANGE` | tools | | | |
 | `BENDER_NATIVE_SCALAR_STRIPS` | tools | | | |
 | `BENDER_NATIVE_SCALAR_WRITE_TAGS` | tools | | | |
-| `BENDER_NATIVE_STRICT_DIV` | tools | | | |
+| `BENDER_NATIVE_STRICT_DIV` | (removed) | | | Removed in Phase 3g; see the `BENDER_NATIVE_*` inventory below. |
 | `BENDER_NATIVE_TUPLE_DOT` | tools | | | |
 | `BENDER_NATIVE_TUPLE_READ` | tools | | | |
 | `BENDER_NATIVE_TVEC` | tools | | | |
@@ -294,8 +294,8 @@ work before it can become a default.
 | `BENDER_NATIVE_TVEC` | loop-executor-tvec | off (linalg-native-gen sets it) | Candidate default: boxed tvec access inline. The precompiled linalg kernels already rely on it. |
 | `BENDER_NATIVE_TVEC_REGION`, `..._TVEC_REGION_BOUNDS`, `..._TVEC_HOIST`, `..._TVEC_REGION_INLINE_NORMALIZE`, `..._TVEC_STRIPS`, `..._TVEC_REGION_DIV` | loop-executor, native-tvec-* | off | Experimental; the tvec suite is a known failure on master. Keep opt-in until it passes. |
 | `BENDER_NATIVE_DIVIDE` | native-tvec-loop (C runtime reads it too) | off | Only together with `TVEC_REGION_DIV`; follow that tier. |
-| `BENDER_NATIVE_STRICT_DIV` | native-divide | off | Make default: without it a constant -1 divisor can let the C optimizer flip a NaN's sign, unlike the VM (noted in native-divide.ben). Changes emitted bytes, so it needs a golden refresh. |
-| `BENDER_NATIVE_MAIN_REGION`, `..._MAIN_REGION_V2`, `..._MAIN_DIV`, `..._MAIN_CFUN` | native-main-*, native-divide (runtime reads some) | off | Experimental main-region tier; keep opt-in. |
+| `BENDER_NATIVE_STRICT_DIV` | (removed) | removed (always strict) | Done (Phase 3g). The switch had become dead: its only reader, `tools/native-divide.ben`, had no importer since the divide quarantine, and the live Tier-B division (`tools/native-exact-divide.ben`) already puts both operands behind an opaque barrier unconditionally (test-native-divide showed default, strict and all-flags output byte-identical). The module and the switch are deleted, so emitted Tier-B bytes do not change. The fold it guarded against was still live in Tier-A typed kernels, which it never covered: `(/ x -1)`, `(* x -1)` and `(- x)` (bytecode `mulim -1`) on a `:double` emitted `x / -1` / `x * -1`, and clang folded them into a negation, so `(- q)` for q = 0x7ff8000000000011 gave 0xfff8000000000011 under --native and 0x7ff8000000000011 in the VM. Tier-A immediates the compiler could fold (`*`/`/` by 1 or -1, `+`/`-` 0) now go through the opaque `NXTA_K`; other immediates stay literal (x / 2 -> x * 0.5 is exact). Gate: test-native-nan-order. Measured cost: none above noise on the perf.ben rows, nbody and spectral-norm. |
+| `BENDER_NATIVE_MAIN_REGION`, `..._MAIN_REGION_V2`, `..._MAIN_DIV`, `..._MAIN_CFUN` | native-main-* (runtime reads some) | off | Experimental main-region tier; keep opt-in. |
 | `BENDER_NATIVE_PRIVATE_CALLS` | callgraph-executors, callgraph-native-lib | off | Private ABI producer; the private-registration suite is a known failure on master. Keep opt-in. |
 | `BENDER_NATIVE_CAPTURED_STATE_LEAF` | callgraph-executors | off | Captured-state suite is a known failure on master. Keep opt-in. |
 | `BENDER_NATIVE_ARRAY_SCAN_C_BATCH` | native-array-regions | off | Credit-window variant of the array scan; measure, then pick one behaviour. |

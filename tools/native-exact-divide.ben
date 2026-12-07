@@ -28,8 +28,44 @@
 
 (def ops {'div true 'divim true 'divf true 'mod true 'rem true})
 
+# AI-authored (Phase 3g): NXH_FADD / NXH_FMUL keep x1 as the first source
+# operand of + and *. When both operands are NaNs, AArch64 FADD/FMUL and x86
+# ADDSD/MULSD return the first source's NaN, but C lets the compiler commute
+# + and * (clang and GCC both did in generated code), so the payload could
+# differ from the VM's (src/core/fp_order.h pins the VM). The instruction is
+# emitted directly on GCC/clang aarch64 and x86-64; other compilers get the
+# plain operator. The asm is also opaque, like NXH_OPAQUE.
+(def fp-order
+  (string
+    "#ifndef NXH_FADD\n"
+    "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
+    "#define NXH_FOP_(i, a, b) ({ double nxh_r_; __asm__(i \" %d0, %d1, %d2\" : \"=w\"(nxh_r_) : \"w\"(a), \"w\"(b)); nxh_r_; })\n"
+    "#define NXH_FADD(a, b) NXH_FOP_(\"fadd\", a, b)\n"
+    "#define NXH_FMUL(a, b) NXH_FOP_(\"fmul\", a, b)\n"
+    "#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)\n"
+    "#define NXH_FOP_(i, a, b) ({ double nxh_r_; __asm__(\"v\" i \" %2, %1, %0\" : \"=x\"(nxh_r_) : \"x\"(a), \"x\"(b)); nxh_r_; })\n"
+    "#define NXH_FADD(a, b) NXH_FOP_(\"addsd\", a, b)\n"
+    "#define NXH_FMUL(a, b) NXH_FOP_(\"mulsd\", a, b)\n"
+    "#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)\n"
+    "#define NXH_FOP_(i, a, b) ({ double nxh_r_ = (a); __asm__(i \" %1, %0\" : \"+x\"(nxh_r_) : \"x\"(b)); nxh_r_; })\n"
+    "#define NXH_FADD(a, b) NXH_FOP_(\"addsd\", a, b)\n"
+    "#define NXH_FMUL(a, b) NXH_FOP_(\"mulsd\", a, b)\n"
+    "#else\n"
+    "#define NXH_FADD(a, b) ((a) + (b))\n"
+    "#define NXH_FMUL(a, b) ((a) * (b))\n"
+    "#endif\n"
+    "#endif\n"))
+
+# `x1 sym x2` for two runtime operands, first operand pinned for + and *.
+# (if only: no gensym-producing macro, see callgraph-tier-a-ops.)
+(defn ordered [sym x1 x2]
+  (if (= sym "+") (string "NXH_FADD(" x1 ", " x2 ")")
+    (if (= sym "*") (string "NXH_FMUL(" x1 ", " x2 ")")
+      (string x1 " " sym " " x2))))
+
 (def prelude
   (string
+    fp-order
     "#ifndef NXH_OPAQUE\n"
     "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
     "#define NXH_OPAQUE(v) __asm__(\"\" : \"+w\"(v))\n"
@@ -63,7 +99,8 @@
   (out "{ double nxa1_ = bender_unwrap_number(s[" c "]); double nxa2_ = "
        (if imm? (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ";")
   (out "  NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_);")
-  (out "  s[" a "] = bender_wrap_number(nxa1_ " sym " nxa2_); }"))
+  (out "  s[" a "] = bender_wrap_number("
+       (if imm? (string "nxa1_ " sym " nxa2_") (ordered sym "nxa1_" "nxa2_")) "); }"))
 
 # `op` is canonical (divd -> div); (op a c z): destination a, operands c and z
 # (z the signed immediate for divim).

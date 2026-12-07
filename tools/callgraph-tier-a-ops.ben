@@ -9,6 +9,7 @@
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
 (import ./infer)
+(import ./native-exact-divide :as exact-divide)
 
 # Phase 5 flat-struct emission helpers. A shaped table slot is declared
 # as a LOCAL C struct (valid C, defined once per kernel body, deduped by
@@ -270,3 +271,31 @@
                (= :double (infer/arith-result-type op ins t2 t3 hinted)))
         "(double)" ""))
     ""))
+
+# AI-authored (Phase 3g): a double immediate the C compiler could fold
+# into something other than the VM's arithmetic goes through NXTA_K, an
+# opaque register barrier (callgraph-ctypes native-fp-prologue): x * -1 and
+# x / -1 become a negation, which flips a NaN's sign where the VM's multiply
+# or divide keeps it ((- x) compiles to mulim -1); x * 1, x / 1, x + 0 and
+# x - 0 become x, which skips the quieting of a signalling NaN. Other
+# immediates keep the bare literal (x / 2 -> x * 0.5 and x * 2 -> x + x are
+# exact, NaN payload included), and so do integer operands.
+# Written with if/get only: gensym-producing macros (or, and, case) would
+# shift the gensym names callgraph prints.
+(def foldable-imm {'addim {0 true} 'subim {0 true} 'mulim {1 true -1 true} 'divim {1 true -1 true}})
+(defn opaque-double-imm [st slot imm op]
+  (if (get (get foldable-imm op {}) imm)
+    (if (= :double (get st slot :unknown)) (string "NXTA_K(" imm ")") (string imm))
+    (string imm)))
+
+# AI-authored (Phase 3g): double + and * keep x1 as the first source operand
+# (NXH_FADD / NXH_FMUL, tools/native-exact-divide.ben), so two NaN operands
+# give the VM's payload; other ops and integer operands are plain C.
+(def- ordered-ops {'add true 'mul true})
+(defn double-arith [st op sym s2 s3 x2 x3]
+  (def plain (string x2 " " sym " " x3))
+  (if (get ordered-ops op)
+    (if (= :double (get st s2 :unknown))
+      (if (= :double (get st s3 :unknown)) (exact-divide/ordered sym x2 x3) plain)
+      plain)
+    plain))

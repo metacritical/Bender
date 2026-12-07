@@ -1,0 +1,61 @@
+# AI-authored fixture for test/suite-native-nan-order.sh (Phase 3g).
+#
+# Two quiet NaNs with different signs and payloads meet in + - * /. The
+# hardware Bender targets returns the FIRST operand's NaN (AArch64 FADD/FMUL
+# with default-NaN mode off; x86 SSE/AVX), so (+ q1 q2) is q1 and (+ q2 q1)
+# is q2. C compilers may commute + and *, which once made a GCC-built VM
+# return the second operand; src/core/fp_order.h and the native emitters'
+# NXH_FADD/NXH_FMUL pin the order. The same values also go through x / -1,
+# x * -1 and (- x) (mulim -1): a C compiler folds those into a negation,
+# which flips a NaN's sign where the VM's divide/multiply keeps it (the
+# old BENDER_NATIVE_STRICT_DIV case, now unconditional).
+#
+# Every value is printed as raw bits. The suite compares the interpreter
+# with a --native image (Tier-B loop executors and helper bodies here,
+# Tier-A typed kernels in test/native-nan-order-typed.ben, kept apart
+# because a hinted definition in the same file currently makes the loop
+# executor's registration refuse) and both with the .expected files.
+
+(defn nan-bits [hi lo]
+  (def b (buffer (marshal math/nan)))
+  (put b 8 hi) (put b 7 0xf8) (put b 1 lo)
+  (unmarshal b))
+(defn bits [x]
+  (def b (marshal x))
+  (if (= 9 (length b))
+    (string/format "%02x%02x%02x%02x%02x%02x%02x%02x" (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1))
+    (string/format "%q" x)))
+
+(def q1 (nan-bits 0x7f 0x11))
+(def q2 (nan-bits 0xff 0x22))
+(def q3 (nan-bits 0x7f 0x33))
+(def vals @[q1 q2 q3 1.5 -0.0 math/inf])
+(def nv (length vals))
+
+# Boxed helpers called from the loop below.
+(defn hadd [a b] (+ a b))
+(defn hmul [a b] (* a b))
+
+# Tier-B loop executor (calls only boxed helpers, so it registers):
+# results stored with in-range puts.
+(def out-count (* nv (+ 3 (* 6 nv))))
+(defn pair-loop [out]
+  (var k 0)
+  (for i 0 nv
+    (def a (vals i))
+    (put out k (/ a -1)) (put out (+ k 1) (* a -1)) (put out (+ k 2) (- a))
+    (set k (+ k 3))
+    (for j 0 nv
+      (def b (vals j))
+      (put out k (+ a b)) (put out (+ k 1) (- a b)) (put out (+ k 2) (* a b))
+      (put out (+ k 3) (/ a b)) (put out (+ k 4) (hadd a b)) (put out (+ k 5) (hmul a b))
+      (set k (+ k 6))))
+  out)
+
+(def out (array/new-filled out-count 0))
+(for _ 0 200 (pair-loop out))
+(each x out (prin (bits x) " "))
+(print)
+# Plain interpreter arithmetic at top level.
+(print (bits (+ q1 q2)) " " (bits (+ q2 q1)) " " (bits (* q1 q2)) " " (bits (* q2 q1))
+       " " (bits (- q1 q2)) " " (bits (/ q2 q1)) " " (bits (- q1)) " " (bits (- q2)))

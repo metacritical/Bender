@@ -47,6 +47,7 @@
 # analysed program's data (the callgraph-golden contract of loop-executor).
 
 (import ./bytecode-compat :as bc-compat)
+(import ./native-exact-divide :as exact-divide)
 
 (def max-ops 320)
 (def- max-pend 8)
@@ -84,6 +85,7 @@
     "#ifdef __FAST_MATH__\n#error Native helper bodies require strict floating-point semantics\n#endif\n"
     "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"fp-contract=off\")\n#endif\n"
     "#pragma STDC FP_CONTRACT OFF\n"
+    exact-divide/fp-order
     "#ifndef NXH_PRELUDE\n#define NXH_PRELUDE 1\n#if defined(__GNUC__) || defined(__clang__)\n#define NXH_MAYBE_UNUSED __attribute__((unused))\n#else\n#define NXH_MAYBE_UNUSED\n#endif\n"
     "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
     "#define NXH_OPAQUE(v) __asm__(\"\" : \"+w\"(v))\n"
@@ -277,7 +279,7 @@
         next1)
       (get arith op)
       (do (num! (ins 2)) (num! (ins 3))
-        (set-num (ins 1) (string (X (ins 2)) " " (arith op) " " (X (ins 3)))) next1)
+        (set-num (ins 1) (exact-divide/ordered (arith op) (X (ins 2)) (X (ins 3)))) next1)
       (get arith-im op)
       (do (num! (ins 2))
         (set-num (ins 1) (string (X (ins 2)) " " (arith-im op) " nxh_k((double)(" (ins 3) "))")) next1)

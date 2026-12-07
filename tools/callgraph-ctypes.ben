@@ -6,6 +6,7 @@
 # translation unit.
 
 (import ./callgraph-state :prefix "")
+(import ./native-exact-divide :as exact-divide)
 
 # AI-authored: Tier-A kernels must round exactly like the boxed VM, which
 # evaluates every arithmetic opcode separately (two roundings for a*b+c).
@@ -22,7 +23,21 @@
           "#pragma STDC FP_CONTRACT OFF\n"
           "#if defined(__GNUC__) && !defined(__clang__)\n"
           "#pragma GCC optimize (\"fp-contract=off\")\n"
-          "#endif\n"))
+          "#endif\n"
+          # AI-authored (Phase 3g): opaque literal for Tier-A double
+          # immediates (callgraph-tier-a-ops opaque-double-imm).
+          "#ifndef NXTA_K\n"
+          "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
+          "#define NXTA_K(v) __extension__ ({ double nxta_k_ = (double)(v); __asm__(\"\" : \"+w\"(nxta_k_)); nxta_k_; })\n"
+          "#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || (defined(__i386__) && defined(__SSE2_MATH__)))\n"
+          "#define NXTA_K(v) __extension__ ({ double nxta_k_ = (double)(v); __asm__(\"\" : \"+x\"(nxta_k_)); nxta_k_; })\n"
+          "#else\n"
+          "#define NXTA_K(v) nxta_k_((double)(v))\n"
+          "#if defined(__GNUC__) || defined(__clang__)\n__attribute__((unused))\n#endif\n"
+          "static double nxta_k_(double v) { volatile double nxta_v_ = v; return nxta_v_; }\n"
+          "#endif\n"
+          "#endif\n"
+          exact-divide/fp-order))
 
 # AI-authored: shared native-library and offline executor TU preamble.
 # Accept the loop emitter's NaN-box text without changing AOT module order.

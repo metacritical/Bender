@@ -306,7 +306,7 @@
         (get arith op)
         (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
              "{ double nxa1_ = " (un (r (ins 2))) ", nxa2_ = " (un (r (ins 3))) "; NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_); "
-             (r (ins 1)) " = bender_wrap_number(nxa1_ " (arith op) " nxa2_); } " nxt)
+             (r (ins 1)) " = bender_wrap_number(" (exact-divide/ordered (arith op) "nxa1_" "nxa2_") "); } " nxt)
         (get arith-im op)
         (out "    if (!" (num (r (ins 2))) ") return 0; "
              "{ double nxa1_ = " (un (r (ins 2))) ", nxa2_ = (double)(" (ins 3) "); NXH_OPAQUE(nxa1_); NXH_OPAQUE(nxa2_); "

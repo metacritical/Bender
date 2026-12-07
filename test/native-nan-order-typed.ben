@@ -1,0 +1,39 @@
+# AI-authored fixture for test/suite-native-nan-order.sh (Phase 3g): the
+# Tier-A typed-kernel half of test/native-nan-order.ben (see there).
+
+(defn nan-bits [hi lo]
+  (def b (buffer (marshal math/nan)))
+  (put b 8 hi) (put b 7 0xf8) (put b 1 lo)
+  (unmarshal b))
+(defn bits [x]
+  (def b (marshal x))
+  (if (= 9 (length b))
+    (string/format "%02x%02x%02x%02x%02x%02x%02x%02x" (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1))
+    (string/format "%q" x)))
+
+(def q1 (nan-bits 0x7f 0x11))
+(def q2 (nan-bits 0xff 0x22))
+(def q3 (nan-bits 0x7f 0x33))
+(def vals @[q1 q2 q3 1.5 -0.0 math/inf])
+(def nv (length vals))
+
+# Tier-A typed kernels (hinted doubles).
+(defn tadd {:hint {:params [:double :double] :returns :double}} [x y] (+ x y))
+(defn tsub {:hint {:params [:double :double] :returns :double}} [x y] (- x y))
+(defn tmul {:hint {:params [:double :double] :returns :double}} [x y] (* x y))
+(defn tdiv {:hint {:params [:double :double] :returns :double}} [x y] (/ x y))
+(defn tfold {:hint {:params [:double :double :double] :returns :double}} [x y z]
+  (+ (* x y) (* z x)))
+(defn tneg {:hint {:params [:double] :returns :double}} [x] (- x))
+(defn tdivm1 {:hint {:params [:double] :returns :double}} [x] (/ x -1))
+(defn tmulm1 {:hint {:params [:double] :returns :double}} [x] (* x -1))
+(defn tsub0 {:hint {:params [:double] :returns :double}} [x] (- x 0))
+
+(defn typed-row [x y]
+  [(tadd x y) (tsub x y) (tmul x y) (tdiv x y) (tfold x y q3)
+   (tneg x) (tdivm1 x) (tmulm1 x) (tsub0 x)])
+
+(each x vals
+  (each y vals
+    (each r (typed-row x y) (prin (bits r) " ")))
+  (print))

@@ -37,6 +37,7 @@
 #include "vm_native_attach.h"
 #include "execmem.h"
 #include "vm_ushr.h"
+#include "fp_order.h"
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
@@ -710,14 +711,14 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
 #define vm_bitop_uimmediate(op) _vm_bitop_uimmediate(op, int32_t, bender_checkintrange, "32-bit signed integers");
 #define vm_bitop_immediate(op) _vm_bitop_immediate(op, bender_mcall, int32_t, bender_checkintrange, "32-bit signed integers", (int32_t)(x1 op CS));
 #define vm_bitopu_immediate(op) _vm_bitop_immediate(op, bender_mcall, uint32_t, bender_checkuintrange, "32-bit unsigned integers", (uint32_t)(x1 op CS));
-#define _vm_binop(op, wrap)\
+#define _vm_binop(op, calc)\
     {\
         Bender op1 = stack[B];\
         Bender op2 = stack[C];\
         if (BENDER_LIKELY(bender_checktype(op1, BENDER_NUMBER) && bender_checktype(op2, BENDER_NUMBER))) {\
             double x1 = bender_unwrap_number(op1);\
             double x2 = bender_unwrap_number(op2);\
-            stack[A] = wrap(x1 op x2);\
+            stack[A] = bender_wrap_number(calc);\
             vm_pcnext();\
         } else {\
             vm_commit();\
@@ -727,7 +728,10 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
             vm_checkgc_pcnext();\
         }\
     }
-#define vm_binop(op) _vm_binop(op, bender_wrap_number)
+#define vm_binop(op) _vm_binop(op, x1 op x2)
+/* + and * keep x1 as the first source operand (fp_order.h). */
+#define vm_binop_add() _vm_binop(+, BENDER_FP_ADD(x1, x2))
+#define vm_binop_mul() _vm_binop(*, BENDER_FP_MUL(x1, x2))
 #define _vm_bitop(op, call, type1, rangecheck, msg, calc)\
     {\
         Bender op1 = stack[B];\
@@ -2637,16 +2641,16 @@ vm_quantum_exit:
     vm_binop_immediate(+);
 
     VM_OP(JOP_ADD)
-    vm_binop(+);
+    vm_binop_add();
 
     /* AI-authored guarded numeric aliases: declarations guide selection,
      * never unchecked unboxing. Reuse the generic checks and overload path. */
     VM_OP(JOP_ADD_NUM)
-    vm_binop(+);
+    vm_binop_add();
     VM_OP(JOP_SUBTRACT_NUM)
     vm_binop(-);
     VM_OP(JOP_MULTIPLY_NUM)
-    vm_binop(*);
+    vm_binop_mul();
     VM_OP(JOP_DIVIDE_NUM)
     vm_divide();
     VM_OP(JOP_SUBTRACT_IMMEDIATE)
@@ -2656,7 +2660,7 @@ vm_quantum_exit:
     VM_OP(JOP_MULTIPLY_IMMEDIATE)
     vm_binop_immediate(*);
     VM_OP(JOP_MULTIPLY)
-    vm_binop(*);
+    vm_binop_mul();
 
     VM_OP(JOP_DIVIDE_IMMEDIATE)
     vm_divide_immediate();

@@ -245,7 +245,7 @@
   # NaN signs and signalling NaNs through constant operands (kernels run:
   # 0x7FF0000000000001 is a signalling NaN but not a foreign one). Only the
   # interpreter is the oracle below the marker: the boxed frame executor
-  # still folds constant operands (x*-1 -> -x; see tools/native-divide.ben),
+  # still folds constant operands (x*-1 -> -x; see docs/internals/native-divide-final-review.md),
   # a known baseline issue outside the strips.
   (print "-- interpreter oracle only --")
   (def sraw @"")

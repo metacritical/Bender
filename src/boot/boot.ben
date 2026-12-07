@@ -7826,6 +7826,8 @@
      "src/core/vm_native_attach.h"
      # AI-authored: sru/sruim :>>> dispatch with the :>> fallback (vm.c-private).
      "src/core/vm_ushr.h"
+     # AI-authored (Phase 3g): + and * operand-order pin (vm.c-private).
+     "src/core/fp_order.h"
      "src/core/vm_site_profile.h"
      "src/core/vm_clock.h"
      "src/core/callprof.h"
