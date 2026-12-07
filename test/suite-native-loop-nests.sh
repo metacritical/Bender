@@ -27,10 +27,10 @@ grep -q '^quantum ' "$root/$fx.interp" || { echo "fixture printed no quantum lin
 BENDER_NO_PROFILE=1 BENDER_NATIVE_LOOP_STRIP_LOG=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -c -o "$root/$fx" >"$root/$fx.build.log" 2>&1
 # name:header..latch of each nest (the outermost loop).
-nests="n-mat n-three n-sieve n-lazy n-call n-flips r-rows r-sum-rows r-swap n-latches"
+nests="n-mat n-three n-sieve n-lazy n-call n-flips r-rows r-sum-rows r-swap n-latches n-flag"
 for name in $nests; do
     n=$(grep -c "loop-strip $name [0-9]*\.\.[0-9]* admitted" "$root/$fx.build.log" || true)
-    case $name in r-swap|n-latches) want=1 ;; *) want=2 ;; esac
+    case $name in r-swap|n-latches|n-flag) want=1 ;; *) want=2 ;; esac
     [ "$n" -ge "$want" ] || { echo "$name: the nest was not admitted as a strip" >&2; exit 1; }
     grep -q "loop-strip $name .* refused" "$root/$fx.build.log" &&
         { echo "$name: a loop of the nest was refused" >&2; exit 1; }

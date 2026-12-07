@@ -82,6 +82,18 @@
     (set k (q 0)))
   flips)
 
+# A `not` of a boolean flag the loop sets (its entry value is guarded as a
+# boolean).
+(defn n-flag [a n]
+  (var done false)
+  (var i 0)
+  (var acc 0)
+  (while (not done)
+    (+= acc (a i))
+    (++ i)
+    (if (>= i n) (set done true)))
+  acc)
+
 # Two latches back to the loop header (both `if` branches loop).
 (defn n-latches [a n]
   (var i 0)
@@ -244,6 +256,9 @@
   (show "swap-tuple" (guarded "swap-tuple" (fn [] (r-swap @[1 2] [3 4] 3))) nil))
 
 (defn latch-runs []
+  (show "flag" (n-flag @[1 5 2 7] 4) nil)
+  (show "flag-short" (guarded "flag-short" (fn [] (n-flag @[1 5] 4))) nil)
+  (show "flag-bad" (guarded "flag-bad" (fn [] (n-flag @[1 :q 2] 3))) nil)
   (show "latches" (n-latches @[1 5 2 7 3 0 9] 7) nil)
   (for k 0 5
     (def a @[4 1 6 2 8])

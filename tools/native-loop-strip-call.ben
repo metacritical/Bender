@@ -339,11 +339,29 @@
 # the slot is (lazily) boolean and the callee may take one, else :num.
 # A handle argument stays a handle (a Bender callee reads it as one; C
 # callees refuse it in analyze).
+# AI-authored (Phase 3h step 7): an argument of `not` or a Bender callee
+# still in its entry state is guarded :bool rather than :num when the region
+# writes that slot with a boolean constant (`(while (not done) ... (set done
+# true))`): the entry value is then most likely a boolean too, and a :num
+# guard would conflict with the loop-carried boolean at the header. Only
+# a choice of guard: a wrong guess refuses the strip at entry.
+(defn- bool-written? [cx slot]
+  (def rows (cx :rows))
+  (var hit false)
+  (var pc (cx :H))
+  (while (<= pc (cx :L))
+    (def op ((rows pc) :op))
+    (if (if (= op 'ldt) true (= op 'ldf))
+      (if (= slot (((rows pc) :defs) 0)) (set hit true)))
+    (++ pc))
+  hit)
+
 (defn- arg-type [cx st slot kind need base]
   (def cur (st slot))
   (cond
     (handle-kw? cx cur) cur
-    (if (if (= kind :not) true (= kind :fn)) (if cur (= (base cur) :bool) false) false)
+    (if (if (= kind :not) true (= kind :fn))
+      (if cur (= (base cur) :bool) (bool-written? cx slot)) false)
     (do (need st slot :bool) :bool)
     (do (need st slot :num) :num)))
 
