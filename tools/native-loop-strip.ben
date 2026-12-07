@@ -243,7 +243,8 @@
         # Quiet IEEE equality: -0.0 == 0, NaN != c, as the VM's C == / !=.
         (out (local dst :bool) " = (" x " " f " " (lit (args 2)) ");")
         (out (local dst :bool) " = __builtin_" f "(" x ", " (lit (args 2)) ");")))
-    (= op 'ldi) (out (local dst :num) " = NXLS_OPAQUE(" (lit (args 1)) ");")
+    (= op 'ldi) (out (local dst :num) " = NXLS_OPAQUE(" (lit (args 1)) "); "
+                     (lsi/shadow (local dst :num) :i32) " = " (string (args 1)) ";")
     (= op 'ldc) (out (local dst :num) " = nxls_k" (string (args 1)) "_;")
     (= op 'ldt) (out (local dst :bool) " = 1;")
     (= op 'ldf) (out (local dst :bool) " = 0;")
@@ -269,7 +270,10 @@
     (do
       # movn/movf: the planner proved one source type in both passes.
       (def t ((((p :a) :optypes) pc) 0))
-      (out (local dst t) " = " (local (uses 0) t) ";")))
+      (out (local dst t) " = " (local (uses 0) t) ";")
+      # A known int32/uint32 copies its shadow (tools/native-loop-strip-int.ben).
+      (def f (if (= t :num) (((p :int-facts) pc) (uses 0)) nil))
+      (if f (out (lsi/shadow (local dst t) f) " = " (lsi/shadow (local (uses 0) t) f) ";"))))
   (if (if dst ((p :lazy) dst) false) (out "nxls_w" (string dst) "_ = 1;"))
   (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
 
@@ -366,7 +370,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
                 (if (= t :num) (string "bender_unwrap_number(s[" slot "])")
                   (string "(int)bender_unwrap_boolean(s[" slot "])"))
                 "0"))
-    (out (if (= t :num) "double " "int ") (local slot t) " = " init ";"))
+    (out (if (= t :num) "double " "int ") (local slot t) " = " init ";")
+    (if (= t :num) (out "int32_t " (lsi/shadow (local slot t) :i32) " = 0; uint32_t " (lsi/shadow (local slot t) :u32)
+                        " = 0; (void)" (lsi/shadow (local slot t) :i32) "; (void)" (lsi/shadow (local slot t) :u32) ";")))
   (each k (p :constants)
     (out "const double nxls_k" (string k) "_ = bender_unwrap_number(d->constants[" (string k) "]);"))
   # AI-authored (Phase 3h): the executor invocation's borrowed poll view
