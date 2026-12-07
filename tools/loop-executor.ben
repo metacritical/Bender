@@ -338,6 +338,8 @@ static inline int nx_checkint(Bender x) {
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
   (when scalar-region (out "#include <float.h>\n#include <math.h>"))
   (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
+  # AI-authored (Phase 3h): inline poll, store and frame-PC fast paths.
+  (out "#include <bender-native-inline.h>")
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__\n#error Native executors require NaN/inf semantics (no -ffinite-math-only)\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -366,6 +368,17 @@ static inline int nx_checkint(Bender x) {
   (def body-start (+ function-start (length function-head)))
   (out function-head
        "\nBender *s = f->data + f->frame;\n"
+       # AI-authored (Phase 3h): every poll of this invocation goes through
+       # one borrowed poll view (bender-native-inline.h): the same reads and
+       # decrement as bender_native_poll without a TLS lookup per poll. A
+       # translation unit that already maps bender_native_poll (a test's poll
+       # oracle, the opt-in PC0 view) keeps its mapping. Loop strips borrow
+       # the same view (nxpc_ is passed to them).
+       "BenderNativePollCache nxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) nxpc_;\n"
+       "#ifndef bender_native_poll\n#define NX_POLL_CACHED_ 1\n"
+       "#define bender_native_poll(C) bender_native_poll_cached(&nxpc_, (C))\n"
+       "#define bender_native_poll_room(N) bender_native_poll_room_cached(&nxpc_, (N))\n"
+       "#define bender_native_poll_consume(N) bender_native_poll_consume_cached(&nxpc_, (N))\n#endif\n"
        "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
        "#if BENDER_NATIVE_TELEMETRY\n"
        # AI-authored. Per-op counters live in function locals (registers):
@@ -404,7 +417,7 @@ static inline int nx_checkint(Bender x) {
        "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS\n"
        "#define NX_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)\n"
        "#else\n#define NX_RETIRE(K) ((void)0)\n#endif\n"
-       "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_fast\n#define NX_BUFFER_PUT bender_native_buffer_put_fast\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n"
+       "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_inline\n#define NX_BUFFER_PUT bender_native_buffer_put_inline\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n"
        (if s3-used
          (string
            # AI-authored (S3-lite): run-time kill switch, one global load
@@ -526,7 +539,9 @@ static inline int nx_checkint(Bender x) {
          (out "{ BenderFunction *nxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;")
          (out "if (!nxfn_ || nxfn_->def != d || d->environments_length <= " (string c) ") { NX_BOUNDARY(" (string k) "); }")
          (out "BenderFuncEnv *nxenv_ = nxfn_->envs[" (string c) "];")
-         (out "if (!nxenv_ || nxenv_->length <= " (string z) " || !bender_env_valid(nxenv_)) { NX_BOUNDARY(" (string k) "); }")
+         # AI-authored (Phase 3h): bender_env_valid returns 1 at once for a
+         # non-negative offset; only an unmarshalled env pays the call.
+         (out "if (!nxenv_ || nxenv_->length <= " (string z) " || (nxenv_->offset < 0 && !bender_env_valid(nxenv_))) { NX_BOUNDARY(" (string k) "); }")
          (out "s[" (string a) "] = nxenv_->offset > 0 ? nxenv_->as.fiber->data[nxenv_->offset + " (string z) "] : nxenv_->as.values[" (string z) "];")
          (out "NX_TICK(); NX_RETIRE(" (string k) "); }"))
       # Native `in` / `inim`: ARRAY and TUPLE with an in-range
@@ -640,7 +655,7 @@ static inline int nx_checkint(Bender x) {
       (do
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = s[" (string c) "]; Bender nxval_ = s[" (string z) "];")
-        (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
+        (out "  bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
         (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
         (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
         (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
@@ -662,7 +677,7 @@ static inline int nx_checkint(Bender x) {
       (do
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = bender_wrap_integer(" (string z) "); Bender nxval_ = s[" (string c) "];")
-        (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
+        (out "  bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
         (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
         (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
         (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
@@ -840,7 +855,8 @@ static inline int nx_checkint(Bender x) {
   (tvec-lower/finish out)
   (out "#undef NX_NUM\n#undef NX_EXIT\n#undef NX_BOUNDARY\n"
        (if (= shift-use :unsigned) "#undef NX_UINT32\n" "")
-       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n}")
+       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n"
+       "#ifdef NX_POLL_CACHED_\n#undef bender_native_poll\n#undef bender_native_poll_room\n#undef bender_native_poll_consume\n#undef NX_POLL_CACHED_\n#endif\n}")
   (def function-end (length b))
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
   (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"

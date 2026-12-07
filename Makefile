@@ -260,7 +260,7 @@ endif
 ######################
 
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
-BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
+BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
@@ -1136,7 +1136,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC
 test-gc-proc-minor-no-candidates: build/c/bender.c
 	BENDER_AOT_TEST_ROOT="$${TMPDIR:-/tmp}" CC="$(HOSTCC)" sh test/suite-gc-proc-minor-no-candidates.sh
 
-test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit
+test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-inline-helpers test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -1218,6 +1218,16 @@ test-native-recursive-loops: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-recursive-loops does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-recursive-loops.sh
+
+# AI-authored Phase 3h gate: inline executor helpers (borrowed-view polls,
+# inline array/buffer stores and buffer reads) against the interpreter,
+# including an ev quantum interleaving and the GC verifiers.
+.PHONY: test-native-inline-helpers
+test-native-inline-helpers: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-inline-helpers requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-inline-helpers does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-inline-helpers.sh
 
 # AI-authored Track N3 gates. Direct C calls remain deliberately contained.
 # Ordinary Tier-B executors lower division exactly since Phase 3b
@@ -1468,7 +1478,7 @@ build/bender-%.tar.gz: $(BENDER_TARGET) \
 	strip $(STRIPFLAGS) 'build/$(BENDER_DIST_DIR)/bin/bender'
 	mkdir -p build/$(BENDER_DIST_DIR)/include
 	cp $(BENDER_JIT_HEADERS) build/$(BENDER_DIST_DIR)/include/
-	cp build/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
+	cp build/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
 	mkdir -p build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_STATIC_LIBRARY) build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_LIBRARY) build/$(BENDER_DIST_DIR)/lib/ || true
@@ -1518,7 +1528,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp -r build/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(INCLUDEDIR)/bender/'
-	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
+	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender'
@@ -1541,7 +1551,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(LIBDIR)/bender/build/'
-	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
+	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	cp $(BENDER_VM_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender-vm.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'

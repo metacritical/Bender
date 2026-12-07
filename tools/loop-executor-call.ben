@@ -282,6 +282,12 @@
       # path first; its callee can never be buffer/push-string or a pure
       # math function (distinct function pointers), so order is free.
       (if (leaf-site? d k c) (emit-leaf-cfun out k a fused) nil)
+      # AI-authored (S4b): a core math function or a clean kernel wrapper.
+      # AI-authored (Phase 3h): tried before buffer/push-string, whose
+      # out-of-line probe used to run first at every such call (spectral's
+      # A, nbody's math/sqrt) and can never accept these callees (distinct
+      # function pointers), so the order is free, as for the leaf path.
+      (if (if s4b-on (s4b-site? d k c) false) (emit-pure-cfun out k a "bender_unwrap_cfunction(nxcallee_)" argv) nil)
       # Exact two-argument buffer/push-string call: capacity-checked
       # append with no allocation, collection, or signal. Poll before
       # the commit so an interrupt leaves the argument stack untouched
@@ -294,8 +300,6 @@
       (out "      f->stacktop = f->stackstart;")
       (out "      goto L" (string (+ k 1)) ";")
       (out "    }")
-      # AI-authored (S4b): a core math function or a clean kernel wrapper.
-      (if (if s4b-on (s4b-site? d k c) false) (emit-pure-cfun out k a "bender_unwrap_cfunction(nxcallee_)" argv) nil)
       (out "    break; }")
       # Container-as-function calls: (table key), (struct key),
       # (array index), ... are exactly bender_in when argc == 1. The
@@ -358,6 +362,20 @@
         (out "        Bender nxav_ = nxa_->data[nxai_];")
         (out "        if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
         (out "        s[" (string a) "] = nxav_;")
+        (out "        f->stacktop = f->stackstart;")
+        (out "        goto L" (string (+ k 1)) ";")
+        (out "      }")
+        (out "    }")
+        # AI-authored (Phase 3h): the helper's BUFFER case inline, the
+        # same way (nsieve's (flags i)): an in-range integer key reads the
+        # byte as an integer; anything else takes the ladder below.
+        (out "    if (bender_checktype(nxcallee_, BENDER_BUFFER) && nxargc_ == 1 && bender_checkint(" argv0 ")) {")
+        (out "      BenderBuffer *nxb_ = bender_unwrap_buffer(nxcallee_);")
+        (out "      int32_t nxbi_ = bender_unwrap_integer(" argv0 ");")
+        (out "      if ((uint32_t)nxbi_ < (uint32_t)nxb_->count) {")
+        (out "        Bender nxbv_ = bender_wrap_integer(nxb_->data[nxbi_]);")
+        (out "        if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+        (out "        s[" (string a) "] = nxbv_;")
         (out "        f->stacktop = f->stackstart;")
         (out "        goto L" (string (+ k 1)) ";")
         (out "      }")

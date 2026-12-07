@@ -189,9 +189,9 @@ static void diff(const Target *t, const char *label, Maker mk, Bender v, int n,
         /* Only array paths elide; buffer/table/abstract paths are outside
          * this narrow optimization and may retain their own policies. */
         if (expect_exit == EXITS_NONE && bender_checktype(c1, BENDER_ARRAY))
-#if !defined(BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#if defined(BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE) && BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
             assert(nat_barriers == (uint64_t)n * (!strcmp(t->name, "put-fill") ? 2 : 1) &&
-                   "default/full policy must preserve every array barrier call");
+                   "full-barrier arm must preserve every array barrier call");
 #else
             assert(nat_barriers == 0 && "immediate array overwrite called the GC barrier");
 #endif
@@ -200,7 +200,7 @@ static void diff(const Target *t, const char *label, Maker mk, Bender v, int n,
      * the full barrier even when its value is immediate. Later overwrites
      * follow the selected policy. */
     if (!strcmp(label, "array-growth") || !strcmp(label, "array-255-growth")) {
-#if !defined(BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#if defined(BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE) && BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
         uint64_t expected = (uint64_t)n * (!strcmp(t->name, "put-fill") ? 2 : 1);
 #else
         uint64_t expected = 1;
