@@ -135,7 +135,10 @@
 # by every per-PC fold; a mixed bucket (an old cached row next to a fresh
 # one) must keep the fresh evidence exactly.
 (def native-env {"BENDER_NATIVE_EXECUTORS" "1" "BENDER_EXECUTOR_EDGE_MIN_CALLS" "5"
-                 "BENDER_EXECUTOR_LEAF_MIN_CALLS" "5" "BENDER_CODEGEN_LEGACY" "0"})
+                 "BENDER_EXECUTOR_LEAF_MIN_CALLS" "5" "BENDER_CODEGEN_LEGACY" "0"
+                 # AI-authored (Phase 3h step 6): static edges are on by
+                 # default; this section checks the profile's per-PC edges.
+                 "BENDER_NATIVE_CONT_STATIC" "0"})
 (defn- unstamped [rows]
   (map (fn [[id info]]
          (def old (merge @{} info))
@@ -170,9 +173,9 @@
 (def cont-fresh (collect cont-unit "cont"))
 (def a-fresh (emit-lib cont-unit cont-fresh))
 (assert (not (empty? (a-fresh :continuations))) "fresh :calledges select continuations")
-(assert (string/find "bender_native_call_enter" (a-fresh :c))
+(assert (string/find "bender_native_edge_call(f" (a-fresh :c))
         "fresh run emits continuation attempts")
-(assert (not (string/find "bender_native_call_enter" ((emit-lib cont-unit (unstamped cont-fresh)) :c)))
+(assert (not (string/find "bender_native_edge_call(f" ((emit-lib cont-unit (unstamped cont-fresh)) :c)))
         "stale run emits no continuation attempt")
 (def a-stale (emit-lib cont-unit (unstamped cont-fresh)))
 (assert (empty? (a-stale :continuations)) "stale :calledges select no continuation")

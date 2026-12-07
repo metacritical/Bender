@@ -1,0 +1,202 @@
+# AI-authored fixture for Phase 3h step 6: direct native-to-native call
+# edges (src/core/native_call_edge.c, tools/native-call-edge.ben).
+#
+# Every caller below is a boxed executor whose call site the static call
+# graph resolves to another executor (the callees loop and write arrays, so
+# they are neither inlined nor helper bodies). The image must print exactly
+# what the interpreter prints: results, error messages and every frame
+# (name@pc) of errors raised inside callees, a stack overflow across
+# recursive edges, breakpoint stops and single steps inside callees, values
+# after a redefinition and a mid-run callee swap, and an ev interleaving that
+# depends on every poll the edges charge (test/suite-native-call-edges.sh).
+
+(defn fill-row [out base n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (def v (+ base i))
+    (put out i v)
+    (+= acc v)
+    (++ i))
+  acc)
+
+(defn rows [out m n]
+  (var j 0)
+  (var tot 0)
+  (while (< j m)
+    (+= tot (fill-row out j n))
+    (++ j))
+  tot)
+
+# A three-deep chain of executors.
+(defn c1 [out k]
+  (var i 0)
+  (while (< i 4) (put out i (* k i)) (++ i))
+  (+ (out 3) k))
+(defn c2 [out k]
+  (var s 0)
+  (var i 0)
+  (while (< i 3) (+= s (c1 out (+ k i))) (++ i))
+  s)
+(defn c3 [out n]
+  (var s 0)
+  (var i 0)
+  (while (< i n) (+= s (c2 out i)) (++ i))
+  s)
+
+# Errors raised inside a callee: a division by a non-number, at a data
+# dependent iteration, two edges deep.
+(defn div-row [out xs n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (def v (/ 1 (xs i)))
+    (put out i v)
+    (+= acc v)
+    (++ i))
+  acc)
+(defn div-rows [out xs m]
+  (var j 0)
+  (var tot 0)
+  (while (< j m)
+    (+= tot (div-row out xs (+ j 1)))
+    (++ j))
+  tot)
+(defn div-top [out xs m]
+  (var r 0)
+  (var k 0)
+  (while (< k 2) (+= r (div-rows out xs m)) (++ k))
+  r)
+
+# Self recursion through an edge: deeper than the C nesting cap, and deep
+# enough to overflow the fiber stack.
+(defn rdeep [arr d]
+  (var s 0)
+  (var i 0)
+  (while (< i (length arr)) (+= s (arr i)) (++ i))
+  (put arr 0 (+ 1 (arr 0)))
+  (if (> d 0) (+ s (rdeep arr (- d 1))) s))
+
+# Allocation inside the callee (GC safepoints at every push and pop).
+(defn boxes [acc n]
+  (var i 0)
+  (while (< i n) (array/push acc @[i (* i i)]) (++ i))
+  (length acc))
+(defn box-rows [m n]
+  (var j 0)
+  (var t 0)
+  (while (< j m)
+    (+= t (boxes @[] n))
+    (++ j))
+  t)
+
+# Redefinition: each caller calls the definition in scope where it was defined.
+(defn redef [out n] (var i 0) (while (< i n) (put out i (* i 10)) (++ i)) (out (- n 1)))
+(defn use-redef-a [out m] (var s 0) (var j 0) (while (< j m) (+= s (redef out 4)) (++ j)) s)
+(defn redef [out n] (var i 0) (while (< i n) (put out i (* i 100)) (++ i)) (out (- n 1)))
+(defn use-redef-b [out m] (var s 0) (var j 0) (while (< j m) (+= s (redef out 4)) (++ j)) s)
+
+# Mid-run swap of a var-held callee.
+(defn fill-sq [out base n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n) (put out i (* base i)) (+= acc (* base i)) (++ i))
+  acc)
+(var vcallee fill-row)
+(defn swap-rows [out m n]
+  (var j 0)
+  (var tot 0)
+  (while (< j m)
+    (if (= j 3) (set vcallee fill-sq))
+    (+= tot (vcallee out j n))
+    (++ j))
+  tot)
+
+(defn frames-of [fb]
+  (def where @[])
+  (each fr (debug/stack fb) (array/push where (string (fr :name) "@" (fr :pc))))
+  (string/join where ","))
+
+(defn run-err [lbl thunk]
+  (def fb (fiber/new thunk :e))
+  (def r (resume fb))
+  (if (= (fiber/status fb) :error)
+    (print lbl " error " r " at " (frames-of fb))
+    (print lbl " " r)))
+
+(defn overflow-run []
+  (def arr @[0 1 2])
+  (def fb (fiber/new (fn [] (rdeep arr 1000000)) :e))
+  (fiber/setmaxstack fb 20000)
+  (def r (resume fb))
+  (def st (debug/stack fb))
+  (print "overflow " (fiber/status fb) " " r " frames " (length st)
+         " top " (frames-of fb) " arr0 " (arr 0)))
+
+# Breakpoints inside a callee, then single steps from the first stop.
+(defn break-run []
+  (def out (array/new-filled 8 0))
+  (def stops @[])
+  (debug/fbreak fill-row 4)
+  (def fb (fiber/new (fn [] (rows out 3 4)) :d))
+  (resume fb)
+  (while (= :debug (fiber/status fb))
+    (array/push stops (frames-of fb))
+    (if (= 1 (length stops))
+      (for s 0 5 (debug/step fb) (array/push stops (string "step " (frames-of fb)))))
+    (resume fb))
+  (debug/unfbreak fill-row 4)
+  (print "break " (fiber/status fb) " " (fiber/last-value fb) " stops " (length stops))
+  (each s stops (print "  " s))
+  (print "after-break " (rows out 3 4)))
+
+# --- quantum: two ev tasks interleave at every poll the edges charge.
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (def out (array/new-filled 16 0))
+    (for j 0 40
+      (note :a)
+      (+= acc (rows out 7 16))
+      (+= acc (c3 out 5))
+      (+= acc (box-rows 3 5)))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 30000 (note :b))
+    (ev/give done [:b 30000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(defn main [&]
+  (def out (array/new-filled 64 0))
+  (print "rows " (rows out 10 20) " " (string/format "%q" (array/slice out 0 20)))
+  (print "chain " (c3 out 6))
+  (def xs @[1 2 4 8 :bad 16])
+  (run-err "div-ok" (fn [] (div-top out xs 4)))
+  (run-err "div-err" (fn [] (div-top out xs 6)))
+  (def arr @[1 2 3])
+  (print "rdeep " (rdeep arr 100) " " (arr 0))
+  (overflow-run)
+  (print "after-overflow " (rows out 3 3))
+  (print "boxes " (box-rows 20 50))
+  (for i 0 3 (gccollect))
+  (print "redef " (use-redef-a out 3) " " (use-redef-b out 3))
+  (print "swap " (swap-rows out 6 5))
+  (set vcallee fill-row)
+  (break-run)
+  (print "quantum " (string/format "%q" (quantum-run)))
+  (when (get (curenv) 'executor-global-stats)
+    (def gentry (get (curenv) 'executor-global-stats))
+    (def gs ((if (function? gentry) gentry (gentry :value))))
+    # 6 continuations, 8 native returns (stderr: telemetry builds only).
+    (eprint "edge-stats continuations=" (gs 6) " native-returns=" (gs 8))))
+
+(os/exit (do (main) 0))

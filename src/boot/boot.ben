@@ -7870,6 +7870,7 @@
      "src/core/native_registry_v2.c"
      "src/core/native_binding_v2.inc"
      "src/core/native_return.c"
+     "src/core/native_call_edge.c"
       "src/core/native_poll_view.c"
       "src/core/native_poll_v2.c"
       "src/core/native_activation_v2.c"

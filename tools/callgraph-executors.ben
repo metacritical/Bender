@@ -305,7 +305,7 @@
   # call graph resolves to another executor gets the attempt, profile or
   # not. Selection only: bender_native_call_enter still proves every call at
   # run time. Written without gensym-producing macros.
-  (if (= "1" (os/getenv "BENDER_NATIVE_CONT_STATIC"))
+  (if (not= "0" (os/getenv "BENDER_NATIVE_CONT_STATIC"))
     (do
       (var ei 0)
       (while (< ei (length executors))
