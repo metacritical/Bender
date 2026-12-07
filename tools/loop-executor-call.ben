@@ -105,6 +105,28 @@
   (out "        goto L" (string (+ k 1)) ";")
   (out "      } }"))
 
+# AI-authored (Phase 3h step 5): `(not x)` -- the core `not` cfunction
+# loaded right before the call -- is evaluated in place: JOP_CALL's stack
+# check and its one poll, then !truthy(x) (no allocation, callback or error),
+# and the next PC. The live callee is re-proven by function pointer at every
+# call (a rebound `not` takes the ordinary ladder); other sites emit nothing.
+(defn- not-site? [d k c]
+  (def bc (d :bytecode))
+  (def prev (if (> k 0) (get bc (- k 1)) nil))
+  (def consts (if (d :constants) (d :constants) []))
+  (if (if prev (if (= 'ldc (prev 0)) (= (prev 1) c) false) false)
+    (= not (get consts (prev 2)))
+    false))
+
+(defn- emit-not-cfun [out k a fused argv0]
+  (out "    if (nxargc_ == 1 && " (if fused "" "f->stacktop <= f->maxstack && ")
+       "bender_native_is_not_cfun(bender_unwrap_cfunction(nxcallee_))) {")
+  (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+  (out "      s[" (string a) "] = bender_wrap_boolean(!bender_truthy(" argv0 "));")
+  (out "      f->stacktop = f->stackstart;")
+  (out "      goto L" (string (+ k 1)) ";")
+  (out "    }"))
+
 # Lazy opt-in: no gensym-producing load-time macros on the default path.
 (def- known-source (dyn :current-file))
 (def- known-env @{:value nil})
@@ -282,6 +304,7 @@
       # path first; its callee can never be buffer/push-string or a pure
       # math function (distinct function pointers), so order is free.
       (if (leaf-site? d k c) (emit-leaf-cfun out k a fused) nil)
+      (if (not-site? d k c) (emit-not-cfun out k a fused argv0) nil)
       # AI-authored (S4b): a core math function or a clean kernel wrapper.
       # AI-authored (Phase 3h): tried before buffer/push-string, whose
       # out-of-line probe used to run first at every such call (spectral's
