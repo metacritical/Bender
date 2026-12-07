@@ -1,0 +1,16 @@
+# AI-authored fixture for test/suite-native-small-followups.sh: Bender names
+# that differ only by operator characters (dd+ dd- dd* dd/ dd_ dd--) must get
+# distinct C names in the generated native code. Before the fix dd- dd/ and
+# dd_ all mangled to dd_ and native.c failed with "redefinition of 'dd_'".
+(defn dd+ {:hint {:params [:double :double] :returns :double}} [x y] (+ x y))
+(defn dd- {:hint {:params [:double :double] :returns :double}} [x y] (- x y))
+(defn dd* {:hint {:params [:double :double] :returns :double}} [x y] (* x y))
+(defn dd/ {:hint {:params [:double :double] :returns :double}} [x y] (/ x y))
+(defn dd_ {:hint {:params [:double :double] :returns :double}} [x y] (+ x (* 2 y)))
+(defn dd-- {:hint {:params [:double :double] :returns :double}} [x y] (- y x))
+(print (dd+ 1.5 2))
+(print (dd- 1.5 2))
+(print (dd* 1.5 2))
+(print (dd/ 1.5 2))
+(print (dd_ 1 2))
+(print (dd-- 1 2))
