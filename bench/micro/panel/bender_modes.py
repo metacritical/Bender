@@ -17,7 +17,9 @@ docs/internals/auto-jit.md):
 """
 
 # Environment common to every Bender run (single thread, no profiling, no lanes).
-COMMON_ENV = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_ROOT_TURN_REUSE': '1'}
+# BENDER_NUM_THREADS=1 caps linalg's automatic CPU fan-out (the OMP_NUM_THREADS analogue), so Bender's
+# matrix rows run on one core like the other languages.
+COMMON_ENV = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_ROOT_TURN_REUSE': '1', 'BENDER_NUM_THREADS': '1'}
 
 # name -> spec.  kind: interp | aot | aot-native.  jit: JIT enabled at run time.
 VARIANTS = {

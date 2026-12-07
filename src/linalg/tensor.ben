@@ -230,18 +230,32 @@
     (def nc (max 64 (* 16 (math/floor (/ (/ l1 2) (* 8 8 16))))))
     # A k-panel of B (KC x NC doubles) in a quarter of L2.
     (def kc (max 64 (* 4 (math/floor (/ (/ l2 4) (* 8 nc 4))))))
-    (set la-blocks {:kc kc :nc nc :cores (max 1 (or (ci :perf-cores) 1))}))
+    (def hw (max 1 (or (ci :perf-cores) 1)))
+    # BENDER_NUM_THREADS (like OMP_NUM_THREADS): a resource cap on the
+    # automatic choice, read once; a non-positive-integer value is ignored.
+    (def env (scan-number (or (os/getenv "BENDER_NUM_THREADS") "")))
+    (def cap (if (and env (> env 0) (= env (math/floor env))) env nil))
+    (set la-blocks {:kc kc :nc nc :cores hw :auto (if cap (min hw cap) hw)}))
   la-blocks)
 
 (defn- la-threads [req work rows]
   # Automatic: one thread below ~3e7 flops (thread start-up and
   # synchronization would dominate), else the performance cores, at most
-  # one per 16 rows. :threads n caps it. The result never changes with it.
-  (def cores ((la-block-sizes) :cores))
+  # one per 16 rows, and at most BENDER_NUM_THREADS. An explicit :threads n
+  # is the caller's request: it ignores the environment cap and is limited
+  # only by the performance cores. The result never changes with it.
+  (def bs (la-block-sizes))
   (cond
-    req (max 1 (min req cores (math/ceil (/ rows 4))))
+    req (max 1 (min req (bs :cores) (math/ceil (/ rows 4))))
     (< work 3e7) 1
-    (max 1 (min cores (math/floor (/ rows 16))))))
+    (max 1 (min (bs :auto) (math/floor (/ rows 16))))))
+
+(defn linalg/threads
+  ``(linalg/threads) - the most CPU threads the automatic choice uses: the
+  performance cores, capped by the BENDER_NUM_THREADS environment variable
+  (a positive integer, read once per process; unset = no cap).``
+  []
+  ((la-block-sizes) :auto))
 
 # Keyword options of the products (:threads, :fp) and of eval / map-eval.
 (defn- la-opts [args]

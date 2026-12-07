@@ -3,7 +3,8 @@ import os, subprocess, sys, tempfile, time
 
 SINGLE_THREAD_ENV = {'JULIA_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1',
                      'VECLIB_MAXIMUM_THREADS': '1', 'MKL_NUM_THREADS': '1', 'GOMAXPROCS': '1',
-                     'NUMBA_NUM_THREADS': '1', 'LC_ALL': 'C'}
+                     'NUMBA_NUM_THREADS': '1', 'RAYON_NUM_THREADS': '1', 'BLIS_NUM_THREADS': '1',
+                     'NUMEXPR_NUM_THREADS': '1', 'BENDER_NUM_THREADS': '1', 'LC_ALL': 'C'}
 DARWIN = sys.platform == 'darwin'
 
 

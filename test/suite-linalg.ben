@@ -411,6 +411,26 @@
     (os/proc-wait p)
     (assert (= (string interp) (string o)) (string "AOT image output identical (" (if native "native" "plain") ")"))))
 
+# BENDER_NUM_THREADS caps the automatic thread count, never the result.
+(defn thread-run [val]
+  (def env @{"BENDER_NO_PROFILE" "1"})
+  (when val (put env "BENDER_NUM_THREADS" val))
+  (def p (os/spawn [(dyn :executable) "test/fixtures/linalg-threads.ben"] :ep (merge env {:out :pipe})))
+  (def o (string/trim (string (:read (p :out) :all))))
+  (os/proc-wait p)
+  (string/split " " o))
+(def t-auto (thread-run nil))
+(def t-one (thread-run "1"))
+(def t-two (thread-run "2"))
+(def t-bad (thread-run "zero"))
+(assert (= "1" (t-one 0)) "BENDER_NUM_THREADS=1 gives one automatic thread")
+(assert (= "2" (t-two 0)) "BENDER_NUM_THREADS=2 gives two automatic threads")
+(assert (= (t-auto 0) (t-bad 0)) "an invalid BENDER_NUM_THREADS is ignored")
+(assert (<= (scan-number (t-two 0)) (scan-number (t-auto 0)))
+        "the cap never exceeds the performance cores")
+(assert (and (= (slice t-auto 1) (slice t-one 1)) (= (slice t-auto 1) (slice t-two 1)))
+        "matmul is bit-identical for every BENDER_NUM_THREADS")
+
 # linalg/parallel runs only the linalg task entry points on worker threads.
 (each [entry args] [['os/exit [[3]]] ['linalg/nope-task [[1]]] ['print [["x"]]]]
   (def r (protect (linalg/parallel entry args 1)))

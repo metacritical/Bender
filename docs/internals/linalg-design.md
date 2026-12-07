@@ -163,7 +163,16 @@ exits (the VM never reads it before writing it).
   elements (blocks summed per task, then added left to right).
 - Thread count is automatic: one thread below ~3e7 flops, else the
   performance cores (at most one per 16 rows). `:threads n` caps it per call
-  (`linalg/matmul a b :threads 1`). No environment variable.
+  (`linalg/matmul a b :threads 1`).
+- `BENDER_NUM_THREADS=n` (a positive integer, read once per process; same
+  role as `OMP_NUM_THREADS`, a resource cap and not an optimisation switch)
+  caps the automatic core count used by every automatic fan-out (matmul,
+  element-wise ops, sums, `map-eval`). Unset means automatic as before; an
+  invalid value is ignored. An explicit `:threads n` is the caller's own
+  request and still applies (limited by the performance cores, not by the
+  variable). `(linalg/threads)` reports the automatic cap. The benchmark
+  panel sets `BENDER_NUM_THREADS=1` so Bender is single-threaded like the
+  other languages. Results are bit-identical for every thread count.
 - Portability: pthreads and `pthread_once` on POSIX; Win32 threads,
   critical sections, condition variables and `InitOnceExecuteOnce` on
   Windows. No OpenMP.

@@ -20217,7 +20217,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_36_entries, lanx_36_edges, lanx_36_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_36_retired[89];
 static BENDER_THREAD_LOCAL uint8_t lanx_36_retired_overflow[89];
 #endif
-static const uint32_t lanx_36_words[] = {263743,395046,263966,50464827,134283324,3,17172231,117704788,117770580,520096301,67766100,68139,657458,2860,723509,168233740,520096301,67766100,3115,118229541,133662,3,68140,657236,68652,34343508,168234021,1835,460338,133676,657205,199195,68891,3627,185470755,3477278,527390,17371174,397342,34406451,526898,201004,1118261,4892,69932,1118292,70188,34738516,267052,269685285,135710,286265893,397854,34406451,134810163,1040191789,1118261,1308,34406451,134810163,1056969005,1118261,135073030,33951751,4651,303042887,1315102,268898900,70699,303305478,319817532,268767828,302647814,268898900,268702548,319951907,136222,2332,268702292,268768084,319951882,336202248,4651,303040316,17829895,4294961948,17698309,4294953756,3};
+static const uint32_t lanx_36_words[] = {263743,395046,263966,50464827,134283324,3,17172231,117704788,117770580,520096301,67766100,68139,657458,2860,723509,168233740,520096301,67766100,3115,118229541,133662,3,68140,657236,68652,34343508,168234021,1835,460338,133676,657205,199195,68891,3627,185470755,3477278,527390,17371174,397342,34406451,526898,201004,1118261,4892,69932,1118292,70188,34738516,267052,269685285,135710,286265893,397854,34406451,134810163,1056969005,1118261,1308,34406451,134810163,1073746221,1118261,135073030,33951751,4651,303042887,1315102,268898900,70699,303305478,319817532,268767828,302647814,268898900,268702548,319951907,136222,2332,268702292,268768084,319951882,336202248,4651,303040316,17829895,4294961948,17698309,4294953756,3};
 static const BenderNativeConstant lanx_36_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -21958,8 +21958,8 @@ L55:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(55); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 62 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(55); }
-s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 62] : lanxenv_->as.values[62];
+if (!lanxenv_ || lanxenv_->length <= 63 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(55); }
+s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 63] : lanxenv_->as.values[63];
 laNX_TICK(); laNX_RETIRE(55); }
 L56:;
 laNX_TICK();
@@ -22071,8 +22071,8 @@ L60:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(60); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 63 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(60); }
-s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 63] : lanxenv_->as.values[63];
+if (!lanxenv_ || lanxenv_->length <= 64 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(60); }
+s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 64] : lanxenv_->as.values[64];
 laNX_TICK(); laNX_RETIRE(60); }
 L61:;
 laNX_TICK();
@@ -33896,7 +33896,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_64_entries, lanx_64_edges, lanx_64_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_64_retired[87];
 static BENDER_THREAD_LOCAL uint8_t lanx_64_retired_overflow[87];
 #endif
-static const uint32_t lanx_64_words[] = {1090520109,17040724,328786,17106514,33883986,117834803,570427437,526645,17106514,520095789,101189460,198700,134481445,1443358,721694,1560283693,657492,67701330,67439442,84216914,3371,34409011,118229811,527669,15900,1543506477,657492,67701330,67439442,84216914,3371,185403955,117574707,527669,13340,67700818,67439186,84216658,3115,118230307,3018014,790043,202051334,252317755,4390,594206,262942,268571142,1184539,796,34607622,1184539,1249051,7708,16781862,594462,262942,268571656,1316123,796,34608136,1316123,1381147,4892,33559590,594974,262942,268572170,1447707,796,34608650,1447707,1512731,2076,262942,268572172,1447707,796,34608652,1447707,1512731,1381147,1249051,252577852,17566725,4294955548,2307};
+static const uint32_t lanx_64_words[] = {1107297325,17040724,328786,17106514,33883986,117834803,570427437,526645,17106514,520095789,101189460,198700,134481445,1443358,721694,1577060909,657492,67701330,67439442,84216914,3371,34409011,118229811,527669,15900,1560283693,657492,67701330,67439442,84216914,3371,185403955,117574707,527669,13340,67700818,67439186,84216658,3115,118230307,3018014,790043,202051334,252317755,4390,594206,262942,268571142,1184539,796,34607622,1184539,1249051,7708,16781862,594462,262942,268571656,1316123,796,34608136,1316123,1381147,4892,33559590,594974,262942,268572170,1447707,796,34608650,1447707,1512731,2076,262942,268572172,1447707,796,34608652,1447707,1512731,1381147,1249051,252577852,17566725,4294955548,2307};
 static const BenderNativeConstant lanx_64_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -34402,8 +34402,8 @@ L0:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(0); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 65 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(0); }
-s[4] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 65] : lanxenv_->as.values[65];
+if (!lanxenv_ || lanxenv_->length <= 66 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(0); }
+s[4] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 66] : lanxenv_->as.values[66];
 laNX_TICK(); laNX_RETIRE(0); }
 L1:;
 laNX_TICK();
@@ -35185,8 +35185,8 @@ L15:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(15); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 93 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(15); }
-s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 93] : lanxenv_->as.values[93];
+if (!lanxenv_ || lanxenv_->length <= 94 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(15); }
+s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 94] : lanxenv_->as.values[94];
 laNX_TICK(); laNX_RETIRE(15); }
 L16:;
 laNX_TICK();
@@ -35725,8 +35725,8 @@ L25:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(25); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 92 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(25); }
-s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 92] : lanxenv_->as.values[92];
+if (!lanxenv_ || lanxenv_->length <= 93 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(25); }
+s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 93] : lanxenv_->as.values[93];
 laNX_TICK(); laNX_RETIRE(25); }
 L26:;
 laNX_TICK();
@@ -37077,7 +37077,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_65_entries, lanx_65_edges, lanx_65_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_65_retired[219];
 static BENDER_THREAD_LOCAL uint8_t lanx_65_retired_overflow[219];
 #endif
-static const uint32_t lanx_65_words[] = {812,16974932,1180702,1324,33882964,983838,1062,197662,33620742,771,16778022,197406,33621256,1283,33555750,197918,33621514,1539,33621516,1539,812,33752148,394270,33620019,810,817,1644167981,822,1324,17105748,394014,16908339,1321,1329,1644168493,1334,16844114,16909906,394546,1610614573,460853,131378,1349,1224738605,84346452,33621330,84411955,570427693,591669,520096045,134808916,330022,133406,1795,199212,168167717,2361630,67177042,199468,168496165,2100254,67242578,199980,168626981,1837854,16845394,657458,331308,920885,1510686,16910930,657458,331564,986677,1183262,905973549,17762900,985630,905973805,34606932,790302,101124434,100731474,117509202,100797266,117574994,168362035,218827827,1329,1593839405,986677,1795,524594,1627392557,657717,524850,1627393069,789045,527423,789286,1116958,101125458,100732498,117509970,100798546,117576018,4651,302841907,4651,302976563,4651,303108147,70187,4657,1509954349,1249845,1795,17566471,185077076,218434316,3627,920626,528172,986677,117509970,117575762,4395,201772,335942437,1905438,67179858,202284,353769253,1447710,67245650,202796,370678053,989470,17569799,403249748,72491,437983269,464926,17570311,436869972,72747,454826533,1709595,540,1578523,1447195,540,1643803,1381403,540,1512475,1315355,540,1249819,4907,185799715,3740702,725534,1526732333,1447764,101127762,100735314,100800594,420550195,270012211,3377,1514037,3612,101128018,100734546,17570055,420026452,100800850,17570311,436869972,286720051,403641907,454039859,3377,1509956653,1841717,219222278,34346759,6443,420943431,1709598,386799956,72235,421140486,404164156,386472276,420417286,386537812,420483078,386799956,386406484,404298275,137758,3356,386406740,386472020,404298250,437194504,386406740,386537556,404298250,437260296,6443,420941372,18290439,4294960412,18027269,4294952732,1795};
+static const uint32_t lanx_65_words[] = {812,16974932,1180702,1324,33882964,983838,1062,197662,33620742,771,16778022,197406,33621256,1283,33555750,197918,33621514,1539,33621516,1539,812,33752148,394270,33620019,810,817,1660945197,822,1324,17105748,394014,16908339,1321,1329,1660945709,1334,16844114,16909906,394546,1627391789,460853,131378,1349,1241515821,84346452,33621330,84411955,570427693,591669,520096045,134808916,330022,133406,1795,199212,168167717,2361630,67177042,199468,168496165,2100254,67242578,199980,168626981,1837854,16845394,657458,331308,920885,1510686,16910930,657458,331564,986677,1183262,905973549,17762900,985630,905973805,34606932,790302,101124434,100731474,117509202,100797266,117574994,168362035,218827827,1329,1610616621,986677,1795,524594,1644169773,657717,524850,1644170285,789045,527423,789286,1116958,101125458,100732498,117509970,100798546,117576018,4651,302841907,4651,302976563,4651,303108147,70187,4657,1526731565,1249845,1795,17566471,185077076,218434316,3627,920626,528172,986677,117509970,117575762,4395,201772,335942437,1905438,67179858,202284,353769253,1447710,67245650,202796,370678053,989470,17569799,403249748,72491,437983269,464926,17570311,436869972,72747,454826533,1709595,540,1578523,1447195,540,1643803,1381403,540,1512475,1315355,540,1249819,4907,185799715,3740702,725534,1543509549,1447764,101127762,100735314,100800594,420550195,270012211,3377,1514037,3612,101128018,100734546,17570055,420026452,100800850,17570311,436869972,286720051,403641907,454039859,3377,1526733869,1841717,219222278,34346759,6443,420943431,1709598,386799956,72235,421140486,404164156,386472276,420417286,386537812,420483078,386799956,386406484,404298275,137758,3356,386406740,386472020,404298250,437194504,386406740,386537556,404298250,437260296,6443,420941372,18290439,4294960412,18027269,4294952732,1795};
 static const BenderNativeConstant lanx_65_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -38208,8 +38208,8 @@ L26:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(26); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 98 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(26); }
-s[3] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 98] : lanxenv_->as.values[98];
+if (!lanxenv_ || lanxenv_->length <= 99 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(26); }
+s[3] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 99] : lanxenv_->as.values[99];
 laNX_TICK(); laNX_RETIRE(26); }
 L27:;
 laNX_BOUNDARY(27); /* tcall: VM executes once */
@@ -38328,8 +38328,8 @@ L34:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(34); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 98 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(34); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 98] : lanxenv_->as.values[98];
+if (!lanxenv_ || lanxenv_->length <= 99 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(34); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 99] : lanxenv_->as.values[99];
 laNX_TICK(); laNX_RETIRE(34); }
 L35:;
 laNX_BOUNDARY(35); /* tcall: VM executes once */
@@ -38568,8 +38568,8 @@ L39:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(39); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 96 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(39); }
-s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 96] : lanxenv_->as.values[96];
+if (!lanxenv_ || lanxenv_->length <= 97 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(39); }
+s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 97] : lanxenv_->as.values[97];
 laNX_TICK(); laNX_RETIRE(39); }
 L40:;
 laNX_TICK();
@@ -38668,8 +38668,8 @@ L43:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(43); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 73 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(43); }
-s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 73] : lanxenv_->as.values[73];
+if (!lanxenv_ || lanxenv_->length <= 74 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(43); }
+s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 74] : lanxenv_->as.values[74];
 laNX_TICK(); laNX_RETIRE(43); }
 L44:;
 laNX_TICK();
@@ -40603,8 +40603,8 @@ L89:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(89); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 95 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(89); }
-s[15] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 95] : lanxenv_->as.values[95];
+if (!lanxenv_ || lanxenv_->length <= 96 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(89); }
+s[15] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 96] : lanxenv_->as.values[96];
 laNX_TICK(); laNX_RETIRE(89); }
 L90:;
 laNX_TICK();
@@ -40703,8 +40703,8 @@ L93:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(93); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 97 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(93); }
-s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 97] : lanxenv_->as.values[97];
+if (!lanxenv_ || lanxenv_->length <= 98 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(93); }
+s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 98] : lanxenv_->as.values[98];
 laNX_TICK(); laNX_RETIRE(93); }
 L94:;
 laNX_TICK();
@@ -40801,8 +40801,8 @@ L96:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(96); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 97 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(96); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 97] : lanxenv_->as.values[97];
+if (!lanxenv_ || lanxenv_->length <= 98 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(96); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 98] : lanxenv_->as.values[98];
 laNX_TICK(); laNX_RETIRE(96); }
 L97:;
 laNX_TICK();
@@ -41518,8 +41518,8 @@ L114:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(114); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 90 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(114); }
-s[19] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 90] : lanxenv_->as.values[90];
+if (!lanxenv_ || lanxenv_->length <= 91 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(114); }
+s[19] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 91] : lanxenv_->as.values[91];
 laNX_TICK(); laNX_RETIRE(114); }
 L115:;
 laNX_TICK();
@@ -42631,8 +42631,8 @@ L163:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(163); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 91 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(163); }
-s[22] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 91] : lanxenv_->as.values[91];
+if (!lanxenv_ || lanxenv_->length <= 92 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(163); }
+s[22] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 92] : lanxenv_->as.values[92];
 laNX_TICK(); laNX_RETIRE(163); }
 L164:;
 laNX_TICK();
@@ -43725,8 +43725,8 @@ L184:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(184); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 90 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(184); }
-s[28] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 90] : lanxenv_->as.values[90];
+if (!lanxenv_ || lanxenv_->length <= 91 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(184); }
+s[28] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 91] : lanxenv_->as.values[91];
 laNX_TICK(); laNX_RETIRE(184); }
 L185:;
 laNX_TICK();
@@ -47706,7 +47706,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_72_entries, lanx_72_edges, lanx_72_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_72_retired[43];
 static BENDER_THREAD_LOCAL uint8_t lanx_72_retired_overflow[43];
 #endif
-static const uint32_t lanx_72_words[] = {16778027,1068,262962,66604,262965,16778539,84018188,132652,67503444,16778795,84280330,1323,67438115,656926,83953414,117441331,16779307,2097,1811941677,591925,16779051,117769478,4294964764,33818147,460318,67176198,67241992,117441331,2097,1811941933,657717,8390187,67627,134612807,395038,394034,1828718893,591925,33949195,4294965532,2091,134416187,1795};
+static const uint32_t lanx_72_words[] = {16778027,1068,262962,66604,262965,16778539,84018188,132652,67503444,16778795,84280330,1323,67438115,656926,83953414,117441331,16779307,2097,1828718893,591925,16779051,117769478,4294964764,33818147,460318,67176198,67241992,117441331,2097,1828719149,657717,8390187,67627,134612807,395038,394034,1845496109,591925,33949195,4294965532,2091,134416187,1795};
 static const BenderNativeConstant lanx_72_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -48044,8 +48044,8 @@ L18:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(18); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 108 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
-s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 108] : lanxenv_->as.values[108];
+if (!lanxenv_ || lanxenv_->length <= 109 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
+s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 109] : lanxenv_->as.values[109];
 laNX_TICK(); laNX_RETIRE(18); }
 L19:;
 laNX_TICK();
@@ -48190,8 +48190,8 @@ L29:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(29); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 108 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(29); }
-s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 108] : lanxenv_->as.values[108];
+if (!lanxenv_ || lanxenv_->length <= 109 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(29); }
+s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 109] : lanxenv_->as.values[109];
 laNX_TICK(); laNX_RETIRE(29); }
 L30:;
 laNX_TICK();
@@ -48309,8 +48309,8 @@ L36:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(36); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 109 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(36); }
-s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 109] : lanxenv_->as.values[109];
+if (!lanxenv_ || lanxenv_->length <= 110 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(36); }
+s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 110] : lanxenv_->as.values[110];
 laNX_TICK(); laNX_RETIRE(36); }
 L37:;
 laNX_TICK();
@@ -48645,7 +48645,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_73_entries, lanx_73_edges, lanx_73_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_73_retired[24];
 static BENDER_THREAD_LOCAL uint8_t lanx_73_retired_overflow[24];
 #endif
-static const uint32_t lanx_73_words[] = {402654765,132638,796,452986669,460341,198171,67503907,1050398,2092,134613258,151062534,33622278,134810120,2348,657714,68396,723253,151519283,1845496621,723509,168166716,17171973,4294963228,4};
+static const uint32_t lanx_73_words[] = {402654765,132638,796,452986669,460341,198171,67503907,1050398,2092,134613258,151062534,33622278,134810120,2348,657714,68396,723253,151519283,1862273837,723509,168166716,17171973,4294963228,4};
 static const BenderNativeConstant lanx_73_constants[] = {
 {BENDER_NUMBER,65536.000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -48980,8 +48980,8 @@ L18:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(18); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 110 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
-s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 110] : lanxenv_->as.values[110];
+if (!lanxenv_ || lanxenv_->length <= 111 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
+s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 111] : lanxenv_->as.values[111];
 laNX_TICK(); laNX_RETIRE(18); }
 L19:;
 laNX_TICK();
@@ -52876,7 +52876,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_81_entries, lanx_81_edges, lanx_81_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_81_retired[65];
 static BENDER_THREAD_LOCAL uint8_t lanx_81_retired_overflow[65];
 #endif
-static const uint32_t lanx_81_words[] = {594,520094509,33752148,16777810,33555282,16844114,33621586,268437291,117704739,329758,84083251,263730,2030044973,1846,198700,1835,67569955,3082526,264748,168233734,721970,330796,789045,16780075,199724,789298,396332,789301,461851,16780587,218893830,168693027,724254,201526790,201723654,235014963,16781355,269419827,2046824749,1118261,16780843,235670534,4294963996,201526790,201723142,201985800,235014963,252511539,2046824749,1118261,8392235,69419,252579143,396574,920370,1828720685,1052469,34475531,4294965532,3883,252382523,218630150,657179,4294955292,2051};
+static const uint32_t lanx_81_words[] = {594,520094509,33752148,16777810,33555282,16844114,33621586,268437291,117704739,329758,84083251,263730,2046822189,1846,198700,1835,67569955,3082526,264748,168233734,721970,330796,789045,16780075,199724,789298,396332,789301,461851,16780587,218893830,168693027,724254,201526790,201723654,235014963,16781355,269419827,2063601965,1118261,16780843,235670534,4294963996,201526790,201723142,201985800,235014963,252511539,2063601965,1118261,8392235,69419,252579143,396574,920370,1845497901,1052469,34475531,4294965532,3883,252382523,218630150,657179,4294955292,2051};
 static const BenderNativeConstant lanx_81_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -53713,8 +53713,8 @@ L12:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(12); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 121 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(12); }
-s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 121] : lanxenv_->as.values[121];
+if (!lanxenv_ || lanxenv_->length <= 122 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(12); }
+s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 122] : lanxenv_->as.values[122];
 laNX_TICK(); laNX_RETIRE(12); }
 L13:;
 laNX_BOUNDARY(13); /* tcall: VM executes once */
@@ -53987,8 +53987,8 @@ L38:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(38); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 122 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(38); }
-s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 122] : lanxenv_->as.values[122];
+if (!lanxenv_ || lanxenv_->length <= 123 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(38); }
+s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 123] : lanxenv_->as.values[123];
 laNX_TICK(); laNX_RETIRE(38); }
 L39:;
 laNX_TICK();
@@ -54132,8 +54132,8 @@ L48:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(48); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 122 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(48); }
-s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 122] : lanxenv_->as.values[122];
+if (!lanxenv_ || lanxenv_->length <= 123 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(48); }
+s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 123] : lanxenv_->as.values[123];
 laNX_TICK(); laNX_RETIRE(48); }
 L49:;
 laNX_TICK();
@@ -54251,8 +54251,8 @@ L55:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(55); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 109 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(55); }
-s[16] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 109] : lanxenv_->as.values[109];
+if (!lanxenv_ || lanxenv_->length <= 110 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(55); }
+s[16] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 110] : lanxenv_->as.values[110];
 laNX_TICK(); laNX_RETIRE(55); }
 L56:;
 laNX_TICK();
@@ -69769,7 +69769,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_91_entries, lanx_91_edges, lanx_91_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_91_retired[151];
 static BENDER_THREAD_LOCAL uint8_t lanx_91_retired_overflow[151];
 #endif
-static const uint32_t lanx_91_words[] = {219026184,68359179,5420,336925524,267563,320148490,336401158,726043,202642723,9245982,397598,1314610,71212,1447733,1513499,540,989211,270014243,8525598,68425221,202774856,4462878,34870794,369170950,101979658,369367814,319624739,2037278,1053214,35265542,35396870,35462662,102440710,102703110,102768902,471466035,52305203,538909491,117776691,218695731,270013235,2164269613,2237237,3868,35265542,35396870,35462662,102440710,102703110,102768902,471466035,52305203,538909491,117776691,218695731,270013235,2113937965,2237237,236131875,5838366,7211,269611,488381987,5578270,1842971,791070,35594250,538583302,102703114,538649350,52494387,117777203,319359027,270011955,2197824045,2236469,2844,35594250,538583302,102703114,538649350,52494387,117777203,319359027,270011955,2147492397,2236469,18619397,4294960668,34870794,369170950,101979658,369367814,5675,336337928,471211299,3415326,1449499,319627043,1515294,791070,35528714,538583302,102637578,538649350,52494387,117777203,218695731,270013235,2181046829,2236469,2844,35528714,538583302,102637578,538649350,52494387,117777203,218695731,270013235,2130715181,2236469,236134179,1515294,791070,35528714,538583302,102637578,538649350,52494387,117777203,319359027,270011955,2197824045,2236469,2844,35528714,538583302,102637578,538649350,52494387,117777203,319359027,270011955,2147492397,2236469,18224645,4294954012,68424709,4294931228,3};
+static const uint32_t lanx_91_words[] = {219026184,68359179,5420,336925524,267563,320148490,336401158,726043,202642723,9245982,397598,1314610,71212,1447733,1513499,540,989211,270014243,8525598,68425221,202774856,4462878,34870794,369170950,101979658,369367814,319624739,2037278,1053214,35265542,35396870,35462662,102440710,102703110,102768902,471466035,52305203,538909491,117776691,218695731,270013235,2181046829,2237237,3868,35265542,35396870,35462662,102440710,102703110,102768902,471466035,52305203,538909491,117776691,218695731,270013235,2130715181,2237237,236131875,5838366,7211,269611,488381987,5578270,1842971,791070,35594250,538583302,102703114,538649350,52494387,117777203,319359027,270011955,2214601261,2236469,2844,35594250,538583302,102703114,538649350,52494387,117777203,319359027,270011955,2164269613,2236469,18619397,4294960668,34870794,369170950,101979658,369367814,5675,336337928,471211299,3415326,1449499,319627043,1515294,791070,35528714,538583302,102637578,538649350,52494387,117777203,218695731,270013235,2197824045,2236469,2844,35528714,538583302,102637578,538649350,52494387,117777203,218695731,270013235,2147492397,2236469,236134179,1515294,791070,35528714,538583302,102637578,538649350,52494387,117777203,319359027,270011955,2214601261,2236469,2844,35528714,538583302,102637578,538649350,52494387,117777203,319359027,270011955,2164269613,2236469,18224645,4294954012,68424709,4294931228,3};
 static const BenderNativeConstant lanx_91_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -70366,8 +70366,8 @@ L41:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(41); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 129 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(41); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 129] : lanxenv_->as.values[129];
+if (!lanxenv_ || lanxenv_->length <= 130 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(41); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 130] : lanxenv_->as.values[130];
 laNX_TICK(); laNX_RETIRE(41); }
 L42:;
 laNX_TICK();
@@ -70545,8 +70545,8 @@ L56:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(56); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 126 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(56); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 126] : lanxenv_->as.values[126];
+if (!lanxenv_ || lanxenv_->length <= 127 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(56); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 127] : lanxenv_->as.values[127];
 laNX_TICK(); laNX_RETIRE(56); }
 L57:;
 laNX_TICK();
@@ -70729,8 +70729,8 @@ L74:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(74); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 131 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(74); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 131] : lanxenv_->as.values[131];
+if (!lanxenv_ || lanxenv_->length <= 132 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(74); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 132] : lanxenv_->as.values[132];
 laNX_TICK(); laNX_RETIRE(74); }
 L75:;
 laNX_TICK();
@@ -70882,8 +70882,8 @@ L85:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(85); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 128 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(85); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 128] : lanxenv_->as.values[128];
+if (!lanxenv_ || lanxenv_->length <= 129 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(85); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 129] : lanxenv_->as.values[129];
 laNX_TICK(); laNX_RETIRE(85); }
 L86:;
 laNX_TICK();
@@ -71108,8 +71108,8 @@ L109:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(109); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 130 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(109); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 130] : lanxenv_->as.values[130];
+if (!lanxenv_ || lanxenv_->length <= 131 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(109); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 131] : lanxenv_->as.values[131];
 laNX_TICK(); laNX_RETIRE(109); }
 L110:;
 laNX_TICK();
@@ -71261,8 +71261,8 @@ L120:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(120); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 127 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(120); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 127] : lanxenv_->as.values[127];
+if (!lanxenv_ || lanxenv_->length <= 128 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(120); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 128] : lanxenv_->as.values[128];
 laNX_TICK(); laNX_RETIRE(120); }
 L121:;
 laNX_TICK();
@@ -71426,8 +71426,8 @@ L133:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(133); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 131 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(133); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 131] : lanxenv_->as.values[131];
+if (!lanxenv_ || lanxenv_->length <= 132 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(133); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 132] : lanxenv_->as.values[132];
 laNX_TICK(); laNX_RETIRE(133); }
 L134:;
 laNX_TICK();
@@ -71579,8 +71579,8 @@ L144:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(144); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 128 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(144); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 128] : lanxenv_->as.values[128];
+if (!lanxenv_ || lanxenv_->length <= 129 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(144); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 129] : lanxenv_->as.values[129];
 laNX_TICK(); laNX_RETIRE(144); }
 L145:;
 laNX_TICK();
@@ -71893,7 +71893,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_92_entries, lanx_92_edges, lanx_92_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_92_retired[55];
 static BENDER_THREAD_LOCAL uint8_t lanx_92_retired_overflow[55];
 #endif
-static const uint32_t lanx_92_words[] = {725531,202511139,3412766,397598,1183538,5164,1316149,1381915,540,988699,269882659,2692382,68293637,202643272,1316638,34739210,335616006,101848074,335812870,35132422,34871814,35265286,102308870,102505734,102571526,337117235,52107827,488380723,117775923,218695731,269880883,2214600493,2039861,4892,5163,302782472,403970339,989470,336730886,35331082,469834502,336731142,102505738,486808582,52101171,117775411,218695731,269880883,2231377453,1973557,18093061,4294963484,68293125,4294954012,3};
+static const uint32_t lanx_92_words[] = {725531,202511139,3412766,397598,1183538,5164,1316149,1381915,540,988699,269882659,2692382,68293637,202643272,1316638,34739210,335616006,101848074,335812870,35132422,34871814,35265286,102308870,102505734,102571526,337117235,52107827,488380723,117775923,218695731,269880883,2231377709,2039861,4892,5163,302782472,403970339,989470,336730886,35331082,469834502,336731142,102505738,486808582,52101171,117775411,218695731,269880883,2248154669,1973557,18093061,4294963484,68293125,4294954012,3};
 static const BenderNativeConstant lanx_92_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
@@ -72256,8 +72256,8 @@ L31:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(31); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 132 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(31); }
-s[31] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 132] : lanxenv_->as.values[132];
+if (!lanxenv_ || lanxenv_->length <= 133 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(31); }
+s[31] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 133] : lanxenv_->as.values[133];
 laNX_TICK(); laNX_RETIRE(31); }
 L32:;
 laNX_TICK();
@@ -72443,8 +72443,8 @@ L48:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(48); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 133 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(48); }
-s[30] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 133] : lanxenv_->as.values[133];
+if (!lanxenv_ || lanxenv_->length <= 134 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(48); }
+s[30] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 134] : lanxenv_->as.values[134];
 laNX_TICK(); laNX_RETIRE(48); }
 L49:;
 laNX_TICK();
@@ -73386,7 +73386,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_94_entries, lanx_94_edges, lanx_94_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_94_retired[58];
 static BENDER_THREAD_LOCAL uint8_t lanx_94_retired_overflow[58];
 #endif
-static const uint32_t lanx_94_words[] = {989859885,1052981,1118290,17896018,4907,169022499,3347486,303240454,1378866,136748,1447733,17569318,398878,1510962,137260,1579317,1643803,540,922907,353179171,2299422,6443,186193955,2103326,270080518,1706802,138028,1776693,16783910,924190,17570598,17767718,7723,169738547,67306035,117835059,218695731,471405875,454497075,7473,2248154925,2039349,2844,17570598,7467,169673011,67306035,117835059,218695731,471405875,454497075,2264931885,1973557,1841435,4294959132,1512219,4294954268,259};
+static const uint32_t lanx_94_words[] = {989859885,1052981,1118290,17896018,4907,169022499,3347486,303240454,1378866,136748,1447733,17569318,398878,1510962,137260,1579317,1643803,540,922907,353179171,2299422,6443,186193955,2103326,270080518,1706802,138028,1776693,16783910,924190,17570598,17767718,7723,169738547,67306035,117835059,218695731,471405875,454497075,7473,2264932141,2039349,2844,17570598,7467,169673011,67306035,117835059,218695731,471405875,454497075,2281709101,1973557,1841435,4294959132,1512219,4294954268,259};
 static const BenderNativeConstant lanx_94_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -74244,8 +74244,8 @@ L40:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(40); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 134 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(40); }
-s[31] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 134] : lanxenv_->as.values[134];
+if (!lanxenv_ || lanxenv_->length <= 135 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(40); }
+s[31] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 135] : lanxenv_->as.values[135];
 laNX_TICK(); laNX_RETIRE(40); }
 L41:;
 laNX_TICK();
@@ -74388,8 +74388,8 @@ L51:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(51); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 135 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(51); }
-s[30] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 135] : lanxenv_->as.values[135];
+if (!lanxenv_ || lanxenv_->length <= 136 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(51); }
+s[30] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 136] : lanxenv_->as.values[136];
 laNX_TICK(); laNX_RETIRE(51); }
 L52:;
 laNX_TICK();
@@ -75477,7 +75477,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_97_entries, lanx_97_edges, lanx_97_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_97_retired[60];
 static BENDER_THREAD_LOCAL uint8_t lanx_97_retired_overflow[60];
 #endif
-static const uint32_t lanx_97_words[] = {338,66111,131883,33752101,394270,66131,16843603,50464037,132382,796,554,515,66131,16778322,33555282,50333010,329299,50333010,17106771,264236,67634516,330028,84477989,1321,67883,2229534,34146851,2099742,101255690,167971590,118032906,167971846,591902,118162483,151391283,2348813613,854581,658722,1248542,1322,4380,2603,593179,218762787,855582,118099722,252383238,268701499,101322762,269226246,285478971,269422885,135454,540,1322,17435141,4294963996,17369349,4294958876,1283};
+static const uint32_t lanx_97_words[] = {338,66111,131883,33752101,394270,66131,16843603,50464037,132382,796,554,515,66131,16778322,33555282,50333010,329299,50333010,17106771,264236,67634516,330028,84477989,1321,67883,2229534,34146851,2099742,101255690,167971590,118032906,167971846,591902,118162483,151391283,2365590829,854581,658722,1248542,1322,4380,2603,593179,218762787,855582,118099722,252383238,268701499,101322762,269226246,285478971,269422885,135454,540,1322,17435141,4294963996,17369349,4294958876,1283};
 static const BenderNativeConstant lanx_97_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -76877,8 +76877,8 @@ L35:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(35); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 140 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(35); }
-s[13] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 140] : lanxenv_->as.values[140];
+if (!lanxenv_ || lanxenv_->length <= 141 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(35); }
+s[13] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 141] : lanxenv_->as.values[141];
 laNX_TICK(); laNX_RETIRE(35); }
 L36:;
 laNX_TICK();
@@ -77355,7 +77355,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_99_entries, lanx_99_edges, lanx_99_fall
 static BENDER_THREAD_LOCAL uint64_t lanx_99_retired[73];
 static BENDER_THREAD_LOCAL uint8_t lanx_99_retired_overflow[73];
 #endif
-static const uint32_t lanx_99_words[] = {850,197695,132395,67438117,394782,197715,16975187,84150053,132894,796,66604,1025,132652,17171540,67175973,329246,1323,83952711,132126,796,197676,1025,66598,459806,198227,67110226,263980,84346419,721422125,1846,1064,1090520365,329300,83887442,591134,2365589549,101189460,329772,460850,1859,460338,395308,525877,66843,329506,1771294,133419,151324687,68139,134875429,657694,525342,2088,134612019,2089,133170,2382366765,525365,540,394267,33884171,133420,134808916,329762,4293658654,2344,151389747,2345,133426,2382367021,591413,4294960412,1027};
+static const uint32_t lanx_99_words[] = {850,197695,132395,67438117,394782,197715,16975187,84150053,132894,796,66604,1025,132652,17171540,67175973,329246,1323,83952711,132126,796,197676,1025,66598,459806,198227,67110226,263980,84346419,721422125,1846,1064,1107297581,329300,83887442,591134,2382366765,101189460,329772,460850,1859,460338,395308,525877,66843,329506,1771294,133419,151324687,68139,134875429,657694,525342,2088,134612019,2089,133170,2399143981,525365,540,394267,33884171,133420,134808916,329762,4293658654,2344,151389747,2345,133426,2399144237,591413,4294960412,1027};
 static const BenderNativeConstant lanx_99_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -78237,8 +78237,8 @@ L31:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(31); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 65 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(31); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 65] : lanxenv_->as.values[65];
+if (!lanxenv_ || lanxenv_->length <= 66 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(31); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 66] : lanxenv_->as.values[66];
 laNX_TICK(); laNX_RETIRE(31); }
 L32:;
 laNX_TICK();
@@ -78452,8 +78452,8 @@ L35:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(35); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 141 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(35); }
-s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 141] : lanxenv_->as.values[141];
+if (!lanxenv_ || lanxenv_->length <= 142 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(35); }
+s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 142] : lanxenv_->as.values[142];
 laNX_TICK(); laNX_RETIRE(35); }
 L36:;
 laNX_TICK();
@@ -78729,8 +78729,8 @@ L56:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(56); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 142 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(56); }
-s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 142] : lanxenv_->as.values[142];
+if (!lanxenv_ || lanxenv_->length <= 143 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(56); }
+s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 143] : lanxenv_->as.values[143];
 laNX_TICK(); laNX_RETIRE(56); }
 L57:;
 laNX_TICK();
@@ -78953,8 +78953,8 @@ L69:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(69); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 142 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(69); }
-s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 142] : lanxenv_->as.values[142];
+if (!lanxenv_ || lanxenv_->length <= 143 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(69); }
+s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 143] : lanxenv_->as.values[143];
 laNX_TICK(); laNX_RETIRE(69); }
 L70:;
 laNX_TICK();
@@ -79235,7 +79235,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_111_entries, lanx_111_edges, lanx_111_f
 static BENDER_THREAD_LOCAL uint64_t lanx_111_retired[12];
 static BENDER_THREAD_LOCAL uint8_t lanx_111_retired_overflow[12];
 #endif
-static const uint32_t lanx_111_words[] = {324,576,808,50332745,459807,67109690,33620787,2583692589,329269,67109961,4294965788,515};
+static const uint32_t lanx_111_words[] = {324,576,808,50332745,459807,67109690,33620787,2600469805,329269,67109961,4294965788,515};
 static const BenderNativeConstant lanx_111_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_111_mask[] = {0x0000000000000fff};
@@ -79357,8 +79357,8 @@ L7:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(7); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 154 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(7); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 154] : lanxenv_->as.values[154];
+if (!lanxenv_ || lanxenv_->length <= 155 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(7); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 155] : lanxenv_->as.values[155];
 laNX_TICK(); laNX_RETIRE(7); }
 L8:;
 laNX_TICK();
@@ -81458,7 +81458,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_119_entries, lanx_119_edges, lanx_119_f
 static BENDER_THREAD_LOCAL uint64_t lanx_119_retired[84];
 static BENDER_THREAD_LOCAL uint8_t lanx_119_retired_overflow[84];
 #endif
-static const uint32_t lanx_119_words[] = {1090519853,197716,1090520365,17105748,263506,329299,263506,17106771,197970,329811,134677797,394526,198738,17303891,151390245,133150,796,66860,1281,33817938,198956,84478026,329757,33752402,199212,84543818,657694,1320,84083763,1320,132402,2382366765,525621,1329,1912604717,2102,264236,134350117,84085074,330014,2365590317,51055188,657435,540,591899,198686,67883,540,395547,395820,2859,101387299,2034718,724251,117706322,118165258,252579846,117640786,264222,101519626,1117979,540,855835,252580102,591134,134483794,134419026,303042355,118034739,2684359469,1250357,1314331,2076,134483794,134419026,303042355,118034739,2667582253,1250357,1314331,235538950,17500933,4294959388,2563};
+static const uint32_t lanx_119_words[] = {1107297069,197716,1107297581,17105748,263506,329299,263506,17106771,197970,329811,134677797,394526,198738,17303891,151390245,133150,796,66860,1281,33817938,198956,84478026,329757,33752402,199212,84543818,657694,1320,84083763,1320,132402,2399143981,525621,1329,1929381933,2102,264236,134350117,84085074,330014,2382367533,51055188,657435,540,591899,198686,67883,540,395547,395820,2859,101387299,2034718,724251,117706322,118165258,252579846,117640786,264222,101519626,1117979,540,855835,252580102,591134,134483794,134419026,303042355,118034739,2701136685,1250357,1314331,2076,134483794,134419026,303042355,118034739,2684359469,1250357,1314331,235538950,17500933,4294959388,2563};
 static const BenderNativeConstant lanx_119_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -81635,8 +81635,8 @@ L0:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(0); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 65 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(0); }
-s[3] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 65] : lanxenv_->as.values[65];
+if (!lanxenv_ || lanxenv_->length <= 66 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(0); }
+s[3] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 66] : lanxenv_->as.values[66];
 laNX_TICK(); laNX_RETIRE(0); }
 L1:;
 laNX_TICK();
@@ -81732,8 +81732,8 @@ L2:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(2); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 65 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(2); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 65] : lanxenv_->as.values[65];
+if (!lanxenv_ || lanxenv_->length <= 66 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(2); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 66] : lanxenv_->as.values[66];
 laNX_TICK(); laNX_RETIRE(2); }
 L3:;
 laNX_TICK();
@@ -82986,8 +82986,8 @@ L31:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(31); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 142 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(31); }
-s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 142] : lanxenv_->as.values[142];
+if (!lanxenv_ || lanxenv_->length <= 143 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(31); }
+s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 143] : lanxenv_->as.values[143];
 laNX_TICK(); laNX_RETIRE(31); }
 L32:;
 laNX_TICK();
@@ -83083,8 +83083,8 @@ L34:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(34); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 114 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(34); }
-s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 114] : lanxenv_->as.values[114];
+if (!lanxenv_ || lanxenv_->length <= 115 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(34); }
+s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 115] : lanxenv_->as.values[115];
 laNX_TICK(); laNX_RETIRE(34); }
 L35:;
 laNX_BOUNDARY(35); /* tcall: VM executes once */
@@ -83230,8 +83230,8 @@ L40:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(40); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 141 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(40); }
-s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 141] : lanxenv_->as.values[141];
+if (!lanxenv_ || lanxenv_->length <= 142 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(40); }
+s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 142] : lanxenv_->as.values[142];
 laNX_TICK(); laNX_RETIRE(40); }
 L41:;
 laNX_TICK();
@@ -83888,8 +83888,8 @@ L69:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(69); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 160 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(69); }
-s[19] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 160] : lanxenv_->as.values[160];
+if (!lanxenv_ || lanxenv_->length <= 161 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(69); }
+s[19] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 161] : lanxenv_->as.values[161];
 laNX_TICK(); laNX_RETIRE(69); }
 L70:;
 laNX_TICK();
@@ -84230,8 +84230,8 @@ L77:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(77); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 159 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(77); }
-s[19] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 159] : lanxenv_->as.values[159];
+if (!lanxenv_ || lanxenv_->length <= 160 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(77); }
+s[19] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 160] : lanxenv_->as.values[160];
 laNX_TICK(); laNX_RETIRE(77); }
 L78:;
 laNX_TICK();
@@ -98416,7 +98416,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_132_entries, lanx_132_edges, lanx_132_f
 static BENDER_THREAD_LOCAL uint64_t lanx_132_retired[191];
 static BENDER_THREAD_LOCAL uint8_t lanx_132_retired_overflow[191];
 #endif
-static const uint32_t lanx_132_words[] = {67899147,4140,252711252,266283,286265098,4395,252776483,9244702,525598,285872673,397854,51450378,67769098,319951878,1316123,1308,50991626,68227850,319951878,1316123,353178122,656670,17896197,319427617,463902,17896197,51581962,67769098,320083462,1447195,1564,50991882,17896453,68425226,370349062,1316123,353178378,656670,34673669,336205345,464414,34673669,51648010,67769354,336992006,1512731,1564,50992138,34674181,68556554,387192326,1447195,353178634,656670,51451397,369760033,464670,51451397,51779338,67769866,370612230,1578267,1564,50992650,51451653,68622346,404100870,1512731,353179146,526622,185669409,399134,118167306,135337994,404166918,1643803,1308,118560522,134944778,404166918,1643803,353179402,657694,17897477,186128673,465182,118167562,17897733,135862794,437786886,1643803,1564,17897477,119019786,134944778,404298246,1709339,353179658,657694,34674949,186194465,465438,118167818,34675205,135928586,454629894,1709339,1564,34674949,119085578,134945034,421141254,1774875,353179914,657694,51452421,186260257,465694,118168074,51452677,135994378,471472902,1774875,1564,51452421,119151370,134945290,437984262,1840411,353180170,593438,33620019,336794163,386274867,437852211,3377,2818579245,1774901,2076,33620019,336794163,386274867,437852211,3377,2785024813,1774901,68227333,4294931228,202444835,2691102,525598,285872673,397854,51450378,67769098,319951878,1316123,1308,50991626,68227850,319951878,1316123,353178122,526622,185668385,398110,118166282,135336970,336795142,1447195,1308,118559498,134943754,336795142,1447195,353178378,462366,33620019,319164979,3377,2835354669,1316149,1564,33620019,319164979,3377,2801800237,1316149,17895685,4294956828,3};
+static const uint32_t lanx_132_words[] = {67899147,4140,252711252,266283,286265098,4395,252776483,9244702,525598,285872673,397854,51450378,67769098,319951878,1316123,1308,50991626,68227850,319951878,1316123,353178122,656670,17896197,319427617,463902,17896197,51581962,67769098,320083462,1447195,1564,50991882,17896453,68425226,370349062,1316123,353178378,656670,34673669,336205345,464414,34673669,51648010,67769354,336992006,1512731,1564,50992138,34674181,68556554,387192326,1447195,353178634,656670,51451397,369760033,464670,51451397,51779338,67769866,370612230,1578267,1564,50992650,51451653,68622346,404100870,1512731,353179146,526622,185669409,399134,118167306,135337994,404166918,1643803,1308,118560522,134944778,404166918,1643803,353179402,657694,17897477,186128673,465182,118167562,17897733,135862794,437786886,1643803,1564,17897477,119019786,134944778,404298246,1709339,353179658,657694,34674949,186194465,465438,118167818,34675205,135928586,454629894,1709339,1564,34674949,119085578,134945034,421141254,1774875,353179914,657694,51452421,186260257,465694,118168074,51452677,135994378,471472902,1774875,1564,51452421,119151370,134945290,437984262,1840411,353180170,593438,33620019,336794163,386274867,437852211,3377,2835356461,1774901,2076,33620019,336794163,386274867,437852211,3377,2801802029,1774901,68227333,4294931228,202444835,2691102,525598,285872673,397854,51450378,67769098,319951878,1316123,1308,50991626,68227850,319951878,1316123,353178122,526622,185668385,398110,118166282,135336970,336795142,1447195,1308,118559498,134943754,336795142,1447195,353178378,462366,33620019,319164979,3377,2852131885,1316149,1564,33620019,319164979,3377,2818577453,1316149,17895685,4294956828,3};
 static const BenderNativeConstant lanx_132_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
@@ -99508,8 +99508,8 @@ L136:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(136); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 168 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(136); }
-s[27] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 168] : lanxenv_->as.values[168];
+if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(136); }
+s[27] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
 laNX_TICK(); laNX_RETIRE(136); }
 L137:;
 laNX_TICK();
@@ -99637,8 +99637,8 @@ L144:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(144); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(144); }
-s[27] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
+if (!lanxenv_ || lanxenv_->length <= 167 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(144); }
+s[27] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 167] : lanxenv_->as.values[167];
 laNX_TICK(); laNX_RETIRE(144); }
 L145:;
 laNX_TICK();
@@ -99922,8 +99922,8 @@ L180:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(180); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(180); }
-s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(180); }
+s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(180); }
 L181:;
 laNX_TICK();
@@ -100039,8 +100039,8 @@ L186:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(186); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 167 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(186); }
-s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 167] : lanxenv_->as.values[167];
+if (!lanxenv_ || lanxenv_->length <= 168 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(186); }
+s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 168] : lanxenv_->as.values[168];
 laNX_TICK(); laNX_RETIRE(186); }
 L187:;
 laNX_TICK();
@@ -100343,7 +100343,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_133_entries, lanx_133_edges, lanx_133_f
 static BENDER_THREAD_LOCAL uint64_t lanx_133_retired[450];
 static BENDER_THREAD_LOCAL uint8_t lanx_133_retired_overflow[450];
 #endif
-static const uint32_t lanx_133_words[] = {67833611,4140,252711252,266283,286265098,4395,152113187,28971038,17895941,152179491,27464478,199966,1119259,540,5163,169088291,26940702,18093573,169219875,25302814,168892426,337123590,420222986,168958218,337189382,437000458,6699,253369123,17898270,525342,437328929,400414,35265546,51453194,488381958,1974043,1308,34675722,52043018,488381958,1974043,520887306,656414,18488581,487661089,466462,18488581,35462666,51453194,488513542,2105115,1564,34675978,18488837,52305930,538779142,1974043,520887562,656414,35266053,504438817,466974,35266053,35528714,51453450,505422086,2170651,1564,34676234,35266565,52437258,555622406,2105115,520887818,656414,52043781,537993505,467230,52043781,35660042,51453962,539042310,2236187,1564,34676746,52044037,52503050,572530950,2170651,520888330,525342,437395745,401694,35266826,51520010,572596998,2301723,1308,34742538,52044298,572596998,2301723,520888586,656414,18489861,571613985,467742,18489861,35791626,51520010,572728326,2367259,1564,34742794,18490117,52634634,606216966,2301723,520888842,656414,35267333,588391457,467998,35267333,35857418,51520266,589571334,2432795,1564,34743050,35267589,52700426,623059974,2367259,520889098,656414,52044805,605168929,468254,52044805,35923210,51520522,606414342,2498331,1564,34743306,52045061,52766218,639902982,2432795,520889354,526366,337257761,402718,101983498,119154186,639969030,2563867,1308,102376714,118760970,639969030,2563867,520889610,657438,18490885,338044705,468766,101983754,18491141,120006666,673588998,2563867,1564,18490885,103163658,118760970,640100358,2629403,520889866,657438,35268357,338110497,469022,101984010,35268613,120072458,690432006,2629403,1564,35268357,103229450,118761226,656943366,2694939,520890122,657438,52045829,338176289,469278,101984266,52046085,120138250,707275014,2694939,1564,52045829,103295242,118761482,673786374,2760475,520890378,526366,370813217,403742,102115594,119155210,707341062,2826011,1308,102377738,118893066,707341062,2826011,520890634,657438,18491909,371862305,469790,102115850,18492165,120269834,740961030,2826011,1564,18491909,103426826,118893066,707472390,2891547,520890890,657438,35269381,371928097,470046,102116106,35269637,120335626,757804038,2891547,1564,35269381,103492618,118893322,724315398,2957083,520891146,657438,52046853,371993889,470302,102116362,52047109,120401418,774647046,2957083,1564,52046853,103558410,118893578,741158406,3022619,520891402,921118,202907398,202976518,521666611,19732787,505224243,572596275,86254387,656811315,707340339,204221235,2868916013,3092021,3356,202907398,202976518,521666611,19732787,505224243,572596275,86254387,656811315,707340339,204221235,2852138797,3092021,68819461,4294897436,186260259,6626078,525342,437328929,400414,35265546,51453194,488381958,1974043,1308,34675722,52043018,488381958,1974043,520887306,525342,437394721,400670,35265802,51518986,505225222,2105115,1308,34741514,52043274,505225222,2105115,520887562,526366,337255969,400926,101981706,119152650,538845446,2170651,1308,102374922,118759434,538845446,2170651,520887818,526366,370810913,401438,102113290,119152906,555753990,2236187,1308,102375434,118890762,555753990,2236187,520888330,1576478,18350131,503651379,3121,2835357997,2170677,202907398,18808883,537205811,3121,2835358253,2236725,18415667,503651635,3121,2835357997,2170677,202972934,18808883,537206067,3121,2835358253,2236725,5916,18350131,503651379,3121,2801803565,2170677,202907398,18808883,537205811,3121,2801803821,2236725,18415667,503651635,3121,2801803565,2170677,202972934,18808883,537206067,3121,2801803821,2236725,18487813,4294941468,34870277,4294867740,168892426,337123590,420222986,18350131,67306035,117835059,336660531,235670323,2885687853,1710389,168957962,337123590,420222986,18350131,67306035,117835059,336726067,235670323,2885687853,1710389,18093061,4294862108,34672901,4294859292,199966,1119259,540,5163,169088291,857374,168891914,336992006,386668042,18219059,67306035,117835059,336660531,235670323,2885687341,1578805,18093061,4294963996,17895685,4294854172,3};
+static const uint32_t lanx_133_words[] = {67833611,4140,252711252,266283,286265098,4395,152113187,28971038,17895941,152179491,27464478,199966,1119259,540,5163,169088291,26940702,18093573,169219875,25302814,168892426,337123590,420222986,168958218,337189382,437000458,6699,253369123,17898270,525342,437328929,400414,35265546,51453194,488381958,1974043,1308,34675722,52043018,488381958,1974043,520887306,656414,18488581,487661089,466462,18488581,35462666,51453194,488513542,2105115,1564,34675978,18488837,52305930,538779142,1974043,520887562,656414,35266053,504438817,466974,35266053,35528714,51453450,505422086,2170651,1564,34676234,35266565,52437258,555622406,2105115,520887818,656414,52043781,537993505,467230,52043781,35660042,51453962,539042310,2236187,1564,34676746,52044037,52503050,572530950,2170651,520888330,525342,437395745,401694,35266826,51520010,572596998,2301723,1308,34742538,52044298,572596998,2301723,520888586,656414,18489861,571613985,467742,18489861,35791626,51520010,572728326,2367259,1564,34742794,18490117,52634634,606216966,2301723,520888842,656414,35267333,588391457,467998,35267333,35857418,51520266,589571334,2432795,1564,34743050,35267589,52700426,623059974,2367259,520889098,656414,52044805,605168929,468254,52044805,35923210,51520522,606414342,2498331,1564,34743306,52045061,52766218,639902982,2432795,520889354,526366,337257761,402718,101983498,119154186,639969030,2563867,1308,102376714,118760970,639969030,2563867,520889610,657438,18490885,338044705,468766,101983754,18491141,120006666,673588998,2563867,1564,18490885,103163658,118760970,640100358,2629403,520889866,657438,35268357,338110497,469022,101984010,35268613,120072458,690432006,2629403,1564,35268357,103229450,118761226,656943366,2694939,520890122,657438,52045829,338176289,469278,101984266,52046085,120138250,707275014,2694939,1564,52045829,103295242,118761482,673786374,2760475,520890378,526366,370813217,403742,102115594,119155210,707341062,2826011,1308,102377738,118893066,707341062,2826011,520890634,657438,18491909,371862305,469790,102115850,18492165,120269834,740961030,2826011,1564,18491909,103426826,118893066,707472390,2891547,520890890,657438,35269381,371928097,470046,102116106,35269637,120335626,757804038,2891547,1564,35269381,103492618,118893322,724315398,2957083,520891146,657438,52046853,371993889,470302,102116362,52047109,120401418,774647046,2957083,1564,52046853,103558410,118893578,741158406,3022619,520891402,921118,202907398,202976518,521666611,19732787,505224243,572596275,86254387,656811315,707340339,204221235,2885693229,3092021,3356,202907398,202976518,521666611,19732787,505224243,572596275,86254387,656811315,707340339,204221235,2868916013,3092021,68819461,4294897436,186260259,6626078,525342,437328929,400414,35265546,51453194,488381958,1974043,1308,34675722,52043018,488381958,1974043,520887306,525342,437394721,400670,35265802,51518986,505225222,2105115,1308,34741514,52043274,505225222,2105115,520887562,526366,337255969,400926,101981706,119152650,538845446,2170651,1308,102374922,118759434,538845446,2170651,520887818,526366,370810913,401438,102113290,119152906,555753990,2236187,1308,102375434,118890762,555753990,2236187,520888330,1576478,18350131,503651379,3121,2852135213,2170677,202907398,18808883,537205811,3121,2852135469,2236725,18415667,503651635,3121,2852135213,2170677,202972934,18808883,537206067,3121,2852135469,2236725,5916,18350131,503651379,3121,2818580781,2170677,202907398,18808883,537205811,3121,2818581037,2236725,18415667,503651635,3121,2818580781,2170677,202972934,18808883,537206067,3121,2818581037,2236725,18487813,4294941468,34870277,4294867740,168892426,337123590,420222986,18350131,67306035,117835059,336660531,235670323,2902465069,1710389,168957962,337123590,420222986,18350131,67306035,117835059,336726067,235670323,2902465069,1710389,18093061,4294862108,34672901,4294859292,199966,1119259,540,5163,169088291,857374,168891914,336992006,386668042,18219059,67306035,117835059,336660531,235670323,2902464557,1578805,18093061,4294963996,17895685,4294854172,3};
 static const BenderNativeConstant lanx_133_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
@@ -102531,8 +102531,8 @@ L284:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(284); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 171 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(284); }
-s[47] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 171] : lanxenv_->as.values[171];
+if (!lanxenv_ || lanxenv_->length <= 172 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(284); }
+s[47] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 172] : lanxenv_->as.values[172];
 laNX_TICK(); laNX_RETIRE(284); }
 L285:;
 laNX_TICK();
@@ -102694,8 +102694,8 @@ L297:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(297); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(297); }
-s[47] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
+if (!lanxenv_ || lanxenv_->length <= 171 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(297); }
+s[47] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 171] : lanxenv_->as.values[171];
 laNX_TICK(); laNX_RETIRE(297); }
 L298:;
 laNX_TICK();
@@ -103125,8 +103125,8 @@ L359:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(359); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(359); }
-s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(359); }
+s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(359); }
 L360:;
 laNX_TICK();
@@ -103246,8 +103246,8 @@ L365:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(365); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(365); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(365); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(365); }
 L366:;
 laNX_TICK();
@@ -103360,8 +103360,8 @@ L370:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(370); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(370); }
-s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(370); }
+s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(370); }
 L371:;
 laNX_TICK();
@@ -103481,8 +103481,8 @@ L376:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(376); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(376); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(376); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(376); }
 L377:;
 laNX_TICK();
@@ -103598,8 +103598,8 @@ L382:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(382); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 167 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(382); }
-s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 167] : lanxenv_->as.values[167];
+if (!lanxenv_ || lanxenv_->length <= 168 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(382); }
+s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 168] : lanxenv_->as.values[168];
 laNX_TICK(); laNX_RETIRE(382); }
 L383:;
 laNX_TICK();
@@ -103719,8 +103719,8 @@ L388:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(388); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 167 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(388); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 167] : lanxenv_->as.values[167];
+if (!lanxenv_ || lanxenv_->length <= 168 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(388); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 168] : lanxenv_->as.values[168];
 laNX_TICK(); laNX_RETIRE(388); }
 L389:;
 laNX_TICK();
@@ -103833,8 +103833,8 @@ L393:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(393); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 167 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(393); }
-s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 167] : lanxenv_->as.values[167];
+if (!lanxenv_ || lanxenv_->length <= 168 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(393); }
+s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 168] : lanxenv_->as.values[168];
 laNX_TICK(); laNX_RETIRE(393); }
 L394:;
 laNX_TICK();
@@ -103954,8 +103954,8 @@ L399:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(399); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 167 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(399); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 167] : lanxenv_->as.values[167];
+if (!lanxenv_ || lanxenv_->length <= 168 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(399); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 168] : lanxenv_->as.values[168];
 laNX_TICK(); laNX_RETIRE(399); }
 L400:;
 laNX_TICK();
@@ -104123,8 +104123,8 @@ L413:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(413); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 172 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(413); }
-s[26] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 172] : lanxenv_->as.values[172];
+if (!lanxenv_ || lanxenv_->length <= 173 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(413); }
+s[26] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 173] : lanxenv_->as.values[173];
 laNX_TICK(); laNX_RETIRE(413); }
 L414:;
 laNX_TICK();
@@ -104272,8 +104272,8 @@ L423:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(423); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 172 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(423); }
-s[26] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 172] : lanxenv_->as.values[172];
+if (!lanxenv_ || lanxenv_->length <= 173 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(423); }
+s[26] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 173] : lanxenv_->as.values[173];
 laNX_TICK(); laNX_RETIRE(423); }
 L424:;
 laNX_TICK();
@@ -104465,8 +104465,8 @@ L443:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(443); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 172 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(443); }
-s[24] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 172] : lanxenv_->as.values[172];
+if (!lanxenv_ || lanxenv_->length <= 173 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(443); }
+s[24] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 173] : lanxenv_->as.values[173];
 laNX_TICK(); laNX_RETIRE(443); }
 L444:;
 laNX_TICK();
@@ -105251,7 +105251,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_135_entries, lanx_135_edges, lanx_135_f
 static BENDER_THREAD_LOCAL uint64_t lanx_135_retired[33];
 static BENDER_THREAD_LOCAL uint8_t lanx_135_retired_overflow[33];
 #endif
-static const uint32_t lanx_135_words[] = {3627,185466931,3628,3633,2768244525,986677,3883,151982115,1576990,4395,185666611,4395,4401,2768245293,1184053,4395,17894451,67306035,117835059,252643379,218827315,2885685805,1184053,4395,1114163,4395,286003507,2865,1308627501,1184053,17764101,4294961180,3};
+static const uint32_t lanx_135_words[] = {3627,185466931,3628,3633,2785021741,986677,3883,151982115,1576990,4395,185666611,4395,4401,2785022509,1184053,4395,17894451,67306035,117835059,252643379,218827315,2902463021,1184053,4395,1114163,4395,286003507,2865,1325404717,1184053,17764101,4294961180,3};
 static const BenderNativeConstant lanx_135_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {BENDER_NIL,0}};
@@ -105355,8 +105355,8 @@ L4:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(4); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
-s[15] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
+s[15] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(4); }
 L5:;
 laNX_TICK();
@@ -105482,8 +105482,8 @@ L13:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(13); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(13); }
-s[18] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(13); }
+s[18] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(13); }
 L14:;
 laNX_TICK();
@@ -105613,8 +105613,8 @@ L21:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(21); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 172 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(21); }
-s[18] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 172] : lanxenv_->as.values[172];
+if (!lanxenv_ || lanxenv_->length <= 173 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(21); }
+s[18] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 173] : lanxenv_->as.values[173];
 laNX_TICK(); laNX_RETIRE(21); }
 L22:;
 laNX_TICK();
@@ -105733,8 +105733,8 @@ L28:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(28); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(28); }
-s[18] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(28); }
+s[18] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(28); }
 L29:;
 laNX_TICK();
@@ -106037,7 +106037,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_136_entries, lanx_136_edges, lanx_136_f
 static BENDER_THREAD_LOCAL uint64_t lanx_136_retired[86];
 static BENDER_THREAD_LOCAL uint8_t lanx_136_retired_overflow[86];
 #endif
-static const uint32_t lanx_136_words[] = {1067,50593843,1068,1073,2768241965,328757,268437035,100795683,918814,1579,33949475,4851486,50726922,2347,589875,2347,134285619,817,1308625453,657717,17171973,4294964508,16779051,50791946,68396,101386068,1579,33950499,3738398,133420,151390214,524850,199212,657717,460863,2603,134874931,2604,2609,2768243757,789045,395291,151521827,854558,101190920,16780843,235736847,51318026,50860042,118294323,268504371,817,1308627245,1118773,17303557,4294963996,8390699,68651,201853511,1116702,3115,527643,218894115,724766,51122186,135008518,51450634,118490931,319230003,817,1308628013,1315125,17566725,4294964508,34080779,4294962716,2603,655411,2603,168233523,817,1308625965,789045,591387,4294952732,3};
+static const uint32_t lanx_136_words[] = {1067,50593843,1068,1073,2785019181,328757,268437035,100795683,918814,1579,33949475,4851486,50726922,2347,589875,2347,134285619,817,1325402669,657717,17171973,4294964508,16779051,50791946,68396,101386068,1579,33950499,3738398,133420,151390214,524850,199212,657717,460863,2603,134874931,2604,2609,2785020973,789045,395291,151521827,854558,101190920,16780843,235736847,51318026,50860042,118294323,268504371,817,1325404461,1118773,17303557,4294963996,8390699,68651,201853511,1116702,3115,527643,218894115,724766,51122186,135008518,51450634,118490931,319230003,817,1325405229,1315125,17566725,4294964508,34080779,4294962716,2603,655411,2603,168233523,817,1325403181,789045,591387,4294952732,3};
 static const BenderNativeConstant lanx_136_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -106197,8 +106197,8 @@ L4:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(4); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(4); }
 L5:;
 laNX_TICK();
@@ -106350,8 +106350,8 @@ L18:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(18); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
-s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
+s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(18); }
 L19:;
 laNX_TICK();
@@ -106703,8 +106703,8 @@ L39:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(39); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(39); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(39); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(39); }
 L40:;
 laNX_TICK();
@@ -106860,8 +106860,8 @@ L52:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(52); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(52); }
-s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(52); }
+s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(52); }
 L53:;
 laNX_TICK();
@@ -107037,8 +107037,8 @@ L70:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(70); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(70); }
-s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(70); }
+s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(70); }
 L71:;
 laNX_TICK();
@@ -107176,8 +107176,8 @@ L81:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(81); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(81); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(81); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(81); }
 L82:;
 laNX_TICK();
@@ -107477,7 +107477,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_137_entries, lanx_137_edges, lanx_137_f
 static BENDER_THREAD_LOCAL uint64_t lanx_137_retired[86];
 static BENDER_THREAD_LOCAL uint8_t lanx_137_retired_overflow[86];
 #endif
-static const uint32_t lanx_137_words[] = {1323,67436595,1324,1329,2768242221,394549,268437291,117638691,919070,1835,50792483,4851742,67569930,592411,2859,17498163,151128371,1073,2835352621,789301,17237765,4294964508,16779307,67634954,68908,118294612,1835,50793763,3738910,133676,168233222,590642,199468,723509,526655,2859,151717939,2860,2865,2768243757,789301,461083,168364835,854814,118033928,16781099,252579855,68161034,67702538,17696819,251793203,1073,2835353901,1118773,17369349,4294963996,8390955,68651,201919303,1116958,3115,593435,235671587,725022,67900170,151785734,68228106,135465011,336073523,1073,1308628269,1380661,17566725,4294964508,34146571,4294962716,2859,720947,2859,185076531,1073,1308625965,789301,657179,4294952732,3};
+static const uint32_t lanx_137_words[] = {1323,67436595,1324,1329,2785019437,394549,268437291,117638691,919070,1835,50792483,4851742,67569930,592411,2859,17498163,151128371,1073,2852129837,789301,17237765,4294964508,16779307,67634954,68908,118294612,1835,50793763,3738910,133676,168233222,590642,199468,723509,526655,2859,151717939,2860,2865,2785020973,789301,461083,168364835,854814,118033928,16781099,252579855,68161034,67702538,17696819,251793203,1073,2852131117,1118773,17369349,4294963996,8390955,68651,201919303,1116958,3115,593435,235671587,725022,67900170,151785734,68228106,135465011,336073523,1073,1325405485,1380661,17566725,4294964508,34146571,4294962716,2859,720947,2859,185076531,1073,1325403181,789301,657179,4294952732,3};
 static const BenderNativeConstant lanx_137_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -107637,8 +107637,8 @@ L4:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(4); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
-s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
+s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(4); }
 L5:;
 laNX_TICK();
@@ -107790,8 +107790,8 @@ L18:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(18); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(18); }
 L19:;
 laNX_TICK();
@@ -108143,8 +108143,8 @@ L39:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(39); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(39); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(39); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(39); }
 L40:;
 laNX_TICK();
@@ -108300,8 +108300,8 @@ L52:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(52); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 169 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(52); }
-s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 169] : lanxenv_->as.values[169];
+if (!lanxenv_ || lanxenv_->length <= 170 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(52); }
+s[17] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 170] : lanxenv_->as.values[170];
 laNX_TICK(); laNX_RETIRE(52); }
 L53:;
 laNX_TICK();
@@ -108477,8 +108477,8 @@ L70:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(70); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(70); }
-s[21] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(70); }
+s[21] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(70); }
 L71:;
 laNX_TICK();
@@ -108616,8 +108616,8 @@ L81:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(81); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(81); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(81); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(81); }
 L82:;
 laNX_TICK();
@@ -108917,7 +108917,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_138_entries, lanx_138_edges, lanx_138_f
 static BENDER_THREAD_LOCAL uint64_t lanx_138_retired[48];
 static BENDER_THREAD_LOCAL uint8_t lanx_138_retired_overflow[48];
 #endif
-static const uint32_t lanx_138_words[] = {33620019,817,2952791341,329269,1323,327731,1323,50464051,1426065197,460085,1835,34015267,985118,50792714,17368115,2603,167774515,817,1325402925,723509,67699763,151259443,817,1342180397,789301,17237765,4294963484,33816627,817,2952792109,526133,16910343,3371,852019,3371,50859315,1426065709,593205,2091,50858275,461086,134220347,3116,168561492,185073724,17303557,4294965532,3};
+static const uint32_t lanx_138_words[] = {33620019,817,2969568557,329269,1323,327731,1323,50464051,1442842413,460085,1835,34015267,985118,50792714,17368115,2603,167774515,817,1342180141,723509,67699763,151259443,817,1358957613,789301,17237765,4294963484,33816627,817,2969569325,526133,16910343,3371,852019,3371,50859315,1442842925,593205,2091,50858275,461086,134220347,3116,168561492,185073724,17303557,4294965532,3};
 static const BenderNativeConstant lanx_138_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
@@ -109030,8 +109030,8 @@ L2:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(2); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 176 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(2); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 176] : lanxenv_->as.values[176];
+if (!lanxenv_ || lanxenv_->length <= 177 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(2); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 177] : lanxenv_->as.values[177];
 laNX_TICK(); laNX_RETIRE(2); }
 L3:;
 laNX_TICK();
@@ -109146,8 +109146,8 @@ L8:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(8); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 85 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(8); }
-s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 85] : lanxenv_->as.values[85];
+if (!lanxenv_ || lanxenv_->length <= 86 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(8); }
+s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 86] : lanxenv_->as.values[86];
 laNX_TICK(); laNX_RETIRE(8); }
 L9:;
 laNX_TICK();
@@ -109283,8 +109283,8 @@ L18:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(18); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
-s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
+if (!lanxenv_ || lanxenv_->length <= 80 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(18); }
+s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 80] : lanxenv_->as.values[80];
 laNX_TICK(); laNX_RETIRE(18); }
 L19:;
 laNX_TICK();
@@ -109397,8 +109397,8 @@ L23:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(23); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 80 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(23); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 80] : lanxenv_->as.values[80];
+if (!lanxenv_ || lanxenv_->length <= 81 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(23); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 81] : lanxenv_->as.values[81];
 laNX_TICK(); laNX_RETIRE(23); }
 L24:;
 laNX_TICK();
@@ -109515,8 +109515,8 @@ L29:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(29); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 176 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(29); }
-s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 176] : lanxenv_->as.values[176];
+if (!lanxenv_ || lanxenv_->length <= 177 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(29); }
+s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 177] : lanxenv_->as.values[177];
 laNX_TICK(); laNX_RETIRE(29); }
 L30:;
 laNX_TICK();
@@ -109637,8 +109637,8 @@ L36:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(36); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 85 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(36); }
-s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 85] : lanxenv_->as.values[85];
+if (!lanxenv_ || lanxenv_->length <= 86 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(36); }
+s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 86] : lanxenv_->as.values[86];
 laNX_TICK(); laNX_RETIRE(36); }
 L37:;
 laNX_TICK();
@@ -110090,7 +110090,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_149_entries, lanx_149_edges, lanx_149_f
 static BENDER_THREAD_LOCAL uint64_t lanx_149_retired[36];
 static BENDER_THREAD_LOCAL uint8_t lanx_149_retired_overflow[36];
 #endif
-static const uint32_t lanx_149_words[] = {556,131378,1140851501,197173,1090520109,33817428,16974418,520095021,33883220,33555026,132415,555,67241507,722462,33556306,50530386,67307858,34146822,168298811,591666,330284,657461,16908805,4294964508,262194,3338667565,393781,3053454893,33947699,328754,3355446061,722485,16976722,721458,3372222253,1846};
+static const uint32_t lanx_149_words[] = {556,131378,1157628717,197173,1107297325,33817428,16974418,520095021,33883220,33555026,132415,555,67241507,722462,33556306,50530386,67307858,34146822,168298811,591666,330284,657461,16908805,4294964508,262194,3355444781,393781,3070232109,33947699,328754,3372223277,722485,16976722,721458,3388999469,1846};
 static const BenderNativeConstant lanx_149_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -110212,8 +110212,8 @@ L2:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(2); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 68 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(2); }
-s[3] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 68] : lanxenv_->as.values[68];
+if (!lanxenv_ || lanxenv_->length <= 69 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(2); }
+s[3] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 69] : lanxenv_->as.values[69];
 laNX_TICK(); laNX_RETIRE(2); }
 L3:;
 laNX_TICK();
@@ -110305,8 +110305,8 @@ L4:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(4); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 65 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
-s[4] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 65] : lanxenv_->as.values[65];
+if (!lanxenv_ || lanxenv_->length <= 66 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
+s[4] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 66] : lanxenv_->as.values[66];
 laNX_TICK(); laNX_RETIRE(4); }
 L5:;
 laNX_TICK();
@@ -111240,8 +111240,8 @@ L25:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(25); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 199 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(25); }
-s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 199] : lanxenv_->as.values[199];
+if (!lanxenv_ || lanxenv_->length <= 200 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(25); }
+s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 200] : lanxenv_->as.values[200];
 laNX_TICK(); laNX_RETIRE(25); }
 L26:;
 laNX_TICK();
@@ -111333,8 +111333,8 @@ L27:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(27); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 182 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(27); }
-s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 182] : lanxenv_->as.values[182];
+if (!lanxenv_ || lanxenv_->length <= 183 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(27); }
+s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 183] : lanxenv_->as.values[183];
 laNX_TICK(); laNX_RETIRE(27); }
 L28:;
 laNX_TICK();
@@ -111351,8 +111351,8 @@ L30:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(30); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 200 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(30); }
-s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 200] : lanxenv_->as.values[200];
+if (!lanxenv_ || lanxenv_->length <= 201 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(30); }
+s[11] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 201] : lanxenv_->as.values[201];
 laNX_TICK(); laNX_RETIRE(30); }
 L31:;
 laNX_TICK();
@@ -111562,8 +111562,8 @@ L34:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(34); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 201 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(34); }
-s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 201] : lanxenv_->as.values[201];
+if (!lanxenv_ || lanxenv_->length <= 202 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(34); }
+s[7] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 202] : lanxenv_->as.values[202];
 laNX_TICK(); laNX_RETIRE(34); }
 L35:;
 laNX_BOUNDARY(35); /* tcall: VM executes once */
@@ -111765,7 +111765,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_151_entries, lanx_151_edges, lanx_151_f
 static BENDER_THREAD_LOCAL uint64_t lanx_151_retired[37];
 static BENDER_THREAD_LOCAL uint8_t lanx_151_retired_overflow[37];
 #endif
-static const uint32_t lanx_151_words[] = {132134,525342,66898,329299,721422125,101123412,327730,3422553645,1590,1064,66843,132635,395042,1509150,133163,134613263,68139,151652389,526366,394270,84148275,817,3439331629,590901,540,328731,33949963,67628,151520852,395554,4293789982,84213811,817,3439331373,525621,4294961436,1027};
+static const uint32_t lanx_151_words[] = {132134,525342,66898,329299,721422125,101123412,327730,3439330861,1590,1064,66843,132635,395042,1509150,133163,134613263,68139,151652389,526366,394270,84148275,817,3456108845,590901,540,328731,33949963,67628,151520852,395554,4293789982,84213811,817,3456108589,525621,4294961436,1027};
 static const BenderNativeConstant lanx_151_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -112185,8 +112185,8 @@ L7:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(7); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 204 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(7); }
-s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 204] : lanxenv_->as.values[204];
+if (!lanxenv_ || lanxenv_->length <= 205 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(7); }
+s[6] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 205] : lanxenv_->as.values[205];
 laNX_TICK(); laNX_RETIRE(7); }
 L8:;
 laNX_BOUNDARY(8); /* tcall: VM executes once */
@@ -112261,8 +112261,8 @@ L22:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(22); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 205 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(22); }
-s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 205] : lanxenv_->as.values[205];
+if (!lanxenv_ || lanxenv_->length <= 206 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(22); }
+s[9] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 206] : lanxenv_->as.values[206];
 laNX_TICK(); laNX_RETIRE(22); }
 L23:;
 laNX_TICK();
@@ -112478,8 +112478,8 @@ L33:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(33); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 205 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(33); }
-s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 205] : lanxenv_->as.values[205];
+if (!lanxenv_ || lanxenv_->length <= 206 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(33); }
+s[8] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 206] : lanxenv_->as.values[206];
 laNX_TICK(); laNX_RETIRE(33); }
 L34:;
 laNX_TICK();
@@ -112771,7 +112771,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_155_entries, lanx_155_edges, lanx_155_f
 static BENDER_THREAD_LOCAL uint64_t lanx_155_retired[48];
 static BENDER_THREAD_LOCAL uint8_t lanx_155_retired_overflow[48];
 #endif
-static const uint32_t lanx_155_words[] = {338,16777810,66367,132159,3019900205,67438090,132395,50660358,100926470,132652,67502932,66623,262974,1576,100729929,525343,67175994,263451,67371,67569670,101188412,67175497,4294965532,66623,66859,67438086,132159,67502908,1320,84018249,1115167,67241274,264219,2344,151324489,657183,117770554,3019901485,168299274,17172997,185207302,118098438,151651132,117770057,4294965020,67241033,4294963228,771};
+static const uint32_t lanx_155_words[] = {338,16777810,66367,132159,3036677421,67438090,132395,50660358,100926470,132652,67502932,66623,262974,1576,100729929,525343,67175994,263451,67371,67569670,101188412,67175497,4294965532,66623,66859,67438086,132159,67502908,1320,84018249,1115167,67241274,264219,2344,151324489,657183,117770554,3036678701,168299274,17172997,185207302,118098438,151651132,117770057,4294965020,67241033,4294963228,771};
 static const BenderNativeConstant lanx_155_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -113148,8 +113148,8 @@ L4:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(4); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 180 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
-s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 180] : lanxenv_->as.values[180];
+if (!lanxenv_ || lanxenv_->length <= 181 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(4); }
+s[5] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 181] : lanxenv_->as.values[181];
 laNX_TICK(); laNX_RETIRE(4); }
 L5:;
 laNX_TICK();
@@ -113537,8 +113537,8 @@ L37:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(37); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 180 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(37); }
-s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 180] : lanxenv_->as.values[180];
+if (!lanxenv_ || lanxenv_->length <= 181 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(37); }
+s[10] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 181] : lanxenv_->as.values[181];
 laNX_TICK(); laNX_RETIRE(37); }
 L38:;
 laNX_TICK();
@@ -113822,7 +113822,7 @@ static BENDER_THREAD_LOCAL uint64_t lanx_156_entries, lanx_156_edges, lanx_156_f
 static BENDER_THREAD_LOCAL uint64_t lanx_156_retired[395];
 static BENDER_THREAD_LOCAL uint8_t lanx_156_retired_overflow[395];
 #endif
-static const uint32_t lanx_156_words[] = {2091,134220091,68139,151652358,134220347,101124872,3003124781,724018,3372,855093,2880,3371,151850531,790046,69419,219090950,268439355,202313738,69932,269553492,985906,135468,1118261,17632517,4294964252,69164,202247508,3624,397851,118624291,23859230,302452488,986162,4908,1249589,3883,168760099,23270174,3019904045,336532746,17306629,353637382,335549755,18093573,369104699,386602580,34871045,385882171,51648261,385882427,68425477,385882683,3036683053,454367013,923422,6955,404429859,21830686,286989578,51518986,421404422,455024390,35460659,285417267,1040195629,2104885,18553605,4294964508,3053460525,471145253,858910,7211,404496675,20783390,287055370,471408390,520167483,287184435,8241,2768249389,2236213,18619397,4294964764,3070239021,555031589,1514526,403382612,7467,421338659,19734046,1908507,8235,438313507,860702,421536522,522396678,605102858,438248458,539239686,621880330,555947571,1123378,201336365,2499893,18882565,4294963996,18685189,4294962460,3087015213,487924005,1384734,403381588,85204485,503324475,101981701,503324731,7723,421405219,17834526,538845962,522396678,605102858,504439818,438576138,437331210,488838707,2434098,201336621,2565685,18750981,4294963996,3103792685,504700197,3087646,169090565,503324475,185867781,503324731,202644997,503325243,538910218,287186442,10283,505943603,10283,10289,2768249645,2304053,403381844,85207045,671097659,74795,589572133,101982981,587211835,604709716,118760453,603989307,135537669,603989563,152314885,603989819,76075,657007653,219424517,654321979,76331,690628389,236202245,687876667,76587,707471653,421402163,589830707,606479667,572530483,690426163,2902469421,2828853,54044,3120570157,521477669,2170398,403382100,85204997,536879675,75819,573055013,101982725,570435643,671818324,118761477,671097659,135538693,671097915,152315909,671098171,75307,623257637,169092357,620766779,185869573,620767035,202646789,620767547,76331,690627877,421467699,572529203,673456947,287778355,2428210,2936023597,2763061,45084,3137347629,538255141,1449758,403382356,8747,287446579,205356,8753,2768250925,2630197,8747,421668899,10692638,571548682,438576138,9515,371529267,9515,606086451,4401,1308632621,2499893,19014149,4294964252,3154125357,571809829,2826270,85205509,570435643,101982725,570434363,118759941,570434619,18424358,729630,1560290861,405153108,587933268,287581962,10539,438900275,10539,657008179,2435381,33564,19408166,730398,1543513901,405218900,436938580,287582474,10795,657069619,10795,690170419,2501173,30492,1526736685,405218900,436938580,587934036,287582730,11051,657135155,11051,724118323,10801,2501429,27420,3170904109,672473637,467486,403384404,422057523,4401,2952799277,2368309,25116,3187680045,588589093,862238,403383124,421729843,4401,2952799533,2434101,9003,371398195,9003,286860083,1426072621,2368309,21276,3204457517,605365029,1123102,271660,237315156,336925,927039,286860810,639969059,272158,202974218,75052,606408276,403383380,421795379,921906,2986354221,2499893,16412,3221234989,622142501,2499614,85206277,620766779,75563,640099621,533790,403383892,420161364,656807475,1120818,2969578029,2763061,12572,272172,237446740,337437,927551,286927114,690432547,272926,203040266,75564,640093780,403383892,420161364,286927114,10795,640290355,10795,707209779,10545,1342188333,2828853,437130803,4401,2952800045,2565685,6172,3238012461,638919973,337182,286791219,2919245613,2565685,4380,3254789933,655697445,927262,10027,421996835,731422,655895302,86715402,304884486,287779850,371917875,1125426,201338157,2960949,19343109,4294964508,17764101,4294876444,286396934,4294874140,4};
+static const uint32_t lanx_156_words[] = {2091,134220091,68139,151652358,134220347,101124872,3019901997,724018,3372,855093,2880,3371,151850531,790046,69419,219090950,268439355,202313738,69932,269553492,985906,135468,1118261,17632517,4294964252,69164,202247508,3624,397851,118624291,23859230,302452488,986162,4908,1249589,3883,168760099,23270174,3036681261,336532746,17306629,353637382,335549755,18093573,369104699,386602580,34871045,385882171,51648261,385882427,68425477,385882683,3053460269,454367013,923422,6955,404429859,21830686,286989578,51518986,421404422,455024390,35460659,285417267,1056972845,2104885,18553605,4294964508,3070237741,471145253,858910,7211,404496675,20783390,287055370,471408390,520167483,287184435,8241,2785026605,2236213,18619397,4294964764,3087016237,555031589,1514526,403382612,7467,421338659,19734046,1908507,8235,438313507,860702,421536522,522396678,605102858,438248458,539239686,621880330,555947571,1123378,201336365,2499893,18882565,4294963996,18685189,4294962460,3103792429,487924005,1384734,403381588,85204485,503324475,101981701,503324731,7723,421405219,17834526,538845962,522396678,605102858,504439818,438576138,437331210,488838707,2434098,201336621,2565685,18750981,4294963996,3120569901,504700197,3087646,169090565,503324475,185867781,503324731,202644997,503325243,538910218,287186442,10283,505943603,10283,10289,2785026861,2304053,403381844,85207045,671097659,74795,589572133,101982981,587211835,604709716,118760453,603989307,135537669,603989563,152314885,603989819,76075,657007653,219424517,654321979,76331,690628389,236202245,687876667,76587,707471653,421402163,589830707,606479667,572530483,690426163,2919246637,2828853,54044,3137347373,521477669,2170398,403382100,85204997,536879675,75819,573055013,101982725,570435643,671818324,118761477,671097659,135538693,671097915,152315909,671098171,75307,623257637,169092357,620766779,185869573,620767035,202646789,620767547,76331,690627877,421467699,572529203,673456947,287778355,2428210,2952800813,2763061,45084,3154124845,538255141,1449758,403382356,8747,287446579,205356,8753,2785028141,2630197,8747,421668899,10692638,571548682,438576138,9515,371529267,9515,606086451,4401,1325409837,2499893,19014149,4294964252,3170902573,571809829,2826270,85205509,570435643,101982725,570434363,118759941,570434619,18424358,729630,1577068077,405153108,587933268,287581962,10539,438900275,10539,657008179,2435381,33564,19408166,730398,1560291117,405218900,436938580,287582474,10795,657069619,10795,690170419,2501173,30492,1543513901,405218900,436938580,587934036,287582730,11051,657135155,11051,724118323,10801,2501429,27420,3187681325,672473637,467486,403384404,422057523,4401,2969576493,2368309,25116,3204457261,588589093,862238,403383124,421729843,4401,2969576749,2434101,9003,371398195,9003,286860083,1442849837,2368309,21276,3221234733,605365029,1123102,271660,237315156,336925,927039,286860810,639969059,272158,202974218,75052,606408276,403383380,421795379,921906,3003131437,2499893,16412,3238012205,622142501,2499614,85206277,620766779,75563,640099621,533790,403383892,420161364,656807475,1120818,2986355245,2763061,12572,272172,237446740,337437,927551,286927114,690432547,272926,203040266,75564,640093780,403383892,420161364,286927114,10795,640290355,10795,707209779,10545,1358965549,2828853,437130803,4401,2969577261,2565685,6172,3254789677,638919973,337182,286791219,2936022829,2565685,4380,3271567149,655697445,927262,10027,421996835,731422,655895302,86715402,304884486,287779850,371917875,1125426,201338157,2960949,19343109,4294964508,17764101,4294876444,286396934,4294874140,4};
 static const BenderNativeConstant lanx_156_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
@@ -114368,8 +114368,8 @@ L6:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(6); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 179 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(6); }
-s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 179] : lanxenv_->as.values[179];
+if (!lanxenv_ || lanxenv_->length <= 180 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(6); }
+s[12] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 180] : lanxenv_->as.values[180];
 laNX_TICK(); laNX_RETIRE(6); }
 L7:;
 laNX_TICK();
@@ -114930,8 +114930,8 @@ L38:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(38); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 180 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(38); }
-s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 180] : lanxenv_->as.values[180];
+if (!lanxenv_ || lanxenv_->length <= 181 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(38); }
+s[20] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 181] : lanxenv_->as.values[181];
 laNX_TICK(); laNX_RETIRE(38); }
 L39:;
 laNX_TICK();
@@ -115221,8 +115221,8 @@ L52:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(52); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 181 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(52); }
-s[27] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 181] : lanxenv_->as.values[181];
+if (!lanxenv_ || lanxenv_->length <= 182 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(52); }
+s[27] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 182] : lanxenv_->as.values[182];
 laNX_TICK(); laNX_RETIRE(52); }
 L53:;
 laNX_TICK();
@@ -115303,8 +115303,8 @@ L64:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(64); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 62 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(64); }
-s[32] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 62] : lanxenv_->as.values[62];
+if (!lanxenv_ || lanxenv_->length <= 63 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(64); }
+s[32] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 63] : lanxenv_->as.values[63];
 laNX_TICK(); laNX_RETIRE(64); }
 L65:;
 laNX_TICK();
@@ -115411,8 +115411,8 @@ L68:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(68); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 182 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(68); }
-s[28] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 182] : lanxenv_->as.values[182];
+if (!lanxenv_ || lanxenv_->length <= 183 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(68); }
+s[28] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 183] : lanxenv_->as.values[183];
 laNX_TICK(); laNX_RETIRE(68); }
 L69:;
 laNX_TICK();
@@ -115507,8 +115507,8 @@ L79:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(79); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(79); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(79); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(79); }
 L80:;
 laNX_TICK();
@@ -115615,8 +115615,8 @@ L83:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(83); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 183 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(83); }
-s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 183] : lanxenv_->as.values[183];
+if (!lanxenv_ || lanxenv_->length <= 184 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(83); }
+s[33] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 184] : lanxenv_->as.values[184];
 laNX_TICK(); laNX_RETIRE(83); }
 L84:;
 laNX_TICK();
@@ -115934,8 +115934,8 @@ L108:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(108); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 184 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(108); }
-s[29] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 184] : lanxenv_->as.values[184];
+if (!lanxenv_ || lanxenv_->length <= 185 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(108); }
+s[29] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 185] : lanxenv_->as.values[185];
 laNX_TICK(); laNX_RETIRE(108); }
 L109:;
 laNX_TICK();
@@ -116299,8 +116299,8 @@ L131:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(131); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 185 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(131); }
-s[30] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 185] : lanxenv_->as.values[185];
+if (!lanxenv_ || lanxenv_->length <= 186 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(131); }
+s[30] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 186] : lanxenv_->as.values[186];
 laNX_TICK(); laNX_RETIRE(131); }
 L132:;
 laNX_TICK();
@@ -116466,8 +116466,8 @@ L146:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(146); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(146); }
-s[35] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(146); }
+s[35] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(146); }
 L147:;
 laNX_TICK();
@@ -117106,8 +117106,8 @@ L177:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(177); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 173 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(177); }
-s[43] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 173] : lanxenv_->as.values[173];
+if (!lanxenv_ || lanxenv_->length <= 174 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(177); }
+s[43] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 174] : lanxenv_->as.values[174];
 laNX_TICK(); laNX_RETIRE(177); }
 L178:;
 laNX_TICK();
@@ -117207,8 +117207,8 @@ L180:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(180); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 186 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(180); }
-s[31] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 186] : lanxenv_->as.values[186];
+if (!lanxenv_ || lanxenv_->length <= 187 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(180); }
+s[31] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 187] : lanxenv_->as.values[187];
 laNX_TICK(); laNX_RETIRE(180); }
 L181:;
 laNX_TICK();
@@ -117793,8 +117793,8 @@ L212:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(212); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 175 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(212); }
-s[42] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 175] : lanxenv_->as.values[175];
+if (!lanxenv_ || lanxenv_->length <= 176 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(212); }
+s[42] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 176] : lanxenv_->as.values[176];
 laNX_TICK(); laNX_RETIRE(212); }
 L213:;
 laNX_TICK();
@@ -117894,8 +117894,8 @@ L215:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(215); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 187 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(215); }
-s[32] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 187] : lanxenv_->as.values[187];
+if (!lanxenv_ || lanxenv_->length <= 188 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(215); }
+s[32] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 188] : lanxenv_->as.values[188];
 laNX_TICK(); laNX_RETIRE(215); }
 L216:;
 laNX_TICK();
@@ -118029,8 +118029,8 @@ L223:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(223); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 165 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(223); }
-s[40] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 165] : lanxenv_->as.values[165];
+if (!lanxenv_ || lanxenv_->length <= 166 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(223); }
+s[40] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 166] : lanxenv_->as.values[166];
 laNX_TICK(); laNX_RETIRE(223); }
 L224:;
 laNX_TICK();
@@ -118176,8 +118176,8 @@ L235:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(235); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 78 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(235); }
-s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 78] : lanxenv_->as.values[78];
+if (!lanxenv_ || lanxenv_->length <= 79 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(235); }
+s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 79] : lanxenv_->as.values[79];
 laNX_TICK(); laNX_RETIRE(235); }
 L236:;
 laNX_TICK();
@@ -118284,8 +118284,8 @@ L239:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(239); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 188 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(239); }
-s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 188] : lanxenv_->as.values[188];
+if (!lanxenv_ || lanxenv_->length <= 189 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(239); }
+s[34] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 189] : lanxenv_->as.values[189];
 laNX_TICK(); laNX_RETIRE(239); }
 L240:;
 laNX_TICK();
@@ -118430,8 +118430,8 @@ L250:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(250); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 93 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(250); }
-s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 93] : lanxenv_->as.values[93];
+if (!lanxenv_ || lanxenv_->length <= 94 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(250); }
+s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 94] : lanxenv_->as.values[94];
 laNX_TICK(); laNX_RETIRE(250); }
 L251:;
 laNX_TICK();
@@ -118740,8 +118740,8 @@ L262:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(262); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 92 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(262); }
-s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 92] : lanxenv_->as.values[92];
+if (!lanxenv_ || lanxenv_->length <= 93 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(262); }
+s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 93] : lanxenv_->as.values[93];
 laNX_TICK(); laNX_RETIRE(262); }
 L263:;
 laNX_TICK();
@@ -119041,8 +119041,8 @@ L272:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(272); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 91 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(272); }
-s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 91] : lanxenv_->as.values[91];
+if (!lanxenv_ || lanxenv_->length <= 92 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(272); }
+s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 92] : lanxenv_->as.values[92];
 laNX_TICK(); laNX_RETIRE(272); }
 L273:;
 laNX_TICK();
@@ -119436,8 +119436,8 @@ L284:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(284); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 189 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(284); }
-s[40] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 189] : lanxenv_->as.values[189];
+if (!lanxenv_ || lanxenv_->length <= 190 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(284); }
+s[40] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 190] : lanxenv_->as.values[190];
 laNX_TICK(); laNX_RETIRE(284); }
 L285:;
 laNX_TICK();
@@ -119565,8 +119565,8 @@ L290:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(290); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 176 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(290); }
-s[36] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 176] : lanxenv_->as.values[176];
+if (!lanxenv_ || lanxenv_->length <= 177 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(290); }
+s[36] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 177] : lanxenv_->as.values[177];
 laNX_TICK(); laNX_RETIRE(290); }
 L291:;
 laNX_TICK();
@@ -119666,8 +119666,8 @@ L293:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(293); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 190 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(293); }
-s[35] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 190] : lanxenv_->as.values[190];
+if (!lanxenv_ || lanxenv_->length <= 191 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(293); }
+s[35] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 191] : lanxenv_->as.values[191];
 laNX_TICK(); laNX_RETIRE(293); }
 L294:;
 laNX_TICK();
@@ -119795,8 +119795,8 @@ L299:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(299); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 176 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(299); }
-s[37] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 176] : lanxenv_->as.values[176];
+if (!lanxenv_ || lanxenv_->length <= 177 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(299); }
+s[37] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 177] : lanxenv_->as.values[177];
 laNX_TICK(); laNX_RETIRE(299); }
 L300:;
 laNX_TICK();
@@ -119911,8 +119911,8 @@ L305:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(305); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 85 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(305); }
-s[36] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 85] : lanxenv_->as.values[85];
+if (!lanxenv_ || lanxenv_->length <= 86 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(305); }
+s[36] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 86] : lanxenv_->as.values[86];
 laNX_TICK(); laNX_RETIRE(305); }
 L306:;
 laNX_TICK();
@@ -120012,8 +120012,8 @@ L308:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(308); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 191 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(308); }
-s[36] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 191] : lanxenv_->as.values[191];
+if (!lanxenv_ || lanxenv_->length <= 192 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(308); }
+s[36] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 192] : lanxenv_->as.values[192];
 laNX_TICK(); laNX_RETIRE(308); }
 L309:;
 laNX_TICK();
@@ -120366,8 +120366,8 @@ L324:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(324); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 178 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(324); }
-s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 178] : lanxenv_->as.values[178];
+if (!lanxenv_ || lanxenv_->length <= 179 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(324); }
+s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 179] : lanxenv_->as.values[179];
 laNX_TICK(); laNX_RETIRE(324); }
 L325:;
 laNX_TICK();
@@ -120467,8 +120467,8 @@ L327:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(327); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 192 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(327); }
-s[37] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 192] : lanxenv_->as.values[192];
+if (!lanxenv_ || lanxenv_->length <= 193 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(327); }
+s[37] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 193] : lanxenv_->as.values[193];
 laNX_TICK(); laNX_RETIRE(327); }
 L328:;
 laNX_TICK();
@@ -120748,8 +120748,8 @@ L339:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(339); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 177 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(339); }
-s[42] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 177] : lanxenv_->as.values[177];
+if (!lanxenv_ || lanxenv_->length <= 178 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(339); }
+s[42] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 178] : lanxenv_->as.values[178];
 laNX_TICK(); laNX_RETIRE(339); }
 L340:;
 laNX_TICK();
@@ -121282,8 +121282,8 @@ L360:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(360); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 80 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(360); }
-s[43] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 80] : lanxenv_->as.values[80];
+if (!lanxenv_ || lanxenv_->length <= 81 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(360); }
+s[43] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 81] : lanxenv_->as.values[81];
 laNX_TICK(); laNX_RETIRE(360); }
 L361:;
 laNX_TICK();
@@ -121390,8 +121390,8 @@ L364:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(364); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 176 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(364); }
-s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 176] : lanxenv_->as.values[176];
+if (!lanxenv_ || lanxenv_->length <= 177 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(364); }
+s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 177] : lanxenv_->as.values[177];
 laNX_TICK(); laNX_RETIRE(364); }
 L365:;
 laNX_TICK();
@@ -121491,8 +121491,8 @@ L367:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(367); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 193 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(367); }
-s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 193] : lanxenv_->as.values[193];
+if (!lanxenv_ || lanxenv_->length <= 194 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(367); }
+s[38] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 194] : lanxenv_->as.values[194];
 laNX_TICK(); laNX_RETIRE(367); }
 L368:;
 laNX_TICK();
@@ -121526,8 +121526,8 @@ L371:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(371); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 174 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(371); }
-s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 174] : lanxenv_->as.values[174];
+if (!lanxenv_ || lanxenv_->length <= 175 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(371); }
+s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 175] : lanxenv_->as.values[175];
 laNX_TICK(); laNX_RETIRE(371); }
 L372:;
 laNX_TICK();
@@ -121627,8 +121627,8 @@ L374:;
 { BenderFunction *lanxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
 if (!lanxfn_ || lanxfn_->def != d || d->environments_length <= 0) { laNX_BOUNDARY(374); }
 BenderFuncEnv *lanxenv_ = lanxfn_->envs[0];
-if (!lanxenv_ || lanxenv_->length <= 194 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(374); }
-s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 194] : lanxenv_->as.values[194];
+if (!lanxenv_ || lanxenv_->length <= 195 || !bender_env_valid(lanxenv_)) { laNX_BOUNDARY(374); }
+s[39] = lanxenv_->offset > 0 ? lanxenv_->as.fiber->data[lanxenv_->offset + 195] : lanxenv_->as.values[195];
 laNX_TICK(); laNX_RETIRE(374); }
 L375:;
 laNX_TICK();

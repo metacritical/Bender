@@ -33,7 +33,22 @@ the "Build status" section; they do not fail the run.
   repetitions); a non-zero exit (failed check) invalidates the run.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
-  (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
+  (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`, `BENDER_NUM_THREADS=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
+  `BENDER_NUM_THREADS` (AI-authored, phase 3f) is Bender's `OMP_NUM_THREADS`: it caps the automatic
+  core count of the linalg library (matmul, element-wise, sums), which otherwise uses every performance core.
+- Threading audit (AI-authored, phase 3f), what each language could use and how it is pinned (all through
+  the env block above, set by `measure.py` for every process, panel and extended suite):
+  - C, Fortran, Rust, Go, Swift, Zig, LuaJIT, Bender-BLAS adapter: matrix rows call OpenBLAS (multi-threaded by default) ->
+    `OPENBLAS_NUM_THREADS=1` (plus `OMP_NUM_THREADS`, `BLIS_NUM_THREADS`, `MKL_NUM_THREADS`). No ported source uses
+    rayon, OpenMP, pthreads or Accelerate for the eight rows; `RAYON_NUM_THREADS=1` is set anyway.
+  - Julia: `JULIA_NUM_THREADS=1` and OpenBLAS_jll reads `OPENBLAS_NUM_THREADS=1`.
+  - Python/numpy: numpy here is built against Apple Accelerate (`numpy.show_config()`); `VECLIB_MAXIMUM_THREADS=1`
+    is honoured (verified: CPU time equals wall time for a 1000x1000 matmul with it, 1.8x CPU/wall without). Accelerate
+    may still use the per-core AMX matrix unit, which is not a thread; that is the library's single-core speed, not a leak.
+  - Go: `GOMAXPROCS=1` (GC workers are then serialised too). Node and Java: no parallel streams or workers in the ports;
+    Java also runs `-XX:+UseSerialGC`; JIT/helper threads of V8 and HotSpot are runtime internals, left alone.
+  - SBCL, Haxe/C, Lua, plain Bender VM: single-threaded runtimes. Extended suite: forced single-thread settings per entry in
+    `extended/manifest.json`; upstream multi-threaded entries (SBCL spectral-norm/fannkuch) are skipped without `--include-mt`.
 - Warm start: a 400 ms busy spin (`spin.c`, compiled by the runner) precedes every process so every
   language starts from the same CPU clock state.
 - Alternating blocks: each block runs every language once; the starting language rotates and every

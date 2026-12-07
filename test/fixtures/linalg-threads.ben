@@ -1,0 +1,9 @@
+# AI-authored: prints the automatic thread cap and a bit-exact digest of a
+# matmul big enough to run threaded (2*300^3 flops > 3e7) with automatic
+# threads. test/suite-linalg.ben runs it under several BENDER_NUM_THREADS.
+(def a (linalg/rand [300 300] :seed 7))
+(def b (linalg/rand [300 300] :seed 8))
+(def c (linalg/to-array (linalg/matmul a b)))
+(def buf @"")
+(each x c (buffer/push-float64 buf :le x))
+(print (linalg/threads) " " (length buf) " " (hash (string buf)))
