@@ -57,7 +57,10 @@ A JIT can combine them at runtime, and runtime profile feedback can specialise t
 
 - For each typed op in the executor plan (f64 arithmetic, int32 bit ops, compares, typed array loads and stores, polls, guards, helper calls), there is a pre-assembled machine-code template with holes for registers, constants and branch targets. The JIT copies the templates and patches the holes ("copy-and-patch").
 - It is very fast to compile (microseconds), so it can compile eagerly after a small hotness threshold.
-- **Targets:** AArch64 first, reusing the auto-JIT emitter. Then x86-64. **The x86-64 emitter does not exist yet**, so verify what `src/core/emit.c` and `asm.c` contain before planning around them.
+- **Targets:** AArch64 first, then x86-64. **Neither has a real instruction emitter yet** (checked 2026-12-07):
+  - The auto-JIT's AArch64 "emitter" is `aj_translate` in `src/include/bender-auto-jit.h`, about 40 lines encoding six instructions (`fadd`, `fsub`, `fmul`, `ldr d`, `str d`, `ret`) for straight-line numeric leaves. What is reusable is its mechanism: executable memory, W^X sealing (`src/core/execmem.c`, `MAP_JIT`) and safe entry. The emitter itself must be written.
+  - `src/core/asm.c` and `emit.c` come from Janet and are the **bytecode** assembler and emitter, not machine code.
+- **Long-term (user question, 2026-12-07):** a complete Phase 5 back end, written in Bender on top of the existing analysis, is also the foundation for self-hosting native code generation: later, whole-program output to object files (Mach-O/ELF/PE) so `--native` no longer needs a C compiler. That needs every opcode, calls and the calling convention, register allocation, GC safe points and stack maps, on arm64 and x86-64.
 
 ### Tier 2: optimising JIT
 
