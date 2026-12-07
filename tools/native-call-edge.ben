@@ -1,0 +1,43 @@
+# tools/native-call-edge.ben -- direct native-to-native call edges.
+#
+# AI-authored (Phase 3h step 6). At a continuation call site of a Tier-B
+# executor (tools/loop-executor-call.ben: a PC whose callee the static call
+# graph, or the profile's :calledges, resolves to another executor) the
+# executor no longer hands the pushed callee frame to the trampoline. It
+# calls bender_native_edge_call (src/core/native_call_edge.c), which performs
+# JOP_CALL's proof, poll and frame push (bender_native_call_enter), runs the
+# callee's executor in C, pops its frame at its return with JOP_RETURN's GC
+# check, and lets this executor continue in place at the next PC (1). Any
+# step it cannot finish in place comes back as (3) with the step and PC the
+# trampoline would have seen, which the executor returns unchanged. A
+# refusal (0) or a tripped call poll (2) touched nothing: on 0 the site's
+# ordinary ladder follows (it ends in the VM exit at the call PC, which
+# performs the call exactly once), on 2 the executor stops at the call PC.
+#
+# The attempt is emitted before the ladder's type switch: the callee is
+# expected to be a Bender function with an executor, which the core
+# predicate and FFI alias probes would only refuse. Every helper accepts or
+# refuses exactly, so the order changes no result, poll or effect.
+#
+# No gensym-producing macros (test-callgraph-golden).
+
+(defn emit-edge
+  ``Emit the direct-edge attempt of call site `k`. `fused` is the C
+  expression of a superinstruction's single argument (nil for arguments on
+  the fiber stack); `room-check` is non-nil when the fused push must check
+  the fiber's capacity here (no room: no attempt).``
+  [out k fused room-check]
+  (def ks (string k))
+  (out "  if (bender_checktype(nxcallee_, BENDER_FUNCTION)"
+       (if room-check " && f->stacktop + 1 <= f->capacity" "") ") {")
+  (out "    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);")
+  (out "    uint32_t *nxnpc_ = NULL; BenderNativeStep nxstep_ = BENDER_NATIVE_VM;")
+  (if fused (out "    f->data[f->stacktop++] = nxargv_[0];") nil)
+  (out "    int nxcont_ = bender_native_edge_call(f, nxcallee_, nxargc_, d->bytecode + " ks ", &nxnpc_, &nxstep_);")
+  # The callee returned in place: its result is in the destination slot
+  # (ret_pop wrote it through the call word) and the stack may have moved.
+  (out "    if (nxcont_ == 1) { NX_CONT(); s = f->data + f->frame; goto L" (string (+ k 1)) "; }")
+  (out "    if (nxcont_ == 3) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return nxstep_; }")
+  (if fused (out "    f->stacktop--;") nil)
+  (out "    if (nxcont_ == 2) { NX_EXIT(" ks ", BENDER_NATIVE_INTERRUPT); }")
+  (out "  }"))

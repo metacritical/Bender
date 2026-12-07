@@ -32,17 +32,21 @@ grep -q 'bender_native_table_put_fast' "$root/generated/native.c"
 grep -q 'bender_native_buffer_push_string_ready' "$root/generated/native.c"
 grep -q 'bender_native_core_predicate' "$root/generated/native.c"
 grep -q 'bender_native_register_predicates' "$root/generated/native.c"
-# Continuation emission is profile-narrowed: with no profile, NOT ONE
-# continuation attempt may be emitted, which is exactly the pre-feature
-# shape (a plain NX_EXIT to the VM at every non-terminal call PC). An
-# always-on attempt cost +0.6-1.0% geomean for no measurable benefit.
+# Continuation emission is narrowed: with no profile, an attempt is
+# emitted only at a call PC the static call graph resolves to another
+# executor (AI-authored, Phase 3h step 6: a direct native-to-native edge,
+# src/core/native_call_edge.c), one per reported edge, and never the former
+# trampoline-only attempt. An always-on attempt at every non-terminal call PC
+# cost +0.6-1.0% geomean for no measurable benefit.
 if grep -q 'bender_native_call_enter' "$root/generated/native.c"; then
-    echo "profile-free build emitted a continuation attempt" >&2; exit 1
+    echo "profile-free build emitted a trampoline continuation attempt" >&2; exit 1
 fi
-if grep -q 'return BENDER_NATIVE_FRAME' "$root/generated/native.c"; then
-    echo "profile-free build emitted a continuation step" >&2; exit 1
+static_sel=$(wc -l < "$root/generated/native-continuations.txt" | tr -d ' ')
+static_emitted=$(grep -c 'bender_native_edge_call(f' "$root/generated/native.c" || true)
+test "$static_sel" = "$static_emitted"
+if test "$static_sel" != 0 && grep -v ' static$' "$root/generated/native-continuations.txt"; then
+    echo "profile-free build selected a non-static continuation" >&2; exit 1
 fi
-test ! -s "$root/generated/native-continuations.txt"
 # Native telemetry is opt-in for --aot images (boot.ben): every image whose
 # checks read executor-stats, NATIVE_OPS_STATS, kernel call counts or
 # --work-profile counters is built with --native-telemetry.
@@ -158,7 +162,7 @@ BENDER_NATIVE_EXECUTORS=1 BENDER_EXECUTOR_EDGE_MIN_CALLS=5 \
 # attempt per selected PC -- no more, no fewer.
 test -s "$root/cont-native/native-continuations.txt"
 sel=$(wc -l < "$root/cont-native/native-continuations.txt" | tr -d ' ')
-emitted=$(grep -c 'bender_native_call_enter' "$root/cont-native/native.c")
+emitted=$(grep -c 'bender_native_edge_call(f' "$root/cont-native/native.c")
 echo "continuation emission: selected=$sel emitted=$emitted"
 test "$sel" = "$emitted"
 "$root/cont" > "$root/cont-on.log" 2>&1

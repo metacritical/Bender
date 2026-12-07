@@ -588,7 +588,19 @@ int bender_native_captured_call_enter(BenderFiber *fiber, Bender callee, int32_t
  * longjmp would have to unwind (no gcroot, no lock, no counter needing a
  * decrement), so a panic inside a chained callee unwinds through this one C
  * frame as an ordinary two-frame Bender chain. */
+BENDER_HOT static BenderNativeStep native_trampoline_loop(BenderFiber *f, BenderFuncDef *d, uint32_t **pc);
+/* AI-authored (Phase 3h step 6): direct call edges (native_call_edge.c)
+ * nest executor C frames; their depth counts per trampoline invocation. */
 BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
+    int saved = bender_vm.native_edge_depth;
+    BenderNativeStep step;
+    bender_vm.native_edge_depth = 0;
+    step = native_trampoline_loop(f, d, pc);
+    bender_vm.native_edge_depth = saved;
+    return step;
+}
+
+BENDER_HOT static BenderNativeStep native_trampoline_loop(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 #ifdef BENDER_NATIVE_FIB_FRAME_SUPPORTED
     if (d->native_code == &bender_native_fib_frame_code)
         return bender_native_fib_frame_execute(f, d, pc);
@@ -3972,6 +3984,12 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
+    /* AI-authored (Phase 3h step 6) kill switch for direct call edges
+     * (native_call_edge.c); they then chain through the trampoline. */
+#ifdef BENDER_NATIVE_EXECUTORS
+    { extern int bender_native_direct_edges;
+      bender_native_direct_edges = getenv("BENDER_NATIVE_NO_DIRECT_EDGE") == NULL; }
+#endif
     { const char *main_region = getenv("BENDER_NATIVE_MAIN_REGION");
       bender_vm.native_main_region = main_region && !strcmp(main_region,"1");
       const char *cfun = getenv("BENDER_NATIVE_MAIN_CFUN");

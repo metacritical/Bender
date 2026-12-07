@@ -19,6 +19,7 @@
 # program's gensyms (test-callgraph-golden).
 
 (import ./loop-executor-tvec :as tvec-lower)
+(import ./native-call-edge :as call-edge)
 
 # AI-authored (S4, part b): emit-time switch for direct calls of pure C
 # functions (tools/native-spec-cfun.ben): on with S4 unless
@@ -274,6 +275,12 @@
       # alias/continuation/VM-exit tail as before. test/native-call-ladder.c
       # pins the exclusivity so a helper that learns a new callee type
       # cannot silently be skipped by this dispatch.
+      # AI-authored (Phase 3h step 6): a continuation site's direct edge
+      # (tools/native-call-edge.ben), tried before the ladder; a refusal
+      # falls through to it unchanged.
+      (if (if cont-pcs (if (get cont-pcs k) (not= :s4 (get cont-pcs k)) false) false)
+        (call-edge/emit-edge out k fused (if fused push-room-late false))
+        nil)
       (out "  BenderCFunction nxfn_ = NULL;")
       (out "  switch (bender_type(nxcallee_)) {")
       (out "  case BENDER_FUNCTION: {")
@@ -458,22 +465,10 @@
       (if (and cont-pcs (get cont-pcs k))
         (do
           (if s4c (out "      if (bender_native_s4 & 2) {") nil)
-          (out "      uint32_t *nxnpc_ = NULL;")
-          (if (if fused push-room-late false)
-            (out "      if (f->stacktop + 1 > f->capacity) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
-            nil)
-          # call_enter builds the callee frame from the fiber stack; a
-          # refusal (0) or its poll (2) touches nothing, so the pushed
-          # argument is taken back before the VM re-executes this PC.
-          (if fused (out "      f->data[f->stacktop++] = nxargv_[0];") nil)
-          (out "      int nxcont_ = bender_native_call_enter(f, nxcallee_, nxargc_,")
-          (out "                                            d->bytecode + " (string k) ", &nxnpc_);")
-          (out "      if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
-          (if fused
-            (do
-              (out "      f->stacktop--;")
-              (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }"))
-            (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }"))
+          # AI-authored (Phase 3h step 6): S4 sites keep the direct-edge
+          # attempt here, under the S4 run-time bit; every other site made
+          # it before the type switch (tools/native-call-edge.ben).
+          (if s4c (call-edge/emit-edge out k fused (if fused push-room-late false)) nil)
           (if s4c (out "      }") nil)
           (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
         (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))

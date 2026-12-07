@@ -235,6 +235,10 @@ struct BenderVM {
      * TLV, ELF general-dynamic). */
     int native_stepping;
     int native_gate;
+    /* AI-authored (Phase 3h step 6): C nesting depth of direct
+     * native-to-native call edges (native_call_edge.c) inside the current
+     * trampoline invocation, which saves, zeroes and restores it. */
+    int native_edge_depth;
 #endif
     /* Validation epoch for cached whole-definition native verdicts.
      * Bumped on every VM resume entry, debugger breakpoint write and
