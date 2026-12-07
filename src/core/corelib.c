@@ -1163,6 +1163,7 @@ static void bender_load_libs(BenderTable *env) {
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, corelib_cfuns);
+    bender_lib_gcstats(env);
     bender_lib_io(env);
     bender_lib_math(env);
     bender_lib_array(env);

@@ -7809,6 +7809,7 @@
      "src/core/native_format_fusion.h"
      "src/core/native_leaf_call.h"
      "src/core/gc_charge.h"
+     "src/core/gc_stats.h"
      "src/core/execmem.h"
      "src/core/emit.h"
      "src/core/symcache.h"
@@ -7983,7 +7984,9 @@
       # AI-authored (Phase 3b): static helper call guards (appended).
       "src/core/native_helper.c"
       # AI-authored (Phase 3h step 5): loop-strip call-site entry gate.
-      "src/core/native_strip_call.c"])
+      "src/core/native_strip_call.c"
+      # AI-authored: GC statistics (gcstats); last, so no code moves.
+      "src/core/gc_stats.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

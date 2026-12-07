@@ -403,6 +403,8 @@ void bender_lib_inttypes(BenderTable *env);
 void bender_lib_net(BenderTable *env);
 extern const BenderAbstractType bender_address_type;
 #endif
+/* AI-authored: gc_stats.c, the gcstats core function. */
+void bender_lib_gcstats(BenderTable *env);
 #ifdef BENDER_EV
 void bender_lib_ev(BenderTable *env);
 void bender_lib_proc(BenderTable *env);

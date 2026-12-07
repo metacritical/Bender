@@ -42,6 +42,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_stats.h"
 #endif
 
 /* Minor collection (Phase 2b-iii policy): mark from the same roots (old-
@@ -81,7 +82,7 @@ void bender_collect_minor(void) {
     bender_native_v2_test_effect();
 #endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     /* AI-authored: collection callbacks must not reenter the collector.
      * Active state is VM-local, not exchanged on fiber switches, and
      * touches only collection entry/exit, never the allocation hot path. */
@@ -89,6 +90,7 @@ void bender_collect_minor(void) {
     BENDER_NP_LIST_ENTRY(); bender_vm.gc_active++; BN_BEGIN();
     bender_collect_minor_body();
     bender_vm.gc_active--;
+    bender_gc_stats_end(BENDER_GCS_MINOR, t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     double ns = (double) (bender_probe_now_ns() - t0);
     pr->gminor += 1;
@@ -98,8 +100,9 @@ void bender_collect_minor(void) {
 
 void bender_collect_fiber_minor_probed(BenderFiber *f) {
     int is_proc = (NULL != f->proc);
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     bender_collect_fiber_minor(f);
+    bender_gc_stats_end(BENDER_GCS_FIBER_MINOR, t0);
     double ns = (double) (bender_probe_now_ns() - t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     if (is_proc) {
@@ -113,8 +116,9 @@ void bender_collect_fiber_minor_probed(BenderFiber *f) {
 }
 
 void bender_collect_process_probed(struct BenderProcess *proc) {
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     bender_collect_process(proc);
+    bender_gc_stats_end(BENDER_GCS_PROC, t0);
     double ns = (double) (bender_probe_now_ns() - t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     pr->pc += 1;
@@ -175,8 +179,9 @@ void bender_collect(void) {
         }
         spawned0 = bender_lane_probe_self()->procs_spawned;
     }
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     bender_collect_body();
+    bender_gc_stats_end(BENDER_GCS_MAJOR, t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     double ns = (double) (bender_probe_now_ns() - t0);
     pr->major += 1;
@@ -250,7 +255,10 @@ static void bender_collect_minor_body(void) {
                      * young->old transition so its first minor as an old
                      * page traverses those edges; stores made while old are
                      * covered by the regular bender_gc_barrier. */
-                    if (p->age == BENDER_SLAB_OLD_AGE) p->dirty = 1;
+                    if (p->age == BENDER_SLAB_OLD_AGE) {
+                        p->dirty = 1;
+                        bender_gc_stats_promoted((size_t) p->live * bender_slab_classes[i]);
+                    }
                 }
             }
         }

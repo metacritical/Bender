@@ -1,0 +1,26 @@
+# AI-authored: the gcstats core function (src/core/gc_stats.c).
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def s0 (gcstats))
+(assert (struct? s0) "gcstats returns a struct")
+(each k [:majors :minors :fiber-minors :proc-collects :major-ms :major-max-ms
+         :minor-ms :fiber-minor-ms :pauses :pause-p50-ms :pause-p99-ms
+         :pause-max-ms :pause-histogram :promoted-bytes :heap-pages :heap-bytes
+         :old-pages :slab-live-bytes :blocks :live-blocks
+         :allocated-since-major]
+  (assert (number? (if (= k :pause-histogram) 0 (s0 k))) (string "gcstats has " k)))
+(assert (= 24 (length (s0 :pause-histogram))) "24 histogram buckets")
+(assert (= (s0 :pauses) (sum (s0 :pause-histogram))) "pauses = histogram total")
+
+(gccollect)
+(def s1 (gcstats))
+(assert (= (+ 1 (s0 :majors)) (s1 :majors)) "gccollect counts one major")
+(assert (= (+ 1 (s0 :pauses)) (s1 :pauses)) "and one pause")
+(assert (>= (s1 :pause-max-ms) (s1 :pause-p99-ms) (s1 :pause-p50-ms) 0)
+        "pause quantiles are ordered")
+(assert (<= (s1 :live-blocks) (s1 :blocks)) "live blocks are the post-major count")
+(assert (>= (s1 :heap-bytes) (s1 :slab-live-bytes)) "occupied slots fit the heap")
+
+(end-suite)
