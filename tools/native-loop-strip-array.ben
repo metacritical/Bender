@@ -55,7 +55,8 @@
 (defn macros [out]
   (out "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE")
   (out "#define NXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)")
-  (out "#else\n#define NXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast((A), (K), (V))\n#endif"))
+  # AI-authored (Phase 3h): the inline equivalent (bender-native-inline.h).
+  (out "#else\n#define NXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))\n#endif"))
 
 (defn- index-guard [out key-local recv xb]
   # Exact bender_checkint + range: quiet compares (NaN fails), then the int32

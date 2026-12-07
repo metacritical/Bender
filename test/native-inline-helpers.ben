@@ -1,0 +1,115 @@
+# AI-authored fixture for the Phase 3h inline executor helpers
+# (src/include/bender-native-inline.h): borrowed-view polls on back edges and
+# calls, inline array and buffer stores (barrier skipped only for untraced
+# values), inline buffer reads and the env fast check. Every line printed must
+# equal the interpreter's (test/suite-native-inline-helpers.sh).
+
+(defn num-loop [arr n]
+  (for i 0 n (put arr i (* i 1.5)))
+  arr)
+
+(defn fill-loop [arr n v]
+  (for i 0 n (put arr i v))
+  arr)
+
+# nil, booleans, numbers, a cfunction and heap values (array, string, table).
+(defn mixed-loop [arr n]
+  (for i 0 n
+    (put arr i (case (% i 7)
+                 0 nil 1 true 2 false 3 i 4 @[i] 5 (string "s" i) @{:k i})))
+  arr)
+
+(defn buf-loop [buf n]
+  (var acc 0)
+  (for i 0 n
+    (put buf i (% (* i 7) 256))
+    (+= acc (buf i)))
+  acc)
+
+# Out-of-range and non-integer stores leave the executor: growth, a fractional
+# key, a byte too large for a buffer (stored masked by the VM), a negative key.
+(defn edge-store [ds k v]
+  (for i 0 3 (put ds k v))
+  ds)
+
+(defn read-loop [arr n]
+  (var acc 0)
+  (for i 0 n (+= acc (arr i)))
+  acc)
+
+# A closure's environment slot read in a loop (ldu).
+(defn make-scaler [m]
+  (fn [arr n]
+    (var acc 0)
+    (for i 0 n (+= acc (* m (arr i))))
+    acc))
+
+(defn show [x] (string/format "%q" x))
+
+# --- quantum: two ev tasks interleave at every poll the executors charge.
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (def scale (make-scaler 3))
+    (for j 0 40
+      (note :a)
+      (def a (num-loop (array/new-filled (+ 20 j) 0) (+ 20 j)))
+      (+= acc (read-loop a (length a)))
+      (+= acc (scale a (length a)))
+      (+= acc (buf-loop (buffer/new-filled (+ 30 j) 0) (+ 30 j)))
+      (mixed-loop (array/new-filled 14 0) 14))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 20000 (note :b))
+    (ev/give done [:b 20000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+# --- GC: an aged array receives young heap values (barrier path) and
+# immediates (skipped barrier); collections must keep every heap value.
+(defn gc-run []
+  (def old (array/new-filled 64 0))
+  (for i 0 6 (gccollect))
+  (mixed-loop old 64)
+  (for i 0 4 (gccollect))
+  (def junk @[])
+  (for i 0 2000 (array/push junk @[i (string i)]))
+  (gccollect)
+  (def parts @[])
+  (each x old (array/push parts (show x)))
+  (num-loop old 64)
+  (fill-loop old 32 @{:late true})
+  (gccollect)
+  (array/push parts (show (old 0)) (show (old 40)))
+  (string/join parts " "))
+
+(defn main [&]
+  (print "num " (show (num-loop (array/new-filled 10 0) 10)))
+  (print "fill " (show (fill-loop (array/new-filled 6 0) 6 nil)) " "
+         (show (fill-loop (array/new-filled 6 0) 6 true)) " "
+         (show (fill-loop (array/new-filled 6 0) 6 math/sqrt)) " "
+         (show (fill-loop (array/new-filled 3 0) 3 "str")))
+  (print "mixed " (show (mixed-loop (array/new-filled 14 0) 14)))
+  (def b (buffer/new-filled 40 0))
+  (print "buf " (buf-loop b 40) " " (show b))
+  (print "grow " (show (edge-store (array/new-filled 2 0) 4 9)))
+  (print "frac " (try (show (edge-store (array/new-filled 4 0) 1.5 9)) ([e] (string "error: " e))))
+  (print "neg " (try (show (edge-store (array/new-filled 4 0) -1 9)) ([e] (string "error: " e))))
+  (print "bufbig " (try (show (edge-store (buffer/new-filled 4 0) 1 300)) ([e] (string "error: " e))))
+  (print "bufgrow " (try (show (edge-store (buffer/new-filled 2 0) 5 7)) ([e] (string "error: " e))))
+  (print "tuple " (try (show (edge-store [1 2 3] 0 9)) ([e] "error")))
+  (print "read " (read-loop (num-loop (array/new-filled 50 0) 50) 50))
+  (print "readbuf " (try (read-loop (buffer/new-filled 8 3) 9) ([e] (string "error: " e))))
+  (print "scale " ((make-scaler 2) @[1 2 3 4] 4))
+  (print "gc " (gc-run))
+  (print "quantum " (show (quantum-run))))
+
+(os/exit (do (main) 0))

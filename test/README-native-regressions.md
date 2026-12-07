@@ -219,7 +219,7 @@ fails the test.
   abstract without setter), and GC-barrier accounting: every case requires identical
   `BENDER_NATIVE_STAT_BARRIER_CALLS` deltas in the VM and native runs. In-range
   immediate array overwrites (nil, boolean, number, cfunction and pointer) require
-  one full barrier call per store by default and with `BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1`; the test-only experimental `=0` requires zero. The explicit heap-value case requires exactly one
+  zero barrier calls by default and with `BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=0` (the barrier returns before any effect for them; Phase 3h made this the default in the VM and native code alike), and one full barrier call per store with the diagnostic arm `BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1`. The explicit heap-value case requires exactly one
   `bender_gc_barrier` per native array store. A young-object survival check follows as a smoke
   test only: the collector marks promoted pages dirty at promotion and clears
   the flag only at a major that also resets ages, so `bender_collect_minor()`

@@ -116,7 +116,7 @@
   (put (p :resume) resume true)
   (if forward (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
   (publish out p sa sb)
-  (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
+  (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
   (out "NXLS_RETURN(" (string resume) ");"))
 
 # Cold exit before the op at pc (array guard failure or a body poll beyond
@@ -127,7 +127,7 @@
   (put (p :resume) pc true)
   (out (xb-label p pc) ":;")
   (publish out p (((p :a) :before) pc) (((p :b) :before) pc))
-  (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
+  (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
   (out "NXLS_RETURN(" (string pc) ");"))
 
 (defn- jump? [row]
@@ -284,8 +284,11 @@
     (out (if (= t :num) "double " "int ") (local slot t) " = " init ";"))
   (each k (p :constants)
     (out "const double nxls_k" (string k) "_ = bender_unwrap_number(d->constants[" (string k) "]);"))
-  (out "BenderNativePollView nxls_view_ = {0};")
-  (out "if (!bender_native_poll_view(1u, sizeof nxls_view_, &nxls_view_) || !nxls_view_.auto_suspend || !nxls_view_.quantum || !nxls_view_.remaining) NXLS_RETURN(-1);")
+  # AI-authored (Phase 3h): the executor invocation's borrowed poll view
+  # (bender-native-inline.h), shared with the executor's own polls.
+  (out "const BenderNativePollView *nxls_vp_ = bender_native_poll_cache_view(nxls_pc_);")
+  (out "if (!nxls_vp_) NXLS_RETURN(-1);")
+  (out "const BenderNativePollView nxls_view_ = *nxls_vp_;")
   (out "int nxls_it_ = 0, nxls_last_;")
   (out "int32_t nxls_cap_, nxls_done_;"))
 
@@ -321,7 +324,7 @@
   (out "  do {")
   (out "    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) NXLS_RETURN(-2);")
   (out "    NXLS_ENTRY(); NXLS_EDGE(); NXLS_TICK();")
-  (out "  } while (bender_native_poll_visible(&nxls_view_, 1));")
+  (out "  } while (bender_native_view_poll(&nxls_view_));")
   (out "#else")
   (out "  NXLS_RETURN(-2);")
   (out "#endif"))
@@ -347,7 +350,7 @@
        (string h) ".." (string l) "). */")
   (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag)
        "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_"
-       (if (p :calls) ", BenderFiber *f" "") ") {")
+       (if (p :calls) ", BenderFiber *f" "") ", BenderNativePollCache *nxls_pc_) {")
   (out "#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
   (emit-macros out p tag)
@@ -368,7 +371,7 @@
   (out "}")
   # The frame is current here (entry, or published at the previous chunk's
   # latch), so a refused reservation simply continues in the boxed header.
-  (out "if (!bender_native_poll_room_visible(&nxls_view_, nxls_cap_ - nxls_last_)) NXLS_RETURN(-1);")
+  (out "if (!bender_native_view_room(&nxls_view_, nxls_cap_ - nxls_last_)) NXLS_RETURN(-1);")
   (out "nxls_done_ = 0;")
   (out iter ":;")
   (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
@@ -401,8 +404,8 @@
       (out "if (nxls_done_" (if (if fq (not (p :call1)) false) (string " + " fq) "")
            " < nxls_cap_ - nxls_last_) { nxls_done_++; NXLS_RETIRE(" (string l) "); goto " iter "; }")
       (publish out p latch latch)
-      (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
-      (out "if (bender_native_poll_visible(&nxls_view_, 1)) {")
+      (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
+      (out "if (bender_native_view_poll(&nxls_view_)) {")
       (emit-expiry out)
       (out "}"))
     (do
@@ -410,8 +413,8 @@
       # A kernel whose m-th crossing is the chunk's cap-th joins here.
       (if (p :vector) (out "nxls_chunk_end_" (string h) "_:;"))
       (publish out p latch latch)
-      (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_ - nxls_last_);")
-      (out "if (nxls_last_ && bender_native_poll_visible(&nxls_view_, 1)) {")
+      (out "bender_native_view_consume(&nxls_view_, nxls_done_ - nxls_last_);")
+      (out "if (nxls_last_ && bender_native_view_poll(&nxls_view_)) {")
       (emit-expiry out)
       (out "}")))
   (out "NXLS_RETIRE(" (string l) ");")
@@ -453,7 +456,7 @@
   [out p tag]
   (out guard-condition)
   (out "{ uint64_t nxls_c_[3] = {0, 0, 0};")
-  (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ");")
+  (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ", &nxpc_);")
   # nxls_c_[2]: executor entries of in-place quantum refills (the resumed
   # executor's NX_ENTRY in the exit path).
   (out "#if BENDER_NATIVE_TELEMETRY\nnxl_ops_ += nxls_c_[0]; nxl_edges_ += nxls_c_[1]; " tag "_entries += nxls_c_[2];\n#else\n(void)nxls_c_;\n#endif")

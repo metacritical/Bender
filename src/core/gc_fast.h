@@ -13,11 +13,16 @@ static inline int bender_gc_value_immediate(Bender value) {
            type == BENDER_POINTER;
 }
 
-/* AI-authored switch contract: undefined or any nonzero integer constant uses the full barrier.
- * Explicit numeric 0 enables the unapproved experiment for testing only.
- * A bare -D defines it to 1. */
+/* AI-authored switch contract (Phase 3h): undefined or 0 skips the barrier
+ * call for an immediate value in an in-range array overwrite, in the VM's
+ * generic stores and in native code alike (src/include/bender-native-inline.h
+ * reads the same switch), so both tiers keep identical barrier telemetry.
+ * The barrier returns before any effect for exactly these values, so only
+ * the work_barrier_calls counter can tell the difference. Any nonzero value
+ * (a bare -D defines it to 1) restores the full barrier call everywhere, the
+ * diagnostic arm. Growth stores always call the full barrier. */
 #ifndef BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE 1
+#define BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE 0
 #endif
 
 static inline void bender_gc_barrier_value(void *object, Bender value) {
