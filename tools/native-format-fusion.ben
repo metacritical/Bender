@@ -204,6 +204,7 @@
   (out "  f->stacktop = f->stackstart;")
   (out "  *pc = d->bytecode + " next ";")
   (out "  bender_native_set_pc(f, d->bytecode + " next ");")
+  (out "  if (nxhit_ == 3) { NX_FLUSH(); bender_native_alias_after_call(); NX_VMEXIT(); NX_EXIT(" next ", BENDER_NATIVE_VM); }")
   (out "  goto L" next "; } }")
   (out "#endif"))
 

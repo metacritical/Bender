@@ -29,6 +29,16 @@ grep -q 'bender_native_leaf_call(f, ' "$root/l-native/native.c" ||
     { echo "no leaf call site emitted" >&2; exit 1; }
 grep -q 'bender_native_format_push(f, ' "$root/l-native/native.c" ||
     { echo "no format fusion site emitted" >&2; exit 1; }
+# fused-quantum has one fused site and fused-quantum2 two.
+fused_sites() {
+    id=$(sed -n "s/^\([0-9]*\) $1\$/\1/p" "$root/l-native/native-executors.txt")
+    awk "/^static BenderNativeStep nx_$id\(/,/^#undef NX_BOUNDARY/" "$root/l-native/native.c" |
+        grep -c 'bender_native_format_push(f, '
+}
+test "$(fused_sites fused-quantum)" -eq 1 ||
+    { echo "fused-quantum lacks its fused site" >&2; exit 1; }
+test "$(fused_sites fused-quantum2)" -eq 2 ||
+    { echo "fused-quantum2 lacks two fused sites" >&2; exit 1; }
 BENDER_NO_PROFILE=1 ./build/bender test/native-leaf-calls.ben >"$root/interp.out"
 BENDER_NO_PROFILE=1 BENDER_JIT=off "$root/l" >"$root/native.out" 2>"$root/native.err"
 if grep -q 'registration refused' "$root/native.err"; then

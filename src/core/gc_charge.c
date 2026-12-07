@@ -7,10 +7,10 @@
  * would observe collections at different points. bender_gc_charge_birth
  * adds to the counters maybe_collect reads exactly what a slab or large
  * birth of `size` bytes by the requesting fiber adds in bender_gcalloc and
- * bender_slab_alloc's bump path: the major pressure (next_collection), the
- * fiber's nursery and lifetime bytes and, for a plain (non-proc) running
- * fiber, the global young bytes. The block count is not charged: there is
- * no block for a sweep to retire. The trigger counters charged here are
+ * bender_slab_alloc: the major pressure (next_collection) and the fiber's
+ * nursery and lifetime bytes. The block count is not charged: there is no
+ * block for a sweep to retire. Collection timing is outside the native
+ * contract; this keeps the collection counts in line with the VM's. The trigger counters charged here are
  * reset by the collections they trigger; gc_total_bytes is monotonic in the
  * VM too (it only decides when a fiber has earned its own pages). */
 #ifndef BENDER_AMALG
@@ -36,6 +36,10 @@ void bender_gc_charge_birth(size_t size) {
         req->gc_nursery_bytes += slot;
         req->gc_total_bytes += slot;
     }
-    if (NULL == req || (req == bender_vm.fiber && NULL == req->proc))
-        bender_vm.gc_young_bytes += slot;
+    /* The global young bytes are deliberately not charged. In the VM the
+     * dead result strings of a steady loop come back off the young free
+     * list, whose pop path charges no young bytes, and each one is a block
+     * that raises the global-minor threshold (block_count * 256); charging
+     * young bytes without the block fired about ten times the VM's global
+     * minors on a format/push churn probe. */
 }

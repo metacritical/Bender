@@ -138,7 +138,9 @@ int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
     bender_native_poll_consume(1); /* buffer/push-string's CALL */
     buffer->count += view.count;
     *out = dest;
-    return 1;
+    /* JOP_CALL's GC check after buffer/push-string: the executor collects
+     * and leaves at the next PC (3), as the leaf-call path does. */
+    return bender_native_gc_due() ? 3 : 1;
 #else
     (void)fiber; (void)format_callee; (void)push_callee; (void)argc;
     (void)argv; (void)dest; (void)out;

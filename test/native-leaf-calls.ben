@@ -125,14 +125,20 @@
     (buffer/push-string buf (string/format "%d\n" i))
     (when (> (length buf) 2000) (buffer/clear buf)))
   (length buf))
+# Two fused sites per iteration. The shape matters: when both formats
+# share one result slot the emitter refuses the second fusion, so the
+# suite checks that this definition really carries two sites.
 (defn fused-quantum2 [n]
   (def buf (buffer/new 4096))
+  (def buf2 (buffer/new 4096))
+  (var x 0)
   (for i 0 n
     (note :a)
     (buffer/push-string buf (string/format "%x;" i))
-    (buffer/push-string buf (string/format "%d\n" i))
-    (when (> (length buf) 2000) (buffer/clear buf)))
-  (length buf))
+    (set x (+ i 1))
+    (buffer/push-string buf2 (string/format "%d\n" x))
+    (when (> (length buf) 2000) (buffer/clear buf) (buffer/clear buf2)))
+  (+ (length buf) (length buf2)))
 (defn quantum-with [task]
   (array/clear qlog)
   (ev/timeslice true)
