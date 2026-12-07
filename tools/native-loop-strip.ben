@@ -42,6 +42,7 @@
 #    set at every definition; an exit publishes them only if it is set.
 (import ./native-loop-strip-plan :as lsp)
 (import ./native-loop-strip-array :as lsa)
+(import ./native-loop-strip-int :as lsi)
 
 (defn plan [d eligible skip] (lsp/plan d eligible skip))
 
@@ -173,6 +174,11 @@
     (if fmas (if (= op 'ldc) (fmas (- pc 1)) false) false) nil
     (if fmas (if (= op 'call) (fmas (- pc 2)) false) false)
     (out (local dst :num) " = nxls_fm_;")
+    # AI-authored (Phase 3h step 4): bit ops, shifts, mod/rem/divf
+    # (tools/native-loop-strip-int.ben); a range check exits before the op.
+    (lsi/op? op)
+    (do (if (lsi/cold? p pc row) (array/push (p :cold) pc))
+        (lsi/emit out p pc row local (xb-label p pc)))
     (if (lsp/binary-ops op) true (lsp/immediate-ops op))
     (do
       (def sym (if (lsp/binary-ops op) (lsp/binary-ops op) (lsp/immediate-ops op)))
@@ -337,6 +343,7 @@
   (def iter (string "nxls_iter_" h "_"))
   (put p :resume @{})
   (put p :cold @[])
+  (put p :int-facts (lsi/facts p))
   # Forward targets inside the region need C labels.
   (def targets @{})
   (var pc h)
@@ -448,6 +455,10 @@
         (put p :vector ((typed-fn "native-loop-strip-vector.ben" 'plan) p))
         (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
     (++ i))
+  (var shifts false)
+  (set i 0)
+  (while (< i (length hs)) (if (lsi/shifts? (plans (hs i))) (set shifts true)) (++ i))
+  (if shifts (out lsi/helpers))
   (each h hs (emit-function out (plans h) tag))
   (out "#endif"))
 

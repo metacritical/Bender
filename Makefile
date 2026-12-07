@@ -85,7 +85,7 @@ BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
-	tools/native-loop-strip-typed.ben tools/native-loop-strip-vector.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
+	tools/native-loop-strip-typed.ben tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
@@ -996,7 +996,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups
+test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1137,7 +1137,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC
 test-gc-proc-minor-no-candidates: build/c/bender.c
 	BENDER_AOT_TEST_ROOT="$${TMPDIR:-/tmp}" CC="$(HOSTCC)" sh test/suite-gc-proc-minor-no-candidates.sh
 
-test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-inline-helpers test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit
+test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-inline-helpers test-native-int-ops test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -1228,6 +1228,17 @@ test-native-recursive-loops: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-recursive-loops does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-recursive-loops.sh
+
+# AI-authored Phase 3h step 4 gate: integer and bit ops (bit immediates,
+# shifts, mod, exact integer rem) and buffer/string receivers in loop strips,
+# generic executors and helper bodies, differential against the interpreter
+# over edge values, errors and error PCs (test/suite-native-int-ops.sh).
+.PHONY: test-native-int-ops
+test-native-int-ops: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-int-ops requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-int-ops does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-int-ops.sh
 
 # AI-authored Phase 3h gate: inline executor helpers (borrowed-view polls,
 # inline array/buffer stores and buffer reads) against the interpreter,

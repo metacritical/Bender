@@ -1,0 +1,287 @@
+# AI-authored fixture for test/suite-native-int-ops.sh (Phase 3h step 4).
+#
+# Integer and bit operations under --native must match the interpreter bit
+# for bit, including errors and the PC that raises them. Every op runs over
+# all pairs of the edge values below in three native tiers:
+#   s-*  an innermost loop with array receivers only: the general unboxed
+#        loop strip (tools/native-loop-strip-int.ben);
+#   e-*  the same op in an outer loop around a trivial inner loop: the
+#        generic boxed frame executor (tools/loop-executor.ben);
+#   h-*  a one-op function called from a loop: an inlined helper body
+#        (tools/native-helper-body.ben).
+# A raising op stops its loop; the driver records the index, the message and
+# the raising frame's PC, then resumes after that pair. Results are printed
+# as raw IEEE bits (sign of zero and NaN payloads included).
+
+(defn nan-bits [hi lo]
+  (def b (buffer (marshal math/nan)))
+  (put b 8 hi) (put b 7 0xf8) (put b 1 lo)
+  (unmarshal b))
+(defn bits [x]
+  (def b (marshal x))
+  (if (= 9 (length b))
+    (string/format "%02x%02x%02x%02x%02x%02x%02x%02x" (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1))
+    (string/format "%q" x)))
+
+(def vals @[0 -0.0 1 -1 2 3 5 7 -7 31 32 33 -31 -32 255 256 65535
+            2147483647 -2147483648 2147483648 -2147483649 4294967295 4294967296
+            -4294967296 1103515245 4503599627370496 9007199254740991 -9007199254740991
+            9007199254740992 -9007199254740992 9007199254740993 1e300
+            1.5 -1.5 0.5 -0.5 2147483647.5 math/nan (nan-bits 0xff 0x22) math/inf (- math/inf)])
+(def nv (length vals))
+(def np (* nv nv))
+(def xs (array/new-filled np 0))
+(def ys (array/new-filled np 0))
+(for i 0 nv (for j 0 nv (put xs (+ (* i nv) j) (vals i)) (put ys (+ (* i nv) j) (vals j))))
+
+# Unboxed strips (s-*): innermost loops, array receivers, no calls.
+(defn s-band [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (band x y))
+    (++ i)))
+(defn s-bor [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (bor x y))
+    (++ i)))
+(defn s-bxor [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (bxor x y))
+    (++ i)))
+(defn s-bnot [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (bnot x))
+    (++ i)))
+(defn s-shl [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (blshift x y))
+    (++ i)))
+(defn s-shr [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (brshift x y))
+    (++ i)))
+(defn s-ushr [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (brushift x y))
+    (++ i)))
+(defn s-mod [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (mod x y))
+    (++ i)))
+(defn s-rem [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (% x y))
+    (++ i)))
+(defn s-div [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (div x y))
+    (++ i)))
+(defn s-imm [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (+ (band x 255) (bor x 7) (bxor x 1) (blshift x 3) (brshift x 2) (brushift x 1)
+                (blshift x -1) (brshift x 40) (brushift x 33)))
+    (++ i)))
+# Chains: results proven int32 feed later bit ops without a range check.
+(defn s-chain [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (bxor (band x y) (blshift (bor x 7) 3) (bnot (brshift x 2)) (brushift (bxor x 255) 1)))
+    (++ i)))
+(defn s-mixed [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (+ (% (band x 65535) 7) (mod (bor x 1) -3) (div (bxor x 3) 5)))
+    (++ i)))
+
+# Generic executor (e-*): the op sits in an outer loop (nested-cycle refusal).
+(defn e-band [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (band x y))
+    (++ i)))
+(defn e-bor [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (bor x y))
+    (++ i)))
+(defn e-bxor [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (bxor x y))
+    (++ i)))
+(defn e-bnot [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (bnot x))
+    (++ i)))
+(defn e-shl [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (blshift x y))
+    (++ i)))
+(defn e-shr [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (brshift x y))
+    (++ i)))
+(defn e-ushr [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (brushift x y))
+    (++ i)))
+(defn e-mod [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (mod x y))
+    (++ i)))
+(defn e-rem [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (% x y))
+    (++ i)))
+(defn e-div [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (div x y))
+    (++ i)))
+(defn e-imm [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (var j 0)
+    (while (< j 1) (++ j))
+    (put out i (+ (band x 255) (bor x 7) (bxor x 1) (blshift x 3) (brshift x 2) (brushift x 1)
+                (blshift x -1) (brshift x 40) (brushift x 33)))
+    (++ i)))
+
+(defn h-rem [x y] (% x y))
+(defn h-mod [x y] (mod x y))
+(defn h-band [x y] (band x y))
+(defn h-imm [x] (+ (band x 255) (bor x 7) (bxor x 1) (brushift x 1)))
+(defn h-loop [xs ys out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def y (ys i))
+    (put out i (+ (h-rem x y) (h-mod x y) (h-band x y) (h-imm x)))
+    (++ i)))
+
+(defn run-one [f xs ys out start n]
+  (def fb (fiber/new (fn [] (f xs ys out start n)) :e))
+  (def r (resume fb))
+  (if (= (fiber/status fb) :error)
+    (do
+      (def frames (debug/stack fb))
+      [r ((first frames) :pc) ((first frames) :name)])
+    nil))
+
+(defn run [lbl f]
+  (def out (array/new-filled np nil))
+  (var start 0)
+  (def errs @[])
+  (while (< start np)
+    (def e (run-one f xs ys out start np))
+    (if e
+      (do
+        # The first unwritten index raised.
+        (var k start)
+        (while (not (nil? (out k))) (++ k))
+        (array/push errs (string k ":" (e 2) "@" (e 1) ":" (e 0)))
+        (put out k :err)
+        (set start (+ k 1)))
+      (set start np)))
+  (prin lbl)
+  (each x out (prin " " (if (= x :err) "E" (bits x))))
+  (print)
+  (each e errs (print lbl " error " e)))
+
+# Repeat so every loop is hot well past any warm-up.
+(var reps 2)
+(while (> reps 0)
+  (-- reps)
+  (each [lbl f] [["s-band" s-band] ["s-bor" s-bor] ["s-bxor" s-bxor] ["s-bnot" s-bnot]
+                   ["s-shl" s-shl] ["s-shr" s-shr] ["s-ushr" s-ushr] ["s-mod" s-mod]
+                   ["s-rem" s-rem] ["s-div" s-div] ["s-imm" s-imm] ["s-chain" s-chain]
+                   ["s-mixed" s-mixed]
+                   ["e-band" e-band] ["e-bor" e-bor] ["e-bxor" e-bxor] ["e-bnot" e-bnot]
+                   ["e-shl" e-shl] ["e-shr" e-shr] ["e-ushr" e-ushr] ["e-mod" e-mod]
+                   ["e-rem" e-rem] ["e-div" e-div] ["e-imm" e-imm]
+                   ["h-loop" h-loop]]
+    (run lbl f)))

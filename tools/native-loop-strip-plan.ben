@@ -24,6 +24,9 @@
 # (header state = latch state). The latch state must be the same after both.
 (import ./native-tvec-loop :as planner)
 (import ./native-tvec-cfg :as cfg)
+# AI-authored (Phase 3h step 4): bit, shift and mod/rem/divf ops
+# (tools/native-loop-strip-int.ben). They read and write :num like + and *.
+(import ./native-loop-strip-int :as lsi)
 
 (def binary-ops {'add "+" 'addd "+" 'sub "-" 'subd "-" 'mul "*" 'muld "*" 'div "/" 'divd "/"})
 (def immediate-ops {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
@@ -192,7 +195,7 @@
     (def st (table/clone state))
     (var result nil)
     (cond
-      (if (binary-ops op) true (immediate-ops op))
+      (if (binary-ops op) true (if (immediate-ops op) true (lsi/op? op)))
       (do (each u (row :uses) (need st u :num)) (set result :num))
       (if (compare-ops op) true (compare-imm-ops op))
       (do (each u (row :uses) (need st u :num)) (set result :bool))
@@ -368,8 +371,8 @@
   (var pc h)
   (while (<= pc l)
     (def op ((rows pc) :op))
-    (if (if (binary-ops op) true (if (immediate-ops op) true (if (compare-ops op) true
-          (if (compare-imm-ops op) true (cfg/contains? admitted-ops op))))) nil
+    (if (if (binary-ops op) true (if (immediate-ops op) true (if (compare-ops op) true (if (lsi/op? op) true
+          (if (compare-imm-ops op) true (cfg/contains? admitted-ops op)))))) nil
       (if (cfg/contains? found op) nil (array/push found op)))
     (++ pc))
   (if (empty? found) "" (string " ops=" (string/join (map string found) ","))))
