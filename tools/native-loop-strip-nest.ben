@@ -1,0 +1,115 @@
+# AI-authored (Phase 3h step 7): whole loop nests in the general unboxed loop
+# strip (tools/native-loop-strip.ben, planner tools/native-loop-strip-plan.ben).
+#
+# A strip region [H, L] used to be an innermost loop: every edge inside it was
+# forward and the latch L -> H was its only back edge. A nest region may also
+# contain inner loops: back edges b -> t with H < t < b < L, one latch per
+# inner header. Everything else is unchanged (forward edges, any number of
+# exits, the outer latch L -> H as the only edge back to H).
+#
+# Planner: the typing pass sweeps [H, L] in PC order as before; the state an
+# inner latch carries back is joined into its header on the next sweep, until
+# no inner header's back-edge state changes (a monotone join over a finite
+# lattice: orig < lazy < written, conflicts :dead or refused).
+#
+# Polls: the VM polls at every jump with a non-positive offset (vm.c,
+# vm_backedge_poll(DS <= 0)), so every inner latch crossing is a poll, charged
+# like a body poll against the chunk's reservation. A crossing beyond the
+# reservation publishes the frame (the state the back edge carries) and polls
+# for real at the inner latch: a trip exits with BENDER_NATIVE_INTERRUPT at
+# that latch PC (return code -3 - b), exactly as the boxed jump would; after
+# a poll that did not trip, a new chunk is reserved and the inner loop goes
+# on (a refused reservation resumes the boxed inner header, the frame is
+# current). Integer facts (tools/native-loop-strip-int.ben) know nothing at
+# an inner header.
+#
+# Written without gensym-producing macros: loaded for every strip.
+
+(defn- check [x reason] (if x nil (error reason)))
+
+(defn inner-edges
+  "Inner back edges of the region [h, l]: inner header -> its latch PC.
+  `backedges` are [source target] pairs (target dominates source). Errors
+  refuse the region."
+  [rows h l backedges]
+  (def inner @{})
+  (var i 0)
+  (while (< i (length backedges))
+    (def b ((backedges i) 0))
+    (def t ((backedges i) 1))
+    (if (if (<= h b l) (not= b l) false)
+      # A back edge to a header before H leaves the region (an exit).
+      (if (>= t h)
+        (do
+          (check (> t h) :multi-latch)
+          (check (< t b) :inner-self-loop)
+          (check (nil? (inner t)) :inner-multi-latch)
+          (def op ((rows b) :op))
+          (check (if (= 'jmp op) true (if (= 'jmpif op) true (= 'jmpno op))) :inner-latch-op)
+          (check (= t (+ b (((rows b) :args) (if (= 'jmp op) 0 1)))) :inner-latch-target)
+          (put inner t b))))
+    (++ i))
+  inner)
+
+(defn inner-latch?
+  "True when pc -> target is an inner back edge of the plan or region."
+  [inner pc target]
+  (if inner (= pc (inner target)) false))
+
+(defn interrupt-code
+  "Strip return code: the poll at inner latch b tripped."
+  [b]
+  (- -3 b))
+
+(defn- site-polls
+  "pc -> polls the strip charges at that PC (call1/calli reads, a math/fma
+  site at its push3, an inlined call site at its call PC)."
+  [p]
+  (def out @{})
+  (def rows (p :rows))
+  (var pc (p :H))
+  (while (<= pc (p :L))
+    (def op ((rows pc) :op))
+    (if (if (= op 'call1) true (= op 'calli)) (put out pc 1))
+    (++ pc))
+  (def fmas (p :fmas))
+  (if fmas
+    (do (def ks (keys fmas))
+        (var i 0)
+        (while (< i (length ks)) (put out (ks i) 1) (++ i))))
+  (def cx (p :calls-cx))
+  (if cx
+    (do (def ks (keys (cx :sites)))
+        (var i 0)
+        (while (< i (length ks)) (put out (ks i) (((cx :sites) (ks i)) :maxp)) (++ i))))
+  out)
+
+(defn reach
+  "pc -> the most polls charged on a forward path from pc before the next
+  latch crossing (inner or outer) or exit, and :total, every charged poll of
+  the region. A crossing reserves its own poll plus its header's reach, so
+  no site of the following iteration finds the chunk spent."
+  [p]
+  (def polls (site-polls p))
+  (def rows (p :rows))
+  (def h (p :H))
+  (def l (p :L))
+  (def out @{})
+  (var pc l)
+  (while (>= pc h)
+    (var best 0)
+    (def succ ((rows pc) :successors))
+    (var i 0)
+    (while (< i (length succ))
+      (def s (succ i))
+      (if (if (> s pc) (<= s l) false)
+        (if (> (out s) best) (set best (out s))))
+      (++ i))
+    (put out pc (+ best (if (polls pc) (polls pc) 0)))
+    (-- pc))
+  (var total 0)
+  (def vs (values polls))
+  (var i 0)
+  (while (< i (length vs)) (set total (+ total (vs i))) (++ i))
+  (put out :total total)
+  out)

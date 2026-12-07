@@ -26,8 +26,9 @@
 # exactly once at its own PC). Nothing is written before the checks pass.
 #
 # Integer facts: a forward must-analysis over the region (every inner edge is
-# forward; the header starts empty, so neither the entry values nor the
-# latch's loop-carried values are assumed) marks slots whose current C
+# forward but a nest's inner latches; the header and every inner header start
+# empty, so neither the entry values nor the latches' loop-carried values are
+# assumed) marks slots whose current C
 # local is an exact int32 (:i32: bit-op and signed-shift results, ldi
 # immediates and copies of either) or uint32 (:u32: sru/sruim results). A
 # check the fact already proves is omitted; the conversion is then exact.
@@ -130,9 +131,13 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
   (def preds (preds-of rows h l))
   (def before @{h @{}})
   (def after @{})
+  # AI-authored (Phase 3h step 7): nothing is known at an inner loop header
+  # of a nest (its latch's values are not met here).
+  (def inner (p :inner))
   (var pc h)
   (while (<= pc l)
-    (if (> pc h)
+    (if (if inner (inner pc) false) (put before pc @{}))
+    (if (if (> pc h) (if inner (nil? (inner pc)) true) false)
       (do
         (def ps (if (preds pc) (preds pc) @[]))
         (var acc nil)

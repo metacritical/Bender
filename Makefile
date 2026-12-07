@@ -1001,7 +1001,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges
+test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1279,6 +1279,18 @@ test-native-call-edges: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-call-edges does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-call-edges.sh
+
+# AI-authored Phase 3h step 7 gate: whole loop nests as unboxed loop strips
+# (inner loops, their polls, eq/neq and calli reads), differential against
+# the interpreter over results, errors and their frames at every poisoned
+# position, aliasing, an ev quantum interleaving, refill 0, the GC verifiers
+# and forced deopt (test/suite-native-loop-nests.sh).
+.PHONY: test-native-loop-nests
+test-native-loop-nests: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-loop-nests requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-loop-nests does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-loop-nests.sh
 
 # AI-authored Phase 3h gate: inline executor helpers (borrowed-view polls,
 # inline array/buffer stores and buffer reads) against the interpreter,

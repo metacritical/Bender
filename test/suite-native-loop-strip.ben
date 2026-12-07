@@ -85,10 +85,11 @@
             "flip-loop" "nested-sum" "spin-loop"]
   (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (on :log))
           (string "planner admits the loop in " name)))
-(assert (peg/find ~(* "loop-strip nested-sum " :d+ ".." :d+ " refused nested-cycle") (on :log))
-        "outer loop of a nest is refused")
+# AI-authored (Phase 3h step 7): the outer loop of a nest is a strip too.
+(assert (= 2 (length (peg/find-all ~(* "loop-strip nested-sum " :d+ ".." :d+ " admitted") (on :log))))
+        "both loops of the nest are admitted")
 (def marker "General unboxed loop strip")
-(assert (= 9 (length (string/find-all marker (on :c)))) "nine strips emitted")
+(assert (= 10 (length (string/find-all marker (on :c)))) "ten strips emitted")
 (assert (empty? (string/find-all marker (off :c))) "BENDER_NATIVE_LOOP_STRIP=0 emits no strip")
 (assert (not (string/find "loop-strip " (off :log))) "disabled emitter never plans")
 
@@ -117,7 +118,7 @@
     (put totals k (+ (totals k) (first m)))))
 (def executors-live (peg/find ~(* "available " (range "19") :d* " frame executors") eon))
 (when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
-  (assert (= 9 (length probe-lines)) "every strip reports its probe"))
+  (assert (= 10 (length probe-lines)) "every strip reports its probe"))
 (when (and executors-live (not (empty? probe-lines)))
   (assert (> (totals :exits) 1000) (string "strips ran and exited " (totals :exits)))
   (assert (> (totals :refused) 0) "wrong-typed entry slots fell back to the boxed code")
@@ -131,9 +132,10 @@
             "partition!" "dot" "matmul!" "cond-set" "cond-flag" "last-pos"]
   (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (aon :log))
           (string "planner admits the array loop in " name)))
-# Both Hoare scans of a recursive (self-loading) function reach the planner.
-(assert (= 2 (length (peg/find-all ~(* "loop-strip hoare! " :d+ ".." :d+ " admitted") (aon :log))))
-        "self-loading function's inner loops are admitted")
+# Both Hoare scans of a recursive (self-loading) function reach the planner
+# (AI-authored, Phase 3h step 7: and the partition loop around them, a nest).
+(assert (= 3 (length (peg/find-all ~(* "loop-strip hoare! " :d+ ".." :d+ " admitted") (aon :log))))
+        "self-loading function's loops are admitted")
 (assert (empty? (string/find-all marker (aoff :c))) "no array strip when disabled")
 (def [acon aoon aeon] (sh-run [(aon :bin)] run-env "array-on-run"))
 (def [acoff aooff aeoff] (sh-run [(aoff :bin)] run-env "array-off-run"))

@@ -161,7 +161,11 @@
               (out (local d0 :num) " = " (local (uses 0) :num) " / nxls_q_; }"))
           (out (local d0 :num) " = " (local (uses 0) :num) " " sym " " rhs ";")))
     ((ops :compare) op)
-    (out (local d0 :bool) " = __builtin_" ((ops :compare) op) "(" (local (uses 0) :num) ", " (local (uses 1) :num) ");")
+    (do (def f ((ops :compare) op))
+        # eq / neq (Phase 3h step 7) are infix entries.
+        (if (if (= f "==") true (= f "!="))
+          (out (local d0 :bool) " = (" (local (uses 0) :num) " " f " " (local (uses 1) :num) ");")
+          (out (local d0 :bool) " = __builtin_" f "(" (local (uses 0) :num) ", " (local (uses 1) :num) ");")))
     ((ops :compare-imm) op)
     (do (def f ((ops :compare-imm) op))
         (def x (local (uses 0) :num))
@@ -177,8 +181,8 @@
     ((ops :read) op)
     (do (def id ((cx :kw) (st (args 1))))
         (lsa/emit-read out {:bytes (p :bytes)} pc
-                       {:op (if (= op 'call1) 'in op) :args [(args 0) id (args 2)]} local xb)
-        (if (= op 'call1) (out "nxls_sp_++;")))
+                       {:op (if (= op 'call1) 'in (if (= op 'calli) 'inim op)) :args [(args 0) id (args 2)]} local xb)
+        (if (if (= op 'call1) true (= op 'calli)) (out "nxls_sp_++;")))
     (= op 'jmp) (out "goto " (lab (+ pc (args 0))) ";")
     (if (= op 'jmpif) true (= op 'jmpno))
     (out "if (" (if (= op 'jmpno) "!" "") (local (args 0) :bool) ") goto " (lab (+ pc (args 1))) ";")

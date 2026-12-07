@@ -110,13 +110,13 @@
   (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
 
 (defn emit-read
-  "call1/in/get (slot key) or inim/geti (immediate key) into a :num local."
+  "call1/in/get (slot key) or calli/inim/geti (immediate key) into a :num local."
   [out p pc row local xb]
   (def op (row :op))
   (def args (row :args))
   (def recv (args 1))
   (out "{")
-  (def ix (if (if (= op 'inim) true (= op 'geti))
+  (def ix (if (if (= op 'inim) true (if (= op 'geti) true (= op 'calli)))
             (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
                 (string (args 2)))
             (do (index-guard out (local (args 2) :num) recv xb) "nxls_ix_")))
@@ -132,7 +132,7 @@
     (do (out "  Bender nxls_el_ = " (elems recv) "[" ix "];")
         (out "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";")
         (out "  nxls_rv_ = bender_unwrap_number(nxls_el_);")))
-  (when (= op 'call1)
+  (when (if (= op 'call1) true (= op 'calli))
     # vm_superop_call: overflow check, the poll, then the container fast path
     # (no pending argument, push room). Charged only after every guard.
     (out "  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto " xb ";")

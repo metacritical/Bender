@@ -268,10 +268,10 @@
     ((ops :read) op)
     (do (def r (st (args 1)))
         (check (handle-kw? cx r) :callee-receiver)
-        (if (= op 'call1) (check (((cx :handles) ((cx :kw) r)) :data) :call-not-data))
+        (if (if (= op 'call1) true (= op 'calli)) (check (((cx :handles) ((cx :kw) r)) :data) :call-not-data))
         (note-use! cx ((cx :kw) r) :recv nil)
         (if (= :slot ((ops :read) op)) (need (args 2) :num))
-        (if (= op 'call1) (put an :polls (+ 1 (an :polls))))
+        (if (if (= op 'call1) true (= op 'calli)) (put an :polls (+ 1 (an :polls))))
         :num)
     (if (= op 'jmpif) true (= op 'jmpno)) (do (need (args 0) :bool) nil)
     (= op 'jmp) nil
@@ -435,7 +435,7 @@
       # A read whose receiver is a handle; a call1 only of a known data value
       # (an unresolved function would refuse the strip at every entry).
       (def id ((cx :kw) (st ((row :args) 1))))
-      (if (= op 'call1) (check (((cx :handles) id) :data) :call-not-data))
+      (if (if (= op 'call1) true (= op 'calli)) (check (((cx :handles) id) :data) :call-not-data))
       (note-use! cx id :recv nil)
       (put (cx :reads) pc id)
       (if (= :slot (((cx :ops) :read) op)) (need st ((row :args) 2) :num))
