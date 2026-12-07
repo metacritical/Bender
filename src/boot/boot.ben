@@ -7824,6 +7824,8 @@
      "src/core/vm_tvec.h"
      # AI-authored (C1): frame-install lazy native-attach probe for run_vm.
      "src/core/vm_native_attach.h"
+     # AI-authored (P3h): opcode handler list (op_lookup and the slow-path switch).
+     "src/core/vm_op_labels.h"
      # AI-authored: sru/sruim :>>> dispatch with the :>> fallback (vm.c-private).
      "src/core/vm_ushr.h"
      # AI-authored (Phase 3g): + and * operand-order pin (vm.c-private).

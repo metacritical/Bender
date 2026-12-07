@@ -37,9 +37,10 @@
  * The slow path consults no runtime switch on this route: the arena and lane
  * switches are read once when the slab state is created (which the fast path
  * requires to have happened), the strict trace only on a free-list pop, and
- * the heap and GC verifiers only inside collections. The two compile-time
- * hooks on the route are mirrored (BENDER_ALLOC_COUNT and the native
- * telemetry work counters) or disable the fast path (BENDER_HEAP_FILE_CHECK).
+ * the heap and GC verifiers only inside collections. The compile-time hooks
+ * on the route are mirrored (BENDER_ALLOC_COUNT) or disable the fast path
+ * (BENDER_HEAP_FILE_CHECK); while the runtime work counters are on
+ * (bender_native_work_counters), bender_gcalloc_inline skips it.
  * BENDER_GC_ALLOC_FAST=0 compiles it out for differential testing. */
 #ifndef BENDER_GC_ALLOC_FAST_H
 #define BENDER_GC_ALLOC_FAST_H
@@ -123,12 +124,11 @@ static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size)
     if (NULL == req->proc) {
         bender_vm.gc_young_bytes += slot;
     }
-    /* bender_gcalloc's header path. */
-#if (defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY) || defined(BENDER_ALLOC_COUNT)
-    bender_vm.work_allocations++;
-    bender_vm.work_alloc_bytes += size;
-#endif
+    /* bender_gcalloc's header path. The work counters count here only in a
+     * BENDER_ALLOC_COUNT build; otherwise a counted allocation never comes
+     * here (bender_gcalloc_inline). */
 #ifdef BENDER_ALLOC_COUNT
+    BENDER_WORK_ALLOC(size);
     if (type == BENDER_MEMORY_BUFFER) bender_vm.alloc_count_buffers++;
 #endif
     mem->flags = type;
@@ -164,6 +164,12 @@ static inline void *bender_gcalloc_inline(enum BenderMemoryType type, size_t siz
 #ifdef BENDER_NATIVE_V2_TEST
     bender_native_v2_test_effect();
 #endif
+    /* AI-authored (P3h): while the runtime work counters are on, every
+     * allocation takes the slow path, which counts it. Keeping the check out
+     * of bender_gcalloc_fast keeps that function exactly as without
+     * executors, which the inliner then treats alike (a check inside it cost
+     * the inlining at about 200 call sites). */
+    if (BENDER_GC_ALLOC_UNLIKELY(BENDER_WORK_COUNTING_FAST())) return bender_gcalloc_slow(type, size);
     void *mem = bender_gcalloc_fast(type, size);
     if (BENDER_GC_ALLOC_UNLIKELY(NULL == mem)) mem = bender_gcalloc_slow(type, size);
     return mem;

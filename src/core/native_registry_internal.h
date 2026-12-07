@@ -11,6 +11,8 @@ typedef struct {
     int ambiguous;
 } BenderNativeRegistrySnapshot;
 uint32_t bender_native_registry_generation_hint(void);
+/* AI-authored (P3h): see bender_native_work_counters (native_registry.c). */
+extern int bender_native_work_counting;
 /* AI-authored (native-regression fix): inline twin of bender_native_region_allowed for the VM's
  * attach points, where `n` is known non-NULL. */
 static inline int bender_native_region_bit(const BenderNativeCode *n, uint32_t pc) {

@@ -348,9 +348,32 @@ typedef struct {
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
 #if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
-#define BENDER_GC_WORK_TICK(field) (++bender_vm.field)
+/* AI-authored (P3h): counted only once requested (bender_native_work_counters,
+ * native_registry.c), so a runtime that nobody reads the counters of pays one
+ * predictable branch instead of the read-modify-writes. */
+extern int bender_native_work_counting;
+#define BENDER_WORK_COUNTING() (bender_native_work_counting)
+#define BENDER_GC_WORK_TICK(field) ((void)(bender_native_work_counting && ++bender_vm.field))
 #else
+#define BENDER_WORK_COUNTING() 0
 #define BENDER_GC_WORK_TICK(field) ((void)0)
+#endif
+/* The allocation work counters: always under BENDER_ALLOC_COUNT (a
+ * measurement build), otherwise like the ticks above. */
+#ifdef BENDER_ALLOC_COUNT
+#define BENDER_WORK_ALLOC(size) do { \
+    bender_vm.work_allocations++; bender_vm.work_alloc_bytes += (size); } while (0)
+#else
+#define BENDER_WORK_ALLOC(size) do { if (BENDER_WORK_COUNTING()) { \
+    bender_vm.work_allocations++; bender_vm.work_alloc_bytes += (size); } } while (0)
+#endif
+/* The inline allocation fast path (gc_alloc_fast.h) counts only under
+ * BENDER_ALLOC_COUNT; otherwise counted allocations take the slow path
+ * (bender_gcalloc_inline), which keeps the fast path as without executors. */
+#if !defined(BENDER_ALLOC_COUNT) && defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
+#define BENDER_WORK_COUNTING_FAST() (bender_native_work_counting)
+#else
+#define BENDER_WORK_COUNTING_FAST() 0
 #endif
 
 /* ------------------------------------------------------------------------

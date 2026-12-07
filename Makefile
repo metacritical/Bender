@@ -295,6 +295,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/tvec.h src/core/tvec_foreign.
 					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
+					src/core/vm_op_labels.h \
 					src/core/vm_ushr.h \
 					src/core/fp_order.h
 

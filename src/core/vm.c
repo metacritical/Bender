@@ -35,6 +35,7 @@
 #include "native_return.h"
 #include "native_registry_internal.h"
 #include "vm_native_attach.h"
+#include "vm_op_labels.h"
 #include "execmem.h"
 #include "vm_ushr.h"
 #include "fp_order.h"
@@ -131,20 +132,85 @@ extern int bender_oph_prev;
 #else
 #define BENDER_DISPATCH_TICK() ((void)0)
 #endif
+/* Interpreted dispatches are counted only once a telemetry image (or a
+ * driver) has asked for the work counters (native_registry.c). The flag is
+ * read even in a build without the tick: see the nslow notes below. */
+#define VM_COUNTING (bender_native_work_counting)
+
+/* AI-authored (P3h): native-entry testing per dispatch. In an executor
+ * build every dispatch must branch to the native-entry slow path
+ * (vm_native_slow) while the frame's native_here hint is set, or while
+ * interpreted dispatches are being counted (the slow path counts). The
+ * selector nslow is recomputed by vm_native_sync() after every write of
+ * native_here. With computed gotos it is folded into the table index:
+ * op_lookup has a second half whose every entry is vm_native_slow, so a
+ * dispatch is the plain one plus an OR with a register. All of run_vm's
+ * per-instruction computed gotos must stay one identical expression, or
+ * clang stops copying the shared dispatch block back into every handler;
+ * so the slow path dispatches through a switch (VM_OP_LIST,
+ * vm_op_labels.h), not a second computed goto. The former inline slow path
+ * at every vm_next() site cost plain bytecode about 6% and the per-dispatch
+ * counter store about another 4% (binarytrees). Without computed gotos, or
+ * in the diagnostic histogram/site-profile builds, vm_next() tests nslow. */
+#ifdef BENDER_USE_COMPUTED_GOTOS
+#if defined(BENDER_NATIVE_EXECUTORS) && !defined(BENDER_OPCODE_HISTOGRAM) && \
+    !defined(BENDER_TTFX_SITE_PROFILE)
+#define VM_NATIVE_INDEXED 1
+#define VM_NSLOW 256u
+#define VM_LOOKUP_SIZE 512
+#else
+#define VM_NSLOW 1u
+#define VM_LOOKUP_SIZE 256
+#endif
+#else
+#define VM_NSLOW 1u
+#endif
+
+#ifdef BENDER_NATIVE_EXECUTORS
+/* The optimizer must never know nslow's value, or it folds it into some
+ * dispatches (after native_here = 0, say), which are then no longer the one
+ * shared expression; hence VM_COUNTING is always a load of a global. Making
+ * nslow volatile, or passing it through an empty asm, also lost the
+ * replicated dispatch (Apple clang 21). */
+#define vm_native_sync() do { \
+    nslow = (native_here || VM_COUNTING) ? VM_NSLOW : 0u; \
+} while (0)
+#define vm_count_tick() do { if (VM_COUNTING) BENDER_DISPATCH_TICK(); } while (0)
+#ifdef VM_NATIVE_INDEXED
+#define vm_native() ((void)0)
+#define vm_native_index() | nslow
+#else
+#define vm_native() do { if (BENDER_UNLIKELY(nslow)) goto vm_native_slow; } while (0)
+#define vm_native_index()
+#endif
+#else
+#define vm_native_sync() ((void)0)
+#define vm_count_tick() ((void)0)
+#define vm_native() ((void)0)
+#define vm_native_index()
+#endif
+
+/* VM_OP_LIST must name every opcode (vm_op_labels.h). */
+typedef char bender_vm_op_list_complete[
+    ((0 VM_OP_LIST(VM_OP_COUNT_ONE)) == JOP_INSTRUCTION_COUNT) ? 1 : -1];
 
 #ifdef BENDER_USE_COMPUTED_GOTOS
-#define VM_START() { BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];
+#define VM_START() { vm_count_tick(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];
 #define VM_END() }
 #define VM_OP(op) label_##op :
 #define VM_DEFAULT() label_unknown_op:
-#define vm_next() do { vm_native(); BENDER_DISPATCH_TICK(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)
+#define vm_next() do { vm_native(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[(*pc & 0xFF) vm_native_index()]; } while (0)
+/* The slow path's dispatch of the instruction at pc. */
+#define vm_dispatch_slow() do { BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); \
+    switch (*pc & 0xFF) { VM_OP_LIST(VM_OP_SWITCH_CASE) default: goto label_unknown_op; } } while (0)
 #define opcode (*pc & 0xFF)
 #else
-#define VM_START() uint8_t opcode = first_opcode; for (;;) {BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(opcode); switch(opcode) {
+#define VM_START() uint8_t opcode = first_opcode; vm_count_tick(); for (;;) {BENDER_SITE_TICK(opcode); switch(opcode) {
 #define VM_END() }}
 #define VM_OP(op) case op :
 #define VM_DEFAULT() default:
 #define vm_next() vm_native(); opcode = *pc & 0xFF; continue
+#define vm_dispatch_slow() opcode = *pc & 0xFF; continue
 #endif
 
 #ifdef BENDER_OPCODE_HISTOGRAM
@@ -240,66 +306,10 @@ static void bender_oph_dump(void) {
  * chain of native calls still occupies exactly one C frame: no new
  * stack-overflow class, no bender_vm.stackn pressure, no pinned C frame
  * across a yield. On return, the current frame may be a different one than
- * on entry, which is why vm_native() below reloads `func` as well as
+ * on entry, which is why vm_native_body() (vm_native_attach.h) reloads `func` as well as
  * `stack` and `pc`. */
 static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc);
-/* Region gating and lazy structural attachment. Whole-definition
- * validation (bender_native_matches) runs at useful native region
- * starts recorded in the descriptor mask; consecutive VM-only
- * instructions after a boundary exit cost one bitmap check. The
- * verdict is cached per definition at the current validation epoch
- * (bumped at every resume entry, breakpoint write and publication),
- * so a long run pays full validation once per definition per resume
- * while any change to a definition between resumes is re-detected.
- * Lazy attachment is probed at frame-install points instead, never per
- * dispatch (C1): see vm_native_attach.h. */
-#define vm_native() do { \
-    if (BENDER_UNLIKELY(native_here)) { \
-        BenderFuncDef *ndef_ = func->def; \
-        if (!bender_vm.native_gate) { native_here = 0; break; } \
-        if (NULL == ndef_->native_code) { \
-            bender_native_attach_probe(ndef_); \
-            if (NULL == ndef_->native_code) { native_here = 0; break; } \
-        } \
-        if (!bender_native_region_allowed(ndef_->native_code, (uint32_t)(pc - ndef_->bytecode))) { \
-            /* Not an entry PC. After an attach point (1) stop testing \
-             * this frame until its next one when no later PC is an entry; \
-             * otherwise, or after a native exit (2), keep testing: the \
-             * next entry PC may follow straight-line VM code \
-             * (vm_native_attach.h). */ \
-            if (native_here == 1) \
-                native_here = bender_native_region_after(ndef_->native_code, \
-                    (uint32_t)(pc - ndef_->bytecode)) ? 2 : 0; \
-        } else { \
-            { \
-                if ((ndef_->native_verified != ndef_->native_code || \
-                        ndef_->native_verified_epoch != bender_vm.native_epoch) && \
-                        !bender_native_revalidate(ndef_)) break; \
-                uint32_t *npc = pc; \
-                vm_commit(); \
-                BenderNativeStep result = bender_native_trampoline(fiber, ndef_, &npc); \
-                pc = npc; \
-                stack = fiber->data + fiber->frame; \
-                /* The trampoline can leave us in a DIFFERENT frame (it \
-                 * chains calls and returns). Reload `func` so bytecode \
-                 * and constants agree, and probe the frame it returned \
-                 * into: a return is a lazy-attach point (C1). */ \
-                func = bender_stack_frame(stack)->func; \
-                vm_native_attach(); \
-                native_here += native_here; \
-                vm_commit(); \
-                if (result == BENDER_NATIVE_VM) { \
-                    bender_vm.native_vm_exits++; \
-                    bender_vm.native_exit_opcodes[*pc & 0xFF]++; \
-                } else { \
-                    vm_qrefill_or_suspend(); \
-                } \
-            } \
-        } \
-    } \
-} while (0)
-#else
-#define vm_native() ((void)0)
+/* vm_native_body(), the native entry slow path: vm_native_attach.h. */
 #endif
 
 /* Keep the disabled interpreter path inline and unchanged. Both paths use
@@ -570,7 +580,7 @@ int bender_native_captured_call_enter(BenderFiber *fiber, Bender callee, int32_t
 #define BENDER_NATIVE_CHAIN_BUDGET 64
 #endif
 
-/* The loop referenced by vm_native(). Preconditions, established by the
+/* The loop referenced by vm_native_body(). Preconditions, established by the
  * caller: `d` is the current frame's definition, it has a descriptor, the
  * descriptor allows entry at *pc, and the structural verdict is proven for
  * the current epoch. It holds NO state across an executor call that a
@@ -2250,263 +2260,13 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     /* opcode -> label lookup if using clang/GCC */
 #ifdef BENDER_USE_COMPUTED_GOTOS
     /* All byte values, including debugger-marked opcodes, are valid indices. */
-    static void *op_lookup[256] = {
-        &&label_JOP_NOOP,
-        &&label_JOP_ERROR,
-        &&label_JOP_TYPECHECK,
-        &&label_JOP_RETURN,
-        &&label_JOP_RETURN_NIL,
-        &&label_JOP_ADD_IMMEDIATE,
-        &&label_JOP_ADD,
-        &&label_JOP_SUBTRACT_IMMEDIATE,
-        &&label_JOP_SUBTRACT,
-        &&label_JOP_MULTIPLY_IMMEDIATE,
-        &&label_JOP_MULTIPLY,
-        &&label_JOP_DIVIDE_IMMEDIATE,
-        &&label_JOP_DIVIDE,
-        &&label_JOP_DIVIDE_FLOOR,
-        &&label_JOP_MODULO,
-        &&label_JOP_REMAINDER,
-        &&label_JOP_BAND,
-        &&label_JOP_BOR,
-        &&label_JOP_BXOR,
-        &&label_JOP_BNOT,
-        &&label_JOP_SHIFT_LEFT,
-        &&label_JOP_SHIFT_LEFT_IMMEDIATE,
-        &&label_JOP_SHIFT_RIGHT,
-        &&label_JOP_SHIFT_RIGHT_IMMEDIATE,
-        &&label_JOP_SHIFT_RIGHT_UNSIGNED,
-        &&label_JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE,
-        &&label_JOP_MOVE_FAR,
-        &&label_JOP_MOVE_NEAR,
-        &&label_JOP_JUMP,
-        &&label_JOP_JUMP_IF,
-        &&label_JOP_JUMP_IF_NOT,
-        &&label_JOP_JUMP_IF_NIL,
-        &&label_JOP_JUMP_IF_NOT_NIL,
-        &&label_JOP_GREATER_THAN,
-        &&label_JOP_GREATER_THAN_IMMEDIATE,
-        &&label_JOP_LESS_THAN,
-        &&label_JOP_LESS_THAN_IMMEDIATE,
-        &&label_JOP_EQUALS,
-        &&label_JOP_EQUALS_IMMEDIATE,
-        &&label_JOP_COMPARE,
-        &&label_JOP_LOAD_NIL,
-        &&label_JOP_LOAD_TRUE,
-        &&label_JOP_LOAD_FALSE,
-        &&label_JOP_LOAD_INTEGER,
-        &&label_JOP_LOAD_CONSTANT,
-        &&label_JOP_LOAD_UPVALUE,
-        &&label_JOP_LOAD_SELF,
-        &&label_JOP_SET_UPVALUE,
-        &&label_JOP_CLOSURE,
-        &&label_JOP_PUSH,
-        &&label_JOP_PUSH_2,
-        &&label_JOP_PUSH_3,
-        &&label_JOP_PUSH_ARRAY,
-        &&label_JOP_CALL,
-        &&label_JOP_TAILCALL,
-        &&label_JOP_RESUME,
-        &&label_JOP_SIGNAL,
-        &&label_JOP_PROPAGATE,
-        &&label_JOP_IN,
-        &&label_JOP_GET,
-        &&label_JOP_PUT,
-        &&label_JOP_GET_INDEX,
-        &&label_JOP_PUT_INDEX,
-        &&label_JOP_LENGTH,
-        &&label_JOP_MAKE_ARRAY,
-        &&label_JOP_MAKE_BUFFER,
-        &&label_JOP_MAKE_STRING,
-        &&label_JOP_MAKE_STRUCT,
-        &&label_JOP_MAKE_TABLE,
-        &&label_JOP_MAKE_TUPLE,
-        &&label_JOP_MAKE_BRACKET_TUPLE,
-        &&label_JOP_GREATER_THAN_EQUAL,
-        &&label_JOP_LESS_THAN_EQUAL,
-        &&label_JOP_NEXT,
-        &&label_JOP_NOT_EQUALS,
-        &&label_JOP_NOT_EQUALS_IMMEDIATE,
-        &&label_JOP_CANCEL,
-        &&label_JOP_IN_IMMEDIATE,
-        &&label_JOP_BAND_IMMEDIATE,
-        &&label_JOP_BOR_IMMEDIATE,
-        &&label_JOP_BXOR_IMMEDIATE,
-        &&label_JOP_MAKE_SCRATCH_TUPLE,
-        &&label_JOP_CALL_K,
-        &&label_JOP_CALL_I,
-        &&label_JOP_CALL_1,
-        &&label_JOP_ADD_NUM,
-        &&label_JOP_SUBTRACT_NUM,
-        &&label_JOP_MULTIPLY_NUM,
-        &&label_JOP_DIVIDE_NUM,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
+    static void *op_lookup[VM_LOOKUP_SIZE] = {
+        VM_OP_LIST(VM_OP_LOOKUP_ENTRY)
+        [JOP_INSTRUCTION_COUNT ... 255] = &&label_unknown_op,
+#ifdef VM_NATIVE_INDEXED
+        /* nslow == 256: the native-entry slow path (vm_native_sync). */
+        [256 ... 511] = &&vm_native_slow,
+#endif
     };
 #endif
 
@@ -2519,6 +2279,8 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
      * see vm_native_attach (vm_native_attach.h). Set at every
      * frame-install/attach point; 2 after a native exit. */
     int native_here = 0;
+    /* AI-authored (P3h): dispatch selector, see vm_native_sync(). */
+    unsigned nslow = 0;
 #endif
 
     /* NOTE: Flag smuggling! We "smuggle" the fiber sigal in the gc.flags field instead of the usual flags field */
@@ -2565,9 +2327,10 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     vm_native_attach(); /* C1: every resume and C-to-VM call enters here */
 #ifdef BENDER_NATIVE_EXECUTORS
     if (!native_debug_bypass) {
-        vm_native();
+        vm_native_body();
         first_opcode = *pc & 0xFF;
     }
+    vm_native_sync();
 #endif
 
     /* Main interpreter loop. Semantically is a switch on
@@ -2582,7 +2345,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     /* AI-authored: shared quantum-expiry exit. On a refill, re-enter exactly
      * as the resume prologue above does (the refill already bumped
      * native_epoch): reload from the committed frame, probe lazy attachment,
-     * then vm_next() runs vm_native() and dispatches the unexecuted
+     * then vm_next() runs the native-entry test and dispatches the unexecuted
      * instruction, whose poll is re-executed against the fresh budget. */
 vm_quantum_exit:
     vm_commit();
@@ -2594,6 +2357,15 @@ vm_quantum_exit:
     fiber->flags |= (BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP);
     vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil());
 
+#endif
+#ifdef BENDER_NATIVE_EXECUTORS
+    /* AI-authored (P3h): the shared native-entry slow path (vm_native_sync):
+     * the former per-dispatch vm_native(), then the dispatch count. */
+vm_native_slow:
+    vm_native_body();
+    vm_native_sync();
+    vm_count_tick();
+    vm_dispatch_slow();
 #endif
     VM_OP(JOP_NOOP)
     vm_pcnext();
@@ -3696,7 +3468,7 @@ static BenderSignal bender_check_can_resume(BenderFiber *fiber, Bender *out, int
 }
 
 void bender_try_init(BenderTryState *state) {
-    bender_native_activation_v2_try(state, 0);
+    NV2_TRY(state, 0);
     state->stackn = bender_vm.stackn++;
     state->gc_handle = bender_vm.gc_suspend;
     state->vm_fiber = bender_vm.fiber;
@@ -3709,7 +3481,7 @@ void bender_try_init(BenderTryState *state) {
 }
 
 void bender_restore(BenderTryState *state) {
-    bender_native_activation_v2_try(state, 1);
+    NV2_TRY(state, 1);
     bender_vm.stackn = state->stackn;
     bender_vm.gc_suspend = state->gc_handle;
     bender_vm.fiber = state->vm_fiber;
@@ -3726,7 +3498,7 @@ void bender_restore(BenderTryState *state) {
 
 /* Park the live registers into a fiber (the suspending/yielding party). */
 static void bender_vmregs_save(BenderFiber *f) {
-    bender_native_activation_v2_switch(f, 0);
+    NV2_SWITCH(f, 0);
     f->saved_signal_buf = bender_vm.signal_buf;
     f->saved_return_reg = bender_vm.return_reg;
     f->saved_coerce_error = bender_vm.coerce_error;
@@ -3736,7 +3508,7 @@ static void bender_vmregs_save(BenderFiber *f) {
 
 /* Load parked registers from a fiber (the party being switched to). */
 static void bender_vmregs_load(BenderFiber *f) {
-    bender_native_activation_v2_switch(f, 1);
+    NV2_SWITCH(f, 1);
     bender_vm.signal_buf = f->saved_signal_buf;
     bender_vm.return_reg = f->saved_return_reg;
     bender_vm.coerce_error = f->saved_coerce_error;
@@ -3746,7 +3518,7 @@ static void bender_vmregs_load(BenderFiber *f) {
 
 /* Park the live registers into the host slots. */
 static void bender_vmregs_save_base(void) {
-    bender_native_activation_v2_switch(NULL, 0);
+    NV2_SWITCH(NULL, 0);
     bender_vm.base_signal_buf = bender_vm.signal_buf;
     bender_vm.base_return_reg = bender_vm.return_reg;
     bender_vm.base_coerce_error = bender_vm.coerce_error;
@@ -3756,7 +3528,7 @@ static void bender_vmregs_save_base(void) {
 
 /* Load parked registers from the host slots. */
 static void bender_vmregs_load_base(void) {
-    bender_native_activation_v2_switch(NULL, 1);
+    NV2_SWITCH(NULL, 1);
     bender_vm.signal_buf = bender_vm.base_signal_buf;
     bender_vm.return_reg = bender_vm.base_return_reg;
     bender_vm.coerce_error = bender_vm.base_coerce_error;

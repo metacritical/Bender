@@ -42,6 +42,13 @@ A JIT can combine them at runtime, and runtime profile feedback can specialise t
 
 **A related cost found in Phase 3c:** compiling native-executor support into the interpreter makes plain bytecode 10–18% slower. The cause is the per-dispatch native-entry checks, and three attempts to remove them failed. So the default build ships two runtimes: the CLI without executors, and libbender with them (see commit 212d74e76 and its follow-ups).
 
+**Status after P3h step 3 (AI-authored, agent-implemented, 2026-12-07):** most of that cost is gone; about 4 to 7% remains on call- and allocation-heavy interpreted code. What it was, measured on binarytrees with instruction and cycle counts:
+
+- The inline native-entry slow path at every `vm_next()` site more than doubled `run_vm` (35.7 KB to 78 KB on Apple clang 21) and caused spills on the hot path, about 6%. The per-dispatch test now costs one OR in the table index: `op_lookup` has a second half whose entries all go to one shared slow path, selected by a register (`nslow`, see `vm.c`). Every per-instruction computed goto has to stay one identical expression, or clang stops copying the dispatch block back into the handlers (`br` sites 184 against 142 for the build without executors; a shared tail cost about 13%). So the slow path dispatches through a `switch` built from `src/core/vm_op_labels.h`. GCC 16 keeps the dispatch replicated too.
+- The per-dispatch telemetry counter store cost about 4%, and the per-allocation counters cost about 1.5%: as an out-of-line call they stopped `bender_gcalloc_fast` being inlined at about 200 call sites. These runtime work counters now count only after `bender_native_work_counters(1)`, which telemetry-enabled images call (see `work-counters.md`).
+- The native-activation v2 hooks ran on every fiber switch and protected call. They now have exact inline guards, which matters for coro-prime-sieve.
+- Still to do: the attach test at call and return (about 1.5 to 2% with the gate open), the v2 frame push/pop gates (about 1%), and smaller inlining differences. The two-runtime split stays until these are gone.
+
 ## How to build it
 
 **Key idea:** reuse the AOT analysis and replace only its back end. The callgraph, strip and helper planners already produce a typed, guarded plan per function or loop. Today that plan prints C; the JIT turns the same plan into machine code in memory. Semantics stay identical to the AOT tiers, which are VM-bit-exact and tested by the differential suites.
