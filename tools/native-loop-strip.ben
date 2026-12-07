@@ -9,7 +9,11 @@
 #    The strip is an outlined static function compiled with FP_CONTRACT OFF
 #    and `#pragma clang fp exceptions(strict)` (kept out of the executor so
 #    its boxed code is compiled exactly as before), so clang may not fuse, fold,
-#    reassociate or speculate the IEEE operations. Comparisons use the quiet
+#    reassociate or speculate the IEEE operations. GCC has no such pragma; the
+#    function instead carries NXLS_STRICT_FP, optimize("trapping-math",
+#    "signaling-nans"), GCC's per-function equivalent (without it GCC's
+#    floating-point range propagation turns `y == 1.0 ? x * y : ...` into x,
+#    keeping a signalling NaN the VM's fmul quiets). Comparisons use the quiet
 #    __builtin_is* predicates (strict mode would turn C < into a signaling
 #    compare; the VM's is quiet). Divisors pass a register barrier, as in the
 #    VM's shared divide, so no constant division is folded.
@@ -215,8 +219,29 @@
   (if (if dst ((p :lazy) dst) false) (out "nxls_w" (string dst) "_ = 1;"))
   (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
 
+# AI-authored: GCC and clang alike (both are GCC-compatible on the aarch64
+# targets this strip supports). The strip used to require __clang__ only for
+# its strict-FP pragma, so a GCC-built runtime or image silently ran every
+# strip-eligible loop boxed (linalg matmul about 45x slower); NXLS_STRICT_FP
+# gives GCC the same strictness (see the header comment). Compilers that
+# merely define __GNUC__ (NVIDIA nvc, Intel icc/icx) are excluded: neither the
+# clang pragma nor GCC's optimize attribute is known to bind them, so the
+# strips are simply off there.
+# Not guarded: user CFLAGS such as -fno-signed-zeros, -fassociative-math or
+# -freciprocal-math (without -ffast-math, which is refused by #error) break
+# the exactness of strips and boxed code alike. They cannot be detected
+# portably: clang defines no macro for them (GCC defines __NO_SIGNED_ZEROS__,
+# __ASSOCIATIVE_MATH__, __RECIPROCAL_MATH__).
 (def- guard-condition
-  "#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)\n#ifndef NXLS_OPAQUE\n#define NXLS_OPAQUE(x) ({ double nxls_o_ = (x); __asm__(\"\" : \"+w\"(nxls_o_)); nxls_o_; })\n#endif")
+  (string "#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)\n"
+          "#ifndef NXLS_OPAQUE\n#define NXLS_OPAQUE(x) ({ double nxls_o_ = (x); __asm__(\"\" : \"+w\"(nxls_o_)); nxls_o_; })\n#endif\n"
+          "#ifndef NXLS_STRICT_FP\n#if defined(__clang__)\n#define NXLS_STRICT_FP\n#else\n"
+          "#define NXLS_STRICT_FP __attribute__((optimize(\"trapping-math\", \"signaling-nans\")))\n#endif\n#endif\n"
+          # Helpers a strict strip calls: GCC refuses to inline a function
+          # without the strip's optimize attribute ("optimization level
+          # attribute mismatch") unless it is always_inline.
+          "#ifndef NXLS_INLINE\n#if defined(__clang__)\n#define NXLS_INLINE static inline\n#else\n"
+          "#define NXLS_INLINE static inline __attribute__((always_inline))\n#endif\n#endif"))
 
 (defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
 
@@ -320,11 +345,11 @@
     (++ pc))
   (out "/* General unboxed loop strip at an original bytecode loop header (pcs "
        (string h) ".." (string l) "). */")
-  (out "static __attribute__((noinline)) int32_t " (fname p tag)
+  (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag)
        "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_"
        (if (p :calls) ", BenderFiber *f" "") ") {")
   (out "#pragma STDC FP_CONTRACT OFF")
-  (out "#pragma clang fp exceptions(strict)")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
   (emit-macros out p tag)
   (out "(void)d;")
   (emit-entry out p)

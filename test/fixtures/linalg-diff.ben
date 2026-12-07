@@ -79,3 +79,39 @@
 (line "map-eval threads v" vt)
 (line "rand" (linalg/rand 7 :rng (linalg/rng 1)))
 (line "randn" (linalg/randn 7 :rng (linalg/rng 1)))
+
+# AI-authored strict-FP inputs for the precompiled kernels' loop strips
+# (NXLS_STRICT_FP): signalling NaNs (from edited marshal bytes; arithmetic
+# never makes them), NaNs with payloads and signed zeros, through identities
+# a compiler may fold when it does not honour signalling NaNs (x*1, x*-1,
+# x+-0.0, x/1, products). The VM quiets an sNaN at every operation.
+(defn f64 [& be]
+  (def b (buffer (marshal 1.5)))
+  (for i 0 8 (put b (- 8 i) (be i)))
+  (unmarshal b))
+(def snan (f64 0x7f 0xf0 0 0 0 0 0 1))
+(def nsnan (f64 0xff 0xf0 0 0 0 0 0 1))
+(def qnanp (f64 0x7f 0xf8 0 0 0 0 0 0x22))
+# One NaN per matrix, so every reduction meets at most one NaN payload (which
+# of two NaN operands propagates is a separate VM property, operand order).
+(def ones (linalg/from-array [1 1 1 1 1 1 1 1 1] 3 3))
+(def eye (linalg/from-array [1 0 0 0 1 0 0 0 1] 3 3))
+(each [name s] [["snan" snan] ["-snan" nsnan] ["qnan-payload" qnanp]]
+  (def sv (linalg/from-array [s -0.0 0.0 1 -1 2.5 0.5 3 -2] 3 3))
+  (def tag (fn [what] (string name " " what)))
+  (each k [1 -1 -0.0 0.0 2]
+    (line (tag (string "mul " k)) (linalg/mul sv k))
+    (line (tag (string "add " k)) (linalg/add sv k))
+    (line (tag (string "sub " k)) (linalg/sub sv k))
+    (line (tag (string "div " k)) (linalg/div sv k))
+    (line (tag (string "scale " k)) (linalg/scale sv k)))
+  (line (tag "mul ones") (linalg/mul sv ones))
+  (line (tag "matmul eye") (linalg/matmul sv eye))
+  (line (tag "matmul eye-left") (linalg/matmul eye sv))
+  (line (tag "matmul self") (linalg/matmul sv sv))
+  (line (tag "gram") (linalg/gram sv))
+  (line (tag "pow 1") (linalg/pow sv 1))
+  (line (tag "pow 3") (linalg/pow sv 3))
+  (line (tag "sum") (linalg/sum sv))
+  (line (tag "dot") (linalg/dot (linalg/reshape sv -1) (linalg/reshape ones -1)))
+  (line (tag "transpose add") (linalg/add sv (linalg/transpose sv))))

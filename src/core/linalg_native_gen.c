@@ -32,31 +32,36 @@
 
 #if defined(BENDER_NANBOX_64) && !defined(BENDER_NATIVE_NO_INLINE_NANBOX)
 #define BENDER_NATIVE_INLINE_NANBOX 1
-static inline void *lanx_nanbox_to_pointer(Bender x) {
+#if defined(__GNUC__) && !defined(__clang__)
+#define laNX_BITS_INLINE static inline __attribute__((always_inline))
+#else
+#define laNX_BITS_INLINE static inline
+#endif
+laNX_BITS_INLINE void *lanx_nanbox_to_pointer(Bender x) {
     x.i64 &= BENDER_NANBOX_PAYLOADBITS;
     x.u64 <<= BENDER_NANBOX_64_POINTER_SHIFT;
     return x.pointer;
 }
-static inline Bender lanx_nanbox_from_pointer(void *p, uint64_t tagmask) {
+laNX_BITS_INLINE Bender lanx_nanbox_from_pointer(void *p, uint64_t tagmask) {
     Bender ret;
     ret.pointer = p;
     ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
     ret.u64 |= tagmask;
     return ret;
 }
-static inline Bender lanx_nanbox_from_cpointer(const void *p, uint64_t tagmask) {
+laNX_BITS_INLINE Bender lanx_nanbox_from_cpointer(const void *p, uint64_t tagmask) {
     Bender ret;
     ret.pointer = (void *)p;
     ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
     ret.u64 |= tagmask;
     return ret;
 }
-static inline Bender lanx_nanbox_from_double(double d) {
+laNX_BITS_INLINE Bender lanx_nanbox_from_double(double d) {
     Bender ret;
     ret.number = d;
     return ret;
 }
-static inline Bender lanx_nanbox_from_bits(uint64_t bits) {
+laNX_BITS_INLINE Bender lanx_nanbox_from_bits(uint64_t bits) {
     Bender ret;
     ret.u64 = bits;
     return ret;
@@ -406,9 +411,23 @@ static const BenderNativeConstant lanx_2_constants[] = {
 {BENDER_NUMBER,2.3283065492957279e-10},
 {BENDER_NIL,0}};
 static const uint64_t lanx_2_mask[] = {0xffffffffffffffff,0x00000fffffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -448,20 +467,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -651,9 +670,11 @@ static __attribute__((noinline)) void lanxlv_nx_2_2(int64_t m, int64_t j0, doubl
   loc[21] = v24;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..109). */
-static __attribute__((noinline)) int32_t lanxls_nx_2_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_2_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -1895,9 +1916,23 @@ L1:;
 laNX_TICK();
 s[4] = bender_wrap_integer(256); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_2_2(s, d, lanxls_c_);
@@ -5302,9 +5337,23 @@ static const uint32_t lanx_7_words[] = {1323,67438115,460318,83953414,84084742,1
 static const BenderNativeConstant lanx_7_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_7_mask[] = {0x00000000000003ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -5344,20 +5393,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -5394,9 +5443,11 @@ static __attribute__((noinline)) void lanxlv_nx_7_1(int64_t m, int64_t j0, doubl
   loc[6] = v9;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..8). */
-static __attribute__((noinline)) int32_t lanxls_nx_7_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_7_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -5670,9 +5721,23 @@ L0:;
 laNX_TICK();
 s[5] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_7_1(s, d, lanxls_c_);
@@ -5979,9 +6044,23 @@ static const BenderNativeConstant lanx_8_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_8_mask[] = {0xfffff8e3c7e3fff1,0x000000000000003f};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -6021,20 +6100,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -6069,9 +6148,11 @@ static __attribute__((noinline)) void lanxlv_nx_8_64(int64_t m, int64_t j0, doub
   loc[5] = v14;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 64..71). */
-static __attribute__((noinline)) int32_t lanxls_nx_8_64(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_8_64(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -7859,9 +7940,23 @@ L63:;
 laNX_TICK();
 s[9] = s[2]; laNX_RETIRE(63);
 L64:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_8_64(s, d, lanxls_c_);
@@ -8167,9 +8262,23 @@ static const BenderNativeConstant lanx_9_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_9_mask[] = {0x001ffe3e23fff8f0};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -8209,20 +8318,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -8259,9 +8368,11 @@ static __attribute__((noinline)) void lanxlv_nx_9_45(int64_t m, int64_t j0, doub
   loc[4] = v8;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..53). */
-static __attribute__((noinline)) int32_t lanxls_nx_9_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_9_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -9419,9 +9530,23 @@ L44:;
 laNX_TICK();
 s[4] = bender_wrap_integer(128); laNX_RETIRE(44);
 L45:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_9_45(s, d, lanxls_c_);
@@ -9760,9 +9885,23 @@ static const BenderNativeConstant lanx_10_constants[] = {
 {BENDER_NUMBER,6755399441055744.0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_10_mask[] = {0x00000007ffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -9802,29 +9941,31 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..36). */
-static __attribute__((noinline)) int32_t lanxls_nx_10_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_10_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -10294,9 +10435,23 @@ L1:;
 laNX_TICK();
 s[8] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_10_2(s, d, lanxls_c_);
@@ -13449,9 +13604,23 @@ static const BenderNativeConstant lanx_12_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_12_mask[] = {0xfc7e3ff1f8f8f011,0x00000000000fffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -13493,20 +13662,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -13541,9 +13710,11 @@ static __attribute__((noinline)) void lanxlv_nx_12_78(int64_t m, int64_t j0, dou
   loc[5] = v16;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 62..69). */
-static __attribute__((noinline)) int32_t lanxls_nx_12_62(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_12_62(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -13699,9 +13870,11 @@ laNXLS_RETURN(67);
 #undef laNXLS_ARRAY_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 78..85). */
-static __attribute__((noinline)) int32_t lanxls_nx_12_78(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_12_78(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -15100,9 +15273,23 @@ L61:;
 laNX_TICK();
 s[16] = bender_wrap_integer(0); laNX_RETIRE(61);
 L62:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_12_62(s, d, lanxls_c_);
@@ -15236,9 +15423,23 @@ laNX_NUM(3,77);
   laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
   s[12] = bender_wrap_number(lanxa1_ + lanxa2_); }
 L78:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_12_78(s, d, lanxls_c_);
@@ -18744,9 +18945,23 @@ static const uint32_t lanx_34_words[] = {1579,84281123,526110,100730886,67504394
 static const BenderNativeConstant lanx_34_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_34_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -18786,29 +19001,31 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_34_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_34_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -19032,9 +19249,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_34_1(s, d, lanxls_c_);
@@ -19342,9 +19573,23 @@ static const uint32_t lanx_35_words[] = {1579,84281123,526110,100730886,67504394
 static const BenderNativeConstant lanx_35_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_35_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -19354,9 +19599,11 @@ static void __attribute__((destructor)) lanxls_nx_35_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_35_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_35_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -19578,9 +19825,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_35_1(s, d, lanxls_c_);
@@ -19893,9 +20154,23 @@ static const BenderNativeConstant lanx_36_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_36_mask[] = {0xc63f00ff8c040807,0x00000000003f0811};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -19905,9 +20180,11 @@ static void __attribute__((destructor)) lanxls_nx_36_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 64..85). */
-static __attribute__((noinline)) int32_t lanxls_nx_36_64(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_36_64(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -21830,9 +22107,23 @@ laNX_NUM(6,63);
   laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
   s[16] = bender_wrap_number(lanxa1_ - lanxa2_); }
 L64:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_36_64(s, d, lanxls_c_, f);
@@ -22708,9 +22999,23 @@ static const uint32_t lanx_47_words[] = {1835,101124131,657438,117508358,1176396
 static const BenderNativeConstant lanx_47_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_47_mask[] = {0x0000000000001fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -22750,20 +23055,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -22806,9 +23111,11 @@ static __attribute__((noinline)) void lanxlv_nx_47_1(int64_t m, int64_t j0, doub
   loc[8] = v12;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
-static __attribute__((noinline)) int32_t lanxls_nx_47_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_47_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -23135,9 +23442,23 @@ L0:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_47_1(s, d, lanxls_c_);
@@ -23483,9 +23804,23 @@ static const uint32_t lanx_48_words[] = {1835,101124131,657438,117508358,1176396
 static const BenderNativeConstant lanx_48_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_48_mask[] = {0x0000000000001fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -23525,20 +23860,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -23581,9 +23916,11 @@ static __attribute__((noinline)) void lanxlv_nx_48_1(int64_t m, int64_t j0, doub
   loc[8] = v12;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
-static __attribute__((noinline)) int32_t lanxls_nx_48_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_48_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -23910,9 +24247,23 @@ L0:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_48_1(s, d, lanxls_c_);
@@ -24258,9 +24609,23 @@ static const uint32_t lanx_49_words[] = {1835,101124131,657438,117508358,1176396
 static const BenderNativeConstant lanx_49_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_49_mask[] = {0x0000000000001fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -24300,20 +24665,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -24356,9 +24721,11 @@ static __attribute__((noinline)) void lanxlv_nx_49_1(int64_t m, int64_t j0, doub
   loc[8] = v12;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
-static __attribute__((noinline)) int32_t lanxls_nx_49_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_49_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -24685,9 +25052,23 @@ L0:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_49_1(s, d, lanxls_c_);
@@ -25033,9 +25414,23 @@ static const uint32_t lanx_50_words[] = {1835,101124131,657438,117508358,1176396
 static const BenderNativeConstant lanx_50_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_50_mask[] = {0x0000000000001fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -25075,20 +25470,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -25131,9 +25526,11 @@ static __attribute__((noinline)) void lanxlv_nx_50_1(int64_t m, int64_t j0, doub
   loc[8] = v12;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
-static __attribute__((noinline)) int32_t lanxls_nx_50_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_50_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -25456,9 +25853,23 @@ L0:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_50_1(s, d, lanxls_c_);
@@ -25803,9 +26214,23 @@ static const uint32_t lanx_51_words[] = {1579,84281123,526110,100730886,10086221
 static const BenderNativeConstant lanx_51_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_51_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -25845,20 +26270,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -25897,9 +26322,11 @@ static __attribute__((noinline)) void lanxlv_nx_51_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_51_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_51_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -26178,9 +26605,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_51_1(s, d, lanxls_c_);
@@ -26488,9 +26929,23 @@ static const uint32_t lanx_52_words[] = {1579,84281123,526110,100730886,10086221
 static const BenderNativeConstant lanx_52_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_52_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -26530,20 +26985,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -26582,9 +27037,11 @@ static __attribute__((noinline)) void lanxlv_nx_52_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_52_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_52_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -26863,9 +27320,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_52_1(s, d, lanxls_c_);
@@ -27173,9 +27644,23 @@ static const uint32_t lanx_53_words[] = {1579,84281123,526110,100730886,10086221
 static const BenderNativeConstant lanx_53_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_53_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -27215,20 +27700,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -27267,9 +27752,11 @@ static __attribute__((noinline)) void lanxlv_nx_53_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_53_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_53_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -27548,9 +28035,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_53_1(s, d, lanxls_c_);
@@ -27858,9 +28359,23 @@ static const uint32_t lanx_54_words[] = {1579,84281123,526110,100730886,10086221
 static const BenderNativeConstant lanx_54_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_54_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -27900,20 +28415,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -27952,9 +28467,11 @@ static __attribute__((noinline)) void lanxlv_nx_54_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_54_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_54_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -28231,9 +28748,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_54_1(s, d, lanxls_c_);
@@ -28540,9 +29071,23 @@ static const uint32_t lanx_55_words[] = {1579,84281123,526110,100730886,10092775
 static const BenderNativeConstant lanx_55_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_55_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -28582,20 +29127,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -28634,9 +29179,11 @@ static __attribute__((noinline)) void lanxlv_nx_55_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_55_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_55_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -28915,9 +29462,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_55_1(s, d, lanxls_c_);
@@ -29225,9 +29786,23 @@ static const uint32_t lanx_56_words[] = {1579,84281123,526110,100730886,10092775
 static const BenderNativeConstant lanx_56_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_56_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -29267,20 +29842,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -29319,9 +29894,11 @@ static __attribute__((noinline)) void lanxlv_nx_56_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_56_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_56_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -29600,9 +30177,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_56_1(s, d, lanxls_c_);
@@ -29910,9 +30501,23 @@ static const uint32_t lanx_57_words[] = {1579,84281123,526110,100730886,10092775
 static const BenderNativeConstant lanx_57_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_57_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -29952,20 +30557,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -30004,9 +30609,11 @@ static __attribute__((noinline)) void lanxlv_nx_57_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_57_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_57_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -30285,9 +30892,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_57_1(s, d, lanxls_c_);
@@ -30595,9 +31216,23 @@ static const uint32_t lanx_58_words[] = {1579,84281123,526110,100730886,10092775
 static const BenderNativeConstant lanx_58_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_58_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -30637,20 +31272,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -30689,9 +31324,11 @@ static __attribute__((noinline)) void lanxlv_nx_58_1(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_58_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_58_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -30968,9 +31605,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_58_1(s, d, lanxls_c_);
@@ -31277,9 +31928,23 @@ static const uint32_t lanx_59_words[] = {2598,985630,2859,151718947,3804190,1846
 static const BenderNativeConstant lanx_59_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_59_mask[] = {0x0fffffffffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -31295,9 +31960,11 @@ static void __attribute__((destructor)) lanxls_nx_59_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
-static __attribute__((noinline)) int32_t lanxls_nx_59_3(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_3(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -31501,9 +32168,11 @@ laNXLS_RETURN(13);
 #undef laNXLS_ARRAY_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
-static __attribute__((noinline)) int32_t lanxls_nx_59_19(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_19(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -31707,9 +32376,11 @@ laNXLS_RETURN(29);
 #undef laNXLS_ARRAY_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
-static __attribute__((noinline)) int32_t lanxls_nx_59_35(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_35(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -31913,9 +32584,11 @@ laNXLS_RETURN(45);
 #undef laNXLS_ARRAY_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
-static __attribute__((noinline)) int32_t lanxls_nx_59_49(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_49(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -32243,9 +32916,23 @@ L2:;
 laNX_TICK();
 s[11] = bender_wrap_integer(0); laNX_RETIRE(2);
 L3:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_3(s, d, lanxls_c_);
@@ -32411,9 +33098,23 @@ L18:;
 laNX_TICK();
 s[12] = bender_wrap_integer(0); laNX_RETIRE(18);
 L19:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_19(s, d, lanxls_c_);
@@ -32579,9 +33280,23 @@ L34:;
 laNX_TICK();
 s[17] = bender_wrap_integer(0); laNX_RETIRE(34);
 L35:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_35(s, d, lanxls_c_);
@@ -32738,9 +33453,23 @@ L48:;
 laNX_TICK();
 s[17] = bender_wrap_integer(0); laNX_RETIRE(48);
 L49:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_59_49(s, d, lanxls_c_);
@@ -33105,9 +33834,23 @@ static const BenderNativeConstant lanx_64_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_64_mask[] = {0xfffffff800003800,0x00000000000fffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -33117,9 +33860,11 @@ static void __attribute__((destructor)) lanxls_nx_64_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 39..85). */
-static __attribute__((noinline)) int32_t lanxls_nx_64_39(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_64_39(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -35787,9 +36532,23 @@ L38:;
 laNX_TICK();
 s[12] = bender_wrap_integer(0); laNX_RETIRE(38);
 L39:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_64_39(s, d, lanxls_c_);
@@ -36259,9 +37018,23 @@ static const BenderNativeConstant lanx_65_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_65_mask[] = {0x3fc00001c1c00020,0xf181fffc00000000,0x1c7031e3fffe31ff,0x0000000000fc0201};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -36271,9 +37044,11 @@ static void __attribute__((destructor)) lanxls_nx_65_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 188..215). */
-static __attribute__((noinline)) int32_t lanxls_nx_65_188(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_65_188(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -42986,9 +43761,23 @@ laNX_NUM(12,187);
   laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
   s[23] = bender_wrap_number(lanxa1_ - lanxa2_); }
 L188:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_65_188(s, d, lanxls_c_, f);
@@ -44159,9 +44948,23 @@ static const BenderNativeConstant lanx_68_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {BENDER_NIL,0}};
 static const uint64_t lanx_68_mask[] = {0x00000000000003ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -44201,20 +45004,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -44249,9 +45052,11 @@ static __attribute__((noinline)) void lanxlv_nx_68_2(int64_t m, int64_t j0, doub
   loc[5] = v7;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
-static __attribute__((noinline)) int32_t lanxls_nx_68_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_68_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -44499,9 +45304,23 @@ L1:;
 laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_68_2(s, d, lanxls_c_);
@@ -44789,9 +45608,23 @@ static const BenderNativeConstant lanx_69_constants[] = {
 {BENDER_NUMBER,-0.0000000000000000},
 {BENDER_NIL,0}};
 static const uint64_t lanx_69_mask[] = {0x00000000000003ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -44801,9 +45634,11 @@ static void __attribute__((destructor)) lanxls_nx_69_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
-static __attribute__((noinline)) int32_t lanxls_nx_69_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -45013,9 +45848,23 @@ L1:;
 laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_69_2(s, d, lanxls_c_);
@@ -45302,9 +46151,23 @@ static const uint32_t lanx_70_words[] = {1067,50595107,525598,67110459,67241734,
 static const BenderNativeConstant lanx_70_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_70_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -45344,20 +46207,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -45394,9 +46257,11 @@ static __attribute__((noinline)) void lanxlv_nx_70_1(int64_t m, int64_t j0, doub
   loc[5] = v8;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_70_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_70_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -45688,9 +46553,23 @@ L0:;
 laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_70_1(s, d, lanxls_c_);
@@ -46022,9 +46901,23 @@ static const uint32_t lanx_71_words[] = {555,16909091,525086,33555515,16909574,8
 static const BenderNativeConstant lanx_71_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_71_mask[] = {0x00000000000007ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -46064,20 +46957,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -46113,9 +47006,11 @@ static __attribute__((noinline)) void lanxlv_nx_71_1(int64_t m, int64_t j0, doub
   loc[4] = v6;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) int32_t lanxls_nx_71_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_71_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -46398,9 +47293,23 @@ L0:;
 laNX_TICK();
 s[2] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_71_1(s, d, lanxls_c_);
@@ -48330,9 +49239,23 @@ static const BenderNativeConstant lanx_76_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_76_mask[] = {0x000000001fffc7ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -48342,9 +49265,11 @@ static void __attribute__((destructor)) lanxls_nx_76_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 24..30). */
-static __attribute__((noinline)) int32_t lanxls_nx_76_24(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_76_24(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -49778,9 +50703,23 @@ laNX_TICK();
       laNX_EXIT(23, BENDER_NATIVE_VM);
   } }
 L24:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_76_24(s, d, lanxls_c_);
@@ -50069,9 +51008,23 @@ static const BenderNativeConstant lanx_79_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_79_mask[] = {0x0000000000003fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -50111,20 +51064,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -50164,9 +51117,11 @@ static __attribute__((noinline)) void lanxlv_nx_79_2(int64_t m, int64_t j0, doub
   loc[7] = v10;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
-static __attribute__((noinline)) int32_t lanxls_nx_79_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_79_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -50472,9 +51427,23 @@ L1:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_79_2(s, d, lanxls_c_, f);
@@ -50889,9 +51858,23 @@ static const BenderNativeConstant lanx_80_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_80_mask[] = {0x0000000000007fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -50931,20 +51914,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -50986,9 +51969,11 @@ static __attribute__((noinline)) void lanxlv_nx_80_1(int64_t m, int64_t j0, doub
   loc[7] = v12;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..13). */
-static __attribute__((noinline)) int32_t lanxls_nx_80_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_80_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -51351,9 +52336,23 @@ L0:;
 laNX_TICK();
 s[6] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_80_1(s, d, lanxls_c_, f);
@@ -53537,9 +54536,23 @@ static const uint32_t lanx_83_words[] = {922139,252842787,8196894,168956938,1690
 static const BenderNativeConstant lanx_83_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_83_mask[] = {0xffffffffffffffff,0x1fffffffffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -53579,20 +54592,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -53725,9 +54738,11 @@ static __attribute__((noinline)) void lanxlv_nx_83_45(int64_t m, int64_t j0, dou
   loc[29] = v49;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..124). */
-static __attribute__((noinline)) int32_t lanxls_nx_83_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_83_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -55356,9 +56371,23 @@ L44:;
 laNX_TICK();
 s[44] = s[16]; laNX_RETIRE(44);
 L45:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_83_45(s, d, lanxls_c_);
@@ -56650,9 +57679,23 @@ static const uint32_t lanx_84_words[] = {527387,151784739,3018014,67898890,23508
 static const BenderNativeConstant lanx_84_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_84_mask[] = {0x00003fffffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -56692,20 +57735,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -56766,9 +57809,11 @@ static __attribute__((noinline)) void lanxlv_nx_84_23(int64_t m, int64_t j0, dou
   loc[14] = v28;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 23..45). */
-static __attribute__((noinline)) int32_t lanxls_nx_84_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_84_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -57453,9 +58498,23 @@ L22:;
 laNX_TICK();
 s[23] = s[10]; laNX_RETIRE(22);
 L23:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_84_23(s, d, lanxls_c_);
@@ -57967,9 +59026,23 @@ static const uint32_t lanx_85_words[] = {527387,151784739,1314078,67898890,23508
 static const BenderNativeConstant lanx_85_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_85_mask[] = {0x00000000000fffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -58009,20 +59082,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -58065,9 +59138,11 @@ static __attribute__((noinline)) void lanxlv_nx_85_9(int64_t m, int64_t j0, doub
   loc[8] = v21;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..19). */
-static __attribute__((noinline)) int32_t lanxls_nx_85_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_85_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -58463,9 +59538,23 @@ L8:;
 laNX_TICK();
 s[15] = s[10]; laNX_RETIRE(8);
 L9:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_85_9(s, d, lanxls_c_);
@@ -58822,9 +59911,23 @@ static const BenderNativeConstant lanx_86_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_86_mask[] = {0x01ffffffffffffff,0x3ff8007ff000ffe0,0x0000000000001c00};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -58864,20 +59967,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -59000,9 +60103,11 @@ static __attribute__((noinline)) void lanxlv_nx_86_45(int64_t m, int64_t j0, dou
   loc[32] = v52;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..140). */
-static __attribute__((noinline)) int32_t lanxls_nx_86_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_86_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -60945,9 +62050,23 @@ L44:;
 laNX_TICK();
 s[44] = s[16]; laNX_RETIRE(44);
 L45:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_86_45(s, d, lanxls_c_, f);
@@ -63552,9 +64671,23 @@ static const BenderNativeConstant lanx_87_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_87_mask[] = {0x00038007ffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -63594,20 +64727,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -63670,9 +64803,11 @@ static __attribute__((noinline)) void lanxlv_nx_87_23(int64_t m, int64_t j0, dou
   loc[17] = v31;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 23..49). */
-static __attribute__((noinline)) int32_t lanxls_nx_87_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_87_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -64452,9 +65587,23 @@ L22:;
 laNX_TICK();
 s[23] = s[10]; laNX_RETIRE(22);
 L23:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_87_23(s, d, lanxls_c_, f);
@@ -65295,9 +66444,23 @@ static const BenderNativeConstant lanx_88_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_88_mask[] = {0x00000000001c7fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -65337,20 +66500,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -65392,9 +66555,11 @@ static __attribute__((noinline)) void lanxlv_nx_88_9(int64_t m, int64_t j0, doub
   loc[8] = v21;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..20). */
-static __attribute__((noinline)) int32_t lanxls_nx_88_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_88_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -65799,9 +66964,23 @@ L8:;
 laNX_TICK();
 s[15] = s[10]; laNX_RETIRE(8);
 L9:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_88_9(s, d, lanxls_c_, f);
@@ -66239,9 +67418,23 @@ static const uint32_t lanx_89_words[] = {922139,252842787,2691870,168956938,3359
 static const BenderNativeConstant lanx_89_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_89_mask[] = {0x000001ffffffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -66281,20 +67474,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -66360,9 +67553,11 @@ static __attribute__((noinline)) void lanxlv_nx_89_15(int64_t m, int64_t j0, dou
   loc[15] = v32;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 15..40). */
-static __attribute__((noinline)) int32_t lanxls_nx_89_15(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_89_15(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -67055,9 +68250,23 @@ L14:;
 laNX_TICK();
 s[21] = s[16]; laNX_RETIRE(14);
 L15:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_89_15(s, d, lanxls_c_);
@@ -67611,9 +68820,23 @@ static const uint32_t lanx_90_words[] = {527387,151784739,1314078,67898890,23508
 static const BenderNativeConstant lanx_90_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_90_mask[] = {0x00000000000fffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -67653,20 +68876,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -67709,9 +68932,11 @@ static __attribute__((noinline)) void lanxlv_nx_90_9(int64_t m, int64_t j0, doub
   loc[8] = v21;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..19). */
-static __attribute__((noinline)) int32_t lanxls_nx_90_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_90_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -68107,9 +69332,23 @@ L8:;
 laNX_TICK();
 s[15] = s[10]; laNX_RETIRE(8);
 L9:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_90_9(s, d, lanxls_c_);
@@ -71453,9 +72692,23 @@ static const uint32_t lanx_93_words[] = {66603,50595107,1115422,263707,1835,1011
 static const BenderNativeConstant lanx_93_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_93_mask[] = {0x000000000001ffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -71465,9 +72718,11 @@ static void __attribute__((destructor)) lanxls_nx_93_probe_report(void) {
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
-static __attribute__((noinline)) int32_t lanxls_nx_93_5(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_93_5(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -71711,9 +72966,23 @@ L4:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(4);
 L5:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_93_5(s, d, lanxls_c_);
@@ -73362,9 +74631,23 @@ static const uint32_t lanx_96_words[] = {1579,1835,84346915,1312798,34015498,151
 static const BenderNativeConstant lanx_96_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_96_mask[] = {0x00000000001fffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -73404,29 +74687,31 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
-static __attribute__((noinline)) int32_t lanxls_nx_96_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_96_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -73734,9 +75019,23 @@ L1:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_96_2(s, d, lanxls_c_);
@@ -76745,9 +78044,23 @@ static const uint32_t lanx_117_words[] = {1579,1835,84346915,657438,117508358,15
 static const BenderNativeConstant lanx_117_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_117_mask[] = {0x0000000000003fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -76787,29 +78100,31 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
-static __attribute__((noinline)) int32_t lanxls_nx_117_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -77057,9 +78372,23 @@ L1:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_117_2(s, d, lanxls_c_);
@@ -77399,9 +78728,23 @@ static const BenderNativeConstant lanx_118_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_118_mask[] = {0x0000000000007fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -77441,29 +78784,31 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..13). */
-static __attribute__((noinline)) int32_t lanxls_nx_118_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_118_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -77720,9 +79065,23 @@ L1:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_118_2(s, d, lanxls_c_, f);
@@ -78143,9 +79502,23 @@ static const uint32_t lanx_125_words[] = {1067,33817891,328990,67175942,50724924
 static const BenderNativeConstant lanx_125_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_125_mask[] = {0x00000000000000ff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -78185,20 +79558,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -78229,9 +79602,11 @@ static __attribute__((noinline)) void lanxlv_nx_125_1(int64_t m, int64_t j0, dou
   loc[4] = v6;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..6). */
-static __attribute__((noinline)) int32_t lanxls_nx_125_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_125_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -78455,9 +79830,23 @@ L0:;
 laNX_TICK();
 s[4] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_125_1(s, d, lanxls_c_);
@@ -78720,9 +80109,23 @@ static const uint32_t lanx_126_words[] = {3371,202182179,1969694,218173190,25166
 static const BenderNativeConstant lanx_126_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_126_mask[] = {0x000000003fffffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -78762,20 +80165,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -78846,9 +80249,11 @@ static __attribute__((noinline)) void lanxlv_nx_126_1(int64_t m, int64_t j0, dou
   loc[15] = v19;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..31). */
-static __attribute__((noinline)) int32_t lanxls_nx_126_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_126_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -79404,9 +80809,23 @@ L0:;
 laNX_TICK();
 s[13] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_126_1(s, d, lanxls_c_);
@@ -80060,9 +81479,23 @@ static const uint32_t lanx_127_words[] = {1835,101124131,788510,117508358,150997
 static const BenderNativeConstant lanx_127_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_127_mask[] = {0x0000000000007fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -80102,20 +81535,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -80162,9 +81595,11 @@ static __attribute__((noinline)) void lanxlv_nx_127_1(int64_t m, int64_t j0, dou
   loc[9] = v13;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..13). */
-static __attribute__((noinline)) int32_t lanxls_nx_127_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_127_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -80528,9 +81963,23 @@ L0:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_127_1(s, d, lanxls_c_);
@@ -80915,9 +82364,23 @@ static const BenderNativeConstant lanx_128_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_128_mask[] = {0x00000002001fffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -80957,20 +82420,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -81049,9 +82512,11 @@ static __attribute__((noinline)) void lanxlv_nx_128_1(int64_t m, int64_t j0, dou
   loc[21] = v25;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..35). */
-static __attribute__((noinline)) int32_t lanxls_nx_128_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_128_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -81816,9 +83281,23 @@ L0:;
 laNX_TICK();
 s[13] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_128_1(s, d, lanxls_c_, f);
@@ -82801,9 +84280,23 @@ static const BenderNativeConstant lanx_129_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_129_mask[] = {0x000000000000ffff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -82843,20 +84336,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -82902,9 +84395,11 @@ static __attribute__((noinline)) void lanxlv_nx_129_1(int64_t m, int64_t j0, dou
   loc[9] = v13;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..14). */
-static __attribute__((noinline)) int32_t lanxls_nx_129_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_129_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -83278,9 +84773,23 @@ L0:;
 laNX_TICK();
 s[7] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_129_1(s, d, lanxls_c_, f);
@@ -83746,9 +85255,23 @@ static const uint32_t lanx_130_words[] = {6187,387455267,5183774,403053062,43654
 static const BenderNativeConstant lanx_130_constants[] = {
 {BENDER_NIL,0}};
 static const uint64_t lanx_130_mask[] = {0xffffffffffffffff,0x0000000000007fff};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -83788,20 +85311,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -83962,9 +85485,11 @@ static __attribute__((noinline)) void lanxlv_nx_130_1(int64_t m, int64_t j0, dou
   loc[41] = v45;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..80). */
-static __attribute__((noinline)) int32_t lanxls_nx_130_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_130_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -85609,9 +87134,23 @@ L0:;
 laNX_TICK();
 s[24] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_130_1(s, d, lanxls_c_);
@@ -86894,9 +88433,23 @@ static const BenderNativeConstant lanx_131_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_131_mask[] = {0x000e001fffffffff,0x0000000040038007};
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 #include <stdio.h>
@@ -86936,20 +88489,20 @@ static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
 #endif
 
 extern const BenderAbstractType bender_tvec_type;
-static inline BenderTVec *lanxls_tv_(Bender x, int kind) {
+laNXLS_INLINE BenderTVec *lanxls_tv_(Bender x, int kind) {
   if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
   void *p = bender_unwrap_abstract(x);
   if (bender_abstract_type(p) != &bender_tvec_type) return 0;
   return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;
 }
 /* bender_wrap_number_safe of the element (tvec_load.h). */
-static inline double lanxls_ld_f64_(const double *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f64_(const double *p, int64_t i) {
   uint64_t u; memcpy(&u, p + i, 8);
   if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;
   double x; memcpy(&x, &u, 8); return x;
 }
 /* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */
-static inline double lanxls_ld_f32_(const float *p, int64_t i) {
+laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   uint32_t u; memcpy(&u, p + i, 4);
   if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }
   float f; memcpy(&f, &u, 4); return (double)f;
@@ -87092,9 +88645,11 @@ static __attribute__((noinline)) void lanxlv_nx_131_1(int64_t m, int64_t j0, dou
   loc[40] = v45;
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..96). */
-static __attribute__((noinline)) int32_t lanxls_nx_131_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_131_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f) {
 #pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -89192,9 +90747,23 @@ L0:;
 laNX_TICK();
 s[24] = bender_wrap_integer(0); laNX_RETIRE(0);
 L1:;
-#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
 #endif
 { uint64_t lanxls_c_[3] = {0, 0, 0};
 int32_t lanxls_r_ = lanxls_nx_131_1(s, d, lanxls_c_, f);

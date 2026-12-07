@@ -377,7 +377,12 @@ Single-thread `matrix_statistics` profile: batched GEMM kernels ~25%, RNG
 - Executor-to-executor calls and strip entries cost ~0.1-0.3 us each, which
   dominates small batched products; the RNG's normals (~11 ns each) are a
   quarter of single-thread `matrix_statistics`.
-- x86: the strips are emitted for arm64/clang only (as before); FMA3
+- x86: the strips are emitted for arm64 only (GCC or clang since the
+  AI-authored GCC parity fix; before it, clang only; GCC gets clang's strict
+  FP through `optimize("trapping-math", "signaling-nans")`). User CFLAGS
+  `-fno-signed-zeros`, `-fassociative-math` or `-freciprocal-math` break
+  exactness (strips and boxed code alike) and cannot be detected portably
+  (clang defines no macro for them), so they are not guarded; FMA3
   dispatch on x86 therefore has no compiled path yet beyond C `fma()`.
 
 ## REVISED DIRECTION (user decision, 2026-12-05): `linalg` is written in Bender
