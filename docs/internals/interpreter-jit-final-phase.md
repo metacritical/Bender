@@ -1,10 +1,11 @@
-# Interpreter JIT: final phase (plan)
+# Interpreter JIT: Phase 5, the final phase (plan)
 
-AI-authored planning note, written 2026-12-06 at the user's direction. **Status: deferred.** The user decided this is the **last phase**, to start only after every current phase and remaining work item is finished. Those are:
+AI-authored planning note, written 2026-12-06 at the user's direction. **Status: deferred.** The user decided this is **Phase 5, the last phase**, to start only after every current phase and remaining work item is finished. Those are:
 
 - Phase 3: native-by-default, quicksort, parse/print, integer typing, the GEMM micro-kernel, `STRICT_DIV` as the default, tree/GC memory.
 - Phase 4: device backends and autodiff groundwork.
 - The full benchmark table.
+- The binarytrees/merkletrees memory and speed phase.
 
 ## Motivation (the user's idea)
 
@@ -72,8 +73,30 @@ A JIT can combine them at runtime, and runtime profile feedback can specialise t
 - **Security:** W^X always, and code is generated only from verified bytecode.
 - **Concurrency:** safe retirement of JIT code when definitions change; the code epoch already exists.
 
+## Earlier JIT branches: optional reference only
+
+The user suggested (2026-12-07) that earlier unmerged JIT work may contain useful code. It is a suggestion, not a requirement: any of it may be rejected. The listed branches are in `docs/internals/branch-cleanup-inventory.md` (untracked, main checkout). The JIT-related ones:
+
+| Branch | Last commit | What it is |
+|---|---|---|
+| `j3-standalone-lifecycle-plan` | 2026-11-20 | 89 commits; JIT lifecycle plan with an "exact L0 model" verification; touches 48 src/tools files |
+| `research/llvm-orc-jit` | 2026-12-03 | Verified residual leaves compiled directly with LLVM ORC (1 commit) |
+| `wip/parked-micro-before-desktop-jit` | 2026-12-02 | Parked executor and benchmark experiments from before the desktop JIT integration |
+| `perf/array-*`, `array-strict-jit` and others under `/private/var/folders/.../opencode/publish-jit.*` | 2026-12 | Worktrees of the same period; check each for JIT-relevant code |
+
+Rules for using them, because the current native tier and its performance must stay untouched:
+
+- **Read, never merge or copy wholesale.** Study the design, the proofs and the tests. Anything worth keeping is re-implemented on the then-current master, in its own module, as new reviewed work.
+- **Prefer their tests and verification ideas** (for example, exactness models and differential checks) over their code; those carry over best.
+- **No regression gate.** Before any Phase 5 change lands:
+  - the full native suites must pass (`make test`, `test-executors`, the differential suites);
+  - `test-callgraph-golden` must be byte-identical against the base, unless a change is intended and reviewed;
+  - the 8-row and extended panels must show no regression in any `--native` row.
+- **Record the decision.** Write down here what was taken, re-implemented or rejected from each branch, and why.
+
 ## Plan when the phase starts
 
+0. Review the earlier JIT branches above (read-only) and record what to reuse or reject.
 1. **Design spike:**
    - Prototype Tier 1 on arm64 for fib, pi_sum and mandel in interpreter mode, reusing the executor plans.
    - Measure compile latency, steady-state speed against `--native`, and interpreter overhead with the JIT present but idle (target 0%).
