@@ -146,51 +146,114 @@ Bender, running 200,000 RNG draws... boxed.
 *This section and the measurements behind it are AI-authored, run by AI
 agents under the project owner's direction.*
 
-### Eight Julia microbenchmarks
+### Microbenchmarks
 
-Same-host rerun at Bender `6e798421f` against Julia 1.13.4 on Apple Silicon.
-These are median in-process times in **milliseconds** across five launches
-per configuration. Bender used the unchanged vendored port, without PGO or
-the separate cumulative AOT benchmark transformations.
+Eight classic microbenchmarks (recursion, parsing, a user-defined function,
+sorting, a scalar loop, matrix statistics, matrix multiply and formatted
+output), ported to every language in the panel. Measured on 6 December 2026
+at Bender `d7f733e77` on an Apple M2 Pro (16 GB, macOS). All languages are
+pinned to **one thread**, and each number is the median of 5 process runs,
+taking each run's fastest in-process repetition, in **milliseconds** (lower is
+better). "Bender native AOT" is `bender --aot app.ben --native`; "Bender
+interp." runs the source file in the bytecode VM.
 
-| Workload | Bender source | Plain AOT | Native AOT | Julia | Native / Julia |
-|:---|---:|---:|---:|---:|---:|
-| Fibonacci | 0.538 | 0.532 | 0.556 | 0.0245 | 22.66× |
-| Parse integers | 0.094 | 0.097 | 0.090 | 0.0428 | 2.10× |
-| Mandelbrot | 0.508 | 0.505 | 0.195 | 0.0405 | 4.82× |
-| Quicksort | 2.068 | 2.036 | 1.576 | 0.2575 | 6.12× |
-| Pi sum | 73.839 | 73.762 | 123.411 | 4.473 | 27.59× |
-| Matrix statistics | 835.091 | 833.470 | 460.120 | 3.189 | 144.29× |
-| Matrix multiply | 90.739 | 90.961 | 173.046 | 40.858 | 4.24× |
-| Print to file | 12.074 | 11.936 | 12.157 | 5.863 | 2.07× |
+| Row (ms) | C | Rust | Zig | Swift | Julia | Java | JavaScript | LuaJIT | SBCL | Python | Haxe HL/C | Bender interp. | **Bender native AOT** |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Fibonacci | 0.0192 | 0.0186 | 0.0192 | invalid | 0.0246 | 0.0467 | 0.0447 | 0.0430 | 0.0400 | 0.7442 | 0.0172 | 0.4870 | **0.0320** |
+| Parse integers | 0.0601 | 0.0311 | 0.0580 | 0.0650 | 0.0432 | 0.2144 | 0.2158 | 0.0610 | 0.0870 | 0.4537 | 12.394 | 0.0750 | **0.0750** |
+| Mandelbrot | 0.0391 | 0.0383 | 0.0381 | 0.0398 | 0.0409 | 0.0632 | 0.1144 | 0.0770 | 0.0470 | 2.788 | 0.0432 | 0.3900 | **0.0480** |
+| Quicksort | 0.2499 | 0.2527 | 0.2480 | 0.2799 | 0.2591 | 0.4851 | 0.3948 | 0.3560 | 0.3240 | 8.924 | 0.3259 | 1.809 | **1.140** |
+| Pi sum | 4.634 | 4.612 | 4.454 | 4.538 | 4.451 | 4.487 | 4.604 | 4.521 | 4.477 | 243.1 | 4.591 | 43.614 | **4.495** |
+| Matrix statistics | 2.222 | 2.706 | 1.961 | 3.789 | 3.344 | 12.145 | 32.155 | 5.055 | 141.0 | 18.457 | 24.335 | 2.818† | **2.779†** |
+| Matrix multiply | 42.920 | 42.987 | 43.883 | 47.995 | 41.957 | 137.3 | 1105.0 | 47.167 | 6054.4 | 12.321 | 857.8 | 20.837† | **20.857†** |
+| Print to file | 8.186 | 2.726 | 8.236 | 11.201 | 5.802 | 7.656 | 4.080 | 5.325 | 6.309 | 29.614 | 387.4 | 10.716 | **11.927** |
+| **Geomean vs C** | 1.00 | 0.82 | 0.98 | 1.18 | 1.00 | 2.13 | 3.03 | 1.34 | 3.65 | 11.64 | 6.38 | 3.39 | **1.33** |
 
-Julia led all eight rows. Native AOT helped Mandelbrot, quicksort, and
-matrix statistics versus plain AOT, but was slower on pi sum and matrix
-multiply. The native audit confirmed AOT execution and no live JIT entries.
-The host was under memory pressure, and the ports differ in output demand
-and numerical libraries; this is not the full-demand parity gate.
+Go is missing here because its port needs the gonum library, which was not
+installed. Swift's Fibonacci is flagged invalid: the compiler optimised the
+work away (median under 1 µs). † On 6 December Bender's `linalg` still spread big matrix work over several
+cores, while every other language ran on one. Those two cells are not a fair
+comparison: see the single-thread numbers below.
 
-[All language results and method](bench/micro/README.md#latest-eight-workload-results) ·
-[Primary JSON](bench/micro/refresh-6e798421.json) ·
-[Java/EJML and Fortran follow-up JSON](bench/micro/refresh-followup-6e798421.json)
+Peak memory (whole process, MiB):
 
-Scalar strips later became the default for `--aot --native`: pi sum falls to
-**8.039 ms** and the suite total to **656.07 ms**, with the eight returned
-values and print file unchanged. The table above records the pre-change panel.
-[Probe receipt](bench/micro/scalar-strip-default.json)
+| | C | Rust | Zig | Swift | Julia | Java | JavaScript | LuaJIT | SBCL | Python | Haxe HL/C | Bender interp. | **Bender native AOT** |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Peak RSS (MiB) | 28.8 | 29.0 | 28.8 | 94.5 | 361.9 | 164.6 | 148.0 | 142.0 | 111.4 | 82.0 | 25.0 | 97.2 | 94.7 |
 
-Native per-operation telemetry is now opt-in (`--native-telemetry`): the
-suite total falls another **12.4%** to **573.29 ms**, and matrix multiply from
-172.038 to **124.227 ms**. `--pgo`/`--pgo-auto` force it on and
-`--work-profile` refuses an image built without it.
-[Probe receipt](bench/micro/native-telemetry-default.json)
+#### Bender since that run (7 December, current `master`)
 
-The [separate tuned AOT rerun](bench/micro/README.md#tuned-aot-experiment)
-used the earlier benchmark-specific transformations, with JIT off. It
-brought matrix statistics to 41.953 ms and pi sum to 8.348 ms. Against the
-Julia measurements taken alongside it, tuned Bender's print time was within
-3%, and matrix multiply took 14.134 vs 41.243 ms with different BLAS backends.
-The other six rows still trailed Julia.
+The table above predates several merged changes. Re-measured `--native`
+numbers, all single-threaded (`BENDER_NUM_THREADS=1`, now the panel
+default):
+
+| Row (ms) | 6 Dec | Now | C | Change |
+|:---|---:|---:|---:|:---|
+| Quicksort | 1.140 | **0.36** | 0.250 | recursive native code with loops and arrays |
+| Print to file | 11.927 | **6.8** | 8.186 | direct C calls from native code, fused formatting |
+| Matrix statistics | 2.779† | **4.21** | 2.25 | now one thread, like the others |
+| Matrix multiply | 20.857† | **89.7** | 40.3 | now one thread, like the others |
+
+With these numbers Bender native AOT's geometric mean over the eight rows is
+about **1.37× C**: just behind LuaJIT (1.34×) and Swift (1.18×), ahead of Java
+(2.13×), JavaScript (3.03×) and SBCL (3.65×). It runs at C speed on pi sum, beats C on print to
+file, and is within 1.2–1.7× of C on Fibonacci, parsing, Mandelbrot and
+quicksort. Single-threaded matrix multiply (2.2× C) is the largest gap left;
+a register-blocked kernel is planned.
+
+### Extended suite
+
+Eleven more programs, from the Programming Language Benchmarks and Haxe
+benchmark collections, with each language's output checked. Times here are
+**whole-process wall time in milliseconds**, so they include start-up and,
+for Julia, JIT compilation. Same machine, date and commit as above; one
+thread; median of 5 runs. `–` means no port, or a port that could not be
+built or did not produce the expected output.
+
+| Program (ms) | C | Rust | Zig | Go | Swift | Julia | Java | JavaScript | LuaJIT | Lua 5.5 | SBCL | Python | Haxe HL/C | Haxe HL/JIT | Bender interp. | **Bender native AOT** |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| binarytrees | 244 | 323 | 316 | 349 | 437 | 577 | 175 | 273 | 575 | 1367 | 415 | 1145 | 4401 | 416 | 1790 | **1852** |
+| merkletrees | 334 | 340 | 311 | 575 | 509 | 738 | 282 | 328 | 3230 | 3089 | 253 | 4278 | 8699 | 749 | 2022 | **1995** |
+| nbody | 336 | 255 | 210 | 555 | 336 | 1062 | 498 | 570 | 668 | 12943 | 476 | 34166 | 586 | 1157 | 17865 | **10506** |
+| spectral-norm | 296 | 295 | 295 | 304 | 305 | 915 | 443 | 694 | 357 | 12060 | – | 10500 | 316 | 1166 | 17443 | **4774** |
+| fannkuch-redux | 180 | 153 | 205 | 47.6 | 173 | 831 | 276 | 383 | 294 | 2342 | – | 4804 | 3282 | 558 | 3362 | **1875** |
+| nsieve | 292 | 300 | 281 | 293 | 281 | 803 | 438 | 525 | 1087 | 2398 | 936 | 10170 | 303 | 581 | 3483 | **2672** |
+| lru | 342 | 549 | 194 | – | 724 | 1144 | 593 | 4850 | 8907 | 5488 | 1100 | 6915 | 1225 | 990 | 13491 | **12942** |
+| coro-prime-sieve | 14.7 | 224 | 14.6 | 136 | 27.2 | 32215 | 707 | 336 | 62.7 | 123 | 50.0 | 321 | 25.5 | 26.8 | 229 | **222** |
+| json-serde | 215 | 112 | 210 | 106 | 843 | 1074 | 652 | 196 | 507 | 726 | 330 | 288 | – | – | 1007 | **909** |
+| sha256 | 205 | 214 | 186 | 204 | 209 | 842 | 337 | 461 | 283 | 8520 | 425 | 92595 | 1324 | 565 | 39437 | **18552** |
+| opensimplex | 233 | 221 | 214 | 199 | 208 | 1043 | 376 | 526 | 301 | 8820 | 456 | 23694 | 251 | 360 | 8684 | **1906** |
+| **Geomean vs C** | 1.00 | 1.24 | 0.91 | 1.16 | 1.39 | 6.10 | 2.00 | 2.51 | 2.96 | 14.54 | 1.94 | 26.94 | 3.85 | 2.43 | 22.17 | **13.95** |
+
+Peak memory (MiB):
+
+| Program (MiB) | C | Rust | Zig | Go | Swift | Julia | Java | JavaScript | LuaJIT | Lua 5.5 | SBCL | Python | Haxe HL/C | Haxe HL/JIT | Bender interp. | **Bender native AOT** |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| binarytrees | 5.4 | 9.6 | 9.7 | 18.7 | 13.7 | 241.8 | 149.1 | 197.5 | 64.8 | 49.2 | 122.1 | 22.0 | 10.1 | 15.7 | 438.0 | **438.6** |
+| merkletrees | 13.5 | 13.6 | 17.8 | 27.8 | 21.7 | 244.0 | 162.2 | 131.6 | 85.5 | 73.4 | 136.6 | 82.8 | 26.1 | 29.7 | 690.9 | **723.2** |
+| nbody | 1.4 | 1.5 | 1.6 | 3.7 | 5.7 | 252.2 | 47.2 | 45.3 | 1.9 | 1.7 | 40.5 | 14.5 | 2.2 | 4.1 | 6.1 | **5.7** |
+| spectral-norm | 1.5 | 1.6 | 1.7 | 4.2 | 5.7 | 235.2 | 47.3 | 44.9 | 2.0 | 1.9 | – | 23.7 | 2.6 | 4.3 | 6.0 | **5.7** |
+| fannkuch-redux | 1.4 | 1.5 | 1.6 | 4.1 | 1.8 | 224.0 | 43.9 | 42.8 | 2.0 | 1.7 | – | 14.1 | 2.5 | 4.2 | 5.9 | **5.5** |
+| nsieve | 69.8 | 69.9 | 70.1 | 72.5 | 54.6 | 220.0 | 116.4 | 111.5 | 703.0 | 954.6 | 589.2 | 479.0 | 60.8 | 43.0 | 74.5 | **74.0** |
+| lru | 1.4 | 1.7 | 3.3 | – | 5.8 | 246.5 | 276.8 | 72.0 | 3.2 | 2.8 | 365.5 | 15.0 | 2.5 | 4.2 | 7.9 | **7.5** |
+| coro-prime-sieve | 1.5 | 3.8 | 1.7 | 8.0 | 5.8 | 227.3 | 115.8 | 62.7 | 3.2 | 3.8 | 40.4 | 26.1 | 2.4 | 4.1 | 31.4 | **31.0** |
+| json-serde | 53.1 | 135.2 | 61.2 | 31.3 | 54.1 | 335.2 | 315.0 | 94.2 | 62.2 | 56.5 | 114.0 | 68.9 | – | – | 94.5 | **96.1** |
+| sha256 | 4.0 | 4.2 | 4.5 | 9.8 | 9.0 | 256.9 | 53.4 | 104.4 | 13.0 | 20.6 | 50.6 | 22.6 | 12.4 | 14.7 | 30.8 | **30.8** |
+| opensimplex | 1.4 | 1.5 | 1.7 | 3.7 | 5.6 | 229.1 | 47.0 | 46.2 | 2.1 | 1.7 | 94.8 | 14.2 | 2.5 | 4.3 | 7.5 | **6.8** |
+
+Where Bender stands here: native AOT is 2–5× faster than the Bender
+interpreter on numeric programs (opensimplex, spectral-norm, sha256), but
+still far behind compiled languages on integer-heavy code (sha256, about 90×
+C), on lru (hash tables), and on the allocation-heavy tree programs, which
+also use 50–80× C's memory. Those are the next targets (integer typing, and a
+dedicated phase for tree allocation and GC memory).
+
+Full tables (all six Bender modes, ratios, spreads, toolchain versions and
+build status) are in [bench/micro/results/2026-12-06](bench/micro/results/2026-12-06/table.md),
+with [comparability notes](bench/micro/results/2026-12-06/comparability.md)
+and the raw [results.json](bench/micro/results/2026-12-06/results.json).
+To reproduce on your machine: `bench/micro/bench-all` (it builds Bender with
+a plain `make` and every installed language, then prints these tables).
 
 ### One-million-fiber trampoline wave
 
@@ -248,41 +311,6 @@ build improved 24–32% per effect (e.g. wipe 50.3 → 36.8 ms, scattered
 93.4 → 71.4 ms). Details:
 [ttfx results](docs/internals/ttfx-results-2026-11-28-b08173f0a.md).
 
-### Benchmarks Game
-
-The cross-language suite compares plain and native Bender with SBCL, C, Rust
-and Node across several programs. Results depend strongly on the program and
-implementation; see the [AI-authored reports](docs/internals/cross-language-results-2026-11-28.md)
-for methodology and earlier measurements.
-
-Best Bender time (plain or native AOT) as a multiple of SBCL's best port and
-of C, at commit `b08173f0a`, at the Benchmarks Game perf sizes with every
-output checked against the reference (lower is better; 1.0 means parity):
-
-| Program | Bender / SBCL-best | Bender / C |
-|---|---:|---:|
-| k-nucleotide | 1.01 | 10.37 |
-| regex-redux | 1.77 | 0.80 |
-| revcomp | 3.96 | 2.12 |
-| mandelbrot | 4.70 | 6.29 |
-| fasta | 10.78 | 14.40 |
-| fannkuch | 14.23 | 19.14 |
-| spectralnorm | 15.60 | 21.39 |
-| binary-trees | 16.41 | 8.06 |
-| nbody | 39.28 | 48.52 |
-| **geometric mean** | **7.19** | **8.59** |
-
-This run was heavily contaminated: other applications pushed the one-minute
-load average from about 3 up to 30 during the numeric programs, and every
-pair was flagged and re-run once. The previous refresh the same day under
-lighter load (commit `7b2708b18`, load about 4–5) measured a geometric mean
-of 6.58 against SBCL-best, so read these as ranges rather than exact
-figures. The pattern is stable across runs: Bender is near SBCL on string
-and regex work, and far behind on numeric and allocation-heavy kernels. That
-gap is what typed vectors (Track F) and the GC work (Track N) target. See the
-[full report](docs/internals/cross-language-results-2026-11-28-b08173f0a.md)
-and the [history](docs/internals/cross-language-history.md).
-
 ### What these numbers taught us
 
 - Startup matters for short programs; prebuilt images skip source compilation.
@@ -302,14 +330,15 @@ and the [history](docs/internals/cross-language-history.md).
 
 ### The plan these benchmarks set
 
-1. **Track F:** build on typed vectors with native direct loads and stores.
-2. **Track N:** improve sweep/drain and non-moving page reclamation, preserving
-   the million-fiber property; see the [GC design](docs/internals/copying-nursery-design.md#8-fit-with-the-per-fiber-design-user-question).
-3. **Scheduling:** work toward a time-based ~1 ms slice through the
-   [poll API redesign](docs/internals/poll-api-redesign.md); today the default
-   remains count-based.
-4. **Native coverage:** reduce costly VM boundaries and extend hot-region
-   coverage, checking correctness and measuring each change.
+1. **Integer typing** for bit-heavy code such as sha256.
+2. **A register-blocked matrix kernel** for single-threaded matrix multiply.
+3. **x86-64 loop strips**, so Linux and Windows PCs get the same native loops
+   as arm64.
+4. **Tree allocation and GC memory**: smaller nodes, cheaper allocation from
+   native code, and a GC pause histogram, aimed at the binarytrees and
+   merkletrees gap and at games.
+5. **GPU and accelerator backends**, then an **interpreter JIT** that reuses
+   the AOT analysis so plain `bender app.ben` gets native speed too.
 
 ## Goals (imported from the original Bender attempt, ticked as landed)
 
