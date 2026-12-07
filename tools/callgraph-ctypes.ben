@@ -37,6 +37,11 @@
           "static double nxta_k_(double v) { volatile double nxta_v_ = v; return nxta_v_; }\n"
           "#endif\n"
           "#endif\n"
+          # Exact-bits double literal (a NaN constant keeps sign and payload).
+          "#ifndef NXTA_BITS\n#define NXTA_BITS(u) nxta_bits_(u)\n"
+          "#if defined(__GNUC__) || defined(__clang__)\n__attribute__((unused))\n#endif\n"
+          "static double nxta_bits_(uint64_t u) { union { uint64_t u; double d; } x; x.u = u; return x.d; }\n"
+          "#endif\n"
           exact-divide/fp-order))
 
 # AI-authored: shared native-library and offline executor TU preamble.

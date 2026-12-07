@@ -690,7 +690,8 @@
               (if (and d1 d2 (div-dest-ok? wtypes (ins 1)))
                 (do (set pending @[])
                   (array/push lines
-                              (string "    s" (ins 1) " = " d1 " / " d2 ";")))
+                              (string "    s" (ins 1) " = "
+                                      (if (double-div? st (ins 2) (ins 3)) (fop "/" d1 d2) (string d1 " / " d2)) ";")))
                 (do (set bad "div needs float-compatible operands and dest (policy TBD)")
                   (break))))
             # divim (x / const): same policy as div, denominator needs
@@ -732,7 +733,8 @@
                 (and d1 d2 (div-dest-ok? wtypes (ins 1)))
                 (do (set pending @[])
                   (array/push lines
-                              (string "    s" (ins 1) " = floor(" d1 " / " d2 ");")))
+                              (string "    s" (ins 1) " = floor("
+                                      (if (double-div? st (ins 2) (ins 3)) (fop "/" d1 d2) (string d1 " / " d2)) ");")))
                 (and (nonneg-operand? (get nnp id) pwritten (ins 2) st)
                      (nonneg-operand? (get nnp id) pwritten (ins 3) st))
                 (do (set pending @[])
@@ -768,9 +770,12 @@
                 (and d1 d2 (div-dest-ok? wtypes (ins 1)))
                 (do (set pending @[])
                   (array/push lines
-                              (string "    s" (ins 1) " = (" d2 ") == 0 ? ("
-                                      d1 ") : ((" d1 ") - (" d2 ") * floor(("
-                                      d1 ") / (" d2 ")));")))
+                              (if (double-div? st (ins 2) (ins 3))
+                                (string "    s" (ins 1) " = (" d2 ") == 0 ? (" d1 ") : "
+                                        (fop "-" d1 (fop "*" d2 (string "floor(" (fop "/" d1 d2) ")"))) ";")
+                                (string "    s" (ins 1) " = (" d2 ") == 0 ? ("
+                                        d1 ") : ((" d1 ") - (" d2 ") * floor(("
+                                        d1 ") / (" d2 ")));"))))
                 (and (nonneg-operand? (get nnp id) pwritten (ins 2) st)
                      (nonneg-operand? (get nnp id) pwritten (ins 3) st))
                 (do (set pending @[])

@@ -243,11 +243,9 @@
   (:close pr)
   (:close pw)
   # NaN signs and signalling NaNs through constant operands (kernels run:
-  # 0x7FF0000000000001 is a signalling NaN but not a foreign one). Only the
-  # interpreter is the oracle below the marker: the boxed frame executor
-  # still folds constant operands (x*-1 -> -x; see docs/internals/native-divide-final-review.md),
-  # a known baseline issue outside the strips.
-  (print "-- interpreter oracle only --")
+  # 0x7FF0000000000001 is a signalling NaN but not a foreign one). Strip and
+  # no-strip images both match the interpreter here (constant operands are
+  # opaque in every tier since Phase 3g).
   (def sraw @"")
   (for k 0 24 (push32 sraw (if (even? k) 1 0x3FF00000)) (push32 sraw (if (even? k) 0x7FF00000 (- 0x3FF00000 k))))
   (def snan (tvec/from-buffer :f64 sraw))

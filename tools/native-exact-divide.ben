@@ -34,25 +34,34 @@
 # + and * (clang and GCC both did in generated code), so the payload could
 # differ from the VM's (src/core/fp_order.h pins the VM). The instruction is
 # emitted directly on GCC/clang aarch64 and x86-64; other compilers get the
-# plain operator. The asm is also opaque, like NXH_OPAQUE.
+# plain operator. The asm is also opaque, like NXH_OPAQUE: NXH_FSUB and
+# NXH_FDIV give Tier-A kernels - and / that no constant operand (a
+# constant-loaded slot, an inlined constant argument) can fold.
+(defn- fp-order-target [guard fop]
+  (string guard
+          "#define NXH_FOP_(i, a, b) __extension__ ({ double nxh_r_" fop "; nxh_r_; })\n"))
+(defn- fp-order-ops [add mul sub div]
+  (string "#define NXH_FADD(a, b) NXH_FOP_(\"" add "\", a, b)\n"
+          "#define NXH_FMUL(a, b) NXH_FOP_(\"" mul "\", a, b)\n"
+          "#define NXH_FSUB(a, b) NXH_FOP_(\"" sub "\", a, b)\n"
+          "#define NXH_FDIV(a, b) NXH_FOP_(\"" div "\", a, b)\n"))
 (def fp-order
   (string
     "#ifndef NXH_FADD\n"
-    "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
-    "#define NXH_FOP_(i, a, b) ({ double nxh_r_; __asm__(i \" %d0, %d1, %d2\" : \"=w\"(nxh_r_) : \"w\"(a), \"w\"(b)); nxh_r_; })\n"
-    "#define NXH_FADD(a, b) NXH_FOP_(\"fadd\", a, b)\n"
-    "#define NXH_FMUL(a, b) NXH_FOP_(\"fmul\", a, b)\n"
-    "#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)\n"
-    "#define NXH_FOP_(i, a, b) ({ double nxh_r_; __asm__(\"v\" i \" %2, %1, %0\" : \"=x\"(nxh_r_) : \"x\"(a), \"x\"(b)); nxh_r_; })\n"
-    "#define NXH_FADD(a, b) NXH_FOP_(\"addsd\", a, b)\n"
-    "#define NXH_FMUL(a, b) NXH_FOP_(\"mulsd\", a, b)\n"
-    "#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)\n"
-    "#define NXH_FOP_(i, a, b) ({ double nxh_r_ = (a); __asm__(i \" %1, %0\" : \"+x\"(nxh_r_) : \"x\"(b)); nxh_r_; })\n"
-    "#define NXH_FADD(a, b) NXH_FOP_(\"addsd\", a, b)\n"
-    "#define NXH_FMUL(a, b) NXH_FOP_(\"mulsd\", a, b)\n"
+    (fp-order-target "#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)\n"
+                     "; __asm__(i \" %d0, %d1, %d2\" : \"=w\"(nxh_r_) : \"w\"(a), \"w\"(b))")
+    (fp-order-ops "fadd" "fmul" "fsub" "fdiv")
+    (fp-order-target "#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)\n"
+                     "; __asm__(\"v\" i \" %2, %1, %0\" : \"=x\"(nxh_r_) : \"x\"(a), \"x\"(b))")
+    (fp-order-ops "addsd" "mulsd" "subsd" "divsd")
+    (fp-order-target "#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)\n"
+                     " = (a); __asm__(i \" %1, %0\" : \"+x\"(nxh_r_) : \"x\"(b))")
+    (fp-order-ops "addsd" "mulsd" "subsd" "divsd")
     "#else\n"
     "#define NXH_FADD(a, b) ((a) + (b))\n"
     "#define NXH_FMUL(a, b) ((a) * (b))\n"
+    "#define NXH_FSUB(a, b) ((a) - (b))\n"
+    "#define NXH_FDIV(a, b) ((a) / (b))\n"
     "#endif\n"
     "#endif\n"))
 

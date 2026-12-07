@@ -68,10 +68,10 @@
  * work. It grows with raw realloc for the same reason bender_gcroot does -- a
  * push must never be able to trigger the collection it is protecting against.
  * ---------------------------------------------------------------------- */
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL BenderFuncEnv **env_queue = NULL;
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t env_queue_count = 0;
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t env_queue_capacity = 0;
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL int env_queue_draining = 0;
+BENDERGC_TLS_DEF(BenderFuncEnv **, env_queue, NULL);
+BENDERGC_TLS_DEF(size_t, env_queue_count, 0);
+BENDERGC_TLS_DEF(size_t, env_queue_capacity, 0);
+BENDERGC_TLS_DEF(int, env_queue_draining, 0);
 
 /* debug/gc-env-queue-stats: work-list reallocs and absorbs of
  * bender_drain_env_queue on this thread. */

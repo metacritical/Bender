@@ -70,6 +70,21 @@
 #define BENDERGC_EXTERN extern
 #endif
 
+/* AI-authored: thread-local GC state shared by the gc_*.c modules. In the
+ * amalgamation the header's declaration is the (static) definition: C23,
+ * GCC's default dialect since GCC 15, makes a thread-local declaration
+ * without `extern` a definition rather than a tentative one, so declaring
+ * here and defining again in the .c file is a redefinition there. The
+ * modules' BENDERGC_TLS_DEF is then empty. Split builds keep extern + one
+ * definition. */
+#ifdef BENDER_AMALG
+#define BENDERGC_TLS_DECL(T, name, init) static BENDER_THREAD_LOCAL T name = init
+#define BENDERGC_TLS_DEF(T, name, init) typedef int bendergc_tls_def_##name##_
+#else
+#define BENDERGC_TLS_DECL(T, name, init) extern BENDER_THREAD_LOCAL T name
+#define BENDERGC_TLS_DEF(T, name, init) BENDER_THREAD_LOCAL T name = init
+#endif
+
 /* ------------------------------------------------------------------------
  * Slab storage model, moved verbatim from src/core/gc.c.
  *
@@ -356,11 +371,11 @@ BENDERGC_EXTERN volatile int bender_gc_verify_old_slot;
 
 /* Containers the minor gate pruned (reached, left unmarked) during the current
  * global minor's mark; written by the marker, read by the minor verifier. */
-BENDERGC_EXTERN BENDER_THREAD_LOCAL size_t bender_gc_minor_pruned;
+BENDERGC_TLS_DECL(size_t, bender_gc_minor_pruned, 0);
 
 /* The mark recursion budget (gc_mark.c) is reset by every collection body, so
  * it is shared between the marker and the collectors. */
-BENDERGC_EXTERN BENDER_THREAD_LOCAL uint32_t depth;
+BENDERGC_TLS_DECL(uint32_t, depth, BENDER_RECURSION_GUARD);
 #ifdef BENDER_GC_COUNT
 BENDERGC_EXTERN long g_n_minor, g_n_major, g_n_owned, g_n_proc;
 #endif
@@ -369,19 +384,19 @@ BENDERGC_EXTERN long g_n_minor, g_n_major, g_n_owned, g_n_proc;
  * Stale bits self-invalidate provided no listed block carries a stamp out of
  * a sweep (see the comment on the definition in gc.c). Both the stamp helper
  * below and the sweep's pre-clear step read it. */
-BENDERGC_EXTERN BENDER_THREAD_LOCAL int32_t bender_gc_epoch;
+BENDERGC_TLS_DECL(int32_t, bender_gc_epoch, 0);
 
 /* Stamp log depth: nonzero while a partial-sweep collection is logging, which
  * is when bender_gc_stamp records the headers it stamps. */
-BENDERGC_EXTERN BENDER_THREAD_LOCAL int bender_stamp_log_depth;
+BENDERGC_TLS_DECL(int, bender_stamp_log_depth, 0);
 
 /* Iterative closure-environment marking work list (see the comment on its
  * definition in gc.c): pushed by the environment marker, drained by
  * bender_drain_env_queue. Thread-local and saved/restored around each drain. */
-BENDERGC_EXTERN BENDER_THREAD_LOCAL BenderFuncEnv **env_queue;
-BENDERGC_EXTERN BENDER_THREAD_LOCAL size_t env_queue_count;
-BENDERGC_EXTERN BENDER_THREAD_LOCAL size_t env_queue_capacity;
-BENDERGC_EXTERN BENDER_THREAD_LOCAL int env_queue_draining;
+BENDERGC_TLS_DECL(BenderFuncEnv **, env_queue, NULL);
+BENDERGC_TLS_DECL(size_t, env_queue_count, 0);
+BENDERGC_TLS_DECL(size_t, env_queue_capacity, 0);
+BENDERGC_TLS_DECL(int, env_queue_draining, 0);
 
 /* ------------------------------------------------------------------------
  * Stamp and reachability, shared by every module that marks or sweeps.
@@ -471,8 +486,8 @@ BENDERGC_PRIVATE BenderSlabPage *bender_slab_page_for(void *ptr);
 #define BENDER_GC_SWEEP_PAGE_CACHE 1
 #endif
 #ifdef BENDER_GC_SWEEP_PAGE_COUNT
-BENDERGC_EXTERN BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_queries;
-BENDERGC_EXTERN BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_lookups;
+BENDERGC_TLS_DECL(uint64_t, bender_gc_sweep_page_queries, 0);
+BENDERGC_TLS_DECL(uint64_t, bender_gc_sweep_page_lookups, 0);
 #define BENDER_GC_SWEEP_PAGE_TICK(counter) (++(counter))
 BENDERGC_PRIVATE void bender_gc_sweep_page_report(void);
 #else
@@ -515,7 +530,7 @@ BENDERGC_PRIVATE int bender_slab_obj_old(void *ptr);
 BENDERGC_PRIVATE uint32_t bender_slab_obj_owner(void *ptr);
 BENDERGC_PRIVATE int bender_slab_page_sweepable(BenderSlabPage *page, int is_minor, uint32_t only_owner);
 BENDERGC_PRIVATE void bender_gc_pin_obj_shared(void *obj);
-BENDERGC_EXTERN BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages;
+BENDERGC_TLS_DECL(size_t, bender_gc_pin_flipped_pages, 0);
 
 /* gc_alloc.c */
 BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out);

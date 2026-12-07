@@ -131,7 +131,7 @@ BENDERGC_PRIVATE int bender_slab_page_sweepable(BenderSlabPage *page, int is_min
  * blocks have no page and already read old/owner 0. */
 /* Pages this VM flipped to mixed through code-cache pinning (diagnostic for
  * BENDER_GC_MAJOR_LOG; pages can also turn mixed by cross-owner reuse). */
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages = 0;
+BENDERGC_TLS_DEF(size_t, bender_gc_pin_flipped_pages, 0);
 
 BENDERGC_PRIVATE void bender_gc_pin_obj_shared(void *obj) {
     BenderSlabPage *page = bender_slab_page_for(obj);
