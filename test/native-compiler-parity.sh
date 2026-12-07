@@ -23,7 +23,7 @@ cflags=${BENDER_PARITY_CFLAGS:-"-std=c99 -Isrc/include -Isrc/conf"}
 root=$(mktemp -d "${TMPDIR:-/tmp}/bender-native-cc-parity-XXXXXXXX")
 trap 'rm -rf "$root"' EXIT HUP INT TERM
 
-printf '#include <bender.h>\n#ifdef BENDER_NATIVE_EXECUTORS\nparity_executors\n#endif\n#if defined(__clang__)\nparity_clang\n#elif defined(__GNUC__)\nparity_gnuc\n#endif\n' > "$root/probe.c"
+printf '#include <bender.h>\n#ifdef BENDER_NATIVE_EXECUTORS\nparity_executors\n#endif\n#if defined(__clang__)\nparity_clang\n#elif defined(__GNUC__)\nparity_gnuc\n#endif\n#if defined(__aarch64__) && defined(BENDER_NANBOX_64)\nparity_strip_target\n#endif\n' > "$root/probe.c"
 "$cc" -E -P -Ibuild -Isrc/include "$root/probe.c" > "$root/probe.i"
 if ! grep -q parity_executors "$root/probe.i"; then
     echo "native-compiler-parity: skipped (runtime built without the native executor tier)"
@@ -36,6 +36,15 @@ elif grep -q parity_gnuc "$root/probe.i"; then
 else
     echo "native-compiler-parity: skipped ($cc is not GCC-compatible)"
     exit 0
+fi
+# The loop strips are aarch64-only (their FP-mode check reads FPCR) for every
+# compiler. There, a build with zero strips is itself a failure, whichever
+# compiler produced it; elsewhere say that strip parity is not exercised.
+strip_target=0
+if grep -q parity_strip_target "$root/probe.i"; then
+    strip_target=1
+else
+    echo "native-compiler-parity: note: not an aarch64 NaN-boxing target; loop strips are compiled out for every compiler here, so only non-strip executor code is compared"
 fi
 
 # ids PATTERN FILE FLAGS...: sorted generated identifiers surviving -E.
@@ -63,7 +72,13 @@ compare() {
         failed=1
         return
     fi
-    echo "native-compiler-parity: $name: $n generated identifiers, identical under $cc and $other"
+    strips=$(grep -cE '^(la)?nxls_' "$root/$name.this" || true)
+    if test "$strip_target" = 1 && test "$strips" -eq 0; then
+        echo "native-compiler-parity: $name: no loop strip compiled in on an aarch64 target (under $cc and $other alike)" >&2
+        failed=1
+        return
+    fi
+    echo "native-compiler-parity: $name: $n generated identifiers ($strips loop-strip), identical under $cc and $other"
 }
 
 # shellcheck disable=SC2086 # cflags is a flag list
@@ -71,7 +86,7 @@ compare runtime '\blanx[a-z]*_[A-Za-z0-9_]+' build/c/bender.c $cflags
 
 # The flags `bender --aot --native` compiles an image with (boot.ben).
 aotflags="-O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -Ibuild -Isrc/include"
-for fixture in native-loop-strip native-loop-strip-array; do
+for fixture in native-loop-strip native-loop-strip-array native-loop-strip-snan; do
     if ! BENDER_NO_PROFILE=1 XDG_CACHE_HOME="$root" ./build/bender --aot "test/fixtures/$fixture.ben" \
             --native --no-auto-pgo --no-jit -c -o "$root/$fixture" > "$root/$fixture.log" 2>&1; then
         echo "native-compiler-parity: $fixture: AOT C emission failed" >&2

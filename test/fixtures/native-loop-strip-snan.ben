@@ -1,0 +1,78 @@
+# AI-authored differential workload for the loop strip's strict-FP contract
+# (tools/native-loop-strip.ben, NXLS_STRICT_FP). Signalling NaNs (built by
+# editing marshal bytes; arithmetic never produces them), NaNs with payloads
+# and signed zeros pass through operations a compiler may fold when it is not
+# told to honour signalling NaNs: after `y == 1` it knows y is 1.0 and can
+# turn x * y into x (GCC's floating-point range propagation does), or
+# x * y into -x after `y == -1`. The VM's fmul/fadd/fdiv quiet a signalling
+# NaN, a fold keeps it, so the printed bits differ. The strip image, the
+# no-strip image and the interpreter must print identical bits.
+
+(defn bits [x]
+  (def b @"")
+  (buffer/push-float64 b :le x)
+  (string/join (map |(string/format "%02x" $) (reverse b)) ""))
+
+(defn show [x]
+  (cond
+    (number? x) (string "n" (bits x))
+    (indexed? x) (string "[" (string/join (map show x) " ") "]")
+    (string/format "%q" x)))
+
+(defn line [& xs] (print (string/join (map show xs) " ")))
+
+# A double from its big-endian bytes, through an edited marshal image (as
+# test/native-helper-calls.ben does): the reader keeps the bits.
+(defn f64 [& be]
+  (def b (buffer (marshal 1.5)))
+  (for i 0 8 (put b (- 8 i) (be i)))
+  (unmarshal b))
+
+(def snan (f64 0x7f 0xf0 0 0 0 0 0 1))
+(def nsnan (f64 0xff 0xf0 0 0 0 0 0 1))
+(def snan-payload (f64 0x7f 0xf4 0x32 0x10 0 0 0xab 0xcd))
+(def qnan-payload (f64 0x7f 0xf8 0 0 0 0 0 0x22))
+(def nqnan-payload (f64 0xff 0xf8 0 0 0 0 0 0x22))
+(def xs [snan nsnan snan-payload qnan-payload nqnan-payload -0.0 0 1 -1 2.5
+         (/ 1 0) (/ -1 0)])
+# One NaN operand per operation: which of two NaN operands propagates is a
+# separate VM property (operand order), not this contract.
+(def ys [1 -1 0 -0.0 2 0.5 -2.5])
+
+# y == 1 ? x * y : x + y, and the -1 / 0 variants of the same pattern.
+(defn sel-mul [x y n]
+  (var r 0) (var s 0) (var t 0) (var i 0)
+  (while (< i n)
+    (if (= y 1) (set r (* x y)) (set r (+ x y)))
+    (if (= y -1) (set s (* x y)) (set s (- x y)))
+    (if (= y 2) (set t (/ x y)) (set t (* y x)))
+    (++ i))
+  [r s t i])
+
+# Identities against immediates and loaded constants.
+(defn ident [x n]
+  (var a 0) (var b 0) (var c 0) (var d 0) (var e 0) (var f 0) (var i 0)
+  (while (< i n)
+    (set a (* x 1))
+    (set b (* x -1))
+    (set c (+ x -0.0))
+    (set d (/ x 1))
+    (set e (- x 0))
+    (set f (* x 1.0))
+    (++ i))
+  [a b c d e f i])
+
+# Loop-carried products and sums through a value known to be 1 or -1.
+(defn product [x y n]
+  (var p x) (var q x) (var i 0)
+  (while (< i n)
+    (if (= y 1) (set p (* p y)))
+    (if (= y -1) (set q (* q y)) (set q (+ q -0.0)))
+    (++ i))
+  [p q i])
+
+(each x xs
+  (line :ident x (ident x 3))
+  (each y ys
+    (line :sel x y (sel-mul x y 2))
+    (line :product x y (product x y 3))))

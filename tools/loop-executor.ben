@@ -61,35 +61,44 @@
 # and the macro redefinitions live in the generated translation unit only
 # (test/native-nanbox-inline.c compares both versions bit for bit). Opt out
 # with -DBENDER_NATIVE_NO_INLINE_NANBOX. Other NaN-box layouts keep the
-# exported calls.
+# exported calls. AI-authored: under GCC the bit-move helpers are
+# always_inline, because a strict-FP loop strip (NXLS_STRICT_FP, an optimize
+# attribute) otherwise refuses to inline them ("optimization level attribute
+# mismatch") and pays an out-of-line call per boxed value; they hold no
+# floating-point arithmetic, so the strip's FP contract is unaffected.
 (def nanbox-inline-prelude
   ``#if defined(BENDER_NANBOX_64) && !defined(BENDER_NATIVE_NO_INLINE_NANBOX)
 #define BENDER_NATIVE_INLINE_NANBOX 1
-static inline void *nx_nanbox_to_pointer(Bender x) {
+#if defined(__GNUC__) && !defined(__clang__)
+#define NX_BITS_INLINE static inline __attribute__((always_inline))
+#else
+#define NX_BITS_INLINE static inline
+#endif
+NX_BITS_INLINE void *nx_nanbox_to_pointer(Bender x) {
     x.i64 &= BENDER_NANBOX_PAYLOADBITS;
     x.u64 <<= BENDER_NANBOX_64_POINTER_SHIFT;
     return x.pointer;
 }
-static inline Bender nx_nanbox_from_pointer(void *p, uint64_t tagmask) {
+NX_BITS_INLINE Bender nx_nanbox_from_pointer(void *p, uint64_t tagmask) {
     Bender ret;
     ret.pointer = p;
     ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
     ret.u64 |= tagmask;
     return ret;
 }
-static inline Bender nx_nanbox_from_cpointer(const void *p, uint64_t tagmask) {
+NX_BITS_INLINE Bender nx_nanbox_from_cpointer(const void *p, uint64_t tagmask) {
     Bender ret;
     ret.pointer = (void *)p;
     ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
     ret.u64 |= tagmask;
     return ret;
 }
-static inline Bender nx_nanbox_from_double(double d) {
+NX_BITS_INLINE Bender nx_nanbox_from_double(double d) {
     Bender ret;
     ret.number = d;
     return ret;
 }
-static inline Bender nx_nanbox_from_bits(uint64_t bits) {
+NX_BITS_INLINE Bender nx_nanbox_from_bits(uint64_t bits) {
     Bender ret;
     ret.u64 = bits;
     return ret;

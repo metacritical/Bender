@@ -55,9 +55,17 @@ typedef struct { double r; NfrCount q; } NfrRet;
 
 /* Out of line and FP-strict: with no quantum the count is +inf, and a
  * conversion speculated above the test would raise FE_INVALID. */
+/* AI-authored: GCC ignores the clang pragma; its per-function equivalent
+ * (as NXLS_STRICT_FP in tools/native-loop-strip.ben) keeps the conversion
+ * below the test. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
 __attribute__((noinline, cold))
 static inline void nfr_sync_q(NfrCtx *c, NfrCount q) {
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
     if (c->quantum) c->v->quantum_remaining = (int32_t)q;
 }
 

@@ -164,5 +164,29 @@
     (assert p (string name " strip reports a probe"))
     (assert (peg/find " refused=0 " p) (string name ": lazy slot causes no refusal: " p))))
 
+# --- strict FP: signalling NaNs, payloads, signed zeros ---------------------
+# AI-authored. test/fixtures/native-loop-strip-snan.ben feeds sNaNs through
+# x*y after y == 1, x*-1, x+-0.0, x/1 and loop products. A strip compiled
+# without its strict-FP contract (e.g. GCC without NXLS_STRICT_FP, which folds
+# x*y to x once it knows y == 1.0) keeps the sNaN the VM quiets.
+(def snan-fixture "test/fixtures/native-loop-strip-snan.ben")
+(def son (build "snan-on" "1" snan-fixture))
+(def soff (build "snan-off" "0" snan-fixture))
+(each name ["sel-mul" "ident" "product"]
+  (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (son :log))
+          (string "planner admits the strict-FP loop in " name)))
+(def [scon soon seon] (sh-run [(son :bin)] run-env "snan-on-run"))
+(def [scoff sooff seoff] (sh-run [(soff :bin)] run-env "snan-off-run"))
+(def [scvm sovm sevm] (sh-run ["./build/bender" snan-fixture] run-env "snan-vm-run"))
+(assert (= 0 scon) (string "strict-FP strip image runs\n" seon))
+(assert (= 0 scoff) (string "strict-FP no-strip image runs\n" seoff))
+(assert (= 0 scvm) (string "strict-FP interpreter runs\n" sevm))
+(assert (string/find "n7ff8000000000001" sovm) "an sNaN reached an operation and was quieted")
+(assert (= soon sooff) (string "strict FP: strip and no-strip print identical bits" (first-diff soon sooff)))
+(assert (= soon sovm) (string "strict FP: strip and interpreter print identical bits" (first-diff soon sovm)))
+(when (and (= :aarch64 (os/arch)) executors-live)
+  (assert (= 3 (length (filter |(string/has-prefix? "loop-strip-probe " $) (string/split "\n" seon))))
+          "every strict-FP strip is compiled in and reports its probe"))
+
 (os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)

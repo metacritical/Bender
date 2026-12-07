@@ -223,12 +223,25 @@
 # targets this strip supports). The strip used to require __clang__ only for
 # its strict-FP pragma, so a GCC-built runtime or image silently ran every
 # strip-eligible loop boxed (linalg matmul about 45x slower); NXLS_STRICT_FP
-# gives GCC the same strictness (see the header comment).
+# gives GCC the same strictness (see the header comment). Compilers that
+# merely define __GNUC__ (NVIDIA nvc, Intel icc/icx) are excluded: neither the
+# clang pragma nor GCC's optimize attribute is known to bind them, so the
+# strips are simply off there.
+# Not guarded: user CFLAGS such as -fno-signed-zeros, -fassociative-math or
+# -freciprocal-math (without -ffast-math, which is refused by #error) break
+# the exactness of strips and boxed code alike. They cannot be detected
+# portably: clang defines no macro for them (GCC defines __NO_SIGNED_ZEROS__,
+# __ASSOCIATIVE_MATH__, __RECIPROCAL_MATH__).
 (def- guard-condition
-  (string "#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)\n"
+  (string "#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)\n"
           "#ifndef NXLS_OPAQUE\n#define NXLS_OPAQUE(x) ({ double nxls_o_ = (x); __asm__(\"\" : \"+w\"(nxls_o_)); nxls_o_; })\n#endif\n"
           "#ifndef NXLS_STRICT_FP\n#if defined(__clang__)\n#define NXLS_STRICT_FP\n#else\n"
-          "#define NXLS_STRICT_FP __attribute__((optimize(\"trapping-math\", \"signaling-nans\")))\n#endif\n#endif"))
+          "#define NXLS_STRICT_FP __attribute__((optimize(\"trapping-math\", \"signaling-nans\")))\n#endif\n#endif\n"
+          # Helpers a strict strip calls: GCC refuses to inline a function
+          # without the strip's optimize attribute ("optimization level
+          # attribute mismatch") unless it is always_inline.
+          "#ifndef NXLS_INLINE\n#if defined(__clang__)\n#define NXLS_INLINE static inline\n#else\n"
+          "#define NXLS_INLINE static inline __attribute__((always_inline))\n#endif\n#endif"))
 
 (defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
 

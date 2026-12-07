@@ -69,8 +69,16 @@ typedef struct { double r; NrgCount q; } NrgRet;
 
 /* Out of line and FP-strict: a conversion of +inf speculated above the test
  * would raise FE_INVALID. */
+/* AI-authored: GCC ignores the clang pragma; its per-function equivalent
+ * (as NXLS_STRICT_FP in tools/native-loop-strip.ben) keeps the conversion
+ * below the test. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
 __attribute__((noinline, cold)) static inline void nrg_sync_q(NrgCtx *c, NrgCount q) {
+#if defined(__clang__)
 #pragma clang fp exceptions(strict)
+#endif
     if (c->quantum) *c->view.remaining = (int32_t)q;
 }
 
