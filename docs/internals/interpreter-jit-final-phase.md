@@ -94,6 +94,19 @@ Rules for using them, because the current native tier and its performance must s
   - the 8-row and extended panels must show no regression in any `--native` row.
 - **Record the decision.** Write down here what was taken, re-implemented or rejected from each branch, and why.
 
+## Offline model assistance (LLM Compiler): optional, never in the shipped path
+
+The user suggested (2026-12-07) using Meta LLM Compiler 7B, already installed at `~/Library/Application Support/Blueant/models/llm/llm-compiler-7b-Q4_K_M.gguf`, in the optimisation work of the program generator and the full AOT compiler, to study the assembly they produce. The agreed boundary is: **the model proposes, Bender's verifiers decide, and nothing ships that depends on a model.** That rules out the JIT and normal builds: a 7B model is far too slow, not deterministic and sometimes wrong, while Bender must be bit-exact.
+
+Where it may help, all offline:
+
+1. **Assembly review of AOT output (developer tool).** Compile the `--native` C of benchmark and test programs, give the hot functions' arm64/x86 assembly (or LLVM IR) to the model, and ask it to point out waste: boxing left in hot loops, spills, redundant guards or polls, missed vectorisation. Findings become ordinary generator changes, made and reviewed like any other change.
+2. **Phase 5 copy-and-patch templates.** Propose shorter machine-code templates. Each is accepted only if exhaustive differential tests or an equivalence checker prove it bit-exact.
+3. **clang pass and flag settings for generated C.** Kept only if the panel improves and every exactness suite passes.
+4. **Bytecode peephole rules and superinstructions.** Needs fine-tuning (the model knows LLVM IR and assembly, not Bender bytecode); accepted rules become deterministic compiler code with tests.
+
+A possible later AOT mode would run the model at build time and keep only verified results in a cache, so later builds replay them deterministically. It would be opt-in, because a multi-GB model cannot be a default dependency. Benchmark harness and resume notes: `build/llm-opt-bench/RESUME.md` (paused).
+
 ## Plan when the phase starts
 
 0. Review the earlier JIT branches above (read-only) and record what to reuse or reject.
