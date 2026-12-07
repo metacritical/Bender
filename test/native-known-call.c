@@ -135,7 +135,8 @@ static void resumed_gate_revalidation(BenderTable *env,BenderFunction *caller) {
 }
 #endif
 int main(int argc,char **argv) {
- assert(argc==3);assert(!bender_init());BenderTable *env=bender_core_env(NULL);bender_gcroot(bender_wrap_table(env));
+ assert(argc==3);bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
+ assert(!bender_init());BenderTable *env=bender_core_env(NULL);bender_gcroot(bender_wrap_table(env));
  char *source=read_source(argv[1]);assert(!bender_dostring(env,source,argv[1],NULL));free(source);
  source=read_source(argv[2]);assert(!bender_dostring(env,source,argv[2],NULL));free(source);
  BenderFunction *caller=lookup(env,"residual-direct"),*leaf=lookup(env,"residual-add");

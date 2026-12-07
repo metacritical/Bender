@@ -221,6 +221,7 @@ static void diff(const Target *t, const char *label, Maker mk, Bender v, int n,
 
 int main(int argc, char **argv) {
     assert(argc == 2);
+    bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
     nxh_init(argv[1]);
     BenderFunction *fill = nxh_lookup("put-fill");
     BenderFunction *high = nxh_lookup("put-high");

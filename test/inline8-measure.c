@@ -31,4 +31,5 @@ static void dump(void){struct rusage u;getrusage(RUSAGE_SELF,&u);fprintf(stderr,
 #define main inline8_original_main
 #include "../src/mainclient/shell.c"
 #undef main
-int main(int argc,char **argv){atexit(dump);int status=inline8_original_main(argc,argv);fprintf(stderr,"INLINE8_SHELL_RETURN status=%d\n",status);return status;}
+int main(int argc,char **argv){bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
+atexit(dump);int status=inline8_original_main(argc,argv);fprintf(stderr,"INLINE8_SHELL_RETURN status=%d\n",status);return status;}

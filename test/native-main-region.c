@@ -197,7 +197,8 @@ static void operation_boundaries(BenderFunction *mainfn) {
 }
 static BenderFunction *resolve(BenderTable *env,const char *name){Bender v;assert(bender_resolve(env,bender_csymbol(name),&v));return bender_unwrap_function(v);}
 int main(int argc,char **argv) {
- assert(argc==2);assert(!bender_init());assert(bender_vm.native_main_region);BenderTable *env=bender_core_env(NULL);bender_gcroot(bender_wrap_table(env));
+ assert(argc==2);bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
+ assert(!bender_init());assert(bender_vm.native_main_region);BenderTable *env=bender_core_env(NULL);bender_gcroot(bender_wrap_table(env));
  FILE *fp=fopen(argv[1],"rb");assert(fp);fseek(fp,0,SEEK_END);long size=ftell(fp);rewind(fp);char *s=malloc((size_t)size+1);assert(s);assert(fread(s,1,(size_t)size,fp)==(size_t)size);fclose(fp);s[size]=0;char *end=strstr(s,"(os/exit");assert(end);*end=0;char *unit=malloc((size_t)size+128);assert(unit);sprintf(unit,"(do %s (tuple main mandel-iter))",s);Bender loaded;assert(!bender_dostring(env,unit,argv[1],&loaded));free(unit);free(s);
  const Bender *exports=bender_unwrap_tuple(loaded);BenderFunction *mainfn=bender_unwrap_function(exports[0]),*callee=bender_unwrap_function(exports[1]);bender_gcroot(bender_wrap_function(mainfn));bender_gcroot(bender_wrap_function(callee));native_init(env);
  shift_contracts(env);
