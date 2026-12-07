@@ -16,8 +16,14 @@
 #    bender_native_array_put_fast (in-range integer index on an ARRAY: store
 #    plus generational barrier) and leaves everything else to the VM.
 #
-# Native fast path: receivers are entry-guarded (planner :arr = ARRAY, :seq =
-# ARRAY or TUPLE) and never written in the region. Inside the strip nothing
+#  - Buffers and strings (AI-authored, Phase 3h step 4): bender_in /
+#    bender_get / bender_getindex read an in-range byte as
+#    bender_wrap_integer(byte); bender_put on a BUFFER needs an int32 value
+#    (bender_checkint) and stores (uint8_t)(v & 0xFF) at an in-range index.
+#
+# Native fast path: receivers are entry-guarded (planner :arr = ARRAY or
+# BUFFER, :seq = ARRAY, TUPLE, BUFFER or STRING) and never written in the
+# region. Inside the strip nothing
 # can grow, shrink or reallocate an array (writes are in range only and no
 # other code runs), so each receiver's element pointer and count are read
 # once at entry; element VALUES are re-read at every access (the store helper
@@ -33,24 +39,37 @@
 (defn- elems [slot] (string "nxls_e" slot "_"))
 (defn- cnt [slot] (string "nxls_n" slot "_"))
 
+(defn- bytes [slot] (string "nxls_y" slot "_"))
+(defn- byte? [slot] (string "nxls_by" slot "_"))
+
 (defn entry
   "Receiver guards and element pointer/count setup (after the slot guards)."
   [out p]
   (def recv (p :receivers))
   # Typed (:f64/:f32) receivers are set up by tools/native-loop-strip-typed.ben.
   (def boxed (sort (filter (fn [slot] (if (= :arr (recv slot)) true (= :seq (recv slot)))) (keys recv))))
+  # AI-authored (Phase 3h step 4): a written receiver (:arr) may also be a
+  # BUFFER, a read-only one (:seq) a BUFFER or STRING; their elements are
+  # bytes (always integer numbers), read and written through a byte pointer.
   (each slot boxed
     (def v (string "s[" slot "]"))
     (if (= :arr (recv slot))
-      (out "if (!bender_checktype(" v ", BENDER_ARRAY)) NXLS_RETURN(-1);")
-      (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE)) NXLS_RETURN(-1);")))
+      (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_BUFFER)) NXLS_RETURN(-1);")
+      (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE) && !bender_checktype(" v ", BENDER_BUFFER) && !bender_checktype(" v ", BENDER_STRING)) NXLS_RETURN(-1);")))
   (each slot boxed
     (def v (string "s[" slot "]"))
-    (out "const Bender *" (elems slot) "; int32_t " (cnt slot) ";")
+    (out "const Bender *" (elems slot) " = NULL; uint8_t *" (bytes slot) " = NULL; int " (byte? slot) " = 0; int32_t " (cnt slot) ";")
     (out "if (bender_checktype(" v ", BENDER_ARRAY)) { " (elems slot) " = bender_unwrap_array(" v ")->data; "
          (cnt slot) " = bender_unwrap_array(" v ")->count; }")
-    (out "else { " (elems slot) " = bender_unwrap_tuple(" v "); " (cnt slot) " = bender_tuple_length(" (elems slot) "); }")
-    (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
+    (out "else if (bender_checktype(" v ", BENDER_BUFFER)) { " (bytes slot) " = bender_unwrap_buffer(" v ")->data; "
+         (cnt slot) " = bender_unwrap_buffer(" v ")->count; " (byte? slot) " = 1; }")
+    (if (= :seq (recv slot))
+      (do
+        (out "else if (bender_checktype(" v ", BENDER_STRING)) { " (bytes slot) " = (uint8_t *)bender_unwrap_string(" v "); "
+             (cnt slot) " = bender_string_length(bender_unwrap_string(" v ")); " (byte? slot) " = 1; }")
+        (out "else { " (elems slot) " = bender_unwrap_tuple(" v "); " (cnt slot) " = bender_tuple_length(" (elems slot) "); }"))
+      (out "else NXLS_RETURN(-1);"))
+    (out "(void)" (elems slot) "; (void)" (bytes slot) "; (void)" (byte? slot) "; (void)" (cnt slot) ";")))
 
 (defn macros [out]
   (out "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE")
@@ -73,29 +92,50 @@
   (def args (row :args))
   (def recv (args 1))
   (out "{")
-  (if (or (= op 'inim) (= op 'geti))
-    (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
-        (out "  Bender nxls_el_ = " (elems recv) "[" (string (args 2)) "];"))
-    (do (index-guard out (local (args 2) :num) recv xb)
-        (out "  Bender nxls_el_ = " (elems recv) "[nxls_ix_];")))
-  (out "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";")
+  (def ix (if (if (= op 'inim) true (= op 'geti))
+            (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+                (string (args 2)))
+            (do (index-guard out (local (args 2) :num) recv xb) "nxls_ix_")))
+  # A byte element is an integer number (bender_wrap_integer of the byte).
+  (out "  double nxls_rv_;")
+  (out "  if (" (byte? recv) ") nxls_rv_ = (double)" (bytes recv) "[" ix "];")
+  (out "  else {")
+  (out "    Bender nxls_el_ = " (elems recv) "[" ix "];")
+  (out "    if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";")
+  (out "    nxls_rv_ = bender_unwrap_number(nxls_el_);")
+  (out "  }")
   (when (= op 'call1)
     # vm_superop_call: overflow check, the poll, then the container fast path
     # (no pending argument, push room). Charged only after every guard.
     (out "  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto " xb ";")
     (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";")
     (out "  nxls_done_++;"))
-  (out "  " (local (args 0) :num) " = bender_unwrap_number(nxls_el_);")
+  (out "  " (local (args 0) :num) " = nxls_rv_;")
   (out "}"))
 
 (defn emit-write
   "put (slot key) or puti (immediate key) of a :num value: the boxed
-  executor's exact store helper; a refusal (no mutation) exits."
+  executor's exact store helper; a refusal (no mutation) exits. A buffer
+  stores bender_put's byte: the key in [0, count) and the value an int32
+  (bender_checkint), (uint8_t)(v & 0xFF); anything else exits."
   [out p pc row local xb]
   (def args (row :args))
   (def ds (string "s[" (args 0) "]"))
+  (def recv (args 0))
+  # put: (args 1) key, (args 2) value; puti: (args 1) value, (args 2) index.
+  (def val (local (if (= 'put (row :op)) (args 2) (args 1)) :num))
+  (out "if (" (byte? recv) ") {")
+  (def ix (if (= 'put (row :op))
+            (do (index-guard out (local (args 1) :num) recv xb) "nxls_ix_")
+            (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+                (string (args 2)))))
+  (out "  if (!(__builtin_isgreaterequal(" val ", -2147483648.0) && __builtin_islessequal(" val ", 2147483647.0))) goto " xb ";")
+  (out "  if ((double)(int32_t)" val " != " val ") goto " xb ";")
+  (out "  " (bytes recv) "[" ix "] = (uint8_t)((int32_t)" val " & 0xFF);")
+  (out "} else {")
   (if (= 'put (row :op))
     (out "if (!NXLS_ARRAY_PUT(" ds ", bender_wrap_number(" (local (args 1) :num) "), bender_wrap_number("
          (local (args 2) :num) "))) goto " xb ";")
     (out "if (!NXLS_ARRAY_PUT(" ds ", bender_wrap_integer(" (string (args 2)) "), bender_wrap_number("
-         (local (args 1) :num) "))) goto " xb ";")))
+         (local (args 1) :num) "))) goto " xb ";"))
+  (out "}"))

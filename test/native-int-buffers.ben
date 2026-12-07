@@ -1,0 +1,116 @@
+# AI-authored fixture for test/suite-native-int-ops.sh (Phase 3h step 4):
+# buffer and string receivers in unboxed loop strips (b-* definitions are
+# innermost loops without calls). Reads (call1, in, get, geti/inim) and
+# writes (put, puti) over edge keys and values; a raising op stops its loop
+# and the driver records the index, message and raising PC, then resumes.
+
+(defn nan-bits [hi lo]
+  (def b (buffer (marshal math/nan)))
+  (put b 8 hi) (put b 7 0xf8) (put b 1 lo)
+  (unmarshal b))
+(defn bits [x]
+  (def b (marshal x))
+  (if (= 9 (length b))
+    (string/format "%02x%02x%02x%02x%02x%02x%02x%02x" (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1))
+    (string/format "%q" x)))
+
+# Keys: in range, -0.0, negative, past the end, non-integer, NaN, inf.
+(def keys-in @[0 1 2 -0.0 7 15 16 17 -1 1.5 math/nan math/inf 3 2147483648 4])
+# Values stored into a buffer: bytes, wrapping ints, non-int32, non-integers.
+(def vals-in @[0 1 255 256 -1 -0.0 300 65535 -2147483648 2147483647 2147483648 1.5 math/nan (nan-bits 0xff 0x22) math/inf 77])
+(def n (length keys-in))
+
+(defn b-call [buf ks out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (+ (buf (ks i)) 1))
+    (++ i)))
+(defn b-in [buf ks out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (in buf (ks i)))
+    (++ i)))
+(defn b-get [buf ks out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (get buf (ks i)))
+    (++ i)))
+(defn b-imm [buf ks out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (+ (get buf 3) (in buf 5) (ks i)))
+    (++ i)))
+(defn b-put [buf ks vs out start n]
+  (var i start)
+  (while (< i n)
+    (put buf (ks i) (vs i))
+    (put out i (get buf 2))
+    (++ i)))
+(defn b-puti [buf ks vs out start n]
+  (var i start)
+  (while (< i n)
+    (put buf 3 (vs i))
+    (put out i (+ (in buf 3) (ks i)))
+    (++ i)))
+# A sha256-style word assembly: shifts of buffer bytes into an array.
+(defn b-words [buf w off]
+  (var i 0)
+  (while (< i 4)
+    (def p (+ off (* i 4)))
+    (put w i (bor (blshift (buf p) 24) (blshift (buf (+ p 1)) 16) (blshift (buf (+ p 2)) 8) (buf (+ p 3))))
+    (++ i)))
+# Sieve-style buffer clearing with a stride.
+(defn b-sieve [flags m i]
+  (var j (* i 2))
+  (while (< j m)
+    (put flags j 0)
+    (+= j i)))
+
+(defn report [lbl out errs]
+  (prin lbl)
+  (each x out (prin " " (if (= x :err) "E" (bits x))))
+  (print)
+  (each e errs (print lbl " error " e)))
+
+(defn drive [lbl call]
+  (def out (array/new-filled n :unset))
+  (def errs @[])
+  (var start 0)
+  (while (< start n)
+    (def fb (fiber/new (fn [] (call out start)) :e))
+    (def r (resume fb))
+    (if (= (fiber/status fb) :error)
+      (do
+        (var k start)
+        (while (not= :unset (out k)) (++ k))
+        (array/push errs (string k ":" ((first (debug/stack fb)) :name) "@" ((first (debug/stack fb)) :pc) ":" r))
+        (put out k :err)
+        (set start (+ k 1)))
+      (set start n)))
+  (report lbl out errs))
+
+(var reps 2)
+(while (> reps 0)
+  (-- reps)
+  (each [lbl mk] [["buffer" |(buffer "0123456789abcdef")] ["string" |"0123456789abcdef"]
+                  ["array" |(array ;(string/bytes "0123456789abcdef"))]]
+    (drive (string lbl "-call") (fn [out start] (b-call (mk) keys-in out start n)))
+    (drive (string lbl "-in") (fn [out start] (b-in (mk) keys-in out start n)))
+    (drive (string lbl "-get") (fn [out start] (b-get (mk) keys-in out start n)))
+    (drive (string lbl "-imm") (fn [out start] (b-imm (mk) keys-in out start n))))
+  (each [lbl mk] [["buffer" |(buffer "0123456789abcdef")] ["array" |(array ;(string/bytes "0123456789abcdef"))]]
+    (def b1 (mk))
+    (drive (string lbl "-put") (fn [out start] (b-put b1 keys-in vals-in out start n)))
+    (print lbl "-put-final " (string/format "%q" b1))
+    (def b2 (mk))
+    (drive (string lbl "-puti") (fn [out start] (b-puti b2 keys-in vals-in out start n)))
+    (print lbl "-puti-final " (string/format "%q" b2)))
+  (def msg (buffer/new-filled 64 0))
+  (for i 0 64 (put msg i (% (* i 37) 256)))
+  (def w (array/new-filled 4 0))
+  (for off 0 4 (b-words msg w (* off 16)) (print "words " (string/join (map string w) " ")))
+  (def flags (buffer/new-filled 1000 1))
+  (for i 2 1000 (if (= 1 (flags i)) (b-sieve flags 1000 i)))
+  (var c 0)
+  (for i 2 1000 (if (= 1 (flags i)) (++ c)))
+  (print "primes " c))
