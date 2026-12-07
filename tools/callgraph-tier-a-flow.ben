@@ -233,14 +233,15 @@
 
 # int32-domain checked operand for bitwise emission. Boxed Bender
 # errors outside int32 (integral doubles accepted, results wrap int32);
-# the checks abort exactly where boxed errors (fail loud, like OOB).
+# the checks deopt exactly where boxed errors (the boxed replay raises
+# the VM's error; see deopt-finish in tools/callgraph-tier-a.ben).
 # st: flow slot types; pt: hinted param types; slot: operand index.
 (defn bit-operand-type [st pt arity slot]
   (if (< slot arity) (get pt slot :unknown) (get st slot :unknown)))
 
 # Stream F: emit a value that is usable as a uint64_t operand. A slot
 # already in the u64 domain passes through; any other NUMERIC slot is
-# converted with the SAME guarded cast boxed int/u64 uses (abort on
+# converted with the SAME guarded cast boxed int/u64 uses (deopt on
 # negative, fractional, or >= 2^64), because boxed band/bor/bxor with a
 # plain number operand converts it to u64 exactly that way -- a raw
 # double in the bitwise expression is a C type error AND a silent
@@ -256,25 +257,25 @@
       (array/push lines
                   (string "    if (!((double)(" e ") >= 0.0 && (double)(" e
                           ") == floor((double)(" e ")) && (double)(" e
-                          ") < 18446744073709551616.0)) { fprintf(stderr, \"u64 operand domain error\\n\"); abort(); }"))
+                          ") < 18446744073709551616.0)) NXTA_DEOPT(\"u64 operand domain error\");"))
       (array/push lines (string "    uint64_t " tmp " = (uint64_t)(double)(" e ");"))
       tmp)))
 (defn emit-bit-check [expr t]
   (if (get int-hints t)
     (string "    if (" expr " < -2147483647LL - 1 || " expr
-            " > 2147483647LL) { fprintf(stderr, \"int32 domain error\\n\"); abort(); }")
+            " > 2147483647LL) NXTA_DEOPT(\"int32 domain error\");")
     (string "    if (" expr " != floor(" expr ") || " expr
             " < -2147483648.0 || " expr
-            " > 2147483647.0) { fprintf(stderr, \"int32 domain error\\n\"); abort(); }")))
+            " > 2147483647.0) NXTA_DEOPT(\"int32 domain error\");")))
 
 # Fail-loud guard for PGO-nonneg int division: the evidence is a
 # workload observation, not a proof, so out-of-domain inputs (zero
-# denominator, either operand negative) abort instead of silently
-# miscomputing. Same doctrine as the OOB bounds abort.
+# denominator, either operand negative) deopt to the boxed original
+# instead of silently miscomputing. Same doctrine as the OOB bounds guard.
 (defn emit-intdiv-guard [sa sb arity]
   (string "    if (" (emit-slot sb arity) " <= 0 || "
-          (emit-slot sa arity) " < 0) { fprintf(stderr, "
-          "\"int div out of nonneg domain\\n\"); abort(); }"))
+          (emit-slot sa arity) " < 0) NXTA_DEOPT("
+          "\"int div out of nonneg domain\");"))
 
 # Real-division operand expr: boxed div ALWAYS computes in doubles
 # (even `(/ 1 2)` — the compiler folds integral `1.0` to `ldi`, but
@@ -369,17 +370,17 @@
 (defn emit-oob-check [lines idx-e bound-e msg elide?]
   (array/push lines
     (if elide?
-      (string "    if (" idx-e " < 0) { fprintf(stderr, \"" msg "\\n\"); abort(); }")
+      (string "    if (" idx-e " < 0) NXTA_DEOPT(\"" msg "\");")
       (string "    if (" idx-e " < 0 || " idx-e
-              " >= " bound-e ") { fprintf(stderr, \"" msg "\\n\"); abort(); }"))))
+              " >= " bound-e ") NXTA_DEOPT(\"" msg "\");"))))
 
 # Integrality guard for :number indices (Step 17): int-family slots
-# need no check; :number slots abort fail-loud on fractions (boxed
+# need no check; :number slots deopt on fractions (boxed
 # indexing with a non-integer errors). idx-d is the double expr.
 (defn emit-index-check [lines idx-d needs-check?]
   (when needs-check?
     (array/push lines
-      (string "    if (" idx-d " != floor(" idx-d ")) { fprintf(stderr, \"index not an integer\\n\"); abort(); }"))))
+      (string "    if (" idx-d " != floor(" idx-d ")) NXTA_DEOPT(\"index not an integer\");"))))
 
 # Writers of a slot in a pc range: array of [pc ins] via emit-writer
 # positions. No early exits (safe inside any context).

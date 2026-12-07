@@ -1,0 +1,116 @@
+# AI-authored fixture for test/suite-native-tier-a-deopt.sh: every Tier-A
+# guard family (int32 bit-op domain, bit immediates, shifts, array/tuple
+# bounds and index integrality for get/in/inim/put/puti and call-shaped
+# reads, a callee's deopt, stores undone before the boxed replay) receives
+# out-of-domain inputs inside fibers and try. The native image must print
+# exactly the interpreter's output: results, error messages, every
+# debug/stack frame (name, pc, source line/column, tail flag, C frame), the
+# array state after the error, and that execution continues afterwards.
+
+(defn k-band [x] (band x 1))
+(defn k-bor [x y] (bor x y))
+(defn k-bxor [x] (bxor x 255))
+(defn k-shl [x n] (blshift x n))
+(defn k-shr [x n] (brshift x n))
+(defn k-imm [x] (+ 1 (band x 6)))
+(defn k-get [a i] (+ 1 (get a i)))
+(defn k-in [a i] (* 2 (in a i)))
+(defn k-inim [a] (+ (in a 4) 1))
+(defn k-call [a i] (- (a i) 1))
+(defn k-tup [t i] (+ 0.5 (in t i)))
+(defn k-put [a i v] (put a i v))
+(defn k-puti [a v] (put a 3 v))
+(defn k-put2 [a i v] (put a 0 v) (put a 1 v) (put a i v))
+(defn k-outer [a x] (put a 0 9) (+ 1 (k-band x)))
+(defn k-tail [a x] (put a 2 7) (k-band x))
+
+# Loops calling kernels (generic executors / loop strips, if selected).
+(defn loop-band [xs]
+  (var acc 0)
+  (each x xs (+= acc (k-band x)))
+  acc)
+(defn loop-get [a n]
+  (var acc 0)
+  (for i 0 n (+= acc (k-get a i)))
+  acc)
+(defn loop-put [a n]
+  (for i 0 n (k-put2 a (- 1 i) 0.5))
+  a)
+
+(defn frames [f]
+  (map (fn [fr]
+         [(fr :name) (fr :pc) (fr :source-line) (fr :source-column)
+          (truthy? (fr :tail)) (truthy? (fr :c))])
+       (debug/stack f)))
+
+(defn show [lbl thunk]
+  (def f (fiber/new thunk :e))
+  (def r (resume f))
+  (if (= (fiber/status f) :error)
+    (printf "%s error %q frames %q" lbl r (frames f))
+    (printf "%s ok %q" lbl r)))
+
+(defn arr [] @[1 2 3])
+
+# Dynamic call sites (not inferred): wrong types and arities reach the
+# wrappers' guards, which hand the call to the boxed original as well.
+(def dyn @{:band k-band :get k-get :put2 k-put2})
+
+(defn main [&]
+  # in-domain baselines (all kernels run natively)
+  (printf "base %q" [(k-band 3) (k-bor 1 2) (k-bxor 1) (k-shl 1 3) (k-shr 16 2)
+                     (k-imm 7) (k-get (arr) 1) (k-in (arr) 2) (k-inim @[1 2 3 4 5])
+                     (k-call (arr) 0) (k-tup [1 2 3] 1) (k-put (arr) 1 5.5)
+                     (k-puti @[1 2 3 4] 2.5) (k-put2 @[1 2 3] 2 4.5)
+                     (k-outer (arr) 4) (k-tail (arr) 4)])
+  # int32 domain of register bit ops
+  (show "band frac" (fn [] (k-band 5.5)))
+  (show "band big" (fn [] (+ 1 (k-band 4294967296))))
+  (show "band neg-big" (fn [] (k-band -2147483649)))
+  (show "band nan" (fn [] (k-band math/nan)))
+  (show "band inf" (fn [] (k-band math/inf)))
+  (show "bor second" (fn [] (k-bor 1 0.25)))
+  (show "bxor" (fn [] (k-bxor 1e10)))
+  (show "shl count" (fn [] (k-shl 1 2.5)))
+  (show "shl value" (fn [] (k-shl 3e9 1)))
+  (show "shr" (fn [] (k-shr -0.5 1)))
+  (show "imm" (fn [] (k-imm 2147483648)))
+  # array/tuple reads
+  (show "get oob" (fn [] (k-get (arr) 7)))
+  (show "get neg" (fn [] (k-get (arr) -1)))
+  (show "get frac" (fn [] (k-get (arr) 1.5)))
+  (show "in oob" (fn [] (k-in (arr) 3)))
+  (show "in frac" (fn [] (k-in (arr) 0.5)))
+  (show "inim oob" (fn [] (k-inim (arr))))
+  (show "call oob" (fn [] (k-call (arr) 3)))
+  (show "tuple oob" (fn [] (k-tup [1 2] 2)))
+  (show "tuple neg" (fn [] (k-tup [1 2] -3)))
+  # stores: the VM extends on put past the end, errors on negatives
+  (do (def a (arr)) (show "put extend" (fn [] (k-put a 5 1.5))) (printf "  state %q" a))
+  (do (def a (arr)) (show "put neg" (fn [] (k-put a -1 1.5))) (printf "  state %q" a))
+  (do (def a (arr)) (show "put frac" (fn [] (k-put a 0.5 1.5))) (printf "  state %q" a))
+  (do (def a (arr)) (show "puti extend" (fn [] (k-puti a 8.5))) (printf "  state %q" a))
+  (do (def a (arr)) (show "put2 neg" (fn [] (k-put2 a -2 6.5))) (printf "  state %q" a))
+  (do (def a (arr)) (show "put2 extend" (fn [] (k-put2 a 4 6.5))) (printf "  state %q" a))
+  # a callee's deopt undoes the caller's stores before the replay
+  (do (def a (arr)) (show "outer" (fn [] (k-outer a 0.75))) (printf "  state %q" a))
+  (do (def a (arr)) (show "tail" (fn [] (k-tail a 1.25))) (printf "  state %q" a))
+  # guard failures through dynamic calls
+  (show "type string" (fn [] ((dyn :band) "x")))
+  (show "type nil" (fn [] (+ 1 ((dyn :get) nil 0))))
+  (show "type tuple" (fn [] ((dyn :get) [1 2 3] 1)))
+  (show "arity" (fn [] ((dyn :band) 1 2)))
+  (show "arity tail" (fn [] ((dyn :put2) @[1 2 3] 1)))
+  (show "dyn deopt" (fn [] ((dyn :band) 0.5)))
+  (show "dyn ok" (fn [] ((dyn :band) 7)))
+  # C callers invoke the wrapper without a VM frame: nested boxed call
+  (show "peg deopt" (fn [] (peg/match ~(cmt (/ (number (range "09")) ,(fn [x] (+ x 0.5))) ,(dyn :band)) "5")))
+  (show "peg ok" (fn [] (peg/match ~(cmt (number (range "09")) ,(dyn :band)) "5")))
+  # kernels called from loops
+  (show "loop band" (fn [] (loop-band @[1 2 2.5 3])))
+  (show "loop get" (fn [] (loop-get (arr) 5)))
+  (do (def a @[1 2 3 4]) (show "loop put" (fn [] (loop-put a 4))) (printf "  state %q" a))
+  # try/catch keeps going; the error value is the VM's
+  (try (k-band 9.5) ([e] (printf "try %q" e)))
+  (try (k-get (arr) 10) ([e] (printf "try %q" e)))
+  (printf "after %q" [(k-band 5) (k-get (arr) 2)]))

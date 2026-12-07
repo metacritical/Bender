@@ -5409,6 +5409,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[6];
   if (f->stack_overflowed) { laNX_EXIT(8, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 8, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L9; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(8, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -5499,12 +5507,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(9, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 8, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L9; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(8, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(8, BENDER_NATIVE_VM);
   } }
 L9:;
@@ -7427,6 +7429,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[11];
   if (f->stack_overflowed) { laNX_EXIT(20, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 20, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L21; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(20, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -7517,12 +7527,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(21, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 20, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L21; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(20, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(20, BENDER_NATIVE_VM);
   } }
 L21:;
@@ -7698,6 +7702,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(29); }
   Bender lanxargv_[1]; lanxargv_[0] = s[0];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 29, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L30; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -7790,15 +7804,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(30, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(29, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 29, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L30; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(29, BENDER_NATIVE_VM);
   } }
 L30:;
@@ -8203,6 +8208,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[13];
   if (f->stack_overflowed) { laNX_EXIT(42, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 42, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L43; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(42, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -8293,12 +8306,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(43, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 42, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L43; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(42, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(42, BENDER_NATIVE_VM);
   } }
 L43:;
@@ -13040,6 +13047,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[23];
   if (f->stack_overflowed) { laNX_EXIT(39, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 39, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L40; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(39, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -13130,12 +13145,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(40, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 39, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L40; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(39, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(39, BENDER_NATIVE_VM);
   } }
 L40:;
@@ -13324,6 +13333,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[23];
   if (f->stack_overflowed) { laNX_EXIT(53, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 53, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L54; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(53, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -13414,12 +13431,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(54, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 53, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L54; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(53, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(53, BENDER_NATIVE_VM);
   } }
 L54:;
@@ -14015,6 +14026,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[26];
   if (f->stack_overflowed) { laNX_EXIT(99, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 99, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L100; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(99, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -14105,12 +14124,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(100, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 99, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L100; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(99, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(99, BENDER_NATIVE_VM);
   } }
 L100:;
@@ -14228,6 +14241,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[20];
   if (f->stack_overflowed) { laNX_EXIT(117, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 117, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L118; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(117, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -14318,12 +14339,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(118, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 117, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L118; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(117, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(117, BENDER_NATIVE_VM);
   } }
 L118:;
@@ -14415,6 +14430,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[20];
   if (f->stack_overflowed) { laNX_EXIT(130, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 130, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L131; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(130, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -14505,12 +14528,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(131, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 130, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L131; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(130, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(130, BENDER_NATIVE_VM);
   } }
 L131:;
@@ -16317,6 +16334,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[15];
   if (f->stack_overflowed) { laNX_EXIT(35, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 35, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L36; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(35, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -16407,12 +16432,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(36, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 35, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L36; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(35, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(35, BENDER_NATIVE_VM);
   } }
 L36:;
@@ -16495,6 +16514,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[15];
   if (f->stack_overflowed) { laNX_EXIT(48, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 48, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L49; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(48, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -16585,12 +16612,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(49, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 48, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L49; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(48, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(48, BENDER_NATIVE_VM);
   } }
 L49:;
@@ -16645,6 +16666,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(57, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 57, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L58; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(57, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -16735,12 +16764,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(58, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 57, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L58; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(57, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(57, BENDER_NATIVE_VM);
   } }
 L58:;
@@ -23470,6 +23493,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(10); }
   Bender lanxargv_[1]; lanxargv_[0] = s[4];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 10, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L11; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -23562,15 +23595,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(11, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(10, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 10, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L11; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(10, BENDER_NATIVE_VM);
   } }
 L11:;
@@ -23701,6 +23725,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(17); }
   Bender lanxargv_[1]; lanxargv_[0] = s[4];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 17, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L18; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(17, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -23793,15 +23827,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(18, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(17, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 17, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L18; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(17, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(17, BENDER_NATIVE_VM);
   } }
 L18:;
@@ -24548,6 +24573,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(56, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 56, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L57; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(56, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -24638,12 +24671,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(57, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 56, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L57; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(56, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(56, BENDER_NATIVE_VM);
   } }
 L57:;
@@ -24673,6 +24700,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(61, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 61, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L62; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(61, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -24763,12 +24798,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(62, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 61, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L62; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(61, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(61, BENDER_NATIVE_VM);
   } }
 L62:;
@@ -39702,6 +39731,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(10); }
   Bender lanxargv_[1]; lanxargv_[0] = s[6];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 10, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L11; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -39794,15 +39833,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(11, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(10, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 10, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L11; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(10, BENDER_NATIVE_VM);
   } }
 L11:;
@@ -44445,6 +44475,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(50); }
   Bender lanxargv_[1]; lanxargv_[0] = s[8];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 50, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L51; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(50, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -44537,15 +44577,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(51, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(50, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 50, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L51; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(50, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(50, BENDER_NATIVE_VM);
   } }
 L51:;
@@ -47227,6 +47258,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[19];
   if (f->stack_overflowed) { laNX_EXIT(115, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 115, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L116; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(115, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -47317,12 +47356,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(116, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 115, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L116; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(115, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(115, BENDER_NATIVE_VM);
   } }
 L116:;
@@ -49644,6 +49677,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[28];
   if (f->stack_overflowed) { laNX_EXIT(185, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 185, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L186; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(185, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -49734,12 +49775,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(186, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 185, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L186; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(185, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(185, BENDER_NATIVE_VM);
   } }
 L186:;
@@ -54469,6 +54504,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[9];
   if (f->stack_overflowed) { laNX_EXIT(19, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -54559,12 +54602,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(20, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(19, BENDER_NATIVE_VM);
   } }
 L20:;
@@ -54627,6 +54664,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[10];
   if (f->stack_overflowed) { laNX_EXIT(30, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 30, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L31; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(30, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -54717,12 +54762,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(31, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 30, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L31; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(30, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(30, BENDER_NATIVE_VM);
   } }
 L31:;
@@ -54758,6 +54797,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[9];
   if (f->stack_overflowed) { laNX_EXIT(37, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 37, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L38; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -54848,12 +54895,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(38, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 37, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L38; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(37, BENDER_NATIVE_VM);
   } }
 L38:;
@@ -55503,6 +55544,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[11];
   if (f->stack_overflowed) { laNX_EXIT(19, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -55593,12 +55642,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(20, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(19, BENDER_NATIVE_VM);
   } }
 L20:;
@@ -60155,6 +60198,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(2); }
   Bender lanxargv_[1]; lanxargv_[0] = s[2];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 2, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L3; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -60247,15 +60300,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(3, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(2, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 2, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L3; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(2, BENDER_NATIVE_VM);
   } }
 L3:;
@@ -61086,6 +61130,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(39, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 39, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L40; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(39, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -61176,12 +61228,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(40, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 39, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L40; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(39, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(39, BENDER_NATIVE_VM);
   } }
 L40:;
@@ -61243,6 +61289,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(49, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 49, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L50; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -61333,12 +61387,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(50, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 49, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L50; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(49, BENDER_NATIVE_VM);
   } }
 L50:;
@@ -61374,6 +61422,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[16];
   if (f->stack_overflowed) { laNX_EXIT(56, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 56, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L57; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(56, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -61464,12 +61520,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(57, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 56, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L57; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(56, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(56, BENDER_NATIVE_VM);
   } }
 L57:;
@@ -78138,6 +78188,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(42, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 42, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L43; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(42, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -78228,12 +78286,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(43, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 42, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L43; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(42, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(42, BENDER_NATIVE_VM);
   } }
 L43:;
@@ -78329,6 +78381,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(57, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 57, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L58; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(57, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -78419,12 +78479,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(58, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 57, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L58; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(57, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(57, BENDER_NATIVE_VM);
   } }
 L58:;
@@ -78525,6 +78579,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(75, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 75, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L76; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(75, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -78615,12 +78677,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(76, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 75, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L76; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(75, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(75, BENDER_NATIVE_VM);
   } }
 L76:;
@@ -78690,6 +78746,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(86, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 86, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L87; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(86, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -78780,12 +78844,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(87, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 86, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L87; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(86, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(86, BENDER_NATIVE_VM);
   } }
 L87:;
@@ -78928,6 +78986,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(110, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 110, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L111; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(110, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -79018,12 +79084,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(111, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 110, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L111; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(110, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(110, BENDER_NATIVE_VM);
   } }
 L111:;
@@ -79093,6 +79153,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(121, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 121, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L122; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(121, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -79183,12 +79251,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(122, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 121, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L122; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(121, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(121, BENDER_NATIVE_VM);
   } }
 L122:;
@@ -79270,6 +79332,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(134, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 134, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L135; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(134, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -79360,12 +79430,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(135, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 134, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L135; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(134, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(134, BENDER_NATIVE_VM);
   } }
 L135:;
@@ -79435,6 +79499,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(145, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 145, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L146; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(145, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -79525,12 +79597,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(146, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 145, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L146; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(145, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(145, BENDER_NATIVE_VM);
   } }
 L146:;
@@ -80175,6 +80241,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[31];
   if (f->stack_overflowed) { laNX_EXIT(32, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 32, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L33; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(32, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -80265,12 +80339,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(33, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 32, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L33; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(32, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(32, BENDER_NATIVE_VM);
   } }
 L33:;
@@ -80374,6 +80442,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[30];
   if (f->stack_overflowed) { laNX_EXIT(49, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 49, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L50; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -80464,12 +80540,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(50, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 49, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L50; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(49, BENDER_NATIVE_VM);
   } }
 L50:;
@@ -82517,6 +82587,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[31];
   if (f->stack_overflowed) { laNX_EXIT(41, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 41, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L42; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -82607,12 +82685,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(42, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 41, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L42; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(41, BENDER_NATIVE_VM);
   } }
 L42:;
@@ -82673,6 +82745,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[30];
   if (f->stack_overflowed) { laNX_EXIT(52, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 52, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L53; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(52, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -82763,12 +82843,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(53, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 52, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L53; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(52, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(52, BENDER_NATIVE_VM);
   } }
 L53:;
@@ -85395,6 +85469,14 @@ laNX_TICK();
       lanxhn_36_++;
     }
   }
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 36, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L37; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(36, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -85485,12 +85567,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(37, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 36, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L37; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(36, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(36, BENDER_NATIVE_VM);
   } }
 L37:;
@@ -87115,6 +87191,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(36); }
   Bender lanxargv_[1]; lanxargv_[0] = s[6];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 36, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L37; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(36, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -87207,15 +87293,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(37, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(36, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 36, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L37; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(36, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(36, BENDER_NATIVE_VM);
   } }
 L37:;
@@ -92325,6 +92402,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(41); }
   Bender lanxargv_[1]; lanxargv_[0] = s[3];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 41, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L42; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -92417,15 +92504,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(42, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(41, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 41, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L42; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(41, BENDER_NATIVE_VM);
   } }
 L42:;
@@ -93037,6 +93115,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[19];
   if (f->stack_overflowed) { laNX_EXIT(70, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 70, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L71; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(70, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -93127,12 +93213,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(71, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 70, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L71; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(70, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(70, BENDER_NATIVE_VM);
   } }
 L71:;
@@ -93430,6 +93510,14 @@ laNX_TICK();
       lanxhn_78_++;
     }
   }
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 78, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L79; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(78, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -93520,12 +93608,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(79, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 78, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L79; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(78, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(78, BENDER_NATIVE_VM);
   } }
 L79:;
@@ -109286,6 +109368,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[27];
   if (f->stack_overflowed) { laNX_EXIT(137, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 137, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L138; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(137, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -109376,12 +109466,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(138, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 137, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L138; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(137, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(137, BENDER_NATIVE_VM);
   } }
 L138:;
@@ -109427,6 +109511,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[27];
   if (f->stack_overflowed) { laNX_EXIT(145, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 145, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L146; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(145, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -109517,12 +109609,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(146, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 145, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L146; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(145, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(145, BENDER_NATIVE_VM);
   } }
 L146:;
@@ -109724,6 +109810,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[20];
   if (f->stack_overflowed) { laNX_EXIT(181, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 181, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L182; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(181, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -109814,12 +109908,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(182, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 181, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L182; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(181, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(181, BENDER_NATIVE_VM);
   } }
 L182:;
@@ -109853,6 +109941,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[20];
   if (f->stack_overflowed) { laNX_EXIT(187, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 187, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L188; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(187, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -109943,12 +110039,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(188, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 187, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L188; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(187, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(187, BENDER_NATIVE_VM);
   } }
 L188:;
@@ -112408,6 +112498,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[47];
   if (f->stack_overflowed) { laNX_EXIT(285, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 285, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L286; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(285, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -112498,12 +112596,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(286, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 285, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L286; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(285, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(285, BENDER_NATIVE_VM);
   } }
 L286:;
@@ -112583,6 +112675,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[47];
   if (f->stack_overflowed) { laNX_EXIT(298, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 298, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L299; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(298, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -112673,12 +112773,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(299, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 298, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L299; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(298, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(298, BENDER_NATIVE_VM);
   } }
 L299:;
@@ -113026,6 +113120,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[33];
   if (f->stack_overflowed) { laNX_EXIT(360, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 360, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L361; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(360, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113116,12 +113218,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(361, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 360, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L361; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(360, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(360, BENDER_NATIVE_VM);
   } }
 L361:;
@@ -113159,6 +113255,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(366, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 366, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L367; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(366, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113249,12 +113353,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(367, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 366, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L367; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(366, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(366, BENDER_NATIVE_VM);
   } }
 L367:;
@@ -113285,6 +113383,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[33];
   if (f->stack_overflowed) { laNX_EXIT(371, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 371, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L372; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(371, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113375,12 +113481,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(372, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 371, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L372; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(371, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(371, BENDER_NATIVE_VM);
   } }
 L372:;
@@ -113418,6 +113518,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(377, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 377, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L378; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(377, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113508,12 +113616,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(378, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 377, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L378; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(377, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(377, BENDER_NATIVE_VM);
   } }
 L378:;
@@ -113547,6 +113649,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[33];
   if (f->stack_overflowed) { laNX_EXIT(383, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 383, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L384; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(383, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113637,12 +113747,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(384, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 383, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L384; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(383, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(383, BENDER_NATIVE_VM);
   } }
 L384:;
@@ -113680,6 +113784,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(389, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 389, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L390; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(389, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113770,12 +113882,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(390, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 389, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L390; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(389, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(389, BENDER_NATIVE_VM);
   } }
 L390:;
@@ -113806,6 +113912,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[33];
   if (f->stack_overflowed) { laNX_EXIT(394, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 394, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L395; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(394, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -113896,12 +114010,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(395, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 394, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L395; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(394, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(394, BENDER_NATIVE_VM);
   } }
 L395:;
@@ -113939,6 +114047,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(400, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 400, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L401; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(400, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -114029,12 +114145,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(401, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 400, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L401; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(400, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(400, BENDER_NATIVE_VM);
   } }
 L401:;
@@ -114120,6 +114230,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[26];
   if (f->stack_overflowed) { laNX_EXIT(414, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 414, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L415; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(414, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -114210,12 +114328,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(415, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 414, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L415; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(414, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(414, BENDER_NATIVE_VM);
   } }
 L415:;
@@ -114281,6 +114393,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[26];
   if (f->stack_overflowed) { laNX_EXIT(424, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 424, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L425; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(424, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -114371,12 +114491,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(425, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 424, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L425; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(424, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(424, BENDER_NATIVE_VM);
   } }
 L425:;
@@ -114486,6 +114600,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[24];
   if (f->stack_overflowed) { laNX_EXIT(444, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 444, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L445; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(444, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -114576,12 +114698,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(445, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 444, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L445; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(444, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(444, BENDER_NATIVE_VM);
   } }
 L445:;
@@ -115010,6 +115126,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[11];
   if (f->stack_overflowed) { laNX_EXIT(16, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 16, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L17; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(16, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -115100,12 +115224,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(17, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 16, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L17; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(16, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(16, BENDER_NATIVE_VM);
   } }
 L17:;
@@ -115480,6 +115598,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[15];
   if (f->stack_overflowed) { laNX_EXIT(5, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 5, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L6; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(5, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -115570,12 +115696,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(6, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 5, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L6; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(5, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(5, BENDER_NATIVE_VM);
   } }
 L6:;
@@ -115619,6 +115739,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[18];
   if (f->stack_overflowed) { laNX_EXIT(14, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 14, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L15; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -115709,12 +115837,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(15, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 14, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L15; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(14, BENDER_NATIVE_VM);
   } }
 L15:;
@@ -115762,6 +115884,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[18];
   if (f->stack_overflowed) { laNX_EXIT(22, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 22, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L23; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(22, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -115852,12 +115982,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(23, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 22, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L23; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(22, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(22, BENDER_NATIVE_VM);
   } }
 L23:;
@@ -115894,6 +116018,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[18];
   if (f->stack_overflowed) { laNX_EXIT(29, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 29, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L30; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -115984,12 +116116,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(30, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 29, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L30; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(29, BENDER_NATIVE_VM);
   } }
 L30:;
@@ -116430,6 +116556,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[5];
   if (f->stack_overflowed) { laNX_EXIT(5, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 5, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L6; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(5, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -116520,12 +116654,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(6, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 5, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L6; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(5, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(5, BENDER_NATIVE_VM);
   } }
 L6:;
@@ -116595,6 +116723,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[10];
   if (f->stack_overflowed) { laNX_EXIT(19, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -116685,12 +116821,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(20, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(19, BENDER_NATIVE_VM);
   } }
 L20:;
@@ -116982,6 +117112,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[12];
   if (f->stack_overflowed) { laNX_EXIT(40, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 40, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L41; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(40, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -117072,12 +117210,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(41, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 40, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L41; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(40, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(40, BENDER_NATIVE_VM);
   } }
 L41:;
@@ -117151,6 +117283,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(53, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 53, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L54; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(53, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -117241,12 +117381,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(54, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 53, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L54; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(53, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(53, BENDER_NATIVE_VM);
   } }
 L54:;
@@ -117340,6 +117474,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[20];
   if (f->stack_overflowed) { laNX_EXIT(71, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 71, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L72; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(71, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -117430,12 +117572,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(72, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 71, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L72; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(71, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(71, BENDER_NATIVE_VM);
   } }
 L72:;
@@ -117491,6 +117627,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[12];
   if (f->stack_overflowed) { laNX_EXIT(82, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 82, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L83; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(82, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -117581,12 +117725,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(83, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 82, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L83; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(82, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(82, BENDER_NATIVE_VM);
   } }
 L83:;
@@ -118024,6 +118162,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[6];
   if (f->stack_overflowed) { laNX_EXIT(5, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 5, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L6; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(5, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -118114,12 +118260,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(6, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 5, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L6; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(5, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(5, BENDER_NATIVE_VM);
   } }
 L6:;
@@ -118189,6 +118329,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[12];
   if (f->stack_overflowed) { laNX_EXIT(19, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -118279,12 +118427,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(20, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(19, BENDER_NATIVE_VM);
   } }
 L20:;
@@ -118576,6 +118718,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[12];
   if (f->stack_overflowed) { laNX_EXIT(40, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 40, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L41; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(40, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -118666,12 +118816,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(41, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 40, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L41; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(40, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(40, BENDER_NATIVE_VM);
   } }
 L41:;
@@ -118745,6 +118889,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[17];
   if (f->stack_overflowed) { laNX_EXIT(53, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 53, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L54; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(53, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -118835,12 +118987,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(54, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 53, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L54; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(53, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(53, BENDER_NATIVE_VM);
   } }
 L54:;
@@ -118934,6 +119080,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[21];
   if (f->stack_overflowed) { laNX_EXIT(71, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 71, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L72; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(71, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -119024,12 +119178,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(72, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 71, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L72; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(71, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(71, BENDER_NATIVE_VM);
   } }
 L72:;
@@ -119085,6 +119233,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[12];
   if (f->stack_overflowed) { laNX_EXIT(82, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 82, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L83; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(82, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -119175,12 +119331,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(83, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 82, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L83; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(82, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(82, BENDER_NATIVE_VM);
   } }
 L83:;
@@ -119963,6 +120113,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[5];
   if (f->stack_overflowed) { laNX_EXIT(3, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 3, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L4; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(3, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -120053,12 +120211,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(4, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 3, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L4; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(3, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(3, BENDER_NATIVE_VM);
   } }
 L4:;
@@ -120091,6 +120243,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[7];
   if (f->stack_overflowed) { laNX_EXIT(9, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 9, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L10; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(9, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -120181,12 +120341,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(10, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 9, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L10; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(9, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(9, BENDER_NATIVE_VM);
   } }
 L10:;
@@ -120240,6 +120394,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[11];
   if (f->stack_overflowed) { laNX_EXIT(19, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -120330,12 +120492,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(20, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 19, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L20; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(19, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(19, BENDER_NATIVE_VM);
   } }
 L20:;
@@ -120366,6 +120522,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[12];
   if (f->stack_overflowed) { laNX_EXIT(24, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 24, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L25; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(24, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -120456,12 +120620,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(25, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 24, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L25; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(24, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(24, BENDER_NATIVE_VM);
   } }
 L25:;
@@ -120496,6 +120654,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[8];
   if (f->stack_overflowed) { laNX_EXIT(30, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 30, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L31; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(30, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -120586,12 +120752,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(31, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 30, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L31; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(30, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(30, BENDER_NATIVE_VM);
   } }
 L31:;
@@ -120630,6 +120790,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[9];
   if (f->stack_overflowed) { laNX_EXIT(37, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 37, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L38; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -120720,12 +120888,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(38, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 37, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L38; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(37, BENDER_NATIVE_VM);
   } }
 L38:;
@@ -121641,6 +121803,16 @@ laNX_TICK();
   if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(8); }
   Bender lanxargv_[1]; lanxargv_[0] = s[2];
   int32_t lanxargc_ = 1;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION) && f->stacktop + 1 <= f->capacity) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    f->data[f->stacktop++] = lanxargv_[0];
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 8, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L9; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    f->stacktop--;
+    if (lanxcont_ == 2) { laNX_EXIT(8, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -121733,15 +121905,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(9, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      if (f->stacktop + 1 > f->capacity) { laNX_EXIT(8, BENDER_NATIVE_VM); }
-      f->data[f->stacktop++] = lanxargv_[0];
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 8, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L9; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      f->stacktop--;
-      if (lanxcont_ == 2) { laNX_EXIT(8, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(8, BENDER_NATIVE_VM);
   } }
 L9:;
@@ -126832,6 +126995,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[32];
   if (f->stack_overflowed) { laNX_EXIT(65, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 65, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L66; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(65, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -126922,12 +127093,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(66, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 65, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L66; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(65, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(65, BENDER_NATIVE_VM);
   } }
 L66:;
@@ -127048,6 +127213,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[34];
   if (f->stack_overflowed) { laNX_EXIT(80, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 80, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L81; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(80, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -127138,12 +127311,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(81, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 80, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L81; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(80, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(80, BENDER_NATIVE_VM);
   } }
 L81:;
@@ -127380,6 +127547,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[38];
   if (f->stack_overflowed) { laNX_EXIT(103, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 103, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L104; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(103, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -127470,12 +127645,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(104, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 103, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L104; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(103, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(103, BENDER_NATIVE_VM);
   } }
 L104:;
@@ -127778,6 +127947,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[39];
   if (f->stack_overflowed) { laNX_EXIT(128, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 128, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L129; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(128, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -127868,12 +128045,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(129, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 128, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L129; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(128, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(128, BENDER_NATIVE_VM);
   } }
 L129:;
@@ -128065,6 +128236,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[35];
   if (f->stack_overflowed) { laNX_EXIT(147, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 147, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L148; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(147, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -128155,12 +128334,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(148, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 147, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L148; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(147, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(147, BENDER_NATIVE_VM);
   } }
 L148:;
@@ -128739,6 +128912,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[43];
   if (f->stack_overflowed) { laNX_EXIT(178, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 178, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L179; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(178, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -128829,12 +129010,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(179, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 178, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L179; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(178, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(178, BENDER_NATIVE_VM);
   } }
 L179:;
@@ -129460,6 +129635,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[42];
   if (f->stack_overflowed) { laNX_EXIT(213, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 213, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L214; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(213, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -129550,12 +129733,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(214, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 213, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L214; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(213, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(213, BENDER_NATIVE_VM);
   } }
 L214:;
@@ -129719,6 +129896,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[40];
   if (f->stack_overflowed) { laNX_EXIT(224, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 224, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L225; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(224, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -129809,12 +129994,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(225, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 224, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L225; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(224, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(224, BENDER_NATIVE_VM);
   } }
 L225:;
@@ -129878,6 +130057,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[38];
   if (f->stack_overflowed) { laNX_EXIT(236, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 236, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L237; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(236, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -129968,12 +130155,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(237, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 236, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L237; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(236, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(236, BENDER_NATIVE_VM);
   } }
 L237:;
@@ -131400,6 +131581,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[36];
   if (f->stack_overflowed) { laNX_EXIT(291, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 291, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L292; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(291, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -131490,12 +131679,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(292, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 291, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L292; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(291, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(291, BENDER_NATIVE_VM);
   } }
 L292:;
@@ -131653,6 +131836,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[37];
   if (f->stack_overflowed) { laNX_EXIT(300, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 300, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L301; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(300, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -131743,12 +131934,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(301, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 300, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L301; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(300, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(300, BENDER_NATIVE_VM);
   } }
 L301:;
@@ -131781,6 +131966,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[36];
   if (f->stack_overflowed) { laNX_EXIT(306, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 306, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L307; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(306, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -131871,12 +132064,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(307, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 306, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L307; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(306, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(306, BENDER_NATIVE_VM);
   } }
 L307:;
@@ -132281,6 +132468,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[38];
   if (f->stack_overflowed) { laNX_EXIT(325, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 325, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L326; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(325, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -132371,12 +132566,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(326, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 325, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L326; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(325, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(325, BENDER_NATIVE_VM);
   } }
 L326:;
@@ -132697,6 +132886,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[42];
   if (f->stack_overflowed) { laNX_EXIT(340, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 340, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L341; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(340, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -132787,12 +132984,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(341, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 340, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L341; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(340, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(340, BENDER_NATIVE_VM);
   } }
 L341:;
@@ -133287,6 +133478,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[43];
   if (f->stack_overflowed) { laNX_EXIT(361, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 361, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L362; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(361, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -133377,12 +133576,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(362, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 361, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L362; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(361, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(361, BENDER_NATIVE_VM);
   } }
 L362:;
@@ -133407,6 +133600,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[39];
   if (f->stack_overflowed) { laNX_EXIT(365, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 365, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L366; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(365, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -133497,12 +133698,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(366, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 365, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L366; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(365, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(365, BENDER_NATIVE_VM);
   } }
 L366:;
@@ -133555,6 +133750,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[39];
   if (f->stack_overflowed) { laNX_EXIT(372, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 372, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L373; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(372, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -133645,12 +133848,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(373, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 372, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L373; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(372, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(372, BENDER_NATIVE_VM);
   } }
 L373:;
@@ -133749,6 +133946,14 @@ laNX_TICK();
 { Bender lanxcallee_ = s[45];
   if (f->stack_overflowed) { laNX_EXIT(387, BENDER_NATIVE_VM); }
   int32_t lanxargc_ = f->stacktop - f->stackstart;
+  if (bender_checktype(lanxcallee_, BENDER_FUNCTION)) {
+    extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
+    uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
+    int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 387, &lanxnpc_, &lanxstep_);
+    if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L388; }
+    if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
+    if (lanxcont_ == 2) { laNX_EXIT(387, BENDER_NATIVE_INTERRUPT); }
+  }
   BenderCFunction lanxfn_ = NULL;
   switch (bender_type(lanxcallee_)) {
   case BENDER_FUNCTION: {
@@ -133839,12 +134044,6 @@ laNX_TICK();
       bender_native_alias_after_call();
       laNX_VMEXIT(); laNX_EXIT(388, BENDER_NATIVE_VM);
   } else {
-      extern int bender_native_edge_call(BenderFiber *, Bender, int32_t, uint32_t *, uint32_t **, BenderNativeStep *);
-      uint32_t *lanxnpc_ = NULL; BenderNativeStep lanxstep_ = BENDER_NATIVE_VM;
-      int lanxcont_ = bender_native_edge_call(f, lanxcallee_, lanxargc_, d->bytecode + 387, &lanxnpc_, &lanxstep_);
-      if (lanxcont_ == 1) { laNX_CONT(); s = f->data + f->frame; goto L388; }
-      if (lanxcont_ == 3) { laNX_CONT(); *pc = lanxnpc_; laNX_FLUSH(); return lanxstep_; }
-      if (lanxcont_ == 2) { laNX_EXIT(387, BENDER_NATIVE_INTERRUPT); }
       laNX_EXIT(387, BENDER_NATIVE_VM);
   } }
 L388:;
@@ -134089,9 +134288,13 @@ return bender_wrap_tuple(bender_tuple_end(t)); }
 static Bender lacfun_executor_exit_stat(int32_t argc, Bender *argv) {
 bender_fixarity(argc,1); int32_t op=bender_getinteger(argv,0);
 return bender_wrap_number(bender_native_exit_stat(op)); }
+/* AI-authored: an out-of-domain input leaves a Tier-A kernel through its
+ * deopt epilogue (undo own stores, set *lanxta_dp); the caller replays the
+ * call in the boxed original, which raises the VM error. */
+#define laNXTA_DEOPT(why) goto lanxta_deopt_
 /* int32-domain bitwise helpers: boxed Bender errors outside int32
  * (integral doubles accepted); results wrap int32; shift counts mask
- * to 5 bits. Callers range/integrality-check operands (fail loud). */
+ * to 5 bits. Callers range/integrality-check operands (deopt otherwise). */
 static int32_t lak_band32(int32_t a, int32_t b) { return a & b; }
 static int32_t lak_bor32(int32_t a, int32_t b) { return a | b; }
 static int32_t lak_bxor32(int32_t a, int32_t b) { return a ^ b; }

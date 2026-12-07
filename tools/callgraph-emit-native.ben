@@ -9,6 +9,11 @@
 (import ./callgraph-tier-a :prefix "")
 (import ./infer)
 
+# AI-authored: deopt-capable kernels take a trailing int *nxta_dp; the
+# harness samples stay in-domain, so the flag is never set here.
+(defn- deopt-arg [c args-c]
+  (if ((c :e) :deopt) (if (empty? args-c) "&nxta_harness_d" ", &nxta_harness_d") ""))
+
 (defn emit-native-all [outdir]
   (os/mkdir outdir)
   # candidates: fully concrete params + return, non-vararg; everything
@@ -100,8 +105,9 @@
         (if res
           (do (def nm (string (d :name)))
             (put emitted-names id nm)
+            (when (res :deopt) (put tier-a-deopt-ids id true))
             (array/push emitted {:id id :name nm :code (res :code)
-                                 :externs (res :externs)
+                                 :externs (res :externs) :deopt (res :deopt)
                                  :pt (get pts id) :rt (rts id)})
             (set changed true))
           (put skip-reason id reason)))))
@@ -187,7 +193,7 @@
   (def cout @"")
   (buffer/push-string cout "#include <stdio.h>\n#include <inttypes.h>\n#include <math.h>\n#include <stdlib.h>\n#include <string.h>\n")
   (buffer/push-string cout native-fp-prologue)
-  (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
+  (buffer/push-string cout "/* AI-authored: an out-of-domain input leaves a Tier-A kernel through its\n * deopt epilogue (undo own stores, set *nxta_dp); the caller replays the\n * call in the boxed original, which raises the VM error. */\n#define NXTA_DEOPT(why) goto nxta_deopt_\n/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (deopt otherwise). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
   # Step 11: array kernels need Bender layouts + wrap macros (header
   # only — no lib link) and abort() for the bounds guard. Tuple
   # kernels need the same (BenderTupleHead for fixture construction).
@@ -209,7 +215,7 @@
       (set anyext true)))
   (when anyext (buffer/push-string cout "\n"))
   (each c c-parts (buffer/push-string cout c) (buffer/push-string cout "\n\n"))
-  (buffer/push-string cout "int main(void) {\n")
+  (buffer/push-string cout "static int nxta_harness_d;\nint main(void) {\n")
   # Step 11: fixed sample arrays, ONE pair shared by every array param
   # (aliasing matches the eval side, where each variant is a single
   # shared object -- required for in-place kernels, whose mutations
@@ -279,13 +285,13 @@
     (buffer/push-string cout
       (if (= :array ((c :e) :rt))
         (string "    { BenderArray *_r = " (emit-c-name ((c :e) :name))
-                "(" args-c "); printf(\"[\"); "
+                "(" args-c (deopt-arg c args-c) "); printf(\"[\"); "
                 "for (int32_t _k = 0; _k < _r->count; _k++) "
                 "{ if (_k) printf(\" \"); "
                 "printf(\"%.17g\", bender_unwrap_number(_r->data[_k])); } "
                 "printf(\"]\\n\"); }\n")
         (string "    printf(\"%.17g\\n\", (double) " (emit-c-name ((c :e) :name))
-                "(" args-c "));\n"))))
+                "(" args-c (deopt-arg c args-c) "));\n"))))
   (when anyptr
     (buffer/push-string cout "    free(ptr_v0);\n    free(ptr_v1);\n"))
   (buffer/push-string cout "    return 0;\n}\n")

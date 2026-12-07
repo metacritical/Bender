@@ -44,6 +44,7 @@
 #include <bender-native-cfun.h>
 #ifndef BENDER_AMALG
 #include "native_divide.h"
+#include "native_redirect.h"
 #include "native_fib_frame.h"
 #include "vm_poll_impl.h"
 #include "quantum_refill.h"
@@ -2808,6 +2809,7 @@ vm_native_slow:
             callee = resolve_method(callee, fiber);
             stack = fiber->data + fiber->frame;
         }
+label_vm_call_redirect:
         if (bender_checktype(callee, BENDER_FUNCTION)) {
             BenderFunction *callee_func = bender_unwrap_function(callee);
             /* FFI alias shim fast path (bender_ffi_alias_install): the
@@ -2884,8 +2886,18 @@ vm_native_slow:
             vm_commit();
             int32_t argc = fiber->stacktop - fiber->stackstart;
             bender_fiber_cframe(fiber, bender_unwrap_cfunction(callee));
+            bender_fiber_frame(fiber)->flags = BENDER_STACKFRAME_REDIRECT_OK;
             Bender ret = bender_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
+            int32_t redirected = bender_fiber_frame(fiber)->flags & BENDER_STACKFRAME_REDIRECTED;
             bender_fiber_popframe(fiber);
+            if (BENDER_UNLIKELY(redirected)) {
+                /* AI-authored (native_redirect.h): the wrapper handed this
+                 * call to its boxed original. Its arguments are still in
+                 * place above the caller's frame; call the original here. */
+                fiber->stacktop = fiber->stackstart + argc;
+                callee = ret;
+                goto label_vm_call_redirect;
+            }
             stack = fiber->data + fiber->frame;
             stack[A] = ret;
             vm_checkgc_pcnext();
@@ -2919,6 +2931,7 @@ vm_native_slow:
             callee = resolve_method(callee, fiber);
             stack = fiber->data + fiber->frame;
         }
+label_vm_tailcall_redirect:
         if (bender_checktype(callee, BENDER_FUNCTION)) {
             func = bender_unwrap_function(callee);
             if (func->gc.flags & BENDER_FUNCFLAG_TRACE) {
@@ -2952,8 +2965,17 @@ vm_native_slow:
             if (bender_checktype(callee, BENDER_CFUNCTION)) {
                 int32_t argc = fiber->stacktop - fiber->stackstart;
                 bender_fiber_cframe(fiber, bender_unwrap_cfunction(callee));
+                bender_fiber_frame(fiber)->flags = BENDER_STACKFRAME_REDIRECT_OK;
                 retreg = bender_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
+                int32_t redirected = bender_fiber_frame(fiber)->flags & BENDER_STACKFRAME_REDIRECTED;
                 bender_fiber_popframe(fiber);
+                if (BENDER_UNLIKELY(redirected)) {
+                    /* AI-authored (native_redirect.h): tail-call the boxed
+                     * original in place of the wrapper. */
+                    fiber->stacktop = fiber->stackstart + argc;
+                    callee = retreg;
+                    goto label_vm_tailcall_redirect;
+                }
             } else {
                 /* AI-authored (S0.5): tail-position container read; same
                  * receiver evidence as the JOP_CALL path above. */

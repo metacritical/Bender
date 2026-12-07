@@ -28,7 +28,7 @@
   #   - params other than :double/:number, returns other than
   #     :double/:number/:nil (int widths wrap, arrays alias/abort, float32
   #     rounds -- the boxed fallback could not be selected by a type guard);
-  #   - kernels (or kernels they call) with abort/panic/exit/print paths or
+  #   - kernels (or kernels they call) with abort/panic/exit/print/deopt paths or
   #     extern C calls: their errors differ from the boxed function's;
   #   - closures, vararg, nested defs (no standalone boxed original).
   (def link-param-types @{:double true :number true})
@@ -47,7 +47,7 @@
             (set hit other)))
         hit)))
   (defn- link-unsafe-text? [code]
-    (some |(string/find $ code) ["abort(" "bender_panic" "fprintf(" "printf(" "exit("]))
+    (some |(string/find $ code) ["abort(" "bender_panic" "fprintf(" "printf(" "exit(" "NXTA_DEOPT(" "nxta_dp"]))
   (def link-plain (filter |(and ($ :id) (not ($ :protected)) (not ($ :dispatch))) kernels))
   (def link-clean @{})
   (each k link-plain
