@@ -465,6 +465,15 @@
   (def recv @{})
   (each [s t] (pairs (solved :guards))
     (if (if (= t :arr) true (if (= t :seq) true (if (= t :f64) true (= t :f32)))) (put recv s t)))
+  # AI-authored (Phase 3h step 7): a nest never takes typed (:f64/:f32
+  # tvec) receivers: its inner loops would run as scalar strip code instead
+  # of their own strips' vector kernels (tools/native-loop-strip-vector.ben).
+  (if (if (empty? inner) (empty? extra) false) nil
+    (do (def rks (values recv))
+        (var ri 0)
+        (while (< ri (length rks))
+          (check (if (= :f64 (rks ri)) false (not= :f32 (rks ri))) :typed-nest)
+          (++ ri))))
   # Slots a container read or move writes have container locals whether
   # or not guarded; :cread (read PC -> kind) and :cmove (move PCs).
   (def ct (cx :ct))
