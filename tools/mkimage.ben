@@ -847,8 +847,11 @@
       bender_execmem_forbid();
 #endif
 #if defined(BENDER_AOT_NATIVE_INIT) && (!defined(BENDER_NATIVE_TELEMETRY) || BENDER_NATIVE_TELEMETRY)
-      /* Telemetry images keep the runtime work counters (work profile). */
-      bender_native_work_counters(1);
+      /* The runtime work counters' only consumer in an image is the
+       * --work-profile report: count only when one was requested. Counting
+       * sends every interpreted dispatch through run_vm's slow path and
+       * every allocation through the slow allocator (AI-authored, P3h). */
+      if (work_path) bender_native_work_counters(1);
 #endif
       bender_init();
 #if defined(BENDER_IMAGE_FORBID_JIT) || defined(BENDER_NO_JIT)
