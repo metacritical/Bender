@@ -290,6 +290,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/tvec.h src/core/tvec_foreign.
 					src/core/native_array_scan.h \
 					src/core/native_fill_primitive.h \
 					src/core/native_format_fusion.h \
+					src/core/native_leaf_call.h \
 					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
@@ -366,6 +367,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_array_scan.c \
 				   src/core/native_fill_primitive.c \
 				   src/core/native_format_fusion.c \
+				   src/core/native_leaf_call.c \
 				   src/core/execmem.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \
@@ -990,7 +992,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity
+test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1184,6 +1186,16 @@ test-native-helper: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-helper does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-helper.sh
+
+# AI-authored Phase 3e gate: leaf core C function calls from native
+# executors, the default string/format + buffer/push-string fusion and `err`
+# inside executor loops (test/suite-native-leaf-call.sh).
+.PHONY: test-native-leaf-call
+test-native-leaf-call: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-leaf-call requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-leaf-call does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-leaf-call.sh
 
 # AI-authored Phase 3d gate: generated recursive executors with loops, array
 # element reads and writes, immediate shifts and exact-int32 index slots.

@@ -41,7 +41,7 @@
 (def- branch-ops {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
 # Instructions every Tier-B executor exits on (loop-executor-plan.ben
 # `boundaries`, minus `put`, which runs natively when in range).
-(def- always-exit {'tcall true 'ret true 'retn true
+(def- always-exit {'tcall true 'err true 'ret true 'retn true
                    'mkarr true 'mkbuf true 'mktup true 'mkstr true
                    'mkstu true 'mktab true 'mkbtp true})
 (def- call-ops {'call true 'callk true 'calli true 'call1 true})

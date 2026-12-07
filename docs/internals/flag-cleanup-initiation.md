@@ -283,7 +283,7 @@ work before it can become a default.
 | `BENDER_NATIVE_SCALAR_STRIPS`, `..._LOOP_STRIP`, `..._LOOP_STRIP_ARRAYS` | loop-executor, native-loop-strip-plan | on | Already default; remove. `..._LOOP_STRIP_LOG` becomes internal debug output. |
 | `BENDER_NATIVE_RECURSIVE` | callgraph-native-lib | on (`=1` also prints skip reasons) | Remove the switch; move the skip report to a debug variable. |
 | `BENDER_NATIVE_TUPLE_READ`, `..._TUPLE_DOT` | loop-executor, jit-executor-unit | on (default value "1") | Already default; remove. |
-| `BENDER_NATIVE_FORMAT_FUSION` | callgraph-executors | off (opt-in) | Candidate default: string/format + buffer/push-string fusion. Needs a differential over format directives and a golden refresh. |
+| `BENDER_NATIVE_FORMAT_FUSION` | callgraph-executors | removed (always on) | Done (Phase 3e): the fusion is the default and the switch no longer exists. Its runtime guard had been silently declining every site since the AOT image began setting the FFI-JIT sandbox bit; it now masks that bit like the fill primitive and pushes string/format's C frame so errors unwind exactly. |
 | `BENDER_NATIVE_KNOWN_CALL` | loop-executor-call | off | Candidate default after a continuation differential; the runtime still proves every call. |
 | `BENDER_NATIVE_PC0_ENTRY` | loop-executor | off | Candidate default: only narrows where the entry guard is emitted. Needs golden refresh plus entry-cost suite. |
 | `BENDER_NATIVE_CONT_STATIC` | callgraph-executors | off (linalg-native-gen sets it) | Candidate default: selection-only, guarded at run time. Measure code size first. |

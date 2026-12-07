@@ -67,6 +67,44 @@
   (out "      goto L" (string (+ k 1)) ";")
   (out "    }"))
 
+# AI-authored: leaf core C functions (src/core/native_leaf_call.c). At a
+# call site whose callee is one of these constants, loaded right before the
+# call, the executor performs the call in place with JOP_CALL's C frame
+# instead of leaving to the VM, and continues at the next PC. The runtime
+# re-proves the live callee by function pointer (and string/format's format
+# by content) at every call; anything else falls through unchanged. Other
+# sites emit nothing, so they pay no test.
+(def- leaf-names
+  {"string/format" true "buffer/format" true "scan-number" true
+   "math/rng-uniform" true "math/rng-int" true})
+(defn- leaf-site? [d k c]
+  (def bc (d :bytecode))
+  (def prev (if (> k 0) (get bc (- k 1)) nil))
+  (def consts (if (d :constants) (d :constants) []))
+  (if (if prev (if (= 'ldc (prev 0)) (= (prev 1) c) false) false)
+    (let [v (get consts (prev 2))]
+      (if (cfunction? v)
+        (let [nm (string v)]
+          (if (string/has-prefix? "<cfunction " nm)
+            (if (get leaf-names (string/slice nm 11 -2)) true false)
+            false))
+        false))
+    false))
+
+(defn- emit-leaf-cfun [out k a fused]
+  (def ks (string k))
+  (out "    { extern int bender_native_leaf_call(BenderFiber *, Bender, int32_t, const Bender *, uint32_t *, Bender *);")
+  (out "      Bender nxret_;")
+  (out "      int nxlc_ = bender_native_leaf_call(f, nxcallee_, nxargc_, " (if fused "nxargv_" "NULL") ", d->bytecode + " ks ", &nxret_);")
+  (out "      if (nxlc_ == 2) { NX_EXIT(" ks ", BENDER_NATIVE_INTERRUPT); }")
+  (out "      if (nxlc_) {")
+  (out "        s = f->data + f->frame;")
+  (out "        s[" (string a) "] = nxret_;")
+  # JOP_CALL's GC check: when due, collect and leave at the next PC.
+  (out "        if (nxlc_ == 3) { NX_FLUSH(); bender_native_alias_after_call(); NX_VMEXIT(); NX_EXIT(" (string (+ k 1)) ", BENDER_NATIVE_VM); }")
+  (out "        goto L" (string (+ k 1)) ";")
+  (out "      } }"))
+
 # Lazy opt-in: no gensym-producing load-time macros on the default path.
 (def- known-source (dyn :current-file))
 (def- known-env @{:value nil})
@@ -240,6 +278,10 @@
       (if s4b-on (do (out "    if (nxfn_) {") (emit-pure-cfun out k a "nxfn_" argv) (out "    }")) nil)
       (out "    break; }")
       (out "  case BENDER_CFUNCTION: {")
+      # AI-authored (Phase 3e): a leaf core C function site tries its own
+      # path first; its callee can never be buffer/push-string or a pure
+      # math function (distinct function pointers), so order is free.
+      (if (leaf-site? d k c) (emit-leaf-cfun out k a fused) nil)
       # Exact two-argument buffer/push-string call: capacity-checked
       # append with no allocation, collection, or signal. Poll before
       # the commit so an interrupt leaves the argument stack untouched

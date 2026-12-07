@@ -28,12 +28,25 @@ static void pp_integer_append(BenderBuffer *buf, enum PPIntegerMode mode,
     int negative = 0;
     uint64_t magnitude;
     if (mode == PP_INT_SIGNED) {
-        int64_t n = bender_getinteger64(argv, arg);
+        /* AI-authored: the number case of bender_getinteger64 inline (the
+         * same range predicate); every other value takes the call. */
+        Bender x = argv[arg];
+        int64_t n;
+        if (bender_checktype(x, BENDER_NUMBER) &&
+                bender_checkint64range(bender_unwrap_number(x)))
+            n = (int64_t) bender_unwrap_number(x);
+        else
+            n = bender_getinteger64(argv, arg);
         negative = n < 0;
         /* Unsigned negation also works for INT64_MIN. */
         magnitude = negative ? 0 - (uint64_t)n : (uint64_t)n;
     } else {
-        magnitude = bender_getuinteger64(argv, arg);
+        Bender x = argv[arg];
+        if (bender_checktype(x, BENDER_NUMBER) &&
+                bender_checkuint64range(bender_unwrap_number(x)))
+            magnitude = (uint64_t) bender_unwrap_number(x);
+        else
+            magnitude = bender_getuinteger64(argv, arg);
     }
     if (mode == PP_INT_HEX || mode == PP_INT_UPPER_HEX) {
         const char *digits = mode == PP_INT_UPPER_HEX ? "0123456789ABCDEF" : "0123456789abcdef";
@@ -63,6 +76,15 @@ static void pp_integer_append(BenderBuffer *buf, enum PPIntegerMode mode,
         *--p = magnitude >= 10 ? (uint8_t)pairs[2 * magnitude] : (uint8_t)('0' + magnitude);
     }
     if (negative) *--p = '-';
-    bender_buffer_push_bytes(buf, p, (int32_t)(end - p));
+    int32_t len = (int32_t)(end - p);
+    /* AI-authored: bender_buffer_push_bytes without the call when the
+     * digits fit the capacity (no growth, no error possible). */
+    if ((int64_t) buf->count + len <= buf->capacity) {
+        uint8_t *dst = buf->data + buf->count;
+        for (int32_t i = 0; i < len; i++) dst[i] = p[i];
+        buf->count += len;
+    } else {
+        bender_buffer_push_bytes(buf, p, len);
+    }
 }
 #endif

@@ -138,10 +138,10 @@
   (def full-tier (not= "0" (os/getenv "BENDER_NATIVE_EXECUTORS")))
   (def fill (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_FILL_PRIMITIVES"))
                           (array-region-module "native-fill-primitive.ben"))))
-  # Opt-in original-PC fusion of string/format + buffer/push-string. Loaded
-  # only on explicit request, so the default module/gensym path is untouched.
-  (def format-fusion (if (= "1" (os/getenv "BENDER_NATIVE_FORMAT_FUSION"))
-                        (array-region-module "native-format-fusion.ben") nil))
+  # Original-PC fusion of string/format + buffer/push-string (AI-authored;
+  # on by default since Phase 3e). Every site is still re-proven at run
+  # time by bender_native_format_push.
+  (def format-fusion (array-region-module "native-format-fusion.ben"))
   (def private-env (private-module))
   (def captured-env (captured-module))
   (def captured-plans @{})

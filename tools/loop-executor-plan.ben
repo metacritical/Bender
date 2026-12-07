@@ -16,7 +16,9 @@
              'ldi true 'ldc true 'ldu true 'movn true 'movf true 'jmp true 'geti true})
 # A growing write exits before its effect for the VM's zero-fill and GC
 # rules. An in-range put can run natively despite appearing in this table.
-(def boundaries {'tcall true
+# `err` (AI-authored, Phase 3e): an assert/error inside a loop raises in the
+# VM at its own PC; it no longer keeps the whole function interpreted.
+(def boundaries {'tcall true 'err true
                  'put true
                  'mkarr true 'mkbuf true 'mktup true
                  'mkstr true 'mkstu true 'mktab true 'mkbtp true})

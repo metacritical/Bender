@@ -1,4 +1,4 @@
-# tools/native-format-fusion.ben -- AI-authored, opt-in fusion of the
+# tools/native-format-fusion.ben -- AI-authored fusion of the
 # original bytecode shape for
 #
 #   (buffer/push-string buf (string/format fmt & args))
@@ -8,8 +8,9 @@
 # generated C still rechecks the live callees, operands and VM state at the
 # original CALL PC through bender_native_format_push.
 #
-# Loaded only when BENDER_NATIVE_FORMAT_FUSION=1, so the default emission and
-# the analysed program's gensym numbering are byte-for-byte unchanged.
+# Loaded by every executor emission (default since Phase 3e). The runtime
+# helper pushes string/format's own C frame around the shared formatter, so
+# format errors unwind exactly as in the VM.
 
 (defn- ins-at [d k]
   (if (and (>= k 0) (< k (length (d :bytecode))))
@@ -182,9 +183,7 @@
   (def callee (string (site :callee)))
   (def next (string (+ k 4)))
   (out "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE)")
-  # Four original instructions are retired by the two fused effects.
-  (out "{ NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
-  (out "  Bender nxcallee_ = s[" callee "];")
+  (out "{ Bender nxcallee_ = s[" callee "];")
   (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
   (out "  extern int bender_native_format_push(BenderFiber *, Bender, Bender,")
   (out "             int32_t, const Bender *, Bender, Bender *);")
@@ -193,7 +192,11 @@
   (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
   (out "  int nxhit_ = bender_native_format_push(f, nxcallee_, d->constants[" q2 "], nxargc_, f->data + f->stackstart, s[" b "], &nxvalue_);")
   (out "  if (nxhit_ < 0) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-  (out "  if (!nxhit_) { NX_BOUNDARY(" (string k) "); }")
+  # A decline (0) touched nothing: fall through to the original first
+  # CALL's own code below (including its leaf call path).
+  (out "  if (nxhit_) {")
+  # Four original instructions are retired by the two fused effects.
+  (out "  NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
   # Materialize exactly what push2 / ldc / call would have left behind, in
   # their original order: the ldc write precedes the second call's result.
   (out "  s[" c2 "] = d->constants[" q2 "];")
@@ -201,7 +204,7 @@
   (out "  f->stacktop = f->stackstart;")
   (out "  *pc = d->bytecode + " next ";")
   (out "  bender_native_set_pc(f, d->bytecode + " next ");")
-  (out "  goto L" next "; }")
+  (out "  goto L" next "; } }")
   (out "#endif"))
 
 (defn emit-site [out d k ins]

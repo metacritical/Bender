@@ -194,6 +194,9 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             case JOP_MAKE_TUPLE: case JOP_MAKE_SCRATCH_TUPLE:
             case JOP_MAKE_STRING: case JOP_MAKE_STRUCT:
             case JOP_MAKE_TABLE: case JOP_MAKE_BRACKET_TUPLE:
+            /* AI-authored (Phase 3e): executors always leave to the VM at
+             * an `err` (an assert or error in a loop), which raises it. */
+            case JOP_ERROR:
             case JOP_BAND: case JOP_BOR: case JOP_BXOR: case JOP_BNOT: break;
             case JOP_BOR_IMMEDIATE:
                 if (!n->shift_boundary_contract) return 0;

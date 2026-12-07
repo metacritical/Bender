@@ -1,0 +1,168 @@
+# AI-authored fixture for test/suite-native-leaf-call.sh (Phase 3e): leaf
+# core C function calls made in place by native executors
+# (src/core/native_leaf_call.c), the string/format + buffer/push-string
+# fusion (src/core/native_format_fusion.c) and `err` inside executor loops.
+# The --native image must print exactly what the interpreter prints:
+# results, error messages, error frames and an ev interleaving that depends
+# on every poll.
+
+# --- fused (buffer/push-string buf (string/format ...)) ---
+(defn fused-lines [n]
+  (def buf (buffer/new 256))
+  (for i -3 n
+    (buffer/push-string buf (string/format "%d %d\n" i (+ i 1)))
+    (when (> (length buf) 200)
+      (buffer/clear buf)))
+  (buffer/push-string buf (string/format "%x|%o|%u|%c|%e|%.3f|%g|%%" 255 8 7 65 1.5 2.25 1e300))
+  (string buf))
+
+# Every value through each conversion, appended through the fused path.
+(defn fused-values [vals fmt]
+  (def buf (buffer/new 4096))
+  (each v vals
+    (buffer/push-string buf (string/format fmt v v v v v)))
+  (string buf))
+
+# --- leaf string/format, buffer/format, scan-number, rng ---
+(defn hex-round-trip [t]
+  (def rng (math/rng 1776))
+  (var n 0)
+  (var acc 0)
+  (for _ 0 t
+    (set n (math/floor (* 4294967296.0 (math/rng-uniform rng))))
+    (def s (string/format "%x" n))
+    (def m (scan-number s 16))
+    (assert (= m n) "hex round trip")
+    (+= acc (math/rng-int rng 1000)))
+  [n acc])
+
+(defn formats [vals fmt]
+  (def out @[])
+  (each v vals
+    (array/push out (string/format fmt v v v)))
+  (string/join out ","))
+
+(defn buffer-formats [n]
+  (def b @"")
+  (for i 0 n
+    (buffer/format b "%d:%s;" i "x"))
+  (string b))
+
+(defn scans [strs base]
+  (def out @[])
+  (each s strs
+    (array/push out (scan-number s base)))
+  out)
+
+# Format conversions that are not leaf (describe / pretty) take the VM.
+(defn describe-loop [n]
+  (def out @[])
+  (for i 0 n
+    (array/push out (string/format "%v|%j|%q" i {:k i} "s")))
+  (string/join out " "))
+
+# --- errors raised inside a leaf call / the fusion / err in a loop ---
+(defn bad-format [vals]
+  (def buf @"")
+  (each v vals
+    (buffer/push-string buf (string/format "%d," v)))
+  buf)
+
+(defn bad-leaf [vals]
+  (def out @[])
+  (each v vals
+    (array/push out (string/format "<%x>" v)))
+  out)
+
+(defn bad-scan [n]
+  (var acc 0)
+  (for i 0 n
+    (def r (scan-number "ff" (if (< i 3) 16 99)))
+    (+= acc r))
+  acc)
+
+(defn assert-loop [n]
+  (var acc 0)
+  (for i 0 n
+    (assert (< i 5) (string/format "assert at %d" i))
+    (+= acc i))
+  acc)
+
+(defn frames [f]
+  (string/join
+    (map (fn [fr] (string (or (fr :name) "?") "@" (or (fr :pc) "-")
+                          (if (fr :c) ":c" "")))
+         (debug/stack f))
+    " "))
+
+(defn catch [thunk]
+  (def f (fiber/new thunk :e))
+  (def r (resume f))
+  (if (= (fiber/status f) :error)
+    (string "error: " r " | " (frames f))
+    (string/format "%q" r)))
+
+# --- quantum: two ev tasks; the interleaving depends on every poll ---
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn leaf-quantum [n]
+  (var acc 0)
+  (for i 0 n
+    (note :a)
+    (+= acc (length (string/format "%d-%x" i i)))
+    (+= acc (scan-number "7")))
+  acc)
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn [] (ev/give done [:a (leaf-quantum 3000)])))
+  (ev/go (fn []
+    (for i 0 20000 (note :b))
+    (ev/give done [:b 20000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(def ints [0 -0.0 1 -1 7 255 65535 -65536 2147483647 -2147483648
+           4294967295 1e15 -1e15 9007199254740991 -9007199254740992
+           9007199254740992 (int/s64 "-9223372036854775808")
+           (int/s64 "9223372036854775807") (int/u64 "18446744073709551615")])
+# Integral doubles beyond 2^53 are not 64-bit integers to the formatter.
+(def huge [1152921504606846976 -4611686018427387904 9.2e18])
+(def floats [0 -0.0 0.5 -2.25 1e-300 1e30 123456.789 (/ 1 3)])
+
+(defn main [&]
+  (print "fused " (length (fused-lines 2000)) " " (fused-lines 3))
+  (print "fused-d " (fused-values ints "%d,"))
+  (print "fused-x " (fused-values (filter |(>= $ 0) (array/slice ints 0 -4)) "%x|%X|%o|%u,"))
+  (print "fused-huge " (catch (fn [] (fused-values huge "%d,"))))
+  (print "fused-overflow " (catch (fn [] (fused-values [1 1e300] "%f,"))))
+  (print "leaf-huge " (catch (fn [] (formats huge "%x"))))
+  (print "fused-f " (fused-values floats "%f %e %g %a %.0f,"))
+  (print "hex " (string/format "%q" (hex-round-trip 3000)))
+  (print "fmt-d " (formats ints "%d"))
+  (print "fmt-w " (formats ints "%+08d|%-6i|%i"))
+  (print "fmt-s " (formats ["a" "bc" (buffer "de")] "%s/%5s/%t"))
+  (print "bfmt " (length (buffer-formats 500)) " " (buffer-formats 4))
+  (print "scan " (string/format "%q" (scans ["ff" "10" "zz" "" "7fffffff" "-1a" "1.8"] 16)))
+  (print "scan10 " (string/format "%q" (scans ["12" "1e3" "0x10" "nope" "-0" "1_000"] 0)))
+  (print "describe " (describe-loop 3))
+  (print "bad-format " (catch (fn [] (bad-format [1 2 :kw 4]))))
+  (print "bad-format-s " (catch (fn [] (bad-format [1 "12" 1.5]))))
+  (print "bad-leaf " (catch (fn [] (bad-leaf [1 -1]))))
+  (print "bad-scan " (catch (fn [] (bad-scan 10))))
+  (print "assert " (catch (fn [] (assert-loop 10))))
+  (print "quantum " (string/format "%j" (quantum-run)))
+  # Native images only: leaf calls do not reach the VM (stderr).
+  (def entry (get (curenv) 'executor-global-stats))
+  (when entry
+    (def gs (if (function? entry) entry (entry :value)))
+    (def before ((gs) 4))
+    (hex-round-trip 2000)
+    (fused-lines 2000)
+    (eprint "leaf-vm-exits " (- ((gs) 4) before))))
+
+(os/exit (do (main) 0))

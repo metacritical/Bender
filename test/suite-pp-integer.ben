@@ -33,3 +33,31 @@
 (each [plain legacy v] [["%x" "%1x" -1] ["%d" "%1d" 1.25] ["%u" "%1u" "1"]]
   (assert (= (capture-error plain v) (capture-error legacy v))))
 (assert (= (capture-error "%d") "not enough values for format"))
+
+# AI-authored (Phase 3e): the inline number fast path and digit store must
+# accept, reject and spell exactly like bender_getinteger64 / snprintf,
+# including the 2^53 bound on doubles, non-finite values and strings.
+(each [v specs] [[9007199254740992 signed-formats] [-9007199254740992 signed-formats]
+                 [9007199254740992 unsigned-formats]]
+  (check-format v specs))
+(each v [9007199254740994 -9007199254740994 1e18 -1e19 1.5 -0.5 math/nan math/inf
+         (- math/inf) "12" "-7" "0x10" "x" :k nil]
+  (each spec ["d" "i" "u" "x" "X" "o"]
+    (assert (= (capture-error (string "%" spec) v)
+               (capture-error (string "%1" spec) v))
+            (string/format "spec %s on %q" spec v))))
+
+# Literal runs are copied at once; the bytes equal the piecewise result, also
+# into buffers that must grow mid-format and through buffer/format-at.
+(def long-lit (string/repeat "abcdefgh" 40))
+(each v [0 1 123456789 4294967295]
+  (def expect (string "<" long-lit (string/format "%d" v) "|%|" long-lit
+                      (string/format "%x" v) ">"))
+  (def fmt (string "<" long-lit "%d|%%|" long-lit "%x>"))
+  (assert (= expect (string/format fmt v v)))
+  (assert (= (string "p" expect) (string (buffer/format @"p" fmt v v))))
+  (assert (= (string "p" expect) (string (buffer/format (buffer/push (buffer/new 1) "p") fmt v v))))
+  (assert (= (string "ab" expect) (string (buffer/format-at @"abZZ" 2 fmt v v)))))
+(assert (= "x" (string/format "x\0y%d" 7)))
+(assert (= "" (string/format "")))
+(assert (= "plain" (string/format "plain")))

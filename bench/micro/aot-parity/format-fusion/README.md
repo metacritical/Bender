@@ -1,5 +1,15 @@
 # Original-PC fusion of `string/format` + `buffer/push-string`
 
+> **Update (Phase 3e, AI-authored):** the fusion is now on by default and
+> `BENDER_NATIVE_FORMAT_FUSION` no longer exists, so the `off` arms below
+> cannot be reproduced with the switch any more. The runtime helper had been
+> declining every site since the AOT image started setting the FFI-JIT
+> sandbox bit (it required `sandbox_flags == 0`); it now ignores that bit,
+> pushes `string/format`'s own C frame around the formatter (format errors
+> unwind through the same frames as in the VM), bounds bare integer
+> conversions at 24 bytes instead of 256, and falls through to the ordinary
+> call code on a decline. Gate: `make test-native-leaf-call`.
+
 AI-authored, opt-in AOT lowering under user direction. On the **unchanged**
 vendored `bench/micro/upstream/bender/perf.ben`, the print row drops from about
 **11.33 ms to 5.29 ms** and lands **below Julia 1.13.4's 5.72 ms** in ten

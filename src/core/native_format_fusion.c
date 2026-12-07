@@ -39,25 +39,33 @@ extern Bender cfun_buffer_chars(int32_t, Bender *);
 
 /* Accept only bare conversions, which cannot call a user tostring /
  * pretty / JDN callback, yield the fiber, or produce an unbounded item.
- * Returns the number of argument-consuming conversions, or -1 to decline.
- * Every accepted conversion writes at most MAX_ITEM (256) bytes. */
-static int32_t native_bare_format(const uint8_t *s, int32_t len) {
-    int32_t i = 0, nspec = 0;
+ * Returns an upper bound on the bytes the conversions write, or -1 to
+ * decline. A bare integer conversion (pp_integer.h) writes at most 23
+ * bytes, %c one byte, and every other accepted conversion at most MAX_ITEM
+ * (256) bytes before the formatter itself panics. */
+static int64_t native_bare_format(const uint8_t *s, int32_t len) {
+    int32_t i = 0;
+    int64_t bound = 0;
     while (i < len) {
         if (s[i] != '%') { ++i; continue; }
         if (++i >= len) return -1;
         if (s[i] == '%') { ++i; continue; }
         switch (s[i]) {
-            case 'd': case 'i': case 'u': case 'x': case 'X': case 'o': case 'c':
+            case 'd': case 'i': case 'u': case 'x': case 'X': case 'o':
+                bound += 24; ++i;
+                break;
+            case 'c':
+                bound += 8; ++i;
+                break;
             case 'a': case 'A': case 'e': case 'E': case 'f': case 'F':
             case 'g': case 'G':
-                ++nspec; ++i;
+                bound += 256; ++i;
                 break;
             default:
                 return -1;
         }
     }
-    return nspec;
+    return bound;
 }
 
 static int native_format_ready(BenderFiber *fiber, int32_t argc) {
@@ -66,7 +74,8 @@ static int native_format_ready(BenderFiber *fiber, int32_t argc) {
      * argument pushes check collection. Require exactly the same unobserved
      * state before doing any of their work. */
     return bender_vm.fiber == fiber &&
-           !bender_vm.profile_table && !bender_vm.sandbox_flags &&
+           !bender_vm.profile_table &&
+           !(bender_vm.sandbox_flags & ~(uint32_t)BENDER_SANDBOX_FFI_JIT) &&
            !bender_native_force_deopt && !fiber->stack_overflowed &&
            !(fiber->flags & BENDER_FIBER_BREAKPOINT) &&
            !(bender_fiber_frame(fiber)->func->gc.flags & BENDER_FUNCFLAG_TRACE) &&
@@ -92,13 +101,13 @@ int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
     const uint8_t *fmt = NULL;
     int32_t fmtlen = 0;
     if (!bender_bytes_view(argv[0], &fmt, &fmtlen) || !fmt || fmtlen < 0) return 0;
-    int32_t nspec = native_bare_format(fmt, fmtlen);
-    if (nspec < 0) return 0;
+    int64_t items = native_bare_format(fmt, fmtlen);
+    if (items < 0) return 0;
     int64_t spare = (int64_t)buffer->capacity - buffer->count;
-    /* Each bare conversion writes at most MAX_ITEM bytes; literals are
-     * copied verbatim. Refuse growth so the VM keeps reallocation, GC
-     * pressure and the buffer size-limit error exactly. */
-    if ((int64_t)fmtlen + 256LL * nspec > spare) return 0;
+    /* Literals are copied verbatim; `items` bounds the conversions. Refuse
+     * growth so the VM keeps reallocation, GC pressure and the buffer
+     * size-limit error exactly. */
+    if ((int64_t)fmtlen + items > spare) return 0;
     if (!native_format_ready(fiber, argc)) return 0;
     /* The two original CALL polls are charged together. If they would
      * park, the VM re-executes the unmodified first CALL PC. */
@@ -109,8 +118,16 @@ int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
     view.data = buffer->data + buffer->count;
     view.capacity = (int32_t)spare;
     view.gc.flags = BENDER_MEM_DISABLED | BENDER_BUFFER_FLAG_NO_REALLOC;
-    bender_buffer_format(&view, (const char *)fmt, 0, argc, (Bender *)argv);
-    bender_native_poll_consume(2);
+    /* string/format's own C frame, exactly as JOP_CALL pushes it, so a
+     * format error unwinds through the same frames with the same message.
+     * native_format_ready proved the frame fits: no reallocation, and the
+     * arguments stay where argv points. */
+    bender_native_poll_consume(1); /* string/format's CALL */
+    bender_fiber_cframe(fiber, cfun_string_format);
+    bender_buffer_format(&view, (const char *)fmt, 0, argc,
+                         fiber->data + fiber->frame);
+    bender_fiber_popframe(fiber);
+    bender_native_poll_consume(1); /* buffer/push-string's CALL */
     buffer->count += view.count;
     *out = dest;
     return 1;
