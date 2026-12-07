@@ -4022,6 +4022,18 @@ int bender_init(void) {
     bender_vm.gc_minor_phase = 0;
     bender_vm.gc_young_bytes = 0;
     bender_vm.gc_minor_threshold = 256 * 1024;
+    /* AI-authored minor reclamation state (gc_minor_reclaim.c). */
+    bender_vm.gc_minor_release = 0;
+    bender_vm.gc_weak_lost = 0;
+    bender_vm.gc_old_clean = 0;
+    bender_vm.gc_weak_set = NULL;
+    bender_vm.gc_weak_count = 0;
+    bender_vm.gc_weak_used = 0;
+    bender_vm.gc_weak_cap = 0;
+    bender_vm.gc_pages_emptied = 0;
+    bender_vm.gc_pages_listed = 0;
+    bender_vm.gc_promoted = 0;
+    bender_vm.gc_live_bytes = 0;
     /* Step 1 (process heaps): owner-id source starts empty (0 reserved). */
     bender_vm.gc_owner_next = 0;
     /* Step P1 (proc processes): pid serials start empty (0 reserved). */

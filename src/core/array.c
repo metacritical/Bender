@@ -25,6 +25,7 @@
 #include <bender.h>
 #include "gc.h"
 #include "util.h"
+#include "gc_minor_reclaim.h"
 #include "state.h"
 #include "gc_alloc_fast.h"
 #endif
@@ -83,6 +84,7 @@ BenderArray *bender_array(int32_t capacity) {
 BenderArray *bender_array_weak(int32_t capacity) {
     BenderArray *array = bender_gcalloc(BENDER_MEMORY_ARRAY_WEAK, sizeof(BenderArray));
     bender_array_impl(array, capacity);
+    bender_gc_weak_born(array); /* AI-authored: gc_minor_reclaim.c */
     return array;
 }
 

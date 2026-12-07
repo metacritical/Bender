@@ -43,6 +43,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 /* Add a root value to the GC. This prevents the GC from removing a value
@@ -336,6 +337,7 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
         bender_heap_finalize_for_exit();
         bender_free_all_scratch();
         bender_free(bender_vm.scratch_mem);
+        bender_gc_weak_registry_free();
         return;
     }
     /* P3.5b Slice A: drain per-fiber lists into the globals first
@@ -377,6 +379,7 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
     bender_vm.gc_major_live_blocks = 0;
     bender_free_all_scratch();
     bender_free(bender_vm.scratch_mem);
+    bender_gc_weak_registry_free();
 }
 
 /* Primitives for suspending GC. */

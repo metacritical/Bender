@@ -565,6 +565,8 @@ BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *
 
 /* gc_trim.c */
 BENDERGC_PRIVATE void bender_slab_major_reset(void);
+BENDERGC_PRIVATE size_t bender_slab_trim_pages_ex(BenderSlabState *ss, int os_return);
+BENDERGC_PRIVATE void bender_slab_trim_verify(BenderSlabState *ss);
 
 /* gc_sweep_heaps.c */
 BENDERGC_PRIVATE int bender_heap_verify_on(void);

@@ -538,6 +538,26 @@ struct BenderVM {
     uint64_t native_v2_vm_id; /* Stable, lazily issued VM identity. */
     uint64_t poll_v2_generation; /* Lazily issued TLS incarnation. */
     int poll_v2_active;
+    /* AI-authored minor reclamation (gc_minor_reclaim.c): set while a minor
+     * sweep may release dead blocks at once; the weak container registry
+     * (an open-addressed pointer set, tombstones counted in used); set when
+     * a weak container could not be registered; slab pages emptied by
+     * releases since the last trim pass, and pages that pass left listed. */
+    int gc_minor_release;
+    int gc_weak_lost;
+    /* AI-authored: set when a page may be old without its dirty bit (see
+     * bender_gc_minor_skip); cleared by the major reset. */
+    int gc_old_clean;
+    void **gc_weak_set;
+    size_t gc_weak_count;
+    size_t gc_weak_used;
+    size_t gc_weak_cap;
+    size_t gc_pages_emptied;
+    size_t gc_pages_listed;
+    /* AI-authored promotion pacing: bytes promoted since the last major,
+     * and slab bytes live after it. */
+    size_t gc_promoted;
+    size_t gc_live_bytes;
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;

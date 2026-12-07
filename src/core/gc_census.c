@@ -188,6 +188,13 @@ void bender_gc_touch(void *obj) {
  * edge goes through bender_gc_barrier. */
 BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem) {
     if (!bender_vm.gc_minor_phase) return 0;
+    /* AI-authored: a page turns old with its promotion dirty bit set, the
+     * barrier only ever sets it, and only the major reset (which makes every
+     * page young) clears it. So an old clean page exists only after a path
+     * that ages a page without dirtying it (the nursery-pages cursor drop,
+     * which sets gc_old_clean); otherwise nothing can be skipped, and the
+     * page lookup below would be spent on every array a minor marks. */
+    if (!bender_vm.gc_old_clean) return 0;
 #if BENDER_NURSERY_COUNT
     /* The independent oracle checks FULL tracing, including old containers.
      * This diagnostic-only choice is not a production GC policy change. */

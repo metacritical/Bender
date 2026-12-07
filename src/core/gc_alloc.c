@@ -423,6 +423,9 @@ BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *
         if (BENDER_SLAB_IN_ARENA(ss, page))
             BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
                                bender_slab_classes[cls] - sizeof(BenderGCObject));
+        /* AI-authored: emptied pages pace the minor trim pass
+         * (gc_minor_reclaim.c). */
+        if (0 == page->live) bender_vm.gc_pages_emptied++;
         if (page->age < BENDER_SLAB_OLD_AGE) {
             /* P3.3b: pure-strict young slots segregate (see state). */
             if (!page->mixed && page->isolated && 0 != page->owner) {
@@ -458,6 +461,7 @@ static void np_drop_page(const BenderNurseryPageEntry *e, void *ctx) {
     (void) ctx;
     BenderSlabPage *p = e->page;
     p->age = BENDER_SLAB_OLD_AGE;
+    bender_vm.gc_old_clean = 1; /* old without the promotion dirty bit */
     p->cursor = 0;
 }
 #endif
@@ -471,6 +475,7 @@ BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f) {
             BenderSlabPage *p = r->alternate[i];
             if (p) {
                 p->age = BENDER_SLAB_OLD_AGE;
+                bender_vm.gc_old_clean = 1;
 #ifndef BENDER_NP_TEST_LEAK_PIN
                 p->cursor = 0;
 #endif

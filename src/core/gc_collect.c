@@ -43,6 +43,7 @@
 #include "compile.h"
 #include "arena.h"
 #include "gc_stats.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 /* Minor collection (Phase 2b-iii policy): mark from the same roots (old-
@@ -82,6 +83,12 @@ void bender_collect_minor(void) {
     bender_native_v2_test_effect();
 #endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
+    /* AI-authored: the old generation outgrew its pacing limit (see
+     * bender_gc_promotion_due); a major collects it and the young pages. */
+    if (bender_gc_promotion_due()) {
+        bender_collect();
+        return;
+    }
     uint64_t t0 = bender_gc_stats_begin();
     /* AI-authored: collection callbacks must not reenter the collector.
      * Active state is VM-local, not exchanged on fiber switches, and
@@ -234,7 +241,10 @@ static void bender_collect_minor_body(void) {
             abort();
         }
     }
-    BN_VERIFY(NULL, 0); BN_END(); bender_sweep_heaps(0);
+    BN_VERIFY(NULL, 0); BN_END();
+    bender_gc_minor_sweep_begin(0);
+    bender_sweep_heaps(0);
+    bender_gc_minor_sweep_end();
     bender_stamp_log_end(stamp_seg);
     bender_vm.gc_minor_phase = 0;
     /* Age surviving young pages. Dirty flags deliberately persist until
@@ -258,6 +268,7 @@ static void bender_collect_minor_body(void) {
                     if (p->age == BENDER_SLAB_OLD_AGE) {
                         p->dirty = 1;
                         bender_gc_stats_promoted((size_t) p->live * bender_slab_classes[i]);
+                        bender_gc_promoted((size_t) p->live * bender_slab_classes[i]);
                     }
                 }
             }
@@ -307,8 +318,10 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     }
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
+    bender_vm.gc_minor_release = 0;
     BN_VERIFY(NULL, 0); BN_END(); bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
+    bender_gc_major_done();
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
     bender_vm.gc_active--;
     /* NOTE (Phase 2a root discipline): scratch memory is deliberately NOT

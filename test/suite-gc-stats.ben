@@ -1,4 +1,7 @@
-# AI-authored: the gcstats core function (src/core/gc_stats.c).
+# AI-authored: the gcstats core function (src/core/gc_stats.c) and, below,
+# the collection policy it reports on: minor collections reclaim memory, and
+# weak references to objects a minor frees are cleared before the slot can be
+# reused (src/core/gc_minor_reclaim.c).
 
 (import ./helper :prefix "" :exit true)
 (start-suite)
@@ -22,5 +25,73 @@
         "pause quantiles are ordered")
 (assert (<= (s1 :live-blocks) (s1 :blocks)) "live blocks are the post-major count")
 (assert (>= (s1 :heap-bytes) (s1 :slab-live-bytes)) "occupied slots fit the heap")
+
+# Churn of short-lived objects is reclaimed by minor collections, not left for
+# the next major: with a live set that puts the next major far away (about 200
+# MB of allocation), 3M dead two-slot arrays (about 96 MB of slab slots) leave
+# the heap near the live set plus one nursery.
+(def live (seq [i :range [0 200000]] @[i]))
+(gccollect)
+(def s2 (gcstats))
+(var keep nil)
+(for i 0 3000000
+  (set keep @[i i]))
+(def s3 (gcstats))
+(assert (= (s2 :majors) (s3 :majors)) "no major during the churn")
+(assert (> (+ (s3 :minors) (s3 :fiber-minors))
+           (+ (s2 :minors) (s2 :fiber-minors))) "churn runs minor collections")
+(assert (< (- (s3 :heap-bytes) (s2 :heap-bytes)) (* 48 1024 1024))
+        (string "minor collections reclaim churn (heap grew "
+                (- (s3 :heap-bytes) (s2 :heap-bytes)) " bytes)"))
+(assert (= 200000 (length live)) "live set intact")
+(assert (= 199999 ((last live) 0)) "live set values intact")
+
+# Weak references across minor collections. A fiber that has earned its own
+# pages has its young objects freed by its own scoped minors; entries whose
+# referents those minors free are cleared first, and every surviving entry
+# keeps its own referent (never a reused slot's new occupant).
+(def wk (table/weak-keys 8))
+(def wv (table/weak-values 8))
+(def wa (array/weak 8))
+(def live-key @[:live-key])
+(def live-val @[:live-val])
+(put wk live-key :k)
+(put wv :v live-val)
+(array/push wa live-val)
+(defn weak-work []
+  (var sink nil)
+  (for i 0 1000 (set sink @[i]))
+  (for i 0 2000
+    (def tmp @[:dead i])
+    (put wk tmp i)
+    (put wv i tmp)
+    (array/push wa tmp))
+  (def s4 (gcstats))
+  (for i 0 3000000
+    (set sink @[:new i]))
+  (- ((gcstats) :fiber-minors) (s4 :fiber-minors)))
+(def ran (resume (fiber/new weak-work)))
+(assert (> ran 0) "the fiber ran scoped minors")
+# Count bad entries with plain loops: the helper's assert captures a debug
+# stack per call, which would keep the dead referents reachable.
+(var bad 0)
+(eachp [k v] wk
+  (unless (or (= k live-key) (and (array? k) (= :dead (k 0)) (= v (k 1))))
+    (++ bad)))
+(eachp [k v] wv
+  (unless (or (= v live-val) (and (array? v) (= :dead (v 0)) (= k (v 1))))
+    (++ bad)))
+(each v wa
+  (unless (or (nil? v) (= v live-val) (and (array? v) (= :dead (v 0))))
+    (++ bad)))
+(assert (= 0 bad) (string "weak entries are intact (" bad " bad)"))
+(assert (= :k (wk live-key)) "live weak key kept")
+(assert (= live-val (wv :v)) "live weak value kept")
+(assert (= live-val (wa 0)) "live weak array element kept")
+(assert (< (length wk) 100) (string "minors cleared dead weak keys: " (length wk)))
+(assert (< (length wv) 100) (string "minors cleared dead weak values: " (length wv)))
+(gccollect)
+(assert (<= (length wk) 2) (string "dead weak keys dropped: " (length wk)))
+(assert (<= (length wv) 2) (string "dead weak values dropped: " (length wv)))
 
 (end-suite)

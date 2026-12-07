@@ -42,6 +42,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 /* G1b switch: BENDER_GC_ARENA_TRIM=0 never frees pages (counts are still
@@ -85,12 +86,15 @@ BENDERGC_PRIVATE void bender_slab_purge_list(BenderSlabState *ss, BenderGCObject
  *     handed back, or the next pop would land on a recycled/trimmed page;
  *  3. hand the pages back to the arena (lowest address is reused first);
  *  4. return whole units beyond a hot reserve of max(64, listed/8) free
- *     pages to the OS, highest address first. */
-BENDERGC_PRIVATE void bender_slab_trim_pages(BenderSlabState *ss) {
+ *     pages to the OS, highest address first.
+ * AI-authored: minor collections run steps 1-3 only (os_return 0) on the
+ * pages their immediate releases emptied (gc_minor_reclaim.c); returns the
+ * number of pages left listed. */
+BENDERGC_PRIVATE size_t bender_slab_trim_pages_ex(BenderSlabState *ss, int os_return) {
     int mode = bender_gc_arena_trim_mode();
     BenderSlabPage *dead = NULL;
     size_t listed = 0, freed = 0;
-    if (!ss->arena_on || BENDER_TRIM_OFF == mode) return;
+    if (!ss->arena_on || BENDER_TRIM_OFF == mode) return 0;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         BenderSlabPage **prev = &ss->pages[i];
         while (NULL != *prev) {
@@ -121,6 +125,7 @@ BENDERGC_PRIVATE void bender_slab_trim_pages(BenderSlabState *ss) {
             dead = next;
         }
     }
+    if (!os_return) return listed;
     size_t hot;
     if (BENDER_TRIM_ALWAYS == mode) {
         hot = 0;
@@ -130,6 +135,11 @@ BENDERGC_PRIVATE void bender_slab_trim_pages(BenderSlabState *ss) {
               : ((listed / 8 > 64) ? listed / 8 : 64);
     }
     bender_arena_trim(&ss->arena, hot);
+    return listed;
+}
+
+BENDERGC_PRIVATE void bender_slab_trim_pages(BenderSlabState *ss) {
+    bender_gc_minor_pages_reset(bender_slab_trim_pages_ex(ss, 1));
 }
 
 /* G1b (BENDER_HEAP_VERIFY): after the trim pass, no freelist slot, cursor or
@@ -187,6 +197,8 @@ BENDERGC_PRIVATE void bender_slab_major_reset(void) {
             p->dirty = 0;
         }
     }
+    /* No page is old now (see bender_gc_minor_skip). */
+    bender_vm.gc_old_clean = 0;
     if (bender_heap_verify_on()) bender_slab_live_verify("major");
     bender_slab_merge_free();
     bender_slab_trim_pages(ss);
