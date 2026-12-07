@@ -359,6 +359,13 @@ BENDER_CORE_FN(bender_not, "(not x)", "Returns the boolean inverse of x.") {
     return bender_wrap_boolean(!bender_truthy(argv[0]));
 }
 
+/* AI-authored (Phase 3h step 5): whether f is the core `not`. Native
+ * executors and loop strips evaluate its one-argument calls in place
+ * (!truthy(x): no allocation, callback or error is reachable). */
+BENDER_API int bender_native_is_not_cfun(BenderCFunction f) {
+    return f == bender_not;
+}
+
 static double bender_gcd(double x, double y) {
     if (isnan(x) || isnan(y)) {
 #ifdef NAN

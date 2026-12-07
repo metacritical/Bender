@@ -288,6 +288,7 @@ core_src = [
   'src/core/callprof_ident.c',
   'src/core/native_inline.c',
   'src/core/native_helper.c',
+  'src/core/native_strip_call.c',
   'src/core/native_spec.c',
   'src/core/quantum_refill.c',
   'src/core/quantum_auto.c',

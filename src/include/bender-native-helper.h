@@ -28,6 +28,10 @@ BENDER_API int bender_native_helper_prove(BenderFiber *fiber, Bender callee,
         const BenderNativeCode *code, int32_t argc, BenderNativeHelperGate *gate);
 BENDER_API int bender_native_helper_nested_ok(Bender callee, const BenderNativeCode *code,
         int32_t argc);
+/* AI-authored (Phase 3h step 5, src/core/native_strip_call.c): the entry
+ * gate of loop strips with inlined call sites: 1 when the fiber state the
+ * inlined calls' JOP_CALL would consult lets them run in place. */
+BENDER_API int bender_native_strip_call_ok(BenderFiber *f, int32_t headroom, int fns);
 /* Out-of-line budget, for runtimes or compilers without the inline view. */
 BENDER_API int32_t bender_native_poll_budget(void);
 

@@ -42,6 +42,12 @@
 (defn- bytes [slot] (string "nxls_y" slot "_"))
 (defn- byte? [slot] (string "nxls_by" slot "_"))
 
+# AI-authored (Phase 3h step 5): a receiver may be a constant or upvalue
+# handle (tools/native-loop-strip-call.ben) read into a C local at entry.
+(defn- recv-value [p slot]
+  (def ex (p :recv-exprs))
+  (if (if ex (ex slot) false) (ex slot) (string "s[" slot "]")))
+
 (defn entry
   "Receiver guards and element pointer/count setup (after the slot guards).
   The array variant (p :bytes false) hands a BUFFER/STRING receiver to the
@@ -57,12 +63,12 @@
       # are bytes (always integer numbers), read and written through a byte
       # pointer.
       (each slot boxed
-        (def v (string "s[" slot "]"))
+        (def v (recv-value p slot))
         (if (= :arr (recv slot))
           (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_BUFFER)) NXLS_RETURN(-1);")
           (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE) && !bender_checktype(" v ", BENDER_BUFFER) && !bender_checktype(" v ", BENDER_STRING)) NXLS_RETURN(-1);")))
       (each slot boxed
-        (def v (string "s[" slot "]"))
+        (def v (recv-value p slot))
         (out "const Bender *" (elems slot) " = NULL; uint8_t *" (bytes slot) " = NULL; int " (byte? slot) " = 0; int32_t " (cnt slot) ";")
         (out "if (bender_checktype(" v ", BENDER_ARRAY)) { " (elems slot) " = bender_unwrap_array(" v ")->data; "
              (cnt slot) " = bender_unwrap_array(" v ")->count; }")
@@ -77,12 +83,12 @@
         (out "(void)" (elems slot) "; (void)" (bytes slot) "; (void)" (byte? slot) "; (void)" (cnt slot) ";")))
     (do
       (each slot boxed
-        (def v (string "s[" slot "]"))
+        (def v (recv-value p slot))
         (if (= :arr (recv slot))
           (out "if (!bender_checktype(" v ", BENDER_ARRAY)) { if (bender_checktype(" v ", BENDER_BUFFER)) NXLS_BYTES(); NXLS_RETURN(-1); }")
           (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE)) { if (bender_checktype(" v ", BENDER_BUFFER) || bender_checktype(" v ", BENDER_STRING)) NXLS_BYTES(); NXLS_RETURN(-1); }")))
       (each slot boxed
-        (def v (string "s[" slot "]"))
+        (def v (recv-value p slot))
         (out "const Bender *" (elems slot) "; int32_t " (cnt slot) ";")
         (out "if (bender_checktype(" v ", BENDER_ARRAY)) { " (elems slot) " = bender_unwrap_array(" v ")->data; "
              (cnt slot) " = bender_unwrap_array(" v ")->count; }")
