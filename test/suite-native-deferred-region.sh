@@ -23,8 +23,8 @@ import sys
 r=Path(sys.argv[1]);s=(r/'hand.c').read_text();pre=s[:s.index('static BENDER_THREAD_LOCAL')]
 for name in ['shift-generic.c','arg-generic.c']:
  p=r/name;p.write_text(pre+p.read_text())
-assert (r/'guard.c').read_text().count('/* BENDER_REGION_GUARD ')==3
-assert (r/'resident.c').read_text().count('/* BENDER_REGION_GUARD ')==3
+assert (r/'guard.c').read_text().count('/* BENDER_REGION_GUARD ')==5
+assert (r/'resident.c').read_text().count('/* BENDER_REGION_GUARD ')==5
 s=(r/'resident.c').read_text();(r/'fiber-deferred.c').write_text(s[s.index('static BENDER_THREAD_LOCAL'):])
 PY
 case_build() {

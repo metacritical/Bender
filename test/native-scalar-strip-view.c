@@ -31,8 +31,11 @@ static void consume(const BenderNativePollView *view, int32_t n) {
     if (crossing_limit) {
         assert(consumes == 0 && n == WIDTH);
     } else {
-        /* Each inner loop must use one acquisition for three full strips and its tail. */
-        assert(acquisitions == 1 + consumes / (FULL + 1));
+        /* Each inner loop's strip borrows one view for its three full strips and tail.
+         * The executor's own polls share a separate cached view (bender_native_poll_cache_view),
+         * borrowed at most once per invocation, so at most one acquisition on top. */
+        unsigned strips = 1 + consumes / (FULL + 1);
+        assert(acquisitions >= strips && acquisitions <= strips + 1);
         assert(n == (consumes % (FULL + 1) == FULL ? TAIL : WIDTH));
     }
     ++consumes;
@@ -139,7 +142,8 @@ int main(int argc, char **argv) {
         /* Phase 3b: generic-body iterations divide natively (no exits). */
         assert(fallbacks == 0);
         if (mode == COMPLETE && supported) {
-            assert(acquisitions == OUTER && consumes == OUTER * (FULL + 1));
+            /* One strip view per inner loop plus the executor's single shared poll view. */
+            assert(acquisitions == OUTER + 1 && consumes == OUTER * (FULL + 1));
         } else {
             assert((acquisitions > 0) == can_attempt);
             assert(consumes == 0);

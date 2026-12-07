@@ -9,7 +9,7 @@ cc=${CC:-cc}
 # runnable directly as well by rebuilding the opt-in driver and amalgamation.
 make -s NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 build/bender build/c/bender.c
 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot \
-    test/fixtures/native-executor.ben --native --no-auto-pgo \
+    test/fixtures/native-executor.ben --native --native-telemetry --no-auto-pgo \
     -o "$root/image" > "$root/image-build.log" 2>&1
 "$root/image" > "$root/image.log" 2>&1
 grep -q 'image shared-stack resumes: passed' "$root/image.log"
