@@ -294,6 +294,12 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
      * guards). */
     BENDER_NP_LIST_TEARDOWN(); if (for_exit) bender_quarantine_finalize_for_exit();
     else bender_quarantine_drain();
+    /* AI-authored: a fiber freed by a quarantine drain (a major's, or the one
+     * just above) parks its heap lists in sweep_pending, which only the next
+     * sweep splices into the globals. With no later collection those
+     * objects were never finalized or freed here (test-fast-exit: 16 MB of
+     * live arrays leaked once fewer minors ran). Splice them now. */
+    bender_sweep_drain_pending();
 #ifdef BENDER_EV
     BenderKV *items = bender_vm.threaded_abstracts.data;
     for (int32_t i = 0; i < bender_vm.threaded_abstracts.capacity; i++) {
