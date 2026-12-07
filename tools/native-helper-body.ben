@@ -290,7 +290,7 @@
         next1)
       (= op 'rem)
       (do (num! (ins 2)) (num! (ins 3))
-        (set-num (ins 1) (string "fmod(" (X (ins 2)) ", " (X (ins 3)) ")")) next1)
+        (set-num (ins 1) (string "nx_int_rem(" (X (ins 2)) ", " (X (ins 3)) ")")) next1)
       (= op 'divf)
       (do (num! (ins 2)) (num! (ins 3))
         (set-num (ins 1) (string "floor(" (X (ins 2)) " / " (X (ins 3)) ")")) next1)
@@ -559,4 +559,6 @@
             (++ pc))
           (out "#endif")
           (out "}")
-          {:c (string b) :calls calls :ops count})))))
+          # nx_int_rem (exact integer `%`, tools/native-exact-divide.ben)
+          # precedes a body that uses rem; it is guarded per translation unit.
+          {:c (string (if (exact-divide/uses-rem? bc) exact-divide/int-rem "") b) :calls calls :ops count})))))

@@ -86,6 +86,49 @@
     "#endif\n"
     "#include <math.h>\n"))
 
+# AI-authored (Phase 3h step 4): exact integer fast path for `%` (rem).
+# nx_int_rem(x, y) equals the VM's fmod(x, y) bit for bit. For integral x
+# and y with |x|, |y| < 2^53 and y != 0, fmod is the exact truncated
+# remainder x - trunc(x / y) * y (C99 7.12.10.1: exact, sign of x), which is
+# what int64 `%` computes on the exactly converted operands; a zero
+# remainder carries the sign of x, so it is copysign(0.0, x) (-0.0 for
+# x = -0.0 or a negative multiple of y). The range test uses C99's quiet
+# isless (NaN is unordered, so it falls through). Every other input (non-integral,
+# a magnitude >= 2^53, y == 0, NaN, an infinity) still calls fmod. The
+# integer path needs no FP barrier: its conversions and the final
+# int64 -> double are exact. Emitted once per translation unit, only for
+# definitions that contain rem (so other generated code is unchanged).
+(def int-rem
+  (string
+    "#ifndef NX_INT_REM_DEFINED\n"
+    "#define NX_INT_REM_DEFINED 1\n"
+    "#include <math.h>\n"
+    "#include <stdint.h>\n"
+    "#if defined(__GNUC__) && !defined(__clang__)\n"
+    "static inline __attribute__((always_inline)) double nx_int_rem(double x, double y) {\n"
+    "#else\n"
+    "static inline double nx_int_rem(double x, double y) {\n"
+    "#endif\n"
+    "    if (isless(fabs(x), 9007199254740992.0) && isless(fabs(y), 9007199254740992.0)) {\n"
+    "        int64_t xi = (int64_t)x, yi = (int64_t)y;\n"
+    "        if ((double)xi == x && (double)yi == y && yi != 0) {\n"
+    "            int64_t r = xi % yi;\n"
+    "            return r != 0 ? (double)r : copysign(0.0, x);\n"
+    "        }\n"
+    "    }\n"
+    "    return fmod(x, y);\n"
+    "}\n"
+    "#endif\n"))
+
+# True when `bc` contains rem.
+(defn uses-rem? [bc]
+  (var hit false)
+  (var i 0)
+  (while (< i (length bc))
+    (if (= 'rem ((bc i) 0)) (set hit true))
+    (++ i))
+  hit)
+
 # True when `bc` has an op emitted here (division family, or any op of the
 # executor's `arithmetic` table).
 (defn uses? [bc arithmetic]
@@ -124,6 +167,6 @@
        (cond
          (= op 'divf) "floor(nxd1_ / nxd2_)"
          (= op 'mod) "(nxd2_ == 0) ? nxd1_ : (nxd1_ - nxd2_ * floor(nxd1_ / nxd2_))"
-         (= op 'rem) "fmod(nxd1_, nxd2_)"
+         (= op 'rem) "nx_int_rem(nxd1_, nxd2_)"
          "nxd1_ / nxd2_")
        "); }"))

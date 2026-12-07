@@ -332,6 +332,8 @@ static inline int nx_checkint(Bender x) {
   (def shift-use (if main nil (shift-lower/census shifts (d :bytecode))))
   (if shift-use (out shift-lower/helpers))
   (if (exact-divide/uses? (d :bytecode) arithmetic) (out exact-divide/prelude))
+  # nx_int_rem: the executor's and its loop strips' exact `%` fast path.
+  (if (exact-divide/uses-rem? (d :bytecode)) (out exact-divide/int-rem))
   (tvec-lower/declarations out)
   (when numeric-loop? (out "#include <float.h>"))
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
@@ -821,6 +823,14 @@ static inline int nx_checkint(Bender x) {
         (out "s[" (string a) "] = bender_wrap_number((double)(int32_t)("
              "(int32_t)bender_unwrap_number(s[" (string c) "]) " (get bitwise op)
              " (int32_t)bender_unwrap_number(s[" (string z) "])));"))
+      # _vm_bitop_uimmediate: the int32 lhs guard, then x1 op (int32_t)CU.
+      (get bitwise-im op)
+      (do
+        (out "NX_TICK();")
+        (out "NX_INT32(" (string c) "," (string k) ");")
+        (out "s[" (string a) "] = bender_wrap_number((double)(int32_t)("
+             "(int32_t)bender_unwrap_number(s[" (string c) "]) " (get bitwise-im op)
+             " (int32_t)" (string z) "));"))
       (= op 'bnot)
       (do
         (out "NX_TICK();")
@@ -865,11 +875,13 @@ static inline int nx_checkint(Bender x) {
                                  (d :min-arity) (d :max-arity) (d :flags)
                                  (length (or (d :constants) []))]) ",") ","
        # shift_boundary_contract: 1 = legacy boxed-main shift handling,
-       # 2 = masked shifts under VM operand guards; omitted (0) without shifts.
+       # 2 = masked shifts and bit immediates under VM operand guards (the
+       # registry admits JOP_BAND/BOR/BXOR_IMMEDIATE only with a contract);
+       # omitted (0) without either.
        # (Same test as shift-use; this spelling keeps the module's gensym
        # count, which the analysed program's gensym names depend on.)
        (string (length mask)) (if main (string ",1," tag "_capture_mask};")
-         (if (some |(get shifts ($ 0)) (d :bytecode)) ",2,NULL};" "};")))
+         (if (some |(if (get shifts ($ 0)) true (get bitwise-im ($ 0))) (d :bytecode)) ",2,NULL};" "};")))
   (def pc0 (pc0-module))
   # Split offsets above describe the pre-transform text. Never combine a split
   # with a resident transform: even a future wider PC0 whitelist must be safe.

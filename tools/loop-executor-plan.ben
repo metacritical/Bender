@@ -11,6 +11,9 @@
 (def immediate {'addim true 'subim true 'mulim true 'ltim true 'gtim true 'eqim true 'neqim true})
 (def branches {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
 (def bitwise {'band "&" 'bor "|" 'bxor "^"})
+# AI-authored (Phase 3h step 4): JOP_*_IMMEDIATE bit ops with an unsigned
+# 0..255 immediate (the compiler fuses (band x 255) etc. into these).
+(def bitwise-im {'bandim "&" 'borim "|" 'bxorim "^"})
 (def shifts {'sl true 'sr true 'slim true 'srim true 'sru true 'sruim true})
 (def simple {'noop true 'ret true 'retn true 'ldn true 'ldt true 'ldf true
              'ldi true 'ldc true 'ldu true 'movn true 'movf true 'jmp true 'geti true})
@@ -33,7 +36,7 @@
   (def op (bc-compat/canonical-op op))
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
-      (get bitwise op) (get shifts op) (= op 'bnot) (get exact-numeric op)
+      (get bitwise op) (get bitwise-im op) (get shifts op) (= op 'bnot) (get exact-numeric op)
       (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
 
 (defn base-eligible? [d]
