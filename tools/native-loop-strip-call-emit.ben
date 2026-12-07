@@ -33,6 +33,13 @@
 
 
 (defn- hv [id] (string "nxls_h" id "_"))
+
+# AI-authored (Phase 3h step 7): math cfunctions that are one exact IEEE
+# operation, called as that C operation (src/core/math.c,
+# bender_native_exact_math_cfun ids). The rest keep the cfunction call.
+(def- exact-math {"math/sqrt" [1 "sqrt"] "math/abs" [2 "fabs"] "math/floor" [3 "floor"]
+                  "math/ceil" [4 "ceil"] "math/trunc" [5 "trunc"] "math/round" [6 "round"]})
+(defn- exact-of [info] (if (info :name) (exact-math (info :name)) nil))
 (defn- hf [id] (string "nxls_hf" id "_"))
 
 (defn- emit-env-load [out id fn-expr def-expr e i]
@@ -96,7 +103,10 @@
           (= hu :kernel)
           (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_unwrap_cfunction(" (hv id) ") != " (info :cname) "_wrapper) NXLS_RETURN(-1);")
           (= hu :cfun)
-          (do (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" (hv id) ")) != " (string (info :argc)) ") NXLS_RETURN(-1);")
+          (do (def ex (exact-of info))
+              (if ex
+                (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_native_exact_math_cfun(bender_unwrap_cfunction(" (hv id) ")) != " (string (ex 0)) ") NXLS_RETURN(-1);")
+                (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" (hv id) ")) != " (string (info :argc)) ") NXLS_RETURN(-1);"))
               (out "BenderCFunction nxls_hc" id "_ = bender_unwrap_cfunction(" (hv id) ");"))
           (= hu :not)
           (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || !bender_native_is_not_cfun(bender_unwrap_cfunction(" (hv id) "))) NXLS_RETURN(-1);")
@@ -238,6 +248,7 @@
       (= kind :fn) (emit-body out cx p (s :an) args dst xb prefix)
       (= kind :kernel) (out dst " = " (info :cname) "(" (string/join args ", ") ");")
       (= kind :not) (out dst " = " (if (= :bool ((s :ptypes) 0)) (string "!" (args 0)) "0") ";")
+      (exact-of info) (out dst " = " ((exact-of info) 1) "(" (args 0) ");")
       (do (out "{ Bender nxls_av_[" (string (length args)) "] = {"
                (string/join (map (fn [x] (string "bender_wrap_number(" x ")")) args) ", ") "};")
           (out "  Bender nxls_cr_ = nxls_hc" id "_(" (string (length args)) ", nxls_av_);")
@@ -266,7 +277,9 @@
       (def t (if (= kind :fn) ((s :an) :ret) (if (= kind :not) :bool :num)))
       (def args (map (fn [x] (local x ((s :ptypes) (index-of x (s :args))))) (s :args)))
       (out "/* AI-authored (Phase 3h step 5) inlined call, pcs " (string start) ".." (string pc) " */")
-      (out "if (nxls_done_ > nxls_cap_ - nxls_last_ - " (string (s :maxp)) ") goto " (xb start) ";")
+      # A nest reserved this site's polls at its last crossing.
+      (if (p :inner) nil
+        (out "if (nxls_done_ > nxls_cap_ - nxls_last_ - " (string (s :maxp)) ") goto " (xb start) ";"))
       (out "{ int32_t nxls_sp_ = 1;")
       (emit-call out cx p s args (local ((row :defs) 0) t) (xb start) (string "i" pc "_"))
       (out "nxls_done_ += nxls_sp_; }")

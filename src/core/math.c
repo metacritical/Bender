@@ -354,6 +354,20 @@ BENDER_API int bender_native_pure_math_cfun(BenderCFunction f) {
     return 0;
 }
 
+/* AI-authored (Phase 3h step 7). The math cfunctions whose operation is an
+ * exact IEEE operation (one correctly rounded or exact result, whatever the
+ * implementation): 1 sqrt, 2 abs, 3 floor, 4 ceil, 5 trunc, 6 round, else 0.
+ * Loop strips evaluate their calls with the same C operation in place. */
+BENDER_API int bender_native_exact_math_cfun(BenderCFunction f) {
+    if (f == bender_sqrt) return 1;
+    if (f == bender_fabs) return 2;
+    if (f == bender_floor) return 3;
+    if (f == bender_ceil) return 4;
+    if (f == bender_trunc) return 5;
+    if (f == bender_round) return 6;
+    return 0;
+}
+
 BENDER_CORE_FN(bender_not, "(not x)", "Returns the boolean inverse of x.") {
     bender_fixarity(argc, 1);
     return bender_wrap_boolean(!bender_truthy(argv[0]));

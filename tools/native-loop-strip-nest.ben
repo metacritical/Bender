@@ -29,9 +29,10 @@
 
 (defn inner-edges
   "Inner back edges of the region [h, l]: inner header -> its latch PC.
-  `backedges` are [source target] pairs (target dominates source). Errors
-  refuse the region."
-  [rows h l backedges]
+  `backedges` are [source target] pairs (target dominates source). A further
+  latch to H itself (a `continue`, or an `if` whose branches both loop) is
+  recorded in `extra` (latch PC -> true). Errors refuse the region."
+  [rows h l backedges extra]
   (def inner @{})
   (var i 0)
   (while (< i (length backedges))
@@ -41,13 +42,15 @@
       # A back edge to a header before H leaves the region (an exit).
       (if (>= t h)
         (do
-          (check (> t h) :multi-latch)
-          (check (< t b) :inner-self-loop)
-          (check (nil? (inner t)) :inner-multi-latch)
           (def op ((rows b) :op))
           (check (if (= 'jmp op) true (if (= 'jmpif op) true (= 'jmpno op))) :inner-latch-op)
           (check (= t (+ b (((rows b) :args) (if (= 'jmp op) 0 1)))) :inner-latch-target)
-          (put inner t b))))
+          (if (= t h)
+            (put extra b true)
+            (do
+              (check (< t b) :inner-self-loop)
+              (check (nil? (inner t)) :inner-multi-latch)
+              (put inner t b))))))
     (++ i))
   inner)
 
@@ -55,6 +58,11 @@
   "True when pc -> target is an inner back edge of the plan or region."
   [inner pc target]
   (if inner (= pc (inner target)) false))
+
+(defn extra-latch?
+  "True when pc -> target is a further latch to H (see inner-edges)."
+  [extra pc target h]
+  (if extra (if (= target h) (not (nil? (extra pc))) false) false))
 
 (defn interrupt-code
   "Strip return code: the poll at inner latch b tripped."

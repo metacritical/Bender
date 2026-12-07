@@ -47,6 +47,7 @@
 (import ./native-loop-strip-call-emit :as lsc)
 # AI-authored (Phase 3h step 7): inner loops of whole loop nests.
 (import ./native-loop-strip-nest :as nest)
+(import ./native-loop-strip-recv :as recv)
 
 (defn plan [d eligible skip] (lsp/plan d eligible skip))
 
@@ -74,6 +75,10 @@
 
 (def- chunk 128)
 
+# The JOP_CALL condition of a call1/calli container read (no pending
+# argument, room for one push, no native-stack overflow).
+(def- stack-ok "!(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack)")
+
 (defn- local [slot type] (string (if (= type :num) "nxls_d" "nxls_b") slot "_"))
 (defn- lit [x] (string x ".0"))
 (defn- pc-label [p pc] (string "nxls_" (p :H) "_pc" pc "_"))
@@ -83,9 +88,11 @@
   (each slot (p :written)
     (def t0 (st slot))
     (def t (if (lsp/base-of t0) (lsp/base-of t0) t0))
-    (def hx (lsc/publish-expr p t))
+    (def hx (if (if (= t :arr) true (= t :seq))
+              (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "") "s[" slot "] = " (recv/ref-local slot))
+              (lsc/publish-expr p t)))
     # :dead (tools/native-loop-strip-plan.ben): never read again, not published.
-    (if hx (array/push lines (string "s[" slot "] = " hx ";"))
+    (if hx (array/push lines (if (if (= t :arr) true (= t :seq)) (string hx ";") (string "s[" slot "] = " hx ";")))
     (if (if t (not= t :dead) false) (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
                                     "s[" slot "] = "
                                     (if (= t :num) "bender_wrap_number(" "bender_wrap_boolean(")
@@ -144,13 +151,14 @@
 (defn- inside? [p pc] (<= (p :H) pc (p :L)))
 
 (var- emit-back-edge nil)
+(var- emit-extra-latch nil)
 
 # AI-authored (Phase 3h step 7): a nest's latch crossing b -> t within the
 # reservation: its own poll and the reach of t (the most body polls before
 # the next crossing) must fit, else a new chunk is reserved in place.
-(defn- emit-crossing [out p b t label]
+(defn- emit-crossing [out p b t target]
   (def k (string (+ 1 ((p :reach) t))))
-  (out "if (__builtin_expect(nxls_done_ + " k " <= nxls_cap_ - nxls_last_, 1) || NXLS_RECHUNK(" k ")) { nxls_done_++; NXLS_RETIRE(" (string b) "); goto " label "; }"))
+  (out "if (__builtin_expect(nxls_done_ + " k " <= nxls_cap_ - nxls_last_, 1) || NXLS_RECHUNK(" k ")) { nxls_done_++; NXLS_RETIRE(" (string b) "); goto " target "; }"))
 
 (defn- emit-jump [out p pc row]
   (def op (row :op))
@@ -159,6 +167,14 @@
   (def taken (if (= op 'jmp) nil
                (string (if (= op 'jmpno) "!" "") (local (args 0) :bool))))
   (cond
+    # AI-authored (Phase 3h step 7): a further latch to H.
+    (nest/extra-latch? (p :latches) pc target (p :H))
+    (if taken
+      (do (out "if (" taken ") {")
+          (emit-extra-latch out p pc)
+          (out "}")
+          (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
+      (emit-extra-latch out p pc))
     # AI-authored (Phase 3h step 7): an inner latch of a loop nest.
     (nest/inner-latch? (p :inner) pc target)
     (if taken
@@ -192,7 +208,7 @@
     (if fmas (fmas pc) false)
     (do (array/push (p :cold) pc)
         (out "if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto " (xb-label p pc) ";")
-        (out "if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " (xb-label p pc) ";")
+        (if (p :inner) nil (out "if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " (xb-label p pc) ";"))
         (out "nxls_done_++;")
         (out "nxls_fm_ = fma(" (local (uses 0) :num) ", " (local (uses 1) :num) ", " (local (uses 2) :num) ");"))
     (if fmas (if (= op 'ldc) (fmas (- pc 1)) false) false) nil
@@ -231,16 +247,25 @@
     (= op 'ldc) (out (local dst :num) " = nxls_k" (string (args 1)) "_;")
     (= op 'ldt) (out (local dst :bool) " = 1;")
     (= op 'ldf) (out (local dst :bool) " = 0;")
+    # AI-authored (Phase 3h step 7): an element read into a container slot.
+    (if (lsp/read-ops op) (if (p :cread) ((p :cread) pc) false) false)
+    (do (array/push (p :cold) pc)
+        (lsa/emit-ref-read out p pc row local (xb-label p pc)))
     (lsp/read-ops op)
     (do (array/push (p :cold) pc)
         (if (typed-kind? ((p :receivers) (args 1)))
           ((typed-fn "native-loop-strip-typed.ben" 'emit-read) out p pc row local (xb-label p pc))
           (lsa/emit-read out p pc row local (xb-label p pc))))
+    # AI-authored (Phase 3h step 7): a receiver's length.
+    (= op 'len) (out (local dst :num) " = (double)nxls_n" (string (args 1)) "_;")
     (lsp/write-ops op)
     (do (array/push (p :cold) pc)
         (if (typed-kind? ((p :receivers) (args 0)))
           ((typed-fn "native-loop-strip-typed.ben" 'emit-write) out p pc row local (xb-label p pc))
           (lsa/emit-write out p pc row local (xb-label p pc))))
+    # AI-authored (Phase 3h step 7): a move between container slots.
+    (if (p :cmove) ((p :cmove) pc) false)
+    (lsa/emit-move out p (uses 0) dst)
     (do
       # movn/movf: the planner proved one source type in both passes.
       (def t ((((p :a) :optypes) pc) 0))
@@ -350,7 +375,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "if (!nxls_vp_) NXLS_RETURN(-1);")
   (out "const BenderNativePollView nxls_view_ = *nxls_vp_;")
   (out "int nxls_it_ = 0, nxls_last_;")
-  (out "int32_t nxls_cap_, nxls_done_;"))
+  (out "int32_t nxls_cap_, nxls_done_;")
+  (if (p :calls) (out "int nxls_sk_ = " stack-ok "; (void)nxls_sk_;")))
 
 (defn- emit-macros [out p tag]
   (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
@@ -387,20 +413,21 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 # then starts a new chunk at the header. A declined refill (contested, or
 # BENDER_QUANTUM_REFILL=0) returns -2 exactly as before. The retire census
 # build keeps the exit path.
-(defn- emit-expiry [out &opt code]
+(defn- emit-expiry [out p &opt code]
   (def r (string (if code code -2)))
   (out "#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)")
   (out "  do {")
   (out "    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) NXLS_RETURN(" r ");")
   (out "    NXLS_ENTRY(); NXLS_EDGE(); NXLS_TICK();")
   (out "  } while (bender_native_view_poll(&nxls_view_));")
+  (if (p :calls) (out "  nxls_sk_ = " stack-ok ";"))
   (out "#else")
   (out "  NXLS_RETURN(" r ");")
   (out "#endif"))
 
 # A chunk's reservation (the frame is current); `fail`: the return code when
 # it is refused (-1 at H: the boxed header; an inner header's PC).
-(defn- emit-reserve [out p fail]
+(defn- emit-reserve [out p fail header]
   (out "nxls_cap_ = " (p :cap) "; nxls_last_ = 0;")
   (out "if (*nxls_view_.quantum) {")
   (out "  int32_t nxls_rem_ = *nxls_view_.remaining;")
@@ -408,6 +435,10 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "  if (nxls_cap_ >= nxls_rem_) { nxls_cap_ = nxls_rem_; nxls_last_ = 1; }")
   (out "}")
   (out "if (!bender_native_view_room(&nxls_view_, nxls_cap_ - nxls_last_)) NXLS_RETURN(" (string fail) ");")
+  # A nest's body polls are reserved at the crossings: the first iteration's
+  # must fit the new chunk (else the boxed code runs it).
+  (if (p :inner)
+    (out "if (nxls_cap_ - nxls_last_ < " (string ((p :reach) header)) ") NXLS_RETURN(" (string fail) ");"))
   (out "nxls_done_ = 0;"))
 
 # AI-authored (Phase 3h step 7): the inner latch b -> t of a nest crossed.
@@ -416,6 +447,23 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 # real (a trip exits at b with BENDER_NATIVE_INTERRUPT, as the boxed jump),
 # then a new chunk is reserved and the inner loop goes on.
 (defn- back-label [p b] (string "nxls_bx_" (p :H) "_" b "_"))
+
+# AI-authored (Phase 3h step 7): a further latch b -> H of a nest, crossed
+# like L (the iteration's poll; beyond the reservation the frame is published
+# with the state b carries and the poll is performed for real, a trip exiting
+# at b), then the next chunk starts at the top.
+(set emit-extra-latch
+  (fn [out p b]
+    (def h (p :H))
+    (out "NXLS_EDGE(); NXLS_TICK(); nxls_it_ = 1;")
+    (emit-crossing out p b h (string "nxls_iter_" h "_"))
+    (publish out p (((p :a) :after) b) (((p :b) :after) b))
+    (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
+    (out "if (bender_native_view_poll(&nxls_view_)) {")
+    (emit-expiry out p (nest/interrupt-code b))
+    (out "}")
+    (out "NXLS_RETIRE(" (string b) ");")
+    (out "goto nxls_top_" (string h) "_;")))
 (set emit-back-edge
   (fn [out p b t]
     (put (p :resume) t true)
@@ -434,10 +482,10 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (publish out p (((p :a) :after) b) (((p :b) :after) b))
     (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
     (out "if (bender_native_view_poll(&nxls_view_)) {")
-    (emit-expiry out (nest/interrupt-code b))
+    (emit-expiry out p (nest/interrupt-code b))
     (out "}")
     (out "NXLS_RETIRE(" (string b) ");")
-    (emit-reserve out p t)
+    (emit-reserve out p t t)
     (out "goto " (pc-label p t) ";"))
 
 (defn- emit-function [out p tag]
@@ -486,7 +534,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out top ":;")
   # The frame is current here (entry, or published at the previous chunk's
   # latch), so a refused reservation simply continues in the boxed header.
-  (emit-reserve out p -1)
+  (emit-reserve out p -1 h)
   (out iter ":;")
   (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
   (set pc h)
@@ -523,7 +571,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (publish out p latch latch)
       (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
       (out "if (bender_native_view_poll(&nxls_view_)) {")
-      (emit-expiry out)
+      (emit-expiry out p)
       (out "}"))
     (do
       (out "if (++nxls_done_ < nxls_cap_) { NXLS_RETIRE(" (string l) "); goto " iter "; }")
@@ -532,7 +580,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (publish out p latch latch)
       (out "bender_native_view_consume(&nxls_view_, nxls_done_ - nxls_last_);")
       (out "if (nxls_last_ && bender_native_view_poll(&nxls_view_)) {")
-      (emit-expiry out)
+      (emit-expiry out p)
       (out "}")))
   (out "NXLS_RETIRE(" (string l) ");")
   (out "goto " top ";")
@@ -543,7 +591,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (++ bi))
   (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_ENTRY\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE\n#undef NXLS_BYTES")
   (if (p :inner) (out "#undef NXLS_RECHUNK"))
-  (if (empty? (p :receivers)) nil (out "#undef NXLS_ARRAY_PUT"))
+  (if (empty? (p :receivers)) nil (out "#undef NXLS_ARRAY_PUT\n#undef NXLS_DIRECT_PUT"))
   (out "}"))
 
 (defn emit-functions
@@ -577,6 +625,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (if (lsc/shifts? (plans (hs i))) (set shifts true))
     (++ i))
   (if shifts (out lsi/helpers))
+  (out lsa/index-helper)
   (var nests false)
   (set i 0)
   (while (< i (length hs)) (if ((plans (hs i)) :inner) (set nests true)) (++ i))
@@ -613,10 +662,12 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "case -2: NX_EXIT(" (string (p :L)) ",BENDER_NATIVE_INTERRUPT);")
   # AI-authored (Phase 3h step 7): the poll of a nest's inner latch tripped.
   (if (p :inner)
-    (do (def ts (sort (keys (p :inner))))
+    (do (def bs (array/concat (map (fn [t] ((p :inner) t)) (keys (p :inner)))
+                              (if (p :latches) (keys (p :latches)) @[])))
+        (sort bs)
         (var i 0)
-        (while (< i (length ts))
-          (def b ((p :inner) (ts i)))
+        (while (< i (length bs))
+          (def b (bs i))
           (out "case " (string (nest/interrupt-code b)) ": NX_EXIT(" (string b) ",BENDER_NATIVE_INTERRUPT);")
           (++ i))))
   # Resuming at the header itself must fall through into its boxed code: a

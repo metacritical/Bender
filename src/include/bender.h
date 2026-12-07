@@ -1455,6 +1455,9 @@ BENDER_API void bender_native_poll_consume(int32_t n);
  * <bender-native-helper.h> (src/core/native_helper.c). */
 /* Pure cfunctions an inline body may call directly (see math.c/corelib.c). */
 BENDER_API int bender_native_pure_math_cfun(BenderCFunction f);
+/* AI-authored (Phase 3h step 7): 1..6 for math/sqrt, abs, floor, ceil,
+ * trunc, round (exact IEEE operations), else 0 (math.c). */
+BENDER_API int bender_native_exact_math_cfun(BenderCFunction f);
 BENDER_API int bender_native_is_indexed_cfun(BenderCFunction f);
 /* AI-authored: math/fma (loop strips lower its calls to C fma; math.c). */
 BENDER_API int bender_native_is_fma_cfun(BenderCFunction f);

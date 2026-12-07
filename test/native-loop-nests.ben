@@ -56,7 +56,7 @@
     (put out i (+ t last)))
   last)
 
-# An inlined Bender callee and a core math cfunction inside the nest.
+# An inlined Bender callee and core math cfunctions inside the nest.
 (defn kern2 [i j] (/ 1.0 (+ (* (+ i j) (+ i j 1)) 1)))
 (defn n-call [v out n]
   (for i 0 n
@@ -81,6 +81,16 @@
     (++ flips)
     (set k (q 0)))
   flips)
+
+# Two latches back to the loop header (both `if` branches loop).
+(defn n-latches [a n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (if (> (a i) 2)
+      (do (+= acc (a i)) (++ i))
+      (do (-= acc 1) (++ i))))
+  acc)
 
 # Receiver slots rewritten inside the region (an array of rows, swaps).
 (defn r-rows [m n]
@@ -125,7 +135,8 @@
     (do
       (def where @[])
       (each fr (debug/stack fb) (array/push where (string (fr :name) "@" (fr :pc))))
-      (print lbl " error " (string/join where ",") ": " r)
+      (print lbl " error " (string/join where ",") ": "
+             (peg/replace-all ~(* "0x" :h+) "0xADDR" (string r)))
       nil)
     r))
 
@@ -232,6 +243,13 @@
   (show "swap-alias" (r-swap x x 5) x)
   (show "swap-tuple" (guarded "swap-tuple" (fn [] (r-swap @[1 2] [3 4] 3))) nil))
 
+(defn latch-runs []
+  (show "latches" (n-latches @[1 5 2 7 3 0 9] 7) nil)
+  (for k 0 5
+    (def a @[4 1 6 2 8])
+    (put a k :p)
+    (show (string "latches " k) (guarded (string "latches " k) (fn [] (n-latches a 5))) nil)))
+
 (defn all-runs []
   (poison-runs)
   (three-runs)
@@ -239,7 +257,8 @@
   (lazy-runs)
   (call-runs)
   (flips-runs)
-  (recv-runs))
+  (recv-runs)
+  (latch-runs))
 
 # --- quantum: two ev tasks interleave at every poll every loop level charges.
 (def qlog @[])
@@ -266,6 +285,7 @@
       (+= acc (n-flips @[4 3 2 1 0]))
       (+= acc (r-rows (mkrows 6) 6))
       (+= acc (r-swap @[1 2] @[3 4] 9))
+      (+= acc (n-latches big 300))
       (each x out (+= acc x)))
     (ev/give done [:a acc])))
   (ev/go (fn []

@@ -840,6 +840,19 @@ static __attribute__((noinline)) void lanxlv_nx_2_2(int64_t m, int64_t j0, doubl
   loc[20] = v23;
   loc[21] = v24;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..109). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_2_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -871,6 +884,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_2_retired[K] == UINT64_MAX) lanx_2_retired_overflow[K] = 1; else lanx_2_retired[K]++; } while (0)
@@ -1920,6 +1938,7 @@ laNXLS_RETURN(107);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_2(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -5891,6 +5910,19 @@ static __attribute__((noinline)) void lanxlv_nx_7_1(int64_t m, int64_t j0, doubl
   loc[5] = v8;
   loc[6] = v9;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_7_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -5922,6 +5954,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_7_retired[K] == UINT64_MAX) lanx_7_retired_overflow[K] = 1; else lanx_7_retired[K]++; } while (0)
@@ -6107,6 +6144,7 @@ laNXLS_RETURN(6);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_7(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -6639,6 +6677,19 @@ static __attribute__((noinline)) void lanxlv_nx_8_64(int64_t m, int64_t j0, doub
   loc[4] = v11;
   loc[5] = v14;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 64..71). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_8_64(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -6670,6 +6721,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_8_retired[K] == UINT64_MAX) lanx_8_retired_overflow[K] = 1; else lanx_8_retired[K]++; } while (0)
@@ -6834,6 +6890,7 @@ laNXLS_RETURN(69);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_8(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -9033,6 +9090,19 @@ static __attribute__((noinline)) void lanxlv_nx_9_45(int64_t m, int64_t j0, doub
   loc[3] = v7;
   loc[4] = v8;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #include <bender-native-helper.h>
 /* General unboxed loop strip at an original bytecode loop header (pcs 20..42). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_9_20(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -9066,6 +9136,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
 #endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
+#endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_9_retired[K] == UINT64_MAX) lanx_9_retired_overflow[K] = 1; else lanx_9_retired[K]++; } while (0)
 #else
@@ -9095,7 +9170,7 @@ BenderCFunction lanxls_hck3_ = bender_unwrap_cfunction(lanxls_hk3_);
 (void)lanxls_hk3_;
 Bender lanxls_hk4_;
 lanxls_hk4_ = d->constants[4];
-if (!bender_checktype(lanxls_hk4_, BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(lanxls_hk4_)) != 1) laNXLS_RETURN(-1);
+if (!bender_checktype(lanxls_hk4_, BENDER_CFUNCTION) || bender_native_exact_math_cfun(bender_unwrap_cfunction(lanxls_hk4_)) != 1) laNXLS_RETURN(-1);
 BenderCFunction lanxls_hck4_ = bender_unwrap_cfunction(lanxls_hk4_);
 (void)lanxls_hk4_;
 Bender lanxls_hk2_;
@@ -9122,6 +9197,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_20_:;
 lanxls_cap_ = 512; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -9189,10 +9265,7 @@ laNXLS_TICK(); laNXLS_RETIRE(31);
 /* AI-authored (Phase 3h step 5) inlined call, pcs 32..32 */
 if (lanxls_done_ > lanxls_cap_ - lanxls_last_ - 1) goto lanxls_xb_20_32_;
 { int32_t lanxls_sp_ = 1;
-{ Bender lanxls_av_[1] = {bender_wrap_number(lanxls_d7_)};
-  Bender lanxls_cr_ = lanxls_hck4_(1, lanxls_av_);
-  if (!bender_checktype(lanxls_cr_, BENDER_NUMBER)) goto lanxls_xb_20_32_;
-  lanxls_d6_ = bender_unwrap_number(lanxls_cr_); }
+lanxls_d6_ = sqrt(lanxls_d7_);
 lanxls_done_ += lanxls_sp_; }
 laNXLS_TICK(); laNXLS_RETIRE(32);
 {
@@ -9253,6 +9326,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -9389,6 +9463,7 @@ laNXLS_RETURN(40);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..53). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_9_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -9421,6 +9496,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_9_retired[K] == UINT64_MAX) lanx_9_retired_overflow[K] = 1; else lanx_9_retired[K]++; } while (0)
@@ -9625,6 +9705,7 @@ laNXLS_RETURN(51);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_9(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -11131,6 +11212,19 @@ laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..36). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_10_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -11162,6 +11256,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_10_retired[K] == UINT64_MAX) lanx_10_retired_overflow[K] = 1; else lanx_10_retired[K]++; } while (0)
@@ -11506,6 +11605,7 @@ laNXLS_RETURN(33);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_10(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -15110,6 +15210,19 @@ static __attribute__((noinline)) void lanxlv_nx_12_78(int64_t m, int64_t j0, dou
   loc[4] = v15;
   loc[5] = v16;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 62..69). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_12_62(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -15141,6 +15254,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_12_retired[K] == UINT64_MAX) lanx_12_retired_overflow[K] = 1; else lanx_12_retired[K]++; } while (0)
@@ -15272,6 +15390,7 @@ laNXLS_RETURN(67);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 78..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_12_78(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -15304,6 +15423,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_12_retired[K] == UINT64_MAX) lanx_12_retired_overflow[K] = 1; else lanx_12_retired[K]++; } while (0)
@@ -15468,6 +15592,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_12(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -19410,6 +19535,9 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #else
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
+#include <float.h>
+#include <math.h>
+#include <bender-native-poll.h>
 #include <bender-native-inline.h>
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
@@ -19440,6 +19568,481 @@ static const BenderNativeConstant lanx_33_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
 static const uint64_t lanx_33_mask[] = {0x00000000011fff06};
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
+#endif
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+#include <stdio.h>
+static unsigned long lanxls_nx_33_2_probe_[3];
+static void __attribute__((destructor)) lanxls_nx_33_probe_report(void) {
+  fprintf(stderr, "loop-strip-probe lanxls_nx_33_2 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_33_2_probe_[0], lanxls_nx_33_2_probe_[1], lanxls_nx_33_2_probe_[2]);
+}
+#endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
+/* General unboxed loop strip at an original bytecode loop header (pcs 2..10). */
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_33_2_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
+#pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
+#pragma clang fp exceptions(strict)
+#endif
+#ifndef BENDER_NATIVE_TELEMETRY
+#define BENDER_NATIVE_TELEMETRY 1
+#endif
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+#define laNXLS_PROBE(R) (lanxls_nx_33_2_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
+#else
+#define laNXLS_PROBE(R) ((void)0)
+#endif
+#if BENDER_NATIVE_TELEMETRY
+uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
+#define laNXLS_TICK() (lanxls_ops_++)
+#define laNXLS_EDGE() (lanxls_edges_++)
+#define laNXLS_ENTRY() (lanxls_entries_++)
+#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
+#else
+#define laNXLS_TICK() ((void)0)
+#define laNXLS_EDGE() ((void)0)
+#define laNXLS_ENTRY() ((void)0)
+#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
+(void)lanxls_counts_;
+#endif
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
+#else
+#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
+#endif
+#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
+#define laNXLS_RETIRE(K) do { if (lanx_33_retired[K] == UINT64_MAX) lanx_33_retired_overflow[K] = 1; else lanx_33_retired[K]++; } while (0)
+#else
+#define laNXLS_RETIRE(K) ((void)0)
+#endif
+#define laNXLS_BYTES() laNXLS_RETURN(-1)
+(void)d;
+uint64_t lanxls_fpcr_;
+__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
+if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
+if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
+if (!bender_checktype(s[0], BENDER_ARRAY) && !bender_checktype(s[0], BENDER_TUPLE) && !bender_checktype(s[0], BENDER_BUFFER) && !bender_checktype(s[0], BENDER_STRING)) laNXLS_RETURN(-1);
+if (!bender_checktype(s[1], BENDER_ARRAY) && !bender_checktype(s[1], BENDER_BUFFER)) laNXLS_RETURN(-1);
+const Bender *lanxls_e0_ = NULL; uint8_t *lanxls_y0_ = NULL; int lanxls_by0_ = 0; int32_t lanxls_n0_;
+if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
+else if (bender_checktype(s[0], BENDER_BUFFER)) { lanxls_y0_ = bender_unwrap_buffer(s[0])->data; lanxls_n0_ = bender_unwrap_buffer(s[0])->count; lanxls_by0_ = 1; }
+else if (bender_checktype(s[0], BENDER_STRING)) { lanxls_y0_ = (uint8_t *)bender_unwrap_string(s[0]); lanxls_n0_ = bender_string_length(bender_unwrap_string(s[0])); lanxls_by0_ = 1; }
+else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
+(void)lanxls_e0_; (void)lanxls_y0_; (void)lanxls_by0_; (void)lanxls_n0_;
+const Bender *lanxls_e1_ = NULL; uint8_t *lanxls_y1_ = NULL; int lanxls_by1_ = 0; int32_t lanxls_n1_;
+if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
+else if (bender_checktype(s[1], BENDER_BUFFER)) { lanxls_y1_ = bender_unwrap_buffer(s[1])->data; lanxls_n1_ = bender_unwrap_buffer(s[1])->count; lanxls_by1_ = 1; }
+else laNXLS_RETURN(-1);
+(void)lanxls_e1_; (void)lanxls_y1_; (void)lanxls_by1_; (void)lanxls_n1_;
+int lanxls_b4_ = 0;
+double lanxls_d2_ = bender_unwrap_number(s[2]);
+double lanxls_d3_ = 0;
+double lanxls_d5_ = 0;
+double lanxls_d6_ = 0;
+const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
+if (!lanxls_vp_) laNXLS_RETURN(-1);
+const BenderNativePollView lanxls_view_ = *lanxls_vp_;
+int lanxls_it_ = 0, lanxls_last_;
+int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
+lanxls_top_2_:;
+lanxls_cap_ = 128; lanxls_last_ = 0;
+if (*lanxls_view_.quantum) {
+  int32_t lanxls_rem_ = *lanxls_view_.remaining;
+  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
+  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
+}
+if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+lanxls_done_ = 0;
+lanxls_iter_2_:;
+lanxls_d3_ = (double)lanxls_n0_;
+laNXLS_TICK(); laNXLS_RETIRE(2);
+lanxls_b4_ = __builtin_isless(lanxls_d2_, lanxls_d3_);
+laNXLS_TICK(); laNXLS_RETIRE(3);
+if (!lanxls_b4_) {
+laNXLS_TICK(); laNXLS_RETIRE(4);
+if (lanxls_it_) {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+  s[6] = bender_wrap_number(lanxls_d6_);
+} else {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+}
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(11);
+}
+laNXLS_TICK(); laNXLS_RETIRE(4);
+{
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d2_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_5_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  double lanxls_rv_;
+  if (lanxls_by0_) lanxls_rv_ = (double)lanxls_y0_[lanxls_ix_];
+  else {
+    Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
+    if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_2_5_;
+    lanxls_rv_ = bender_unwrap_number(lanxls_el_);
+  }
+  if (!lanxls_sk_) goto lanxls_xb_2_5_;
+  if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_2_5_;
+  lanxls_done_++;
+  lanxls_d3_ = lanxls_rv_;
+}
+laNXLS_TICK(); laNXLS_RETIRE(5);
+lanxls_d5_ = lanxls_d2_ + laNXLS_OPAQUE(1.0);
+laNXLS_TICK(); laNXLS_RETIRE(6);
+{
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d5_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_7_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  double lanxls_rv_;
+  if (lanxls_by0_) lanxls_rv_ = (double)lanxls_y0_[lanxls_ix_];
+  else {
+    Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
+    if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_2_7_;
+    lanxls_rv_ = bender_unwrap_number(lanxls_el_);
+  }
+  if (!lanxls_sk_) goto lanxls_xb_2_7_;
+  if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_2_7_;
+  lanxls_done_++;
+  lanxls_d6_ = lanxls_rv_;
+}
+laNXLS_TICK(); laNXLS_RETIRE(7);
+if (lanxls_by1_) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d3_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_2_8_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  if (!(__builtin_isgreaterequal(lanxls_d6_, -2147483648.0) && __builtin_islessequal(lanxls_d6_, 2147483647.0))) goto lanxls_xb_2_8_;
+  if ((double)(int32_t)lanxls_d6_ != lanxls_d6_) goto lanxls_xb_2_8_;
+  lanxls_y1_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d6_ & 0xFF);
+} else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d3_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_2_8_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d6_);
+} else {
+if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d3_), bender_wrap_number(lanxls_d6_))) goto lanxls_xb_2_8_;
+}
+}
+laNXLS_TICK(); laNXLS_RETIRE(8);
+lanxls_d2_ = lanxls_d2_ + laNXLS_OPAQUE(2.0);
+laNXLS_TICK(); laNXLS_RETIRE(9);
+laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
+if (lanxls_done_ < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(10); goto lanxls_iter_2_; }
+s[2] = bender_wrap_number(lanxls_d2_);
+s[3] = bender_wrap_number(lanxls_d3_);
+s[4] = bender_wrap_boolean(lanxls_b4_);
+s[5] = bender_wrap_number(lanxls_d5_);
+s[6] = bender_wrap_number(lanxls_d6_);
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+if (bender_native_view_poll(&lanxls_view_)) {
+#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
+  do {
+    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
+    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
+  } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
+#else
+  laNXLS_RETURN(-2);
+#endif
+}
+laNXLS_RETIRE(10);
+goto lanxls_top_2_;
+lanxls_xb_2_5_:;
+if (lanxls_it_) {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+  s[6] = bender_wrap_number(lanxls_d6_);
+} else {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+}
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(5);
+lanxls_xb_2_7_:;
+if (lanxls_it_) {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+  s[6] = bender_wrap_number(lanxls_d6_);
+} else {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+}
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(7);
+lanxls_xb_2_8_:;
+s[2] = bender_wrap_number(lanxls_d2_);
+s[3] = bender_wrap_number(lanxls_d3_);
+s[4] = bender_wrap_boolean(lanxls_b4_);
+s[5] = bender_wrap_number(lanxls_d5_);
+s[6] = bender_wrap_number(lanxls_d6_);
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(8);
+#undef laNXLS_TICK
+#undef laNXLS_EDGE
+#undef laNXLS_ENTRY
+#undef laNXLS_RETURN
+#undef laNXLS_RETIRE
+#undef laNXLS_PROBE
+#undef laNXLS_BYTES
+#undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
+}
+/* General unboxed loop strip at an original bytecode loop header (pcs 2..10). */
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_33_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
+#pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
+#pragma clang fp exceptions(strict)
+#endif
+#ifndef BENDER_NATIVE_TELEMETRY
+#define BENDER_NATIVE_TELEMETRY 1
+#endif
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+#define laNXLS_PROBE(R) (lanxls_nx_33_2_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
+#else
+#define laNXLS_PROBE(R) ((void)0)
+#endif
+#if BENDER_NATIVE_TELEMETRY
+uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
+#define laNXLS_TICK() (lanxls_ops_++)
+#define laNXLS_EDGE() (lanxls_edges_++)
+#define laNXLS_ENTRY() (lanxls_entries_++)
+#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
+#else
+#define laNXLS_TICK() ((void)0)
+#define laNXLS_EDGE() ((void)0)
+#define laNXLS_ENTRY() ((void)0)
+#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
+(void)lanxls_counts_;
+#endif
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
+#else
+#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
+#endif
+#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
+#define laNXLS_RETIRE(K) do { if (lanx_33_retired[K] == UINT64_MAX) lanx_33_retired_overflow[K] = 1; else lanx_33_retired[K]++; } while (0)
+#else
+#define laNXLS_RETIRE(K) ((void)0)
+#endif
+#define laNXLS_BYTES() return lanxls_nx_33_2_b(s, d, lanxls_counts_, f, lanxls_pc_)
+(void)d;
+uint64_t lanxls_fpcr_;
+__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
+if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
+if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
+if (!bender_checktype(s[0], BENDER_ARRAY) && !bender_checktype(s[0], BENDER_TUPLE)) { if (bender_checktype(s[0], BENDER_BUFFER) || bender_checktype(s[0], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
+if (!bender_checktype(s[1], BENDER_ARRAY)) { if (bender_checktype(s[1], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
+const Bender *lanxls_e0_; int32_t lanxls_n0_;
+if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
+else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
+(void)lanxls_e0_; (void)lanxls_n0_;
+const Bender *lanxls_e1_; int32_t lanxls_n1_;
+if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
+else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
+(void)lanxls_e1_; (void)lanxls_n1_;
+int lanxls_b4_ = 0;
+double lanxls_d2_ = bender_unwrap_number(s[2]);
+double lanxls_d3_ = 0;
+double lanxls_d5_ = 0;
+double lanxls_d6_ = 0;
+const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
+if (!lanxls_vp_) laNXLS_RETURN(-1);
+const BenderNativePollView lanxls_view_ = *lanxls_vp_;
+int lanxls_it_ = 0, lanxls_last_;
+int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
+lanxls_top_2_:;
+lanxls_cap_ = 128; lanxls_last_ = 0;
+if (*lanxls_view_.quantum) {
+  int32_t lanxls_rem_ = *lanxls_view_.remaining;
+  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
+  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
+}
+if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+lanxls_done_ = 0;
+lanxls_iter_2_:;
+lanxls_d3_ = (double)lanxls_n0_;
+laNXLS_TICK(); laNXLS_RETIRE(2);
+lanxls_b4_ = __builtin_isless(lanxls_d2_, lanxls_d3_);
+laNXLS_TICK(); laNXLS_RETIRE(3);
+if (!lanxls_b4_) {
+laNXLS_TICK(); laNXLS_RETIRE(4);
+if (lanxls_it_) {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+  s[6] = bender_wrap_number(lanxls_d6_);
+} else {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+}
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(11);
+}
+laNXLS_TICK(); laNXLS_RETIRE(4);
+{
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d2_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_5_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  double lanxls_rv_;
+  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
+  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_2_5_;
+  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
+  if (!lanxls_sk_) goto lanxls_xb_2_5_;
+  if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_2_5_;
+  lanxls_done_++;
+  lanxls_d3_ = lanxls_rv_;
+}
+laNXLS_TICK(); laNXLS_RETIRE(5);
+lanxls_d5_ = lanxls_d2_ + laNXLS_OPAQUE(1.0);
+laNXLS_TICK(); laNXLS_RETIRE(6);
+{
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d5_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_7_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  double lanxls_rv_;
+  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
+  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_2_7_;
+  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
+  if (!lanxls_sk_) goto lanxls_xb_2_7_;
+  if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_2_7_;
+  lanxls_done_++;
+  lanxls_d6_ = lanxls_rv_;
+}
+laNXLS_TICK(); laNXLS_RETIRE(7);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d3_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_2_8_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d6_);
+} else {
+if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d3_), bender_wrap_number(lanxls_d6_))) goto lanxls_xb_2_8_;
+}
+laNXLS_TICK(); laNXLS_RETIRE(8);
+lanxls_d2_ = lanxls_d2_ + laNXLS_OPAQUE(2.0);
+laNXLS_TICK(); laNXLS_RETIRE(9);
+laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
+if (lanxls_done_ < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(10); goto lanxls_iter_2_; }
+s[2] = bender_wrap_number(lanxls_d2_);
+s[3] = bender_wrap_number(lanxls_d3_);
+s[4] = bender_wrap_boolean(lanxls_b4_);
+s[5] = bender_wrap_number(lanxls_d5_);
+s[6] = bender_wrap_number(lanxls_d6_);
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+if (bender_native_view_poll(&lanxls_view_)) {
+#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
+  do {
+    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
+    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
+  } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
+#else
+  laNXLS_RETURN(-2);
+#endif
+}
+laNXLS_RETIRE(10);
+goto lanxls_top_2_;
+lanxls_xb_2_5_:;
+if (lanxls_it_) {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+  s[6] = bender_wrap_number(lanxls_d6_);
+} else {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+}
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(5);
+lanxls_xb_2_7_:;
+if (lanxls_it_) {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+  s[6] = bender_wrap_number(lanxls_d6_);
+} else {
+  s[2] = bender_wrap_number(lanxls_d2_);
+  s[3] = bender_wrap_number(lanxls_d3_);
+  s[4] = bender_wrap_boolean(lanxls_b4_);
+  s[5] = bender_wrap_number(lanxls_d5_);
+}
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(7);
+lanxls_xb_2_8_:;
+s[2] = bender_wrap_number(lanxls_d2_);
+s[3] = bender_wrap_number(lanxls_d3_);
+s[4] = bender_wrap_boolean(lanxls_b4_);
+s[5] = bender_wrap_number(lanxls_d5_);
+s[6] = bender_wrap_number(lanxls_d6_);
+bender_native_view_consume(&lanxls_view_, lanxls_done_);
+laNXLS_RETURN(8);
+#undef laNXLS_TICK
+#undef laNXLS_EDGE
+#undef laNXLS_ENTRY
+#undef laNXLS_RETURN
+#undef laNXLS_RETIRE
+#undef laNXLS_PROBE
+#undef laNXLS_BYTES
+#undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
+}
+#endif
 static BenderNativeStep lanx_33(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -19555,6 +20158,41 @@ L1:;
 laNX_TICK();
 s[2] = bender_wrap_integer(0); laNX_RETIRE(1);
 L2:;
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
+#ifndef laNXLS_OPAQUE
+#define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
+#endif
+#ifndef laNXLS_STRICT_FP
+#if defined(__clang__)
+#define laNXLS_STRICT_FP
+#else
+#define laNXLS_STRICT_FP __attribute__((optimize("trapping-math", "signaling-nans")))
+#endif
+#endif
+#ifndef laNXLS_INLINE
+#if defined(__clang__)
+#define laNXLS_INLINE static inline
+#else
+#define laNXLS_INLINE static inline __attribute__((always_inline))
+#endif
+#endif
+{ uint64_t lanxls_c_[3] = {0, 0, 0};
+int32_t lanxls_r_ = lanxls_nx_33_2(s, d, lanxls_c_, f, &lanxpc_);
+#if BENDER_NATIVE_TELEMETRY
+lanxl_ops_ += lanxls_c_[0]; lanxl_edges_ += lanxls_c_[1]; lanx_33_entries += lanxls_c_[2];
+#else
+(void)lanxls_c_;
+#endif
+switch (lanxls_r_) {
+case -1: break;
+case -2: laNX_EXIT(10,BENDER_NATIVE_INTERRUPT);
+case 5: goto L5;
+case 7: goto L7;
+case 8: goto L8;
+case 11: goto L11;
+default: __builtin_trap();
+} }
+#endif
 { Bender lanxtv_;
 if (bender_tvec_native_length(s[0], &lanxtv_)) {
 s[3] = lanxtv_;
@@ -20904,6 +21542,19 @@ laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_34_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -20935,6 +21586,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_34_retired[K] == UINT64_MAX) lanx_34_retired_overflow[K] = 1; else lanx_34_retired[K]++; } while (0)
@@ -21069,6 +21725,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_34(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -21525,6 +22182,19 @@ static void __attribute__((destructor)) lanxls_nx_35_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_35_1 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_35_1_probe_[0], lanxls_nx_35_1_probe_[1], lanxls_nx_35_1_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_35_1_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -21556,6 +22226,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_35_retired[K] == UINT64_MAX) lanx_35_retired_overflow[K] = 1; else lanx_35_retired[K]++; } while (0)
@@ -21634,10 +22309,9 @@ laNXLS_TICK(); laNXLS_RETIRE(4);
 lanxls_d10_ = lanxls_d3_ + lanxls_d9_;
 laNXLS_TICK(); laNXLS_RETIRE(5);
 {
-  double lanxls_ky_ = lanxls_d10_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_1_6_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_6_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n2_) goto lanxls_xb_1_6_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by2_) lanxls_rv_ = (double)lanxls_y2_[lanxls_ix_];
   else {
@@ -21649,15 +22323,21 @@ laNXLS_TICK(); laNXLS_RETIRE(5);
 }
 laNXLS_TICK(); laNXLS_RETIRE(6);
 if (lanxls_by0_) {
-  double lanxls_ky_ = lanxls_d8_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_1_7_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_7_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_7_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d9_, -2147483648.0) && __builtin_islessequal(lanxls_d9_, 2147483647.0))) goto lanxls_xb_1_7_;
   if ((double)(int32_t)lanxls_d9_ != lanxls_d9_) goto lanxls_xb_1_7_;
   lanxls_y0_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d9_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_7_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d8_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_7_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(7);
 lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
@@ -21706,6 +22386,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_35_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -21738,6 +22419,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_35_retired[K] == UINT64_MAX) lanx_35_retired_overflow[K] = 1; else lanx_35_retired[K]++; } while (0)
@@ -21813,10 +22499,9 @@ laNXLS_TICK(); laNXLS_RETIRE(4);
 lanxls_d10_ = lanxls_d3_ + lanxls_d9_;
 laNXLS_TICK(); laNXLS_RETIRE(5);
 {
-  double lanxls_ky_ = lanxls_d10_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_1_6_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_6_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n2_) goto lanxls_xb_1_6_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e2_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_1_6_;
@@ -21824,7 +22509,14 @@ laNXLS_TICK(); laNXLS_RETIRE(5);
   lanxls_d9_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(6);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_7_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d8_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_7_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(7);
 lanxls_d6_ = lanxls_d6_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(8);
@@ -21872,6 +22564,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_35(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -22333,6 +23026,19 @@ static void __attribute__((destructor)) lanxls_nx_36_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_36_64 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_36_64_probe_[0], lanxls_nx_36_64_probe_[1], lanxls_nx_36_64_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 64..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_36_64_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -22364,6 +23070,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_36_retired[K] == UINT64_MAX) lanx_36_retired_overflow[K] = 1; else lanx_36_retired[K]++; } while (0)
@@ -22409,6 +23120,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_64_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -22443,10 +23155,9 @@ laNXLS_RETURN(86);
 }
 laNXLS_TICK(); laNXLS_RETIRE(66);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n7_))) goto lanxls_xb_64_67_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_67_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_67_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by7_) lanxls_rv_ = (double)lanxls_y7_[lanxls_ix_];
   else {
@@ -22454,7 +23165,7 @@ laNXLS_TICK(); laNXLS_RETIRE(66);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_67_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_67_;
+  if (!lanxls_sk_) goto lanxls_xb_64_67_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_67_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
@@ -22465,22 +23176,27 @@ laNXLS_TICK(); laNXLS_RETIRE(68);
 lanxls_d19_ = lanxls_d20_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(69);
 if (lanxls_by7_) {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n7_))) goto lanxls_xb_64_70_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_70_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_70_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d19_, -2147483648.0) && __builtin_islessequal(lanxls_d19_, 2147483647.0))) goto lanxls_xb_64_70_;
   if ((double)(int32_t)lanxls_d19_ != lanxls_d19_) goto lanxls_xb_64_70_;
   lanxls_y7_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d19_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_70_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e7_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[7], bender_wrap_number(lanxls_d16_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_64_70_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(70);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n5_))) goto lanxls_xb_64_71_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_71_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n5_) goto lanxls_xb_64_71_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by5_) lanxls_rv_ = (double)lanxls_y5_[lanxls_ix_];
   else {
@@ -22488,7 +23204,7 @@ laNXLS_TICK(); laNXLS_RETIRE(70);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_71_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_71_;
+  if (!lanxls_sk_) goto lanxls_xb_64_71_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_71_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
@@ -22497,10 +23213,9 @@ laNXLS_TICK(); laNXLS_RETIRE(71);
 lanxls_d10_ = lanxls_d10_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(72);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n7_))) goto lanxls_xb_64_73_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_73_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_73_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by7_) lanxls_rv_ = (double)lanxls_y7_[lanxls_ix_];
   else {
@@ -22508,17 +23223,16 @@ laNXLS_TICK(); laNXLS_RETIRE(72);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_73_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_73_;
+  if (!lanxls_sk_) goto lanxls_xb_64_73_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_73_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(73);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_64_74_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_74_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_64_74_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by4_) lanxls_rv_ = (double)lanxls_y4_[lanxls_ix_];
   else {
@@ -22526,7 +23240,7 @@ laNXLS_TICK(); laNXLS_RETIRE(73);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_74_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_74_;
+  if (!lanxls_sk_) goto lanxls_xb_64_74_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_74_;
   lanxls_done_++;
   lanxls_d19_ = lanxls_rv_;
@@ -22547,10 +23261,9 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(86);
 lanxls_64_pc78_:;
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_64_78_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_78_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_64_78_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by4_) lanxls_rv_ = (double)lanxls_y4_[lanxls_ix_];
   else {
@@ -22558,17 +23271,16 @@ lanxls_64_pc78_:;
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_78_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_78_;
+  if (!lanxls_sk_) goto lanxls_xb_64_78_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_78_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(78);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n5_))) goto lanxls_xb_64_79_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_79_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n5_) goto lanxls_xb_64_79_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by5_) lanxls_rv_ = (double)lanxls_y5_[lanxls_ix_];
   else {
@@ -22576,7 +23288,7 @@ laNXLS_TICK(); laNXLS_RETIRE(78);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_79_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_79_;
+  if (!lanxls_sk_) goto lanxls_xb_64_79_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_79_;
   lanxls_done_++;
   lanxls_d19_ = lanxls_rv_;
@@ -22589,15 +23301,21 @@ laNXLS_TICK(); laNXLS_RETIRE(81);
 lanxls_d18_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(82);
 if (lanxls_by7_) {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n7_))) goto lanxls_xb_64_83_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_83_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_83_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d18_, -2147483648.0) && __builtin_islessequal(lanxls_d18_, 2147483647.0))) goto lanxls_xb_64_83_;
   if ((double)(int32_t)lanxls_d18_ != lanxls_d18_) goto lanxls_xb_64_83_;
   lanxls_y7_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d18_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_83_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e7_)[lanxls_ix_] = bender_wrap_number(lanxls_d18_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[7], bender_wrap_number(lanxls_d16_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_64_83_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(83);
 lanxls_d16_ = lanxls_d16_ - laNXLS_OPAQUE(1.0);
@@ -22617,6 +23335,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -22710,6 +23429,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 64..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_36_64(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -22742,6 +23462,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_36_retired[K] == UINT64_MAX) lanx_36_retired_overflow[K] = 1; else lanx_36_retired[K]++; } while (0)
@@ -22782,6 +23507,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_64_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -22816,15 +23542,14 @@ laNXLS_RETURN(86);
 }
 laNXLS_TICK(); laNXLS_RETIRE(66);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n7_))) goto lanxls_xb_64_67_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_67_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_67_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e7_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_67_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_67_;
+  if (!lanxls_sk_) goto lanxls_xb_64_67_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_67_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
@@ -22834,18 +23559,24 @@ lanxls_d20_ = laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(68);
 lanxls_d19_ = lanxls_d20_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(69);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_70_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e7_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[7], bender_wrap_number(lanxls_d16_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_64_70_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(70);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n5_))) goto lanxls_xb_64_71_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_71_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n5_) goto lanxls_xb_64_71_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e5_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_71_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_71_;
+  if (!lanxls_sk_) goto lanxls_xb_64_71_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_71_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
@@ -22854,30 +23585,28 @@ laNXLS_TICK(); laNXLS_RETIRE(71);
 lanxls_d10_ = lanxls_d10_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(72);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n7_))) goto lanxls_xb_64_73_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_73_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_73_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e7_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_73_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_73_;
+  if (!lanxls_sk_) goto lanxls_xb_64_73_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_73_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(73);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_64_74_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_74_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_64_74_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_74_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_74_;
+  if (!lanxls_sk_) goto lanxls_xb_64_74_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_74_;
   lanxls_done_++;
   lanxls_d19_ = lanxls_rv_;
@@ -22898,30 +23627,28 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(86);
 lanxls_64_pc78_:;
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_64_78_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_78_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_64_78_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_78_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_78_;
+  if (!lanxls_sk_) goto lanxls_xb_64_78_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_78_;
   lanxls_done_++;
   lanxls_d18_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(78);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n5_))) goto lanxls_xb_64_79_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_64_79_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n5_) goto lanxls_xb_64_79_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e5_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_64_79_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_64_79_;
+  if (!lanxls_sk_) goto lanxls_xb_64_79_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_64_79_;
   lanxls_done_++;
   lanxls_d19_ = lanxls_rv_;
@@ -22933,7 +23660,14 @@ lanxls_d10_ = lanxls_d10_ - lanxls_d20_;
 laNXLS_TICK(); laNXLS_RETIRE(81);
 lanxls_d18_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(82);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n7_) goto lanxls_xb_64_83_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e7_)[lanxls_ix_] = bender_wrap_number(lanxls_d18_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[7], bender_wrap_number(lanxls_d16_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_64_83_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(83);
 lanxls_d16_ = lanxls_d16_ - laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(84);
@@ -22952,6 +23686,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -23045,6 +23780,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_36(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -25916,6 +26652,19 @@ static __attribute__((noinline)) void lanxlv_nx_47_1(int64_t m, int64_t j0, doub
   loc[7] = v11;
   loc[8] = v12;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_47_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -25947,6 +26696,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_47_retired[K] == UINT64_MAX) lanx_47_retired_overflow[K] = 1; else lanx_47_retired[K]++; } while (0)
@@ -26180,6 +26934,7 @@ laNXLS_RETURN(9);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_47(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -26764,6 +27519,19 @@ static __attribute__((noinline)) void lanxlv_nx_48_1(int64_t m, int64_t j0, doub
   loc[7] = v11;
   loc[8] = v12;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_48_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -26795,6 +27563,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_48_retired[K] == UINT64_MAX) lanx_48_retired_overflow[K] = 1; else lanx_48_retired[K]++; } while (0)
@@ -27028,6 +27801,7 @@ laNXLS_RETURN(9);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_48(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -27612,6 +28386,19 @@ static __attribute__((noinline)) void lanxlv_nx_49_1(int64_t m, int64_t j0, doub
   loc[7] = v11;
   loc[8] = v12;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_49_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -27643,6 +28430,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_49_retired[K] == UINT64_MAX) lanx_49_retired_overflow[K] = 1; else lanx_49_retired[K]++; } while (0)
@@ -27876,6 +28668,7 @@ laNXLS_RETURN(9);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_49(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -28460,6 +29253,19 @@ static __attribute__((noinline)) void lanxlv_nx_50_1(int64_t m, int64_t j0, doub
   loc[7] = v11;
   loc[8] = v12;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_50_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -28491,6 +29297,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_50_retired[K] == UINT64_MAX) lanx_50_retired_overflow[K] = 1; else lanx_50_retired[K]++; } while (0)
@@ -28726,6 +29537,7 @@ laNXLS_RETURN(9);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_50(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -29299,6 +30111,19 @@ static __attribute__((noinline)) void lanxlv_nx_51_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_51_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -29330,6 +30155,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_51_retired[K] == UINT64_MAX) lanx_51_retired_overflow[K] = 1; else lanx_51_retired[K]++; } while (0)
@@ -29519,6 +30349,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_51(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -30057,6 +30888,19 @@ static __attribute__((noinline)) void lanxlv_nx_52_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_52_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -30088,6 +30932,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_52_retired[K] == UINT64_MAX) lanx_52_retired_overflow[K] = 1; else lanx_52_retired[K]++; } while (0)
@@ -30277,6 +31126,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_52(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -30815,6 +31665,19 @@ static __attribute__((noinline)) void lanxlv_nx_53_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_53_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -30846,6 +31709,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_53_retired[K] == UINT64_MAX) lanx_53_retired_overflow[K] = 1; else lanx_53_retired[K]++; } while (0)
@@ -31035,6 +31903,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_53(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -31573,6 +32442,19 @@ static __attribute__((noinline)) void lanxlv_nx_54_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_54_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -31604,6 +32486,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_54_retired[K] == UINT64_MAX) lanx_54_retired_overflow[K] = 1; else lanx_54_retired[K]++; } while (0)
@@ -31795,6 +32682,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_54(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -32328,6 +33216,19 @@ static __attribute__((noinline)) void lanxlv_nx_55_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_55_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -32359,6 +33260,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_55_retired[K] == UINT64_MAX) lanx_55_retired_overflow[K] = 1; else lanx_55_retired[K]++; } while (0)
@@ -32548,6 +33454,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_55(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -33086,6 +33993,19 @@ static __attribute__((noinline)) void lanxlv_nx_56_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_56_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -33117,6 +34037,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_56_retired[K] == UINT64_MAX) lanx_56_retired_overflow[K] = 1; else lanx_56_retired[K]++; } while (0)
@@ -33306,6 +34231,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_56(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -33844,6 +34770,19 @@ static __attribute__((noinline)) void lanxlv_nx_57_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_57_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -33875,6 +34814,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_57_retired[K] == UINT64_MAX) lanx_57_retired_overflow[K] = 1; else lanx_57_retired[K]++; } while (0)
@@ -34064,6 +35008,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_57(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -34602,6 +35547,19 @@ static __attribute__((noinline)) void lanxlv_nx_58_1(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_58_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -34633,6 +35591,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_58_retired[K] == UINT64_MAX) lanx_58_retired_overflow[K] = 1; else lanx_58_retired[K]++; } while (0)
@@ -34824,6 +35787,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_58(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -35281,6 +36245,19 @@ static void __attribute__((destructor)) lanxls_nx_59_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_59_49 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_59_49_probe_[0], lanxls_nx_59_49_probe_[1], lanxls_nx_59_49_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_3_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -35312,6 +36289,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -35403,10 +36385,9 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
 lanxls_d15_ = lanxls_d4_ + lanxls_d14_;
 laNXLS_TICK(); laNXLS_RETIRE(7);
 {
-  double lanxls_ky_ = lanxls_d15_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_3_8_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_3_8_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_3_8_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by3_) lanxls_rv_ = (double)lanxls_y3_[lanxls_ix_];
   else {
@@ -35422,10 +36403,9 @@ laNXLS_TICK(); laNXLS_RETIRE(9);
 lanxls_d16_ = lanxls_d7_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(10);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_3_11_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_3_11_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_3_11_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by6_) lanxls_rv_ = (double)lanxls_y6_[lanxls_ix_];
   else {
@@ -35439,15 +36419,21 @@ laNXLS_TICK(); laNXLS_RETIRE(11);
 lanxls_d16_ = lanxls_d14_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 if (lanxls_by1_) {
-  double lanxls_ky_ = lanxls_d13_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n1_))) goto lanxls_xb_3_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_3_13_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d13_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_3_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d16_, -2147483648.0) && __builtin_islessequal(lanxls_d16_, 2147483647.0))) goto lanxls_xb_3_13_;
   if ((double)(int32_t)lanxls_d16_ != lanxls_d16_) goto lanxls_xb_3_13_;
   lanxls_y1_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d16_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d13_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_3_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d16_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d13_), bender_wrap_number(lanxls_d16_))) goto lanxls_xb_3_13_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(13);
 lanxls_d11_ = lanxls_d11_ + laNXLS_OPAQUE(1.0);
@@ -35516,6 +36502,7 @@ laNXLS_RETURN(13);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_3(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -35548,6 +36535,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -35634,10 +36626,9 @@ laNXLS_TICK(); laNXLS_RETIRE(6);
 lanxls_d15_ = lanxls_d4_ + lanxls_d14_;
 laNXLS_TICK(); laNXLS_RETIRE(7);
 {
-  double lanxls_ky_ = lanxls_d15_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_3_8_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_3_8_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_3_8_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_3_8_;
@@ -35650,10 +36641,9 @@ laNXLS_TICK(); laNXLS_RETIRE(9);
 lanxls_d16_ = lanxls_d7_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(10);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_3_11_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_3_11_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_3_11_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_3_11_;
@@ -35663,7 +36653,14 @@ laNXLS_TICK(); laNXLS_RETIRE(10);
 laNXLS_TICK(); laNXLS_RETIRE(11);
 lanxls_d16_ = lanxls_d14_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(12);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d13_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_3_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d16_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d13_), bender_wrap_number(lanxls_d16_))) goto lanxls_xb_3_13_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(13);
 lanxls_d11_ = lanxls_d11_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(14);
@@ -35731,6 +36728,7 @@ laNXLS_RETURN(13);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_19_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -35763,6 +36761,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -35854,10 +36857,9 @@ laNXLS_TICK(); laNXLS_RETIRE(22);
 lanxls_d16_ = lanxls_d4_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(23);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_19_24_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_19_24_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_19_24_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by3_) lanxls_rv_ = (double)lanxls_y3_[lanxls_ix_];
   else {
@@ -35873,10 +36875,9 @@ laNXLS_TICK(); laNXLS_RETIRE(25);
 lanxls_d18_ = lanxls_d7_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(26);
 {
-  double lanxls_ky_ = lanxls_d18_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_19_27_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_19_27_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_19_27_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by6_) lanxls_rv_ = (double)lanxls_y6_[lanxls_ix_];
   else {
@@ -35890,15 +36891,21 @@ laNXLS_TICK(); laNXLS_RETIRE(27);
 lanxls_d18_ = lanxls_d15_ - lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(28);
 if (lanxls_by1_) {
-  double lanxls_ky_ = lanxls_d14_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n1_))) goto lanxls_xb_19_29_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_19_29_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_19_29_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d18_, -2147483648.0) && __builtin_islessequal(lanxls_d18_, 2147483647.0))) goto lanxls_xb_19_29_;
   if ((double)(int32_t)lanxls_d18_ != lanxls_d18_) goto lanxls_xb_19_29_;
   lanxls_y1_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d18_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_19_29_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d18_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_19_29_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(29);
 lanxls_d12_ = lanxls_d12_ + laNXLS_OPAQUE(1.0);
@@ -35967,6 +36974,7 @@ laNXLS_RETURN(29);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_19(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -35999,6 +37007,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -36085,10 +37098,9 @@ laNXLS_TICK(); laNXLS_RETIRE(22);
 lanxls_d16_ = lanxls_d4_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(23);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_19_24_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_19_24_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_19_24_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_19_24_;
@@ -36101,10 +37113,9 @@ laNXLS_TICK(); laNXLS_RETIRE(25);
 lanxls_d18_ = lanxls_d7_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(26);
 {
-  double lanxls_ky_ = lanxls_d18_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_19_27_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_19_27_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_19_27_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_19_27_;
@@ -36114,7 +37125,14 @@ laNXLS_TICK(); laNXLS_RETIRE(26);
 laNXLS_TICK(); laNXLS_RETIRE(27);
 lanxls_d18_ = lanxls_d15_ - lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(28);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_19_29_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d18_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_19_29_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(29);
 lanxls_d12_ = lanxls_d12_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(30);
@@ -36182,6 +37200,7 @@ laNXLS_RETURN(29);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_35_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -36214,6 +37233,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -36305,10 +37329,9 @@ laNXLS_TICK(); laNXLS_RETIRE(38);
 lanxls_d18_ = lanxls_d4_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(39);
 {
-  double lanxls_ky_ = lanxls_d18_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_35_40_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_35_40_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_35_40_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by3_) lanxls_rv_ = (double)lanxls_y3_[lanxls_ix_];
   else {
@@ -36324,10 +37347,9 @@ laNXLS_TICK(); laNXLS_RETIRE(41);
 lanxls_d19_ = lanxls_d7_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(42);
 {
-  double lanxls_ky_ = lanxls_d19_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_35_43_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_35_43_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_35_43_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by6_) lanxls_rv_ = (double)lanxls_y6_[lanxls_ix_];
   else {
@@ -36341,15 +37363,21 @@ laNXLS_TICK(); laNXLS_RETIRE(43);
 lanxls_d19_ = lanxls_d16_ * lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(44);
 if (lanxls_by1_) {
-  double lanxls_ky_ = lanxls_d15_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n1_))) goto lanxls_xb_35_45_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_35_45_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_35_45_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d19_, -2147483648.0) && __builtin_islessequal(lanxls_d19_, 2147483647.0))) goto lanxls_xb_35_45_;
   if ((double)(int32_t)lanxls_d19_ != lanxls_d19_) goto lanxls_xb_35_45_;
   lanxls_y1_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d19_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_35_45_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_35_45_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(45);
 lanxls_d17_ = lanxls_d17_ + laNXLS_OPAQUE(1.0);
@@ -36418,6 +37446,7 @@ laNXLS_RETURN(45);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_35(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -36450,6 +37479,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -36536,10 +37570,9 @@ laNXLS_TICK(); laNXLS_RETIRE(38);
 lanxls_d18_ = lanxls_d4_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(39);
 {
-  double lanxls_ky_ = lanxls_d18_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_35_40_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_35_40_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_35_40_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_35_40_;
@@ -36552,10 +37585,9 @@ laNXLS_TICK(); laNXLS_RETIRE(41);
 lanxls_d19_ = lanxls_d7_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(42);
 {
-  double lanxls_ky_ = lanxls_d19_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_35_43_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_35_43_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_35_43_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_35_43_;
@@ -36565,7 +37597,14 @@ laNXLS_TICK(); laNXLS_RETIRE(42);
 laNXLS_TICK(); laNXLS_RETIRE(43);
 lanxls_d19_ = lanxls_d16_ * lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(44);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_35_45_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_35_45_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(45);
 lanxls_d17_ = lanxls_d17_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(46);
@@ -36633,6 +37672,7 @@ laNXLS_RETURN(45);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_49_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -36665,6 +37705,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -36756,10 +37801,9 @@ laNXLS_TICK(); laNXLS_RETIRE(52);
 lanxls_d18_ = lanxls_d4_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(53);
 {
-  double lanxls_ky_ = lanxls_d18_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_49_54_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_49_54_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_49_54_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by3_) lanxls_rv_ = (double)lanxls_y3_[lanxls_ix_];
   else {
@@ -36775,10 +37819,9 @@ laNXLS_TICK(); laNXLS_RETIRE(55);
 lanxls_d19_ = lanxls_d7_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(56);
 {
-  double lanxls_ky_ = lanxls_d19_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_49_57_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_49_57_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_49_57_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by6_) lanxls_rv_ = (double)lanxls_y6_[lanxls_ix_];
   else {
@@ -36794,15 +37837,21 @@ __asm__ volatile("" : "+w"(lanxls_q_));
 lanxls_d19_ = lanxls_d16_ / lanxls_q_; }
 laNXLS_TICK(); laNXLS_RETIRE(58);
 if (lanxls_by1_) {
-  double lanxls_ky_ = lanxls_d15_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n1_))) goto lanxls_xb_49_59_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_49_59_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_49_59_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d19_, -2147483648.0) && __builtin_islessequal(lanxls_d19_, 2147483647.0))) goto lanxls_xb_49_59_;
   if ((double)(int32_t)lanxls_d19_ != lanxls_d19_) goto lanxls_xb_49_59_;
   lanxls_y1_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d19_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_49_59_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_49_59_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(59);
 lanxls_d17_ = lanxls_d17_ + laNXLS_OPAQUE(1.0);
@@ -36871,6 +37920,7 @@ laNXLS_RETURN(59);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_49(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -36903,6 +37953,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_59_retired[K] == UINT64_MAX) lanx_59_retired_overflow[K] = 1; else lanx_59_retired[K]++; } while (0)
@@ -36989,10 +38044,9 @@ laNXLS_TICK(); laNXLS_RETIRE(52);
 lanxls_d18_ = lanxls_d4_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(53);
 {
-  double lanxls_ky_ = lanxls_d18_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n3_))) goto lanxls_xb_49_54_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_49_54_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_49_54_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_49_54_;
@@ -37005,10 +38059,9 @@ laNXLS_TICK(); laNXLS_RETIRE(55);
 lanxls_d19_ = lanxls_d7_ + lanxls_d18_;
 laNXLS_TICK(); laNXLS_RETIRE(56);
 {
-  double lanxls_ky_ = lanxls_d19_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n6_))) goto lanxls_xb_49_57_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_49_57_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_49_57_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_49_57_;
@@ -37020,7 +38073,14 @@ laNXLS_TICK(); laNXLS_RETIRE(57);
 __asm__ volatile("" : "+w"(lanxls_q_));
 lanxls_d19_ = lanxls_d16_ / lanxls_q_; }
 laNXLS_TICK(); laNXLS_RETIRE(58);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_49_59_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_49_59_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(59);
 lanxls_d17_ = lanxls_d17_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(60);
@@ -37088,6 +38148,7 @@ laNXLS_RETURN(59);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_59(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -38195,6 +39256,19 @@ static void __attribute__((destructor)) lanxls_nx_64_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_64_39 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_64_39_probe_[0], lanxls_nx_64_39_probe_[1], lanxls_nx_64_39_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 39..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_64_39_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -38226,6 +39300,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_64_retired[K] == UINT64_MAX) lanx_64_retired_overflow[K] = 1; else lanx_64_retired[K]++; } while (0)
@@ -38321,10 +39400,9 @@ laNXLS_TICK(); laNXLS_RETIRE(41);
 lanxls_d15_ = lanxls_d11_ + lanxls_d12_;
 laNXLS_TICK(); laNXLS_RETIRE(42);
 {
-  double lanxls_ky_ = lanxls_d15_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n10_))) goto lanxls_xb_39_43_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_39_43_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_39_43_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by10_) lanxls_rv_ = (double)lanxls_y10_[lanxls_ix_];
   else {
@@ -38444,15 +39522,21 @@ lanxls_d15_ = lanxls_d19_;
 laNXLS_TICK(); laNXLS_RETIRE(82);
 lanxls_39_pc83_:;
 if (lanxls_by8_) {
-  double lanxls_ky_ = lanxls_d14_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_39_83_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_39_83_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_39_83_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d15_, -2147483648.0) && __builtin_islessequal(lanxls_d15_, 2147483647.0))) goto lanxls_xb_39_83_;
   if ((double)(int32_t)lanxls_d15_ != lanxls_d15_) goto lanxls_xb_39_83_;
   lanxls_y8_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d15_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_39_83_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e8_)[lanxls_ix_] = bender_wrap_number(lanxls_d15_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[8], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d15_))) goto lanxls_xb_39_83_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(83);
 lanxls_d12_ = lanxls_d12_ + laNXLS_OPAQUE(1.0);
@@ -38523,6 +39607,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 39..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_64_39(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -38555,6 +39640,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_64_retired[K] == UINT64_MAX) lanx_64_retired_overflow[K] = 1; else lanx_64_retired[K]++; } while (0)
@@ -38647,10 +39737,9 @@ laNXLS_TICK(); laNXLS_RETIRE(41);
 lanxls_d15_ = lanxls_d11_ + lanxls_d12_;
 laNXLS_TICK(); laNXLS_RETIRE(42);
 {
-  double lanxls_ky_ = lanxls_d15_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n10_))) goto lanxls_xb_39_43_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_39_43_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_39_43_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e10_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_39_43_;
@@ -38766,7 +39855,14 @@ lanxls_39_pc82_:;
 lanxls_d15_ = lanxls_d19_;
 laNXLS_TICK(); laNXLS_RETIRE(82);
 lanxls_39_pc83_:;
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_39_83_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e8_)[lanxls_ix_] = bender_wrap_number(lanxls_d15_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[8], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d15_))) goto lanxls_xb_39_83_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(83);
 lanxls_d12_ = lanxls_d12_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(84);
@@ -38836,6 +39932,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_64(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -41975,6 +43072,19 @@ static void __attribute__((destructor)) lanxls_nx_65_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_65_188 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_65_188_probe_[0], lanxls_nx_65_188_probe_[1], lanxls_nx_65_188_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 188..215). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_65_188_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -42006,6 +43116,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_65_retired[K] == UINT64_MAX) lanx_65_retired_overflow[K] = 1; else lanx_65_retired[K]++; } while (0)
@@ -42060,6 +43175,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_188_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -42096,10 +43212,9 @@ laNXLS_RETURN(216);
 }
 laNXLS_TICK(); laNXLS_RETIRE(190);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n14_))) goto lanxls_xb_188_191_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_191_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_191_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by14_) lanxls_rv_ = (double)lanxls_y14_[lanxls_ix_];
   else {
@@ -42107,7 +43222,7 @@ laNXLS_TICK(); laNXLS_RETIRE(190);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_191_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_191_;
+  if (!lanxls_sk_) goto lanxls_xb_188_191_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_191_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
@@ -42118,22 +43233,27 @@ laNXLS_TICK(); laNXLS_RETIRE(192);
 lanxls_d24_ = lanxls_d26_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(193);
 if (lanxls_by14_) {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n14_))) goto lanxls_xb_188_194_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_194_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_194_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d24_, -2147483648.0) && __builtin_islessequal(lanxls_d24_, 2147483647.0))) goto lanxls_xb_188_194_;
   if ((double)(int32_t)lanxls_d24_ != lanxls_d24_) goto lanxls_xb_188_194_;
   lanxls_y14_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d24_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_194_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e14_)[lanxls_ix_] = bender_wrap_number(lanxls_d24_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[14], bender_wrap_number(lanxls_d23_), bender_wrap_number(lanxls_d24_))) goto lanxls_xb_188_194_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(194);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n9_))) goto lanxls_xb_188_195_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_195_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n9_) goto lanxls_xb_188_195_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by9_) lanxls_rv_ = (double)lanxls_y9_[lanxls_ix_];
   else {
@@ -42141,7 +43261,7 @@ laNXLS_TICK(); laNXLS_RETIRE(194);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_195_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_195_;
+  if (!lanxls_sk_) goto lanxls_xb_188_195_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_195_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
@@ -42150,10 +43270,9 @@ laNXLS_TICK(); laNXLS_RETIRE(195);
 lanxls_d15_ = lanxls_d15_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(196);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n10_))) goto lanxls_xb_188_197_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_197_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_188_197_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by10_) lanxls_rv_ = (double)lanxls_y10_[lanxls_ix_];
   else {
@@ -42161,7 +43280,7 @@ laNXLS_TICK(); laNXLS_RETIRE(196);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_197_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_197_;
+  if (!lanxls_sk_) goto lanxls_xb_188_197_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_197_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
@@ -42170,10 +43289,9 @@ laNXLS_TICK(); laNXLS_RETIRE(197);
 lanxls_d16_ = lanxls_d16_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(198);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n14_))) goto lanxls_xb_188_199_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_199_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_199_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by14_) lanxls_rv_ = (double)lanxls_y14_[lanxls_ix_];
   else {
@@ -42181,17 +43299,16 @@ laNXLS_TICK(); laNXLS_RETIRE(198);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_199_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_199_;
+  if (!lanxls_sk_) goto lanxls_xb_188_199_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_199_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(199);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_188_200_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_200_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_188_200_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by8_) lanxls_rv_ = (double)lanxls_y8_[lanxls_ix_];
   else {
@@ -42199,7 +43316,7 @@ laNXLS_TICK(); laNXLS_RETIRE(199);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_200_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_200_;
+  if (!lanxls_sk_) goto lanxls_xb_188_200_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_200_;
   lanxls_done_++;
   lanxls_d24_ = lanxls_rv_;
@@ -42221,10 +43338,9 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(216);
 lanxls_188_pc204_:;
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_188_204_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_204_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_188_204_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by8_) lanxls_rv_ = (double)lanxls_y8_[lanxls_ix_];
   else {
@@ -42232,17 +43348,16 @@ lanxls_188_pc204_:;
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_204_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_204_;
+  if (!lanxls_sk_) goto lanxls_xb_188_204_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_204_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(204);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n9_))) goto lanxls_xb_188_205_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_205_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n9_) goto lanxls_xb_188_205_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by9_) lanxls_rv_ = (double)lanxls_y9_[lanxls_ix_];
   else {
@@ -42250,7 +43365,7 @@ laNXLS_TICK(); laNXLS_RETIRE(204);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_205_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_205_;
+  if (!lanxls_sk_) goto lanxls_xb_188_205_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_205_;
   lanxls_done_++;
   lanxls_d24_ = lanxls_rv_;
@@ -42261,10 +43376,9 @@ laNXLS_TICK(); laNXLS_RETIRE(206);
 lanxls_d15_ = lanxls_d15_ - lanxls_d26_;
 laNXLS_TICK(); laNXLS_RETIRE(207);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_188_208_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_208_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_188_208_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by8_) lanxls_rv_ = (double)lanxls_y8_[lanxls_ix_];
   else {
@@ -42272,17 +43386,16 @@ laNXLS_TICK(); laNXLS_RETIRE(207);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_208_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_208_;
+  if (!lanxls_sk_) goto lanxls_xb_188_208_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_208_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(208);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n10_))) goto lanxls_xb_188_209_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_209_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_188_209_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by10_) lanxls_rv_ = (double)lanxls_y10_[lanxls_ix_];
   else {
@@ -42290,7 +43403,7 @@ laNXLS_TICK(); laNXLS_RETIRE(208);
     if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_209_;
     lanxls_rv_ = bender_unwrap_number(lanxls_el_);
   }
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_209_;
+  if (!lanxls_sk_) goto lanxls_xb_188_209_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_209_;
   lanxls_done_++;
   lanxls_d24_ = lanxls_rv_;
@@ -42303,15 +43416,21 @@ laNXLS_TICK(); laNXLS_RETIRE(211);
 lanxls_d25_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(212);
 if (lanxls_by14_) {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n14_))) goto lanxls_xb_188_213_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_213_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_213_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d25_, -2147483648.0) && __builtin_islessequal(lanxls_d25_, 2147483647.0))) goto lanxls_xb_188_213_;
   if ((double)(int32_t)lanxls_d25_ != lanxls_d25_) goto lanxls_xb_188_213_;
   lanxls_y14_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d25_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_213_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e14_)[lanxls_ix_] = bender_wrap_number(lanxls_d25_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[14], bender_wrap_number(lanxls_d23_), bender_wrap_number(lanxls_d25_))) goto lanxls_xb_188_213_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(213);
 lanxls_d23_ = lanxls_d23_ - laNXLS_OPAQUE(1.0);
@@ -42332,6 +43451,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -42464,6 +43584,7 @@ laNXLS_RETURN(213);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 188..215). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_65_188(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -42496,6 +43617,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_65_retired[K] == UINT64_MAX) lanx_65_retired_overflow[K] = 1; else lanx_65_retired[K]++; } while (0)
@@ -42543,6 +43669,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_188_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -42579,15 +43706,14 @@ laNXLS_RETURN(216);
 }
 laNXLS_TICK(); laNXLS_RETIRE(190);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n14_))) goto lanxls_xb_188_191_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_191_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_191_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e14_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_191_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_191_;
+  if (!lanxls_sk_) goto lanxls_xb_188_191_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_191_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
@@ -42597,18 +43723,24 @@ lanxls_d26_ = laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(192);
 lanxls_d24_ = lanxls_d26_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(193);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_194_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e14_)[lanxls_ix_] = bender_wrap_number(lanxls_d24_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[14], bender_wrap_number(lanxls_d23_), bender_wrap_number(lanxls_d24_))) goto lanxls_xb_188_194_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(194);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n9_))) goto lanxls_xb_188_195_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_195_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n9_) goto lanxls_xb_188_195_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e9_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_195_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_195_;
+  if (!lanxls_sk_) goto lanxls_xb_188_195_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_195_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
@@ -42617,15 +43749,14 @@ laNXLS_TICK(); laNXLS_RETIRE(195);
 lanxls_d15_ = lanxls_d15_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(196);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n10_))) goto lanxls_xb_188_197_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_197_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_188_197_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e10_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_197_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_197_;
+  if (!lanxls_sk_) goto lanxls_xb_188_197_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_197_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
@@ -42634,30 +43765,28 @@ laNXLS_TICK(); laNXLS_RETIRE(197);
 lanxls_d16_ = lanxls_d16_ + lanxls_d25_;
 laNXLS_TICK(); laNXLS_RETIRE(198);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n14_))) goto lanxls_xb_188_199_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_199_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_199_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e14_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_199_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_199_;
+  if (!lanxls_sk_) goto lanxls_xb_188_199_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_199_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(199);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_188_200_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_200_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_188_200_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e8_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_200_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_200_;
+  if (!lanxls_sk_) goto lanxls_xb_188_200_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_200_;
   lanxls_done_++;
   lanxls_d24_ = lanxls_rv_;
@@ -42679,30 +43808,28 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(216);
 lanxls_188_pc204_:;
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_188_204_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_204_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_188_204_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e8_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_204_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_204_;
+  if (!lanxls_sk_) goto lanxls_xb_188_204_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_204_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(204);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n9_))) goto lanxls_xb_188_205_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_205_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n9_) goto lanxls_xb_188_205_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e9_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_205_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_205_;
+  if (!lanxls_sk_) goto lanxls_xb_188_205_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_205_;
   lanxls_done_++;
   lanxls_d24_ = lanxls_rv_;
@@ -42713,30 +43840,28 @@ laNXLS_TICK(); laNXLS_RETIRE(206);
 lanxls_d15_ = lanxls_d15_ - lanxls_d26_;
 laNXLS_TICK(); laNXLS_RETIRE(207);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n8_))) goto lanxls_xb_188_208_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_208_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_188_208_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e8_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_208_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_208_;
+  if (!lanxls_sk_) goto lanxls_xb_188_208_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_208_;
   lanxls_done_++;
   lanxls_d25_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(208);
 {
-  double lanxls_ky_ = lanxls_d23_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n10_))) goto lanxls_xb_188_209_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_188_209_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_188_209_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e10_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_188_209_;
   lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack) goto lanxls_xb_188_209_;
+  if (!lanxls_sk_) goto lanxls_xb_188_209_;
   if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_188_209_;
   lanxls_done_++;
   lanxls_d24_ = lanxls_rv_;
@@ -42748,7 +43873,14 @@ lanxls_d16_ = lanxls_d16_ - lanxls_d26_;
 laNXLS_TICK(); laNXLS_RETIRE(211);
 lanxls_d25_ = laNXLS_OPAQUE(0.0);
 laNXLS_TICK(); laNXLS_RETIRE(212);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n14_) goto lanxls_xb_188_213_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e14_)[lanxls_ix_] = bender_wrap_number(lanxls_d25_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[14], bender_wrap_number(lanxls_d23_), bender_wrap_number(lanxls_d25_))) goto lanxls_xb_188_213_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(213);
 lanxls_d23_ = lanxls_d23_ - laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(214);
@@ -42768,6 +43900,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -42900,6 +44033,7 @@ laNXLS_RETURN(213);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_65(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -51213,6 +52347,19 @@ static __attribute__((noinline)) void lanxlv_nx_68_2(int64_t m, int64_t j0, doub
   loc[4] = v6;
   loc[5] = v7;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_68_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -51244,6 +52391,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_68_retired[K] == UINT64_MAX) lanx_68_retired_overflow[K] = 1; else lanx_68_retired[K]++; } while (0)
@@ -51402,6 +52554,7 @@ laNXLS_RETURN(5);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_68(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -51838,6 +52991,19 @@ static void __attribute__((destructor)) lanxls_nx_69_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_69_2 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_69_2_probe_[0], lanxls_nx_69_2_probe_[1], lanxls_nx_69_2_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_2_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -51869,6 +53035,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_69_retired[K] == UINT64_MAX) lanx_69_retired_overflow[K] = 1; else lanx_69_retired[K]++; } while (0)
@@ -51935,10 +53106,9 @@ laNXLS_TICK(); laNXLS_RETIRE(3);
 lanxls_d6_ = lanxls_d1_ + lanxls_d4_;
 laNXLS_TICK(); laNXLS_RETIRE(4);
 {
-  double lanxls_ky_ = lanxls_d6_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_2_5_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_5_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d6_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_5_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by0_) lanxls_rv_ = (double)lanxls_y0_[lanxls_ix_];
   else {
@@ -51996,6 +53166,7 @@ laNXLS_RETURN(5);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -52028,6 +53199,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_69_retired[K] == UINT64_MAX) lanx_69_retired_overflow[K] = 1; else lanx_69_retired[K]++; } while (0)
@@ -52092,10 +53268,9 @@ laNXLS_TICK(); laNXLS_RETIRE(3);
 lanxls_d6_ = lanxls_d1_ + lanxls_d4_;
 laNXLS_TICK(); laNXLS_RETIRE(4);
 {
-  double lanxls_ky_ = lanxls_d6_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_2_5_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_5_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d6_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_5_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_2_5_;
@@ -52150,6 +53325,7 @@ laNXLS_RETURN(5);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_69(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -52665,6 +53841,19 @@ static __attribute__((noinline)) void lanxlv_nx_70_1(int64_t m, int64_t j0, doub
   loc[4] = v7;
   loc[5] = v8;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_70_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -52696,6 +53885,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_70_retired[K] == UINT64_MAX) lanx_70_retired_overflow[K] = 1; else lanx_70_retired[K]++; } while (0)
@@ -52898,6 +54092,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_70(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -53457,6 +54652,19 @@ static __attribute__((noinline)) void lanxlv_nx_71_1(int64_t m, int64_t j0, doub
   loc[3] = v5;
   loc[4] = v6;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_71_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -53488,6 +54696,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_71_retired[K] == UINT64_MAX) lanx_71_retired_overflow[K] = 1; else lanx_71_retired[K]++; } while (0)
@@ -53683,6 +54896,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_71(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -55939,6 +57153,19 @@ static void __attribute__((destructor)) lanxls_nx_76_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_76_24 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_76_24_probe_[0], lanxls_nx_76_24_probe_[1], lanxls_nx_76_24_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 24..30). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_76_24_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -55970,6 +57197,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_76_retired[K] == UINT64_MAX) lanx_76_retired_overflow[K] = 1; else lanx_76_retired[K]++; } while (0)
@@ -56036,10 +57268,9 @@ laNXLS_RETURN(31);
 }
 laNXLS_TICK(); laNXLS_RETIRE(25);
 {
-  double lanxls_ky_ = lanxls_d5_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_24_26_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_24_26_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d5_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n2_) goto lanxls_xb_24_26_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by2_) lanxls_rv_ = (double)lanxls_y2_[lanxls_ix_];
   else {
@@ -56099,6 +57330,7 @@ laNXLS_RETURN(26);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 24..30). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_76_24(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -56131,6 +57363,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_76_retired[K] == UINT64_MAX) lanx_76_retired_overflow[K] = 1; else lanx_76_retired[K]++; } while (0)
@@ -56195,10 +57432,9 @@ laNXLS_RETURN(31);
 }
 laNXLS_TICK(); laNXLS_RETIRE(25);
 {
-  double lanxls_ky_ = lanxls_d5_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_24_26_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_24_26_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d5_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n2_) goto lanxls_xb_24_26_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e2_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_24_26_;
@@ -56255,6 +57491,7 @@ laNXLS_RETURN(26);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_76(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -58118,6 +59355,19 @@ static __attribute__((noinline)) void lanxlv_nx_79_2(int64_t m, int64_t j0, doub
   loc[6] = v9;
   loc[7] = v10;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_79_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -58149,6 +59399,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_79_retired[K] == UINT64_MAX) lanx_79_retired_overflow[K] = 1; else lanx_79_retired[K]++; } while (0)
@@ -58189,6 +59444,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_2_:;
 lanxls_cap_ = 8192; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -58307,6 +59563,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -58363,6 +59620,7 @@ laNXLS_RETURN(8);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_79(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -59024,6 +60282,19 @@ static __attribute__((noinline)) void lanxlv_nx_80_1(int64_t m, int64_t j0, doub
   loc[6] = v10;
   loc[7] = v12;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..13). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_80_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -59055,6 +60326,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_80_retired[K] == UINT64_MAX) lanx_80_retired_overflow[K] = 1; else lanx_80_retired[K]++; } while (0)
@@ -59098,6 +60374,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 8192; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -59240,6 +60517,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -59328,6 +60606,7 @@ laNXLS_RETURN(11);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_80(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -62021,6 +63300,19 @@ static __attribute__((noinline)) void lanxlv_nx_83_45(int64_t m, int64_t j0, dou
   loc[28] = v48;
   loc[29] = v49;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -62064,6 +63356,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -62167,6 +63464,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b19_ = __builtin_isless(lanxls_d18_, lanxls_d15_);
@@ -64556,6 +65854,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(45);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(45);
 lanxls_done_ = 0;
 goto lanxls_1_pc45_;
 #undef laNXLS_TICK
@@ -64567,6 +65866,7 @@ goto lanxls_1_pc45_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..124). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_83_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -64599,6 +65899,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_83_retired[K] == UINT64_MAX) lanx_83_retired_overflow[K] = 1; else lanx_83_retired[K]++; } while (0)
@@ -65351,6 +66656,7 @@ laNXLS_RETURN(122);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_83(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -67758,6 +69064,19 @@ static __attribute__((noinline)) void lanxlv_nx_84_23(int64_t m, int64_t j0, dou
   loc[13] = v27;
   loc[14] = v28;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -67801,6 +69120,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -67877,6 +69201,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b13_ = __builtin_isless(lanxls_d12_, lanxls_d9_);
@@ -68383,6 +69708,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(23);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(23);
 lanxls_done_ = 0;
 goto lanxls_1_pc23_;
 #undef laNXLS_TICK
@@ -68394,6 +69720,7 @@ goto lanxls_1_pc23_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 23..45). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_84_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -68426,6 +69753,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_84_retired[K] == UINT64_MAX) lanx_84_retired_overflow[K] = 1; else lanx_84_retired[K]++; } while (0)
@@ -68743,6 +70075,7 @@ laNXLS_RETURN(43);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_84(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -69813,6 +71146,19 @@ static __attribute__((noinline)) void lanxlv_nx_85_9(int64_t m, int64_t j0, doub
   loc[7] = v20;
   loc[8] = v21;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -69856,6 +71202,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -69925,6 +71276,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b13_ = __builtin_isless(lanxls_d12_, lanxls_d9_);
@@ -70135,6 +71487,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(9);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(9);
 lanxls_done_ = 0;
 goto lanxls_1_pc9_;
 #undef laNXLS_TICK
@@ -70146,6 +71499,7 @@ goto lanxls_1_pc9_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..19). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_85_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -70178,6 +71532,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_85_retired[K] == UINT64_MAX) lanx_85_retired_overflow[K] = 1; else lanx_85_retired[K]++; } while (0)
@@ -70399,6 +71758,7 @@ laNXLS_RETURN(17);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_85(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -71195,6 +72555,19 @@ static __attribute__((noinline)) void lanxlv_nx_86_45(int64_t m, int64_t j0, dou
   loc[31] = v51;
   loc[32] = v52;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -71238,6 +72611,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 2176) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -71339,6 +72717,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 2176; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -71347,6 +72726,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 16) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b19_ = __builtin_isless(lanxls_d18_, lanxls_d15_);
@@ -71640,7 +73020,6 @@ laNXLS_TICK(); laNXLS_RETIRE(55);
 }
 laNXLS_TICK(); laNXLS_RETIRE(56);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_57_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_57_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d25_, lanxls_d51_, lanxls_d52_);
 laNXLS_TICK(); laNXLS_RETIRE(57);
@@ -71649,7 +73028,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(59);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_60_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_60_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d26_, lanxls_d50_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(60);
@@ -71658,7 +73036,6 @@ lanxls_d51_ = lanxls_fm_;
 lanxls_w51_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(62);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_63_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_63_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d27_, lanxls_d49_, lanxls_d51_);
 laNXLS_TICK(); laNXLS_RETIRE(63);
@@ -71667,7 +73044,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(65);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_66_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_66_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d28_, lanxls_d48_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(66);
@@ -71742,7 +73118,6 @@ laNXLS_TICK(); laNXLS_RETIRE(78);
 }
 laNXLS_TICK(); laNXLS_RETIRE(79);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_80_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_80_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d29_, lanxls_d51_, lanxls_d52_);
 laNXLS_TICK(); laNXLS_RETIRE(80);
@@ -71751,7 +73126,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(82);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_83_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_83_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d30_, lanxls_d50_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(83);
@@ -71760,7 +73134,6 @@ lanxls_d51_ = lanxls_fm_;
 lanxls_w51_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(85);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_86_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_86_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d31_, lanxls_d49_, lanxls_d51_);
 laNXLS_TICK(); laNXLS_RETIRE(86);
@@ -71769,7 +73142,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(88);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_89_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_89_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d32_, lanxls_d48_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(89);
@@ -71844,7 +73216,6 @@ laNXLS_TICK(); laNXLS_RETIRE(101);
 }
 laNXLS_TICK(); laNXLS_RETIRE(102);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_103_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_103_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d33_, lanxls_d51_, lanxls_d52_);
 laNXLS_TICK(); laNXLS_RETIRE(103);
@@ -71853,7 +73224,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(105);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_106_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_106_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d34_, lanxls_d50_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(106);
@@ -71862,7 +73232,6 @@ lanxls_d51_ = lanxls_fm_;
 lanxls_w51_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(108);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_109_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_109_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d35_, lanxls_d49_, lanxls_d51_);
 laNXLS_TICK(); laNXLS_RETIRE(109);
@@ -71871,7 +73240,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(111);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_112_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_112_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d36_, lanxls_d48_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(112);
@@ -71946,7 +73314,6 @@ laNXLS_TICK(); laNXLS_RETIRE(124);
 }
 laNXLS_TICK(); laNXLS_RETIRE(125);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_126_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_126_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d37_, lanxls_d51_, lanxls_d52_);
 laNXLS_TICK(); laNXLS_RETIRE(126);
@@ -71955,7 +73322,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(128);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_129_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_129_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d38_, lanxls_d50_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(129);
@@ -71964,7 +73330,6 @@ lanxls_d51_ = lanxls_fm_;
 lanxls_w51_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(131);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_132_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_132_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d39_, lanxls_d49_, lanxls_d51_);
 laNXLS_TICK(); laNXLS_RETIRE(132);
@@ -71973,7 +73338,6 @@ lanxls_d47_ = lanxls_fm_;
 lanxls_w47_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(134);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_135_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_135_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d40_, lanxls_d48_, lanxls_d47_);
 laNXLS_TICK(); laNXLS_RETIRE(135);
@@ -72039,6 +73403,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -74411,6 +75776,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-143);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-143);
 #endif
@@ -74423,6 +75789,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(45);
+if (lanxls_cap_ - lanxls_last_ < 16) laNXLS_RETURN(45);
 lanxls_done_ = 0;
 goto lanxls_1_pc45_;
 #undef laNXLS_TICK
@@ -74434,6 +75801,7 @@ goto lanxls_1_pc45_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..140). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_86_45(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -74466,6 +75834,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_86_retired[K] == UINT64_MAX) lanx_86_retired_overflow[K] = 1; else lanx_86_retired[K]++; } while (0)
@@ -74552,6 +75925,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_45_:;
 lanxls_cap_ = 69632; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -75046,6 +76420,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -75522,6 +76897,7 @@ laNXLS_RETURN(138);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_86(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -79446,6 +80822,19 @@ static __attribute__((noinline)) void lanxlv_nx_87_23(int64_t m, int64_t j0, dou
   loc[16] = v30;
   loc[17] = v31;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -79489,6 +80878,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 640) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -79563,6 +80957,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 640; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -79571,6 +80966,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 4) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b13_ = __builtin_isless(lanxls_d12_, lanxls_d9_);
@@ -79733,7 +81129,6 @@ laNXLS_TICK(); laNXLS_RETIRE(33);
 }
 laNXLS_TICK(); laNXLS_RETIRE(34);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_35_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_35_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d16_, lanxls_d30_, lanxls_d31_);
 laNXLS_TICK(); laNXLS_RETIRE(35);
@@ -79742,7 +81137,6 @@ lanxls_d26_ = lanxls_fm_;
 lanxls_w26_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(37);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_38_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_38_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d17_, lanxls_d29_, lanxls_d26_);
 laNXLS_TICK(); laNXLS_RETIRE(38);
@@ -79751,7 +81145,6 @@ lanxls_d30_ = lanxls_fm_;
 lanxls_w30_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(40);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_41_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_41_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d18_, lanxls_d28_, lanxls_d30_);
 laNXLS_TICK(); laNXLS_RETIRE(41);
@@ -79760,7 +81153,6 @@ lanxls_d26_ = lanxls_fm_;
 lanxls_w26_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(43);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_44_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_44_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d19_, lanxls_d27_, lanxls_d26_);
 laNXLS_TICK(); laNXLS_RETIRE(44);
@@ -79811,6 +81203,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -80179,6 +81572,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-52);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-52);
 #endif
@@ -80191,6 +81585,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(23);
+if (lanxls_cap_ - lanxls_last_ < 4) laNXLS_RETURN(23);
 lanxls_done_ = 0;
 goto lanxls_1_pc23_;
 #undef laNXLS_TICK
@@ -80202,6 +81597,7 @@ goto lanxls_1_pc23_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 23..49). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_87_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -80234,6 +81630,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_87_retired[K] == UINT64_MAX) lanx_87_retired_overflow[K] = 1; else lanx_87_retired[K]++; } while (0)
@@ -80290,6 +81691,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_23_:;
 lanxls_cap_ = 20480; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -80493,6 +81895,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -80648,6 +82051,7 @@ laNXLS_RETURN(47);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_87(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -82092,6 +83496,19 @@ static __attribute__((noinline)) void lanxlv_nx_88_9(int64_t m, int64_t j0, doub
   loc[7] = v20;
   loc[8] = v21;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -82135,6 +83552,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 256) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -82198,6 +83620,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 256; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -82206,6 +83629,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 1) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b13_ = __builtin_isless(lanxls_d12_, lanxls_d9_);
@@ -82280,7 +83704,6 @@ laNXLS_TICK(); laNXLS_RETIRE(13);
 lanxls_w21_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(14);
 if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_1_15_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_1_15_;
 lanxls_done_++;
 lanxls_fm_ = fma(lanxls_d14_, lanxls_d20_, lanxls_d21_);
 laNXLS_TICK(); laNXLS_RETIRE(15);
@@ -82323,6 +83746,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -82420,6 +83844,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-23);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-23);
 #endif
@@ -82432,6 +83857,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(9);
+if (lanxls_cap_ - lanxls_last_ < 1) laNXLS_RETURN(9);
 lanxls_done_ = 0;
 goto lanxls_1_pc9_;
 #undef laNXLS_TICK
@@ -82443,6 +83869,7 @@ goto lanxls_1_pc9_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..20). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_88_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -82475,6 +83902,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_88_retired[K] == UINT64_MAX) lanx_88_retired_overflow[K] = 1; else lanx_88_retired[K]++; } while (0)
@@ -82516,6 +83948,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_9_:;
 lanxls_cap_ = 8192; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -82645,6 +84078,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -82710,6 +84144,7 @@ laNXLS_RETURN(18);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_88(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -83537,6 +84972,19 @@ static __attribute__((noinline)) void lanxlv_nx_89_15(int64_t m, int64_t j0, dou
   loc[14] = v31;
   loc[15] = v32;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -83580,6 +85028,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -83667,6 +85120,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b19_ = __builtin_isless(lanxls_d18_, lanxls_d15_);
@@ -84209,6 +85663,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(15);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(15);
 lanxls_done_ = 0;
 goto lanxls_1_pc15_;
 #undef laNXLS_TICK
@@ -84220,6 +85675,7 @@ goto lanxls_1_pc15_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 15..40). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_89_15(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -84252,6 +85708,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_89_retired[K] == UINT64_MAX) lanx_89_retired_overflow[K] = 1; else lanx_89_retired[K]++; } while (0)
@@ -84638,6 +86099,7 @@ laNXLS_RETURN(38);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_89(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -85692,6 +87154,19 @@ static __attribute__((noinline)) void lanxlv_nx_90_9(int64_t m, int64_t j0, doub
   loc[7] = v20;
   loc[8] = v21;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -85735,6 +87210,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -85804,6 +87284,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b13_ = __builtin_isless(lanxls_d12_, lanxls_d9_);
@@ -86014,6 +87495,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(9);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(9);
 lanxls_done_ = 0;
 goto lanxls_1_pc9_;
 #undef laNXLS_TICK
@@ -86025,6 +87507,7 @@ goto lanxls_1_pc9_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..19). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_90_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -86057,6 +87540,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_90_retired[K] == UINT64_MAX) lanx_90_retired_overflow[K] = 1; else lanx_90_retired[K]++; } while (0)
@@ -86278,6 +87766,7 @@ laNXLS_RETURN(17);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_90(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -90148,6 +91637,19 @@ static void __attribute__((destructor)) lanxls_nx_93_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_93_5 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_93_5_probe_[0], lanxls_nx_93_5_probe_[1], lanxls_nx_93_5_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -90191,6 +91693,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -90241,6 +91748,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b5_ = __builtin_isless(lanxls_d4_, lanxls_d3_);
@@ -90293,10 +91801,9 @@ lanxls_d11_ = lanxls_d11_ + lanxls_d6_;
 lanxls_w11_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 {
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_1_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_13_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d11_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by0_) lanxls_rv_ = (double)lanxls_y0_[lanxls_ix_];
   else {
@@ -90309,15 +91816,21 @@ laNXLS_TICK(); laNXLS_RETIRE(12);
 lanxls_w9_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(13);
 if (lanxls_by0_) {
-  double lanxls_ky_ = lanxls_d10_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_1_14_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_14_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_14_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d9_, -2147483648.0) && __builtin_islessequal(lanxls_d9_, 2147483647.0))) goto lanxls_xb_1_14_;
   if ((double)(int32_t)lanxls_d9_ != lanxls_d9_) goto lanxls_xb_1_14_;
   lanxls_y0_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d9_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_14_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_14_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(14);
 lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
@@ -90402,6 +91915,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(5);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(5);
 lanxls_done_ = 0;
 goto lanxls_1_pc5_;
 #undef laNXLS_TICK
@@ -90413,6 +91927,7 @@ goto lanxls_1_pc5_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..18). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_93_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -90445,6 +91960,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
@@ -90494,6 +92014,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
 lanxls_iter_1_:;
 lanxls_b5_ = __builtin_isless(lanxls_d4_, lanxls_d3_);
@@ -90546,10 +92067,9 @@ lanxls_d11_ = lanxls_d11_ + lanxls_d6_;
 lanxls_w11_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 {
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_1_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_13_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d11_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_1_13_;
@@ -90558,7 +92078,14 @@ laNXLS_TICK(); laNXLS_RETIRE(12);
 }
 lanxls_w9_ = 1;
 laNXLS_TICK(); laNXLS_RETIRE(13);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_14_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_14_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(14);
 lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(15);
@@ -90642,6 +92169,7 @@ if (*lanxls_view_.quantum) {
   if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(5);
+if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(5);
 lanxls_done_ = 0;
 goto lanxls_1_pc5_;
 #undef laNXLS_TICK
@@ -90653,6 +92181,7 @@ goto lanxls_1_pc5_;
 #undef laNXLS_BYTES
 #undef laNXLS_RECHUNK
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_93_5_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -90685,6 +92214,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_93_retired[K] == UINT64_MAX) lanx_93_retired_overflow[K] = 1; else lanx_93_retired[K]++; } while (0)
@@ -90760,10 +92294,9 @@ laNXLS_TICK(); laNXLS_RETIRE(11);
 lanxls_d11_ = lanxls_d11_ + lanxls_d6_;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 {
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_5_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_5_13_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d11_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by0_) lanxls_rv_ = (double)lanxls_y0_[lanxls_ix_];
   else {
@@ -90775,15 +92308,21 @@ laNXLS_TICK(); laNXLS_RETIRE(12);
 }
 laNXLS_TICK(); laNXLS_RETIRE(13);
 if (lanxls_by0_) {
-  double lanxls_ky_ = lanxls_d10_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_5_14_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_5_14_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_14_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d9_, -2147483648.0) && __builtin_islessequal(lanxls_d9_, 2147483647.0))) goto lanxls_xb_5_14_;
   if ((double)(int32_t)lanxls_d9_ != lanxls_d9_) goto lanxls_xb_5_14_;
   lanxls_y0_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d9_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_14_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_5_14_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(14);
 lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
@@ -90832,6 +92371,7 @@ laNXLS_RETURN(14);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_93_5(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -90864,6 +92404,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_93_retired[K] == UINT64_MAX) lanx_93_retired_overflow[K] = 1; else lanx_93_retired[K]++; } while (0)
@@ -90938,10 +92483,9 @@ laNXLS_TICK(); laNXLS_RETIRE(11);
 lanxls_d11_ = lanxls_d11_ + lanxls_d6_;
 laNXLS_TICK(); laNXLS_RETIRE(12);
 {
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_5_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_5_13_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d11_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_13_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_5_13_;
@@ -90949,7 +92493,14 @@ laNXLS_TICK(); laNXLS_RETIRE(12);
   lanxls_d9_ = lanxls_rv_;
 }
 laNXLS_TICK(); laNXLS_RETIRE(13);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_14_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_5_14_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(14);
 lanxls_d7_ = lanxls_d7_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(15);
@@ -90997,6 +92548,7 @@ laNXLS_RETURN(14);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_93(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -93037,6 +94589,19 @@ laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_96_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -93068,6 +94633,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_96_retired[K] == UINT64_MAX) lanx_96_retired_overflow[K] = 1; else lanx_96_retired[K]++; } while (0)
@@ -93272,6 +94842,7 @@ laNXLS_RETURN(9);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_96(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -93817,6 +95388,19 @@ static void __attribute__((destructor)) lanxls_nx_97_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_97_43 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_97_43_probe_[0], lanxls_nx_97_43_probe_[1], lanxls_nx_97_43_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_97_43_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -93848,6 +95432,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_97_retired[K] == UINT64_MAX) lanx_97_retired_overflow[K] = 1; else lanx_97_retired[K]++; } while (0)
@@ -93924,10 +95513,9 @@ laNXLS_TICK(); laNXLS_RETIRE(45);
 lanxls_d16_ = lanxls_d11_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(46);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_43_47_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_43_47_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_43_47_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by4_) lanxls_rv_ = (double)lanxls_y4_[lanxls_ix_];
   else {
@@ -93943,10 +95531,9 @@ laNXLS_TICK(); laNXLS_RETIRE(48);
 lanxls_d17_ = lanxls_d12_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(49);
 {
-  double lanxls_ky_ = lanxls_d17_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_43_50_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_43_50_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d17_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_43_50_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by4_) lanxls_rv_ = (double)lanxls_y4_[lanxls_ix_];
   else {
@@ -94032,6 +95619,7 @@ laNXLS_RETURN(50);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_97_43(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
@@ -94064,6 +95652,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_97_retired[K] == UINT64_MAX) lanx_97_retired_overflow[K] = 1; else lanx_97_retired[K]++; } while (0)
@@ -94138,10 +95731,9 @@ laNXLS_TICK(); laNXLS_RETIRE(45);
 lanxls_d16_ = lanxls_d11_ + lanxls_d15_;
 laNXLS_TICK(); laNXLS_RETIRE(46);
 {
-  double lanxls_ky_ = lanxls_d16_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_43_47_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_43_47_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_43_47_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_43_47_;
@@ -94154,10 +95746,9 @@ laNXLS_TICK(); laNXLS_RETIRE(48);
 lanxls_d17_ = lanxls_d12_ + lanxls_d16_;
 laNXLS_TICK(); laNXLS_RETIRE(49);
 {
-  double lanxls_ky_ = lanxls_d17_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n4_))) goto lanxls_xb_43_50_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_43_50_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d17_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_43_50_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_43_50_;
@@ -94240,6 +95831,7 @@ laNXLS_RETURN(50);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_97(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -98913,6 +100505,19 @@ static void __attribute__((destructor)) lanxls_nx_115_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_115_1 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_115_1_probe_[0], lanxls_nx_115_1_probe_[1], lanxls_nx_115_1_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_115_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -99525,6 +101130,19 @@ laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -99556,6 +101174,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_117_retired[K] == UINT64_MAX) lanx_117_retired_overflow[K] = 1; else lanx_117_retired[K]++; } while (0)
@@ -99708,6 +101331,7 @@ laNXLS_RETURN(8);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_117(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -100252,6 +101876,19 @@ laNXLS_INLINE double lanxls_ld_f32_(const float *p, int64_t i) {
   float f; memcpy(&f, &u, 4); return (double)f;
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..13). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_118_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -100283,6 +101920,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_118_retired[K] == UINT64_MAX) lanx_118_retired_overflow[K] = 1; else lanx_118_retired[K]++; } while (0)
@@ -100325,6 +101967,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_2_:;
 lanxls_cap_ = 256; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -100400,6 +102043,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -100447,6 +102091,7 @@ laNXLS_RETURN(9);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_118(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -104508,6 +106153,19 @@ static __attribute__((noinline)) void lanxlv_nx_125_1(int64_t m, int64_t j0, dou
   loc[3] = v4;
   loc[4] = v6;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..6). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_125_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -104539,6 +106197,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_125_retired[K] == UINT64_MAX) lanx_125_retired_overflow[K] = 1; else lanx_125_retired[K]++; } while (0)
@@ -104678,6 +106341,7 @@ laNXLS_RETURN(4);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_125(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -105198,6 +106862,19 @@ static __attribute__((noinline)) void lanxlv_nx_126_1(int64_t m, int64_t j0, dou
   loc[14] = v18;
   loc[15] = v19;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..31). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_126_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -105229,6 +106906,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_126_retired[K] == UINT64_MAX) lanx_126_retired_overflow[K] = 1; else lanx_126_retired[K]++; } while (0)
@@ -105671,6 +107353,7 @@ laNXLS_RETURN(29);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_126(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -106587,6 +108270,19 @@ static __attribute__((noinline)) void lanxlv_nx_127_1(int64_t m, int64_t j0, dou
   loc[8] = v12;
   loc[9] = v13;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..13). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_127_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -106618,6 +108314,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_127_retired[K] == UINT64_MAX) lanx_127_retired_overflow[K] = 1; else lanx_127_retired[K]++; } while (0)
@@ -106886,6 +108587,7 @@ laNXLS_RETURN(11);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_127(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -107547,6 +109249,19 @@ static __attribute__((noinline)) void lanxlv_nx_128_1(int64_t m, int64_t j0, dou
   loc[20] = v24;
   loc[21] = v25;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..35). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_128_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -107578,6 +109293,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_128_retired[K] == UINT64_MAX) lanx_128_retired_overflow[K] = 1; else lanx_128_retired[K]++; } while (0)
@@ -107642,6 +109362,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 20480; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -107917,6 +109638,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -108231,6 +109953,7 @@ laNXLS_RETURN(33);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_128(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -109517,6 +111240,19 @@ static __attribute__((noinline)) void lanxlv_nx_129_1(int64_t m, int64_t j0, dou
   loc[8] = v12;
   loc[9] = v13;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..14). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_129_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -109548,6 +111284,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_129_retired[K] == UINT64_MAX) lanx_129_retired_overflow[K] = 1; else lanx_129_retired[K]++; } while (0)
@@ -109594,6 +111335,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 8192; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -109743,6 +111485,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -109831,6 +111574,7 @@ laNXLS_RETURN(12);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_129(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -110661,6 +112405,19 @@ static __attribute__((noinline)) void lanxlv_nx_130_1(int64_t m, int64_t j0, dou
   loc[40] = v44;
   loc[41] = v45;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..80). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_130_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -110692,6 +112449,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_130_retired[K] == UINT64_MAX) lanx_130_retired_overflow[K] = 1; else lanx_130_retired[K]++; } while (0)
@@ -112174,6 +113936,7 @@ laNXLS_RETURN(78);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_130(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -113864,6 +115627,19 @@ static __attribute__((noinline)) void lanxlv_nx_131_1(int64_t m, int64_t j0, dou
   loc[39] = v43;
   loc[40] = v45;
 }
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..96). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_131_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -113895,6 +115671,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
+#endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_131_retired[K] == UINT64_MAX) lanx_131_retired_overflow[K] = 1; else lanx_131_retired[K]++; } while (0)
@@ -113989,6 +115770,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_1_:;
 lanxls_cap_ = 69632; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -114585,6 +116367,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -115820,6 +117603,7 @@ laNXLS_RETURN(94);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_131(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
@@ -130145,6 +131929,19 @@ static void __attribute__((destructor)) lanxls_nx_138_probe_report(void) {
   fprintf(stderr, "loop-strip-probe lanxls_nx_138_39 refused=%lu exits=%lu interrupts=%lu\n", lanxls_nx_138_39_probe_[0], lanxls_nx_138_39_probe_[1], lanxls_nx_138_39_probe_[2]);
 }
 #endif
+#ifndef laNXLS_INDEX_HELPER
+#define laNXLS_INDEX_HELPER 1
+static inline __attribute__((always_inline)) int64_t lanxls_key_(double k) {
+    uint64_t u;
+    __builtin_memcpy(&u, &k, sizeof u);
+    uint64_t e = u >> 52;
+    uint64_t sh = (UINT64_C(1075) - e) & 63u;
+    uint64_t m = (u & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+    int ok = (e - UINT64_C(1023) <= UINT64_C(30)) & ((m & ((UINT64_C(1) << sh) - 1)) == 0);
+    int64_t v = ok ? (int64_t)(m >> sh) : -1;
+    return (u << 1) == 0 ? 0 : v;
+}
+#endif
 #include <bender-native-helper.h>
 /* General unboxed loop strip at an original bytecode loop header (pcs 39..46). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_138_39_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -130178,6 +131975,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
 #endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
+#endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_138_retired[K] == UINT64_MAX) lanx_138_retired_overflow[K] = 1; else lanx_138_retired[K]++; } while (0)
 #else
@@ -130193,7 +131995,7 @@ if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
 if (!bender_native_strip_call_ok(f, 9, 0)) laNXLS_RETURN(-1);
 Bender lanxls_hk0_;
 lanxls_hk0_ = d->constants[0];
-if (!bender_checktype(lanxls_hk0_, BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(lanxls_hk0_)) != 1) laNXLS_RETURN(-1);
+if (!bender_checktype(lanxls_hk0_, BENDER_CFUNCTION) || bender_native_exact_math_cfun(bender_unwrap_cfunction(lanxls_hk0_)) != 1) laNXLS_RETURN(-1);
 BenderCFunction lanxls_hck0_ = bender_unwrap_cfunction(lanxls_hk0_);
 (void)lanxls_hk0_;
 if (!bender_checktype(s[0], BENDER_ARRAY) && !bender_checktype(s[0], BENDER_BUFFER)) laNXLS_RETURN(-1);
@@ -130212,6 +132014,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_39_:;
 lanxls_cap_ = 256; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -130241,10 +132044,9 @@ laNXLS_RETURN(47);
 }
 laNXLS_TICK(); laNXLS_RETIRE(40);
 {
-  double lanxls_ky_ = lanxls_d8_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_39_41_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_39_41_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_39_41_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   if (lanxls_by0_) lanxls_rv_ = (double)lanxls_y0_[lanxls_ix_];
   else {
@@ -130259,22 +132061,25 @@ laNXLS_TICK(); laNXLS_RETIRE(42);
 /* AI-authored (Phase 3h step 5) inlined call, pcs 43..43 */
 if (lanxls_done_ > lanxls_cap_ - lanxls_last_ - 1) goto lanxls_xb_39_43_;
 { int32_t lanxls_sp_ = 1;
-{ Bender lanxls_av_[1] = {bender_wrap_number(lanxls_d10_)};
-  Bender lanxls_cr_ = lanxls_hck0_(1, lanxls_av_);
-  if (!bender_checktype(lanxls_cr_, BENDER_NUMBER)) goto lanxls_xb_39_43_;
-  lanxls_d11_ = bender_unwrap_number(lanxls_cr_); }
+lanxls_d11_ = sqrt(lanxls_d10_);
 lanxls_done_ += lanxls_sp_; }
 laNXLS_TICK(); laNXLS_RETIRE(43);
 if (lanxls_by0_) {
-  double lanxls_ky_ = lanxls_d8_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_39_44_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_39_44_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_39_44_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   if (!(__builtin_isgreaterequal(lanxls_d11_, -2147483648.0) && __builtin_islessequal(lanxls_d11_, 2147483647.0))) goto lanxls_xb_39_44_;
   if ((double)(int32_t)lanxls_d11_ != lanxls_d11_) goto lanxls_xb_39_44_;
   lanxls_y0_[lanxls_ix_] = (uint8_t)((int32_t)lanxls_d11_ & 0xFF);
 } else {
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_39_44_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d11_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d8_), bender_wrap_number(lanxls_d11_))) goto lanxls_xb_39_44_;
+}
 }
 laNXLS_TICK(); laNXLS_RETIRE(44);
 lanxls_d8_ = lanxls_d8_ + laNXLS_OPAQUE(1.0);
@@ -130293,6 +132098,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -130343,6 +132149,7 @@ laNXLS_RETURN(44);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 /* General unboxed loop strip at an original bytecode loop header (pcs 39..46). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_138_39(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
@@ -130376,6 +132183,11 @@ uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
 #else
 #define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
 #endif
+#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+#define laNXLS_DIRECT_PUT 0
+#else
+#define laNXLS_DIRECT_PUT 1
+#endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
 #define laNXLS_RETIRE(K) do { if (lanx_138_retired[K] == UINT64_MAX) lanx_138_retired_overflow[K] = 1; else lanx_138_retired[K]++; } while (0)
 #else
@@ -130391,7 +132203,7 @@ if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
 if (!bender_native_strip_call_ok(f, 9, 0)) laNXLS_RETURN(-1);
 Bender lanxls_hk0_;
 lanxls_hk0_ = d->constants[0];
-if (!bender_checktype(lanxls_hk0_, BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(lanxls_hk0_)) != 1) laNXLS_RETURN(-1);
+if (!bender_checktype(lanxls_hk0_, BENDER_CFUNCTION) || bender_native_exact_math_cfun(bender_unwrap_cfunction(lanxls_hk0_)) != 1) laNXLS_RETURN(-1);
 BenderCFunction lanxls_hck0_ = bender_unwrap_cfunction(lanxls_hk0_);
 (void)lanxls_hk0_;
 if (!bender_checktype(s[0], BENDER_ARRAY)) { if (bender_checktype(s[0], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
@@ -130409,6 +132221,7 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
+int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
 lanxls_top_39_:;
 lanxls_cap_ = 256; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -130438,10 +132251,9 @@ laNXLS_RETURN(47);
 }
 laNXLS_TICK(); laNXLS_RETIRE(40);
 {
-  double lanxls_ky_ = lanxls_d8_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_39_41_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_39_41_;
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_39_41_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
   double lanxls_rv_;
   Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
   if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_39_41_;
@@ -130453,13 +132265,17 @@ laNXLS_TICK(); laNXLS_RETIRE(42);
 /* AI-authored (Phase 3h step 5) inlined call, pcs 43..43 */
 if (lanxls_done_ > lanxls_cap_ - lanxls_last_ - 1) goto lanxls_xb_39_43_;
 { int32_t lanxls_sp_ = 1;
-{ Bender lanxls_av_[1] = {bender_wrap_number(lanxls_d10_)};
-  Bender lanxls_cr_ = lanxls_hck0_(1, lanxls_av_);
-  if (!bender_checktype(lanxls_cr_, BENDER_NUMBER)) goto lanxls_xb_39_43_;
-  lanxls_d11_ = bender_unwrap_number(lanxls_cr_); }
+lanxls_d11_ = sqrt(lanxls_d10_);
 lanxls_done_ += lanxls_sp_; }
 laNXLS_TICK(); laNXLS_RETIRE(43);
+if (laNXLS_DIRECT_PUT) {
+  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
+  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_39_44_;
+  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
+  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d11_);
+} else {
 if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d8_), bender_wrap_number(lanxls_d11_))) goto lanxls_xb_39_44_;
+}
 laNXLS_TICK(); laNXLS_RETIRE(44);
 lanxls_d8_ = lanxls_d8_ + laNXLS_OPAQUE(1.0);
 laNXLS_TICK(); laNXLS_RETIRE(45);
@@ -130477,6 +132293,7 @@ if (bender_native_view_poll(&lanxls_view_)) {
     if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
     laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
   } while (bender_native_view_poll(&lanxls_view_));
+  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
 #else
   laNXLS_RETURN(-2);
 #endif
@@ -130527,6 +132344,7 @@ laNXLS_RETURN(44);
 #undef laNXLS_PROBE
 #undef laNXLS_BYTES
 #undef laNXLS_ARRAY_PUT
+#undef laNXLS_DIRECT_PUT
 }
 #endif
 static BenderNativeStep lanx_138(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
