@@ -123,6 +123,7 @@ static void alloc_owned(BenderFiber *owner, int n) {
 int main(void) {
     setenv("BENDER_GC_VERIFY", "1", 1);
     setenv("BENDER_HEAP_VERIFY", "1", 1);
+    bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
     bender_init();
 
     /* Root env and function for the whole run: fixtures only borrow them,

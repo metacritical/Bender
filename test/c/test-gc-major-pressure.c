@@ -51,6 +51,7 @@ int main(void) {
     uint64_t before = 0;
     int counted = 0;
 
+    bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));

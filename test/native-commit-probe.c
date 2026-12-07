@@ -46,6 +46,7 @@ static Bender invoke_panic_probe(int32_t argc, Bender *argv) {
     return bender_wrap_nil();
 }
 static void strict_panic_child(void) {
+    bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
     bender_init();
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
@@ -77,6 +78,7 @@ int main(int argc, char **argv) {
     unsigned count = 0;
     Bender key = bender_wrap_integer(0);
     Bender value = bender_wrap_integer(17);
+    bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
     bender_init();
 
     BenderArray *array = bender_array(1);

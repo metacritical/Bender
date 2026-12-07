@@ -33,6 +33,7 @@ static void parked(BenderFunction *function,int ordinal) {
  bender_gcunroot(bender_wrap_fiber(a));bender_gcunroot(bender_wrap_fiber(b));
 }
 int main(void) {
+ bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
  assert(!bender_init());BenderTable *env=bender_core_env(NULL);bender_gcroot(bender_wrap_table(env));
  const char *source="(defn make-captured [limit] (defn captured {:hint {:params [:double :double] :returns :long}} [cr ci] (var zi 0.0) (var zr 0.0) (var i 0) (while (< i limit) (def zr2 (* zr zr)) (def zi2 (* zi zi)) (set zi (+ (* 2.0 (* zr zi)) ci)) (set zr (+ (- zr2 zi2) cr)) (if (> (+ (* zr zr) (* zi zi)) 4.0) (break)) (++ i)) i) captured) (def captured (make-captured 50))";
  assert(!bender_dostring(env,source,"deferred-fiber",NULL));BenderFunction *function=lookup(env,"captured");bender_gcroot(bender_wrap_function(function));
