@@ -31,6 +31,12 @@ exported symbol changed.
 | `src/core/gc_scratch.c` | 118 | the scratch memory API |
 | `src/core/gc_alloc_fast.h` | 163 | C4 (AI-authored, added after the split): `bender_gcalloc_fast`, the inline bump fast path for small objects on a fiber's own nursery cursor, and `bender_gcalloc_inline`, which the array, tuple and table constructors call; everything it declines goes to `bender_gcalloc_slow` in `gc_barrier.c`. Listed after `gc_internal.h` in the amalgamation headers |
 
+| `src/core/gc_stats.c` | 165 | AI-authored, added after the split: collection counts and times per kind, the pause histogram, promoted bytes and the `gcstats` core function (header `gc_stats.h`) |
+| `src/core/gc_minor_reclaim.c` | 239 | AI-authored, added after the split: the weak-container registry and the minor weak clear, immediate release in minor sweeps, the minor page trim pacing, and promotion pacing (header `gc_minor_reclaim.h`); see [gc-promotion-policy.md](gc-promotion-policy.md) |
+
+Both later modules are appended at the very end of the amalgamation source
+list, so no earlier code moves.
+
 `gc_mark.c` (688) and `gc_collect_scoped.c` (676) are above the 500-line
 preference and well under the 1,000-line ceiling. Each is one cohesive family:
 marking, and the scoped/per-owner collections. The compiler split kept two
