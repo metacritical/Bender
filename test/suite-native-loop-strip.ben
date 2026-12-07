@@ -133,8 +133,9 @@
   (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (aon :log))
           (string "planner admits the array loop in " name)))
 # Both Hoare scans of a recursive (self-loading) function reach the planner
-# (AI-authored, Phase 3h step 7: and the partition loop around them, a nest).
-(assert (= 3 (length (peg/find-all ~(* "loop-strip hoare! " :d+ ".." :d+ " admitted") (aon :log))))
+# (AI-authored, Phase 3h step 7: and the partition loop around them, a nest,
+# planned from each of its two latches).
+(assert (= 4 (length (peg/find-all ~(* "loop-strip hoare! " :d+ ".." :d+ " admitted") (aon :log))))
         "self-loading function's loops are admitted")
 (assert (empty? (string/find-all marker (aoff :c))) "no array strip when disabled")
 (def [acon aoon aeon] (sh-run [(aon :bin)] run-env "array-on-run"))

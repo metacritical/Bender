@@ -1,7 +1,10 @@
 # AI-authored planner for the general unboxed loop strip (emitted by
-# tools/native-loop-strip.ben). It admits an innermost natural loop whose ops
-# are pure double/bool computation with forward control flow and arbitrary
-# early exits. No interval proof is needed: every value stays the IEEE double
+# tools/native-loop-strip.ben). It admits a natural loop whose ops are pure
+# double/bool computation with forward control flow and arbitrary early
+# exits; since Phase 3h step 7 (AI-authored) the loop may contain inner
+# loops and further latches to its header (tools/native-loop-strip-nest.ben).
+# Every sweep below follows PC order; an inner latch's state reaches its
+# header on the next sweep, until a fixpoint. No interval proof is needed: every value stays the IEEE double
 # (or boolean) the VM would have computed, so the strip only has to prove
 # operand types, never ranges.
 #
@@ -16,9 +19,11 @@
 # strip wrote it.
 # Array receivers (AI-authored extension): the container slot of call1 / in /
 # inim / get / geti (:seq, array or tuple) and of put / puti (:arr, array
-# only) must not be written in the region; it is an entry guard. Element reads
-# produce :num (the emitter guards the element type at each access), writes
-# need a :num key and value.
+# only) is an entry guard when the region never writes it; a receiver the
+# region rewrites (rows of a matrix, swaps) is a container state :arr / :seq
+# instead (tools/native-loop-strip-recv.ben). Element reads produce :num (the
+# emitter guards the element type at each access) or, read as a receiver, a
+# container; writes need a :num key and value.
 # Two passes describe the two run-time cases at every point: pass A is the
 # first iteration (header state = guards only), pass B every later iteration
 # (header state = latch state). The latch state must be the same after both.

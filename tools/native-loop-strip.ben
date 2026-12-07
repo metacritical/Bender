@@ -20,11 +20,14 @@
 #  - Entry: the FP control register must be default and every slot read
 #    before written must already hold its type (number check, or an exact
 #    canonical boolean), otherwise control falls through to the boxed code.
-#  - Polls: the latch is the region's only back edge. Polls are reserved in
+#  - Polls: the latch L is the back edge to H (a nest may have further
+#    latches to H and inner loops' latches, each one VM poll per crossing;
+#    tools/native-loop-strip-nest.ben). Polls are reserved in
 #    chunks with the bounded-sum strip's protocol: the first cap-last polls of
 #    a chunk are proven not to trip; a chunk that reaches the quantum's last
 #    poll publishes the frame and performs that poll for real, exiting at the
-#    latch with BENDER_NATIVE_INTERRUPT exactly as the boxed jmp would.
+#    latch with BENDER_NATIVE_INTERRUPT exactly as the boxed jmp would
+#    (-3 - b for an inner or further latch b).
 #  - Exits: every edge out of [H, L] publishes every slot written so far (the
 #    state is static per edge, split on whether the latch was crossed) and
 #    returns the PC at which the executor continues: the boxed label of the
@@ -482,17 +485,17 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 # The cold part of an inner latch crossing (after the loop body): a new
 # chunk in place, else the real poll with the frame published.
 (defn- emit-back-cold [out p b t]
-    (out (back-label p b) ":;")
-    (def k (string (+ 1 ((p :reach) t))))
-    (out "if (NXLS_RECHUNK(" k ")) { nxls_done_++; NXLS_RETIRE(" (string b) "); goto " (pc-label p t) "; }")
-    (publish out p (((p :a) :after) b) (((p :b) :after) b))
-    (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
-    (out "if (bender_native_view_poll(&nxls_view_)) {")
-    (emit-expiry out p (nest/interrupt-code b))
-    (out "}")
-    (out "NXLS_RETIRE(" (string b) ");")
-    (emit-reserve out p t t)
-    (out "goto " (pc-label p t) ";"))
+  (out (back-label p b) ":;")
+  (def k (string (+ 1 ((p :reach) t))))
+  (out "if (NXLS_RECHUNK(" k ")) { nxls_done_++; NXLS_RETIRE(" (string b) "); goto " (pc-label p t) "; }")
+  (publish out p (((p :a) :after) b) (((p :b) :after) b))
+  (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
+  (out "if (bender_native_view_poll(&nxls_view_)) {")
+  (emit-expiry out p (nest/interrupt-code b))
+  (out "}")
+  (out "NXLS_RETIRE(" (string b) ");")
+  (emit-reserve out p t t)
+  (out "goto " (pc-label p t) ";"))
 
 (defn- emit-function [out p tag]
   (def h (p :H))
