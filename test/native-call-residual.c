@@ -81,7 +81,7 @@ int main(int argc,char **argv) {
  selected=-1; for(int i=0;i<3;i++) if(!strcmp(argv[1],cases[i])) selected=i; req(selected>=0,"bad case");
  int priv=!strcmp(argv[2],"private"), native=strcmp(argv[2],"interpreter")!=0; req(priv||!strcmp(argv[2],"public")||!native,"bad mode"); int n=parse_i(argv[3]), reps=parse_i(argv[4]);
  const char *p=getenv("PREFLIGHT_ONLY"); req(!p||!strcmp(p,"0")||!strcmp(p,"1"),"PREFLIGHT_ONLY must be 0 or 1"); int pre=p&&!*((p)+1)&&*p=='1';
- bender_init(); bender_native_private_set_enabled(0);
+ bender_native_work_counters(1); bender_init(); bender_native_private_set_enabled(0);
  req(!bender_native_registry_count() && !bender_vm.native_possible, "startup native state");
  req(bender_vm.native_continuation && !bender_vm.profile_table && !bender_native_force_deopt && !bender_native_s4, "runtime policy");
  bender_vm.quantum=bender_vm.quantum_inherit=bender_vm.quantum_remaining=0;

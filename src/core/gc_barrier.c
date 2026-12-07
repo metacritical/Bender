@@ -317,10 +317,7 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type
     }
 
     /* Requested bytes, not slab occupancy or external buffer storage. */
-#if (defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY) || defined(BENDER_ALLOC_COUNT)
-    bender_vm.work_allocations++;
-    bender_vm.work_alloc_bytes += size;
-#endif
+    BENDER_WORK_ALLOC(size);
 #ifdef BENDER_ALLOC_COUNT
     if (type == BENDER_MEMORY_BUFFER) bender_vm.alloc_count_buffers++;
 #endif

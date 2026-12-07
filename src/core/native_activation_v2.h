@@ -119,6 +119,17 @@ void bender_native_frame_v2_tail_end(BenderFiber *, void *);
 #define NV2_TAIL_BEGIN(f) void *nv2_tail = NV2_FRAME_ENABLED() ? bender_native_frame_v2_tail_begin(f) : NULL
 #endif
 #define NV2_FRAME_TAIL(f) do { if (nv2_count_load(&nv2_frame_total)) bender_native_frame_v2_tail_end(f, nv2_tail); } while (0)
+/* AI-authored (P3h): call-site guards for the hooks run on every fiber
+ * switch and protected call (vm.c). Each hook returns at once when its guard
+ * is false, so skipping the out-of-line call is exact: the switch hook and a
+ * restoring try do nothing without the VM's recovery registry, and an
+ * entering try does nothing unless an activation runs (nv2_top), which is
+ * always in the VM's activation registry. */
+#define NV2_SWITCH(f, load) do { if (bender_vm.native_v2_recovery) \
+    bender_native_activation_v2_switch((f), (load)); } while (0)
+#define NV2_TRY(s, restore) do { if ((restore) ? bender_vm.native_v2_recovery != NULL \
+        : bender_vm.native_v2_activations != NULL) \
+    bender_native_activation_v2_try((s), (restore)); } while (0)
 #else
 #define NV2_RESET_BEGIN(f) ((void)0)
 #define NV2_RESET_DESTRUCT(f) fiber_reset(f)
@@ -132,6 +143,8 @@ void bender_native_frame_v2_tail_end(BenderFiber *, void *);
 #define bender_native_activation_v2_try(s, r) ((void)0)
 #define bender_native_activation_v2_unwind() ((void)0)
 #define bender_native_activation_v2_switch(f, r) ((void)0)
+#define NV2_SWITCH(f, load) ((void)0)
+#define NV2_TRY(s, restore) ((void)0)
 #define bender_native_activation_v2_await() ((void)0)
 #define bender_native_activation_v2_snapshot(other) ((void)0)
 #define bender_native_activation_v2_init() ((void)0)

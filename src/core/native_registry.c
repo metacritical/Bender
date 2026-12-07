@@ -589,6 +589,24 @@ void bender_native_attach_recheck(BenderFuncDef *d) {
 }
 #endif
 
+/* AI-authored (P3h): the runtime work counters (interpreted dispatches,
+ * allocations and requested bytes, barrier calls, collections: the
+ * BENDER_NATIVE_STAT_INTERP_DISPATCHES and ALLOCATIONS..GC_PROCESS_MINOR
+ * stats) count only once requested. Uncounted, a dispatch carries no
+ * per-instruction store (a counted one goes through run_vm's native-entry
+ * slow path) and an allocation no read-modify-writes. Telemetry-enabled
+ * native images, whose work profile reports them, turn them on in main()
+ * before bender_init. Set before any bytecode runs and before other threads
+ * start. A runtime built with BENDER_NATIVE_TELEMETRY=0 has no counters. */
+int bender_native_work_counting = 0;
+void bender_native_work_counters(int on) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_native_work_counting = on != 0;
+#else
+    (void)on;
+#endif
+}
+
 uint64_t bender_native_stat(int which) {
 #ifdef BENDER_NATIVE_EXECUTORS
     switch (which) {

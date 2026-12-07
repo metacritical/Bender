@@ -76,10 +76,13 @@
  * (exactly when the former probe-plus-entry test could do anything). The
  * attach point is only loads and compares, with no out-of-line call on the
  * frame-install path; the cold recheck (bender_native_attach_recheck) runs
- * in vm_native()'s slow path before the frame's next dispatch.
+ * in the native-entry slow path before the frame's next dispatch.
  *
- * vm_native() tests native_here (one register compare per dispatch, no
- * TLS, func->def or native_code loads). When it is 1 (set by an attach
+ * Every dispatch while native_here is set goes through that slow path
+ * (vm_native_body below, reached through vm_native_slow in run_vm; since
+ * P3h the per-dispatch test is folded into the dispatch-table index by
+ * vm_native_sync(), see vm.c, which every attach point below ends with).
+ * When native_here is 1 (set by an attach
  * point) the slow path tests the first PC dispatched after the attach
  * point: entry there proceeds as before; otherwise, when the descriptor
  * admits no later PC, native_here is cleared and the frame is not tested
@@ -99,22 +102,84 @@
  * stale 0 (code attached by a C callee mid frame) only delays native entry
  * to the frame's next attach point, the VM running the identical bytecode
  * meanwhile. */
-#define vm_native_attach() \
-    (native_here = bender_vm.native_gate && \
+#define vm_native_attach() do { \
+    native_here = bender_vm.native_gate && \
         (NULL != func->def->native_code || \
-         func->def->native_attach_gen != bender_native_registry_generation_hint()))
+         func->def->native_attach_gen != bender_native_registry_generation_hint()); \
+    vm_native_sync(); \
+} while (0)
 /* Return into a caller frame (the VM continues at pc + 1). A caller with
  * attached code sets the hint only when that code admits entry exactly at
  * pc + 1, the one PC the slow path would test, so a frame that cannot enter
  * there pays no slow path per return. A caller without code keeps the C1
  * contract: a descriptor published while its frame was live is probed
  * before the next dispatch. */
-#define vm_native_reenter() \
-    (native_here = bender_vm.native_gate && \
+#define vm_native_reenter() do { \
+    native_here = bender_vm.native_gate && \
         (NULL != func->def->native_code \
             ? bender_native_region_bit(func->def->native_code, \
                                        (uint32_t)(pc + 1 - func->def->bytecode)) \
-            : func->def->native_attach_gen != bender_native_registry_generation_hint()))
+            : func->def->native_attach_gen != bender_native_registry_generation_hint()); \
+    vm_native_sync(); \
+} while (0)
+/* The native entry slow path, moved here from vm.c (formerly vm_native()):
+ * run_vm runs it in the resume prologue and, per dispatch while
+ * native_here is set, at vm_native_slow (vm.c, vm_native_sync).
+ * Region gating and lazy structural attachment. Whole-definition
+ * validation (bender_native_matches) runs at useful native region
+ * starts recorded in the descriptor mask; consecutive VM-only
+ * instructions after a boundary exit cost one bitmap check. The
+ * verdict is cached per definition at the current validation epoch
+ * (bumped at every resume entry, breakpoint write and publication),
+ * so a long run pays full validation once per definition per resume
+ * while any change to a definition between resumes is re-detected.
+ * Lazy attachment is probed at frame-install points instead, never per
+ * dispatch (C1): see above. */
+#define vm_native_body() do { \
+    if (BENDER_UNLIKELY(native_here)) { \
+        BenderFuncDef *ndef_ = func->def; \
+        if (!bender_vm.native_gate) { native_here = 0; break; } \
+        if (NULL == ndef_->native_code) { \
+            bender_native_attach_probe(ndef_); \
+            if (NULL == ndef_->native_code) { native_here = 0; break; } \
+        } \
+        if (!bender_native_region_allowed(ndef_->native_code, (uint32_t)(pc - ndef_->bytecode))) { \
+            /* Not an entry PC. After an attach point (1) stop testing \
+             * this frame until its next one when no later PC is an entry; \
+             * otherwise, or after a native exit (2), keep testing: the \
+             * next entry PC may follow straight-line VM code \
+             * (vm_native_attach.h). */ \
+            if (native_here == 1) \
+                native_here = bender_native_region_after(ndef_->native_code, \
+                    (uint32_t)(pc - ndef_->bytecode)) ? 2 : 0; \
+        } else { \
+            { \
+                if ((ndef_->native_verified != ndef_->native_code || \
+                        ndef_->native_verified_epoch != bender_vm.native_epoch) && \
+                        !bender_native_revalidate(ndef_)) break; \
+                uint32_t *npc = pc; \
+                vm_commit(); \
+                BenderNativeStep result = bender_native_trampoline(fiber, ndef_, &npc); \
+                pc = npc; \
+                stack = fiber->data + fiber->frame; \
+                /* The trampoline can leave us in a DIFFERENT frame (it \
+                 * chains calls and returns). Reload `func` so bytecode \
+                 * and constants agree, and probe the frame it returned \
+                 * into: a return is a lazy-attach point (C1). */ \
+                func = bender_stack_frame(stack)->func; \
+                vm_native_attach(); \
+                native_here += native_here; \
+                vm_commit(); \
+                if (result == BENDER_NATIVE_VM) { \
+                    bender_vm.native_vm_exits++; \
+                    bender_vm.native_exit_opcodes[*pc & 0xFF]++; \
+                } else { \
+                    vm_qrefill_or_suspend(); \
+                } \
+            } \
+        } \
+    } \
+} while (0)
 #else
 #define vm_native_attach() ((void)0)
 #define vm_native_reenter() ((void)0)

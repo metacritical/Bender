@@ -1621,6 +1621,11 @@ BENDER_API int bender_native_revalidate(BenderFuncDef *d);
  * Mutation must not overlap dispatch or dependent active native bodies. */
 BENDER_API void bender_native_invalidate(void);
 BENDER_API uint64_t bender_native_stat(int which);
+/* Turn on the runtime work counters (BENDER_NATIVE_STAT_INTERP_DISPATCHES and
+ * ALLOCATIONS through GC_PROCESS_MINOR), which are not counted otherwise.
+ * Telemetry-enabled native images call it from main(); call it before any
+ * bytecode runs and before other threads start. */
+BENDER_API void bender_native_work_counters(int on);
 BENDER_API uint64_t bender_native_exit_stat(int opcode);
 /* bender_native_stat indexes */
 #define BENDER_NATIVE_STAT_ATTACH_ATTEMPTS 0

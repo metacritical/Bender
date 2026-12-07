@@ -166,6 +166,7 @@ core_headers = [
   'src/core/vm_gc_gate_impl.h',
   'src/core/vm_superops.h',
   'src/core/vm_native_attach.h',
+  'src/core/vm_op_labels.h',
   'src/core/vm_ushr.h',
   'src/core/fp_order.h'
 ]
