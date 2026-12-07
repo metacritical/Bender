@@ -100,6 +100,18 @@
                     (if (get int-hints t)
                       (string " && " (dispatch-int-guard t i)) ""))))
 
+# AI-authored: a deopt-capable branch kernel (trailing int *nxta_dp, see
+# tools/callgraph-tier-a.ben deopt-finish) returns only when it did not
+# deopt; otherwise control continues to the boxed fallback below. `ret` is
+# the wrapped-result expression builder (nil for void kernels).
+(defn- deopt-branch-call [b rt call-args ret indent]
+  (def args (if (empty? call-args) "&nxta_d" (string call-args ", &nxta_d")))
+  (string indent "{ int nxta_d = 0; "
+          (if (nil? ret)
+            (string (b :cname) "(" args "); if (!nxta_d) return bender_wrap_nil(); }\n")
+            (string (emit-kernel-type (if (= rt :number) :double rt)) " nxta_r = "
+                    (b :cname) "(" args "); if (!nxta_d) return " (ret "nxta_r") "; }\n"))))
+
 (defn dispatch-wrapper-for [nm slot branches pt rt telemetry-id]
   # branches: [{:obs :pt :cname}] ordered; each arm unboxes ALL args per
   # that branch's pt (the flip slot per its branch type, the rest per the
@@ -125,7 +137,11 @@
             (seq [i :range [0 (length (b :pt))]]
               (string "        if (!(" (dispatch-arg-guard ((b :pt) i) i) ")) break;\n")) "")
           "        " cn "_TELEMETRY_HIT();\n"
-          (if (nil? rv)
+          (cond
+            (b :deopt)
+            (string (deopt-branch-call b rt call-args (if rv (fn [x] (string rv "(" x ")"))) "        ")
+                    "        break;\n")
+            (nil? rv)
             (string "        " (b :cname) "(" call-args ");\n"
                     "        return bender_wrap_nil();\n")
             (string "        return " rv "(" (b :cname) "(" call-args "));\n"))
@@ -158,6 +174,7 @@
           "    Bender fb = bender_native_leaf_original(" cn "_wrapper);\n"
           "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
           "        bender_panicf(\"native " cn ": untrained argument type and no boxed fallback registered\");\n"
+          "    if (bender_native_redirect(" cn "_wrapper)) return fb;\n"
           "    return bender_call(bender_unwrap_function(fb), argc, argv);\n"
           "}\n"
           "#undef " cn "_TELEMETRY_HIT\n#undef " cn "_TELEMETRY_FALLBACK\n"))
@@ -177,7 +194,10 @@
         (seq [i :range [0 arity]] (native-unwrap-expr ((b :pt) i) i)) ", "))
       (string "    if (" tests ") {\n"
               "        " cn "_VARIANT_" idx "();\n"
-              (if rv
+              (cond
+                (b :deopt)
+                (deopt-branch-call b rt args (if rv (fn [x] (string rv "(" x ")"))) "        ")
+                rv
                 (string "        return " rv "(" (b :cname) "(" args "));\n")
                 (string "        " (b :cname) "(" args ");\n"
                         "        return bender_wrap_nil();\n"))
@@ -209,4 +229,5 @@
           "    Bender fb = bender_native_leaf_original(" cn "_wrapper);\n"
           "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
           "        bender_panicf(\"native " cn ": no boxed fallback registered\");\n"
+          "    if (bender_native_redirect(" cn "_wrapper)) return fb;\n"
           "    return bender_call(bender_unwrap_function(fb), argc, argv);\n}\n"))

@@ -1,0 +1,56 @@
+# tools/callgraph-tier-a-deopt.ben -- AI-authored. Tier-A kernel deopt
+# epilogue (deopt-finish), kept beside tools/callgraph-tier-a.ben, which calls
+# it on every emitted body.
+
+(import ./bytecode-compat :as bc-compat)
+(import ./callgraph-tier-a-ops :prefix "")
+
+# AI-authored: out-of-domain inputs deopt instead of aborting. A guard
+# (int32/u64 domain, index integrality, bounds, PGO-nonneg division, a
+# callee's deopt) emits NXTA_DEOPT("why"), a jump to the epilogue built
+# here: it undoes this call's own array/foreign-memory stores in reverse
+# order, sets *nxta_dp and returns. The wrapper then hands the call to
+# the boxed original (tools/callgraph-wrappers.ben), which replays it from
+# the start and raises the VM's own error at the VM's own PC. Loop-free
+# kernels (the only ones selected) execute each store at most once and
+# visit lines in textual order, so one undo slot per store site, kept only
+# when a deopt line follows it, restores the exact pre-call state. Extern
+# calls cannot be undone: a deopt after one refuses the kernel, as does a
+# deopt in a loop that has any effect at all.
+# lines: emitted body; returns {:lines :deopt} or {:bad reason}.
+(defn deopt-finish [lines extern-lines code ct]
+  (var last-deopt -1)
+  (eachp [i l] lines
+    (when (string/find "NXTA_DEOPT(" l) (set last-deopt i)))
+  (def deopt (>= last-deopt 0))
+  (def out @[])
+  (def decls @[])
+  (def restores @[])
+  (var k 0)
+  (eachp [i l] lines
+    (if (string/has-prefix? "@@NXTA_SAVE|" l)
+      (when (< i last-deopt)
+        (def parts (string/split "|" l 0 3))
+        (def cty (parts 1))
+        (array/push decls (string "    " cty " *nxu_p" k " = NULL; " cty " nxu_v" k ";"))
+        (array/push out (string "    nxu_p" k " = " (parts 2) "; nxu_v" k " = *nxu_p" k ";"))
+        (array/insert restores 0 (string "    if (nxu_p" k ") *nxu_p" k " = nxu_v" k ";"))
+        (++ k))
+      (array/push out l)))
+  (def backjump
+    (some (fn [ins]
+            (def op (bc-compat/canonical-op (ins 0)))
+            (or (and (= op 'jmp) (<= (ins 1) 0))
+                (and (get emit-cond-jumps op) (<= (ins 2) 0))))
+          code))
+  (cond
+    (not deopt) {:lines out :deopt false}
+    (some |(< $ last-deopt) extern-lines)
+    {:bad "deopt guard after an extern call (its effect cannot be undone)"}
+    (and backjump (or (> k 0) (not (empty? extern-lines))
+                      (some |(string/has-prefix? "@@NXTA_SAVE|" $) lines)))
+    {:bad "deopt guard in a loop with side effects"}
+    {:lines [;decls ;out "nxta_deopt_:" ;restores "    *nxta_dp = 1;"
+             (if (= ct "void") "    return;"
+               (string "    { " ct " nxta_z_; memset(&nxta_z_, 0, sizeof nxta_z_); return nxta_z_; }"))]
+     :deopt true}))

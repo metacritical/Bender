@@ -192,6 +192,10 @@
 # may be link-installed), and the inliner's deferred C: a function of the
 # linked-kernel entries, emitted after the linked wrappers it references.
 (var native-inline-kernels nil)
+# AI-authored: ids of emitted Tier-A kernels that can deopt (take a
+# trailing int *nxta_dp). Filled as kernels complete; callers emitted later
+# pass their own nxta_dp through (tools/callgraph-tier-a.ben deopt-finish).
+(def tier-a-deopt-ids @{})
 (var native-inline-deferred nil)
 # AI-authored (native-regression fix): names whose calls stay native C calls in this output
 # (Tier-A kernel wrappers and dispatchers), published by emit-native-lib

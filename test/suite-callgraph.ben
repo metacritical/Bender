@@ -494,7 +494,7 @@
 # the full guard, so assert presence of the elided form, not absence
 # of the full one (covered by the opaque-loop test below).
 (def eltext (slurp (string tmp-iso "/cg-el/native.c")))
-(assert (not (nil? (string/find " < 0) {" eltext)))
+(assert (not (nil? (string/find " < 0) NXTA_DEOPT(" eltext)))
         "upper guard elided, lower kept")
 # negative: a true call inside the loop (opaque: the callee could in
 # principle grow the array) keeps both halves, while the loop still
@@ -928,7 +928,7 @@
   (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-tup/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-tup/native && " tmp-iso "/cg-tup/native > " tmp-iso "/cg-tup/actual.txt && cmp " tmp-iso "/cg-tup/expected.txt " tmp-iso "/cg-tup/actual.txt")] :p))
   "tuple parity")
 (def tuptext (slurp (string tmp-iso "/cg-tup/native.c")))
-(assert (not (nil? (string/find "double k_dot(BenderTuple p0, BenderTuple p1)" tuptext))) "tuple params emit")
+(assert (not (nil? (string/find "double k_dot(BenderTuple p0, BenderTuple p1, int *nxta_dp)" tuptext))) "tuple params emit")
 (assert (not (nil? (string/find "bender_tuple_head" tuptext))) "tuple length via head")
 # tuples are immutable: put refuses loudly, never miscompiles
 (spit (string tmp-iso "/cg-tupbad.ben") (string

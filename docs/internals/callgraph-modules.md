@@ -50,6 +50,7 @@ It runs the phases in the order the single script ran them:
 | `callgraph-superops.ben` | 116 | AI-authored (bytecode increment 2): legacy expansion of callk/calli/call1 for Tier-A (`with-expanded`) |
 | `callgraph-tier-a-ops.ben` | 258 | Tier-A opcode tables, C names/types/numbers/slots, flat-struct helpers, `dead-key-ldc?` |
 | `callgraph-tier-a-flow.ben` | 542 | `flow-check` and the operand/guard/call-shape/loop-bound analyses |
+| `callgraph-tier-a-deopt.ben` | 56 | `deopt-finish`: the kernel deopt epilogue (store undo, `*nxta_dp`) for out-of-domain inputs (AI-authored) |
 | `callgraph-tier-a.ben` | 1284 | `:kernel` intrinsic lowering and `emit-fn-c` |
 | `callgraph-emit-native.ben` | 339 | `emit-native-all` (`--emit-native` sampling harness and oracle) |
 | `callgraph-wrappers.ben` | 177 | pure-leaf certificate/wrapper, `wrapper-for` |

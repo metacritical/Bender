@@ -62,6 +62,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-superops.ben \
 	tools/callgraph-tier-a-ops.ben \
 	tools/callgraph-tier-a-flow.ben \
+	tools/callgraph-tier-a-deopt.ben \
 	tools/callgraph-tier-a.ben \
 	tools/callgraph-emit-native.ben \
 	tools/callgraph-wrappers.ben \
@@ -269,6 +270,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/tvec.h src/core/tvec_foreign.
 					src/core/util.h \
 					src/core/layout.h \
 					src/core/state.h \
+					src/core/native_redirect.h \
 					src/core/gc.h \
 					src/core/arena.h \
                     src/core/array_cells.h \
@@ -360,6 +362,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/marsh.c \
 				   src/core/math.c \
 				   src/core/native_link.c \
+				   src/core/native_redirect.c \
 				   src/core/native_predicates.c \
 				   src/core/native_strict_fp.c \
 				   src/core/native_divide.c \
@@ -997,7 +1000,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls
+test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1220,6 +1223,16 @@ test-native-small-followups: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-small-followups does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-small-followups.sh
+
+# AI-authored gate: Tier-A kernels deopt on out-of-domain inputs (no abort);
+# the boxed original raises the VM's error with the VM's frames, also when
+# called through dynamic sites and C callers (test/suite-native-tier-a-deopt.sh).
+.PHONY: test-native-tier-a-deopt
+test-native-tier-a-deopt: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-tier-a-deopt requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-tier-a-deopt does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-tier-a-deopt.sh
 
 # AI-authored Phase 3d gate: generated recursive executors with loops, array
 # element reads and writes, immediate shifts and exact-int32 index slots.

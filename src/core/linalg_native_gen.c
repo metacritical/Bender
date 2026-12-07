@@ -133985,9 +133985,13 @@ return bender_wrap_tuple(bender_tuple_end(t)); }
 static Bender lacfun_executor_exit_stat(int32_t argc, Bender *argv) {
 bender_fixarity(argc,1); int32_t op=bender_getinteger(argv,0);
 return bender_wrap_number(bender_native_exit_stat(op)); }
+/* AI-authored: an out-of-domain input leaves a Tier-A kernel through its
+ * deopt epilogue (undo own stores, set *lanxta_dp); the caller replays the
+ * call in the boxed original, which raises the VM error. */
+#define laNXTA_DEOPT(why) goto lanxta_deopt_
 /* int32-domain bitwise helpers: boxed Bender errors outside int32
  * (integral doubles accepted); results wrap int32; shift counts mask
- * to 5 bits. Callers range/integrality-check operands (fail loud). */
+ * to 5 bits. Callers range/integrality-check operands (deopt otherwise). */
 static int32_t lak_band32(int32_t a, int32_t b) { return a & b; }
 static int32_t lak_bor32(int32_t a, int32_t b) { return a | b; }
 static int32_t lak_bxor32(int32_t a, int32_t b) { return a ^ b; }
