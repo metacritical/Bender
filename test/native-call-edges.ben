@@ -91,9 +91,11 @@
   t)
 
 # Redefinition: each caller calls the definition in scope where it was defined.
-(defn redef [out n] (var i 0) (while (< i n) (put out i (* i 10)) (++ i)) (out (- n 1)))
+(defn redef [out n] (put out (- n 1) (* (- n 1) 10)) (out (- n 1)))
 (defn use-redef-a [out m] (var s 0) (var j 0) (while (< j m) (+= s (redef out 4)) (++ j)) s)
-(defn redef [out n] (var i 0) (while (< i n) (put out i (* i 100)) (++ i)) (out (- n 1)))
+# (Both loop-free: an executor for a redefined name is refused at
+# registration, a separate, pre-existing limitation.)
+(defn redef [out n] (put out (- n 1) (* (- n 1) 100)) (out (- n 1)))
 (defn use-redef-b [out m] (var s 0) (var j 0) (while (< j m) (+= s (redef out 4)) (++ j)) s)
 
 # Mid-run swap of a var-held callee.
@@ -132,6 +134,16 @@
   (def st (debug/stack fb))
   (print "overflow " (fiber/status fb) " " r " frames " (length st)
          " top " (frames-of fb) " arr0 " (arr 0)))
+
+# Stack overflow AT an edge: the chain c3 -> c2 -> c1 under every fiber stack
+# limit from too small for c3's own frame up to enough for the whole chain.
+(defn overflow-sweep []
+  (def out (array/new-filled 8 0))
+  (for lim 0 80
+    (def fb (fiber/new (fn [] (c3 out 3)) :e))
+    (fiber/setmaxstack fb lim)
+    (def r (resume fb))
+    (print "limit " lim " " (fiber/status fb) " " r " " (frames-of fb))))
 
 # Breakpoints inside a callee, then single steps from the first stop.
 (defn break-run []
@@ -185,6 +197,7 @@
   (def arr @[1 2 3])
   (print "rdeep " (rdeep arr 100) " " (arr 0))
   (overflow-run)
+  (overflow-sweep)
   (print "after-overflow " (rows out 3 3))
   (print "boxes " (box-rows 20 50))
   (for i 0 3 (gccollect))

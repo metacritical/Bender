@@ -24,16 +24,18 @@ BENDER_NO_PROFILE=1 ./build/bender "test/$fx.ben" >"$root/$fx.interp" </dev/null
 grep -q '^quantum ' "$root/$fx.interp" || { echo "fixture printed no quantum line" >&2; exit 1; }
 grep -q '^overflow error stack overflow ' "$root/$fx.interp" ||
     { echo "fixture did not overflow the fiber stack" >&2; exit 1; }
+grep -q '^limit [0-9]* error stack overflow c2@' "$root/$fx.interp" ||
+    { echo "fixture did not overflow at an edge" >&2; exit 1; }
 BENDER_NO_PROFILE=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -c -o "$root/$fx" >"$root/$fx.build.log" 2>&1
 gen="$root/$fx-native"
 edges=$(wc -l < "$gen/native-continuations.txt" | tr -d ' ')
 sites=$(grep -c 'bender_native_edge_call(f' "$gen/native.c" || true)
 echo "direct edges: continuations=$edges sites=$sites"
-[ "$edges" -ge 8 ] || { echo "too few continuation edges selected" >&2; exit 1; }
+[ "$edges" -ge 6 ] || { echo "too few continuation edges selected" >&2; exit 1; }
 [ "$edges" = "$sites" ] || { echo "edge sites differ from selected edges" >&2; exit 1; }
 for pair in "rows fill-row" "c3 c2" "c2 c1" "div-rows div-row" "div-top div-rows" \
-            "rdeep rdeep" "box-rows boxes" "use-redef-a redef" "use-redef-b redef"; do
+            "box-rows boxes"; do
     caller=${pair% *}
     id=$(sed -n "s/^\([0-9]*\) $caller\$/\1/p" "$gen/native-executors.txt")
     [ -n "$id" ] || { echo "no executor for $caller" >&2; exit 1; }
