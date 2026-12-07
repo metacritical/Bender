@@ -10,6 +10,7 @@
 (import ./callgraph-walk :prefix "")
 (import ./callgraph-tier-a-ops :prefix "")
 (import ./callgraph-tier-a-flow :prefix "")
+(import ./callgraph-tier-a-deopt :prefix "")
 (import ./infer)
 (import ./callgraph-superops :prefix "superop/")
 
@@ -91,7 +92,9 @@
                    (get infer/numeric-types vty)))
       (unless vok (break [nil "intrinsic value type mismatch"]))
       (def vexpr (pending 1))
-      (break [[(string "    " mem " = (" cty ")(" vexpr ");")
+      # Deopt undo record (kept only when a later guard can deopt).
+      (break [[(string "@@NXTA_SAVE|" cty "|(" cty "*)((char*)(" pexpr ") + " koff ")")
+               (string "    " mem " = (" cty ")(" vexpr ");")
                (string "    s" dest " = " vexpr ";")]]))))
 
 (defn- emit-fn-c-1 [id d rt pt call-map emitted-names rts]
@@ -398,7 +401,8 @@
             dk
             (put decl-types slot dk))))
   (def lines @[])
-  (var used-externs @[])
+  # line indices of extern C calls (effects no deopt can undo)
+  (def extern-lines @[])
   (var used-externs @[])
   (each slot (sort (keys written))
     # Phase 1: a slot whose only writes are call destinations for a
@@ -711,7 +715,7 @@
                 (do (set pending @[])
                   (array/push lines
                               (string "    if (" (emit-slot (ins 2) arity)
-                                      " < 0) { fprintf(stderr, \"int div out of nonneg domain\\n\"); abort(); }"))
+                                      " < 0) NXTA_DEOPT(\"int div out of nonneg domain\");"))
                   (array/push lines
                               (string "    s" (ins 1) " = "
                                       (emit-slot (ins 2) arity) " / "
@@ -837,8 +841,8 @@
                 (do (set bad "unhandled op mktab")
                   (break))))
             # Step 11: array access. bender get-OOB returns nil, which has
-            # no unboxed representation — the native kernel aborts
-            # instead (documented opt-in divergence). In-bounds loops of
+            # no unboxed representation — the native kernel deopts to the
+            # boxed original instead, which returns or raises as the VM does. In-bounds loops of
             # the `for i 0 (length a)` shape never trip it.
             (= op 'len)
             (do (def lbase (get st (ins 2) :unknown))
@@ -866,7 +870,7 @@
                 (break))
               # tuples index the inline data directly (BenderTuple IS
               # const Bender*); length lives in the head. Arrays use
-              # ->data/->count. Bounds abort either way (fail loud).
+              # ->data/->count. Bounds deopt either way.
               (def garr (emit-slot (ins 2) arity))
               (def gidxd (emit-slot (ins 3) arity))
               (def gidx (string "(int64_t)(" gidxd ")"))
@@ -892,7 +896,7 @@
               (if (= :u64 (get decl-types (ins 1)))
                             (do
                               (array/push lines (string "    { double nxu_ = bender_unwrap_number(" gdata ");"))
-                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) { fprintf(stderr, \"u64 load domain error\\n\"); abort(); }"))
+                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) NXTA_DEOPT(\"u64 load domain error\");"))
                               (array/push lines (string "      s" (ins 1) " = (uint64_t)nxu_; }"))
                               nil)
                             (array/push lines
@@ -940,7 +944,7 @@
               (if (= :u64 (get decl-types (ins 1)))
                             (do
                               (array/push lines (string "    { double nxu_ = bender_unwrap_number(" gdata ");"))
-                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) { fprintf(stderr, \"u64 load domain error\\n\"); abort(); }"))
+                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) NXTA_DEOPT(\"u64 load domain error\");"))
                               (array/push lines (string "      s" (ins 1) " = (uint64_t)nxu_; }"))
                               nil)
                             (array/push lines
@@ -978,7 +982,7 @@
               (if (= :u64 (get decl-types (ins 1)))
                             (do
                               (array/push lines (string "    { double nxu_ = bender_unwrap_number(" gdata ");"))
-                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) { fprintf(stderr, \"u64 load domain error\\n\"); abort(); }"))
+                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) NXTA_DEOPT(\"u64 load domain error\");"))
                               (array/push lines (string "      s" (ins 1) " = (uint64_t)nxu_; }"))
                               nil)
                             (array/push lines
@@ -1018,12 +1022,15 @@
                               "array index out of bounds"
                               (loop-elide-upper? d pc (ins 1) (ins 2) id st))
               (array/push lines
+                          (string "@@NXTA_SAVE|Bender|&(" (emit-slot (ins 1) arity) "->data[(int64_t)("
+                                  (emit-slot (ins 2) arity) ")])"))
+              (array/push lines
                           (string "    " (emit-slot (ins 1) arity) "->data[(int64_t)("
                                   (emit-slot (ins 2) arity) ")] = bender_wrap_number("
                                   (emit-slot (ins 3) arity) ");")))))
             (= op 'puti)
             # puti: constant-index put (dst=ins1, value=ins2, index=ins3).
-            # Bounds abort like put (fail loud); the constant is int32
+            # Bounds deopt like put; the constant is int32
             # by construction (compiler range).
             (do (unless (and (= :array (get st (ins 1) :unknown))
                              (get infer/numeric-types (get st (ins 2) :unknown)))
@@ -1032,7 +1039,9 @@
               (array/push lines
                           (string "    if (" (ins 3) " < 0 || " (ins 3)
                                   " >= " (emit-slot (ins 1) arity)
-                                  "->count) { fprintf(stderr, \"array index out of bounds\\n\"); abort(); }"))
+                                  "->count) NXTA_DEOPT(\"array index out of bounds\");"))
+              (array/push lines
+                          (string "@@NXTA_SAVE|Bender|&(" (emit-slot (ins 1) arity) "->data[" (ins 3) "])"))
               (array/push lines
                           (string "    " (emit-slot (ins 1) arity) "->data[" (ins 3)
                                   "] = bender_wrap_number("
@@ -1052,7 +1061,7 @@
                                   (opaque-double-imm st (ins 2) (ins 3) op) ";")))
             # Stream F: u64-domain bitwise (int/u64 abstract semantics:
             # band/bor/bxor both-u64; shifts mask count & 63; negative
-            # count aborts, fail loud like OOB).
+            # count deopts, like OOB).
             (and (get emit-bit-c op)
                  (or (= :u64 (bit-operand-type st pt arity (ins 2)))
                      (= :u64 (bit-operand-type st pt arity (ins 3)))))
@@ -1071,7 +1080,7 @@
                 (and (or (= op 'sl) (= op 'sr)) u2 (not u3))
                 (do (array/push lines
                                 (string "    if (" (emit-slot (ins 3) arity)
-                                        " < 0) { fprintf(stderr, \"u64 shift count negative\\n\"); abort(); }"))
+                                        " < 0) NXTA_DEOPT(\"u64 shift count negative\");"))
                   (array/push lines
                               (string "    s" (ins 1) " = "
                                       (emit-slot (ins 2) arity)
@@ -1173,7 +1182,7 @@
               (def pslots (pres 1))
               (cond
                 # Stream F boundary casts; domains match boxed int/u64 /
-                # int/to-number errors exactly (abort = fail loud).
+                # int/to-number errors exactly (deopt; the boxed replay raises).
                 (= :u64-cast (pspec :c))
                 (do (def aslot (pslots 0))
                   (def aty (get st aslot :unknown))
@@ -1184,14 +1193,14 @@
                       (array/push lines
                                   (string "    if (!((double)(" ae ") >= 0.0 && (double)(" ae
                                           ") == floor((double)(" ae ")) && (double)(" ae
-                                          ") < 18446744073709551616.0)) { fprintf(stderr, \"u64 cast domain error\\n\"); abort(); }"))
+                                          ") < 18446744073709551616.0)) NXTA_DEOPT(\"u64 cast domain error\");"))
                       (array/push lines
                                   (string "    s" (ins 1) " = (uint64_t)(double)(" ae ");"))))
                   (set pending @[]))
                 (= :u64-to-num (pspec :c))
                 (do (def ae (emit-slot (pslots 0) arity))
                   (array/push lines
-                              (string "    if ((" ae ") > 9007199254740992ULL) { fprintf(stderr, \"u64 to-number out of range\\n\"); abort(); }"))
+                              (string "    if ((" ae ") > 9007199254740992ULL) NXTA_DEOPT(\"u64 to-number out of range\");"))
                   (if (= op 'tcall)
                     (array/push lines (string "    return (double)(" ae ");"))
                     (array/push lines (string "    s" (ins 1) " = (double)(" ae ");")))
@@ -1235,6 +1244,7 @@
                                             (string "return ")
                                             (string ct " s" (ins 1) " = "))
                                           extc "(" (string/join pending ", ") ");"))
+                      (array/push extern-lines (- (length lines) 1))
                       (set pending @[]))
                     (do (set bad "extern signature mismatch")
                       (break))))
@@ -1262,23 +1272,38 @@
                   # (ins 1) is never subsequently read for a real value
                   # (the whole-program lattice already fail-closes any
                   # attempt to use a :nil result as something concrete).
+                  # A callee that can deopt reports it through our own
+                  # nxta_dp; its effects are already undone, so we undo
+                  # ours and deopt too (the boxed replay redoes both).
+                  (def cdeopt (and tid (get tier-a-deopt-ids tid)))
+                  (def cargs (string/join (if cdeopt [;pending "nxta_dp"] pending) ", "))
+                  (def ccheck "    if (*nxta_dp) NXTA_DEOPT(\"callee deopt\");")
                   (if (and tid cname (= trt :nil) (not spread) (not= op 'tcall)
                             args-now)
                     (do (array/push lines
                                     (string "    " (emit-c-name cname)
-                                            "(" (string/join pending ", ") ");"))
+                                            "(" cargs ");"))
+                      (when cdeopt (array/push lines ccheck))
                       (set pending @[]))
                   (if (and tid cname ret-ok (not spread) (not= op 'tcall)
                             args-now)
                     (do (array/push lines
                                     (string "    s" (ins 1) " = "
-                                            (emit-c-name cname) "(" (string/join pending ", ") ");"))
+                                            (emit-c-name cname) "(" cargs ");"))
+                      (when cdeopt (array/push lines ccheck))
                       (set pending @[]))
                     (if (and tid cname (= trt rt) (not spread)
                               args-now)
                       (do (array/push lines
-                                      (string "    return " (emit-c-name cname)
-                                              "(" (string/join pending ", ") ");"))
+                                      (cond
+                                        (not cdeopt)
+                                        (string "    return " (emit-c-name cname)
+                                                "(" cargs ");")
+                                        (= rt :nil)
+                                        (string "    " (emit-c-name cname) "(" cargs "); "
+                                                "if (*nxta_dp) NXTA_DEOPT(\"callee deopt\"); return;")
+                                        (string "    { " ct " nxta_r_ = " (emit-c-name cname) "(" cargs "); "
+                                                "if (*nxta_dp) NXTA_DEOPT(\"callee deopt\"); return nxta_r_; }")))
                         (set pending @[]))
                       (do (when (os/getenv "BENDER_CALL_DEBUG")
                             (eprint "call-debug pc=" pc
@@ -1304,11 +1329,15 @@
             (do (set bad (string "unhandled op " op))
               (break)))
           (++ pc)))))
+  (def dpo (if bad nil (deopt-finish lines extern-lines code ct)))
+  (when (and dpo (dpo :bad)) (set bad (dpo :bad)))
   (if bad
     [nil bad]
     [{:code (string ct " " (emit-c-name (string (or (d :name) "?"))) "("
-             (string/join pdecls ", ") ") {\n" (string/join lines "\n") "\n}")
-      :externs used-externs}
+             (string/join (if (dpo :deopt) [;pdecls "int *nxta_dp"] pdecls) ", ")
+             ") {\n" (string/join (dpo :lines) "\n") "\n}")
+      :externs used-externs
+      :deopt (dpo :deopt)}
      nil]))
 
 # AI-authored (bytecode increment 2): Tier-A translates call superinstructions

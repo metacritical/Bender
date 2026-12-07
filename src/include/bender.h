@@ -2685,6 +2685,13 @@ BENDER_API Bender bender_call(BenderFunction *fun, int32_t argc, const Bender *a
  * or authority tables are refused before allocation/root/store. */
 BENDER_API Bender bender_native_leaf_original(BenderCFunction key);
 BENDER_API int bender_native_leaf_install(BenderCFunction key, Bender original);
+/* AI-authored exact boxed redirect (src/core/native_redirect.h). Called by a
+ * generated wrapper that must hand its call to the boxed original: returns 1
+ * when the VM called `self` directly from JOP_CALL/JOP_TAILCALL, in which
+ * case the wrapper returns the original FUNCTION and the VM calls it in
+ * place of the wrapper with the same arguments, frame and PC. Returns 0 for
+ * every other caller; the wrapper must then call the original itself. */
+BENDER_API int bender_native_redirect(BenderCFunction self);
 /* Process-unique, nonzero identity of the current VM lifetime (assigned by
  * bender_init). A thread-local cache of heap pointers in native code tags its
  * entries with it, so a later VM on the same thread never reads, roots or

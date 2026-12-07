@@ -308,7 +308,11 @@
           (if (get dispatch-names orig)
             (do
               (def boxed-sym (symbol (string orig "%boxed")))
-              (array/push kept (tuple (get f 0) boxed-sym ;(tuple/slice f 2)))
+              # AI-authored: bind the boxed function to <name>%boxed but
+              # keep its own name (a local defn inside an empty let), so
+              # frames, stack traces and error messages of the fallback
+              # read exactly as the interpreter's.
+              (array/push kept (tuple 'def boxed-sym (tuple 'let [] f)))
               (array/push kept
                           (tuple (tuple 'get
                                         (tuple 'get '(curenv)

@@ -25,7 +25,7 @@
              (pure-leaf/entry-form (get unit-raw-forms source) nm))
     (pure-leaf/descriptor id d source (slurp source))))
 
-(defn pure-leaf-wrapper [entry]
+(defn pure-leaf-wrapper [entry &opt deopt]
   (def id (entry :id))
   (def cn (string "n_guard_" id))
   (def nm (emit-c-string-literal (entry :name)))
@@ -43,10 +43,15 @@
     " if (argc == 2 && bender_checktype(argv[0], BENDER_NUMBER) && bender_checktype(argv[1], BENDER_NUMBER)) {\n"
     "  double a=bender_unwrap_number(argv[0]), b=bender_unwrap_number(argv[1]);\n"
     "  if (isfinite(a) && isfinite(b) && trunc(a)==a && trunc(b)==b && a>=INT32_MIN && a<=INT32_MAX && b>=INT32_MIN && b<=INT32_MAX && a>=0 && b>0 && !signbit(a)) {\n"
-    "   ++" cn "_hits; int64_t raw=" cn "_raw((int64_t)(int32_t)a, (int64_t)(int32_t)b);\n"
+    (if deopt
+      # The guard above already excludes every deopt input of the raw
+      # kernel; the flag is still honoured (AI-authored deopt protocol).
+      (string "   int nxta_d=0; int64_t raw=" cn "_raw((int64_t)(int32_t)a, (int64_t)(int32_t)b, &nxta_d);\n"
+              "   if (!nxta_d) {\n   ++" cn "_hits;\n")
+      (string "   ++" cn "_hits; int64_t raw=" cn "_raw((int64_t)(int32_t)a, (int64_t)(int32_t)b);\n"))
     "   Bender result=bender_wrap_number((double)raw);\n"
     "   bender_native_leaf_observe(" cn "_install,argc,argv,result);\n"
-    "   return result;\n  }\n }\n"
+    "   return result;\n  }\n" (if deopt "  }\n" "") " }\n"
     " ++" cn "_fallbacks; return bender_call(bender_unwrap_function(original), argc, argv);\n}\n"
     "static Bender " cn "_install(int32_t argc, Bender *argv) {\n"
     " if (argc!=1 || !bender_checktype(argv[0], BENDER_FUNCTION)) bender_panic(\"native pure leaf install refused\");\n"
@@ -58,7 +63,7 @@
     " if (!bender_native_leaf_install(" cn "_install,argv[0])) bender_panic(\"native pure leaf install refused\");\n"
     " return bender_wrap_cfunction(" cn "_wrapper);\n}\n"))
 
-(defn wrapper-for [nm pt rt telemetry-id &opt fallback]
+(defn wrapper-for [nm pt rt telemetry-id &opt fallback deopt]
   # fallback: the definition is unhinted, so its int-family params are
   # inferred from the static call sites only. Dynamic callers (a function
   # value passed to map/apply) can pass anything, so a guard failure
@@ -66,9 +71,15 @@
   # wrapper's VM-owned original, as for dispatch wrappers; it travels
   # with the wrapper to thread VMs) instead of panicking. Hinted
   # int params are the user's contract: a violation panics.
+  # deopt (AI-authored): the kernel takes a trailing int *nxta_dp and sets
+  # it, with its own stores undone, for an input outside its domain
+  # (tools/callgraph-tier-a.ben deopt-finish). The wrapper then hands the
+  # call to the boxed original exactly like a guard failure, so the VM
+  # raises its own error; every guard failure takes that path too, since
+  # the original is registered anyway.
   (def cn (emit-c-name nm))
   (def fail-action
-    (if fallback
+    (if (or fallback deopt)
       (string "goto " cn "_boxed_fallback;")
       nil))
   (def tid (string/format "%08X" telemetry-id))
@@ -172,12 +183,19 @@
                 (and (get int-hints rt) (not= int-policy :promote))
                 (boundary-wrap-int rt)
                 "bender_wrap_number"))
+  # The VM-called wrapper redirects the call to the original in place
+  # (bender_native_redirect: same frame shape, PC and tail flags as the
+  # interpreter); any other caller gets a nested bender_call.
   (def fallback-tail
-    (if fallback
+    (if (or fallback deopt)
       (string cn "_boxed_fallback: {\n"
               "    Bender fb = bender_native_leaf_original(" cn "_wrapper);\n"
               "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
-              "        bender_panicf(\"native " cn ": argument outside the inferred integer domain and no boxed fallback registered\");\n"
+              "        bender_panicf(\"native " cn ": "
+              (if deopt "input outside the native kernel's domain"
+                "argument outside the inferred integer domain")
+              " and no boxed fallback registered\");\n"
+              "    if (bender_native_redirect(" cn "_wrapper)) return fb;\n"
               "    return bender_call(bender_unwrap_function(fb), argc, argv);\n"
               "    }\n")
       ""))
@@ -200,11 +218,22 @@
                                   " called with %d arguments, expected " (length pt) "\", argc);")) " }\n"
           type-guards
           "    " cn "_TELEMETRY_HIT();\n"
-          (if (nil? rv)
+          (cond
+            deopt
+            (string "    int nxta_d = 0;\n"
+                    (if (nil? rv)
+                      (string "    " cn "(" ps (if (empty? pt) "" ", ") "&nxta_d);\n"
+                              "    if (nxta_d) goto " cn "_boxed_fallback;\n"
+                              "    return bender_wrap_nil();\n")
+                      (string "    " (emit-kernel-type (if (= rt :number) :double rt))
+                              " nxta_r = " cn "(" ps (if (empty? pt) "" ", ") "&nxta_d);\n"
+                              "    if (nxta_d) goto " cn "_boxed_fallback;\n"
+                              "    return " (if (= rv :identity) "nxta_r" (string rv "(nxta_r)")) ";\n")))
+            (nil? rv)
             (string "    " cn "(" ps ");\n    return bender_wrap_nil();\n")
-            (if (= rv :identity)
-              (string "    return " cn "(" ps ");\n")
-              (string "    return " rv "(" cn "(" ps "));\n")))
+            (= rv :identity)
+            (string "    return " cn "(" ps ");\n")
+            (string "    return " rv "(" cn "(" ps "));\n"))
           fallback-tail
           "}\n"
           "#undef " cn "_TELEMETRY_HIT\n#undef " cn "_TELEMETRY_ARITY_GUARD\n#undef " cn "_TELEMETRY_TYPE_GUARD\n"))

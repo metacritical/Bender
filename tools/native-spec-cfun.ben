@@ -14,7 +14,7 @@
 # return a number: a core math function at its own arity
 # (bender_native_pure_math_cfun), or the wrapper of a clean numeric Tier-A
 # kernel of this image (every parameter and the return :double/:number, no
-# extern C calls, no abort/panic/exit/print path, transitively through the
+# extern C calls, no abort/panic/exit/print/deopt path, transitively through the
 # kernels it calls) with all arguments numbers. Then the executor makes the
 # call's one poll, calls `cf` directly on the argument vector and continues
 # at the next PC. What the VM does besides that -- the C frame (only visible
@@ -31,7 +31,7 @@
 (def proto "static int nx_s4_pure_cfun(BenderCFunction cf, int32_t argc, const Bender *argv);\n")
 
 (def- numeric {:double true :number true})
-(def- unsafe ["abort(" "bender_panic" "fprintf(" "printf(" "exit("])
+(def- unsafe ["abort(" "bender_panic" "fprintf(" "printf(" "exit(" "NXTA_DEOPT(" "nxta_dp"])
 
 (defn- clean-kernels [kernels]
   (def plain (filter (fn [k] (and (k :id) (not (k :protected)) (not (k :dispatch)))) kernels))
