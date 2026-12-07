@@ -5,6 +5,25 @@
 #ifndef BENDER_AMALG
 #include <bender.h>
 #endif
+#include <string.h>
+
+/* AI-authored: push the literal run at `s` (up to the next '%' or `end`)
+ * and return where it stopped. A run that fits the capacity is copied at
+ * once, exactly what byte-at-a-time pushes do when they cannot grow or
+ * fail; otherwise one byte is pushed as before (growth, limits and a
+ * fixed-capacity buffer's partial writes stay byte-for-byte the same). */
+static const char *pp_push_literal(BenderBuffer *b, const char *s, const char *end) {
+    const char *run = s;
+    while (run < end && *run != '%') run++;
+    int32_t runlen = (int32_t)(run - s);
+    if ((int64_t) b->count + runlen <= b->capacity) {
+        memcpy(b->data + b->count, s, (size_t) runlen);
+        b->count += runlen;
+        return run;
+    }
+    bender_buffer_push_u8(b, (uint8_t) *s);
+    return s + 1;
+}
 
 enum PPIntegerMode {
     PP_INT_NONE, PP_INT_SIGNED, PP_INT_UNSIGNED, PP_INT_HEX, PP_INT_UPPER_HEX, PP_INT_OCTAL

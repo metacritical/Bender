@@ -20,7 +20,8 @@ cp test/native-leaf-calls.ben "$root/l.ben"
 BENDER_NO_PROFILE=1 ./build/bender --aot "$root/l.ben" --native \
     --no-auto-pgo --no-jit -o "$root/l" >"$root/build.log" 2>&1
 for fn in fused-lines fused-values hex-round-trip formats buffer-formats scans \
-          bad-format bad-leaf bad-scan assert-loop leaf-quantum; do
+          bad-format bad-leaf bad-scan assert-loop leaf-quantum fused-quantum \
+          fused-quantum2; do
     grep -q "^[0-9]* $fn\$" "$root/l-native/native-executors.txt" ||
         { echo "no executor emitted for $fn" >&2; exit 1; }
 done

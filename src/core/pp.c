@@ -1154,21 +1154,9 @@ void bender_buffer_format(
     int32_t arg = argstart;
     int32_t startlen = b->count;
     while (strfrmt < strfrmt_end) {
-        if (*strfrmt != '%') {
-            /* AI-authored: copy a literal run at once when it fits the
-             * capacity (exactly the byte-at-a-time pushes, which could not
-             * grow or fail); otherwise push one byte as before. */
-            const char *run = strfrmt;
-            while (run < strfrmt_end && *run != '%') run++;
-            int32_t runlen = (int32_t)(run - strfrmt);
-            if ((int64_t) b->count + runlen <= b->capacity) {
-                memcpy(b->data + b->count, strfrmt, (size_t) runlen);
-                b->count += runlen;
-                strfrmt = run;
-            } else {
-                bender_buffer_push_u8(b, (uint8_t) * strfrmt++);
-            }
-        } else if (*++strfrmt == '%')
+        if (*strfrmt != '%')
+            strfrmt = pp_push_literal(b, strfrmt, strfrmt_end);
+        else if (*++strfrmt == '%')
             bender_buffer_push_u8(b, (uint8_t) * strfrmt++); /* %% */
         else { /* format item */
             char form[MAX_FORMAT], item[MAX_ITEM];

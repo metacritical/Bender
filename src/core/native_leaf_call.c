@@ -85,6 +85,8 @@ static int leaf_format_arg_ok(int32_t argc, const Bender *argv, int32_t n) {
 
 BENDER_API BenderCFunction bender_native_leaf_cfun(Bender callee, int32_t argc,
         const Bender *argv) {
+    /* The forced-deoptimization differential routes every call to the VM. */
+    if (bender_native_force_deopt) return NULL;
     if (!bender_checktype(callee, BENDER_CFUNCTION)) return NULL;
     BenderCFunction cf = bender_unwrap_cfunction(callee);
     if (cf == cfun_string_format)

@@ -291,6 +291,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/tvec.h src/core/tvec_foreign.
 					src/core/native_fill_primitive.h \
 					src/core/native_format_fusion.h \
 					src/core/native_leaf_call.h \
+					src/core/gc_charge.h \
 					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
@@ -368,6 +369,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_fill_primitive.c \
 				   src/core/native_format_fusion.c \
 				   src/core/native_leaf_call.c \
+				   src/core/gc_charge.c \
 				   src/core/execmem.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \

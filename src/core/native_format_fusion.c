@@ -25,12 +25,13 @@
 #include "fiber.h"
 #include "gc.h"
 #include "util.h"
-#include "native_fib_frame.h"
+#include "native_fill_primitive.h"
+#include "gc_charge.h"
 #include "native_format_fusion.h"
 #endif
 #include <string.h>
 
-#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+#if defined(BENDER_NATIVE_LINKED_PRIMS)
 
 /* Addresses of the actual core functions. An ldc constant or a matching
  * instruction word alone is not proof of callee identity. */
@@ -88,7 +89,7 @@ static int native_format_ready(BenderFiber *fiber, int32_t argc) {
 int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
                               Bender push_callee, int32_t argc,
                               const Bender *argv, Bender dest, Bender *out) {
-#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+#if defined(BENDER_NATIVE_LINKED_PRIMS)
     if (argc < 1) return 0;
     if (!bender_checktype(format_callee, BENDER_CFUNCTION) ||
             bender_unwrap_cfunction(format_callee) != cfun_string_format) return 0;
@@ -111,7 +112,10 @@ int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
     if (!native_format_ready(fiber, argc)) return 0;
     /* The two original CALL polls are charged together. If they would
      * park, the VM re-executes the unmodified first CALL PC. */
-    if (!bender_native_poll_room(2)) return -1;
+    /* With fewer than two polls left the VM would run string/format and
+     * park at buffer/push-string's poll; decline so the ordinary per-CALL
+     * code below (leaf call, then the VM) parks exactly there. */
+    if (!bender_native_poll_room(2)) return 0;
 
     BenderBuffer view;
     memset(&view, 0, sizeof(view));
@@ -127,6 +131,10 @@ int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
     bender_buffer_format(&view, (const char *)fmt, 0, argc,
                          fiber->data + fiber->frame);
     bender_fiber_popframe(fiber);
+    /* The VM would have allocated string/format's result string here and
+     * dropped it at once: charge that birth to the collection triggers so
+     * collections land where they would in the VM. */
+    bender_gc_charge_birth(sizeof(BenderStringHead) + (size_t) view.count + 1);
     bender_native_poll_consume(1); /* buffer/push-string's CALL */
     buffer->count += view.count;
     *out = dest;

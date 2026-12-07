@@ -239,6 +239,7 @@ core_src = [
   'src/core/native_fill_primitive.c',
   'src/core/native_format_fusion.c',
   'src/core/native_leaf_call.c',
+  'src/core/gc_charge.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',

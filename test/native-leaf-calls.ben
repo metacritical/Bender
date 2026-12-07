@@ -115,6 +115,35 @@
     (+= acc (length (string/format "%d-%x" i i)))
     (+= acc (scan-number "7")))
   acc)
+# A fused site in a timesliced task: with fewer than two polls left the VM
+# runs string/format and parks at buffer/push-string's poll, so the fusion
+# must decline there (every slice boundary shifts otherwise).
+(defn fused-quantum [n]
+  (def buf (buffer/new 4096))
+  (for i 0 n
+    (note :a)
+    (buffer/push-string buf (string/format "%d\n" i))
+    (when (> (length buf) 2000) (buffer/clear buf)))
+  (length buf))
+(defn fused-quantum2 [n]
+  (def buf (buffer/new 4096))
+  (for i 0 n
+    (note :a)
+    (buffer/push-string buf (string/format "%x;" i))
+    (buffer/push-string buf (string/format "%d\n" i))
+    (when (> (length buf) 2000) (buffer/clear buf)))
+  (length buf))
+(defn quantum-with [task]
+  (array/clear qlog)
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn [] (ev/give done [:a (task 3000)])))
+  (ev/go (fn []
+    (for i 0 20000 (note :b))
+    (ev/give done [:b 20000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
 (defn quantum-run []
   (ev/timeslice true)
   (def done (ev/chan 4))
@@ -156,6 +185,8 @@
   (print "bad-scan " (catch (fn [] (bad-scan 10))))
   (print "assert " (catch (fn [] (assert-loop 10))))
   (print "quantum " (string/format "%j" (quantum-run)))
+  (print "fused-quantum " (string/format "%j" (quantum-with fused-quantum)))
+  (print "fused-quantum2 " (string/format "%j" (quantum-with fused-quantum2)))
   # Native images only: leaf calls do not reach the VM (stderr).
   (def entry (get (curenv) 'executor-global-stats))
   (when entry

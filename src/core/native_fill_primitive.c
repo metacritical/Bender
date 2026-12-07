@@ -5,12 +5,11 @@
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
-#include "native_fib_frame.h"
 #include "native_fill_primitive.h"
 #endif
 #include <string.h>
 
-#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+#if defined(BENDER_NATIVE_LINKED_PRIMS)
 /* Compare the executable's actual core function addresses. An opaque AOT
  * constant or the preceding load instruction alone proves no identity. */
 extern Bender cfun_rng_uniform(int32_t, Bender *);
@@ -40,7 +39,7 @@ static int native_fill_call_ready(BenderFiber *fiber, int32_t argc) {
 
 int bender_native_rng_draw(BenderFiber *fiber, Bender callee, int32_t argc,
                            const Bender *argv, Bender *out) {
-#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+#if defined(BENDER_NATIVE_LINKED_PRIMS)
     if (argc != 1 || !bender_checktype(callee, BENDER_CFUNCTION) ||
             bender_unwrap_cfunction(callee) != cfun_rng_uniform) return 0;
     BenderRNG *rng = bender_checkabstract(argv[0], &bender_rng_type);
@@ -56,7 +55,7 @@ int bender_native_rng_draw(BenderFiber *fiber, Bender callee, int32_t argc,
 
 int bender_native_f64_append(BenderFiber *fiber, Bender callee, int32_t argc,
                              const Bender *argv, Bender *out) {
-#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+#if defined(BENDER_NATIVE_LINKED_PRIMS)
     if (argc != 3 || !bender_checktype(callee, BENDER_CFUNCTION) ||
             bender_unwrap_cfunction(callee) != cfun_buffer_push_float64 ||
             !bender_checktype(argv[0], BENDER_BUFFER) || !bender_checktype(argv[1], BENDER_KEYWORD) ||
