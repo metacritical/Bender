@@ -20,7 +20,9 @@ grep 'numeric-nested' "$root/generated/native-executors.txt"
 # boundaries) are admitted, including through the imported mixed module.
 grep 'boundary' "$root/generated/native-executors.txt"
 grep 'unsupported-loop' "$root/generated/native-executors.txt"
-if grep 'unsupported-bit' "$root/generated/native-executors.txt"; then exit 1; fi
+# AI-authored (Phase 3h step 4): bit immediates (borim) are lowered now, so
+# the former unsupported-bit fixture becomes an executor.
+grep 'unsupported-bit' "$root/generated/native-executors.txt"
 # Fast-path calls must be emitted, not just the generic VM boundaries.
 grep -q 'bender_native_array_put_fast' "$root/generated/native.c"
 grep -q 'bender_native_buffer_put_fast' "$root/generated/native.c"

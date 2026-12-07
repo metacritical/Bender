@@ -20,6 +20,10 @@ VERIFIER = ROOT / "src/core/native_registry.c"
 ASSEMBLER = ROOT / "src/core/asm.c"
 COMPAT = ROOT / "tools/bytecode-compat.ben"
 SHIFTS = {"sl", "slim", "sr", "srim", "sru", "sruim"}
+# AI-authored (Phase 3h step 4): the bit immediates are lowered under the
+# same descriptor contract as shifts (shift_boundary_contract 2).
+BIT_IMMEDIATES = {"borim", "bandim", "bxorim"}
+CONTRACT = SHIFTS | BIT_IMMEDIATES
 
 
 def one(pattern, text, source):
@@ -134,8 +138,8 @@ def main():
         return 1
     failures = []
     for label, difference in (
-        ("unexpected unguarded emitter opcodes", (emitted - verified) - SHIFTS),
-        ("missing shift boundaries", SHIFTS - emitted),
+        ("unexpected unguarded emitter opcodes", (emitted - verified) - CONTRACT),
+        ("missing contract-guarded opcodes", CONTRACT - emitted),
         ("verifier-only (emitter never admits)", verified - emitted),
     ):
         if difference:
