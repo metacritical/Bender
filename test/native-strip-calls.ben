@@ -1,0 +1,205 @@
+# AI-authored fixture for Phase 3h step 5: calls inlined into unboxed loop
+# strips (tools/native-loop-strip-call.ben). Every c-* loop must become an
+# admitted strip; every line printed must equal the interpreter's
+# (test/suite-native-strip-calls.sh): results, error messages and the
+# frames (name and PC) of every error raised inside an inlined callee, the
+# interleaving of two ev tasks that depends on every poll the inlined calls
+# charge, and values after collections.
+
+# A clean numeric Tier-A kernel, defined first: mkimage binds Tier-A names
+# to their wrappers, which would shift later definitions' upvalue slots.
+(defn kern {:hint {:params [:double :double] :returns :double}} [i j]
+  (/ 1.0 (+ (* (+ i j) (+ i j 1)) 1)))
+
+(def masks (array/new-filled 33 0))
+(for k 0 33 (put masks k (- (blshift 1 (min k 31)) 1)))
+(def K @[3 5 7 11 13 17 19 23])
+(def SCALE 0.25)
+
+# Bit ops, a global array read and a nested call (rotr -> lsr).
+(defn lsr [x n] (band (brshift x n) (masks (- 32 n))))
+(defn rotr [x n] (bor (lsr x n) (blshift x (- 32 n))))
+(defn wrap [x] (- (mod (+ x 2147483648) 4294967296) 2147483648))
+
+(defn c-rot [xs out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (put out i (wrap (+ (rotr x 7) (lsr x 3) (K (band i 7)))))
+    (++ i)))
+
+# Forward branches and joins, a tail call, a numeric global.
+(defn clampsq [x lo hi] (if (< x lo) lo (if (> x hi) hi (* x x))))
+(defn tailf [x] (clampsq (+ x 1) -5 5))
+(defn scaled [x] (* x SCALE))
+
+(defn c-num [xs out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (put out i (+ (tailf x) (scaled x) (clampsq x 0 2)))
+    (++ i)))
+
+# Boolean arguments and results, `not`.
+(defn pick [b x y] (if b x y))
+(defn neg? [x] (< x 0))
+
+(defn c-bool [xs out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (def b (neg? x))
+    (put out i (+ (pick b 1 2) (pick (not b) 10 20) (if (not (> x 3)) 100 0)))
+    (++ i)))
+
+# `not` in a loop that is not a strip (nested cycle): the executor's call
+# ladder evaluates it in place.
+(defn e-not [xs out start n]
+  (var i start)
+  (while (< i n)
+    (var j 0)
+    (var c 0)
+    (while (< j 3) (++ j) (++ c))
+    (def x (xs i))
+    (put out i (+ c (if (not (< x 0)) 5 7) (if (not x) 100 0) (if (not (= x 7)) 1000 0)))
+    (++ i)))
+
+# Core math cfunctions and the Tier-A kernel `kern`.
+(defn frac [x] (- x (math/floor x)))
+
+(defn c-math [xs out start n]
+  (var i start)
+  (while (< i n)
+    (def x (xs i))
+    (put out i (+ (frac x) (math/sqrt (math/abs x)) (kern x 2)))
+    (++ i)))
+
+# A loop whose only handle is a numeric upvalue (no call).
+(var vbias 0.5)
+(defn c-glob [xs out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (* (xs i) vbias))
+    (++ i)))
+
+# A global array passed to an inlined callee that reads it.
+(defn kat [arr i] (+ (arr i) 1))
+(defn c-arg [xs out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (+ (xs i) (kat K (band i 7))))
+    (++ i)))
+
+# A var a callee reads changes between runs (the strip reads it at entry).
+(var vscale 0.5)
+(defn vscaled [x] (* x vscale))
+(defn c-var [xs out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (vscaled (xs i)))
+    (++ i)))
+
+# Redefinition: each loop calls the definition in scope where it was defined.
+(defn redef [x] (* x 10))
+(defn c-redef-a [xs out start n]
+  (var i start)
+  (while (< i n) (put out i (redef (xs i))) (++ i)))
+(defn redef [x] (* x 100))
+(defn c-redef-b [xs out start n]
+  (var i start)
+  (while (< i n) (put out i (redef (xs i))) (++ i)))
+
+# Rebinding: a var callee changes between runs (unresolved: no site).
+(defn plus1 [x] (+ x 1))
+(var hook plus1)
+(defn c-hook [xs out start n]
+  (var i start)
+  (while (< i n)
+    (put out i (hook (xs i)))
+    (++ i)))
+
+(def xs @[0 1 -1 2 7 -7 100 -100 2147483647 -2147483648 65535 3 4 5 6 8
+          1.5 -0.5 0.25 -2.75 9 10 11 12])
+(def np (length xs))
+
+(defn bits [x] (if (number? x) (string/format "%.17g" x) (string/format "%q" x)))
+
+(defn run-one [f out start n]
+  (def fb (fiber/new (fn [] (f xs out start n)) :e))
+  (def r (resume fb))
+  (if (= (fiber/status fb) :error)
+    (do
+      (def frames (debug/stack fb))
+      (def where @[])
+      (each fr frames (array/push where (string (fr :name) "@" (fr :pc))))
+      [r (string/join where ",")])
+    nil))
+
+(defn run [lbl f]
+  (def out (array/new-filled np nil))
+  (var start 0)
+  (def errs @[])
+  (while (< start np)
+    (def e (run-one f out start np))
+    (if e
+      (do
+        (var k start)
+        (while (not (nil? (out k))) (++ k))
+        (array/push errs (string k ":" (e 1) ":" (e 0)))
+        (put out k :err)
+        (set start (+ k 1)))
+      (set start np)))
+  (prin lbl)
+  (each x out (prin " " (if (= x :err) "E" (bits x))))
+  (print)
+  (each e errs (print lbl " error " e)))
+
+(defn all-runs []
+  (each [lbl f] [["c-rot" c-rot] ["c-num" c-num] ["c-bool" c-bool] ["c-math" c-math]
+                 ["e-not" e-not] ["c-arg" c-arg] ["c-glob" c-glob] ["c-var" c-var] ["c-redef-a" c-redef-a] ["c-redef-b" c-redef-b]
+                 ["c-hook" c-hook]]
+    (run lbl f)))
+
+# --- quantum: two ev tasks interleave at every poll the strips charge.
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(def ints @[0 1 -1 2 7 -7 100 -100 65535 3 4 5 6 8 9 10])
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (def out (array/new-filled 16 0))
+    (for j 0 60
+      (note :a)
+      (c-rot ints out 0 16)
+      (c-num ints out 0 16)
+      (c-bool ints out 0 16)
+      (c-math ints out 0 16)
+      (each x out (+= acc x)))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 30000 (note :b))
+    (ev/give done [:b 30000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(defn main [&]
+  # A non-boolean first argument keeps `pick` out of Tier-A (its types are
+  # inferred from call sites), so the strip inlines its bytecode.
+  (print "pick " (pick nil 1 2) " " (pick 0 1 2))
+  (all-runs)
+  (set hook (fn [x] (* x 3)))
+  (run "c-hook-rebound" c-hook)
+  (set hook plus1)
+  (set vscale 3)
+  (run "c-var-rebound" c-var)
+  (for i 0 3 (gccollect))
+  (all-runs)
+  (print "quantum " (string/format "%q" (quantum-run))))
+
+(os/exit (do (main) 0))

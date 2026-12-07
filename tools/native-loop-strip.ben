@@ -43,6 +43,8 @@
 (import ./native-loop-strip-plan :as lsp)
 (import ./native-loop-strip-array :as lsa)
 (import ./native-loop-strip-int :as lsi)
+# AI-authored (Phase 3h step 5): inlined calls and constant/upvalue handles.
+(import ./native-loop-strip-call-emit :as lsc)
 
 (defn plan [d eligible skip] (lsp/plan d eligible skip))
 
@@ -79,11 +81,13 @@
   (each slot (p :written)
     (def t0 (st slot))
     (def t (if (lsp/base-of t0) (lsp/base-of t0) t0))
+    (def hx (lsc/publish-expr p t))
     # :dead (tools/native-loop-strip-plan.ben): never read again, not published.
+    (if hx (array/push lines (string "s[" slot "] = " hx ";"))
     (if (if t (not= t :dead) false) (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
                                     "s[" slot "] = "
                                     (if (= t :num) "bender_wrap_number(" "bender_wrap_boolean(")
-                                    (local slot t) ");"))))
+                                    (local slot t) ");")))))
   lines)
 
 (defn- publish [out p sa sb]
@@ -154,13 +158,14 @@
         (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
     (emit-exit out p pc target)))
 
-(defn- emit-op [out p pc row]
+(defn- emit-op-1 [out p pc row]
   (def op (row :op))
   (def args (row :args))
   (def uses (row :uses))
   (def dst (first (row :defs)))
   (def fmas (p :fmas))
   (cond
+    (lsc/emits? p pc) (lsc/emit-row out p pc row local (fn [k] (xb-label p k)))
     # AI-authored: a math/fma site (tools/native-loop-strip-plan.ben,
     # fma-site): JOP_CALL's native-stack overflow check, its stack checks
     # (no pending argument, the three pushes within maxstack) and its one
@@ -225,6 +230,11 @@
   (if (if dst ((p :lazy) dst) false) (out "nxls_w" (string dst) "_ = 1;"))
   (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
 
+(defn- emit-op [out p pc row]
+  # AI-authored (Phase 3h step 5): a PC inside an inlined call site before
+  # its call emits nothing; the call emits the site and retires its PCs.
+  (if (lsc/inside? p pc) nil (emit-op-1 out p pc row)))
+
 # AI-authored: GCC and clang alike (both are GCC-compatible on the aarch64
 # targets this strip supports). The strip used to require __clang__ only for
 # its strict-FP pragma, so a GCC-built runtime or image silently ran every
@@ -272,6 +282,7 @@
       # Only the canonical boolean words, so a republished slot is unchanged.
       :bool (out "if (s[" id "].u64 != bender_wrap_true().u64 && s[" id "].u64 != bender_wrap_false().u64) NXLS_RETURN(-1);")
       nil))
+  (lsc/emit-entry out p)
   (lsa/entry out p)
   (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'entry) out p))
   (each slot (sort (keys (p :lazy))) (out "int nxls_w" (string slot) "_ = 0;"))
@@ -383,7 +394,8 @@
   (out "nxls_cap_ = " (string (if (p :vector)
                                 (if fq ((typed-fn "native-loop-strip-vector.ben" 'chunk-of) (p :vector))
                                   (typed-fn "native-loop-strip-vector.ben" 'chunk))
-                                (if fq (* chunk fq) chunk))) "; nxls_last_ = 0;")
+                                (if fq (* chunk fq)
+                                  (if (p :site-polls) (* chunk (+ 1 (p :site-polls))) chunk)))) "; nxls_last_ = 0;")
   (out "if (*nxls_view_.quantum) {")
   (out "  int32_t nxls_rem_ = *nxls_view_.remaining;")
   (out "  if (nxls_rem_ < 1) NXLS_RETURN(-1);")
@@ -470,8 +482,15 @@
     (++ i))
   (var shifts false)
   (set i 0)
-  (while (< i (length hs)) (if (lsi/shifts? (plans (hs i))) (set shifts true)) (++ i))
+  (while (< i (length hs))
+    (if (lsi/shifts? (plans (hs i))) (set shifts true))
+    (if (lsc/shifts? (plans (hs i))) (set shifts true))
+    (++ i))
   (if shifts (out lsi/helpers))
+  (var sites false)
+  (set i 0)
+  (while (< i (length hs)) (if ((plans (hs i)) :calls-cx) (set sites true)) (++ i))
+  (if sites (lsc/prelude out plans))
   # AI-authored (Phase 3h step 4): a strip with boxed receivers also gets a
   # byte variant (<name>_b, tools/native-loop-strip-array.ben) for BUFFER and
   # STRING receivers; the array variant tail-calls it at entry (NXLS_BYTES),

@@ -27,6 +27,9 @@
 # AI-authored (Phase 3h step 4): bit, shift and mod/rem/divf ops
 # (tools/native-loop-strip-int.ben). They read and write :num like + and *.
 (import ./native-loop-strip-int :as lsi)
+# AI-authored (Phase 3h step 5): calls, constant and upvalue handles
+# (tools/native-loop-strip-call.ben).
+(import ./native-loop-strip-call :as lsc)
 
 (def binary-ops {'add "+" 'addd "+" 'sub "-" 'subd "-" 'mul "*" 'muld "*" 'div "/" 'divd "/"})
 (def immediate-ops {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
@@ -147,7 +150,13 @@
       (-- pc)))
   live)
 
-(defn- run-pass [d rows h l guards header-in fresh live]
+# The op tables and helpers the call module shares (its callee bodies are
+# typed and emitted like the strip's own ops).
+(def strip-ops @{:binary binary-ops :immediate immediate-ops :compare compare-ops
+                 :compare-imm compare-imm-ops :read read-ops :live live-in
+                 :finite finite-constant?})
+
+(defn- run-pass [cx d rows h l guards header-in fresh live]
   (def incoming @{h (table/clone header-in)})
   (def optypes @{})
   (def before @{})
@@ -160,6 +169,7 @@
   (defn need [st slot type]
     (def cur (st slot))
     (cond
+      (lsc/handle-kw? cx cur) (if (= type :num) (lsc/retry-num cx cur) (error :operand-type))
       (nil? cur) (do (guard slot type) (put st slot type))
       (base-of cur)
       (do (check (= (base-of cur) type) :operand-type)
@@ -178,6 +188,9 @@
       (cond
         (= a b) (put out slot a)
         (if (= a :dead) true (= b :dead)) (put out slot :dead)
+        # A handle joins only with itself (handled above).
+        (if (lsc/handle-kw? cx a) true (lsc/handle-kw? cx b))
+        (if ((live target) slot) (error :type-join) (put out slot :dead))
         (nil? a) (put out slot (lazy b))
         (nil? b) (put out slot (lazy a))
         (= (base a) (base b)) (put out slot (lazy a))
@@ -195,6 +208,7 @@
     (def st (table/clone state))
     (var result nil)
     (cond
+      (lsc/owns? cx pc row st) (set result (lsc/pass cx st pc row need base))
       (if (binary-ops op) true (if (immediate-ops op) true (lsi/op? op)))
       (do (each u (row :uses) (need st u :num)) (set result :num))
       (if (compare-ops op) true (compare-imm-ops op))
@@ -222,7 +236,9 @@
             (check (if (= cur :num) true (= cur :bool)) :op-move-receiver))
           (set result (st u)))
       (if arrays-on (read-ops op) false)
-      (do (if (= :slot (read-ops op)) (need st (args 2) :num))
+      (do # A receiver some handle load writes must hold that handle here.
+          (check (not (lsc/handle-slot? cx (args 1))) :handle-receiver-state)
+          (if (= :slot (read-ops op)) (need st (args 2) :num))
           (set result :num))
       (if arrays-on (write-ops op) false)
       (do (need st (args 1) :num)
@@ -269,15 +285,17 @@
         (++ i))
       out)))
 
-(defn- receivers [rows h l]
-  # Container slots of the region's array ops (:arr wins over :seq).
+(defn- receivers [cx rows h l]
+  # Container slots of the region's array ops (:arr wins over :seq). A
+  # receiver a handle load writes in the region is the call module's.
   (def out @{})
   (var pc h)
   (while (<= pc l)
     (def row (rows pc))
     (def op (row :op))
     (if (if arrays-on (read-ops op) false)
-      (if (out ((row :args) 1)) nil (put out ((row :args) 1) :seq)))
+      (if (out ((row :args) 1)) nil
+        (if (lsc/handle-slot? cx ((row :args) 1)) nil (put out ((row :args) 1) :seq))))
     (if (if arrays-on (write-ops op) false) (put out ((row :args) 0) :arr))
     (++ pc))
   (set pc h)
@@ -286,8 +304,8 @@
     (++ pc))
   (typed-receivers rows h l out))
 
-(defn- solve [d rows h l]
-  (def guards (receivers rows h l))
+(defn- solve [cx d rows h l]
+  (def guards (receivers cx rows h l))
   (def live (live-in rows))
   (var result nil)
   (var rounds 0)
@@ -295,8 +313,8 @@
     (++ rounds)
     (check (<= rounds 80) :guard-nonconvergence)
     (def fresh @{})
-    (def a (run-pass d rows h l guards (table/clone guards) fresh live))
-    (def b (if (empty? fresh) (run-pass d rows h l guards (a :latch) fresh live) nil))
+    (def a (run-pass cx d rows h l guards (table/clone guards) fresh live))
+    (def b (if (empty? fresh) (run-pass cx d rows h l guards (a :latch) fresh live) nil))
     (if (empty? fresh)
       (do
         (check (deep= (a :latch) (b :latch)) :loop-state-unstable)
@@ -305,9 +323,15 @@
       (merge-into guards fresh)))
   result)
 
-(defn- region [d rows facts h l backedges]
+(defn- fma-pc? [d rows pc]
+  (if (fma-site d rows pc) true
+    (if (if (> pc 0) (fma-site d rows (- pc 1)) false) true
+      (if (> pc 1) (if (fma-site d rows (- pc 2)) true false) false))))
+
+(defn- region [d rows facts h l backedges seed]
   (structure rows facts h l backedges)
-  (def solved (solve d rows h l))
+  (def cx (lsc/scan (lsc/context d rows facts h l strip-ops seed) (fn [pc] (fma-pc? d rows pc))))
+  (def solved (solve cx d rows h l))
   (def written @[])
   (def constants @[])
   # AI-authored: math/fma sites, push3 PC -> [constant index, call PC].
@@ -327,7 +351,7 @@
   (while (<= pc l)
     (def row (rows pc))
     (each s (row :defs) (if (cfg/contains? written s) nil (array/push written s)))
-    (if (= 'ldc (row :op))
+    (if (if (= 'ldc (row :op)) (nil? ((cx :load) pc)) false)
       (if (fmas (- pc 1)) nil
         (if (cfg/contains? constants ((row :args) 1)) nil (array/push constants ((row :args) 1)))))
     (++ pc))
@@ -361,7 +385,7 @@
    :lazy lazies :receivers recv :calls calls
    :name (d :name)})
   (if (empty? fmas) nil (do (put p :fmas fmas) (put p :call1 call1)))
-  p)
+  (lsc/finish cx p))
 
 (def- admitted-ops (if arrays-on '[ldi ldc ldt ldf movn movf jmp jmpif jmpno call1 in get inim geti put puti]
                      '[ldi ldc ldt ldf movn movf jmp jmpif jmpno]))
@@ -409,7 +433,14 @@
         (if (skip h)
           (log d h l "narrow-strip")
           (do
-            (def r (planner/attempt (fn [] (region d rows facts h l backedges))))
+            # A handle used as a number re-plans the loop with that
+            # handle numeric (tools/native-loop-strip-call.ben).
+            (def seed @{:num @{}})
+            (var r (planner/attempt (fn [] (region d rows facts h l backedges seed))))
+            (var tries 0)
+            (while (if (= :retry-handle (r :reason)) (< tries 16) false)
+              (++ tries)
+              (set r (planner/attempt (fn [] (region d rows facts h l backedges seed)))))
             (if (r :ok)
               (do (put plans h (r :value)) (log d h l "admitted"))
               (log d h l (string "refused " (r :reason) (unsupported-ops rows h l))))))))

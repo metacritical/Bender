@@ -130,7 +130,7 @@
                     (put new-shapes code-id true)
                     (put shape-key->id ckey code-id))
                   @{:fn fname :code (string "nx_" code-id "_code") :code-id code-id
-                    :arity (d :arity) :name name :c (built :c)
+                    :arity (d :arity) :name name :c (built :c) :cid cid :d d
                     # Bodies on the deepest nesting chain, this one included.
                     :depth (+ 1 (nested-depth 0))
                     # VM frames along the deepest chain: slots, frame
@@ -180,7 +180,120 @@
       (buffer/push-string c (string "static int " ((memo cid) :fn)
                                     "(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g);\n")))
     (each cid order (buffer/push-string c ((memo cid) :c))))
-  @{:sites sites :c (string c) :lines lines :shapes new-shapes})
+  @{:sites sites :c (string c) :lines lines :shapes new-shapes :bodies memo})
+
+# AI-authored (Phase 3h step 5): call resolution for inlined calls in loop
+# strips (tools/native-loop-strip-call.ben). (resolver cid) is
+# {:resolve (fn [pc]) :data (fn [load-row])} for definition cid: :resolve
+# returns nil or the callee of the call at that PC,
+#   {:kind :fn ...}      a helper body exists (its descriptor proves identity)
+#   {:kind :kernel ...}  a clean numeric Tier-A kernel bound by its wrapper
+#   {:kind :cfun :argc}  a pure core math cfunction
+#   {:kind :not :argc 1} the core `not`
+# (a :fn callee carries :calls, its own resolver), and :data is true when an
+# ldc/ldu row loads a data value (data-names below).
+# opts: :defs :call-map :core-call-map :bodies (plan's) :kernels (name ->
+# {:cname :argc :proto}) :data-names. No gensym-producing macros
+# (loaded mid-analysis).
+(def- strip-math-arity
+  {"math/floor" 1 "math/ceil" 1 "math/sqrt" 1 "math/sin" 1 "math/cos" 1 "math/tan" 1
+   "math/exp" 1 "math/log" 1 "math/abs" 1 "math/trunc" 1 "math/round" 1
+   "math/pow" 2 "math/atan2" 2 "math/hypot" 2 "math/fma" 3})
+
+# Top-level names bound by `def` to an array, tuple, buffer or string literal
+# or constructor call: a one-argument call of such a value in a loop is an
+# element read (tools/native-loop-strip-call.ben). Only a choice of what to
+# try: the strip still checks the live value at entry.
+(def- data-ctors
+  {'array/slice true 'array/new-filled true 'array/new true 'array true
+   'array/concat true 'tuple true 'tuple/slice true 'buffer/new true
+   'buffer/new-filled true 'buffer true 'string true})
+(defn data-names [unit-forms]
+  (def out @{})
+  (def fs (values unit-forms))
+  (var i 0)
+  (while (< i (length fs))
+    (def forms (fs i))
+    (var j 0)
+    (while (< j (length forms))
+      (def f (forms j))
+      (if (if (tuple? f) (if (>= (length f) 3) (= 'def (f 0)) false) false)
+        (do (def v (last f))
+            (if (symbol? (f 1))
+              (if (if (array? v) true
+                    (if (buffer? v) true
+                      (if (tuple? v) (if (> (length v) 0) (not (nil? (data-ctors (v 0)))) false) false)))
+                (put out (string (f 1)) true)))))
+      (++ j))
+    (++ i))
+  out)
+
+(defn strip-resolver [opts]
+  (def defs (opts :defs))
+  (def call-map (opts :call-map))
+  (def core-map (if (opts :core-call-map) (opts :core-call-map) @{}))
+  (def bodies (if (opts :bodies) (opts :bodies) @{}))
+  (def kernels (if (opts :kernels) (opts :kernels) @{}))
+  (def cache @{})
+  (var resolver nil)
+  (defn info-at [cid pc]
+    (def cm (get call-map cid))
+    (def tid (if cm (get cm pc) nil))
+    (def km (get core-map cid))
+    (def core (if km (get km pc) nil))
+    (cond
+      (number? tid)
+      (do (def b (get bodies tid))
+          (def info (get defs tid))
+          (def d (if info (info :d) nil))
+          (def kern (if d (get kernels (string (d :name))) nil))
+          (cond
+            b @{:kind :fn :cid tid :d (b :d) :code (b :code) :headroom (b :headroom)
+                :calls (resolver tid)}
+            kern @{:kind :kernel :cname (kern :cname) :argc (kern :argc) :proto (kern :proto)}
+            nil))
+      (= core "not") @{:kind :not :argc 1}
+      (get strip-math-arity core) @{:kind :cfun :argc (get strip-math-arity core)}
+      nil))
+  (def data-names (if (opts :data-names) (opts :data-names) @{}))
+  # The name of upvalue (envidx, slot) of definition d: the one non-gensym
+  # name its symbolmap gives that capture, else nil (a heuristic: a wrong
+  # name only changes which loops are tried).
+  (defn upname [d envidx upidx cid]
+    (def names @{})
+    (def sm (if (d :symbolmap) (d :symbolmap) []))
+    (var i 0)
+    (while (< i (length sm))
+      (def e (sm i))
+      (if (if (= 4 (length e)) (if (= :upvalue (e 0)) (if (= (e 1) envidx) (= (e 2) upidx) false) false) false)
+        (do (def nm (string (e 3)))
+            (if (string/has-prefix? "_" nm) nil (put names nm true))))
+      (++ i))
+    (def ks (keys names))
+    (if (= 1 (length ks)) (ks 0) nil))
+  # True when the load row of definition cid yields a data value (above).
+  (defn data-at [cid row]
+    (def info (get defs cid))
+    (def d (if info (info :d) nil))
+    (def args (row :args))
+    (cond
+      (nil? d) false
+      (= 'ldc (row :op))
+      (do (def x (get (if (d :constants) (d :constants) []) (args 1)))
+          (if (array? x) true (if (tuple? x) true (if (buffer? x) true (string? x)))))
+      (= 'ldu (row :op))
+      (do (def nm (upname d (args 1) (args 2) cid))
+          (if nm (not (nil? (data-names (string nm)))) false))
+      false))
+  (set resolver
+       (fn [cid]
+         (def hit (get cache cid))
+         (if hit hit
+           (do (def f @{:resolve (fn [pc] (info-at cid pc))
+                        :data (fn [row] (data-at cid row))})
+               (put cache cid f)
+               f))))
+  resolver)
 
 # Shape-only descriptor of a helper (never entered: an all-zero region mask;
 # it exists so lazy attachment proves the live definition's identity). Like

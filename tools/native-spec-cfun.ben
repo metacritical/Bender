@@ -56,6 +56,27 @@
             (set changed true))))))
   (filter (fn [k] (get ok (ta/emit-c-name (k :name)))) plain))
 
+# AI-authored (Phase 3h step 5): the clean kernels a loop strip may call
+# directly (tools/native-loop-strip-call.ben): name -> {:cname :argc :proto},
+# :proto the kernel's C declarator (its code up to the body). A kernel whose
+# head cannot be isolated is left out. No gensym-producing macros.
+(defn strip-kernels [kernels]
+  (def out @{})
+  (def clean (clean-kernels kernels))
+  (var i 0)
+  (while (< i (length clean))
+    (def k (clean i))
+    (def cname (ta/emit-c-name (k :name)))
+    (def code (k :code))
+    (def brace (string/find "{" code))
+    (def head (if brace (string/trim (string/slice code 0 brace)) ""))
+    (if (if (string/find (string cname "(") head)
+          (if (string/find ";" head) false (if (string/find "}" head) false (nil? (string/find "#" head))))
+          false)
+      (put out (string (k :name)) @{:cname cname :argc (length (if (k :pt) (k :pt) [])) :proto head}))
+    (++ i))
+  out)
+
 # The helper's definition, given the kernels and the linked entries.
 (defn deferred [kernels linked]
   (def b @"/* AI-authored (S4b) pure C function calls from executors (tools/native-spec-cfun.ben). */\n")

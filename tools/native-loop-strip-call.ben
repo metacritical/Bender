@@ -1,0 +1,464 @@
+# AI-authored (Phase 3h step 5): calls inside general unboxed loop strips
+# (tools/native-loop-strip.ben, planner tools/native-loop-strip-plan.ben).
+#
+# A strip used to refuse every call but math/fma (op-push2 / op-ldu / call).
+# Here a call site whose callee callgraph resolved statically is lowered in
+# place, and constants / upvalues loaded in the region become "handles":
+#
+#  - Handles. `ldc t K` of a non-number constant and `ldu t e i` load a value
+#    that no code can change while the strip runs (no Bender code runs inside
+#    it), so the strip reads it once at entry (the executor's own ldu checks;
+#    any failure refuses the strip, -1) and the slot's state is the handle.
+#    Publishing the slot stores that same value, exactly what the VM's load
+#    stored. A handle is used as a callee (below), as an array receiver
+#    (call1 / in / get / geti / inim, the strip's ordinary guarded read), or
+#    as a number (a finite NUMBER at entry, then an ordinary :num local).
+#  - Sites. `push.. ; [ldc|ldu t] ; call d t` or `call1 d t x` whose callee
+#    resolved (tools/native-helper.ben strip-resolver) to
+#      :fn     a Bender function with a helper descriptor: its loop-free
+#              bytecode is inlined (typed like the strip: :num / :bool),
+#              nested resolved calls inlined the same way (depth-limited);
+#      :kernel a clean numeric Tier-A kernel bound by its wrapper: the C
+#              kernel is called directly;
+#      :cfun   a pure core math cfunction: called on its argument vector;
+#      :not    the core `not`: !truthy(x).
+#    The live callee is proven at strip entry (helper descriptor identity
+#    with trace/profiler/arity/epoch checks, or the function pointer), so a
+#    rebinding refuses the strip and the boxed code performs the real call.
+#  - Exactness. Nothing inside a site writes the frame, the fiber stack or the
+#    heap, and every guard inside an inlined body (bit-op range, array index or
+#    element type) jumps to the strip's cold exit BEFORE THE SITE'S FIRST
+#    PUSH: the state before that PC is published and the boxed executor
+#    performs the pushes and the real call, so an error is raised by the VM
+#    itself, with its message, frames and PCs. Polls: JOP_CALL polls once per
+#    call; the site charges 1 plus one per nested call (and per call1 read)
+#    its body evaluated, against the chunk's reservation, after the body
+#    succeeded; a site that might exceed the reservation exits before its
+#    first push and the boxed call polls for real. The VM's GC check after a
+#    call is skipped (nothing here allocates: the S4b / S1-a precedent).
+#
+# Written without gensym-producing macros (each/for/seq/case/short-fn,
+# and/or): this module is loaded mid-analysis (test-callgraph-golden).
+
+(import ./native-tvec-decode :as dec)
+(import ./native-loop-strip-int :as lsi)
+
+(def- callee-max 400)     # bytecode words of one inlined callee
+(def- inline-max 2048)    # inlined words per strip region
+(def- depth-max 4)
+(def- push-ops {'push 1 'push2 2 'push3 3})
+
+(defn- check [x reason] (if x nil (error reason)))
+(defn each-key [t f]
+  (def ks (sort (keys t)))
+  (var i 0)
+  (while (< i (length ks)) (f (ks i)) (++ i)))
+
+(defn context
+  "Per-region call state. `ops`: the planner's op tables and helpers;
+  `seed`: survives re-planning of the same loop (numeric handles)."
+  [d rows facts h l ops seed]
+  (def c (dyn :native-strip-calls))
+  @{:d d :rows rows :facts facts :H h :L l :ops ops
+    :calls c
+    :num (seed :num) :handles @{} :order @[] :kw @{}
+    :load @{} :hslots @{} :sites @{} :inside @{} :memo @{} :size 0
+    :reads @{} :polls 0 :headroom 0 :fns false :any false})
+
+(defn- handle! [cx id src parent data]
+  (if (nil? ((cx :handles) id))
+    (do
+      (def kw (keyword "h" id))
+      (put (cx :kw) kw id)
+      (put (cx :handles) id @{:id id :src src :parent parent :use nil :consts @{} :kw kw
+                              :data data})
+      (array/push (cx :order) id)))
+  ((cx :handles) id))
+
+(defn handle-kw?
+  "True when `t` is a handle state (a keyword the planner never uses)."
+  [cx t]
+  (if (keyword? t) (not (nil? ((cx :kw) t))) false))
+
+(defn retry-num
+  "A handle used as a number: remember it and re-plan (its load then
+  yields :num)."
+  [cx t]
+  (put (cx :num) ((cx :kw) t) true)
+  (error :retry-handle))
+
+(defn- note-use! [cx id kind info]
+  (def e ((cx :handles) id))
+  (def old (e :use))
+  (if (nil? old)
+    (do (put e :use kind) (put e :info info))
+    (do (check (= old kind) :handle-use-conflict)
+        (if info (check (= ((e :info) :code) (info :code)) :handle-callee-conflict)))))
+
+# The handle a load row defines, or nil. `consts` is the definition's pool.
+(defn- load-id [row consts prefix]
+  (def op (row :op))
+  (def args (row :args))
+  (cond
+    (= op 'ldu) (string prefix "u" (args 1) "_" (args 2))
+    (= op 'ldc) (if (number? (get consts (args 1))) nil (string prefix "k" (args 1)))
+    nil))
+
+(defn- load-src [row]
+  (if (= 'ldu (row :op)) [:u ((row :args) 1) ((row :args) 2)] [:k ((row :args) 1)]))
+
+# A call site at PC c of `rows` (whose call resolved to `info`): the pushes
+# right before it (an optional load of the callee slot may sit between them
+# and the call), the argument slots in push order. No side entry.
+(defn- find-site [rows c lo info preds load-of]
+  (def row (rows c))
+  (if (= 'call1 (row :op))
+    @{:start c :call c :args @[((row :args) 2)] :callee ((row :args) 1) :info info}
+    (do
+      # call d t / tcall t (a tail call inside an inlined callee).
+      (def t ((row :args) (if (= 'tcall (row :op)) 0 1)))
+      (var j (- c 1))
+      (var load false)
+      (if (>= j lo) (if (load-of j) (if (= t (((rows j) :args) 0)) (do (set load true) (-- j)))))
+      (var start c)
+      (while (if (>= j lo) (not (nil? (push-ops ((rows j) :op)))) false)
+        (set start j)
+        (-- j))
+      (if (if load (= start c) false) (set start (- c 1)))
+      (def args @[])
+      (var q start)
+      (while (< q c)
+        (if (push-ops ((rows q) :op)) (array/concat args ((rows q) :uses)))
+        (++ q))
+      # The callee load may reuse a pushed argument's slot (the push read
+      # it already): argument types are taken at the site's first PC, and a
+      # callee handle load writes no C local, so the argument's local still
+      # holds the pushed value at the call.
+      (set q (+ start 1))
+      (while (<= q c)
+        (def ps (preds q))
+        (check (if (= 1 (length ps)) (= (ps 0) (- q 1)) false) :site-side-entry)
+        (++ q))
+      @{:start start :call c :args args :callee t :info info})))
+
+# calls: {:resolve (fn [pc] info) :data (fn [load-row] bool)} or nil.
+(defn- scan-calls [cx rows lo hi consts prefix parent calls preds skip loads sites inside]
+  (def resolve (if calls (calls :resolve) nil))
+  (var pc lo)
+  (while (<= pc hi)
+    (def row (rows pc))
+    (def id (if (skip pc) nil (load-id row consts prefix)))
+    (if id (do (handle! cx id (load-src row) parent (if calls ((calls :data) row) false))
+               (put loads pc id)))
+    (++ pc))
+  # Only a callee some handle load writes can be a site (a parameter or
+  # computed callee keeps the strip's earlier treatment).
+  (def loaded @{})
+  (each-key loads (fn [q] (put loaded (((rows q) :defs) 0) true)))
+  (set pc lo)
+  (while (<= pc hi)
+    (def row (rows pc))
+    (def op (row :op))
+    (if (if (skip pc) false (if (= op 'call) true (if (= op 'call1) true (= op 'tcall))))
+      (do
+        (def t ((row :args) (if (= op 'tcall) 0 1)))
+        (def info (if (loaded t) (if resolve (resolve pc) nil) nil))
+        (if info
+          (do
+            (def s (find-site rows pc lo info preds loads))
+            (put sites pc s)
+            (var q (s :start))
+            (while (< q pc) (put inside q pc) (++ q))))))
+    (++ pc)))
+
+(defn scan
+  "Pre-pass over [H, L]: handle loads and resolved call sites. `skip` holds
+  the PCs other strip sites own (math/fma)."
+  [cx skip]
+  (def rows (cx :rows))
+  (def facts (cx :facts))
+  (def consts (if ((cx :d) :constants) ((cx :d) :constants) []))
+  (scan-calls cx rows (cx :H) (cx :L) consts "" nil (cx :calls)
+              (fn [pc] ((facts :predecessors) pc)) skip (cx :load) (cx :sites) (cx :inside))
+  (each-key (cx :load) (fn [pc] (put (cx :hslots) (((rows pc) :defs) 0) true)))
+  (put cx :any (not (empty? (cx :sites))))
+  cx)
+
+(defn handle-slot?
+  "True when `slot` is written in the region by a handle load."
+  [cx slot]
+  (not (nil? ((cx :hslots) slot))))
+
+# ---------------------------------------------------------------------------
+# Callee analysis: loop-free bytecode typed :num / :bool from the argument
+# types, forward in PC order (every edge is forward).
+
+(defn- preds-of [rows]
+  (def out @{})
+  (var pc 0)
+  (while (< pc (length rows))
+    (def succ ((rows pc) :successors))
+    (var i 0)
+    (while (< i (length succ))
+      (def s (succ i))
+      (if (nil? (out s)) (put out s @[]))
+      (array/push (out s) pc)
+      (++ i))
+    (++ pc))
+  (fn [pc] (if (out pc) (out pc) @[])))
+
+(defn- cjoin [live target old new]
+  (def out @{})
+  (def ks (distinct (array/concat (keys old) (keys new))))
+  (var i 0)
+  (while (< i (length ks))
+    (def s (ks i))
+    (def a (old s))
+    (def b (new s))
+    (cond
+      (= a b) (put out s a)
+      ((live target) s) (error :callee-type-join)
+      (put out s :dead))
+    (++ i))
+  out)
+
+(var- analyze nil)
+
+(defn- callee-op [cx an st pc row]
+  # The type the op defines (nil: none). Errors refuse the whole strip.
+  (def ops (cx :ops))
+  (def op (row :op))
+  (def args (row :args))
+  (defn need [slot type]
+    (def cur (st slot))
+    (if (if (= type :num) (handle-kw? cx cur) false) (retry-num cx cur))
+    (check (= cur type) :callee-operand-type))
+  (cond
+    ((an :sites) pc)
+    (do (def s ((an :sites) pc))
+        (def r (analyze cx s st (an :hid) (+ 1 (an :depth))))
+        (put an :polls (+ (an :polls) (s :maxp)))
+        (put an :hr (max (an :hr) (s :hr)))
+        (if (= op 'tcall)
+          # JOP_TAILCALL: one poll, the callee's result is this one's.
+          (do (if (an :ret) (check (= (an :ret) r) :callee-return-join) (put an :ret r)) nil)
+          r))
+    ((an :loads) pc)
+    (do (def id ((an :loads) pc))
+        (if ((cx :num) id) (do (note-use! cx id :num nil) :num) (((cx :handles) id) :kw)))
+    ((an :inside) pc)
+    (do (def s ((an :sites) ((an :inside) pc)))
+        (if (= pc (s :start)) (put s :argst (table/clone st)))
+        nil)
+    (if ((ops :binary) op) true (if ((ops :immediate) op) true (lsi/op? op)))
+    (do (var i 0) (while (< i (length (row :uses))) (need ((row :uses) i) :num) (++ i)) :num)
+    (if ((ops :compare) op) true ((ops :compare-imm) op))
+    (do (var i 0) (while (< i (length (row :uses))) (need ((row :uses) i) :num) (++ i)) :bool)
+    (= op 'ldi) :num
+    (= op 'ldc)
+    (do (def x (get ((an :d) :constants) (args 1)))
+        (check ((ops :finite) x) :callee-nonfinite-constant)
+        (put (((cx :handles) (an :hid)) :consts) (args 1) true)
+        :num)
+    (if (= op 'ldt) true (= op 'ldf)) :bool
+    (if (= op 'movn) true (= op 'movf))
+    (do (def t (st ((row :uses) 0)))
+        (check (if (= t :num) true (= t :bool)) :callee-move-type)
+        t)
+    ((ops :read) op)
+    (do (def r (st (args 1)))
+        (check (handle-kw? cx r) :callee-receiver)
+        (if (= op 'call1) (check (((cx :handles) ((cx :kw) r)) :data) :call-not-data))
+        (note-use! cx ((cx :kw) r) :recv nil)
+        (if (= :slot ((ops :read) op)) (need (args 2) :num))
+        (if (= op 'call1) (put an :polls (+ 1 (an :polls))))
+        :num)
+    (if (= op 'jmpif) true (= op 'jmpno)) (do (need (args 0) :bool) nil)
+    (= op 'jmp) nil
+    (= op 'ret)
+    (do (def t (st (args 0)))
+        (check (if (= t :num) true (= t :bool)) :callee-return-type)
+        (if (an :ret) (check (= (an :ret) t) :callee-return-join) (put an :ret t))
+        nil)
+    (error (keyword "callee-op-" op))))
+
+(defn- analyze-fn [cx info ptypes hid depth]
+  (def key (string hid "/" (string/join (map string ptypes) ",")))
+  (def hit ((cx :memo) key))
+  (if hit hit
+    (do
+      (def cd (info :d))
+      (check (<= depth depth-max) :inline-depth)
+      (check (= (length ptypes) (cd :arity)) :callee-arity)
+      (def n (length (cd :bytecode)))
+      (check (<= n callee-max) :callee-size)
+      (put cx :size (+ (cx :size) n))
+      (check (<= (cx :size) inline-max) :inline-budget)
+      (def rows @[])
+      (var pc 0)
+      (while (< pc n) (array/push rows (dec/decode cd pc)) (++ pc))
+      (set pc 0)
+      (while (< pc n)
+        (def succ ((rows pc) :successors))
+        (var i 0)
+        (while (< i (length succ)) (check (> (succ i) pc) :callee-loop) (++ i))
+        (++ pc))
+      (def an @{:d cd :rows rows :hid hid :depth depth :polls 0 :ret nil :hr 0
+                :loads @{} :sites @{} :inside @{} :before @{} :targets @{}})
+      (scan-calls cx rows 0 (- n 1) (if (cd :constants) (cd :constants) []) (string hid "n") hid (info :calls)
+                  (preds-of rows) (fn [_] false) (an :loads) (an :sites) (an :inside))
+      (def live (((cx :ops) :live) rows))
+      (def incoming @{0 @{}})
+      (var i 0)
+      (while (< i (length ptypes)) (put (incoming 0) i (ptypes i)) (++ i))
+      (set pc 0)
+      (while (< pc n)
+        (def st0 (incoming pc))
+        (if st0
+          (do
+            (def row (rows pc))
+            (put (an :before) pc st0)
+            (def st (table/clone st0))
+            (def result (callee-op cx an st pc row))
+            (var k 0)
+            (while (< k (length (row :defs))) (put st ((row :defs) k) result) (++ k))
+            (def succ (row :successors))
+            (set k 0)
+            (while (< k (length succ))
+              (def s (succ k))
+              (if (not= s (+ pc 1)) (put (an :targets) s true))
+              (put incoming s (if (incoming s) (cjoin live s (incoming s) st) (table/clone st)))
+              (++ k))))
+        (++ pc))
+      (check (an :ret) :callee-no-return)
+      (put an :int-facts (lsi/facts {:rows rows :H 0 :L (- n 1)}))
+      (put (cx :memo) key an)
+      an)))
+
+# A caller argument's orig or lazy state becomes a guarded type: :bool when
+# the slot is (lazily) boolean and the callee may take one, else :num.
+# A handle argument stays a handle (a Bender callee reads it as one; C
+# callees refuse it in analyze).
+(defn- arg-type [cx st slot kind need base]
+  (def cur (st slot))
+  (cond
+    (handle-kw? cx cur) cur
+    (if (if (= kind :not) true (= kind :fn)) (if cur (= (base cur) :bool) false) false)
+    (do (need st slot :bool) :bool)
+    (do (need st slot :num) :num)))
+
+(set analyze
+  (fn [cx s st hid depth]
+    # Type of a site's result; fills the site's plan (:hid :ptypes :an :maxp).
+    (def info (s :info))
+    (def kind (info :kind))
+    (def t (st (s :callee)))
+    (check (handle-kw? cx t) :site-callee-state)
+    (def id ((cx :kw) t))
+    (note-use! cx id kind info)
+    (def ptypes @[])
+    (def ast (if (s :argst) (s :argst) st))
+    (var i 0)
+    (while (< i (length (s :args)))
+      (def cur (ast ((s :args) i)))
+      (cond
+        (if (if (= kind :not) true (= kind :fn)) (= cur :bool) false)
+        (array/push ptypes :bool)
+        # A constant or upvalue passed to a Bender callee: its parameter is
+        # that same handle (read once at strip entry, no C local).
+        (if (= kind :fn) (handle-kw? cx cur) false)
+        (array/push ptypes cur)
+        (do (check (= cur :num) :callee-argument-type)
+            (array/push ptypes :num)))
+      (++ i))
+    (put s :hid id)
+    (put s :ptypes ptypes)
+    (put cx :any true)
+    (cond
+      (= kind :fn)
+      (do (def an (analyze-fn cx info ptypes id depth))
+          (put cx :fns true)
+          # Stack JOP_CALL would need: the pushed arguments, the callee frame
+          # (header within 16 slots, its slots) and its deepest nested call.
+          (put s :hr (+ (length ptypes) 16 ((info :d) :slotcount) (an :hr)))
+          (put s :an an)
+          (put s :maxp (+ 1 (an :polls)))
+          (an :ret))
+      (do (check (= (length ptypes) (info :argc)) :callee-arity)
+          (put s :hr (+ 8 (length ptypes)))
+          (put s :maxp 1)
+          (if (= kind :not) :bool :num)))))
+
+(defn owns?
+  "True when the planner's op at pc belongs to this module."
+  [cx pc row state]
+  (cond
+    ((cx :sites) pc) true
+    ((cx :inside) pc) true
+    ((cx :load) pc) true
+    ((get (cx :ops) :read) (row :op)) (handle-kw? cx (state ((row :args) 1)))
+    false))
+
+(defn pass
+  "The type the op at pc defines (planner run-pass hook); `need` and `base`
+  are the planner's."
+  [cx st pc row need base]
+  (def op (row :op))
+  (cond
+    ((cx :sites) pc)
+    (do
+      (def s ((cx :sites) pc))
+      # Caller argument types: lazy and orig states become guarded types
+      # (at the site's first PC when it has pushes, see :inside).
+      (if (= pc (s :start))
+        (do (var i 0)
+            (while (< i (length (s :args)))
+              (arg-type cx st ((s :args) i) ((s :info) :kind) need base)
+              (++ i))
+            (put s :argst nil)))
+      (def r (analyze cx s st nil 1))
+      (put cx :headroom (max (cx :headroom) (s :hr)))
+      r)
+    ((cx :load) pc)
+    (do (def id ((cx :load) pc))
+        (if ((cx :num) id) (do (note-use! cx id :num nil) :num) (((cx :handles) id) :kw)))
+    ((cx :inside) pc)
+    (do (def s ((cx :sites) ((cx :inside) pc)))
+        (if (= pc (s :start))
+          (do (var i 0)
+              (while (< i (length (s :args)))
+                (arg-type cx st ((s :args) i) ((s :info) :kind) need base)
+                (++ i))
+              (put s :argst (table/clone st))))
+        nil)
+    (do
+      # A read whose receiver is a handle; a call1 only of a known data value
+      # (an unresolved function would refuse the strip at every entry).
+      (def id ((cx :kw) (st ((row :args) 1))))
+      (if (= op 'call1) (check (((cx :handles) id) :data) :call-not-data))
+      (note-use! cx id :recv nil)
+      (put (cx :reads) pc id)
+      (if (= :slot (((cx :ops) :read) op)) (need st ((row :args) 2) :num))
+      :num)))
+
+(defn finish
+  "Plan fields: :calls-cx, the receivers the handles provide, site polls."
+  [cx p]
+  (if (if (cx :any) true (if (empty? (cx :reads)) (not (empty? (cx :load))) true))
+    (do
+      (put p :calls-cx cx)
+      (put p :recv-exprs @{})
+      (def order (cx :order))
+      (var i 0)
+      (while (< i (length order))
+        (def e ((cx :handles) (order i)))
+        (if (= :recv (e :use))
+          (do (put (p :receivers) (e :id) :seq)
+              (put (p :recv-exprs) (e :id) (string "nxls_h" (e :id) "_"))))
+        (++ i))
+      (var polls 0)
+      (each-key (cx :sites) (fn [pc] (set polls (+ polls (((cx :sites) pc) :maxp)))))
+      (if (cx :any)
+        (do (put p :calls true) (put p :call1 true) (put p :site-polls polls)))))
+  p)
+

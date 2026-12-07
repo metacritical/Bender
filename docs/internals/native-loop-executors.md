@@ -121,6 +121,45 @@ or ordinary poll.
 against the interpreter at both strip and quantum boundaries, including
 original PCs, slot bits, remaining poll counts, and final results.
 
+### Calls inside general loop strips (AI-authored, Phase 3h step 5)
+
+The general unboxed loop strip (`tools/native-loop-strip*.ben`) used to
+refuse any loop containing a call other than `math/fma`. The agent-implemented
+`tools/native-loop-strip-call.ben` (planning) and
+`tools/native-loop-strip-call-emit.ben` (C) now lower resolved calls in place:
+
+- **Handles.** `ldc` of a non-number constant and `ldu` load a value that no
+  code can change while the strip runs, so the strip reads it once at entry
+  (with the executor's `ldu` checks) and publishes that same value at exits.
+  A handle is a callee, an array receiver (only for a `def` of an
+  array/tuple/buffer literal or constructor when called as `(K i)`), or a
+  finite number.
+- **Callees** (resolved by `strip-resolver` in `tools/native-helper.ben`):
+  Bender functions with a helper descriptor have their loop-free bytecode
+  inlined, typed `:num`/`:bool` like the strip, with nested calls, tail calls,
+  global array reads and numeric upvalues (depth 4, 400 words per callee,
+  2048 per strip); clean numeric Tier-A kernels are called as C directly;
+  pure core math cfunctions are called on their argument vector; the core
+  `not` is `!truthy(x)`. Identity is proven at strip entry (descriptor plus
+  trace/profiler/arity/epoch, or the function pointer); `bender_native_strip_call_ok`
+  (`src/core/native_strip_call.c`) checks the fiber state JOP_CALL would
+  consult (forced deopt, breakpoints, pending native overflow, no pending
+  pushes, stack headroom). A refusal leaves the loop to the boxed executor.
+- **Exactness.** Nothing inside a site writes the frame, fiber stack or heap.
+  Every guard inside an inlined body exits before the site's first push, so
+  the boxed executor performs the real call and any error is the VM's own,
+  with its frames and PCs. Each site charges JOP_CALL's poll plus one per
+  nested call (and per `call1` read) its body ran, against the chunk's
+  reservation, after the body succeeded; a site that might overrun the
+  reservation exits before its first push. The GC check after a call is
+  skipped, as for the S1-a and S4b in-place calls (nothing here allocates).
+
+The executors' call ladder also evaluates `(not x)` of the core `not` in
+place (`tools/loop-executor-call.ben`). `make test-native-strip-calls`
+compares results, error messages and frames, rebinding, an ev interleaving
+that depends on every poll, refill 0, the GC verifiers and forced deopt
+against the interpreter.
+
 ## Images and emission
 
 The AI-authored `tools/loop-executor-plan.ben` holds the Tier-B opcode

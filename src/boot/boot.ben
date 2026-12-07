@@ -7979,7 +7979,9 @@
       "src/core/linalg_rt.c"
       "src/core/linalg_pool.c"
       # AI-authored (Phase 3b): static helper call guards (appended).
-      "src/core/native_helper.c"])
+      "src/core/native_helper.c"
+      # AI-authored (Phase 3h step 5): loop-strip call-site entry gate.
+      "src/core/native_strip_call.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

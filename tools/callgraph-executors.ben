@@ -405,6 +405,18 @@
              :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
              :taken (s1a-plan :sites) :skip-names skip})))
       nil))
+  # AI-authored (Phase 3h step 5): callee resolution for calls inlined into
+  # loop strips (tools/native-loop-strip-call.ben), per executor below.
+  (def strip-resolver
+    (if helper-plan
+      ((helper-fn 'strip-resolver)
+        {:defs defs :call-map call-map :core-call-map core-call-map
+         :bodies (helper-plan :bodies)
+         :data-names ((helper-fn 'data-names) unit-forms)
+         :kernels (if (if call-ladder/s4b-on (not (empty? executors)) false)
+                    ((s4c-fn 'strip-kernels) (if native-inline-kernels native-inline-kernels @[]))
+                    @{})})
+      nil))
   (when helper-plan
     (eachp [eid per] (helper-plan :sites)
       (def merged (or (get (s1a-plan :sites) eid) @{}))
@@ -535,7 +547,8 @@
                         (if fill-site? ((fill 'emit-site) :value)))
                       (if fill-site? ((fill 'emit-site) :value)))
                     :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
-                    :native-call-targets (vm-call-targets id ffi-alias-names)]
+                    :native-call-targets (vm-call-targets id ffi-alias-names)
+                    :native-strip-calls (if strip-resolver (strip-resolver id) nil)]
           (loop-executor/emit id (info :d)
                             (get cont-by-key (get executor-keys id))
                             (if bucket (fold-receivers bucket)
