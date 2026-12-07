@@ -27,6 +27,7 @@
 #include "util.h"
 #include <math.h>
 #include "gc_alloc_fast.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 #define BENDER_TABLE_FLAG_STACK 0x10000
@@ -96,17 +97,23 @@ BenderTable *bender_table(int32_t capacity) {
 
 BenderTable *bender_table_weakk(int32_t capacity) {
     BenderTable *table = bender_gcalloc(BENDER_MEMORY_TABLE_WEAKK, sizeof(BenderTable));
-    return bender_table_init_impl(table, capacity, 0);
+    bender_table_init_impl(table, capacity, 0);
+    bender_gc_weak_born(table); /* AI-authored: gc_minor_reclaim.c */
+    return table;
 }
 
 BenderTable *bender_table_weakv(int32_t capacity) {
     BenderTable *table = bender_gcalloc(BENDER_MEMORY_TABLE_WEAKV, sizeof(BenderTable));
-    return bender_table_init_impl(table, capacity, 0);
+    bender_table_init_impl(table, capacity, 0);
+    bender_gc_weak_born(table); /* AI-authored: gc_minor_reclaim.c */
+    return table;
 }
 
 BenderTable *bender_table_weakkv(int32_t capacity) {
     BenderTable *table = bender_gcalloc(BENDER_MEMORY_TABLE_WEAKKV, sizeof(BenderTable));
-    return bender_table_init_impl(table, capacity, 0);
+    bender_table_init_impl(table, capacity, 0);
+    bender_gc_weak_born(table); /* AI-authored: gc_minor_reclaim.c */
+    return table;
 }
 
 /* Find the bucket that contains the given key. Will also return

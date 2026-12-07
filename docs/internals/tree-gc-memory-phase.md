@@ -57,6 +57,13 @@ What the 425 MiB peak is made of, from probes on `build/bender`:
 
 ### 1. GC policy for medium-lived data (the biggest win)
 
+**Status (2026-12-08): done** on `perf/gc-promotion-policy`
+([gc-promotion-policy.md](gc-promotion-policy.md)). The cause was not
+promotion: minors freed nothing (dead blocks waited in the sweep quarantine
+for the next major). Minors now reclaim; binarytrees 438 -> 109 MiB at equal
+time, merkletrees 738 -> 150 MiB at +5.6% (the `free()` of per-node array
+storage the old policy skipped; item 3 removes it).
+
 - Measure first: young and old collection counts, promoted bytes, old-generation
   size over time, and time to reclaim a dead tree. Add a GC statistics probe if
   one is missing.

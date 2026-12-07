@@ -43,6 +43,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 #ifdef BENDER_GC_SWEEP_PAGE_COUNT
@@ -97,6 +98,9 @@ BENDERGC_PRIVATE void bender_deinit_abstract(BenderAbstractHead *head) {
 
 /* Deinitialize a block of memory */
 BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
+    /* AI-authored: leave the weak container registry (gc_minor_reclaim.c). */
+    if ((mem->flags & BENDER_MEM_TYPEBITS) >= BENDER_MEMORY_TABLE_WEAKK)
+        bender_gc_weak_dead(mem);
     switch (mem->flags & BENDER_MEM_TYPEBITS) {
         default:
         case BENDER_MEMORY_FUNCTION:
@@ -325,7 +329,13 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
              * string would be found (and later freed) by a new intern,
              * dangling the symbol (boot image generation does exactly
              * this, deterministically). */
-            if (heap_kind == 1) {
+            /* AI-authored: a minor whose weak entries were cleared before
+             * the sweep (gc_minor_reclaim.c) releases its dead blocks here
+             * too, except abstracts: the major's threaded-abstract pass
+             * reads their quarantined headers. */
+            if (heap_kind == 1 || (is_minor && bender_vm.gc_minor_release &&
+                                   BENDER_MEMORY_ABSTRACT != bender_gc_type(current) &&
+                                   BENDER_MEMORY_THREADED_ABSTRACT != bender_gc_type(current))) {
                 bender_deinit_block(current);
                 bender_gc_release_on((BenderSlabState *) bender_vm.slab_state, current,
                                      bender_sweep_page_for(&pc, current));
@@ -392,25 +402,6 @@ BENDERGC_PRIVATE void bender_quarantine_drain(void) {
     }
     bender_vm.gc_quarantine_count = 0;
 }
-
-/* Cap-drain: minors quarantine without running the weak-drop, so the
- * quarantine grows between full collects. When it passes this many
- * blocks, drain early — the drained headers are deinit'd+poisoned
- * (3dbb2e0b), and the next weak-drop's guarded reads treat them as
- * dead, which is the correct verdict for quarantined blocks. */
-#define BENDER_QUARANTINE_CAP 200000
-static void bender_quarantine_maybe_drain(void) {
-    if (bender_vm.gc_quarantine_count > BENDER_QUARANTINE_CAP) {
-        /* Judge weak entries BEFORE releasing the quarantined blocks:
-         * an early drain without a weak-drop lets recycled slots alias
-         * dead referents (check_liveref reads the new occupant's
-         * epoch — suite-ev2 count = 100). The epoch mark makes the
-         * weak-drop valid at any point in any cycle. */
-        bender_sweep_weak_drop();
-        bender_quarantine_drain();
-    }
-}
-
 
 void bender_sweep(void) {
     bender_sweep_weak_drop();

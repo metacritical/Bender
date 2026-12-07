@@ -42,6 +42,8 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_stats.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 /* Minor collection (Phase 2b-iii policy): mark from the same roots (old-
@@ -81,7 +83,13 @@ void bender_collect_minor(void) {
     bender_native_v2_test_effect();
 #endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
-    uint64_t t0 = bender_probe_now_ns();
+    /* AI-authored: the old generation outgrew its pacing limit (see
+     * bender_gc_promotion_due); a major collects it and the young pages. */
+    if (bender_gc_promotion_due()) {
+        bender_collect();
+        return;
+    }
+    uint64_t t0 = bender_gc_stats_begin();
     /* AI-authored: collection callbacks must not reenter the collector.
      * Active state is VM-local, not exchanged on fiber switches, and
      * touches only collection entry/exit, never the allocation hot path. */
@@ -89,6 +97,7 @@ void bender_collect_minor(void) {
     BENDER_NP_LIST_ENTRY(); bender_vm.gc_active++; BN_BEGIN();
     bender_collect_minor_body();
     bender_vm.gc_active--;
+    bender_gc_stats_end(BENDER_GCS_MINOR, t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     double ns = (double) (bender_probe_now_ns() - t0);
     pr->gminor += 1;
@@ -98,8 +107,9 @@ void bender_collect_minor(void) {
 
 void bender_collect_fiber_minor_probed(BenderFiber *f) {
     int is_proc = (NULL != f->proc);
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     bender_collect_fiber_minor(f);
+    bender_gc_stats_end(BENDER_GCS_FIBER_MINOR, t0);
     double ns = (double) (bender_probe_now_ns() - t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     if (is_proc) {
@@ -113,8 +123,9 @@ void bender_collect_fiber_minor_probed(BenderFiber *f) {
 }
 
 void bender_collect_process_probed(struct BenderProcess *proc) {
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     bender_collect_process(proc);
+    bender_gc_stats_end(BENDER_GCS_PROC, t0);
     double ns = (double) (bender_probe_now_ns() - t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     pr->pc += 1;
@@ -175,8 +186,9 @@ void bender_collect(void) {
         }
         spawned0 = bender_lane_probe_self()->procs_spawned;
     }
-    uint64_t t0 = bender_probe_now_ns();
+    uint64_t t0 = bender_gc_stats_begin();
     bender_collect_body();
+    bender_gc_stats_end(BENDER_GCS_MAJOR, t0);
     BenderLaneProbe *pr = bender_lane_probe_self();
     double ns = (double) (bender_probe_now_ns() - t0);
     pr->major += 1;
@@ -229,7 +241,10 @@ static void bender_collect_minor_body(void) {
             abort();
         }
     }
-    BN_VERIFY(NULL, 0); BN_END(); bender_sweep_heaps(0);
+    BN_VERIFY(NULL, 0); BN_END();
+    bender_gc_minor_sweep_begin(0);
+    bender_sweep_heaps(0);
+    bender_gc_minor_sweep_end();
     bender_stamp_log_end(stamp_seg);
     bender_vm.gc_minor_phase = 0;
     /* Age surviving young pages. Dirty flags deliberately persist until
@@ -250,7 +265,11 @@ static void bender_collect_minor_body(void) {
                      * young->old transition so its first minor as an old
                      * page traverses those edges; stores made while old are
                      * covered by the regular bender_gc_barrier. */
-                    if (p->age == BENDER_SLAB_OLD_AGE) p->dirty = 1;
+                    if (p->age == BENDER_SLAB_OLD_AGE) {
+                        p->dirty = 1;
+                        bender_gc_stats_promoted((size_t) p->live * bender_slab_classes[i]);
+                        bender_gc_promoted((size_t) p->live * bender_slab_classes[i]);
+                    }
                 }
             }
         }
@@ -299,8 +318,10 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     }
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
+    bender_vm.gc_minor_release = 0;
     BN_VERIFY(NULL, 0); BN_END(); bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
+    bender_gc_major_done();
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
     bender_vm.gc_active--;
     /* NOTE (Phase 2a root discipline): scratch memory is deliberately NOT

@@ -43,6 +43,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_minor_reclaim.h"
 #endif
 
 /* Step 1.3 per-fiber minor: free only the target's young unmarked
@@ -419,11 +420,14 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * the wide path exactly as before -- that is the documented
      * "crashes boot image generation deterministically" risk
      * (a739009e), which this change does not touch. */
-    BN_VERIFY(f, 1); BN_END(); if (NULL != f->proc) {
+    BN_VERIFY(f, 1); BN_END();
+    bender_gc_minor_sweep_begin(f->gc_owner);
+    if (NULL != f->proc) {
         bender_sweep_proc_owned(f);
     } else {
         bender_sweep_heaps_owned(f);
     }
+    bender_gc_minor_sweep_end();
     bender_stamp_log_end(stamp_seg);
     if (BENDER_ROOT_TRACE_ON()) {
         static long cfmi = 0;
@@ -680,7 +684,10 @@ void bender_collect_process(BenderProcess *proc) {
     }
     /* P3.5b Slice B: strict process collections sweep O(own) (narrow
      * marking already scoped them; see sweep_proc_owned). */
-    BN_VERIFY(f, 2); BN_END(); bender_sweep_proc_owned(f);
+    BN_VERIFY(f, 2); BN_END();
+    bender_gc_minor_sweep_begin(f->gc_owner);
+    bender_sweep_proc_owned(f);
+    bender_gc_minor_sweep_end();
     bender_stamp_log_end(stamp_seg);
 #ifdef BENDER_GC_COUNT
     g_n_proc++;

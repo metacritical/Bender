@@ -121,7 +121,8 @@
 # --- scoped (allocation-driven) minors ----------------------------------------
 # A live proc that churns well past the 256 KiB scoped-minor threshold runs
 # fiber minors of its own (counted per proc fiber); the root fiber churning on
-# this VM counts as "other" on lane 0. Neither is a completion minor.
+# this VM counts as "other" on lane 0 (a plain fiber's trigger has an 8 MiB
+# base, so it churns longer). Neither is a completion minor.
 (def churn-out (ev/thread-chan 1))
 (proc/spawn (fn []
               (var held nil)
@@ -129,7 +130,7 @@
               (ev/give churn-out (length held))))
 (ev/take churn-out)
 (var root-keep nil)
-(for j 0 200000 (set root-keep @[j j j]))
+(for j 0 1000000 (set root-keep @[j j j]))
 (def s6 ((proc/lanes-stats) :lanes))
 (def workers6 (slice s6 1))
 (assert (pos? (total workers6 :scoped-minors)) "a churning proc's scoped minors are counted on its lane")
