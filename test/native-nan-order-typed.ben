@@ -1,9 +1,13 @@
 # AI-authored fixture for test/suite-native-nan-order.sh (Phase 3g): the
-# Tier-A typed-kernel half of test/native-nan-order.ben (see there).
+# Tier-A typed-kernel half of test/native-nan-order.ben (see there). The
+# constant cases below (Phase 3g follow-up) reach the arithmetic through a
+# slot (ldi/ldc), as the first operand, in mixed long/double arithmetic or
+# as an inlined constant argument, and include -0.0, infinities and a
+# signalling NaN (7ff0000000000011; both targets quiet it to 7ff8...11).
 
-(defn nan-bits [hi lo]
+(defn nan-bits [hi lo &opt b7]
   (def b (buffer (marshal math/nan)))
-  (put b 8 hi) (put b 7 0xf8) (put b 1 lo)
+  (put b 8 hi) (put b 7 (or b7 0xf8)) (put b 1 lo)
   (unmarshal b))
 (defn bits [x]
   (def b (marshal x))
@@ -36,4 +40,31 @@
 (each x vals
   (each y vals
     (each r (typed-row x y) (prin (bits r) " ")))
+  (print))
+
+# --- constants through slots (Phase 3g follow-up) --------------------------
+(def snan (nan-bits 0x7f 0x11 0xf0))
+(defn cm1x {:hint {:params [:double] :returns :double}} [x] (* -1 x))
+(defn cxm {:hint {:params [:double] :returns :double}} [x] (var m -1) (* x m))
+(defn cmx {:hint {:params [:double] :returns :double}} [x] (var m -1) (* m x))
+(defn cdivm {:hint {:params [:double] :returns :double}} [x] (var m -1) (/ x m))
+(defn cdivmf {:hint {:params [:double] :returns :double}} [x] (var m -1.0) (/ x m))
+(defn csub0 {:hint {:params [:double] :returns :double}} [x] (var m 0) (- x m))
+(defn cdiv1f {:hint {:params [:double] :returns :double}} [x] (var m 1.0) (/ x m))
+(defn cmul1 {:hint {:params [:double] :returns :double}} [x] (var m 1) (* m x))
+(defn caddnz {:hint {:params [:double] :returns :double}} [x] (+ x -0.0))
+(defn cnzsub {:hint {:params [:double] :returns :double}} [x] (- -0.0 x))
+(defn cmulnz {:hint {:params [:double] :returns :double}} [x] (* x -0.0))
+(defn caddinf {:hint {:params [:double] :returns :double}} [x] (+ x math/inf))
+(defn csubninf {:hint {:params [:double] :returns :double}} [x] (- x (- math/inf)))
+(defn cmodm {:hint {:params [:double] :returns :double}} [x] (var m -1.0) (mod x m))
+(defn cdivfm {:hint {:params [:double] :returns :double}} [x] (var m -1.0) (div x m))
+(defn ccall {:hint {:params [:double] :returns :double}} [x] (tdiv x -1))
+(defn ccall2 {:hint {:params [:double] :returns :double}} [x] (tmul -1 x))
+(defn ccall3 {:hint {:params [:double] :returns :double}} [x] (tsub -0.0 x))
+(each x [q1 q2 snan 1.5 -0.0 0.0 -2.5 math/inf (- math/inf)]
+  (each r [(cm1x x) (cxm x) (cmx x) (cdivm x) (cdivmf x) (csub0 x) (cdiv1f x) (cmul1 x)
+           (caddnz x) (cnzsub x) (cmulnz x) (caddinf x) (csubninf x) (cmodm x) (cdivfm x)
+           (ccall x) (ccall2 x) (ccall3 x)]
+    (prin (bits r) " "))
   (print))

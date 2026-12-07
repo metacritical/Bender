@@ -42,22 +42,37 @@ __attribute__((unused))
 static double lanxta_k_(double v) { volatile double lanxta_v_ = v; return lanxta_v_; }
 #endif
 #endif
+#ifndef laNXTA_BITS
+#define laNXTA_BITS(u) lanxta_bits_(u)
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
+static double lanxta_bits_(uint64_t u) { union { uint64_t u; double d; } x; x.u = u; return x.d; }
+#endif
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 
@@ -123,20 +138,28 @@ static inline int lanx_checkint(Bender x) {
 #pragma STDC FP_CONTRACT OFF
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_PRELUDE
@@ -338,20 +361,28 @@ L13:;
 static int lanx_s4_pure_cfun(BenderCFunction cf, int32_t argc, const Bender *argv);
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -2888,20 +2919,28 @@ laNX_BOUNDARY(110);
 static const BenderNativeCode lanx_2_code = {lanx_2,lanx_2_words,lanx_2_constants,lanx_2_mask,111,25,3,3,3,1625030656,12,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -4642,20 +4681,28 @@ laNX_BOUNDARY(125);
 static const BenderNativeCode lanx_4_code = {lanx_4,lanx_4_words,lanx_4_constants,lanx_4_mask,126,19,1,0,1,1625030656,13,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -5330,20 +5377,28 @@ laNX_BOUNDARY(15);
 static const BenderNativeCode lanx_6_code = {lanx_6,lanx_6_words,lanx_6_constants,lanx_6_mask,16,7,1,1,1,1625030656,3,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -6049,20 +6104,28 @@ laNX_BOUNDARY(9);
 static const BenderNativeCode lanx_7_code = {lanx_7,lanx_7_words,lanx_7_constants,lanx_7_mask,10,10,5,5,5,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -8286,20 +8349,28 @@ laNX_BOUNDARY(72);
 static const BenderNativeCode lanx_8_code = {lanx_8,lanx_8_words,lanx_8_constants,lanx_8_mask,73,19,6,6,6,1625030656,6,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -9930,20 +10001,28 @@ laNX_BOUNDARY(56);
 static const BenderNativeCode lanx_9_code = {lanx_9,lanx_9_words,lanx_9_constants,lanx_9_mask,57,10,0,0,0,1625030656,5,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -11042,20 +11121,28 @@ laNX_BOUNDARY(37);
 static const BenderNativeCode lanx_10_code = {lanx_10,lanx_10_words,lanx_10_constants,lanx_10_mask,38,17,7,7,7,1625030656,2,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -13683,20 +13770,28 @@ laNX_BOUNDARY(159);
 static const BenderNativeCode lanx_11_code = {lanx_11,lanx_11_words,lanx_11_constants,lanx_11_mask,160,27,8,8,8,1625030656,9,3};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -15841,20 +15936,28 @@ laNX_BOUNDARY(86);
 static const BenderNativeCode lanx_12_code = {lanx_12,lanx_12_words,lanx_12_constants,lanx_12_mask,87,20,6,6,6,1625030656,4,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -16195,20 +16298,28 @@ laNX_BOUNDARY(8);
 static const BenderNativeCode lanx_17_code = {lanx_17,lanx_17_words,lanx_17_constants,lanx_17_mask,9,4,1,1,1,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -17815,20 +17926,28 @@ laNX_BOUNDARY(45);
 static const BenderNativeCode lanx_30_code = {lanx_30,lanx_30_words,lanx_30_constants,lanx_30_mask,46,15,2,2,2,1625030656,8,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -19100,20 +19219,28 @@ laNX_BOUNDARY(41);
 static const BenderNativeCode lanx_33_code = {lanx_33,lanx_33_words,lanx_33_constants,lanx_33_mask,42,8,1,1,1,1625030656,9,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -19746,20 +19873,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_34_code = {lanx_34,lanx_34_words,lanx_34_constants,lanx_34_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -20340,20 +20475,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_35_code = {lanx_35,lanx_35_words,lanx_35_constants,lanx_35_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -23208,20 +23351,28 @@ laNX_BOUNDARY(88);
 static const BenderNativeCode lanx_36_code = {lanx_36,lanx_36_words,lanx_36_constants,lanx_36_mask,89,21,6,6,6,1625030656,5,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -24031,20 +24182,28 @@ laNX_BOUNDARY(12);
 static const BenderNativeCode lanx_47_code = {lanx_47,lanx_47_words,lanx_47_constants,lanx_47_mask,13,13,7,7,7,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -24854,20 +25013,28 @@ laNX_BOUNDARY(12);
 static const BenderNativeCode lanx_48_code = {lanx_48,lanx_48_words,lanx_48_constants,lanx_48_mask,13,13,7,7,7,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -25677,20 +25844,28 @@ laNX_BOUNDARY(12);
 static const BenderNativeCode lanx_49_code = {lanx_49,lanx_49_words,lanx_49_constants,lanx_49_mask,13,13,7,7,7,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -26495,20 +26670,28 @@ laNX_BOUNDARY(12);
 static const BenderNativeCode lanx_50_code = {lanx_50,lanx_50_words,lanx_50_constants,lanx_50_mask,13,13,7,7,7,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -27228,20 +27411,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_51_code = {lanx_51,lanx_51_words,lanx_51_constants,lanx_51_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -27961,20 +28152,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_52_code = {lanx_52,lanx_52_words,lanx_52_constants,lanx_52_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -28694,20 +28893,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_53_code = {lanx_53,lanx_53_words,lanx_53_constants,lanx_53_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -29424,20 +29631,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_54_code = {lanx_54,lanx_54_words,lanx_54_constants,lanx_54_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -30157,20 +30372,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_55_code = {lanx_55,lanx_55_words,lanx_55_constants,lanx_55_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -30890,20 +31113,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_56_code = {lanx_56,lanx_56_words,lanx_56_constants,lanx_56_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -31623,20 +31854,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_57_code = {lanx_57,lanx_57_words,lanx_57_constants,lanx_57_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -32353,20 +32592,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_58_code = {lanx_58,lanx_58_words,lanx_58_constants,lanx_58_mask,11,11,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -34271,20 +34518,28 @@ laNX_BOUNDARY(62);
 static const BenderNativeCode lanx_59_code = {lanx_59,lanx_59_words,lanx_59_constants,lanx_59_mask,63,20,10,10,10,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -37470,20 +37725,28 @@ laNX_BOUNDARY(86);
 static const BenderNativeCode lanx_64_code = {lanx_64,lanx_64_words,lanx_64_constants,lanx_64_mask,87,24,4,4,4,1625030656,6,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -45426,20 +45689,28 @@ laNX_BOUNDARY(218);
 static const BenderNativeCode lanx_65_code = {lanx_65,lanx_65_words,lanx_65_constants,lanx_65_mask,219,29,3,3,3,1625030656,9,4};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -46104,20 +46375,28 @@ laNX_BOUNDARY(9);
 static const BenderNativeCode lanx_68_code = {lanx_68,lanx_68_words,lanx_68_constants,lanx_68_mask,10,8,3,3,3,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -46666,20 +46945,28 @@ laNX_BOUNDARY(9);
 static const BenderNativeCode lanx_69_code = {lanx_69,lanx_69_words,lanx_69_constants,lanx_69_mask,10,8,3,3,3,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -47434,20 +47721,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_70_code = {lanx_70,lanx_70_words,lanx_70_constants,lanx_70_mask,11,9,4,4,4,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -48192,20 +48487,28 @@ laNX_BOUNDARY(10);
 static const BenderNativeCode lanx_71_code = {lanx_71,lanx_71_words,lanx_71_constants,lanx_71_mask,11,7,2,2,2,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -49149,20 +49452,28 @@ laNX_BOUNDARY(42);
 static const BenderNativeCode lanx_72_code = {lanx_72,lanx_72_words,lanx_72_constants,lanx_72_mask,43,11,3,3,3,1625030656,3,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -49819,20 +50130,28 @@ laNX_BOUNDARY(23);
 static const BenderNativeCode lanx_73_code = {lanx_73,lanx_73_words,lanx_73_constants,lanx_73_mask,24,12,6,6,6,1625030656,2,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -51611,20 +51930,28 @@ laNX_BOUNDARY(31);
 static const BenderNativeCode lanx_76_code = {lanx_76,lanx_76_words,lanx_76_constants,lanx_76_mask,32,10,1,1,1,1625030656,7,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -52480,20 +52807,28 @@ laNX_BOUNDARY(13);
 static const BenderNativeCode lanx_79_code = {lanx_79,lanx_79_words,lanx_79_constants,lanx_79_mask,14,11,5,5,5,1625030656,2,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -53452,20 +53787,28 @@ laNX_BOUNDARY(14);
 static const BenderNativeCode lanx_80_code = {lanx_80,lanx_80_words,lanx_80_constants,lanx_80_mask,15,13,6,6,6,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -55195,20 +55538,28 @@ laNX_BOUNDARY(64);
 static const BenderNativeCode lanx_81_code = {lanx_81,lanx_81_words,lanx_81_constants,lanx_81_mask,65,18,2,2,2,1625030656,7,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -58356,20 +58707,28 @@ laNX_BOUNDARY(127);
 static const BenderNativeCode lanx_83_code = {lanx_83,lanx_83_words,lanx_83_constants,lanx_83_mask,128,50,18,18,18,1625030656,0,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -59721,20 +60080,28 @@ laNX_BOUNDARY(48);
 static const BenderNativeCode lanx_84_code = {lanx_84,lanx_84_words,lanx_84_constants,lanx_84_mask,49,29,12,12,12,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -60623,20 +60990,28 @@ laNX_BOUNDARY(22);
 static const BenderNativeCode lanx_85_code = {lanx_85,lanx_85_words,lanx_85_constants,lanx_85_mask,23,22,12,12,12,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -65401,20 +65776,28 @@ laNX_BOUNDARY(143);
 static const BenderNativeCode lanx_86_code = {lanx_86,lanx_86_words,lanx_86_constants,lanx_86_mask,144,54,18,18,18,1625030656,1,3};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -67192,20 +67575,28 @@ laNX_BOUNDARY(52);
 static const BenderNativeCode lanx_87_code = {lanx_87,lanx_87_words,lanx_87_constants,lanx_87_mask,53,33,12,12,12,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -68185,20 +68576,28 @@ laNX_BOUNDARY(23);
 static const BenderNativeCode lanx_88_code = {lanx_88,lanx_88_words,lanx_88_constants,lanx_88_mask,24,23,12,12,12,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -69605,20 +70004,28 @@ laNX_BOUNDARY(43);
 static const BenderNativeCode lanx_89_code = {lanx_89,lanx_89_words,lanx_89_constants,lanx_89_mask,44,33,18,18,18,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -70507,20 +70914,28 @@ laNX_BOUNDARY(22);
 static const BenderNativeCode lanx_90_code = {lanx_90,lanx_90_words,lanx_90_constants,lanx_90_mask,23,22,12,12,12,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -72649,20 +73064,28 @@ laNX_BOUNDARY(150);
 static const BenderNativeCode lanx_91_code = {lanx_91,lanx_91_words,lanx_91_constants,lanx_91_mask,151,36,19,19,19,1625030656,2,3};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -73531,20 +73954,28 @@ laNX_BOUNDARY(54);
 static const BenderNativeCode lanx_92_code = {lanx_92,lanx_92_words,lanx_92_constants,lanx_92_mask,55,33,18,18,18,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -74178,20 +74609,28 @@ laNX_BOUNDARY(19);
 static const BenderNativeCode lanx_93_code = {lanx_93,lanx_93_words,lanx_93_constants,lanx_93_mask,20,12,4,4,4,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -75506,20 +75945,28 @@ laNX_BOUNDARY(57);
 static const BenderNativeCode lanx_94_code = {lanx_94,lanx_94_words,lanx_94_constants,lanx_94_mask,58,32,16,16,16,1625030656,3,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -76305,20 +76752,28 @@ laNX_BOUNDARY(23);
 static const BenderNativeCode lanx_96_code = {lanx_96,lanx_96_words,lanx_96_constants,lanx_96_mask,24,15,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -78201,20 +78656,28 @@ laNX_BOUNDARY(59);
 static const BenderNativeCode lanx_97_code = {lanx_97,lanx_97_words,lanx_97_constants,lanx_97_mask,60,18,1,1,1,1625030656,6,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -80531,20 +80994,28 @@ laNX_BOUNDARY(11);
 static const BenderNativeCode lanx_111_code = {lanx_111,lanx_111_words,lanx_111_constants,lanx_111_mask,12,7,1,1,1,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -80882,20 +81353,28 @@ laNX_BOUNDARY(11);
 static const BenderNativeCode lanx_115_code = {lanx_115,lanx_115_words,lanx_115_constants,lanx_115_mask,12,6,1,1,1,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -81583,20 +82062,28 @@ laNX_BOUNDARY(13);
 static const BenderNativeCode lanx_117_code = {lanx_117,lanx_117_words,lanx_117_constants,lanx_117_mask,14,12,6,6,6,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -82376,20 +82863,28 @@ laNX_BOUNDARY(14);
 static const BenderNativeCode lanx_118_code = {lanx_118,lanx_118_words,lanx_118_constants,lanx_118_mask,15,12,6,6,6,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -85497,20 +85992,28 @@ laNX_BOUNDARY(83);
 static const BenderNativeCode lanx_119_code = {lanx_119,lanx_119_words,lanx_119_constants,lanx_119_mask,84,21,3,2,3,1625030656,9,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -86122,20 +86625,28 @@ laNX_BOUNDARY(7);
 static const BenderNativeCode lanx_125_code = {lanx_125,lanx_125_words,lanx_125_constants,lanx_125_mask,8,7,4,4,4,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -87510,20 +88021,28 @@ laNX_BOUNDARY(32);
 static const BenderNativeCode lanx_126_code = {lanx_126,lanx_126_words,lanx_126_constants,lanx_126_mask,33,20,13,13,13,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -88412,20 +88931,28 @@ laNX_BOUNDARY(14);
 static const BenderNativeCode lanx_127_code = {lanx_127,lanx_127_words,lanx_127_constants,lanx_127_mask,15,14,7,7,7,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -90346,20 +90873,28 @@ laNX_BOUNDARY(36);
 static const BenderNativeCode lanx_128_code = {lanx_128,lanx_128_words,lanx_128_constants,lanx_128_mask,37,27,13,13,13,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -91340,20 +91875,28 @@ laNX_BOUNDARY(15);
 static const BenderNativeCode lanx_129_code = {lanx_129,lanx_129_words,lanx_129_constants,lanx_129_mask,16,15,7,7,7,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -94535,20 +95078,28 @@ laNX_BOUNDARY(81);
 static const BenderNativeCode lanx_130_code = {lanx_130,lanx_130_words,lanx_130_constants,lanx_130_mask,82,46,24,24,24,1625030656,0,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -99478,20 +100029,28 @@ laNX_BOUNDARY(97);
 static const BenderNativeCode lanx_131_code = {lanx_131,lanx_131_words,lanx_131_constants,lanx_131_mask,98,46,24,24,24,1625030656,1,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -101423,20 +101982,28 @@ laNX_BOUNDARY(190);
 static const BenderNativeCode lanx_132_code = {lanx_132,lanx_132_words,lanx_132_constants,lanx_132_mask,191,29,15,15,15,1625030656,1,3};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -105877,20 +106444,28 @@ laNX_BOUNDARY(449);
 static const BenderNativeCode lanx_133_code = {lanx_133,lanx_133_words,lanx_133_constants,lanx_133_mask,450,48,15,15,15,1625030656,1,8};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -106367,20 +106942,28 @@ laNX_BOUNDARY(21);
 static const BenderNativeCode lanx_134_code = {lanx_134,lanx_134_words,lanx_134_constants,lanx_134_mask,22,12,3,3,3,1625030656,0,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -107171,20 +107754,28 @@ laNX_BOUNDARY(32);
 static const BenderNativeCode lanx_135_code = {lanx_135,lanx_135_words,lanx_135_constants,lanx_135_mask,33,19,14,14,14,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -108629,20 +109220,28 @@ laNX_BOUNDARY(85);
 static const BenderNativeCode lanx_136_code = {lanx_136,lanx_136_words,lanx_136_constants,lanx_136_mask,86,21,4,4,4,1625030656,4,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -110087,20 +110686,28 @@ laNX_BOUNDARY(85);
 static const BenderNativeCode lanx_137_code = {lanx_137,lanx_137_words,lanx_137_constants,lanx_137_mask,86,22,5,5,5,1625030656,4,2};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -111278,20 +111885,28 @@ laNX_BOUNDARY(47);
 static const BenderNativeCode lanx_138_code = {lanx_138,lanx_138_words,lanx_138_constants,lanx_138_mask,48,14,5,5,5,1625030656,1,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -112971,20 +113586,28 @@ laNX_BOUNDARY(35); /* tcall: VM executes once */
 static const BenderNativeCode lanx_149_code = {lanx_149,lanx_149_words,lanx_149_constants,lanx_149_mask,36,12,2,2,2,1625030656,6,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -113995,20 +114618,28 @@ laNX_BOUNDARY(36);
 static const BenderNativeCode lanx_151_code = {lanx_151,lanx_151_words,lanx_151_constants,lanx_151_mask,37,11,4,4,4,1625030656,2,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE
@@ -115064,20 +115695,28 @@ laNX_BOUNDARY(47);
 static const BenderNativeCode lanx_155_code = {lanx_155,lanx_155_words,lanx_155_constants,lanx_155_mask,48,12,1,1,1,1625030656,3,1};
 #ifndef laNXH_FADD
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define laNXH_FOP_(i, a, b) ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
 #define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
 #define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
 #else
 #define laNXH_FADD(a, b) ((a) + (b))
 #define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
 #endif
 #endif
 #ifndef laNXH_OPAQUE

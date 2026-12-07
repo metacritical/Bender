@@ -90,11 +90,11 @@ int bender_gc_fiber_unattached(BenderFiber *f) {
 
 /* Containers the minor gate pruned (reached, left unmarked) during the
  * current global minor's mark; read by the minor verifier. */
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t bender_gc_minor_pruned = 0;
+BENDERGC_TLS_DEF(size_t, bender_gc_minor_pruned, 0);
 
 
 /* Local state that is only temporary for gc */
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL uint32_t depth = BENDER_RECURSION_GUARD;
+BENDERGC_TLS_DEF(uint32_t, depth, BENDER_RECURSION_GUARD);
 #ifdef BENDER_GC_COUNT
 BENDERGC_PRIVATE long g_n_minor = 0, g_n_major = 0, g_n_owned = 0, g_n_proc = 0;
 #endif
@@ -118,7 +118,7 @@ void bender_gcpressure(size_t s) {
  * With those, "nonzero stamp == marked this collection" holds for
  * every listed block at every sweep entry point, so the 15-value wrap
  * cannot resurrect a dead block as a false reachable verdict. */
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL int32_t bender_gc_epoch = 0;
+BENDERGC_TLS_DEF(int32_t, bender_gc_epoch, 0);
 
 /* Stamp log. A collection that sweeps only some lists (a fiber-scoped
  * minor, a strict per-proc collection, a global minor, which skips the
@@ -142,7 +142,7 @@ BENDERGC_PRIVATE BENDER_THREAD_LOCAL int32_t bender_gc_epoch = 0;
 static BENDER_THREAD_LOCAL BenderGCObject **bender_stamp_log = NULL;
 static BENDER_THREAD_LOCAL size_t bender_stamp_log_n = 0;
 static BENDER_THREAD_LOCAL size_t bender_stamp_log_cap = 0;
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL int bender_stamp_log_depth = 0;
+BENDERGC_TLS_DEF(int, bender_stamp_log_depth, 0);
 static BENDER_THREAD_LOCAL int bender_stamp_log_overflow = 0;
 static volatile int bender_stamp_log_slot = -1;
 static int bender_stamp_log_enabled(void) {

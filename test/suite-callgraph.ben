@@ -1242,10 +1242,15 @@
 # Teeth: with the pragmas removed (default flags, the pre-fix state),
 # arm64 (which always has FMA) must diverge from the VM oracle, proving
 # the inputs actually separate fused from unfused evaluation on this host.
+# Since Phase 3g mod runs as single-instruction NXH_FSUB/FMUL/FDIV, which
+# no compiler can contract either; the teeth define them as plain C
+# operators first (the fp-order block is #ifndef-guarded).
 (when (= :aarch64 (os/arch))
   (spit (string tmp-iso "/cg-fpc/nopragma.c")
-        (string/replace-all "#pragma GCC optimize (\"fp-contract=off\")" ""
-                            (string/replace-all "#pragma STDC FP_CONTRACT OFF" "" fpctext)))
+        (string "#define NXH_FADD(a, b) ((a) + (b))\n#define NXH_FMUL(a, b) ((a) * (b))\n"
+                "#define NXH_FSUB(a, b) ((a) - (b))\n#define NXH_FDIV(a, b) ((a) / (b))\n"
+                (string/replace-all "#pragma GCC optimize (\"fp-contract=off\")" ""
+                                    (string/replace-all "#pragma STDC FP_CONTRACT OFF" "" fpctext))))
   (assert (not= 0 (os/execute ["/bin/sh" "-c"
     (string "cc -O2 -w -fno-inline " tmp-iso "/cg-fpc/nopragma.c -lm -o " tmp-iso "/cg-fpc/nopragma && " tmp-iso "/cg-fpc/nopragma > " tmp-iso "/cg-fpc/fused.txt && cmp -s " tmp-iso "/cg-fpc/expected.txt " tmp-iso "/cg-fpc/fused.txt")] :p))
     "fp-contract fixture separates fused from unfused on aarch64"))

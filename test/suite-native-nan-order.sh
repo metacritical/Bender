@@ -12,8 +12,10 @@
 #  2. the --native image, built with the same C compiler ($CC), prints
 #     exactly the interpreter's bits;
 #  3. the image really contains the pinned native code (Tier-B executor
-#     NXH_FADD/NXH_FMUL sites, Tier-A NXH_FADD and NXTA_K(-1)) and every
-#     executor registers.
+#     NXH_FADD/NXH_FMUL sites; Tier-A NXH_FADD/FSUB/FDIV, NXTA_K(-1), and
+#     exact INFINITY / (-0.0) literals) and every executor registers.
+# The typed fixture also feeds constants through slots, first operands,
+# mixed long/double arithmetic and inlined constant arguments.
 set -eu
 dnan() { awk '{ for (i = 1; i <= NF; i++) if ($i == "7ff8000000000000" || $i == "fff8000000000000") $i = "dnan"; print }' "$1"; }
 : "${BENDER_AOT_TEST_ROOT:?unique workspace scratch required}"
@@ -46,4 +48,8 @@ t="$root/native-nan-order-typed-native/native.c"
 grep -q '= NXH_FADD(p0, p1);' "$t" || { echo "no pinned Tier-A add emitted" >&2; exit 1; }
 grep -q '/ NXTA_K(-1);' "$t" || { echo "no opaque Tier-A divide by -1 emitted" >&2; exit 1; }
 grep -q '\* NXTA_K(-1);' "$t" || { echo "no opaque Tier-A multiply by -1 emitted" >&2; exit 1; }
+grep -q 'NXH_FDIV(' "$t" || { echo "no pinned Tier-A divide emitted" >&2; exit 1; }
+grep -q 'NXH_FSUB(' "$t" || { echo "no pinned Tier-A subtract emitted" >&2; exit 1; }
+grep -q '= INFINITY;' "$t" || { echo "no Tier-A infinity literal emitted" >&2; exit 1; }
+grep -q '= (-0.0);' "$t" || { echo "no Tier-A -0.0 literal emitted" >&2; exit 1; }
 echo "PASS native NaN operand order and sign, interpreter parity"

@@ -48,8 +48,8 @@
 #ifdef BENDER_GC_SWEEP_PAGE_COUNT
 /* e1 count build: page queries by the sweep filter, the string heap's free
  * and the drain, and how many of them reached bender_slab_page_for. */
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_queries = 0;
-BENDERGC_PRIVATE BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_lookups = 0;
+BENDERGC_TLS_DEF(uint64_t, bender_gc_sweep_page_queries, 0);
+BENDERGC_TLS_DEF(uint64_t, bender_gc_sweep_page_lookups, 0);
 
 /* With BENDER_GC_SWEEP_PAGE_COUNT=1 in the environment, one line on stderr
  * per VM teardown (before the teardown's own drain). */

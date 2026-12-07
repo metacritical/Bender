@@ -86,12 +86,8 @@
   (def i (find |(not= (get la $) (get lb $)) (range (max (length la) (length lb)))))
   (if i (string "\n  line " (+ i 1) "\n  a: " (string/slice (get la i "") 0 (min 400 (length (get la i ""))))
                 "\n  b: " (string/slice (get lb i "") 0 (min 400 (length (get lb i ""))))) ""))
-# Below the fixture's marker only the interpreter is the oracle (the boxed
-# executor's constant folding of x*-1 is a known baseline issue).
-(defn common-part [o] (first (string/split "-- interpreter oracle only --" o)))
-(assert (string/find "-- interpreter oracle only --" oon) "oracle-only section printed")
-(assert (= (common-part oon) (common-part ooff))
-        (string "strip and no-strip images print identical bits" (first-diff (common-part oon) (common-part ooff))))
+(assert (= oon ooff)
+        (string "strip and no-strip images print identical bits" (first-diff oon ooff)))
 (assert (= oon ovm) (string "strip image and interpreter print identical bits" (first-diff oon ovm)))
 
 # In-place quantum refills (tools/native-loop-strip.ben emit-expiry): the
@@ -103,7 +99,7 @@
 (def [coff0 ooff0 eoff0] (sh-run [(off :bin)] norefill "off-run-norefill"))
 (assert (and (= 0 con0) (= 0 coff0)) "images run with BENDER_QUANTUM_REFILL=0")
 (assert (= oon oon0) "strip image output does not depend on the refill")
-(assert (= (common-part ooff) (common-part ooff0)) "no-strip image output does not depend on the refill")
+(assert (= ooff ooff0) "no-strip image output does not depend on the refill")
 (assert (lane-stats eon) "lane counters printed")
 (assert (deep= (lane-stats eon) (lane-stats eoff)) (string "lane counters, refill on: " (lane-stats eon) " vs " (lane-stats eoff)))
 (assert (deep= (lane-stats eon0) (lane-stats eoff0)) (string "lane counters, refill off: " (lane-stats eon0) " vs " (lane-stats eoff0)))

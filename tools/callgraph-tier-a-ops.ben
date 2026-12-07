@@ -257,7 +257,20 @@
                                   (string/format "_x%02X" c)))
                      (string/bytes base)) ""))
   (if (get emit-c-reserved folded) (string "k_" folded) folded))
-(defn emit-c-num [v] (string/format "%.17g" v))
+# AI-authored (Phase 3g follow-up): a C literal with the constant's exact
+# value: -0.0 keeps its sign (%.17g printed the integer "-0", i.e. +0.0),
+# infinities are INFINITY (%.17g printed "inf", which did not compile), and
+# a NaN is its exact bits (NXTA_BITS, callgraph-ctypes native-fp-prologue).
+(defn emit-c-num [v]
+  (if (not= v v)
+    (do (def b (marshal v))
+      (string/format "NXTA_BITS(0x%02x%02x%02x%02x%02x%02x%02x%02xULL)"
+                     (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1)))
+    (if (= v math/inf) "INFINITY"
+      (if (= v (- math/inf)) "(-INFINITY)"
+        (if (= v 0)
+          (if (< (/ 1 v) 0) "(-0.0)" "0")
+          (string/format "%.17g" v))))))
 (defn emit-slot [a arity] (if (< a arity) (string "p" a) (string "s" a)))
 
 # AI-authored: "(double)" when an int x int `mul`/`mulim` must run in
@@ -288,14 +301,31 @@
     (if (= :double (get st slot :unknown)) (string "NXTA_K(" imm ")") (string imm))
     (string imm)))
 
-# AI-authored (Phase 3g): double + and * keep x1 as the first source operand
-# (NXH_FADD / NXH_FMUL, tools/native-exact-divide.ben), so two NaN operands
-# give the VM's payload; other ops and integer operands are plain C.
-(def- ordered-ops {'add true 'mul true})
+# AI-authored (Phase 3g follow-up): every double add/sub/mul/div/divf/mod
+# of two slots runs as one NXH_FADD/FSUB/FMUL/FDIV instruction (asm on
+# GCC/clang aarch64 and x86-64): + and * keep the first operand's NaN, and
+# no operand can be folded. A constant reaches an operand slot through
+# ldi/ldc or an inlined constant argument, and C would turn -1 * x,
+# x / m (m = -1) or -0.0 - x into a negation (flipping a NaN's sign where
+# the VM's arithmetic keeps it), or x * 1, x - 0 into x (skipping the
+# quieting of a signalling NaN). An int-family operand of mixed arithmetic
+# is converted first; f32 (:float) kernels keep plain C.
+(def- fop-names {"+" "NXH_FADD" "-" "NXH_FSUB" "*" "NXH_FMUL" "/" "NXH_FDIV"})
+(defn fop [sym a b] (string (get fop-names sym) "(" a ", " b ")"))
+(def- double-like {:double true :number true})
+(defn- dbl-operand [t x]
+  (if (get double-like t) x (if (infer/int-family? t) (string "(double)(" x ")") nil)))
+(def- pinned-ops {'add true 'sub true 'mul true})
 (defn double-arith [st op sym s2 s3 x2 x3]
   (def plain (string x2 " " sym " " x3))
-  (if (get ordered-ops op)
-    (if (= :double (get st s2 :unknown))
-      (if (= :double (get st s3 :unknown)) (exact-divide/ordered sym x2 x3) plain)
+  (def t2 (get st s2 :unknown)) (def t3 (get st s3 :unknown))
+  (def a (dbl-operand t2 x2)) (def b (dbl-operand t3 x3))
+  (if (get pinned-ops op)
+    (if (if (get double-like t2) true (get double-like t3))
+      (if a (if b (fop sym a b) plain) plain)
       plain)
     plain))
+# d1 / d2 from div-operand-expr (already double for int-family slots).
+(defn double-div? [st s2 s3]
+  (def t2 (get st s2 :unknown)) (def t3 (get st s3 :unknown))
+  (if (dbl-operand t2 "") (if (dbl-operand t3 "") true false) false))
