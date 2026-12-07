@@ -249,6 +249,15 @@
           "#ifndef NXLS_INLINE\n#if defined(__clang__)\n#define NXLS_INLINE static inline\n#else\n"
           "#define NXLS_INLINE static inline __attribute__((always_inline))\n#endif\n#endif"))
 
+(defn- boxed-receivers? [p]
+  (var found false)
+  (def vs (values (p :receivers)))
+  (var i 0)
+  (while (< i (length vs))
+    (if (if (= :arr (vs i)) true (= :seq (vs i))) (set found true))
+    (++ i))
+  found)
+
 (defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
 
 (defn- emit-entry [out p]
@@ -341,7 +350,7 @@
   (def rows (p :rows))
   (def top (string "nxls_top_" h "_"))
   (def iter (string "nxls_iter_" h "_"))
-  (put p :resume @{})
+  (if (p :resume) nil (put p :resume @{}))
   (put p :cold @[])
   (put p :int-facts (lsi/facts p))
   # Forward targets inside the region need C labels.
@@ -355,12 +364,16 @@
     (++ pc))
   (out "/* General unboxed loop strip at an original bytecode loop header (pcs "
        (string h) ".." (string l) "). */")
-  (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag)
+  (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag) (if (p :bytes) "_b" "")
        "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_"
        (if (p :calls) ", BenderFiber *f" "") ", BenderNativePollCache *nxls_pc_) {")
   (out "#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
   (emit-macros out p tag)
+  (out "#define NXLS_BYTES() "
+       (if (if (p :bytes-variant) (not (p :bytes)) false)
+         (string "return " (fname p tag) "_b(s, d, nxls_counts_" (if (p :calls) ", f" "") ", nxls_pc_)")
+         "NXLS_RETURN(-1)"))
   (out "(void)d;")
   (emit-entry out p)
   (out top ":;")
@@ -427,7 +440,7 @@
   (out "NXLS_RETIRE(" (string l) ");")
   (out "goto " top ";")
   (each k (p :cold) (emit-exit-before out p k))
-  (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_ENTRY\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE")
+  (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_ENTRY\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE\n#undef NXLS_BYTES")
   (if (empty? (p :receivers)) nil (out "#undef NXLS_ARRAY_PUT"))
   (out "}"))
 
@@ -459,7 +472,18 @@
   (set i 0)
   (while (< i (length hs)) (if (lsi/shifts? (plans (hs i))) (set shifts true)) (++ i))
   (if shifts (out lsi/helpers))
-  (each h hs (emit-function out (plans h) tag))
+  # AI-authored (Phase 3h step 4): a strip with boxed receivers also gets a
+  # byte variant (<name>_b, tools/native-loop-strip-array.ben) for BUFFER and
+  # STRING receivers; the array variant tail-calls it at entry (NXLS_BYTES),
+  # so array strips keep their code. The probe counters are shared.
+  (set i 0)
+  (while (< i (length hs))
+    (def p (plans (hs i)))
+    (put p :bytes-variant (if (typed-plan? p) false (boxed-receivers? p)))
+    (if (p :bytes-variant)
+      (do (put p :bytes true) (emit-function out p tag) (put p :bytes false)))
+    (emit-function out p tag)
+    (++ i))
   (out "#endif"))
 
 (defn emit
