@@ -7,7 +7,7 @@
 # parks inside strip loops (two ev tasks, timeslice on). It prints doubles as
 # raw IEEE bits. Three runs must print byte-identical output: an AOT image
 # with the strip, an AOT image emitted with BENDER_NATIVE_LOOP_STRIP=0, and
-# the interpreter. Where the strip compiles (clang, arm64), a test-only probe
+# the interpreter. Where the strip compiles (GCC or clang, arm64), a test-only probe
 # also proves the strip actually ran, exited, refused and was interrupted.
 #
 # The second workload, test/fixtures/native-loop-strip-array.ben, covers the
@@ -108,7 +108,7 @@
 (assert (= oon ooff) (string "strip and no-strip images print identical bits" (first-diff oon ooff)))
 (assert (= oon ovm) (string "strip image and interpreter print identical bits" (first-diff oon ovm)))
 
-# Probe totals (only where the strip compiles, i.e. clang on arm64).
+# Probe totals (only where the strip compiles: GCC or clang on arm64).
 (def probe-lines (filter |(string/has-prefix? "loop-strip-probe " $) (string/split "\n" eon)))
 (def totals @{:refused 0 :exits 0 :interrupts 0})
 (each l probe-lines
