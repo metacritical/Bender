@@ -146,6 +146,33 @@ static void bender_table_rehash(BenderTable *t, int32_t size) {
     }
 }
 
+/* Capacity for a rehash forced by an insertion (AI-authored, Phase 3h).
+ *
+ * Tombstones (deleted slots: key nil, value false) count toward the load
+ * limit, 2 * (count + deleted + 1) <= capacity, because lookups probe past
+ * them. The base size is the historical one, bender_tablen(2 * count + 2).
+ * When the table has no tombstones that is the whole rule, so tables that
+ * never lose entries rehash, and therefore lay out and iterate, exactly as
+ * before. With tombstones present the base size can equal the old capacity
+ * while leaving almost no room: a table holding a steady ~1000 live keys
+ * under insert/delete churn sits at capacity 2048, rehashes in place and is
+ * full again after about 24 more inserts, an O(capacity) rehash every few
+ * operations. So when live entries would fill more than 3/8 of the base
+ * size, the size is doubled. Every rehash then leaves at least 1/8 of the
+ * new capacity free for inserts before the next one, so rehash cost is
+ * amortised O(1) per insert/delete; the load limit itself is unchanged.
+ * The choice depends only on count, deleted and capacity, so iteration
+ * order stays a deterministic function of the operation history. */
+static int32_t bender_table_grow_size(const BenderTable *t) {
+    int32_t size = bender_tablen(2 * t->count + 2);
+    if (t->deleted > 0
+            && (int64_t) 8 * ((int64_t) t->count + 1) > (int64_t) 3 * size
+            && size <= INT32_MAX / 2) {
+        size *= 2;
+    }
+    return size;
+}
+
 /* Get a value out of the table */
 BENDER_HOT Bender bender_table_get(BenderTable *t, Bender key) {
     for (int i = BENDER_MAX_PROTO_DEPTH; t && i; t = t->proto, --i) {
@@ -414,7 +441,7 @@ BENDER_HOT void bender_table_put(BenderTable *t, Bender key, Bender value) {
             bender_gc_barrier(t, value);
         } else {
             if (NULL == bucket || 2 * (t->count + t->deleted + 1) > t->capacity) {
-                bender_table_rehash(t, bender_tablen(2 * t->count + 2));
+                bender_table_rehash(t, bender_table_grow_size(t));
             }
             bucket = bender_table_find(t, key);
             if (bender_checktype(bucket->value, BENDER_BOOLEAN))
@@ -446,7 +473,7 @@ void bender_table_put_raw(BenderTable *t, Bender key, Bender value) {
             bender_gc_touch(t);
         } else {
             if (NULL == bucket || 2 * (t->count + t->deleted + 1) > t->capacity) {
-                bender_table_rehash(t, bender_tablen(2 * t->count + 2));
+                bender_table_rehash(t, bender_table_grow_size(t));
             }
             bucket = bender_table_find(t, key);
             if (bender_checktype(bucket->value, BENDER_BOOLEAN))
@@ -466,7 +493,7 @@ static void bender_table_put_no_overwrite(BenderTable *t, Bender key, Bender val
     if (NULL != bucket && !bender_checktype(bucket->key, BENDER_NIL))
         return;
     if (NULL == bucket || 2 * (t->count + t->deleted + 1) > t->capacity) {
-        bender_table_rehash(t, bender_tablen(2 * t->count + 2));
+        bender_table_rehash(t, bender_table_grow_size(t));
     }
     bucket = bender_table_find(t, key);
     if (bender_checktype(bucket->value, BENDER_BOOLEAN))

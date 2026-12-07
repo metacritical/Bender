@@ -1,0 +1,116 @@
+# AI-authored (agent-generated) tests for the Phase 3h table rehash policy:
+# insert/delete churn at a stable size (tombstones), iteration order of
+# tables that never delete, and weak-table tombstones.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn- num-keys [t] (string/join (map string (keys t)) ","))
+
+# Tables that never delete keep the historical layout, so their iteration
+# order is pinned here (values recorded from master 07cd46580).
+(def grow @{})
+(for i 0 40 (put grow i true))
+(assert (= (num-keys grow)
+           "0,9,14,2,10,15,26,38,34,17,16,11,21,36,7,33,30,24,28,35,37,12,22,25,3,6,20,32,13,18,23,27,1,19,31,39,8,4,29,5")
+        "no-delete numeric iteration order unchanged")
+(def grows @{})
+(for i 0 12 (put grows (string "s" i) true))
+(def grows-order (string/join (keys grows) ","))
+(def grows2 @{})
+(for i 0 12 (put grows2 (string "s" i) true))
+(assert (= grows-order (string/join (keys grows2) ",")) "string-key order deterministic")
+
+# A small delete that never reaches a rehash keeps the layout too.
+(def small @{})
+(for i 0 10 (put small i true))
+(put small 3 nil)
+(assert (= (num-keys small) "0,1,7,9,2,6,8,4,5") "delete without rehash keeps order")
+
+# Churn: insert a new key, delete the oldest, at a stable live size.
+(defn churn [live steps]
+  (def t @{})
+  (for i 0 live (put t i i))
+  (for i live (+ live steps)
+    (put t i i)
+    (put t (- i live) nil))
+  t)
+
+# The churn rehash policy is pinned too: 30 live keys in a 64-slot table
+# churned 170 times. A tombstone-triggered rehash doubles to 128 slots
+# because 31 live keys would fill more than 3/8 of 64 (master 07cd46580,
+# which rehashed in place at 64 every few inserts, iterated this table as
+# 170,172,195,197,181,...).
+(assert (= (num-keys (churn 30 170))
+           "181,194,179,173,192,178,171,198,176,189,186,180,196,177,184,170,172,195,197,193,185,183,191,188,190,199,175,174,182,187")
+        "churn iteration order (Phase 3h policy)")
+
+(each [live steps] [[1 100] [10 1000] [30 5000] [100 20000] [1000 50000] [1023 5000] [1025 5000]]
+  (def t (churn live steps))
+  (assert (= (length t) live) (string "churn length " live))
+  (var ok true)
+  (for i steps (+ live steps)
+    (unless (= (get t i) i) (set ok false)))
+  (for i 0 steps
+    (when (not= nil (get t i)) (set ok false)))
+  (assert ok (string "churn contents " live))
+  (var n 0)
+  (eachp [k v] t (++ n) (unless (= k v) (set ok false)))
+  (assert (and ok (= n live)) (string "churn iteration " live))
+  # Same history, same order.
+  (assert (= (num-keys t) (num-keys (churn live steps)))
+          (string "churn order deterministic " live)))
+
+# table/remove style deletes, mixed key types, and re-insertion of
+# deleted keys.
+(def m @{})
+(for i 0 500 (put m (keyword "k" i) i) (put m (string "s" i) i) (put m i i))
+(for round 0 20
+  (for i 0 500
+    (when (= (% (+ i round) 3) 0)
+      (put m (keyword "k" i) nil)
+      (put m i nil)))
+  (for i 0 500
+    (put m (keyword "k" i) (+ i round))
+    (put m i (+ i round))))
+(assert (= (length m) 1500) "mixed churn length")
+(var mok true)
+(for i 0 500
+  (unless (and (= (m (keyword "k" i)) (+ i 19)) (= (m (string "s" i)) i) (= (m i) (+ i 19)))
+    (set mok false)))
+(assert mok "mixed churn contents")
+
+# Clone and to-struct after churn.
+(def c (churn 200 3000))
+(def cc (table/clone c))
+(put cc 999999 1)
+(assert (= (length c) 200) "clone isolation")
+(assert (= (length cc) 201) "clone length")
+(assert (deep= (table/to-struct c) (table/to-struct (churn 200 3000))) "to-struct after churn")
+
+# Shrink after mass deletion, then refill.
+(def s @{})
+(for i 0 1000 (put s i true))
+(for i 0 990 (put s i nil))
+(for i 1000 1100 (put s i true))
+(assert (= (length s) 110) "shrink then refill length")
+(assert (= (get s 995) true) "shrink keeps survivors")
+
+# Weak-key table: collected keys become tombstones; churn on top.
+(def w (table/weak-keys 8))
+(def strong @[])
+(for i 0 200
+  (def k @[i])
+  (when (even? i) (array/push strong k))
+  (put w k i))
+(gccollect)
+(for i 0 2000
+  (def k @[i])
+  (put w k i)
+  (put w k nil))
+(var wok true)
+(each k strong (unless (= (get w k) (first k)) (set wok false)))
+(assert wok "weak-key survivors after churn")
+(assert (>= (length w) 100) "weak-key table keeps strong keys")
+
+(end-suite)
