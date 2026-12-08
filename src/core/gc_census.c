@@ -183,9 +183,17 @@ void bender_gc_touch(void *obj) {
  * exactly like a major: young objects, large malloc-backed objects
  * (always traversed, few), disabled objects, fibers, abstracts, weak
  * tables (cleared only at majors), and all non-table/array types.
- * Skipping is always safe; traversing is always safe; only skipping an
- * object with unbarriered young edges would be wrong, and every such
- * edge goes through bender_gc_barrier. */
+ * Traversing is always safe. Skipping is NOT safe on its own: a young
+ * value stored into an old object reachable only through a pruned array
+ * is barriered (its page is dirty) but never visited, because this
+ * collector has no minor-start scan of dirty pages as roots
+ * (docs/internals/gc-generational-minor-skip-design.md section 2.2, the
+ * missing scan S). See the gc_old_clean guard below. */
+/* AI-authored: 1 only once the minor-start dirty-page root scan (design
+ * doc section 2.2, S) exists; until then bender_gc_minor_skip never prunes. */
+#ifndef BENDER_GC_DIRTY_PAGE_ROOT_SCAN
+#define BENDER_GC_DIRTY_PAGE_ROOT_SCAN 0
+#endif
 BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem) {
     if (!bender_vm.gc_minor_phase) return 0;
     /* AI-authored: a page turns old with its promotion dirty bit set, the
@@ -195,6 +203,26 @@ BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem) {
      * which sets gc_old_clean); otherwise nothing can be skipped, and the
      * page lookup below would be spent on every array a minor marks. */
     if (!bender_vm.gc_old_clean) return 0;
+#if !BENDER_GC_DIRTY_PAGE_ROOT_SCAN
+    /* AI-authored soundness guard. Pruning below is sound only together with
+     * the dirty-page root scan S (design doc section 2.2), which does not
+     * exist (BENDER_GC_DIRTY_PAGE_ROOT_SCAN is 0). Since minors free dead
+     * blocks at once (gc_minor_reclaim.c), a prune that hides a young
+     * object is a use-after-free, not a delayed collection. Today
+     * gc_old_clean is set only by the BENDER_NURSERY_PAGES cursor drop
+     * (gc_alloc.c; nursery pages are off by default), inside a major and
+     * before bender_slab_major_reset clears it, so no minor reaches this
+     * line. Any new path that sets gc_old_clean where a minor can see it
+     * trips this check under BENDER_HEAP_VERIFY / BENDER_GC_VERIFY, and
+     * every build declines the prune (traversing is always safe). Implement
+     * S, then set BENDER_GC_DIRTY_PAGE_ROOT_SCAN to 1, to enable pruning. */
+    if (bender_heap_verify_on() || NULL != getenv("BENDER_GC_VERIFY")) {
+        BENDER_EXIT("gc: bender_gc_minor_skip reached with gc_old_clean set, "
+                    "but pruning needs the dirty-page root scan (S), which "
+                    "does not exist; see gc-generational-minor-skip-design.md 2.2");
+    }
+    return 0;
+#endif
 #if BENDER_NURSERY_COUNT
     /* The independent oracle checks FULL tracing, including old containers.
      * This diagnostic-only choice is not a production GC policy change. */

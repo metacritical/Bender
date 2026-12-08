@@ -550,7 +550,10 @@ struct BenderVM {
     int gc_minor_release;
     int gc_weak_lost;
     /* AI-authored: set when a page may be old without its dirty bit (see
-     * bender_gc_minor_skip); cleared by the major reset. */
+     * bender_gc_minor_skip); cleared by the major reset. A minor must never
+     * see it set: pruning old clean arrays is unsound without the missing
+     * dirty-page root scan (gc-generational-minor-skip-design.md 2.2), and
+     * bender_gc_minor_skip traps that under BENDER_HEAP/GC_VERIFY. */
     int gc_old_clean;
     void **gc_weak_set;
     size_t gc_weak_count;
