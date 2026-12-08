@@ -911,6 +911,15 @@ endif
 test-no-fixed-tmp:
 	@$(PYTHON) test/test-no-fixed-tmp.py
 
+# AI-authored diagnostic-only parser and output-preservation gate (POSIX).
+.PHONY: test-gc-pause-report
+test-gc-pause-report:
+	@$(PYTHON) test/test-gc-pause-report.py
+
+ifeq ($(findstring MINGW,$(UNAME)),)
+test: test-gc-pause-report
+endif
+
 # AI-authored private C1 diagnostic contracts; no language API or lowering.
 .PHONY: test-capture-analysis
 ifeq ($(BENDER_NO_AMALG), 1)
