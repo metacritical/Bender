@@ -515,6 +515,7 @@
    :written (sort written) :constants (sort constants)
    :locals (sort-by (fn [x] (string (x 1) "/" (x 0))) (values kinds))
    :lazy lazies :receivers recv :calls calls
+   :consts (d :constants)
    :name (d :name)})
   # A plan with inner loops or further latches to H is a nest (:inner set).
   (if (if (empty? inner) (empty? extra) false) nil (put p :inner inner))

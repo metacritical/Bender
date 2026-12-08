@@ -4,6 +4,7 @@
 # gensym-producing macros (loaded mid-analysis).
 
 (import ./native-loop-strip-int :as lsi)
+(import ./native-loop-strip-range :as lr)
 (import ./native-loop-strip-array :as lsa)
 (import ./native-loop-strip-call :as lsc)
 
@@ -99,7 +100,9 @@
               (each-key (e :consts)
                 (fn [k]
                   (out "if (!bender_checktype(" (hf id) "->def->constants[" (string k) "], BENDER_NUMBER)) NXLS_RETURN(-1);")
-                  (out "const double nxls_hk" id "_" (string k) "_ = bender_unwrap_number(" (hf id) "->def->constants[" (string k) "]);"))))
+                  (out "const double nxls_hk" id "_" (string k) "_ = bender_unwrap_number(" (hf id) "->def->constants[" (string k) "]);")
+                  (def g (lsi/konst-guard (get ((info :d) :constants) k) (string "nxls_hk" id "_" k "_") "NXLS_RETURN(-1)"))
+                  (if g (out g)))))
           (= hu :kernel)
           (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_unwrap_cfunction(" (hv id) ") != " (info :cname) "_wrapper) NXLS_RETURN(-1);")
           (= hu :cfun)
@@ -147,10 +150,11 @@
     (if f (put out i f))
     (++ i))
   out)
-(defn- seeded [an seed]
-  (if (if seed (not (empty? seed)) false)
-    (merge an {:int-facts (lsi/facts {:rows (an :rows) :H 0 :L (- (length (an :rows)) 1) :seed seed})})
-    an))
+# AI-authored (Phase 3h step 8): range facts (tools/native-loop-strip-range.ben)
+# under the site's seed, and the callee's result fact (:ret-fact).
+(defn- seeded [an seed spec]
+  (def cf (lr/callee an (if seed seed @{}) spec))
+  (merge an {:int-facts (cf :before) :ret-fact (cf :ret) :spec spec}))
 
 # One callee op (local: callee slot -> C local; xb: the site's cold exit).
 (defn- emit-callee-op [out cx p an pc row local xb prefix dst]
@@ -179,6 +183,10 @@
     (do (def id ((an :loads) pc))
         (if ((cx :num) id) (out (local d0 :num) " = bender_unwrap_number(" (hv id) ");")))
     (lsi/op? op) (lsi/emit out an pc row local xb)
+    # AI-authored (Phase 3h step 8): exact integer arithmetic on shadows.
+    (if (if ((ops :binary) op) true ((ops :immediate) op))
+      (lsi/emit-arith out ((an :int-facts) pc) row local) false)
+    nil
     (if ((ops :binary) op) true ((ops :immediate) op))
     (do (def sym (if ((ops :binary) op) ((ops :binary) op) ((ops :immediate) op)))
         (def rhs (if ((ops :binary) op) (local (uses 1) :num) (string "NXLS_OPAQUE(" (lit (args 2)) ")")))
@@ -201,7 +209,10 @@
           (out (local d0 :bool) " = __builtin_" f "(" x ", " (lit (args 2)) ");")))
     (= op 'ldi) (out (local d0 :num) " = NXLS_OPAQUE(" (lit (args 1)) "); "
                      (lsi/shadow (local d0 :num) :i32) " = " (string (args 1)) ";")
-    (= op 'ldc) (out (local d0 :num) " = nxls_hk" (an :hid) "_" (string (args 1)) "_;")
+    (= op 'ldc)
+    (do (out (local d0 :num) " = nxls_hk" (an :hid) "_" (string (args 1)) "_;")
+        (def kf (lr/konst? (get ((an :d) :constants) (args 1))))
+        (if kf (out (lsi/shadow (local d0 :num)) " = " (lsi/int-literal (kf 0)) ";")))
     (= op 'ldt) (out (local d0 :bool) " = 1;")
     (= op 'ldf) (out (local d0 :bool) " = 0;")
     (if (= op 'movn) true (= op 'movf))
@@ -219,6 +230,8 @@
     (out "if (" (if (= op 'jmpno) "!" "") (local (args 0) :bool) ") goto " (lab (+ pc (args 1))) ";")
     (= op 'ret)
     (do (out dst " = " (local (args 0) (an :ret)) ";")
+        # A result fact (every return has one) gives the caller's shadow.
+        (if (an :ret-fact) (out (lsi/shadow dst) " = " (lsi/shadow (local (args 0) :num)) ";"))
         (out "goto nxls_" prefix "E_;"))
     (error (keyword "callee-emit-" op))))
 
@@ -245,10 +258,9 @@
   (def names (sort (keys kinds)))
   (var i 0)
   (while (< i (length names))
-    (out (if (= :num (kinds (names i))) "double " "int ") (names i) " = 0; (void)" (names i) ";")
+    (out (if (= :num (kinds (names i))) "double " "int ") (names i) (if (= :num (kinds (names i))) " = 0.0; (void)" " = 0; (void)") (names i) ";")
     (if (= :num (kinds (names i)))
-      (out "int32_t " (lsi/shadow (names i) :i32) " = 0; uint32_t " (lsi/shadow (names i) :u32) " = 0; (void)"
-           (lsi/shadow (names i) :i32) "; (void)" (lsi/shadow (names i) :u32) ";"))
+      (out "int64_t " (lsi/shadow (names i)) " = 0; (void)" (lsi/shadow (names i)) ";"))
     (++ i))
   (set i 0)
   (def f0 ((an :int-facts) 0))
@@ -273,7 +285,7 @@
     (def kind (info :kind))
     (def id (s :hid))
     (cond
-      (= kind :fn) (emit-body out cx p (seeded (s :an) seed) args dst xb prefix)
+      (= kind :fn) (emit-body out cx p (seeded (s :an) seed (p :spec)) args dst xb prefix)
       (= kind :kernel) (out dst " = " (info :cname) "(" (string/join args ", ") ");")
       (= kind :not) (out dst " = " (if (= :bool ((s :ptypes) 0)) (string "!" (args 0)) "0") ";")
       (exact-of info) (out dst " = " ((exact-of info) 1) "(" (args 0) ");")
