@@ -21,6 +21,15 @@ for tool in "$tools"/*.ben; do
             echo "installed $(basename "$tool") imports ./$dep, which is not installed" >&2; exit 1; }
     done
 done
+# Literal sibling .ben names also include dynamically loaded modules. Compare
+# only against real repository tools, so fixture/data names are not required.
+for tool in "$tools"/*.ben; do
+    for dep in $(grep -oE '"[A-Za-z0-9_-]+\.ben"' "$tool" | tr -d '"' || :); do
+        if test -f "tools/$dep" && ! test -f "$tools/$dep"; then
+            echo "installed $(basename "$tool") references $dep, which is not installed" >&2; exit 1
+        fi
+    done
+done
 test -f "$tools/work-profile-template.c" || {
     echo "work-profile-template.c is not installed beside callgraph.ben" >&2; exit 1; }
 # Tools that boot.ben spawns or runs by name (aot-run-tool / aot-tools-dir
