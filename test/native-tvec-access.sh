@@ -8,7 +8,7 @@ fixture=test/fixtures/native-tvec-access.ben
 ./build/bender "$fixture" > "$root/vm.log"
 for mode in 0 1; do
   BENDER_NATIVE_TVEC=$mode BENDER_NATIVE_EXECUTORS=1 ./build/bender \
-    --aot "$fixture" --native --no-auto-pgo -o "$root/image-$mode" > "$root/build-$mode.log" 2>&1
+    --aot "$fixture" --native --no-auto-pgo --native-telemetry -o "$root/image-$mode" > "$root/build-$mode.log" 2>&1
   "$root/image-$mode" > "$root/native-$mode.log" 2>&1
   sed '/^image-executor /d; /^native_init: /d' "$root/native-$mode.log" > "$root/body-$mode.log"
   diff -u "$root/vm.log" "$root/body-$mode.log"

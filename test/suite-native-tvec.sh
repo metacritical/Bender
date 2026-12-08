@@ -25,7 +25,7 @@ for f in tvec-in-sum tvec-get-sum tvec-call-sum tvec-put-loop tvec-length-loop; 
         exit 1
     }
 done
-BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$fixture" --native --no-auto-pgo \
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$fixture" --native --no-auto-pgo --native-telemetry \
     -o "$root/image" > "$root/image-build.log" 2>&1 || {
     cat "$root/image-build.log" >&2
     exit 1
