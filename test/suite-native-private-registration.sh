@@ -19,7 +19,7 @@ fx=test/fixtures
 cp $fx/native-private-lib.ben $fx/native-private-mid.ben $fx/native-private-main.ben "$root/"
 bender=$(pwd)/build/bender
 BENDER_NATIVE_EXECUTORS=1 "$bender" --aot "$root/native-private-main.ben" --native \
-    --no-auto-pgo -o "$root/image" > "$root/image-build.log" 2>&1 || {
+    --no-auto-pgo --native-telemetry -o "$root/image" > "$root/image-build.log" 2>&1 || {
     cat "$root/image-build.log" >&2; exit 1; }
 manifest="$root/image-native/native-executors.txt"
 id=$(awk '$2 == "pv-spin" { print $1 }' "$manifest")
