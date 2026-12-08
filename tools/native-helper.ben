@@ -253,7 +253,7 @@
             kern @{:kind :kernel :cname (kern :cname) :argc (kern :argc) :proto (kern :proto)}
             nil))
       (= core "not") @{:kind :not :argc 1}
-      (get strip-math-arity core) @{:kind :cfun :argc (get strip-math-arity core)}
+      (get strip-math-arity core) @{:kind :cfun :argc (get strip-math-arity core) :name core}
       nil))
   (def data-names (if (opts :data-names) (opts :data-names) @{}))
   # The name of upvalue (envidx, slot) of definition d: the one non-gensym

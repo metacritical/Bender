@@ -26,8 +26,9 @@
 # exactly once at its own PC). Nothing is written before the checks pass.
 #
 # Integer facts: a forward must-analysis over the region (every inner edge is
-# forward; the header starts empty, so neither the entry values nor the
-# latch's loop-carried values are assumed) marks slots whose current C
+# forward but a nest's inner latches; the header and every inner header start
+# empty, so neither the entry values nor the latches' loop-carried values are
+# assumed) marks slots whose current C
 # local is an exact int32 (:i32: bit-op and signed-shift results, ldi
 # immediates and copies of either) or uint32 (:u32: sru/sruim results). A
 # check the fact already proves is omitted; the conversion is then exact.
@@ -100,9 +101,25 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
     (++ i))
   out)
 
+(defn- refine [out slot fact]
+  (if (nil? (out slot)) (put out slot fact)))
+
 (defn- transfer [row facts]
   (def out (table/clone facts))
   (def op (row :op))
+  # AI-authored (Phase 3h step 7): an operand the op range-checks (the strip
+  # exits before the op otherwise) holds an exact int32 (uint32 for the
+  # logical shifts' left operand) after it, until it is written again.
+  (def uses (row :uses))
+  (cond
+    (unsigned? op)
+    (do (refine out (uses 0) :u32)
+        (if (shift-ops op) (refine out (uses 1) :i32)))
+    (if (bit-ops op) true (shift-ops op))
+    (do (refine out (uses 0) :i32) (refine out (uses 1) :i32))
+    (if (bit-im-ops op) true (if (shift-im-ops op) true (= op 'bnot)))
+    (refine out (uses 0) :i32)
+    nil)
   (def defs (row :defs))
   (var i 0)
   (while (< i (length defs)) (put out (defs i) nil) (++ i))
@@ -128,11 +145,17 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
   (def h (p :H))
   (def l (p :L))
   (def preds (preds-of rows h l))
-  (def before @{h @{}})
+  # AI-authored (Phase 3h step 7): an inlined callee's parameters start
+  # with the facts its call site's arguments have (:seed, param -> fact).
+  (def before @{h (if (p :seed) (table/clone (p :seed)) @{})})
   (def after @{})
+  # AI-authored (Phase 3h step 7): nothing is known at an inner loop header
+  # of a nest (its latch's values are not met here).
+  (def inner (p :inner))
   (var pc h)
   (while (<= pc l)
-    (if (> pc h)
+    (if (if inner (inner pc) false) (put before pc @{}))
+    (if (if (> pc h) (if inner (nil? (inner pc)) true) false)
       (do
         (def ps (if (preds pc) (preds pc) @[]))
         (var acc nil)
@@ -146,22 +169,41 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
     (++ pc))
   before)
 
+# AI-authored (Phase 3h step 7): int32 shadow locals. A :num slot whose
+# value is a known exact int32 (uint32) also has it in an integer local, the
+# double local's name plus "i" ("u"), assigned wherever the fact is
+# established (a bit-op or shift result, ldi, a copy, a passed range check,
+# an inlined callee's parameter seeded by its call site), so ops on known
+# values use the integer directly instead of converting the double back.
+# The double local is still written (publishing and FP uses read it).
+(defn shadow [x fact] (string x (if (= fact :u32) "u" "i")))
+
 (defn- i32-operand
-  "C int32 expression for a :num local, after the bender_checkintrange
-  guard (omitted when the fact proves it)."
+  "C int32 expression for a :num local: its shadow when known, else after
+  the bender_checkintrange guard (which also fills the shadow)."
   [out fact x xb]
-  (if (if (= fact :i32) false true)
+  (cond
+    (= fact :i32) (shadow x :i32)
+    (= fact :u32)
+    (do (out "if (" (shadow x :u32) " > 2147483647u) goto " xb ";")
+        (string "(int32_t)" (shadow x :u32)))
     (do
       (out "if (!(__builtin_isgreaterequal(" x ", -2147483648.0) && __builtin_islessequal(" x ", 2147483647.0))) goto " xb ";")
-      (out "if ((double)(int32_t)" x " != " x ") goto " xb ";")))
-  (string "(int32_t)" x))
+      (out "if ((double)(int32_t)" x " != " x ") goto " xb ";")
+      (out (shadow x :i32) " = (int32_t)" x ";")
+      (shadow x :i32))))
 
 (defn- u32-operand [out fact x xb]
-  (if (if (= fact :u32) false true)
+  (cond
+    (= fact :u32) (shadow x :u32)
+    (= fact :i32)
+    (do (out "if (" (shadow x :i32) " < 0) goto " xb ";")
+        (string "(uint32_t)" (shadow x :i32)))
     (do
       (out "if (!(__builtin_isgreaterequal(" x ", 0.0) && __builtin_islessequal(" x ", 4294967295.0))) goto " xb ";")
-      (out "if ((double)(uint32_t)" x " != " x ") goto " xb ";")))
-  (string "(uint32_t)" x))
+      (out "if ((double)(uint32_t)" x " != " x ") goto " xb ";")
+      (out (shadow x :u32) " = (uint32_t)" x ";")
+      (shadow x :u32))))
 
 (defn cold?
   "True when the op at pc may exit before itself (needs a cold exit)."
@@ -205,20 +247,23 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
         (bit-ops op)
         (do (def a (i32-operand out (known (uses 0)) x xb))
             (def b (i32-operand out (known (uses 1)) (local (uses 1) :num) xb))
-            (out dst " = (double)(int32_t)(" a " " (bit-ops op) " " b ");"))
+            (out "int32_t nxls_r_ = (int32_t)(" a " " (bit-ops op) " " b ");"))
         (bit-im-ops op)
         (do (def a (i32-operand out (known (uses 0)) x xb))
-            (out dst " = (double)(int32_t)(" a " " (bit-im-ops op) " (int32_t)" (string (args 2)) ");"))
+            (out "int32_t nxls_r_ = (int32_t)(" a " " (bit-im-ops op) " (int32_t)" (string (args 2)) ");"))
         (= op 'bnot)
         (do (def a (i32-operand out (known (uses 0)) x xb))
-            (out dst " = (double)(int32_t)(~" a ");"))
+            (out "int32_t nxls_r_ = (int32_t)(~" a ");"))
         (do
           (def a (if (unsigned? op) (u32-operand out (known (uses 0)) x xb)
                    (i32-operand out (known (uses 0)) x xb)))
           (def n (if (shift-ops op)
                    (i32-operand out (known (uses 1)) (local (uses 1) :num) xb)
                    (string "(int32_t)(" (string (args 2)) ")")))
-          (out dst " = (double)" (if (shift-ops op) (shift-ops op) (shift-im-ops op)) "(" a ", " n ");")))
+          (out (if (unsigned? op) "uint32_t" "int32_t") " nxls_r_ = "
+               (if (shift-ops op) (shift-ops op) (shift-im-ops op)) "(" a ", " n ");")))
+      # The result and its shadow (the fact transfer gives dst).
+      (out dst " = (double)nxls_r_; " (shadow dst (if (unsigned? op) :u32 :i32)) " = nxls_r_;")
       (out "}"))))
 
 (defn shifts?

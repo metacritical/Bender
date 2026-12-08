@@ -268,10 +268,10 @@
     ((ops :read) op)
     (do (def r (st (args 1)))
         (check (handle-kw? cx r) :callee-receiver)
-        (if (= op 'call1) (check (((cx :handles) ((cx :kw) r)) :data) :call-not-data))
+        (if (if (= op 'call1) true (= op 'calli)) (check (((cx :handles) ((cx :kw) r)) :data) :call-not-data))
         (note-use! cx ((cx :kw) r) :recv nil)
         (if (= :slot ((ops :read) op)) (need (args 2) :num))
-        (if (= op 'call1) (put an :polls (+ 1 (an :polls))))
+        (if (if (= op 'call1) true (= op 'calli)) (put an :polls (+ 1 (an :polls))))
         :num)
     (if (= op 'jmpif) true (= op 'jmpno)) (do (need (args 0) :bool) nil)
     (= op 'jmp) nil
@@ -339,11 +339,29 @@
 # the slot is (lazily) boolean and the callee may take one, else :num.
 # A handle argument stays a handle (a Bender callee reads it as one; C
 # callees refuse it in analyze).
+# AI-authored (Phase 3h step 7): an argument of `not` or a Bender callee
+# still in its entry state is guarded :bool rather than :num when the region
+# writes that slot with a boolean constant (`(while (not done) ... (set done
+# true))`): the entry value is then most likely a boolean too, and a :num
+# guard would conflict with the loop-carried boolean at the header. Only
+# a choice of guard: a wrong guess refuses the strip at entry.
+(defn- bool-written? [cx slot]
+  (def rows (cx :rows))
+  (var hit false)
+  (var pc (cx :H))
+  (while (<= pc (cx :L))
+    (def op ((rows pc) :op))
+    (if (if (= op 'ldt) true (= op 'ldf))
+      (if (= slot (((rows pc) :defs) 0)) (set hit true)))
+    (++ pc))
+  hit)
+
 (defn- arg-type [cx st slot kind need base]
   (def cur (st slot))
   (cond
     (handle-kw? cx cur) cur
-    (if (if (= kind :not) true (= kind :fn)) (if cur (= (base cur) :bool) false) false)
+    (if (if (= kind :not) true (= kind :fn))
+      (if cur (= (base cur) :bool) (bool-written? cx slot)) false)
     (do (need st slot :bool) :bool)
     (do (need st slot :num) :num)))
 
@@ -435,7 +453,7 @@
       # A read whose receiver is a handle; a call1 only of a known data value
       # (an unresolved function would refuse the strip at every entry).
       (def id ((cx :kw) (st ((row :args) 1))))
-      (if (= op 'call1) (check (((cx :handles) id) :data) :call-not-data))
+      (if (if (= op 'call1) true (= op 'calli)) (check (((cx :handles) id) :data) :call-not-data))
       (note-use! cx id :recv nil)
       (put (cx :reads) pc id)
       (if (= :slot (((cx :ops) :read) op)) (need st ((row :args) 2) :num))

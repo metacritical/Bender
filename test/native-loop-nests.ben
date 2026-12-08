@@ -1,0 +1,319 @@
+# AI-authored fixture for Phase 3h step 7: whole loop nests as unboxed loop
+# strips (tools/native-loop-strip-nest.ben). Every n-* outer loop must become
+# an admitted nest strip; every line printed must equal the interpreter's
+# (test/suite-native-loop-nests.sh): results, the error message and frames
+# (name and PC) of every error raised in an inner or outer loop at every
+# position a poisoned element can take, and the interleaving of two ev tasks
+# that depends on every poll each loop level charges.
+
+# Two levels: a row-sum matrix product over a flat array.
+(defn n-mat [a b out n]
+  (for i 0 n
+    (var s 0.0)
+    (for j 0 n
+      (+= s (* (a (+ (* i n) j)) (b j))))
+    (put out i s)))
+
+# Three levels, an inner `while` with an early exit, eq / neq, calli.
+(defn n-three [a out n]
+  (var acc 0)
+  (for i 0 n
+    (for j 0 n
+      (var k 0)
+      (while (< k n)
+        (def x (a (+ (* (+ (* i n) j) n) k)))
+        (if (= x (a 0)) (++ acc))
+        (if (not= x 3) (+= acc x))
+        (if (> x 1000) (break))
+        (++ k)))
+    (put out i acc))
+  acc)
+
+# A buffer receiver (nsieve), an inner loop entered conditionally.
+(defn n-sieve [flags m]
+  (var count 0)
+  (for i 2 m
+    (when (= 1 (flags i))
+      (++ count)
+      (var j (* i 2))
+      (while (< j m)
+        (put flags j 0)
+        (+= j i))))
+  count)
+
+# A slot written only inside the inner loop (lazily published on exits),
+# a do-while style inner loop, a backward jump out of the inner loop.
+(defn n-lazy [a out n]
+  (var last -1)
+  (for i 0 n
+    (var j 0)
+    (var t 0)
+    (while true
+      (set t (+ (a j) i))
+      (set last t)
+      (++ j)
+      (if (>= j n) (break)))
+    (put out i (+ t last)))
+  last)
+
+# An inlined Bender callee and core math cfunctions inside the nest.
+(defn kern2 [i j] (/ 1.0 (+ (* (+ i j) (+ i j 1)) 1)))
+(defn n-call [v out n]
+  (for i 0 n
+    (var s 0.0)
+    (for j 0 n
+      (+= s (* (kern2 i j) (math/sqrt (math/abs (v j))))))
+    (put out i s)))
+
+# Swaps through a temporary (fannkuch count-flips).
+(defn n-flips [q]
+  (var flips 0)
+  (var k (q 0))
+  (while (not= k 0)
+    (var i 0)
+    (var j k)
+    (while (< i j)
+      (def t (q i))
+      (put q i (q j))
+      (put q j t)
+      (++ i)
+      (-- j))
+    (++ flips)
+    (set k (q 0)))
+  flips)
+
+# A `not` of a boolean flag the loop sets (its entry value is guarded as a
+# boolean).
+(defn n-flag [a n]
+  (var done false)
+  (var i 0)
+  (var acc 0)
+  (while (not done)
+    (+= acc (a i))
+    (++ i)
+    (if (>= i n) (set done true)))
+  acc)
+
+# Two latches back to the loop header (both `if` branches loop).
+(defn n-latches [a n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (if (> (a i) 2)
+      (do (+= acc (a i)) (++ i))
+      (do (-= acc 1) (++ i))))
+  acc)
+
+# Receiver slots rewritten inside the region (an array of rows, swaps).
+(defn r-rows [m n]
+  (var acc 0)
+  (for i 0 n
+    (def row (m i))
+    (for j 0 n
+      (+= acc (row j))
+      (put row j (* (row j) 2))))
+  acc)
+
+(defn r-sum-rows [m n]
+  (var acc 0)
+  (for i 0 n
+    (def row (get m i))
+    (var j 0)
+    (while (< j (length row)) (+= acc (row j)) (++ j)))
+  acc)
+
+(defn r-swap [x y n]
+  (var a x)
+  (var b y)
+  (for i 0 n
+    (put a 0 (+ (a 0) i))
+    (put b 1 (- (b 1) i))
+    (def t a)
+    (set a b)
+    (set b t))
+  (+ (a 0) (b 1)))
+
+(defn bits [x] (if (number? x) (string/format "%.17g" x) (string/format "%q" x)))
+
+(defn show [lbl r out]
+  (prin lbl " " (bits r))
+  (if out (each x out (prin " " (bits x))))
+  (print))
+
+(defn guarded [lbl f]
+  (def fb (fiber/new f :e))
+  (def r (resume fb))
+  (if (= (fiber/status fb) :error)
+    (do
+      (def where @[])
+      (each fr (debug/stack fb) (array/push where (string (fr :name) "@" (fr :pc))))
+      (print lbl " error " (string/join where ",") ": "
+             (peg/replace-all ~(* "0x" :h+) "0xADDR" (string r)))
+      nil)
+    r))
+
+(def N 4)
+(defn base-mat [] (array/new-filled (* N N) 0))
+(defn fill-mat [] (def a (base-mat)) (for k 0 (* N N) (put a k (+ 0.5 (* k 1.25)))) a)
+
+# Every position of an inner- or outer-loop read gets a poisoned element.
+(defn poison-runs []
+  (def b @[1 2 3 4])
+  (for k 0 (* N N)
+    (each bad [nil :x 1e300 -0.0 (/ 0 0)]
+      (def a (fill-mat))
+      (put a k bad)
+      (def out (array/new-filled N nil))
+      (def r (guarded (string "mat " k) (fn [] (n-mat a b out N))))
+      (show (string "mat " k " " (bits bad)) r out)))
+  (for k 0 N
+    (def b2 @[1 2 3 4])
+    (put b2 k :bad)
+    (def out (array/new-filled N nil))
+    (def r (guarded (string "matb " k) (fn [] (n-mat (fill-mat) b2 out N))))
+    (show (string "matb " k) r out))
+  # Out-of-range writes and reads inside the nest raise at their own PC.
+  (def out (array/new-filled 2 nil))
+  (show "mat-short-out" (guarded "mat-short-out" (fn [] (n-mat (fill-mat) @[1 2 3 4] out N))) out)
+  (show "mat-short-b" (guarded "mat-short-b" (fn [] (n-mat (fill-mat) @[1 2] (array/new-filled N 0) N))) nil)
+  (show "mat-tuple" (guarded "mat-tuple" (fn [] (n-mat (tuple ;(fill-mat)) [1 2 3 4] (array/new-filled N 0) N))) nil)
+  # Aliasing: the output is the matrix (and the vector) being read.
+  (def am (fill-mat))
+  (show "mat-alias" (n-mat am @[1 2 3 4] am N) am)
+  (def av @[1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16])
+  (show "mat-alias2" (n-mat av av av N) av))
+
+(defn three-runs []
+  (def m 3)
+  (for k 0 (* m m m)
+    (each bad [2000 :q 3 nil]
+      (def a (array/new-filled (* m m m) 1))
+      (for z 0 (* m m m) (put a z (% (* z 7) 11)))
+      (put a k bad)
+      (def out (array/new-filled m nil))
+      (def r (guarded (string "three " k) (fn [] (n-three a out m))))
+      (show (string "three " k " " (bits bad)) r out))))
+
+(defn sieve-runs []
+  (each m [2 3 10 100 1000]
+    (show (string "sieve " m) (n-sieve (buffer/new-filled m 1) m) nil)
+    (show (string "sieve-arr " m) (n-sieve (array/new-filled m 1) m) nil))
+  (def flags (buffer/new-filled 50 1))
+  (put flags 7 2)
+  (show "sieve-poison" (n-sieve flags 50) nil)
+  (def af (array/new-filled 50 1))
+  (put af 9 nil)
+  (show "sieve-poison-arr" (guarded "sieve-poison-arr" (fn [] (n-sieve af 50))) nil))
+
+(defn lazy-runs []
+  (for k 0 N
+    (def a @[1 2 3 4])
+    (put a k :z)
+    (def out (array/new-filled N nil))
+    (show (string "lazy " k) (guarded (string "lazy " k) (fn [] (n-lazy a out N))) out))
+  (def out (array/new-filled N nil))
+  (show "lazy ok" (n-lazy @[1 2 3 4] out N) out))
+
+(defn call-runs []
+  (def out (array/new-filled N nil))
+  (show "call ok" (n-call @[1 -4 9 16] out N) out)
+  (for k 0 N
+    (def v @[1 -4 9 16])
+    (put v k "s")
+    (def out2 (array/new-filled N nil))
+    (show (string "call " k) (guarded (string "call " k) (fn [] (n-call v out2 N))) out2)))
+
+(defn flips-runs []
+  (each q [@[3 1 2 0] @[0 1] @[2 0 1] @[4 3 2 1 0] @[1 0 2 3 4 5]]
+    (def c (array/slice q))
+    (show "flips" (n-flips c) c))
+  (show "flips-bad" (guarded "flips-bad" (fn [] (n-flips @[3 1 :x 0]))) nil)
+  (show "flips-oob" (guarded "flips-oob" (fn [] (n-flips @[9 1 2 0]))) nil))
+
+(defn mkrows [n] (def m @[]) (for i 0 n (array/push m (array/new-filled n (+ i 1)))) m)
+(defn recv-runs []
+  (def m (mkrows N))
+  (show "rows" (r-rows m N) (flatten m))
+  # Rows replaced by non-arrays at every position, short rows, aliasing.
+  (for k 0 N
+    (each bad [nil 7 "abc" @"xyz" [1 2 3 4] (array 1 2)]
+      (def m2 (mkrows N))
+      (put m2 k bad)
+      (show (string "rows " k " " (string/format "%q" bad))
+            (guarded (string "rows " k) (fn [] (r-rows m2 N))) (flatten (filter array? m2)))))
+  (def ma (mkrows N))
+  (put ma 2 (ma 0))
+  (show "rows-alias" (r-rows ma N) (flatten ma))
+  (def ms (mkrows N))
+  (put ms 1 ms)
+  (show "rows-self" (guarded "rows-self" (fn [] (r-rows ms N))) nil)
+  (show "rows-tuples" (r-sum-rows [[1 2] [3 4 5] @[6] []] 4) nil)
+  (show "rows-mixed" (guarded "rows-mixed" (fn [] (r-sum-rows @[[1 2] "ab" @[6]] 3))) nil)
+  (def x @[1 2 3])
+  (def y @[10 20 30])
+  (show "swap" (r-swap x y 7) [;x ;y])
+  (show "swap-alias" (r-swap x x 5) x)
+  (show "swap-tuple" (guarded "swap-tuple" (fn [] (r-swap @[1 2] [3 4] 3))) nil))
+
+(defn latch-runs []
+  (show "flag" (n-flag @[1 5 2 7] 4) nil)
+  (show "flag-short" (guarded "flag-short" (fn [] (n-flag @[1 5] 4))) nil)
+  (show "flag-bad" (guarded "flag-bad" (fn [] (n-flag @[1 :q 2] 3))) nil)
+  (show "latches" (n-latches @[1 5 2 7 3 0 9] 7) nil)
+  (for k 0 5
+    (def a @[4 1 6 2 8])
+    (put a k :p)
+    (show (string "latches " k) (guarded (string "latches " k) (fn [] (n-latches a 5))) nil)))
+
+(defn all-runs []
+  (poison-runs)
+  (three-runs)
+  (sieve-runs)
+  (lazy-runs)
+  (call-runs)
+  (flips-runs)
+  (recv-runs)
+  (latch-runs))
+
+# --- quantum: two ev tasks interleave at every poll every loop level charges.
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (def a (fill-mat))
+    (def big (array/new-filled 400 0))
+    (for z 0 400 (put big z (% z 13)))
+    (def out (array/new-filled 20 0))
+    (for j 0 40
+      (note :a)
+      (n-mat a @[1 2 3 4] out N)
+      (+= acc (n-three big out 7))
+      (+= acc (n-sieve (buffer/new-filled 300 1) 300))
+      (+= acc (n-lazy @[1 2 3 4] out N))
+      (n-call @[1 4 9 16] out N)
+      (+= acc (n-flips @[4 3 2 1 0]))
+      (+= acc (r-rows (mkrows 6) 6))
+      (+= acc (r-swap @[1 2] @[3 4] 9))
+      (+= acc (n-latches big 300))
+      (each x out (+= acc x)))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 60000 (note :b))
+    (ev/give done [:b 60000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(defn main [&]
+  (all-runs)
+  (for i 0 3 (gccollect))
+  (all-runs)
+  (print "quantum " (string/format "%q" (quantum-run))))
+
+(os/exit (do (main) 0))

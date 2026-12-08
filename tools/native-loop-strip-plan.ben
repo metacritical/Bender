@@ -1,7 +1,10 @@
 # AI-authored planner for the general unboxed loop strip (emitted by
-# tools/native-loop-strip.ben). It admits an innermost natural loop whose ops
-# are pure double/bool computation with forward control flow and arbitrary
-# early exits. No interval proof is needed: every value stays the IEEE double
+# tools/native-loop-strip.ben). It admits a natural loop whose ops are pure
+# double/bool computation with forward control flow and arbitrary early
+# exits; since Phase 3h step 7 (AI-authored) the loop may contain inner
+# loops and further latches to its header (tools/native-loop-strip-nest.ben).
+# Every sweep below follows PC order; an inner latch's state reaches its
+# header on the next sweep, until a fixpoint. No interval proof is needed: every value stays the IEEE double
 # (or boolean) the VM would have computed, so the strip only has to prove
 # operand types, never ranges.
 #
@@ -16,9 +19,11 @@
 # strip wrote it.
 # Array receivers (AI-authored extension): the container slot of call1 / in /
 # inim / get / geti (:seq, array or tuple) and of put / puti (:arr, array
-# only) must not be written in the region; it is an entry guard. Element reads
-# produce :num (the emitter guards the element type at each access), writes
-# need a :num key and value.
+# only) is an entry guard when the region never writes it; a receiver the
+# region rewrites (rows of a matrix, swaps) is a container state :arr / :seq
+# instead (tools/native-loop-strip-recv.ben). Element reads produce :num (the
+# emitter guards the element type at each access) or, read as a receiver, a
+# container; writes need a :num key and value.
 # Two passes describe the two run-time cases at every point: pass A is the
 # first iteration (header state = guards only), pass B every later iteration
 # (header state = latch state). The latch state must be the same after both.
@@ -30,29 +35,47 @@
 # AI-authored (Phase 3h step 5): calls, constant and upvalue handles
 # (tools/native-loop-strip-call.ben).
 (import ./native-loop-strip-call :as lsc)
+# AI-authored (Phase 3h step 7): inner loops of a whole loop nest
+# (tools/native-loop-strip-nest.ben).
+(import ./native-loop-strip-nest :as nest)
+# AI-authored (Phase 3h step 7): container slots written in the region
+# (tools/native-loop-strip-recv.ben).
+(import ./native-loop-strip-recv :as recv)
 
 (def binary-ops {'add "+" 'addd "+" 'sub "-" 'subd "-" 'mul "*" 'muld "*" 'div "/" 'divd "/"})
 (def immediate-ops {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
 # Quiet IEEE predicates: identical truth values to the VM's C <, >, <=, >=
 # (false on NaN), without the signaling compare strict mode would select.
-(def compare-ops {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"})
+# AI-authored (Phase 3h step 7): eq / neq of two numbers (bender_equals:
+# same type, then C ==) are the quiet C == / != (an infix entry).
+(def compare-ops {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"
+                  'eq "==" 'neq "!="})
+(defn compare-expr
+  "C for a compare-ops entry `f` of two double expressions."
+  [f a b]
+  (if (if (= f "==") true (= f "!="))
+    (string "(" a " " f " " b ")")
+    (string "__builtin_" f "(" a ", " b ")")))
 (def compare-imm-ops {'ltim "isless" 'gtim "isgreater" 'eqim "==" 'neqim "!="})
 # Array element reads: op -> key operand (:slot = (args 2) is a slot, :imm =
 # (args 2) is an unsigned immediate). call1 also performs JOP_CALL's poll.
-(def read-ops {'call1 :slot 'in :slot 'get :slot 'inim :imm 'geti :imm})
+# AI-authored (Phase 3h step 7): calli, `(a 3)`, is call1 with an unsigned
+# immediate key (JOP_CALL_I: bender_wrap_integer of the byte).
+(def read-ops {'call1 :slot 'calli :imm 'in :slot 'get :slot 'inim :imm 'geti :imm})
+(defn call-read? [op] (if (= op 'call1) true (= op 'calli)))
 (def write-ops {'put :slot 'puti :imm})
 # Emit-time switch: BENDER_NATIVE_LOOP_STRIP_ARRAYS=0 refuses array ops again.
 (def arrays-on (not= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP_ARRAYS")))
-(def- lazy-of {:num :jnum :bool :jbool})
-(def base-of {:jnum :num :jbool :bool})
+(def- lazy-of {:num :jnum :bool :jbool :arr :jarr :seq :jseq})
+(def base-of {:jnum :num :jbool :bool :jarr :arr :jseq :seq})
 (defn- base [t] (if (base-of t) (base-of t) t))
 (defn- lazy [t] (if (lazy-of t) (lazy-of t) t))
-(def- max-pcs 256)
+(def- max-pcs 512)
 (def- max-slots 64)
 
 (defn- check [x reason] (planner/check x reason))
 
-(defn- structure [rows facts h l backedges]
+(defn- structure [rows facts h l backedges extra]
   (check (< h l) :self-loop)
   (check (<= (+ 1 (- l h)) max-pcs) :region-pc-budget)
   # The latch is jmp, or jmpif/jmpno whose fallthrough (l + 1) is an exit.
@@ -60,9 +83,9 @@
   (def lop (latch :op))
   (check (if (= 'jmp lop) true (if (= 'jmpif lop) true (= 'jmpno lop))) :latch-op)
   (check (= h (+ l ((latch :args) (if (= 'jmp lop) 0 1)))) :latch-target)
-  # Innermost with a single latch: no other back edge starts in the region.
-  (each edge backedges
-    (if (<= h (edge 0) l) (if (= (edge 0) l) nil (error :nested-cycle))))
+  # A single latch returns to H; any other back edge starting in the region
+  # closes an inner loop of the nest (or leaves the region backwards).
+  (def inner (nest/inner-edges rows h l backedges extra))
   # The natural loop must lie in [h, l]; region PCs outside it only lead to
   # exits (a break), which is allowed.
   (each pc (cfg/natural facts h l) (check (<= h pc l) :noncontiguous-loop))
@@ -72,12 +95,14 @@
     (check (cfg/contains? ((facts :dominators) pc) h) :dominance)
     (each p ((facts :predecessors) pc)
       (if (<= h p l) nil (check (= pc h) :alternate-entry)))
-    # Inside the region every edge is forward (the latch alone returns to
-    # the header); an edge leaving [h, l] is an exit, wherever it lands.
+    # Inside the region every edge is forward but the latches (L to H, an
+    # inner latch to its header); an edge leaving [h, l] is an exit.
     (if (< pc l)
       (each s ((rows pc) :successors)
-        (if (<= h s l) (check (> s pc) :backward-inner-edge))))
-    (++ pc)))
+        (if (<= h s l) (if (nest/inner-latch? inner pc s) nil
+                         (if (nest/extra-latch? extra pc s h) nil (check (> s pc) :backward-inner-edge))))))
+    (++ pc))
+  inner)
 
 (defn- finite-constant? [x]
   (if (number? x) (if (= x x) (< (math/abs x) math/inf) false) false))
@@ -156,7 +181,18 @@
                  :compare-imm compare-imm-ops :read read-ops :live live-in
                  :finite finite-constant?})
 
-(defn- run-pass [cx d rows h l guards header-in fresh live]
+(defn- container-move? [cx st u]
+  (def cur (st u))
+  (def b (if (base-of cur) (base-of cur) cur))
+  (if (recv/container? b) true
+    (if (nil? cur) (not (nil? (((cx :ct) :base) u))) false)))
+
+(defn- sweep [cx d rows h l guards header-in fresh live inner back]
+  # One pass over [h, l] in PC order; `back`: inner header -> the state its
+  # latch carried on the previous sweep (joined in at the header).
+  (def back-out @{})
+  # States a further latch to H carries (joined into the latch state).
+  (def hstates @[])
   (def incoming @{h (table/clone header-in)})
   (def optypes @{})
   (def before @{})
@@ -202,6 +238,8 @@
     (def row (rows pc))
     (def op (row :op))
     (def args (row :args))
+    (if (back pc)
+      (put incoming pc (if (incoming pc) (join pc (incoming pc) (back pc)) nil)))
     (def state (incoming pc))
     (check state :unreachable-region-pc)
     (put before pc state)
@@ -227,6 +265,14 @@
           (check (finite-constant? x) :nonfinite-constant)
           (set result :num))
       (if (= op 'ldt) true (= op 'ldf)) (set result :bool)
+      # A container move (tools/native-loop-strip-recv.ben): the source
+      # holds a container state, or its entry value as a receiver.
+      (if (if (= op 'movn) true (= op 'movf)) (container-move? cx st ((row :uses) 0)) false)
+      (do (def u ((row :uses) 0))
+          (def dk (if (((cx :ct) :kind) ((row :defs) 0)) (((cx :ct) :kind) ((row :defs) 0)) :seq))
+          (check (if (= dk :arr) (= :arr (((cx :ct) :kind) u)) true) :receiver-kind)
+          (need st u (((cx :ct) :kind) u))
+          (set result dk))
       (if (= op 'movn) true (= op 'movf))
       (do (def u ((row :uses) 0))
           (def cur (st u))
@@ -238,10 +284,19 @@
       (if arrays-on (read-ops op) false)
       (do # A receiver some handle load writes must hold that handle here.
           (check (not (lsc/handle-slot? cx (args 1))) :handle-receiver-state)
+          (if (((cx :ct) :rw) (args 1)) (need st (args 1) (((cx :ct) :kind) (args 1))))
           (if (= :slot (read-ops op)) (need st (args 2) :num))
+          # A container read (its result is used as a receiver).
+          (set result (if (((cx :ct) :cread) pc) (((cx :ct) :cread) pc) :num)))
+      # AI-authored (Phase 3h step 7): the length of a receiver (its count;
+      # bender_lengthv of an ARRAY, TUPLE, BUFFER or STRING).
+      (if arrays-on (= op 'len) false)
+      (do (check (not (lsc/handle-slot? cx (args 1))) :handle-receiver-state)
+          (if (((cx :ct) :rw) (args 1)) (need st (args 1) (((cx :ct) :kind) (args 1))))
           (set result :num))
       (if arrays-on (write-ops op) false)
-      (do (need st (args 1) :num)
+      (do (if (((cx :ct) :rw) (args 0)) (need st (args 0) :arr))
+          (need st (args 1) :num)
           (if (= :slot (write-ops op)) (need st (args 2) :num)))
       (if (= op 'jmpif) true (= op 'jmpno)) (need st (args 0) :bool)
       (= op 'jmp) nil
@@ -252,11 +307,29 @@
     (each target (row :successors)
       (cond
         (= pc l) (if (= target h) nil (array/push exits [pc target st]))
+        (= target h) (array/push hstates (table/clone st))
+        (nest/inner-latch? inner pc target) (put back-out target (table/clone st))
         (<= h target l)
         (put incoming target (if (incoming target) (join target (incoming target) st) (table/clone st)))
         (array/push exits [pc target st])))
     (++ pc))
-  {:optypes optypes :before before :after after :exits exits :latch (after l)})
+  (var latch (after l))
+  (var hi 0)
+  (while (< hi (length hstates)) (set latch (join h latch (hstates hi))) (++ hi))
+  {:optypes optypes :before before :after after :exits exits :latch latch :back back-out})
+
+(defn- run-pass [cx d rows h l guards header-in fresh live inner]
+  # Sweeps until no inner latch carries a new state (one sweep without
+  # inner loops).
+  (var back @{})
+  (var result nil)
+  (var sweeps 0)
+  (while (nil? result)
+    (++ sweeps)
+    (check (<= sweeps 64) :nest-nonconvergence)
+    (def r (sweep cx d rows h l guards header-in fresh live inner back))
+    (if (deep= (r :back) back) (set result r) (set back (r :back))))
+  result)
 
 # AI-authored typed float array receivers: a receiver slot that
 # tools/native-typed-arrays.ben expects to hold an f64/f32 core/tvec (dynamic
@@ -274,7 +347,7 @@
       (def called @{})
       (var pc h)
       (while (<= pc l)
-        (if (= 'call1 ((rows pc) :op)) (put called (((rows pc) :args) 1) true))
+        (if (if (call-read? ((rows pc) :op)) true (= 'len ((rows pc) :op))) (put called (((rows pc) :args) 1) true))
         (++ pc))
       (def ks (keys out))
       (var i 0)
@@ -297,14 +370,32 @@
       (if (out ((row :args) 1)) nil
         (if (lsc/handle-slot? cx ((row :args) 1)) nil (put out ((row :args) 1) :seq))))
     (if (if arrays-on (write-ops op) false) (put out ((row :args) 0) :arr))
+    (if (if arrays-on (= op 'len) false)
+      (if (out ((row :args) 1)) nil (put out ((row :args) 1) :seq)))
     (++ pc))
-  (set pc h)
-  (while (<= pc l)
-    (each s ((rows pc) :defs) (check (nil? (out s)) :receiver-written))
-    (++ pc))
-  (typed-receivers rows h l out))
+  # AI-authored (Phase 3h step 7): a receiver the region writes is guarded
+  # only where a use reads its entry value (run-pass); the others as before.
+  (def ct (recv/containers rows h l out (fn [op] (if arrays-on (if (read-ops op) true (= op 'len)) false))
+                           (fn [op] (if arrays-on (not (nil? (write-ops op))) false))))
+  (put ct :base out)
+  (put cx :ct ct)
+  (def guards @{})
+  (def ks (keys out))
+  (var i 0)
+  (while (< i (length ks))
+    (def s (ks i))
+    (if ((ct :rw) s) nil (put guards s ((ct :kind) s)))
+    (++ i))
+  (def typed (typed-receivers rows h l guards))
+  # A container that moves keeps its boxed kind (no typed element pointer).
+  (set i 0)
+  (def ts (keys typed))
+  (while (< i (length ts))
+    (if ((ct :moved) (ts i)) (put typed (ts i) ((ct :kind) (ts i))))
+    (++ i))
+  typed)
 
-(defn- solve [cx d rows h l]
+(defn- solve [cx d rows h l inner]
   (def guards (receivers cx rows h l))
   (def live (live-in rows))
   (var result nil)
@@ -313,8 +404,8 @@
     (++ rounds)
     (check (<= rounds 80) :guard-nonconvergence)
     (def fresh @{})
-    (def a (run-pass cx d rows h l guards (table/clone guards) fresh live))
-    (def b (if (empty? fresh) (run-pass cx d rows h l guards (a :latch) fresh live) nil))
+    (def a (run-pass cx d rows h l guards (table/clone guards) fresh live inner))
+    (def b (if (empty? fresh) (run-pass cx d rows h l guards (a :latch) fresh live inner) nil))
     (if (empty? fresh)
       (do
         (check (deep= (a :latch) (b :latch)) :loop-state-unstable)
@@ -328,10 +419,16 @@
     (if (if (> pc 0) (fma-site d rows (- pc 1)) false) true
       (if (> pc 1) (if (fma-site d rows (- pc 2)) true false) false))))
 
-(defn- region [d rows facts h l backedges seed]
-  (structure rows facts h l backedges)
+(defn- region [d rows facts h l backedges seed skip]
+  (def extra @{})
+  (def inner (structure rows facts h l backedges extra))
+  # An inner loop the bounded-sum strip owns stays its own (a nest around
+  # it would never enter that strip).
+  (def ihs (keys inner))
+  (var ii 0)
+  (while (< ii (length ihs)) (check (nil? (skip (ihs ii))) :narrow-inner) (++ ii))
   (def cx (lsc/scan (lsc/context d rows facts h l strip-ops seed) (fn [pc] (fma-pc? d rows pc))))
-  (def solved (solve cx d rows h l))
+  (def solved (solve cx d rows h l inner))
   (def written @[])
   (def constants @[])
   # AI-authored: math/fma sites, push3 PC -> [constant index, call PC].
@@ -373,10 +470,45 @@
   (def recv @{})
   (each [s t] (pairs (solved :guards))
     (if (if (= t :arr) true (if (= t :seq) true (if (= t :f64) true (= t :f32)))) (put recv s t)))
+  # AI-authored (Phase 3h step 7): a nest never takes typed (:f64/:f32
+  # tvec) receivers: its inner loops would run as scalar strip code instead
+  # of their own strips' vector kernels (tools/native-loop-strip-vector.ben).
+  (if (if (empty? inner) (empty? extra) false) nil
+    (do (def rks (values recv))
+        (var ri 0)
+        (while (< ri (length rks))
+          (check (if (= :f64 (rks ri)) false (not= :f32 (rks ri))) :typed-nest)
+          (++ ri))))
+  # Slots a container read or move writes have container locals whether
+  # or not guarded; :cread (read PC -> kind) and :cmove (move PCs).
+  (def ct (cx :ct))
+  (def dyn @{})
+  (def ckind @{})
+  (def cmove @{})
+  (set pc h)
+  (while (<= pc l)
+    (def row (rows pc))
+    (def t0 (if (empty? (row :uses)) nil ((((solved :a) :optypes) pc) 0)))
+    (def mv (if (if (= 'movn (row :op)) true (= 'movf (row :op)))
+              (recv/container? (if (base-of t0) (base-of t0) t0)) false))
+    (if mv (put cmove pc true))
+    (if (if mv true ((ct :cread) pc))
+      (do (def s ((row :defs) 0))
+          (put dyn s true)
+          (put ckind s ((ct :kind) s))
+          (if (recv s) nil (put recv s (if ((ct :kind) s) ((ct :kind) s) :seq)))))
+    (++ pc))
+  # A written receiver read in its entry state is guarded; it needs its
+  # value local too.
+  (def rws (keys (ct :rw)))
+  (var di 0)
+  (while (< di (length rws))
+    (if ((solved :guards) (rws di)) (put dyn (rws di) true))
+    (++ di))
   (var calls false)
   (var call1 false)
   (set pc h)
-  (while (<= pc l) (if (= 'call1 ((rows pc) :op)) (set call1 true)) (++ pc))
+  (while (<= pc l) (if (call-read? ((rows pc) :op)) (set call1 true)) (++ pc))
   # :calls - the strip has body polls (call1 or math/fma) and takes the fiber.
   (set calls (if call1 true (not (empty? fmas))))
   (def p @{:H h :L l :rows rows :guards (solved :guards) :a (solved :a) :b (solved :b)
@@ -384,10 +516,15 @@
    :locals (sort-by (fn [x] (string (x 1) "/" (x 0))) (values kinds))
    :lazy lazies :receivers recv :calls calls
    :name (d :name)})
+  # A plan with inner loops or further latches to H is a nest (:inner set).
+  (if (if (empty? inner) (empty? extra) false) nil (put p :inner inner))
+  (if (empty? extra) nil (put p :latches extra))
+  (if (empty? dyn) nil (do (put p :dyn dyn) (put p :ckind ckind) (put p :cmove cmove)
+                            (put p :cread (ct :cread))))
   (if (empty? fmas) nil (do (put p :fmas fmas) (put p :call1 call1)))
   (lsc/finish cx p))
 
-(def- admitted-ops (if arrays-on '[ldi ldc ldt ldf movn movf jmp jmpif jmpno call1 in get inim geti put puti]
+(def- admitted-ops (if arrays-on '[ldi ldc ldt ldf movn movf jmp jmpif jmpno call1 calli in get inim geti put puti len]
                      '[ldi ldc ldt ldf movn movf jmp jmpif jmpno]))
 (defn- unsupported-ops [rows h l]
   # Diagnostics only: every op in [h, l] outside the admitted set.
@@ -436,11 +573,11 @@
             # A handle used as a number re-plans the loop with that
             # handle numeric (tools/native-loop-strip-call.ben).
             (def seed @{:num @{}})
-            (var r (planner/attempt (fn [] (region d rows facts h l backedges seed))))
+            (var r (planner/attempt (fn [] (region d rows facts h l backedges seed skip))))
             (var tries 0)
             (while (if (= :retry-handle (r :reason)) (< tries 16) false)
               (++ tries)
-              (set r (planner/attempt (fn [] (region d rows facts h l backedges seed)))))
+              (set r (planner/attempt (fn [] (region d rows facts h l backedges seed skip)))))
             (if (r :ok)
               (do (put plans h (r :value)) (log d h l "admitted"))
               (log d h l (string "refused " (r :reason) (unsupported-ops rows h l))))))))

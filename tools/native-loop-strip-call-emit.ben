@@ -33,6 +33,13 @@
 
 
 (defn- hv [id] (string "nxls_h" id "_"))
+
+# AI-authored (Phase 3h step 7): math cfunctions that are one exact IEEE
+# operation, called as that C operation (src/core/math.c,
+# bender_native_exact_math_cfun ids). The rest keep the cfunction call.
+(def- exact-math {"math/sqrt" [1 "sqrt"] "math/abs" [2 "fabs"] "math/floor" [3 "floor"]
+                  "math/ceil" [4 "ceil"] "math/trunc" [5 "trunc"] "math/round" [6 "round"]})
+(defn- exact-of [info] (if (info :name) (exact-math (info :name)) nil))
 (defn- hf [id] (string "nxls_hf" id "_"))
 
 (defn- emit-env-load [out id fn-expr def-expr e i]
@@ -96,7 +103,10 @@
           (= hu :kernel)
           (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_unwrap_cfunction(" (hv id) ") != " (info :cname) "_wrapper) NXLS_RETURN(-1);")
           (= hu :cfun)
-          (do (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" (hv id) ")) != " (string (info :argc)) ") NXLS_RETURN(-1);")
+          (do (def ex (exact-of info))
+              (if ex
+                (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_native_exact_math_cfun(bender_unwrap_cfunction(" (hv id) ")) != " (string (ex 0)) ") NXLS_RETURN(-1);")
+                (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" (hv id) ")) != " (string (info :argc)) ") NXLS_RETURN(-1);"))
               (out "BenderCFunction nxls_hc" id "_ = bender_unwrap_cfunction(" (hv id) ");"))
           (= hu :not)
           (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || !bender_native_is_not_cfun(bender_unwrap_cfunction(" (hv id) "))) NXLS_RETURN(-1);")
@@ -126,6 +136,22 @@
 
 (var- emit-call nil)
 
+# AI-authored (Phase 3h step 7): the integer facts (tools/native-loop-strip-int.ben)
+# of a call site's argument slots seed its inlined callee's parameters, so a
+# check the caller already proved is not repeated in the callee body.
+(defn- seed-of [facts slots]
+  (def out @{})
+  (var i 0)
+  (while (< i (length slots))
+    (def f (if facts (facts (slots i)) nil))
+    (if f (put out i f))
+    (++ i))
+  out)
+(defn- seeded [an seed]
+  (if (if seed (not (empty? seed)) false)
+    (merge an {:int-facts (lsi/facts {:rows (an :rows) :H 0 :L (- (length (an :rows)) 1) :seed seed})})
+    an))
+
 # One callee op (local: callee slot -> C local; xb: the site's cold exit).
 (defn- emit-callee-op [out cx p an pc row local xb prefix dst]
   (def ops (cx :ops))
@@ -142,7 +168,8 @@
         (def tail (= op 'tcall))
         (out "nxls_sp_++;")
         (emit-call out cx p s (map (fn [x] (local x ((s :ptypes) (index-of x (s :args))))) (s :args))
-                   (if tail dst (local d0 t)) xb (string prefix "c" pc "_"))
+                   (if tail dst (local d0 t)) xb (string prefix "c" pc "_")
+                   (seed-of ((an :int-facts) pc) (s :args)))
         (if tail (out "goto nxls_" prefix "E_;")))
     ((an :inside) pc)
     (do (def s ((an :sites) ((an :inside) pc)))
@@ -161,24 +188,32 @@
               (out (local d0 :num) " = " (local (uses 0) :num) " / nxls_q_; }"))
           (out (local d0 :num) " = " (local (uses 0) :num) " " sym " " rhs ";")))
     ((ops :compare) op)
-    (out (local d0 :bool) " = __builtin_" ((ops :compare) op) "(" (local (uses 0) :num) ", " (local (uses 1) :num) ");")
+    (do (def f ((ops :compare) op))
+        # eq / neq (Phase 3h step 7) are infix entries.
+        (if (if (= f "==") true (= f "!="))
+          (out (local d0 :bool) " = (" (local (uses 0) :num) " " f " " (local (uses 1) :num) ");")
+          (out (local d0 :bool) " = __builtin_" f "(" (local (uses 0) :num) ", " (local (uses 1) :num) ");")))
     ((ops :compare-imm) op)
     (do (def f ((ops :compare-imm) op))
         (def x (local (uses 0) :num))
         (if (if (= f "==") true (= f "!="))
           (out (local d0 :bool) " = (" x " " f " " (lit (args 2)) ");")
           (out (local d0 :bool) " = __builtin_" f "(" x ", " (lit (args 2)) ");")))
-    (= op 'ldi) (out (local d0 :num) " = NXLS_OPAQUE(" (lit (args 1)) ");")
+    (= op 'ldi) (out (local d0 :num) " = NXLS_OPAQUE(" (lit (args 1)) "); "
+                     (lsi/shadow (local d0 :num) :i32) " = " (string (args 1)) ";")
     (= op 'ldc) (out (local d0 :num) " = nxls_hk" (an :hid) "_" (string (args 1)) "_;")
     (= op 'ldt) (out (local d0 :bool) " = 1;")
     (= op 'ldf) (out (local d0 :bool) " = 0;")
     (if (= op 'movn) true (= op 'movf))
-    (do (def t (st (uses 0))) (out (local d0 t) " = " (local (uses 0) t) ";"))
+    (do (def t (st (uses 0))) (out (local d0 t) " = " (local (uses 0) t) ";")
+        # A known int32/uint32 copies its shadow (tools/native-loop-strip-int.ben).
+        (def f (if (= t :num) (((an :int-facts) pc) (uses 0)) nil))
+        (if f (out (lsi/shadow (local d0 t) f) " = " (lsi/shadow (local (uses 0) t) f) ";")))
     ((ops :read) op)
     (do (def id ((cx :kw) (st (args 1))))
         (lsa/emit-read out {:bytes (p :bytes)} pc
-                       {:op (if (= op 'call1) 'in op) :args [(args 0) id (args 2)]} local xb)
-        (if (= op 'call1) (out "nxls_sp_++;")))
+                       {:op (if (= op 'call1) 'in (if (= op 'calli) 'inim op)) :args [(args 0) id (args 2)]} local xb)
+        (if (if (= op 'call1) true (= op 'calli)) (out "nxls_sp_++;")))
     (= op 'jmp) (out "goto " (lab (+ pc (args 0))) ";")
     (if (= op 'jmpif) true (= op 'jmpno))
     (out "if (" (if (= op 'jmpno) "!" "") (local (args 0) :bool) ") goto " (lab (+ pc (args 1))) ";")
@@ -211,11 +246,18 @@
   (var i 0)
   (while (< i (length names))
     (out (if (= :num (kinds (names i))) "double " "int ") (names i) " = 0; (void)" (names i) ";")
+    (if (= :num (kinds (names i)))
+      (out "int32_t " (lsi/shadow (names i) :i32) " = 0; uint32_t " (lsi/shadow (names i) :u32) " = 0; (void)"
+           (lsi/shadow (names i) :i32) "; (void)" (lsi/shadow (names i) :u32) ";"))
     (++ i))
   (set i 0)
+  (def f0 ((an :int-facts) 0))
   (while (< i (length args))
     (def pt (((an :before) 0) i))
     (if (if (= pt :num) true (= pt :bool)) (out (local i pt) " = " (args i) ";"))
+    # A parameter seeded with its argument's fact takes its shadow too.
+    (def f (if (= pt :num) (if f0 (f0 i) nil) nil))
+    (if f (out (lsi/shadow (local i pt) f) " = " (lsi/shadow (args i) f) ";"))
     (++ i))
   (set pc 0)
   (while (< pc (length rows))
@@ -226,14 +268,15 @@
   (out "nxls_" prefix "E_:; }"))
 
 (set emit-call
-  (fn [out cx p s args dst xb prefix]
+  (fn [out cx p s args dst xb prefix &opt seed]
     (def info (s :info))
     (def kind (info :kind))
     (def id (s :hid))
     (cond
-      (= kind :fn) (emit-body out cx p (s :an) args dst xb prefix)
+      (= kind :fn) (emit-body out cx p (seeded (s :an) seed) args dst xb prefix)
       (= kind :kernel) (out dst " = " (info :cname) "(" (string/join args ", ") ");")
       (= kind :not) (out dst " = " (if (= :bool ((s :ptypes) 0)) (string "!" (args 0)) "0") ";")
+      (exact-of info) (out dst " = " ((exact-of info) 1) "(" (args 0) ");")
       (do (out "{ Bender nxls_av_[" (string (length args)) "] = {"
                (string/join (map (fn [x] (string "bender_wrap_number(" x ")")) args) ", ") "};")
           (out "  Bender nxls_cr_ = nxls_hc" id "_(" (string (length args)) ", nxls_av_);")
@@ -262,9 +305,12 @@
       (def t (if (= kind :fn) ((s :an) :ret) (if (= kind :not) :bool :num)))
       (def args (map (fn [x] (local x ((s :ptypes) (index-of x (s :args))))) (s :args)))
       (out "/* AI-authored (Phase 3h step 5) inlined call, pcs " (string start) ".." (string pc) " */")
-      (out "if (nxls_done_ > nxls_cap_ - nxls_last_ - " (string (s :maxp)) ") goto " (xb start) ";")
+      # A nest reserved this site's polls at its last crossing.
+      (if (p :inner) nil
+        (out "if (nxls_done_ > nxls_cap_ - nxls_last_ - " (string (s :maxp)) ") goto " (xb start) ";"))
       (out "{ int32_t nxls_sp_ = 1;")
-      (emit-call out cx p s args (local ((row :defs) 0) t) (xb start) (string "i" pc "_"))
+      (emit-call out cx p s args (local ((row :defs) 0) t) (xb start) (string "i" pc "_")
+                 (seed-of ((p :int-facts) pc) (s :args)))
       (out "nxls_done_ += nxls_sp_; }")
       (var q start)
       (while (< q pc) (out "NXLS_TICK(); NXLS_RETIRE(" (string q) ");") (++ q)))))

@@ -1,0 +1,117 @@
+# AI-authored (Phase 3h step 7): container slots written inside a general
+# unboxed loop strip (tools/native-loop-strip.ben, planner
+# tools/native-loop-strip-plan.ben, element access
+# tools/native-loop-strip-array.ben).
+#
+# A receiver slot (the container of an element read or write) used to refuse
+# the strip when the region wrote it (:receiver-written). Now a slot may hold
+# a container at some points of the region and a number at others (the
+# compiler reuses slots); its planner state says which. A container state
+# (:arr or :seq, lazy joins as for numbers) comes from
+#  - an element read whose result is used as a receiver before it is written
+#    again ("container read", decided per PC by a backward analysis): the
+#    element must be an ARRAY (:arr) or an ARRAY or TUPLE (:seq), checked at
+#    the read like a number element is, else the strip exits before the read
+#    and the boxed op performs it;
+#  - a move of a slot in a container state (swaps through a temporary);
+#  - the entry value of a receiver, guarded at entry where a use reads it.
+# Kinds are per slot: :arr when the slot is written through (put) in the
+# region or moved into a slot that is, else :seq; an :arr move needs an :arr
+# source. A receiver the region never writes keeps the former treatment
+# (entry guard, entry element pointer). A slot that holds a container
+# somewhere lives in C locals: the value (exactly what the VM's read or move
+# stored, published as is) and its element pointer and count, reloaded at
+# every container write. Nothing inside a strip resizes an array, so a
+# pointer stays valid until the slot is written again.
+#
+# Written without gensym-producing macros: loaded for every strip.
+
+(defn- move? [op] (if (= op 'movn) true (= op 'movf)))
+
+(defn- live-kind
+  "Backward analysis: pc -> slot -> true when, after pc, the slot's value
+  reaches a receiver use (or a move into such a slot) before a write."
+  [rows h l recv-uses]
+  (def out @{})
+  (def inn @{})
+  (var pc h)
+  (while (<= pc l) (put out pc @{}) (put inn pc @{}) (++ pc))
+  (var changed true)
+  (while changed
+    (set changed false)
+    (set pc l)
+    (while (>= pc h)
+      (def row (rows pc))
+      (def o (out pc))
+      (def succ (row :successors))
+      (var i 0)
+      (while (< i (length succ))
+        (def s (succ i))
+        (if (<= h s l)
+          (do (def ks (keys (inn s)))
+              (var j 0)
+              (while (< j (length ks))
+                (if (o (ks j)) nil (do (put o (ks j) true) (set changed true)))
+                (++ j))))
+        (++ i))
+      (def n (table/clone o))
+      (def defs (row :defs))
+      (set i 0)
+      (while (< i (length defs)) (put n (defs i) nil) (++ i))
+      (if (move? (row :op))
+        (if (o ((row :defs) 0)) (put n ((row :uses) 0) true)))
+      (def ru (recv-uses row))
+      (set i 0)
+      (while (< i (length ru)) (put n (ru i) true) (++ i))
+      (if (deep= n (inn pc)) nil (do (put inn pc n) (set changed true)))
+      (-- pc)))
+  out)
+
+(defn containers
+  "Container analysis of region [h, l]. `base`: receiver slot -> :arr/:seq
+  (put receivers :arr); `read-op?` / `write-op?`: element ops. Returns
+  {:kind slot -> :arr/:seq, :rw receiver -> true (written in the region),
+   :cread read PC -> kind (a container read), :moved slot -> true}."
+  [rows h l base read-op? write-op?]
+  (def kind (table/clone base))
+  (def moved @{})
+  (var changed true)
+  (while changed
+    (set changed false)
+    (var pc h)
+    (while (<= pc l)
+      (def row (rows pc))
+      (if (move? (row :op))
+        (do (def src ((row :uses) 0))
+            (def dst ((row :defs) 0))
+            (if (if (kind src) true (kind dst)) (do (put moved src true) (put moved dst true)))
+            (if (if (kind src) (nil? (kind dst)) false) (do (put kind dst :seq) (set changed true)))
+            (if (if (kind dst) (nil? (kind src)) false) (do (put kind src :seq) (set changed true)))
+            # An :arr destination needs an ARRAY source.
+            (if (if (= :arr (kind dst)) (= :seq (kind src)) false)
+              (do (put kind src :arr) (set changed true)))))
+      (++ pc)))
+  (def rw @{})
+  (var pc h)
+  (while (<= pc l)
+    (def defs ((rows pc) :defs))
+    (var i 0)
+    (while (< i (length defs)) (if (base (defs i)) (put rw (defs i) true)) (++ i))
+    (++ pc))
+  (defn recv-uses [row]
+    (def op (row :op))
+    (if (read-op? op) [((row :args) 1)] (if (write-op? op) [((row :args) 0)] [])))
+  (def live (live-kind rows h l recv-uses))
+  (def cread @{})
+  (set pc h)
+  (while (<= pc l)
+    (def row (rows pc))
+    (if (if (read-op? (row :op)) (not= 'len (row :op)) false)
+      (do (def dst ((row :args) 0))
+          (if ((live pc) dst) (put cread pc (if (kind dst) (kind dst) :seq)))))
+    (++ pc))
+  @{:kind kind :rw rw :cread cread :moved moved})
+
+(defn container? [t] (if (= t :arr) true (= t :seq)))
+
+(defn ref-local [slot] (string "nxls_r" slot "_"))
