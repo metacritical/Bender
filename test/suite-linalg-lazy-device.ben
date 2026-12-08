@@ -1,7 +1,16 @@
 # AI-authored regression tests for device errors and captured RNG effects.
-# ANE is the intentionally unavailable device used by these fixtures.
+# ANE and CUDA are intentionally unavailable devices used by these fixtures.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+
+(def cuda (linalg/cuda-info))
+(assert (= :cuda (cuda :backend)) "CUDA metadata identifies backend")
+(assert (false? (cuda :available)) "CUDA is unavailable in this build")
+(assert (= :unknown (cuda :hardware)) "CUDA hardware was not probed")
+(assert (string? (cuda :reason)) "CUDA unavailability has a reason")
+(assert (deep= cuda ((linalg/devices) :cuda)) "device table exposes CUDA metadata")
+(assert (= :cpu (linalg/resolve-device :auto)) "auto retains CPU")
+(assert-error "CUDA transfer is unavailable" (linalg/to (linalg/zeros 1) :cuda))
 
 (defn tbits [v] (string (tvec/to-buffer v)))
 (defn tensor-bits [t] (tbits ((linalg/contiguous t) :data)))
@@ -33,6 +42,7 @@
 
 (def device-errors
   [[:ane "linalg: device :ane is not available in this build"]
+   [:cuda "linalg: device :cuda is not available in this build"]
    [:rng-test-unknown "linalg: unknown device :rng-test-unknown"]])
 
 (each [dev expected] device-errors

@@ -502,6 +502,7 @@ test_files = [
   'test/suite-tvec.ben',
   'test/suite-linalg-metal.ben',
   'test/suite-linalg-mps.ben',
+  'test/suite-linalg-matmul-vjp.ben',
   'test/suite-io.ben',
   'test/suite-marsh.ben',
   'test/suite-math.ben',

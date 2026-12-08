@@ -12,12 +12,19 @@
 (defn- la-gpu? [dev] (or (= dev :metal) (= dev :mps)))
 (defn- la-gpu-name [dev] (if (= dev :metal) "Metal" "MPS"))
 
+(defn linalg/cuda-info
+  "CUDA capability metadata; hardware is not probed by this build."
+  []
+  {:backend :cuda :available false :hardware :unknown
+   :reason "CUDA backend is not implemented in this build"})
+
 (defn linalg/devices
-  "Device capability table name -> info, including unavailable Metal and MPS reasons."
+  "Device capability table name -> info, including unavailable backend reasons."
   []
   (def devices (table/clone la-devices))
   (put devices :metal (linalg/metal-info))
   (put devices :mps (linalg/mps-info))
+  (put devices :cuda (linalg/cuda-info))
   devices)
 
 (defn linalg/resolve-device

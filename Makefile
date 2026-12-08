@@ -1164,6 +1164,7 @@ test-linalg: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-lazy-device.ben
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-metal.ben
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-mps.ben
+	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-matmul-vjp.ben
 
 # Focused proof of an actual completed Metal command, independent of the VM.
 .PHONY: test-linalg-metal-bridge

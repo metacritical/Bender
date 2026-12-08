@@ -681,6 +681,31 @@ and selectable in code, as in CUDA or PyTorch. It is **not** an environment flag
 - **Benchmarks:** compare against Julia on the CPU, and against Julia with Metal.jl as a stretch.
 
 
+## CUDA capability skeleton (AI-authored)
+
+The current build provides metadata only, not a CUDA compute backend. `linalg/cuda-info`
+returns `:backend :cuda`, `:available false`, `:hardware :unknown`, and a reason;
+`(linalg/devices)` exposes the same information. Hardware is not probed, and no
+CUDA driver or toolkit is loaded. Explicit `:cuda` requests fail, including
+transfers; `:auto` remains CPU. This says nothing about whether a machine has an
+NVIDIA device.
+
+A future implementation needs a reviewed internal ABI for allocation, release,
+transfers, execution, errors, and synchronization. Device storage must have an
+explicit owner and lifetime across views, collection, and in-flight work; host
+buffers must not be borrowed beyond their lifetime. Cross-VM sharing or marshalling
+of device owners must be forbidden unless a safe ownership protocol is designed.
+These are requirements for future design, not claims about an existing CUDA ABI.
+
+On the user's CUDA machine, first build a future CUDA-enabled revision with its
+documented prerequisites and commands; record revision, build options, OS,
+driver/toolkit and GPU. Run `make all` followed by `make test-linalg` for the
+portable contract. The future implementation must additionally supply and run a
+hardware-specific test command proving an actual completed CUDA operation,
+transfers, synchronization, ownership, f32/f64 accuracy against CPU references,
+and explicit failure paths; record that command and results. The current tests do
+not validate CUDA hardware or execution.
+
 ## Multi-core CPU (user direction, 2026-12-05)
 
 The user asked for this explicitly, citing `tensor`'s OpenMP support.
@@ -723,9 +748,24 @@ macOS comes first, but everything must eventually compile and run on **Linux and
     `GetLogicalProcessorInformation` on Windows;
   - aligned allocation: `posix_memalign` vs `_aligned_malloc`.
 - **Devices.** Metal, MPS and the ANE are compiled only on Apple; Objective-C (`.m`) files are
-  excluded elsewhere. CUDA is built on Linux and Windows when the toolkit is present. The device
-  interface and CPU backend are always built. `:auto` never selects an unavailable device.
+  excluded elsewhere. A future CUDA backend may build on Linux and Windows when the toolkit is
+  present; the current CUDA skeleton is metadata only. The device interface and CPU backend are
+  always built. `:auto` never selects an unavailable device.
 - **Build lists.** Every new file goes into the Makefile, `meson.build` and the Windows build script
   (`build_win.bat`).
 - **Checks.** During Phase 2, keep Linux (GCC, a container or CI) and Windows (MSVC via the Windows
   build path) compiling. Run full test suites on those platforms when working on them.
+
+### Explicit matrix reverse product
+
+The AI-authored `linalg/matmul-vjp` is a concrete matrix primitive, not a
+reverse-mode graph engine or RNG differentiation. For A[m,k], B[k,n], and
+cotangent G[m,n] it returns `[G Bᵀ, Aᵀ G]` using two existing matmuls.
+This is the formal real-valued matrix-product VJP, numerically approximated
+using the selected floating-point backend, not a derivative of rounded operations.
+Inputs must have the same supported dtype and device; CPU supports f32/f64,
+explicit Metal and MPS require f32. Options follow matmul, including GPU
+rejection of CPU `:fp` modes. Declared ranks, shapes, dtypes, devices and
+options are checked before either product. Public tensor metadata is mutable:
+forged storage or allocation failure can still fail after the first product,
+so execution is not transactional. Lazy graph nodes are not accepted.

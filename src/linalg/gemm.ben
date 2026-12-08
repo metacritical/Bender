@@ -328,6 +328,37 @@
   (def o (la-opts opts))
   (la-matmul ((la-late :eval) a) ((la-late :eval) b) (o :threads) nil (o :fp)))
 
+# AI-authored explicit reverse product; this is not a graph AD engine.
+(defn linalg/matmul-vjp
+  ``(linalg/matmul-vjp a b cotangent &keys :threads :fp) - return [dA dB]
+  for A[m,k] B[k,n] and cotangent[m,n]. Inputs must be concrete matrices
+  of identical dtype and device. Uses matmul precision/device semantics; no
+  graph construction, RNG differentiation, or implicit device fallback.
+  This approximates the real-valued VJP, not a derivative of rounding.
+  Declared metadata and options are checked before either product. Mutated or
+  forged storage and allocation failures can still fail after partial work.``
+  [a b cotangent & opts]
+  (def o (la-opts opts))
+  (each t [a b cotangent]
+    (unless (and (table? t) (get t :linalg/tensor) (not (get t :linalg/node)))
+      (error "linalg/matmul-vjp: expected concrete tensors")))
+  (def sa (a :shape)) (def sb (b :shape)) (def sg (cotangent :shape))
+  (unless (and (= 2 (length sa)) (= 2 (length sb)) (= 2 (length sg))
+               (= (sa 1) (sb 0)) (= (sa 0) (sg 0)) (= (sb 1) (sg 1)))
+    (error "linalg/matmul-vjp: incompatible matrix shapes"))
+  (def dt (a :dtype)) (def dev (a :device))
+  (unless (and (or (= dt :f32) (= dt :f64))
+               (= dt (b :dtype)) (= dt (cotangent :dtype)))
+    (error "linalg/matmul-vjp: dtypes must match and be f32 or f64"))
+  (unless (and (or (= dev :cpu) (la-gpu? dev))
+               (= dev (b :device)) (= dev (cotangent :device)))
+    (error "linalg/matmul-vjp: devices must match"))
+  (when (la-gpu? dev)
+    (unless (= dt :f32) (error "linalg/matmul-vjp: GPU requires f32"))
+    (when (o :fp) (error "linalg/matmul-vjp: GPU does not implement CPU :fp modes")))
+  [(linalg/matmul cotangent (linalg/transpose b) ;opts)
+   (linalg/matmul (linalg/transpose a) cotangent ;opts)])
+
 (defn linalg/gram
   ``(linalg/gram a &keys :fp) - AᵀA without forming the transpose.
   CPU is symmetric with matmul's exact/:fma contract. Explicit Metal or MPS
