@@ -4655,7 +4655,8 @@ static void bender_deinit_impl(int for_exit) {
     bender_profile_auto_output(NULL);
     bender_auto_workload_free();
 #ifdef BENDER_EV
-    /* Before the heap goes: it reads the live tasks' fibers and procs. */
+    /* Before the heap goes: it reads the live tasks' fibers and procs, and
+     * detaches this VM from the (heap-allocated) ctl inbox channels. */
     bender_ev_retire_live_procs();
 #endif
     if (for_exit) {

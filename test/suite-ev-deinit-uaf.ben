@@ -37,4 +37,25 @@
           (string "an exit with a live ev task tears down cleanly, full=" full))
   (assert (= 0 (run-child "(proc/spawn-local (fn [] (proc/recv))) (ev/sleep 0) (os/exit 0)" full))
           (string "an exit with a live parked proc tears down cleanly, full=" full)))
+
+# AI-authored: VMs attached as proc ctl inbox drainers under lanes.
+# bender_ev_deinit_common detached them (bender_proc_inbox_detach_all) after
+# bender_clear_memory had freed the ctl channels, an ASan heap-use-after-free
+# in bender_chan_is_threaded at a lanes exit. The detach now runs before the
+# heap goes. A plain build only exercises the path (scribbled freed memory may
+# or may not crash); under ASan (sh tools/asan-arena.sh suite-ev-deinit-uaf)
+# the old order is reported.
+(defn run-lanes-child [full]
+  (def asan (os/getenv "ASAN_OPTIONS"))
+  (def leak-opt (if (= full "0")
+                  (string "ASAN_OPTIONS=" (if asan (string asan ":") "") "detect_leaks=0 ")
+                  ""))
+  (def cmd (string "env BENDER_LANES=4 BENDER_NO_PROFILE=1 MallocScribble=1 MALLOC_PERTURB_=85 "
+                   "BENDER_FULL_TEARDOWN=" full " " leak-opt
+                   "perl -e 'alarm 120; exec @ARGV' " (dyn :executable) " "
+                   (os/cwd) "/test/fixtures/ev-deinit-lane-inboxes.ben > /dev/null 2>&1"))
+  (os/execute ["/bin/sh" "-c" cmd] :p))
+(each full ["1" "0"]
+  (assert (= 0 (run-lanes-child full))
+          (string "a lanes exit with attached proc inboxes tears down cleanly, full=" full)))
 (end-suite)

@@ -1040,8 +1040,16 @@ static void handle_timeout_worker(BenderTimeout to, int cancel) {
  * handle or tuple reads them alive forever. bender_deinit calls this before
  * it frees the heap, while the fibers and procs in active_tasks are still
  * valid (reading them from bender_ev_deinit_common, after
- * bender_clear_memory, read freed memory). */
+ * bender_clear_memory, read freed memory).
+ *
+ * AI-authored teardown-order fix: this is the ev teardown step that runs
+ * before the heap is freed, so it also detaches this VM from every ctl
+ * inbox (P2 C inbox: never stay a ctl's drainer past this VM's life). The
+ * ctl channels are heap abstracts; detaching from bender_ev_deinit_common,
+ * after bender_clear_memory, read a freed channel
+ * (bender_chan_is_threaded, lanes VMs exiting with attached inboxes). */
 void bender_ev_retire_live_procs(void) {
+    bender_proc_inbox_detach_all();
     for (int32_t i = 0; i < bender_vm.active_tasks.capacity; i++) {
         Bender k = bender_vm.active_tasks.data[i].key;
         if (bender_checktype(k, BENDER_FIBER) && NULL != bender_unwrap_fiber(k)->proc) {
@@ -1052,8 +1060,8 @@ void bender_ev_retire_live_procs(void) {
 
 void bender_ev_deinit_common(void) {
     BenderTimeout to;
-    /* P2 C inbox: never stay a ctl's drainer past this VM's life. */
-    bender_proc_inbox_detach_all();
+    /* The ctl inbox detach ran in bender_ev_retire_live_procs, before the
+     * heap was freed; the inbox state must not be touched from here. */
     while (peek_timeout(&to)) {
         handle_timeout_worker(to, 1);
         pop_timeout(0);

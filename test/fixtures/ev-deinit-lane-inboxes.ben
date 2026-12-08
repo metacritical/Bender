@@ -1,0 +1,36 @@
+# AI-authored fixture for suite-ev-deinit-uaf.ben: run with BENDER_LANES=4.
+# VMs attach as drainers of proc ctl inboxes; procs do marshal round
+# trips of weak tables, reply over a thread channel, and the process exits
+# with inbox slots still attached. VM teardown used to detach
+# the slots after bender_clear_memory had freed the ctl channels.
+(defn mk [tag i] @[tag i (string "s" i) @{:i i}])
+(defn ok? [x tag i] (and (array? x) (= (length x) 4) (= (x 0) tag) (= (x 1) i)
+                         (= (x 2) (string "s" i)) (= ((x 3) :i) i)))
+(defn churn [n] (var s nil) (for i 0 n (set s @[i i i])) s)
+(defn work [tag]
+  (var bad 0)
+  (def wk @{}) (def wv @{}) (def wa @[])
+  (def keep @[])
+  (for r 0 3
+    (for i 0 100
+      (def x (mk tag i))
+      (when (= 0 (% i 5)) (array/push keep x))
+      (put wk x i) (put wv i x) (array/push wa x))
+    (churn 10000)
+    (eachp [k v] wk (unless (ok? k tag v) (++ bad)))
+    (eachp [k v] wv (unless (ok? v tag k) (++ bad))))
+  (def m (unmarshal (marshal [wk wv wa keep])))
+  (churn 10000)
+  (eachp [k v] (m 0) (unless (ok? k tag v) (++ bad)))
+  (eachp [k v] (m 1) (unless (ok? v tag k) (++ bad)))
+  (each x keep (unless (= (wk x) (x 1)) (++ bad)))
+  bad)
+(def res (ev/thread-chan 64))
+(def n 24)
+(for t 0 n
+  (proc/spawn (fn [] (ev/give res (work (keyword "p" t))))))
+(var bad 0)
+(for t 0 n (+= bad (ev/take res)))
+(+= bad (work :main))
+(print "bad=" bad)
+(os/exit (if (= bad 0) 0 1))
