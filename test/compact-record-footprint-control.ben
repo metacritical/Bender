@@ -1,0 +1,69 @@
+# AI-authored Stage 1 language smoke, not a footprint measurement.
+# Keep raw referents out of caller bindings across gccollect. Constructor
+# arguments depend on a runtime loop and are not literal graph constants.
+(defn build-dag [make roots probes]
+  (for id 1 7
+    (def node (make (roots 0) (roots 2) (+ id 0.5)))
+    (put roots 2 (roots 0))
+    (put roots 0 node)
+    (put probes 0 node)
+    (when (= id 3) (put probes 2 node)))
+  (put roots 2 nil))
+
+(defn check-dag-shared [roots probes]
+  (def node (roots 0))
+  (assert (= 3 (length node)))
+  (assert (= 6.5 (node 2)))
+  (assert (= 4.5 ((node 1) 2)))
+  (assert (= (node 1) ((node 0) 0)))
+  (assert (= 3.5 ((probes 2) 2))))
+
+(defn dag [make kind]
+  (def roots (array nil nil nil))
+  (def probes (array/weak 3))
+  (build-dag make roots probes)
+  (gccollect)
+  (assert (= kind (type (roots 0))))
+  (check-dag-shared roots probes)
+  (put roots 0 (probes 2))
+  (gccollect)
+  (assert (nil? (probes 0)))
+  (assert (= 3.5 ((probes 2) 2)))
+  (put roots 0 nil)
+  (gccollect)
+  (assert (nil? (probes 2))))
+
+(defn make-cycle [roots probes n]
+  (def first (array nil nil 1.5))
+  (put roots 0 first)
+  (for id 2 (+ n 1)
+    (put roots 0 (array (roots 0) nil (+ id 0.5))))
+  (put first 0 (roots 0))
+  (put (roots 0) 1 (roots 0))
+  (put roots 2 (roots 0))
+  (put probes 0 first)
+  (def dead (array nil nil (+ n 1.5)))
+  (def other (array dead nil (+ n 2.5)))
+  (put dead 0 other)
+  (put probes 2 dead))
+
+(defn cycle [n]
+  (def roots (array nil nil nil))
+  (def probes (array/weak 3))
+  (make-cycle roots probes n)
+  (gccollect)
+  (assert (nil? (probes 2)))
+  (assert (= 1.5 ((probes 0) 2)))
+  (assert (= (roots 0) ((roots 0) 1)))
+  (assert (= (roots 0) ((probes 0) 0)))
+  (put roots 2 nil)
+  (gccollect)
+  (assert (= 1.5 ((probes 0) 2)))
+  (put roots 0 nil)
+  (gccollect)
+  (assert (nil? (probes 0))))
+
+(dag tuple :tuple)
+(dag array :array)
+(cycle 24)
+(print "compact record semantic language control: ok")

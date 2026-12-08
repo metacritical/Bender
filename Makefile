@@ -724,6 +724,30 @@ test-array-cells-poison: build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) -DARRAY_CELLS_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-cells-poison.c $(CLIBS) -o build/test-array-cells-poison
 	BENDER_ARRAY_CELLS=1 $(RUN) ./build/test-array-cells-poison
 
+# Stage 1 only: no allocation ledger, timing, or production build dependency.
+COMPACT_FOOTPRINT_SOURCES = test/c/test-compact-record-footprint.c \
+	test/c/compact_footprint_control.c test/c/compact_record_arena.c
+COMPACT_FOOTPRINT_CFLAGS ?=
+.PHONY: test-compact-record-footprint
+ifeq ($(UNAME),Darwin)
+test-compact-record-footprint: $(BENDER_TARGET) build/bender.h build/bender.o
+	@mkdir -p build/compact-record-footprint
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -std=c11 -UNDEBUG -Wpedantic -Werror -isystem src/core \
+		$(COMPACT_FOOTPRINT_CFLAGS) $(LDFLAGS) $(COMPACT_FOOTPRINT_SOURCES) build/bender.o $(CLIBS) \
+		-o build/compact-record-footprint/semantic
+	@set -eu; for pair in 'cra dag' 'tuple dag' 'array dag' 'cra deep' 'array deep'; do \
+		set -- $$pair; for population in empty populated; do \
+			BENDER_LANES=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) build/compact-record-footprint/semantic "$$1" "$$2" "$$population"; \
+		done; \
+	done; \
+	status=0; BENDER_LANES=0 $(RUN) build/compact-record-footprint/semantic tuple deep populated || status=$$?; \
+	test "$$status" -eq 2
+	BENDER_LANES=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./$(BENDER_TARGET) test/compact-record-footprint-control.ben
+else
+test-compact-record-footprint:
+	@echo 'The Stage 1 semantic control currently requires macOS.' >&2; exit 2
+endif
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
