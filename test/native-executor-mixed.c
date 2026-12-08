@@ -12,6 +12,9 @@
 #include <string.h>
 #include <unistd.h>
 #include NATIVE_EXECUTOR_C
+#include NATIVE_IDS_H
+#define MIXED_SYMBOL_(id, suffix) nx_##id##_##suffix
+#define MIXED_SYMBOL(id, suffix) MIXED_SYMBOL_(id, suffix)
 
 #ifndef BENDER_QUANTUM_BUDGET
 #define BENDER_QUANTUM_BUDGET 200
@@ -160,9 +163,9 @@ int main(int argc, char **argv) {
 #ifdef TEST_NATIVE_DISABLED
     {
         BenderFunction *boundary = lookup("mx/boundary");
-        assert(!bender_native_register(boundary, &nx_2_code));
+        assert(!bender_native_register(boundary, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         assert(!boundary->def->native_code);
-        bender_native_registry_add(&nx_2_code);
+        bender_native_registry_add(&MIXED_SYMBOL(MIXED_ID_BOUNDARY, code));
         assert(!bender_native_registry_count());
         assert(!bender_native_try_attach(boundary->def));
         puts("default-off: mixed registration and attachment refused");
@@ -177,10 +180,10 @@ int main(int argc, char **argv) {
     BenderFunction *iter = lookup("mx/iterate-table");
     BenderFunction *sum = lookup("numeric-sum");
 
-    differential(boundary, &nx_2_code, bender_wrap_integer(20 * TEST_BUDGET));
-    differential(tail, &nx_4_code, bender_wrap_integer(4 * TEST_BUDGET));
-    differential(buf, &nx_7_code, bender_wrap_integer(4 * TEST_BUDGET));
-    differential(iter, &nx_8_code, run("@{:a 1 :b 2 :c 3 :d 4 :e 5 :f 6 :g 7 :h 8}"));
+    differential(boundary, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code), bender_wrap_integer(20 * TEST_BUDGET));
+    differential(tail, &MIXED_SYMBOL(MIXED_ID_TAIL, code), bender_wrap_integer(4 * TEST_BUDGET));
+    differential(buf, &MIXED_SYMBOL(MIXED_ID_BUFFER, code), bender_wrap_integer(4 * TEST_BUDGET));
+    differential(iter, &MIXED_SYMBOL(MIXED_ID_ITER, code), run("@{:a 1 :b 2 :c 3 :d 4 :e 5 :f 6 :g 7 :h 8}"));
 
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
     /* 2. Native/boxed paired interrupts park at identical PCs/slots while
@@ -197,7 +200,7 @@ int main(int argc, char **argv) {
             BenderSignal sa = bender_continue(a, bender_wrap_nil(), &x);
             if (sa == BENDER_SIGNAL_OK) { a_done = 1; break; }
             assert(sa == BENDER_SIGNAL_INTERRUPT);
-            assert(bender_native_register(buf, &nx_7_code));
+            assert(bender_native_register(buf, &MIXED_SYMBOL(MIXED_ID_BUFFER, code)));
             BenderSignal sb = bender_continue(b, bender_wrap_nil(), &y);
             assert(sb == BENDER_SIGNAL_INTERRUPT);
             same_parked(a, b);
@@ -208,7 +211,7 @@ int main(int argc, char **argv) {
             buf->def->native_code = NULL;
             assert(bender_continue(a, bender_wrap_nil(), &x) == BENDER_SIGNAL_OK);
         }
-        assert(bender_native_register(buf, &nx_7_code));
+        assert(bender_native_register(buf, &MIXED_SYMBOL(MIXED_ID_BUFFER, code)));
         assert(bender_continue(b, bender_wrap_nil(), &y) == BENDER_SIGNAL_OK);
         assert(bender_equals(x, y));
         assert(paired > 0);
@@ -221,7 +224,7 @@ int main(int argc, char **argv) {
      * descriptor does not pin changes behavior through the native path too
      * (live pool load, never a specialized identity). */
     {
-        assert(bender_native_register(boundary, &nx_2_code));
+        assert(bender_native_register(boundary, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         Bender callee = run("mx/callee");
         int idx = -1;
         for (int32_t i = 0; i < boundary->def->constants_length; i++)
@@ -241,15 +244,15 @@ int main(int argc, char **argv) {
         assert(bender_equals(r1, r3));
         assert(!bender_equals(r1, r2));
         /* primitive constants stay pinned: exact matching refuses changes */
-        assert(bender_native_register(sum, &nx_10_code));
+        assert(bender_native_register(sum, &MIXED_SYMBOL(MIXED_ID_SUM, code)));
         puts("opaque constant swap observed live; primitives stay exact");
     }
 
     /* 4. GC across boundaries: collect between every resume; callee code
      * and buffer allocation must not invalidate anything. */
     {
-        assert(bender_native_register(boundary, &nx_2_code));
-        assert(bender_native_register(buf, &nx_7_code));
+        assert(bender_native_register(boundary, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
+        assert(bender_native_register(buf, &MIXED_SYMBOL(MIXED_ID_BUFFER, code)));
         reset_state();
         BenderFiber *f = spawn1(boundary, 8);
         bender_vm.quantum = 2;
@@ -275,26 +278,26 @@ int main(int argc, char **argv) {
     /* 5. Debugger: a breakpoint bit inside the body forces boxed execution
      * and preserves PCs; stepping suppresses native entry entirely. */
     {
-        assert(bender_native_register(boundary, &nx_2_code));
+        assert(bender_native_register(boundary, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         uint32_t hold = boundary->def->bytecode[3];
         boundary->def->bytecode[3] |= 0x80;
-        assert(!bender_native_matches(boundary->def, &nx_2_code));
+        assert(!bender_native_matches(boundary->def, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         reset_state();
         BenderFiber *f = spawn1(boundary, 3);
         Bender out;
         assert(bender_continue(f, bender_wrap_nil(), &out) == BENDER_SIGNAL_DEBUG);
         assert(pc_of(f) == 3);
-        uint64_t before = nx_2_entries;
+        uint64_t before = MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries);
         int steps = 0;
         while (bender_step(f, bender_wrap_nil(), &out) == BENDER_SIGNAL_DEBUG) {
-            assert(nx_2_entries == before);
+            assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) == before);
             steps++;
         }
-        assert(nx_2_entries == before && steps > 0);
+        assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) == before && steps > 0);
         assert(bender_checktype(out, BENDER_NUMBER));
         bender_gcunroot(bender_wrap_fiber(f));
         boundary->def->bytecode[3] = hold;
-        assert(bender_native_matches(boundary->def, &nx_2_code));
+        assert(bender_native_matches(boundary->def, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         reset_state();
         Bender boxed = run("(do (mx/boundary 3) nil)");
         (void)boxed;
@@ -306,12 +309,12 @@ int main(int argc, char **argv) {
      * cached verdict, so the mutated constant is observed through boxed
      * execution and no native entry happens until the word is restored. */
     {
-        assert(bender_native_register(boundary, &nx_2_code));
+        assert(bender_native_register(boundary, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         reset_state();
         BenderFiber *f1 = spawn1(boundary, 4);
         Bender r1;
         assert(bender_continue(f1, bender_wrap_nil(), &r1) == BENDER_SIGNAL_OK);
-        assert(nx_2_entries > 0);
+        assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) > 0);
         bender_gcunroot(bender_wrap_fiber(f1));
         int32_t ci = -1;
         for (int32_t i = 0; i < boundary->def->constants_length; i++) {
@@ -325,23 +328,23 @@ int main(int argc, char **argv) {
         Bender hold = boundary->def->constants[ci];
         assert(bender_checktype(hold, BENDER_NUMBER));
         boundary->def->constants[ci] = bender_wrap_number(1.5);
-        assert(!bender_native_matches(boundary->def, &nx_2_code));
+        assert(!bender_native_matches(boundary->def, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         reset_state();
         BenderFiber *f2 = spawn1(boundary, 4);
         Bender r2;
-        uint64_t before = nx_2_entries;
+        uint64_t before = MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries);
         assert(bender_continue(f2, bender_wrap_nil(), &r2) == BENDER_SIGNAL_OK);
-        assert(nx_2_entries == before); /* mutated def: cache must not admit native entry */
+        assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) == before); /* mutated def: cache must not admit native entry */
         assert(bender_checktype(r2, BENDER_NUMBER));
         assert(bender_unwrap_number(r2) == bender_unwrap_number(r1) + 4.0); /* boxed sees 1.5 */
         bender_gcunroot(bender_wrap_fiber(f2));
         boundary->def->constants[ci] = hold;
-        assert(bender_native_matches(boundary->def, &nx_2_code));
+        assert(bender_native_matches(boundary->def, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
         reset_state();
         BenderFiber *f3 = spawn1(boundary, 4);
         Bender r3;
         assert(bender_continue(f3, bender_wrap_nil(), &r3) == BENDER_SIGNAL_OK);
-        assert(nx_2_entries > before); /* restored def: native entry resumes */
+        assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) > before); /* restored def: native entry resumes */
         assert(bender_unwrap_number(r3) == bender_unwrap_number(r1));
         bender_gcunroot(bender_wrap_fiber(f3));
         reset_state();
@@ -357,7 +360,7 @@ int main(int argc, char **argv) {
      * arguments already lose them in the plain interpreter too (documented
      * stage-2 baseline limitation, reproduced without native code). */
     {
-        assert(bender_native_register(tail, &nx_4_code));
+        assert(bender_native_register(tail, &MIXED_SYMBOL(MIXED_ID_TAIL, code)));
         Bender arg = bender_wrap_integer(6 * TEST_BUDGET);
         BenderFiber *f = bender_fiber(tail, 64, 1, &arg);
         bender_gcroot(bender_wrap_fiber(f));
@@ -372,8 +375,8 @@ int main(int argc, char **argv) {
         bender_gcroot(restored);
         BenderFiber *g = bender_unwrap_fiber(restored);
         assert(!bender_fiber_frame(g)->func->def->native_code);
-        uint64_t before = nx_4_entries;
-        bender_native_registry_add(&nx_4_code); /* bump generation */
+        uint64_t before = MIXED_SYMBOL(MIXED_ID_TAIL, entries);
+        bender_native_registry_add(&MIXED_SYMBOL(MIXED_ID_TAIL, code)); /* bump generation */
         BenderSignal sg = bender_continue(g, bender_wrap_nil(), &x);
         if (sg != BENDER_SIGNAL_OK) {
             const uint8_t *ds = bender_formatc("%v", x);
@@ -386,7 +389,7 @@ int main(int argc, char **argv) {
             snprintf(callbuf, sizeof callbuf, "(mx/tail-boundary %d)", 6 * TEST_BUDGET);
             assert(bender_equals(x, run(callbuf)));
         }
-        assert(nx_4_entries > before); /* re-attached and entered natively */
+        assert(MIXED_SYMBOL(MIXED_ID_TAIL, entries) > before); /* re-attached and entered natively */
         bender_gcunroot(bender_wrap_fiber(f)); bender_gcunroot(restored);
         bender_gcunroot(bender_wrap_buffer(b));
         puts("parked mixed-frame marshal round trip passed");
@@ -398,18 +401,18 @@ int main(int argc, char **argv) {
      * attach point (run_vm entry or call) and executes natively. Explicit
      * registration still wins. */
     {
-        bender_native_registry_add(&nx_10_code);
-        bender_native_registry_add(&nx_2_code);
+        bender_native_registry_add(&MIXED_SYMBOL(MIXED_ID_SUM, code));
+        bender_native_registry_add(&MIXED_SYMBOL(MIXED_ID_BOUNDARY, code));
         assert(bender_native_registry_count() >= 2);
         run("(defn later-sum [n] (var s 0) (var i 0)"
             " (while (< i n) (+= s i) (++ i)) s)");
         BenderFunction *later = lookup("later-sum");
         assert(!later->def->native_code);
         assert(bender_equals(run("(later-sum 10)"), bender_wrap_integer(45)));
-        assert(later->def->native_code == &nx_10_code);
-        uint64_t ops_before = nx_10_ops;
+        assert(later->def->native_code == &MIXED_SYMBOL(MIXED_ID_SUM, code));
+        uint64_t ops_before = MIXED_SYMBOL(MIXED_ID_SUM, ops);
         assert(bender_equals(run("(later-sum 10)"), bender_wrap_integer(45)));
-        assert(nx_10_ops > ops_before);
+        assert(MIXED_SYMBOL(MIXED_ID_SUM, ops) > ops_before);
         assert(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTACHED) > 0);
         /* fresh marshal of a cfunction-carrying closure re-attaches too */
         puts("later-evaluated function attached and executed natively");
@@ -418,8 +421,8 @@ int main(int argc, char **argv) {
     /* 8. Counters: entries/ops/vmexits for a mixed workload, VM exits by
      * opcode recorded (call/push/put/len are all exercised). */
     {
-        assert(nx_2_entries > 0 && nx_2_ops > 0 && nx_2_vmexits > 0);
-        assert(nx_2_entries >= nx_2_vmexits);
+        assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) > 0 && MIXED_SYMBOL(MIXED_ID_BOUNDARY, ops) > 0 && MIXED_SYMBOL(MIXED_ID_BOUNDARY, vmexits) > 0);
+        assert(MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries) >= MIXED_SYMBOL(MIXED_ID_BOUNDARY, vmexits));
         fprintf(stderr, "VM_EXITS global=%llu registry=%d\n",
                 (unsigned long long)bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS),
                 bender_native_registry_count());
@@ -439,9 +442,9 @@ int main(int argc, char **argv) {
         assert(bender_native_exit_stat(JOP_GET) > 0);
         assert(bender_native_exit_stat(JOP_PUT) > 0);
         printf("boundary counters: entries=%llu ops=%llu vmexits=%llu edges=%llu guards=%llu\n",
-               (unsigned long long)nx_2_entries, (unsigned long long)nx_2_ops,
-               (unsigned long long)nx_2_vmexits, (unsigned long long)nx_2_edges,
-               (unsigned long long)nx_2_fallbacks);
+               (unsigned long long)MIXED_SYMBOL(MIXED_ID_BOUNDARY, entries), (unsigned long long)MIXED_SYMBOL(MIXED_ID_BOUNDARY, ops),
+               (unsigned long long)MIXED_SYMBOL(MIXED_ID_BOUNDARY, vmexits), (unsigned long long)MIXED_SYMBOL(MIXED_ID_BOUNDARY, edges),
+               (unsigned long long)MIXED_SYMBOL(MIXED_ID_BOUNDARY, fallbacks));
         printf("global: attempts=%llu attached=%llu vmexits=%llu call-exits=%llu\n",
                (unsigned long long)bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTEMPTS),
                (unsigned long long)bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTACHED),
@@ -454,7 +457,7 @@ int main(int argc, char **argv) {
      * attachment happens for it. A fresh import compiles an identical body. */
     {
         static BenderNativeCode dup;
-        dup = nx_2_code;
+        dup = MIXED_SYMBOL(MIXED_ID_BOUNDARY, code);
         bender_native_registry_add(&dup);
         run("(import native-executor-mixed :fresh true :as mx2)");
         BenderFunction *later2 = lookup("mx2/boundary");
@@ -467,8 +470,8 @@ int main(int argc, char **argv) {
         assert(!later2->def->native_code); /* ambiguous: refused */
         assert(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_AMBIGUOUS) > 0);
         /* explicit registration is still authoritative for this def */
-        assert(bender_native_register(later2, &nx_2_code));
-        assert(later2->def->native_code == &nx_2_code);
+        assert(bender_native_register(later2, &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code)));
+        assert(later2->def->native_code == &MIXED_SYMBOL(MIXED_ID_BOUNDARY, code));
         puts("ambiguous descriptors refuse lazy attachment");
     }
 

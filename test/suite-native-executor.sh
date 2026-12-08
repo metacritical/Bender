@@ -12,6 +12,45 @@ sh test/suite-native-shifts.sh
 sh test/suite-native-closure.sh
 sh test/suite-native-closure-guards.sh
 BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben test/fixtures/native-executor.ben --emit-native-lib "$root/generated" > "$root/emitter.log" 2>&1
+# Resolve exact mixed-fixture roles from the manifest paired with native.c.
+# BEGIN mixed-role-map (also extracted verbatim for source-only checks)
+awk '
+BEGIN {
+    role["boundary"] = "BOUNDARY"; role["tail-boundary"] = "TAIL"
+    role["build-buffer"] = "BUFFER"; role["iterate-table"] = "ITER"
+    role["numeric-sum"] = "SUM"
+}
+{
+    key = $1
+    if (key ~ /^[0-9]+$/) {
+        sub(/^0+/, "", key)
+        if (key == "") key = "0"
+    }
+    ids["id:" key]++
+    if ($2 in role) {
+        count[$2]++
+        id[$2] = $1
+        if (NF != 2 || $1 !~ /^(0|[1-9][0-9]*)$/) {
+            print "invalid mixed executor manifest row: " $0 > "/dev/stderr"
+            bad = 1
+        }
+    }
+}
+END {
+    for (name in role) {
+        if (count[name] != 1) {
+            print "mixed executor role must occur exactly once: " name > "/dev/stderr"
+            bad = 1
+        } else if (ids["id:" id[name]] != 1) {
+            print "mixed executor ID collision: " name " " id[name] > "/dev/stderr"
+            bad = 1
+        }
+    }
+    if (bad) exit 1
+    for (name in role) print "#define MIXED_ID_" role[name] " " id[name]
+}
+' "$root/generated/native-executors.txt" > "$root/mixed-native-ids.h"
+# END mixed-role-map
 ./build/bender test/native-executor-opcodes.ben "$root/generated/native.c"
 test ! -s "$root/generated/native-names.txt"
 grep 'numeric-sum' "$root/generated/native-executors.txt"
@@ -221,7 +260,7 @@ build_case() {
     "$root/$name" test/fixtures/native-executor.ben > "$root/$name.log" 2>&1
     cat "$root/$name.log"
     cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf -Isrc/core "$@" \
-       "-DNATIVE_EXECUTOR_C=\"$root/generated/native.c\"" test/native-executor-mixed.c "$root/$name.o" \
+       "-DNATIVE_EXECUTOR_C=\"$root/generated/native.c\"" "-DNATIVE_IDS_H=\"$root/mixed-native-ids.h\"" test/native-executor-mixed.c "$root/$name.o" \
        -lm -lpthread -ldl -o "$root/$name-mixed" >> "$root/$name-build.log" 2>&1
     "$root/$name-mixed" test/fixtures/native-executor.ben > "$root/$name-mixed.log" 2>&1
     cat "$root/$name-mixed.log"
