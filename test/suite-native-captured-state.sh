@@ -62,7 +62,7 @@ s=s.replace(needle, '''(os/exit (do (main)
     (eprint "captured-commits=" (c 0))) 0))''')
 pathlib.Path(sys.argv[1]).write_text(s)
 PY
-BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_CAPTURED_STATE_LEAF=1 ./build/bender --aot "$tmp/fasta.ben" --native --no-auto-pgo -o "$tmp/fasta" >"$tmp/build.log" 2>&1
+BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_CAPTURED_STATE_LEAF=1 ./build/bender --aot "$tmp/fasta.ben" --native --no-auto-pgo --native-telemetry -o "$tmp/fasta" >"$tmp/build.log" 2>&1
 "$tmp/fasta" 1000 >"$tmp/fasta.out" 2>"$tmp/fasta.err"
 cmp "$tmp/fasta.out" bench/benchmarksgame/expected/fasta.1000.out
 grep -q 'captured-commits=8000' "$tmp/fasta.err"
