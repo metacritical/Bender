@@ -1,0 +1,18 @@
+# AI-authored readback cases shared by the reference and AOT differential tests.
+(defn cases [dtype]
+  (def base (linalg/from-array [-0.0 math/nan 0.0 (/ 1.0 3.0) -7.25 math/inf]
+                               3 2 :dtype dtype))
+  # Each reference lists logical elements by index into the original backing
+  # vector, independently of the view's offset, strides and readback routines.
+  # The last field is whether contiguous must return the identical tensor.
+  [base
+   [[:whole base [[0 1] [2 3] [4 5]] true]
+    [:prefix (linalg/slice base [0 2] nil) [[0 1] [2 3]] true]
+    [:empty (linalg/slice base [0 0] nil) [] true]
+    [:empty-inner (linalg/slice base nil [0 0]) [[] [] []] false]
+    [:empty-offset (linalg/slice base [3 3] nil) [] false]
+    [:scalar (linalg/slice base 0 0) 0 true]
+    [:scalar-offset (linalg/slice base 0 1) 1 false]
+    [:offset (linalg/slice base [1 3] nil) [[2 3] [4 5]] false]
+    [:stepped (linalg/slice base [0 3 2] nil) [[0 1] [4 5]] false]
+    [:transposed (linalg/transpose base) [[0 2 4] [1 3 5]] false]]])

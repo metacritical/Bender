@@ -307,10 +307,9 @@
         (+= o (sizes r)))))
   [buf total sizes])
 
-(defn- la-bmap [outs nn fpd threads]
+(defn- la-bmap [outs rngs nn fpd threads]
   (def st (la-bc-new))
   (def vals @{})
-  (def rngs (la-rng-nodes outs))
   (def [rbuf total sizes] (if (empty? rngs) [(double-array 1) 0 @[]] (la-bdraw rngs nn)))
   (var off 0)
   (eachp [i node] rngs
@@ -368,7 +367,8 @@
   several outputs give a tuple. Iteration b equals the b-th of n consecutive
   linalg/eval calls (with the same :fp), bit for bit, for every thread
   count: RNG nodes draw inside, in that order. :threads n caps the threads
-  (default automatic).``
+  (default automatic). Reachable RNG devices are checked before any
+  captured stream draws, even when n is zero.``
   [g n & opts]
   (def o (la-opts opts))
   (la-cross)
@@ -376,10 +376,11 @@
   (def g (if (function? g) (linalg/graph g) g))
   (def outs (g :outputs))
   (def order (la-walk-all outs))
+  (def rngs (la-validate-rng-devices (la-rng-nodes order)))
   (def res
     (if (and (> n 0) (la-batchable? order))
-      (la-bmap outs n (o :fp) (o :threads))
+      (la-bmap outs rngs n (o :fp) (o :threads))
       (do
-        (def per (seq [_ :range [0 n]] (la-eval-outs outs (o :fp))))
+        (def per (seq [_ :range [0 n]] (la-eval-outs outs rngs (o :fp))))
         (seq [k :range [0 (length outs)]] (la-stack (map |($ k) per) n)))))
   (if (g :tuple) (tuple ;res) (res 0)))

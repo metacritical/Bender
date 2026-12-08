@@ -54,7 +54,13 @@
 (defn linalg/to-array
   "The elements of t as a flat array in row-major order."
   [t]
-  (tvec/to-array ((linalg/contiguous t) :data)))
+  (def c (linalg/contiguous t))
+  (def d (c :data))
+  (def n (la-numel-of (c :shape)))
+  # A zero-offset contiguous view may share a longer backing vector.
+  # Above INT32_MAX, let tvec/to-array reject it without first copying it.
+  (tvec/to-array (if (and (<= n 0x7fffffff) (< n (tvec/length d)))
+                   (tvec/slice d 0 n) d)))
 
 (defn linalg/to-nested
   "The elements of t as nested arrays (a number for a 0-d tensor)."

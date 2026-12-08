@@ -2,6 +2,8 @@
 # linalg results. The interpreter (with or without the precompiled kernels)
 # and AOT images must print byte-identical output (test/suite-linalg.ben).
 
+(import ./linalg-readback-cases :as readback)
+
 (defn bits [x]
   (def b @"")
   (buffer/push-float64 b :le x)
@@ -14,6 +16,15 @@
           (string/join (map bits xs) ",")))
 
 (defn line [name x] (print name " " (digest x)))
+
+(defn nested-bits [x]
+  (if (number? x) (bits x)
+    (string "[" (string/join (map nested-bits x) ",") "]")))
+(each dtype [:f64 :f32]
+  (def [_ cases] (readback/cases dtype))
+  (each [name view] cases
+    (line (string "readback " dtype " " name) view)
+    (print "nested " dtype " " name " " (nested-bits (linalg/to-nested view)))))
 
 (def r (linalg/rng 42))
 (each [m p n] [[0 3 2] [1 1 1] [3 5 7] [4 4 4] [5 8 9] [13 17 11] [20 5 20] [31 64 33] [65 63 67]]

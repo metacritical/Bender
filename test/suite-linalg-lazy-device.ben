@@ -1,0 +1,147 @@
+# AI-authored regression tests for device errors and captured RNG effects.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn tbits [v] (string (tvec/to-buffer v)))
+(defn tensor-bits [t] (tbits ((linalg/contiguous t) :data)))
+(defn rng-snapshot [r]
+  # Owned byte copies, not references to the mutable tvecs or buffers.
+  [(tbits (r :state)) (tbits (r :ubuf)) (r :upos)
+   (tbits (r :aux)) (tbits (r :abuf)) (r :apos)])
+
+(defn assert-counters [crossings evals maps msg]
+  (assert (deep= {:crossings crossings :evals evals :map-evals maps} (struct ;(kvs (linalg/stats)))) msg))
+
+(defn assert-next [r control msg]
+  (assert (= (tensor-bits (linalg/rand 103 :rng r)) (tensor-bits (linalg/rand 103 :rng control)))
+          (string msg ": uniform continuation bits"))
+  (assert (= (tensor-bits (linalg/randn 611 :rng r)) (tensor-bits (linalg/randn 611 :rng control)))
+          (string msg ": normal continuation bits")))
+
+(defn reject [msg expected run crossings evals maps streams]
+  (def before (map |(rng-snapshot ($ 0)) streams))
+  (linalg/stats-reset!)
+  (def [ok value] (protect (run)))
+  (assert (and (not ok) (= expected value))
+          (string/format "%s: expected %v, got %v" msg expected (if ok :success value)))
+  (assert-counters crossings evals maps (string msg ": counters before readback"))
+  (eachp [i [r control]] streams
+    (def tag (string msg ": stream " i))
+    (assert (= (before i) (rng-snapshot r)) (string tag ": unchanged state and buffers"))
+    (assert-next r control tag)))
+
+(def device-errors
+  [[:metal "linalg: device :metal is not available in this build"]
+   [:rng-test-unknown "linalg: unknown device :rng-test-unknown"]])
+
+(each [dev expected] device-errors
+  (each [kind draw] [[:rand linalg/rand] [:randn linalg/randn]]
+    (each [entry dt size n crossings evals maps]
+      [[:eager :f64 9 0 1 0 0] [:eager :f32 0 0 1 0 0]
+       [:node :f64 9 0 1 1 0] [:graph :f64 9 0 1 1 0]
+       [:node :f32 0 0 1 1 0]
+       [:map :f64 9 3 1 0 1] [:map :f32 9 3 1 0 1]
+       [:map :f64 0 3 1 0 1] [:map :f32 0 3 1 0 1]
+       [:map :f64 9 0 1 0 1] [:map :f32 9 0 1 0 1]]
+      (def msg (string/format "%v %v %v %v size=%d n=%d" entry kind dev dt size n))
+      (def r (linalg/rng 41))
+      (def control (linalg/rng 41))
+      (def mk (fn [] (draw size :rng r :dtype dt :device dev)))
+      (def g (when (not= entry :eager)
+        (def before (rng-snapshot r))
+        (linalg/stats-reset!)
+        (def gg (linalg/graph mk))
+        (assert (= before (rng-snapshot r)) (string msg ": construction does not draw"))
+        (assert-counters 0 0 0 (string msg ": construction adds no crossing"))
+        gg))
+      (reject msg expected
+        (case entry
+          :eager mk
+          :node (fn [] (linalg/eval ((g :outputs) 0)))
+          :graph (fn [] (linalg/eval g))
+          # Exercise the function convenience entry on the f64 batch;
+          # the f32 and n=0 cases consume the graph built above.
+          :map (if (and (= :f64 dt) (= n 3) (= size 9)) (fn [] (linalg/map-eval mk n))
+                   (fn [] (linalg/map-eval g n))))
+        crossings evals maps [[r control]]))))
+
+(defn primed-rng [seed]
+  (def r (linalg/rng seed))
+  (linalg/randn 300 :rng r)
+  r)
+
+(each [dev expected] device-errors
+  (each same-stream [true false]
+    (each [entry dt n] [[:eval :f64 1] [:map :f64 4] [:map :f32 4] [:map :f64 0]]
+      (def r (primed-rng 41))
+      (def c (primed-rng 41))
+      (def other (if same-stream r (primed-rng 73)))
+      (def streams (if same-stream [[r c]] [[r c] [other (primed-rng 73)]]))
+      (def g (linalg/graph (fn []
+        # The valid RNG has the earlier ID and is reached via shared paths.
+        (def a (linalg/randn 9 :rng r :dtype dt :device :cpu))
+        (def b (linalg/randn 9 :rng other :dtype dt :device dev))
+        (def shared (linalg/add a b))
+        [a (linalg/add shared shared) shared])))
+      (def is-eval (= entry :eval))
+      (reject (string/format "shared DAG %v %v %v same-stream=%v n=%d" entry dt dev same-stream n) expected
+        (if is-eval (fn [] (linalg/eval g)) (fn [] (linalg/map-eval g n :threads 2)))
+        1 (if is-eval 1 0) (if is-eval 0 1) streams))))
+
+# Preflight follows IDs, not output visitation order. The first invalid
+# device wins even when the graph presents that node last.
+(each map? [false true]
+  (def r (linalg/rng 41))
+  (def g (linalg/graph (fn []
+    (def earlier (linalg/rand 4 :rng r :device :metal))
+    [(linalg/randn 4 :rng r :device :rng-test-unknown) earlier])))
+  (reject (if map? "map error order" "eval error order") ((device-errors 0) 1)
+    (if map? (fn [] (linalg/map-eval g 1)) (fn [] (linalg/eval g)))
+    1 (if map? 0 1) (if map? 1 0) [[r (linalg/rng 41)]]))
+
+(defn outputs [a b]
+  (def shared (linalg/add a b))
+  [b (linalg/add shared shared) a shared])
+
+(each opts [[] [:device nil] [:device :auto] [:device :cpu] [:device false]]
+  (each dt [:f64 :f32]
+    (def r (linalg/rng 41))
+    (def s (linalg/rng 41))
+    (def control (linalg/rng 41))
+    (def unused (linalg/rng 73))
+    (def unused-before (rng-snapshot unused))
+    (def n 4)
+    (def mk (fn [stream]
+      (def a (linalg/rand 9 :rng stream :dtype dt ;opts))
+      (def b (linalg/randn 9 :rng stream :dtype dt ;opts))
+      (outputs a b)))
+    (linalg/stats-reset!)
+    (def g (linalg/graph (fn []
+      # Unreachable nodes must not take part in preflight.
+      (linalg/randn 9 :rng unused :device :metal)
+      (mk r))))
+    (def repeat-g (linalg/graph (fn [] (mk s))))
+    (def msg (string/format "valid %v %v" dt opts))
+    (assert-counters 0 0 0 (string msg ": construction counters"))
+    (def mapped (linalg/map-eval g n :threads 2))
+    (assert-counters 1 0 1 (string msg ": map counters before readback"))
+    (def evals (seq [_ :range [0 n]] (linalg/eval repeat-g)))
+    (assert-counters (+ n 1) n 1 (string msg ": eval counters before readback"))
+    (def eager (seq [_ :range [0 n]] (mk control)))
+    (assert (and (tuple? mapped) (= 4 (length mapped))) (string msg ": map tuple"))
+    (assert (all |(and (tuple? $) (= 4 (length $))) evals) (string msg ": eval tuples"))
+    (eachp [k t] mapped
+      (assert (and (deep= [n 9] (linalg/shape t)) (= dt (linalg/dtype t)) (= :cpu (linalg/device t)))
+              (string msg ": mapped metadata " k))
+      (def got (tensor-bits t))
+      (def e (string/join (map |(tensor-bits ($ k)) evals)))
+      (def want (string/join (map |(tensor-bits ($ k)) eager)))
+      (assert (= got e want) (string msg ": map = repeated eval = eager bits " k)))
+    (assert (= unused-before (rng-snapshot unused)) (string msg ": unreachable RNG unchanged"))
+    # Use independent reference streams for both continuation comparisons.
+    (def second-control (linalg/rng 41))
+    (for _ 0 n (mk second-control))
+    (assert-next r control (string msg ": map"))
+    (assert-next s second-control (string msg ": eval"))))
+
+(end-suite)

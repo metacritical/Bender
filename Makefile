@@ -1103,6 +1103,7 @@ test-linalg-native-fresh: $(BENDER_TARGET)
 
 test-linalg: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg.ben
+	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-lazy-device.ben
 
 test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }

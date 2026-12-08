@@ -74,9 +74,13 @@
   (each o outs (la-walk o seen order))
   order)
 
-(defn- la-rng-nodes [outs]
-  (def order (la-walk-all outs))
+(defn- la-rng-nodes [order]
   (sort (filter |(or (= :rand ($ :op)) (= :randn ($ :op))) order) |(< ($0 :id) ($1 :id))))
+
+(defn- la-validate-rng-devices [rngs]
+  # Check every reachable RNG before drawing from any captured stream.
+  (each r rngs (la-opt-device (r :attrs)))
+  rngs)
 
 (defn- la-pow2? [p]
   (var q p)
@@ -164,26 +168,28 @@
       (put vals n v)
       v)))
 
-(defn- la-eval-outs [outs &opt fp]
+(defn- la-eval-outs [outs rngs fp]
   (def vals @{})
   (if fp (put vals :linalg/fp fp))
   # RNG nodes first, in creation order (the draw order of the contract).
-  (each r (la-rng-nodes outs) (la-ev r vals))
+  (each r rngs (la-ev r vals))
   (map |(la-ev $ vals) outs))
 
 (defn linalg/eval
   ``(linalg/eval x &keys :fp) - evaluate a lazy node, a graph (linalg/graph)
   or pass a concrete tensor through. One call evaluates the whole graph.
   :fp (:exact by default, or :fma) applies to its products (matmul, gram,
-  pow, dot, fused traces) that do not carry their own :fp.``
+  pow, dot, fused traces) that do not carry their own :fp. Any reachable
+  RNG node with an invalid :device errors before captured streams draw.``
   [x & opts]
   (def fp ((la-opts opts) :fp))
-  (cond
-    (and (table? x) (x :linalg/graph))
-    (do (la-cross) (put la-counters :evals (+ 1 (la-counters :evals)))
-      (def r (la-eval-outs (x :outputs) fp))
-      (if (x :tuple) (tuple ;r) (r 0)))
-    (and (table? x) (x :linalg/node))
-    (do (la-cross) (put la-counters :evals (+ 1 (la-counters :evals)))
-      ((la-eval-outs [x] fp) 0))
+  (if (and (table? x) (or (x :linalg/graph) (x :linalg/node)))
+    (do
+      (la-cross)
+      (put la-counters :evals (+ 1 (la-counters :evals)))
+      (def graph? (x :linalg/graph))
+      (def outs (if graph? (x :outputs) [x]))
+      (def rngs (la-validate-rng-devices (la-rng-nodes (la-walk-all outs))))
+      (def r (la-eval-outs outs rngs fp))
+      (if (and graph? (x :tuple)) (tuple ;r) (r 0)))
     x))
