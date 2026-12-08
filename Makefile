@@ -203,7 +203,6 @@ ifeq ($(UNAME), Darwin)
 	BENDER_METAL_FRAMEWORKS=-framework Metal -framework Foundation
 	CLIBS:=$(CLIBS) -ldl $(BENDER_METAL_FRAMEWORKS)
 	BENDER_METAL_CFLAGS=-DBENDER_LINALG_METAL
-	BENDER_TARGET_OBJECTS+=build/core/linalg_metal.o
 	SONAME_SETTER:=-Wl,-install_name,
 	BENDER_LIBRARY=build/libbender.dylib
 	LDCONFIG:=true
@@ -562,12 +561,27 @@ endif
 build/benderconf.h: $(BENDERCONF_HEADER)
 	cp $< $@
 
+ifeq ($(UNAME), Darwin)
+# Preserve direct-object consumers: include the Metal bridge in each core object.
+build/bender-core.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -c $< -o $@
+
+build/bender-vm-core.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+
+build/bender.o: build/bender-core.o build/core/linalg_metal.o
+	$(HOSTCC) $(BUILD_CFLAGS) -nostdlib -r -Wl,-keep_private_externs -o $@ $^
+
+build/bender-vm.o: build/bender-vm-core.o build/core/linalg_metal.o
+	$(HOSTCC) $(BUILD_CFLAGS) -nostdlib -r -Wl,-keep_private_externs -o $@ $^
+else
 build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -c $< -o $@
 
 # AI-authored: the executor-free core object of the default build mode.
 build/bender-vm.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+endif
 
 build/core/linalg_metal.o: src/core/linalg_metal.m src/core/linalg_metal.h Makefile
 	@mkdir -p $(@D)
