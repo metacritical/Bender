@@ -769,3 +769,17 @@ rejection of CPU `:fp` modes. Declared ranks, shapes, dtypes, devices and
 options are checked before either product. Public tensor metadata is mutable:
 forged storage or allocation failure can still fail after the first product,
 so execution is not transactional. Lazy graph nodes are not accepted.
+
+### Bounded graph reverse mode
+
+AI-authored `linalg/value-and-grad f inputs` invokes `f` once with distinct
+traced leaves for concrete CPU f64 tensor inputs and returns a numeric value
+and a tuple of gradients; `linalg/grad` returns the latter. It supports matmul,
+transpose, sum, scalar arithmetic, and equal-shape or numeric-constant
+elementwise operations. Differentiable scalar broadcasting and general tensor
+broadcasting are rejected. The VJPs approximate real-valued derivatives, not
+derivatives of rounding. Reachable unsupported and RNG graph nodes are rejected
+before graph evaluation. Arbitrary callback effects during graph construction
+cannot be prevented or rolled back; mutated or forged graph/tensor metadata and
+allocation failure are not transactional. GPU and f32 differentiation,
+higher derivatives, and unsupported operators are not implemented.
