@@ -139,6 +139,7 @@ core_headers = [
   'src/core/tvec_native.h',
   'src/core/linalg_rt.h',
   'src/core/linalg_metal.h',
+  'src/core/linalg_ane.h',
   'src/core/vm_tvec.h',
   'src/core/tvec_lib.h',
   'src/core/tvec_marshal.h',
@@ -304,6 +305,7 @@ core_src = [
   'src/core/quantum_auto.c',
   'src/core/linalg_rt.c',
   'src/core/linalg_metal_vm.c',
+  'src/core/linalg_ane_vm.c',
   'src/core/linalg_pool.c',
   'src/core/linalg_native_gen.c'
 ]
@@ -338,6 +340,13 @@ if host_machine.system() == 'darwin'
   metal_cflags = ['-DBENDER_LINALG_METAL']
   bender_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders'])
 endif
+ane_src = []
+ane_cflags = []
+if get_option('ane_prototype') and host_machine.system() == 'darwin' and host_machine.cpu_family() == 'aarch64'
+  ane_src = files('src/core/linalg_ane.m', 'src/core/linalg_ane_model.m')
+  ane_cflags = ['-DBENDER_LINALG_ANE']
+  bender_dependencies += dependency('appleframeworks', modules : ['IOSurface'])
+endif
 metal_objcflags = ['-std=c11', '-fobjc-arc', '-fobjc-arc-exceptions', '-fvisibility=hidden']
 
 # Build boot binary
@@ -359,6 +368,7 @@ benderc = custom_target('benderc',
                   'src/linalg/graph.ben', 'src/linalg/batch.ben',
                   'src/linalg/bprog.ben', 'src/linalg/linalg.ben',
                   'src/core/linalg_metal.h', 'src/core/linalg_metal_vm.c',
+                  'src/core/linalg_ane.h', 'src/core/linalg_ane_vm.c',
                   'src/core/linalg_native_gen.c'],
   output : 'bender.c',
   capture : true,
@@ -379,9 +389,9 @@ if cc.has_argument('-fvisibility=hidden')
 else
   lib_cflags = root_turn_cflags
 endif
-lib_cflags += metal_cflags
+lib_cflags += metal_cflags + ane_cflags
 if get_option('shared')
-  libbender = library('bender', benderc, metal_src,
+  libbender = library('bender', benderc, metal_src, ane_src,
     include_directories : incdir,
     dependencies : bender_dependencies,
     version: meson.project_version(),
@@ -405,7 +415,7 @@ if get_option('shared')
     install : true)
 else
   # No shared library
-  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src,
+  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src, ane_src,
     include_directories : incdir,
     dependencies : bender_dependencies,
     c_args : lib_cflags, objc_args : metal_objcflags,
@@ -448,7 +458,7 @@ run_target('linalg-native',
 # Link the C probe with the generated runtime so the descriptor accessor
 # stays hidden in the installed shared library.
 if not meson.is_cross_build()
-  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src,
+  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src, ane_src,
     'test/c/test-linalg-native-identity.c',
     include_directories : incdir,
     dependencies : bender_dependencies,

@@ -203,6 +203,16 @@ ifeq ($(UNAME), Darwin)
 	BENDER_METAL_FRAMEWORKS=-framework Metal -framework Foundation -framework MetalPerformanceShaders
 	CLIBS:=$(CLIBS) -ldl $(BENDER_METAL_FRAMEWORKS)
 	BENDER_METAL_CFLAGS=-DBENDER_LINALG_METAL
+# Private prototype is never part of a default build. Check compiler target,
+# not uname -m, so an x86 or cross build retains the portable stub.
+ifeq ($(BENDER_ANE),1)
+ifneq ($(filter arm64-apple-darwin% aarch64-apple-darwin%,$(shell $(HOSTCC) $(BUILD_CFLAGS) -dumpmachine)),)
+	BENDER_ANE_CFLAGS=-DBENDER_LINALG_ANE
+	BENDER_ANE_OBJS=build/core/linalg_ane.o build/core/linalg_ane_model.o
+	BENDER_ANE_FRAMEWORKS=-framework IOSurface
+	CLIBS:=$(CLIBS) $(BENDER_ANE_FRAMEWORKS)
+endif
+endif
 	SONAME_SETTER:=-Wl,-install_name,
 	BENDER_LIBRARY=build/libbender.dylib
 	LDCONFIG:=true
@@ -268,7 +278,7 @@ endif
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
-BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/linalg_metal.h src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
+BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
@@ -435,6 +445,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/quantum_refill.c \
 				   src/core/quantum_auto.c \
 				   src/core/linalg_metal_vm.c \
+				   src/core/linalg_ane_vm.c \
 				   src/core/linalg_rt.c \
 				   src/core/linalg_pool.c \
 				   src/core/gc_stats.c \
@@ -459,8 +470,10 @@ $(BENDER_BOOT_OBJECTS): $(BENDER_BOOT_HEADERS)
 build/%.boot.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile
 	$(CC) $(BOOT_CFLAGS) -o $@ -c $<
 
+BOOT_CLIBS=$(if $(BENDER_METAL_FRAMEWORKS),$(subst $(BENDER_METAL_FRAMEWORKS),,$(CLIBS)),$(CLIBS))
+
 $(BENDER_BOOT): $(BENDER_BOOT_OBJECTS)
-	$(CC) $(BOOT_CFLAGS) -o $@ $(BENDER_BOOT_OBJECTS) $(if $(BENDER_METAL_FRAMEWORKS),$(subst $(BENDER_METAL_FRAMEWORKS),,$(CLIBS)),$(CLIBS))
+	$(CC) $(BOOT_CFLAGS) -o $@ $(BENDER_BOOT_OBJECTS) $(if $(BENDER_ANE_FRAMEWORKS),$(subst $(BENDER_ANE_FRAMEWORKS),,$(BOOT_CLIBS)),$(BOOT_CLIBS))
 
 # Switching modes changes the contents of bender.c, not just the link inputs.
 # Existing generated files may predate this stamp, so first use invalidates
@@ -523,10 +536,21 @@ build/.root-turn-reuse-mode: root-turn-reuse-mode-check
 	   printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
 	 fi
 
-BENDER_BUILD_MODE_STAMPS=build/.native-executors-mode build/.root-turn-reuse-mode
+.PHONY: ane-mode-check
+ane-mode-check:
+
+build/.ane-mode: ane-mode-check
+	@mode='$(if $(BENDER_ANE_OBJS),enabled,disabled)'; stamp=$@; \
+	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
+	 else \
+	   if test -f "$$stamp" || test -n '$(wildcard build/bender.o build/core/*.bin.o)'; then sleep 1 || exit; fi; \
+	   printf '%s\n' "$$mode" > "$$stamp"; \
+	 fi
+
+BENDER_BUILD_MODE_STAMPS=build/.native-executors-mode build/.root-turn-reuse-mode build/.ane-mode
 
 build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -o $@ -c $<
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -o $@ -c $<
 
 ########################
 ##### Amalgamation #####
@@ -564,26 +588,30 @@ build/benderconf.h: $(BENDERCONF_HEADER)
 ifeq ($(UNAME), Darwin)
 # Preserve direct-object consumers: include the Metal bridge in each core object.
 build/bender-core.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -c $< -o $@
 
 build/bender-vm-core.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
 
-build/bender.o: build/bender-core.o build/core/linalg_metal.o
+build/bender.o: build/bender-core.o build/core/linalg_metal.o $(BENDER_ANE_OBJS)
 	$(HOSTCC) $(BUILD_CFLAGS) -nostdlib -r -Wl,-keep_private_externs -o $@ $^
 
-build/bender-vm.o: build/bender-vm-core.o build/core/linalg_metal.o
+build/bender-vm.o: build/bender-vm-core.o build/core/linalg_metal.o $(BENDER_ANE_OBJS)
 	$(HOSTCC) $(BUILD_CFLAGS) -nostdlib -r -Wl,-keep_private_externs -o $@ $^
 else
 build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -c $< -o $@
 
 # AI-authored: the executor-free core object of the default build mode.
 build/bender-vm.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
 endif
 
 build/core/linalg_metal.o: src/core/linalg_metal.m src/core/linalg_metal.h Makefile
+	@mkdir -p $(@D)
+	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -fobjc-arc-exceptions -c $< -o $@
+
+$(BENDER_ANE_OBJS): build/core/%.o: src/core/%.m src/core/linalg_ane.h src/core/linalg_ane_model.h src/core/linalg_ane_stage_name.h Makefile
 	@mkdir -p $(@D)
 	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -fobjc-arc-exceptions -c $< -o $@
 
