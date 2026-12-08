@@ -253,6 +253,33 @@
       [r ((first frames) :pc) ((first frames) :name)])
     nil))
 
+# An absolute oracle as well as VM/native parity: the error must name the
+# actual bad operand and point to the original register-form opcode. Start
+# with a valid iteration before the guard exits on the next array elements.
+(defn check-bitop-error [lbl f pc valid lhs rhs expected]
+  (def xs @[7 lhs])
+  (def ys @[1 rhs])
+  (def out @[nil nil])
+  (def actual (run-one f xs ys out 0 2))
+  (assertf (= [expected pc lbl] actual) "%s expected %v at PC %d, got %j" lbl expected pc actual)
+  (assertf (and (= valid (out 0)) (nil? (out 1))) "%s unexpected writes: %j" lbl out))
+
+(each [op valid strip executor] [['band 1 s-band e-band] ['bor 7 s-bor e-bor] ['bxor 6 s-bxor e-bxor]
+                                 ['sl 14 s-shl e-shl] ['sr 3 s-shr e-shr] ['sru 3 s-ushr e-ushr]]
+  (each f [strip executor]
+    (def d (disasm f))
+    (def lbl (d :name))
+    (def pc (index-of op (map first (d :bytecode))))
+    (assertf (number? pc) "%s missing register opcode %v" lbl op)
+    (each rhs [2147483648 1.5 1e300 math/inf math/nan]
+      (check-bitop-error lbl f pc valid 7 rhs
+        (string/format "rhs must be valid 32-bit signed integer, got %v" rhs)))
+    # When both operands are invalid, the LHS error must still come first.
+    (def unsigned? (= 'sru op))
+    (def lhs (if unsigned? -1 2147483648))
+    (check-bitop-error lbl f pc valid lhs 2147483648
+      (string/format "value %v out of range for 32-bit %s integers" lhs (if unsigned? "unsigned" "signed")))))
+
 (defn run [lbl f]
   (def out (array/new-filled np nil))
   (var start 0)

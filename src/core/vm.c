@@ -763,7 +763,7 @@ BENDER_HOT static BenderNativeStep native_trampoline_loop(BenderFiber *f, Bender
             double y1 = bender_unwrap_number(op1);\
             double y2 = bender_unwrap_number(op2);\
             if (!rangecheck(y1)) { vm_commit(); bender_panicf("value %v out of range for " msg, op1); }\
-            if (!bender_checkintrange(y2)) { vm_commit(); bender_panicf("rhs must be valid 32-bit signed integer, got %f", op2); }\
+            if (!bender_checkintrange(y2)) { vm_commit(); bender_panicf("rhs must be valid 32-bit signed integer, got %v", op2); }\
             type1 x1 = (type1) y1;\
             int32_t x2 = (int32_t) y2;\
             stack[A] = bender_wrap_number((calc));\
