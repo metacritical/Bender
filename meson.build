@@ -383,6 +383,8 @@ if get_option('shared')
     dependencies : bender_dependencies,
     link_with: [libbender],
     c_args : extra_cflags,
+    # This client must resolve its runtime calls at link time.
+    override_options : ['b_lundef=true'],
     install : true)
 else
   # No shared library

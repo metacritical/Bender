@@ -116,8 +116,9 @@ void bender_proc_code_cache_mark(void);
 
 /* Stop all lanes and join workers. Shared by proc/lanes-stop and the natural
  * script-exit path (with lanes default-on, a script that ends without an
- * explicit stop would otherwise pin the process forever). */
-void bender_proc_lanes_stop_all(void);
+ * explicit stop would otherwise pin the process forever). Deliberately
+ * exported for the shared CLI, not declared in the installed public headers. */
+BENDER_API void bender_proc_lanes_stop_all(void);
 
 /* P1: a proc fiber completed (ev.c completion hook). O(1): drops the proc
  * from this VM's lane registry and frees its directory slot. */
