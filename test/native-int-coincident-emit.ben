@@ -1,0 +1,57 @@
+# AI-authored: use raw bytecode because the source compiler elides empty
+# branches. Taken and fallthrough both reach the multiply, so neither branch
+# fact is valid there. In particular, x may be negative and x * 0 may be -0.
+(import ../tools/loop-executor :as executor)
+(import ../tools/native-tvec-decode :as dec)
+
+(def coincident `(asm {:name "g-coincident" :arity 3 :slotcount 8
+                       :bytecode '[(ldi 3 0)
+                                   (lt 4 3 2) (jmpno 4 8)
+                                   (bxorim 5 0 0) (ltim 6 5 0) (jmpif 6 1)
+                                   (mulim 7 5 0) (put 1 3 7)
+                                   (addim 3 3 1) (jmp -8) (ret 1)]})`)
+# Distinct successors: fallthrough only sees nonnegative x, but the taken
+# edge sees negative x and must still form -0.0 in the double local.
+(def distinct `(asm {:name "g-distinct" :arity 3 :slotcount 8
+                     :bytecode '[(ldi 3 0)
+                                 (lt 4 3 2) (jmpno 4 10)
+                                 (bxorim 5 0 0) (ltim 6 5 0) (jmpif 6 3)
+                                 (mulim 7 5 0) (jmp 2) (mulim 7 5 0)
+                                 (put 1 3 7) (addim 3 3 1) (jmp -10) (ret 1)]})`)
+
+(defn emit [source id successors]
+  (def d (disasm (eval-string source)))
+  (assert (deep= successors ((dec/decode d 5) :successors)) "fixture successor shape changed")
+  (assert (executor/eligible? d) "fixture must be native-eligible")
+  (def code (executor/emit id d))
+  (assert (string/find (string "nxls_nx_" id "_1_probe_") code) "fixture must emit a general loop strip")
+  code)
+
+(defn between [code begin end]
+  (def lo (string/find begin code))
+  (assert lo (string "missing emitted marker: " begin))
+  (def start (+ lo (length begin)))
+  (def hi (string/find end code start))
+  (assert hi (string "missing emitted marker: " end))
+  (string/slice code start hi))
+
+(def coincident-code (emit coincident 999 @[6 6]))
+(def distinct-code (emit distinct 998 @[6 8]))
+(def spec (between distinct-code "int32_t nxls_nx_998_1(Bender " "\n#undef NXLS_TICK\n"))
+(def pc6 (between spec "NXLS_RETIRE(5);" "NXLS_RETIRE(6);"))
+(def pc8 (between spec "NXLS_RETIRE(7);" "NXLS_RETIRE(8);"))
+(def pc9 (between spec "NXLS_RETIRE(8);" "NXLS_RETIRE(9);"))
+(assert (string/find "nxls_d7_ = nxls_i2d(nxls_ir_);" pc6)
+        "distinct PC 6 must convert the narrowed nonnegative product from its shadow")
+(assert (and (string/find "nxls_d7_ = nxls_d5_ * NXLS_OPAQUE(0.0);" pc8)
+             (not (string/find "nxls_d7_ = nxls_i2d(" pc8)))
+        "distinct PC 8 must retain the signed-zero double product")
+(assert (string/find "nxls_b4_ = (nxls_d3_l < nxls_d2_l);" (between spec "nxls_iter_1_:;" "NXLS_RETIRE(1);"))
+        "speculative header PC 1 must compare counter and invariant bound shadows")
+(assert (string/find "int64_t nxls_kv_ = nxls_d3_l;" pc9)
+        "speculative PC 9 must index the array directly from the counter shadow")
+
+(spit ((dyn :args) 1)
+      (string coincident-code "\n" distinct-code
+              "\nstatic const char coincident_source[] = " (string/format "%q" coincident) ";\n"
+              "static const char distinct_source[] = " (string/format "%q" distinct) ";\n"))

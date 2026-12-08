@@ -196,9 +196,10 @@
   (for i 0 (length (k :exprs)) (array/push params (string "int64_t b" i)))
   (def f (kname p tag))
   (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
-  (out "static unsigned long " f "_probe_[2];")
+  (out "static unsigned long " f "_probe_[3];")
   (out "static void __attribute__((destructor)) " f "_report(void) {")
-  (out "  fprintf(stderr, \"loop-vector-probe " f " calls=%lu iterations=%lu\\n\", " f "_probe_[0], " f "_probe_[1]);")
+  (out "  fprintf(stderr, \"loop-vector-probe " f " calls=%lu iterations=%lu chunk-ends=%lu\\n\", "
+       f "_probe_[0], " f "_probe_[1], " f "_probe_[2]);")
   (out "}\n#endif")
   (out "/* Vectorizable kernel of the typed loop strip at pc " (string (p :H)) ". */")
   (out "static __attribute__((noinline)) void " f "(" (string/join params ", ") ") {")
@@ -323,7 +324,13 @@
   (out "#endif")
   # The m-th crossing was the chunk's last reserved one (or the quantum's
   # final poll): continue exactly where the scalar latch would after it.
-  (if (= 0 (k :fmas)) (out "      if (nxls_done_ >= nxls_cap_) goto nxls_chunk_end_" (p :H) "_;"))
+  (when (= 0 (k :fmas))
+    (out "      if (nxls_done_ >= nxls_cap_) {")
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+    (out "        " f "_probe_[2]++;")
+    (out "#endif")
+    (out "        goto nxls_chunk_end_" (p :H) "_;")
+    (out "      }"))
   (out "    }")
   (out "  }")
   (out "}")

@@ -1,0 +1,480 @@
+# AI-authored (Phase 3h step 8): integer range facts for the general unboxed
+# loop strip (tools/native-loop-strip.ben) and its inlined callees
+# (tools/native-loop-strip-call-emit.ben); the integer ops themselves are in
+# tools/native-loop-strip-int.ben.
+#
+# A fact [lo hi z] for a :num slot at a PC says: the slot's double is an
+# exact integer in [lo, hi] (|lo|, |hi| < 2^53), or -0.0 when z is set (then
+# 0 is in [lo, hi]), and the slot's int64 shadow local (the double local's
+# name plus "l") holds that integer (0 for -0.0). Every place that
+# establishes a fact assigns the shadow; the double local is always written
+# too (publishing and floating-point uses read it).
+#
+# Sources: ldi immediates and integral number constants (a constant's live
+# value is compared with the compiled one at strip entry), len, bit-op and
+# shift results (int32, or uint32 for the logical shifts; tighter for a
+# non-negative band operand or a known shift count), an operand a bit op or
+# shift range-checked (int32 / uint32, -0.0 possible: bender_checkintrange
+# accepts it), copies, and an inlined callee's result when every return of
+# the callee has one (its parameters start with the call site's argument
+# facts).
+#
+# Arithmetic on facts (all results below 2^53 in magnitude, so the VM's
+# double operation is exact and equals the integer one):
+#  - add, sub, mul (and their immediate forms): interval arithmetic. -0.0
+#    results: a + b only for -0.0 + -0.0; a - b only for -0.0 - (+0); a * b
+#    when a zero meets a negative (or -0.0 meets a non-negative) factor.
+#  - mod by q with q >= 1 and |x| + q < 2^53: the VM's
+#    x - q * floor(x / q) is then the exact floor modulo (the quotient's
+#    rounding cannot cross an integer: the distance to the next integer is at
+#    least 1/q, more than half an ulp of x/q), never -0.0 (-0.0 - q * -0.0 is
+#    +0.0), in [0, q - 1].
+#  - divf by q >= 1 under the same bound: the exact floor quotient; -0.0
+#    only for x = -0.0.
+#  - rem (fmod) by q >= 1: exact truncated remainder with the dividend's
+#    sign; -0.0 whenever the dividend may be negative or -0.0.
+# A result that may be -0.0 keeps the VM's floating-point operation for its
+# double (the shadow is computed on integers); any other result's double is
+# the shadow converted (exact below 2^53).
+#
+# Dataflow: a forward must-analysis over the region; joins take the hull of
+# two facts, a slot without a fact on some incoming edge has none. Inner
+# headers of a nest take facts that hold on their forward edges and every
+# latch (a widening fixpoint, see `facts`). The header H assumes nothing in
+# the generic strip; a speculative variant (tools/native-loop-strip.ben)
+# assumes facts for loop-carried slots that every latch re-establishes and
+# tests the entry values against them (the generic variant runs otherwise),
+# and may speculate integral dividends (div-spec). Written without gensym-producing macros (each/for/seq/case/
+# short-fn, and/or on non-symbols): loaded mid-analysis.
+
+(def two53 9007199254740992)
+(def i32 [-2147483648 2147483647 false])
+(def u32 [0 4294967295 false])
+
+(defn konst?
+  "The fact of a number constant, or nil (non-integral, -0.0, too large)."
+  [x]
+  (if (number? x)
+    (if (if (= x (math/floor x)) (< (math/abs x) two53) false)
+      (if (if (= x 0) (< (/ 1 x) 0) false) nil [x x false])
+      nil)
+    nil))
+
+(defn within? [f lo hi] (if f (if (>= (f 0) lo) (<= (f 1) hi) false) false))
+(defn i32? [f] (within? f -2147483648 2147483647))
+(defn u32? [f] (within? f 0 4294967295))
+(defn const-of "The single value of a fact, or nil." [f]
+  (if f (if (= (f 0) (f 1)) (if (f 2) nil (f 0)) nil) nil))
+
+(defn- safe [lo hi z]
+  (if (if (> lo (- two53)) (< hi two53) false) [lo hi z] nil))
+
+(defn- has0 [f] (if (<= (f 0) 0) (>= (f 1) 0) false))
+
+(defn hull [a b]
+  (if (if a b false)
+    [(min (a 0) (b 0)) (max (a 1) (b 1)) (if (a 2) true (b 2))]
+    nil))
+
+(defn- narrow
+  "Fact after a passed range check of [lo hi] (z when the check admits -0.0)."
+  [cur lo hi]
+  (if cur
+    (do (def l (max (cur 0) lo))
+        (def h (min (cur 1) hi))
+        # An empty intersection: the check always exits (unreachable after).
+        (if (<= l h) [l h (cur 2)] [lo hi true]))
+    [lo hi true]))
+
+(defn- mul-z [a b]
+  (defn one [x y]
+    (if (if (has0 x) (if (< (y 0) 0) true (y 2)) false) true
+      (if (x 2) (>= (y 1) 0) false)))
+  (if (one a b) true (one b a)))
+
+(defn arith
+  "Result fact of add/sub/mul (sym \"+\" \"-\" \"*\") on facts a b, or nil."
+  [sym a b]
+  (if (if a b false)
+    (cond
+      (= sym "+") (safe (+ (a 0) (b 0)) (+ (a 1) (b 1)) (if (a 2) (b 2) false))
+      (= sym "-") (safe (- (a 0) (b 1)) (- (a 1) (b 0)) (if (a 2) (has0 b) false))
+      (= sym "*")
+      (do (def c1 (* (a 0) (b 0))) (def c2 (* (a 0) (b 1)))
+          (def c3 (* (a 1) (b 0))) (def c4 (* (a 1) (b 1)))
+          (safe (min c1 c2 c3 c4) (max c1 c2 c3 c4) (mul-z a b)))
+      nil)
+    nil))
+
+(defn- divisor-ok [a q]
+  (if (if a q false)
+    (if (>= (q 0) 1)
+      (< (+ (max (math/abs (a 0)) (math/abs (a 1))) (q 1)) two53)
+      false)
+    false))
+
+(defn div-fact
+  "Result fact of mod / divf / rem with dividend fact a and divisor fact q."
+  [op a q]
+  (if (divisor-ok a q)
+    (cond
+      (= op 'mod)
+      (if (if (>= (a 0) 0) (< (a 1) (q 0)) false)
+        [(a 0) (a 1) false]
+        [0 (- (q 1) 1) false])
+      (= op 'divf)
+      (do (def c1 (math/floor (/ (a 0) (q 0)))) (def c2 (math/floor (/ (a 0) (q 1))))
+          (def c3 (math/floor (/ (a 1) (q 0)))) (def c4 (math/floor (/ (a 1) (q 1))))
+          [(min c1 c2 c3 c4) (max c1 c2 c3 c4) (a 2)])
+      (= op 'rem)
+      (do (def m (- (q 1) 1))
+          (cond
+            (>= (a 0) 0) [0 (min (a 1) m) (a 2)]
+            (<= (a 1) 0) [(max (a 0) (- m)) 0 true]
+            [(- m) m true]))
+      nil)
+    nil))
+
+# Ops (tools/native-loop-strip-int.ben names).
+(def- signed-bit {'band true 'bor true 'bxor true 'sl true 'sr true})
+(def- imm-bit {'bandim true 'borim true 'bxorim true 'slim true 'srim true})
+(defn- unsigned? [op] (if (= op 'sru) true (= op 'sruim)))
+(def arith-ops {'add "+" 'addd "+" 'sub "-" 'subd "-" 'mul "*" 'muld "*"})
+(def arith-imm-ops {'addim "+" 'subim "-" 'mulim "*"})
+
+(defn operand-facts
+  "Facts of an int op's operands once its range checks passed: [a b]
+  (b nil for immediates and bnot)."
+  [op known uses]
+  (def a (if (empty? uses) nil (known (uses 0))))
+  (cond
+    (unsigned? op)
+    [(narrow a 0 4294967295) (if (= op 'sru) (narrow (known (uses 1)) -2147483648 2147483647) nil)]
+    (signed-bit op)
+    [(narrow a -2147483648 2147483647) (narrow (known (uses 1)) -2147483648 2147483647)]
+    (if (imm-bit op) true (= op 'bnot))
+    [(narrow a -2147483648 2147483647) nil]
+    nil))
+
+(defn- pow2 [k] (math/pow 2 k))
+
+(defn- bit-result [op args fa fb]
+  (cond
+    (= op 'band)
+    (cond (if (>= (fa 0) 0) (>= (fb 0) 0) false) [0 (min (fa 1) (fb 1)) false]
+          (>= (fa 0) 0) [0 (fa 1) false]
+          (>= (fb 0) 0) [0 (fb 1) false]
+          i32)
+    (= op 'bandim) (if (>= (args 2) 0) [0 (args 2) false] i32)
+    (= op 'bnot) [(- -1 (fa 1)) (- -1 (fa 0)) false]
+    (unsigned? op)
+    (do (def k (if (= op 'sruim) (args 2) (const-of fb)))
+        (if (nil? k) u32 [0 (math/floor (/ (fa 1) (pow2 (band k 31)))) false]))
+    (if (= op 'sr) true (= op 'srim))
+    (do (def k (if (= op 'srim) (args 2) (const-of fb)))
+        (if (nil? k) i32
+          [(math/floor (/ (fa 0) (pow2 (band k 31)))) (math/floor (/ (fa 1) (pow2 (band k 31)))) false]))
+    i32))
+
+(defn- preds-of [rows h l]
+  (def preds @{})
+  (var pc h)
+  (while (<= pc l)
+    (def succ ((rows pc) :successors))
+    (var i 0)
+    (while (< i (length succ))
+      (def s (succ i))
+      (if (if (> s pc) (<= s l) false)
+        (do (if (nil? (preds s)) (put preds s @[]))
+            (array/push (preds s) pc)))
+      (++ i))
+    (++ pc))
+  preds)
+
+(defn- meet [a b]
+  (def out @{})
+  (def ks (keys a))
+  (var i 0)
+  (while (< i (length ks))
+    (def k (ks i))
+    (def f (hull (a k) (b k)))
+    (if f (put out k f))
+    (++ i))
+  out)
+
+(var- callee-facts nil)
+
+(defn- seed-of [facts slots]
+  (def out @{})
+  (var i 0)
+  (while (< i (length slots))
+    (def f (if facts (facts (slots i)) nil))
+    (if f (put out i f))
+    (++ i))
+  out)
+
+(defn- site-fact
+  "Result fact of an inlined call site (a Bender callee), or nil."
+  [s facts spec]
+  (if (s :an)
+    ((callee-facts (s :an) (seed-of facts (s :args)) spec) :ret)
+    nil))
+
+(defn div-spec
+  "AI-authored (Phase 3h step 8): with speculation (:spec, the strip's
+  speculative variant), a mod / divf / rem by a constant c >= 1 whose
+  dividend has no fact assumes the dividend is an integer (or -0.0) with
+  |x| + c < 2^53: the strip tests it (nxls_i53ok_) and on failure exits
+  before the op and turns the speculation off for good. The assumed
+  dividend fact, or nil."
+  [p op known uses]
+  (if (p :spec)
+    (if (if (= op 'mod) true (if (= op 'divf) true (= op 'rem)))
+      (if (nil? (known (uses 0)))
+        (do (def c (const-of (known (uses 1))))
+            (if (if c (if (>= c 1) (< c 4503599627370496) false) false)
+              (do (def b (- two53 1 c)) [(- b) b true])
+              nil))
+        nil)
+      nil)
+    nil))
+
+(defn- transfer [p row pc facts]
+  (def out (table/clone facts))
+  (def op (row :op))
+  (def args (row :args))
+  (def uses (row :uses))
+  (def sites (p :sites))
+  (def site (if sites (sites pc) nil))
+  (def ofs (if site nil (operand-facts op facts uses)))
+  (def sx (if site nil (div-spec p op facts uses)))
+  (if sx (put out (uses 0) sx))
+  (if ofs
+    (do (put out (uses 0) (ofs 0))
+        (if (ofs 1) (put out (uses 1) (ofs 1)))))
+  (def defs (row :defs))
+  (var i 0)
+  (while (< i (length defs)) (put out (defs i) nil) (++ i))
+  (def dst (if (empty? defs) nil (defs 0)))
+  (if dst
+    (put out dst
+         (cond
+           site (site-fact site facts (p :spec))
+           ofs (bit-result op args (ofs 0) (ofs 1))
+           (= op 'ldi) [(args 1) (args 1) false]
+           (= op 'ldc) (if (p :consts) (konst? (get (p :consts) (args 1))) nil)
+           (= op 'len) [0 2147483647 false]
+           (if (= op 'movn) true (= op 'movf)) (facts (uses 0))
+           (arith-ops op) (arith (arith-ops op) (facts (uses 0)) (facts (uses 1)))
+           (arith-imm-ops op) (arith (arith-imm-ops op) (facts (uses 0)) [(args 2) (args 2) false])
+           (if (= op 'mod) true (if (= op 'divf) true (= op 'rem)))
+           (div-fact op (if sx sx (facts (uses 0))) (facts (uses 1)))
+           nil)))
+  out)
+
+# AI-authored (Phase 3h step 8): loop headers. A header's facts must hold on
+# every arrival: the forward edges (an inner header of a nest) or the strip
+# entry (H, only with speculation: its entry guards), and every latch. The
+# candidate facts start optimistic and are widened along a fixed ladder
+# (int32, int32 or uint32, |x| < 2^53) until every latch's facts are within
+# them; a slot no rung holds (or without a fact at some latch) is dropped.
+(def- ladder [[-2147483648 2147483647] [-2147483648 4294967295]
+              [-9007199254740991 9007199254740991]])
+
+(defn- within-fact? [g f]
+  (if (>= (g 0) (f 0)) (if (<= (g 1) (f 1)) (if (g 2) (f 2) true) false) false))
+
+(defn- widen [b lf]
+  (def out @{})
+  (def ks (keys b))
+  (var i 0)
+  (while (< i (length ks))
+    (def k (ks i))
+    (def f (b k))
+    (def g (lf k))
+    (cond
+      (nil? g) nil
+      (within-fact? g f) (put out k f)
+      (do (def h (hull f g))
+          (var j 0)
+          (var hit nil)
+          (while (if (nil? hit) (< j (length ladder)) false)
+            (def r (ladder j))
+            (if (if (>= (h 0) (r 0)) (<= (h 1) (r 1)) false) (set hit [(r 0) (r 1) (h 2)]))
+            (++ j))
+          (if hit (put out k hit))))
+    (++ i))
+  out)
+
+(defn- same-facts? [a b]
+  (if (= (length a) (length b))
+    (do (var ok true)
+        (def ks (keys a))
+        (var i 0)
+        (while (< i (length ks))
+          (if (deep= (a (ks i)) (b (ks i))) nil (set ok false))
+          (++ i))
+        ok)
+    false))
+
+# AI-authored (Phase 3h step 8): a conditional jump right after the compare
+# that defines its condition (the jump's only predecessor) narrows the
+# compared facts on each edge: integers are ordered (no NaN), so x < y false
+# is y <= x. Only facts are narrowed; nothing is assumed about other values.
+(def- cmp-ops {'lt [:lt false] 'lte [:le false] 'gt [:lt true] 'gte [:le true]
+               'ltim [:lt false] 'gtim [:lt true]})
+
+(defn- narrow-cond [row facts truth]
+  (def c (cmp-ops (row :op)))
+  (def uses (row :uses))
+  (def imm (if (= (row :op) 'ltim) true (= (row :op) 'gtim)))
+  (def xs (uses 0))
+  (def ys (if imm nil (uses 1)))
+  (def xf (facts xs))
+  (def yf (if imm [((row :args) 2) ((row :args) 2) false] (facts ys)))
+  (if (if c (if xf yf false) false)
+    (do
+      # a REL b with REL < or <=: swapped for gt/gte, negated when false.
+      (var sa (if (c 1) ys xs)) (var fa (if (c 1) yf xf))
+      (var sb (if (c 1) xs ys)) (var fb (if (c 1) xf yf))
+      (var strict (= (c 0) :lt))
+      (if (not truth)
+        (do (def t1 sa) (def t2 fa)
+            (set sa sb) (set fa fb) (set sb t1) (set fb t2)
+            (set strict (not strict))))
+      (def k (if strict 1 0))
+      (def na [(fa 0) (min (fa 1) (- (fb 1) k)) (fa 2)])
+      (def nb [(max (fb 0) (+ (fa 0) k)) (fb 1) (fb 2)])
+      (if (if (<= (na 0) (na 1)) (if (<= (nb 0) (nb 1)) (not= sa sb) false) false)
+        (do (def out (table/clone facts))
+            (if sa (put out sa na))
+            (if sb (put out sb nb))
+            out)
+        nil))
+    nil))
+
+(defn facts
+  "pc -> (slot -> fact) known before each op of the region [:H, :L] of p.
+  p: :rows :H :L, optional :seed (slot -> fact at :H), :hcands (speculated
+  facts at H, guarded at entry; widened like an inner header's), :sites
+  (pc -> inlined call site), :consts (constant pool), :spec (speculative
+  integer division, see div-spec)."
+  [p]
+  (def rows (p :rows))
+  (def h (p :H))
+  (def l (p :L))
+  (def preds (preds-of rows h l))
+  # Back edges into each header of the region.
+  (def back @{})
+  (var pc h)
+  (while (<= pc l)
+    (def succ ((rows pc) :successors))
+    (var i 0)
+    (while (< i (length succ))
+      (def t (succ i))
+      (if (if (>= t h) (<= t pc) false)
+        (do (if (nil? (back t)) (put back t @[])) (array/push (back t) pc)))
+      (++ i))
+    (++ pc))
+  # Conditional jumps whose condition the previous row compares. With a
+  # displacement of 1 both outcomes reach the same PC: do not refine the
+  # shared edge with either outcome's facts.
+  (def conds @{})
+  (set pc (+ h 1))
+  (while (<= pc l)
+    (def row (rows pc))
+    (def prev (rows (- pc 1)))
+    (def ps (preds pc))
+    (if (if (if (= (row :op) 'jmpif) true (= (row :op) 'jmpno))
+          (if (if (cmp-ops (prev :op)) (not= 1 ((row :args) 1)) false)
+            (if (= ((prev :defs) 0) ((row :args) 0))
+              (if ps (if (= 1 (length ps)) (if (= (ps 0) (- pc 1)) (nil? (back pc)) false) false) false)
+              false)
+            false)
+          false)
+      (put conds pc prev))
+    (++ pc))
+  # cand: header -> candidate facts (nil: not yet known, the forward facts).
+  (def cand @{})
+  (if (p :hcands) (put cand h (p :hcands)))
+  (var before nil)
+  (var again true)
+  (var rounds 0)
+  (while again
+    (set before @{h (if (cand h) (table/clone (cand h)) (if (p :seed) (table/clone (p :seed)) @{}))})
+    (def after @{})
+    (def edge @{})
+    (defn edge-of [a b] (def e (edge (string a ":" b))) (if e e (after a)))
+    (set pc h)
+    (while (<= pc l)
+      (if (> pc h)
+        (do
+          (def ps (if (preds pc) (preds pc) @[]))
+          (var acc nil)
+          (var i 0)
+          (while (< i (length ps))
+            (def a (if (after (ps i)) (edge-of (ps i) pc) nil))
+            (if a (set acc (if (nil? acc) a (meet acc a))))
+            (++ i))
+          (if (nil? acc) (set acc @{}))
+          (if (back pc) (if (cand pc) (set acc (meet acc (cand pc)))))
+          (put before pc acc)))
+      (put after pc (transfer p (rows pc) pc (before pc)))
+      (def cmp (conds pc))
+      (if cmp
+        (do (def row (rows pc))
+            (def taken (+ pc ((row :args) 1)))
+            (def jt (= (row :op) 'jmpif))
+            (def ft (narrow-cond cmp (after pc) jt))
+            (def ff (narrow-cond cmp (after pc) (not jt)))
+            (if ft (put edge (string pc ":" taken) ft))
+            (if ff (put edge (string pc ":" (+ pc 1)) ff))))
+      (++ pc))
+    (set again false)
+    (++ rounds)
+    (def hs (keys back))
+    (var i 0)
+    (while (< i (length hs))
+      (def t (hs i))
+      # H is a header only with speculation (otherwise nothing is assumed there).
+      (if (if (= t h) (p :hcands) true)
+        (do
+          (def bs (back t))
+          (var lf nil)
+          (var j 0)
+          (while (< j (length bs))
+            (def a (edge-of (bs j) t))
+            (set lf (if (nil? lf) a (meet lf a)))
+            (++ j))
+          (def nc (if (> rounds 32) @{} (widen (before t) lf)))
+          (if (if (cand t) (same-facts? nc (cand t)) false) nil
+            (do (put cand t nc) (set again true)))))
+      (++ i)))
+  (if (p :hcands) (put p :hfinal (cand h)))
+  before)
+
+(set callee-facts
+  (fn [an seed spec]
+    # {:before pc -> facts, :ret the result fact} of an inlined callee
+    # analysis (tools/native-loop-strip-call.ben) under a parameter seed.
+    (def rows (an :rows))
+    (def n (length rows))
+    (def bf (facts {:rows rows :H 0 :L (- n 1) :seed seed :sites (an :sites)
+                    :consts ((an :d) :constants) :spec spec}))
+    (var ret :none)
+    (var pc 0)
+    (while (< pc n)
+      (if ((an :before) pc)
+        (do
+          (def row (rows pc))
+          (def f (cond
+                   (= 'ret (row :op)) ((bf pc) ((row :args) 0))
+                   (if (= 'tcall (row :op)) ((an :sites) pc) false)
+                   (site-fact ((an :sites) pc) (bf pc) spec)
+                   :skip))
+          (if (= f :skip) nil (set ret (if (= ret :none) f (hull ret f))))))
+      (++ pc))
+    {:before bf :ret (if (= ret :none) nil ret)}))
+
+(defn callee "Facts of an inlined callee under a seed (see callee-facts)."
+  [an seed &opt spec] (callee-facts an seed spec))

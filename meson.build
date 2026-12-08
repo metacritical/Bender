@@ -517,6 +517,7 @@ install_data(
   'tools/native-loop-strip-typed.ben',
   'tools/native-loop-strip-vector.ben',
   'tools/native-loop-strip-int.ben',
+  'tools/native-loop-strip-range.ben',
   'tools/native-typed-arrays.ben',
   'tools/callgraph-typed-arrays.ben',
   'tools/native-tvec-decode.ben',

@@ -86,7 +86,7 @@ BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
-	tools/native-loop-strip-typed.ben tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
+	tools/native-loop-strip-typed.ben tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-loop-strip-range.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
@@ -1005,7 +1005,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests
+test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1295,6 +1295,18 @@ test-native-loop-nests: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-loop-nests does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-loop-nests.sh
+
+# AI-authored Phase 3h step 8 gate: integer range facts in loop strips
+# (exact integer arithmetic on int64 shadows, mod/divf/rem by constants,
+# speculative header facts and division with a generic variant), differential
+# against the interpreter at the int32, uint32 and 2^53 edges, -0.0, NaN and
+# infinities, errors and their frames, an ev interleaving, refill 0, the GC
+# verifiers and forced deopt (test/suite-native-int-ranges.sh).
+.PHONY: test-native-int-ranges
+test-native-int-ranges: $(NATIVE_TEST_RUNTIME)
+	@if test -n '$(RUN)'; then echo 'SKIP native int ranges: cross-RUN'; \
+	else BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' BENDER_INT_RANGES_CFLAGS='$(BUILD_CFLAGS)' sh test/suite-native-int-ranges.sh; fi
 
 # AI-authored Phase 3h gate: inline executor helpers (borrowed-view polls,
 # inline array/buffer stores and buffer reads) against the interpreter,

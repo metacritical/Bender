@@ -42,6 +42,7 @@
 
 (import ./native-tvec-decode :as dec)
 (import ./native-loop-strip-int :as lsi)
+(import ./native-loop-strip-range :as lr)
 
 (def- callee-max 400)     # bytecode words of one inlined callee
 (def- inline-max 2048)    # inlined words per strip region
@@ -331,7 +332,7 @@
               (++ k))))
         (++ pc))
       (check (an :ret) :callee-no-return)
-      (put an :int-facts (lsi/facts {:rows rows :H 0 :L (- n 1)}))
+      (put an :int-facts ((lr/callee an @{}) :before))
       (put (cx :memo) key an)
       an)))
 

@@ -25,16 +25,16 @@
 # before this PC is published and the boxed op runs, raising the VM's error
 # exactly once at its own PC). Nothing is written before the checks pass.
 #
-# Integer facts: a forward must-analysis over the region (every inner edge is
-# forward but a nest's inner latches; the header and every inner header start
-# empty, so neither the entry values nor the latches' loop-carried values are
-# assumed) marks slots whose current C
-# local is an exact int32 (:i32: bit-op and signed-shift results, ldi
-# immediates and copies of either) or uint32 (:u32: sru/sruim results). A
-# check the fact already proves is omitted; the conversion is then exact.
+# Integer facts (AI-authored, Phase 3h step 7; ranges since step 8): see
+# tools/native-loop-strip-range.ben. A check a fact already proves is
+# omitted; a fact outside the checked range is tested on its integer shadow.
+# mod, divf and rem whose operands' facts prove the integer result exact
+# (range module) are computed on the shadows.
 #
 # Written without gensym-producing macros (each/for/seq/case/short-fn,
 # and/or on non-symbols): this module is loaded mid-analysis.
+
+(import ./native-loop-strip-range :as lr)
 
 (def bit-ops {'band "&" 'bor "|" 'bxor "^"})
 (def bit-im-ops {'bandim "&" 'borim "|" 'bxorim "^"})
@@ -76,149 +76,144 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
 }
 #endif``)
 
-(defn- preds-of [rows h l]
-  (def preds @{})
-  (var pc h)
-  (while (<= pc l)
-    (def succ ((rows pc) :successors))
-    (var i 0)
-    (while (< i (length succ))
-      (def s (succ i))
-      (if (if (> s pc) (<= s l) false)
-        (do (if (nil? (preds s)) (put preds s @[]))
-            (array/push (preds s) pc)))
-      (++ i))
-    (++ pc))
-  preds)
+# AI-authored (Phase 3h step 8): the range checks as one saturating
+# conversion (AArch64 fcvtzs / fcvtzu: out-of-range values saturate, NaN
+# gives 0), its exact conversion back and one compare, in non-volatile asm
+# the compiler may share between checks of the same value. nxls_i32ok_ is
+# exactly bender_checkintrange (integral, in [-2^31, 2^31-1], -0.0 as 0: a
+# saturated or truncated result converts back to a different value) and
+# nxls_u32ok_ bender_checkuintrange ([0, 2^32-1], -0.0 as 0); either stores
+# the integer in *o.
+# nxls_i2d converts an integer below 2^53 in magnitude (exact); it is defined
+# outside the strict strips, so an unused conversion can be dropped.
+# nxls_i53ok_ tests a speculated integer dividend (|x| <= b, integral, -0.0
+# as 0) and nxls_inrange_ a speculative variant's header fact at entry
+# (integral in [lo, hi], -0.0 only when z); both are exact conversions.
+(def conv-helpers
+  ``#ifndef NXLS_CONV_HELPERS
+#define NXLS_CONV_HELPERS 1
+static inline __attribute__((always_inline)) double nxls_i2d(int64_t x) { return (double)x; }
+static inline __attribute__((always_inline)) int nxls_i32ok_(double x, int64_t *o) {
+    int32_t t;
+    __asm__("fcvtzs %w0, %d1" : "=r"(t) : "w"(x));
+    *o = t;
+    return (double)t == x;
+}
+static inline __attribute__((always_inline)) int nxls_i53ok_(double x, int64_t b, int64_t *o) {
+    if (!(x >= -(double)b && x <= (double)b)) return 0;
+    int64_t t = (int64_t)x;
+    *o = t;
+    return (double)t == x;
+}
+static inline __attribute__((always_inline)) int nxls_inrange_(double x, double lo, double hi, int z, int64_t *o) {
+    if (!(x >= lo && x <= hi)) return 0;
+    int64_t t = (int64_t)x;
+    if ((double)t != x) return 0;
+    if (!z && t == 0 && __builtin_signbit(x)) return 0;
+    *o = t;
+    return 1;
+}
+static inline __attribute__((always_inline)) int nxls_u32ok_(double x, int64_t *o) {
+    uint32_t t;
+    __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
+    *o = t;
+    return (double)t == x;
+}
+#endif``)
 
-(defn- meet [a b]
-  (def out @{})
-  (def ks (keys a))
-  (var i 0)
-  (while (< i (length ks))
-    (def k (ks i))
-    (if (= (a k) (b k)) (put out k (a k)))
-    (++ i))
-  out)
+(def facts lr/facts)
 
-(defn- refine [out slot fact]
-  (if (nil? (out slot)) (put out slot fact)))
-
-(defn- transfer [row facts]
-  (def out (table/clone facts))
-  (def op (row :op))
-  # AI-authored (Phase 3h step 7): an operand the op range-checks (the strip
-  # exits before the op otherwise) holds an exact int32 (uint32 for the
-  # logical shifts' left operand) after it, until it is written again.
-  (def uses (row :uses))
-  (cond
-    (unsigned? op)
-    (do (refine out (uses 0) :u32)
-        (if (shift-ops op) (refine out (uses 1) :i32)))
-    (if (bit-ops op) true (shift-ops op))
-    (do (refine out (uses 0) :i32) (refine out (uses 1) :i32))
-    (if (bit-im-ops op) true (if (shift-im-ops op) true (= op 'bnot)))
-    (refine out (uses 0) :i32)
-    nil)
-  (def defs (row :defs))
-  (var i 0)
-  (while (< i (length defs)) (put out (defs i) nil) (++ i))
-  (def dst (if (empty? defs) nil (defs 0)))
-  (if dst
-    (cond
-      (unsigned? op) (put out dst :u32)
-      (if (bit-ops op) true
-        (if (bit-im-ops op) true
-          (if (shift-ops op) true
-            (if (shift-im-ops op) true
-              (if (= op 'bnot) true (= op 'ldi))))))
-      (put out dst :i32)
-      (if (= op 'movn) true (= op 'movf))
-      (put out dst (facts ((row :uses) 0)))
-      nil))
-  out)
-
-(defn facts
-  "pc -> (slot -> :i32/:u32) known before each op of the strip region."
-  [p]
-  (def rows (p :rows))
-  (def h (p :H))
-  (def l (p :L))
-  (def preds (preds-of rows h l))
-  # AI-authored (Phase 3h step 7): an inlined callee's parameters start
-  # with the facts its call site's arguments have (:seed, param -> fact).
-  (def before @{h (if (p :seed) (table/clone (p :seed)) @{})})
-  (def after @{})
-  # AI-authored (Phase 3h step 7): nothing is known at an inner loop header
-  # of a nest (its latch's values are not met here).
-  (def inner (p :inner))
-  (var pc h)
-  (while (<= pc l)
-    (if (if inner (inner pc) false) (put before pc @{}))
-    (if (if (> pc h) (if inner (nil? (inner pc)) true) false)
-      (do
-        (def ps (if (preds pc) (preds pc) @[]))
-        (var acc nil)
-        (var i 0)
-        (while (< i (length ps))
-          (def a (after (ps i)))
-          (if a (set acc (if (nil? acc) a (meet acc a))))
-          (++ i))
-        (put before pc (if (nil? acc) @{} acc))))
-    (put after pc (transfer (rows pc) (before pc)))
-    (++ pc))
-  before)
-
-# AI-authored (Phase 3h step 7): int32 shadow locals. A :num slot whose
-# value is a known exact int32 (uint32) also has it in an integer local, the
-# double local's name plus "i" ("u"), assigned wherever the fact is
-# established (a bit-op or shift result, ldi, a copy, a passed range check,
-# an inlined callee's parameter seeded by its call site), so ops on known
-# values use the integer directly instead of converting the double back.
+# AI-authored (Phase 3h step 7, one int64 local since step 8): a :num slot
+# with a fact also holds its exact integer in a shadow local, the double
+# local's name plus "l", assigned wherever the fact is established, so ops
+# on known values use the integer instead of converting the double back.
 # The double local is still written (publishing and FP uses read it).
-(defn shadow [x fact] (string x (if (= fact :u32) "u" "i")))
+(defn shadow [x &opt fact] (string x "l"))
+
+(defn int-literal [v] (string "INT64_C(" v ")"))
 
 (defn- i32-operand
-  "C int32 expression for a :num local: its shadow when known, else after
-  the bender_checkintrange guard (which also fills the shadow)."
+  "C int32 expression for a :num local: its shadow when its fact is int32,
+  else after the bender_checkintrange guard (which also fills the shadow)."
   [out fact x xb]
   (cond
-    (= fact :i32) (shadow x :i32)
-    (= fact :u32)
-    (do (out "if (" (shadow x :u32) " > 2147483647u) goto " xb ";")
-        (string "(int32_t)" (shadow x :u32)))
-    (do
-      (out "if (!(__builtin_isgreaterequal(" x ", -2147483648.0) && __builtin_islessequal(" x ", 2147483647.0))) goto " xb ";")
-      (out "if ((double)(int32_t)" x " != " x ") goto " xb ";")
-      (out (shadow x :i32) " = (int32_t)" x ";")
-      (shadow x :i32))))
+    (lr/i32? fact) nil
+    fact (out "if (" (shadow x) " < -INT64_C(2147483648) || " (shadow x) " > INT64_C(2147483647)) goto " xb ";")
+    (out "if (!nxls_i32ok_(" x ", &" (shadow x) ")) goto " xb ";"))
+  (string "(int32_t)" (shadow x)))
 
 (defn- u32-operand [out fact x xb]
   (cond
-    (= fact :u32) (shadow x :u32)
-    (= fact :i32)
-    (do (out "if (" (shadow x :i32) " < 0) goto " xb ";")
-        (string "(uint32_t)" (shadow x :i32)))
-    (do
-      (out "if (!(__builtin_isgreaterequal(" x ", 0.0) && __builtin_islessequal(" x ", 4294967295.0))) goto " xb ";")
-      (out "if ((double)(uint32_t)" x " != " x ") goto " xb ";")
-      (out (shadow x :u32) " = (uint32_t)" x ";")
-      (shadow x :u32))))
+    (lr/u32? fact) nil
+    fact (out "if (" (shadow x) " < 0 || " (shadow x) " > INT64_C(4294967295)) goto " xb ";")
+    (out "if (!nxls_u32ok_(" x ", &" (shadow x) ")) goto " xb ";"))
+  (string "(uint32_t)" (shadow x)))
 
 (defn cold?
   "True when the op at pc may exit before itself (needs a cold exit)."
   [p pc row]
   (def op (row :op))
-  (if (div-ops op) false
+  (if (div-ops op) (not (nil? (lr/div-spec p op ((p :int-facts) pc) (row :uses))))
     (do
       (def known ((p :int-facts) pc))
       (def uses (row :uses))
-      (var need false)
-      (if (unsigned? op)
-        (if (= :u32 (known (uses 0))) nil (set need true))
-        (if (= :i32 (known (uses 0))) nil (set need true)))
-      (if (if (> (length uses) 1) (not= :i32 (known (uses 1))) false) (set need true))
+      (var need (not (if (unsigned? op) (lr/u32? (known (uses 0))) (lr/i32? (known (uses 0))))))
+      (if (> (length uses) 1) (if (lr/i32? (known (uses 1))) nil (set need true)))
       need)))
+
+# AI-authored (Phase 3h step 8): mod / divf / rem on integer shadows when the
+# operands' facts prove the result exact (tools/native-loop-strip-range.ben).
+# A constant divisor is a C literal (the compiler strength-reduces it).
+(defn- int-div [out p op known uses dst x y xb]
+  (def sx (lr/div-spec p op known uses))
+  (def r (lr/div-fact op (if sx sx (known (uses 0))) (known (uses 1))))
+  (if (nil? r) false
+    (do
+      (def c (lr/const-of (known (uses 1))))
+      (def q (if c (int-literal c) (shadow y)))
+      (def xl (shadow x))
+      # A speculated dividend (tools/native-loop-strip-range.ben, div-spec):
+      # tested here; a failure turns the strip's speculation off and exits
+      # before the op.
+      (if sx (out "if (!nxls_i53ok_(" x ", " (int-literal (sx 1)) ", &" xl ")) { __atomic_store_n(&"
+                  (p :spec) ", 0, __ATOMIC_RELAXED); goto " xb "; }"))
+      (out "{ int64_t nxls_ir_ = " xl " " (if (= op 'divf) "/" "%") " " q ";")
+      (cond
+        (= op 'mod) (out "nxls_ir_ += nxls_ir_ < 0 ? " q " : 0;")
+        (= op 'divf) (out "nxls_ir_ -= (" xl " % " q " != 0 && " xl " < 0);")
+        nil)
+      # A result that may be -0.0 keeps the VM's double operation.
+      (if (r 2)
+        (cond
+          (= op 'rem) (out dst " = nx_int_rem(" x ", " y ");")
+          (do (out "{ double nxls_q_ = " y ";")
+              (out "__asm__ volatile(\"\" : \"+w\"(nxls_q_));")
+              (out dst " = floor(" x " / nxls_q_); }")))
+        (out dst " = nxls_i2d(nxls_ir_);"))
+      (out (shadow dst) " = nxls_ir_; }")
+      true)))
+
+(defn emit-arith
+  "AI-authored (Phase 3h step 8): add/sub/mul (and immediates) of operands
+  whose facts prove an exact integer result, on their shadows; false when
+  the op is not such (the caller emits the double op)."
+  [out known row local]
+  (def op (row :op))
+  (def uses (row :uses))
+  (def args (row :args))
+  (def imm (if (lr/arith-imm-ops op) true false))
+  (def sym (if imm (lr/arith-imm-ops op) (lr/arith-ops op)))
+  (def r (if sym (lr/arith sym (known (uses 0)) (if imm [(args 2) (args 2) false] (known (uses 1)))) nil))
+  (if (nil? r) false
+    (do
+      (def dst (local ((row :defs) 0) :num))
+      (def x (local (uses 0) :num))
+      (def bl (if imm (int-literal (args 2)) (shadow (local (uses 1) :num))))
+      (def y (if imm (string "NXLS_OPAQUE(" (args 2) ".0)") (local (uses 1) :num)))
+      (out "{ int64_t nxls_ir_ = " (shadow x) " " sym " " bl ";")
+      (if (r 2) (out dst " = " x " " sym " " y ";") (out dst " = nxls_i2d(nxls_ir_);"))
+      (out (shadow dst) " = nxls_ir_; }")
+      true)))
 
 (defn emit
   "C for one admitted integer op. `local` names a slot's C local, `xb` is
@@ -231,6 +226,7 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
   (def dst (local ((row :defs) 0) :num))
   (def x (local (uses 0) :num))
   (cond
+    (if (div-ops op) (int-div out p op known uses dst x (local (uses 1) :num) xb) false) nil
     (= op 'mod)
     (do (out "{ double nxls_q_ = " (local (uses 1) :num) ";")
         (out "__asm__ volatile(\"\" : \"+w\"(nxls_q_));")
@@ -263,7 +259,7 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
           (out (if (unsigned? op) "uint32_t" "int32_t") " nxls_r_ = "
                (if (shift-ops op) (shift-ops op) (shift-im-ops op)) "(" a ", " n ");")))
       # The result and its shadow (the fact transfer gives dst).
-      (out dst " = (double)nxls_r_; " (shadow dst (if (unsigned? op) :u32 :i32)) " = nxls_r_;")
+      (out dst " = nxls_i2d(nxls_r_); " (shadow dst) " = nxls_r_;")
       (out "}"))))
 
 (defn shifts?
@@ -277,3 +273,14 @@ NXLS_INLINE uint32_t nxls_ushr32(uint32_t x, int32_t n) {
     (if (if (shift-ops op) true (shift-im-ops op)) (set found true))
     (++ pc))
   found)
+
+(defn konst-guard
+  "AI-authored (Phase 3h step 8): entry test that a number constant's live
+  value (C double `v`) is the compiled one its fact assumes; nil when the
+  constant has no fact."
+  [x v fail]
+  (if (lr/konst? x)
+    (if (= x 0)
+      (string "if (!(" v " == 0.0 && !__builtin_signbit(" v "))) " fail ";")
+      (string "if (" v " != " x ".0) " fail ";"))
+    nil))

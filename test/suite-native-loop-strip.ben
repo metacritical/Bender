@@ -89,7 +89,12 @@
 (assert (= 2 (length (peg/find-all ~(* "loop-strip nested-sum " :d+ ".." :d+ " admitted") (on :log))))
         "both loops of the nest are admitted")
 (def marker "General unboxed loop strip")
-(assert (= 10 (length (string/find-all marker (on :c)))) "ten strips emitted")
+# One unsuffixed entry per strip; _g (generic) and _b (byte receiver)
+# implementations are alternative bodies, not additional admitted regions.
+(def primary ~(* ,marker (thru "\n")
+                 "static __attribute__((noinline)) NXLS_STRICT_FP int32_t nxls_nx_"
+                 :d+ "_" :d+ "(Bender *s,"))
+(assert (= 10 (length (peg/find-all primary (on :c)))) "ten primary strips emitted")
 (assert (empty? (string/find-all marker (off :c))) "BENDER_NATIVE_LOOP_STRIP=0 emits no strip")
 (assert (not (string/find "loop-strip " (off :log))) "disabled emitter never plans")
 
