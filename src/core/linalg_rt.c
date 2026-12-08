@@ -190,4 +190,5 @@ void bender_lib_linalg(BenderTable *env) {
     };
     bender_core_cfuns_ext(env, NULL, cfuns);
     bender_lib_linalg_pool(env);
+    bender_lib_linalg_metal(env);
 }

@@ -1,0 +1,174 @@
+# AI-authored: private build adapter for the linalg core-image roots.
+# No source is compiled or evaluated here, and no runtime binding is modified.
+(import ./native-tvec-decode :as decode)
+(import ./callgraph-ctypes :as ctypes)
+
+(def- anchor-source "src/linalg/tensor.ben")
+
+(defn- sole [items description]
+  (unless (= 1 (length items))
+    (errorf "linalg-native-gen: expected exactly one %s, found %d" description (length items)))
+  (items 0))
+
+(defn- anchor? [f name]
+  (and (function? f) (= anchor-source (disasm f :source)) (= name (disasm f :name))))
+
+(defn- follow [f name]
+  (sole (filter |(anchor? $ name) (disasm f :constants)) name))
+
+(defn live-roots
+  "Read the actual private root tuple used by the linked linalg attach path."
+  []
+  (unless (anchor? linalg/zeros "linalg/zeros")
+    (error "linalg-native-gen: wrong linalg/zeros provenance"))
+  (def attach (follow (follow (follow linalg/zeros "la-new") "la-make") "la-attach"))
+  (def constants (disasm attach :constants))
+  (unless (find |(= linalg/native-attach $) constants)
+    (error "linalg-native-gen: attachment C function not in la-attach"))
+  (def late (sole (filter (fn [v]
+                           (and (table? v) (nil? (getproto v))
+                                (= (get v :eval) linalg/eval)
+                                (tuple? (get v :roots)))) constants)
+                  "la-late table"))
+  (def roots (late :roots))
+  (unless (and (not (empty? roots)) (every? (map function? roots))
+               (find |(= $ linalg/zeros) roots) (find |(= $ attach) roots))
+    (error "linalg-native-gen: unexpected live root tuple"))
+  roots)
+
+(defn- source-info [path]
+  # Parse source only for metadata needed by the existing Tier-B hint pass.
+  # A hint belongs to a live def only when both the file and top-level form
+  # span contain its first instruction and the declared name also agrees.
+  (def forms (parse-all (slurp path)))
+  (def spans @[])
+  (eachp [i f] forms
+    (when (and (tuple? f) (>= (length f) 3) (symbol? (f 1))
+               (or (= 'defn (f 0)) (= 'defn- (f 0))))
+      (def attrs (f 2))
+      (def hint (if (dictionary? attrs) (attrs :hint) nil))
+      (when hint
+        (unless (dictionary? hint) (errorf "linalg-native-gen: malformed hint: %s %v" path (f 1)))
+        (def end (get forms (+ i 1)))
+        (array/push spans [(tuple/sourcemap f) (if (tuple? end) (tuple/sourcemap end) nil)
+                           (string (f 1))
+                           {:params (if (hint :params) (map ctypes/canon-hint (hint :params)) nil)
+                            :returns (if (hint :returns) (ctypes/canon-hint (hint :returns)) nil)}]))))
+  {:forms forms :spans spans})
+
+(defn- before? [a b]
+  (or (< (a 0) (b 0)) (and (= (a 0) (b 0)) (< (a 1) (b 1)))))
+
+(defn collect
+  "Build a stable Tier-B input registry from exact function objects."
+  []
+  (def sources @{})
+  (def seen @{})
+  (def order @{})
+  (def entries @[])
+  (each f (live-roots)
+    (unless (get seen f)
+      (put seen f true)
+      (def d (disasm f))
+      (def source (d :source))
+      (def name (d :name))
+      (def first-pc (first (or (d :sourcemap) [])))
+      (unless (and (string? source) (string/has-prefix? "src/linalg/" source)
+                   (string/has-suffix? ".ben" source) (not (string/find ".." source))
+                   (string? name) (indexed? first-pc) (number? (get first-pc 0))
+                   (number? (get first-pc 1)))
+        (errorf "linalg-native-gen: root has no linalg source identity: %v %v" source name))
+      (def key (string/format "%q" [source (first-pc 0) (first-pc 1) name]))
+      (when (get order key) (errorf "linalg-native-gen: ambiguous stable root order %s" key))
+      (put order key true)
+      (def si (or (get sources source) (do (def x (source-info source)) (put sources source x) x)))
+      (def hints (filter (fn [[start end nm _]]
+                          (and (= name nm) (not (before? first-pc start))
+                               (or (nil? end) (before? first-pc end))))
+                        (si :spans)))
+      (when (> (length hints) 1) (errorf "linalg-native-gen: ambiguous hint for %s" key))
+      (array/push entries @{:position first-pc :f f :d d :source source :name name
+                            :hint-start (get-in hints [0 0])
+                            :hint (get-in hints [0 3]) :real true})))
+  (sort entries (fn [a b]
+    (cond
+      (not= (a :source) (b :source)) (< (a :source) (b :source))
+      (not (deep= (a :position) (b :position))) (before? (a :position) (b :position))
+      (< (a :name) (b :name)))))
+  # Metadata matching is fail-closed: a stale file/span must not silently
+  # turn the old typed data path into an unhinted one.
+  (eachp [source si] sources
+    (each [start _ name _] (si :spans)
+      (unless (find (fn [e] (and (= source (e :source)) (= name (e :name))
+                                (deep= start (e :hint-start)))) entries)
+        (errorf "linalg-native-gen: no live root for source hint %s:%d %s" source (start 0) name))))
+  [entries sources])
+
+(def- calls '{call 2 callk 2 calli 2 call1 2 tcall 1})
+
+(defn- constant-before [rows predecessors constants pc slot]
+  # The decoder supplies every definite and possible slot writer and the
+  # control successors. Restrict proof to a unique straight-line predecessor
+  # chain; never speculate across a join, branch, frame boundary or parameter.
+  (var cursor pc)
+  (var target slot)
+  (var constant nil)
+  (var remaining 64)
+  (while (and (> cursor 0) (> remaining 0))
+    (def prev (- cursor 1))
+    (def p (predecessors cursor))
+    (def row (rows prev))
+    (def op (row :op))
+    (unless (and (= 1 (length p)) (= prev (p 0))
+                 (= 1 (length (row :successors)))
+                 (not (or (= op 'jmp) (= op 'sig) (= op 'prop) (= op 'res) (= op 'cncl))))
+      (break))
+    (when (index-of target (row :may-defs)) (break))
+    (when (index-of target (row :defs))
+      (def args (row :args))
+      (case op
+        'ldc (do (set constant (get constants (args 1))) (break))
+        'movn (set target (args 1))
+        'movf (set target (args 0))
+        (break)))
+    (set cursor prev)
+    (-- remaining))
+  constant)
+
+(defn call-maps
+  "Resolve call targets only from proved live constants; unknown sites stay in the VM."
+  [entries]
+  (def ids @{})
+  (def core @{})
+  (def cmap @{})
+  (def kmap @{})
+  (eachp [id e] entries (put ids (e :f) id))
+  # Core cfunction names, too, are assigned by object identity, never by a
+  # caller's symbolmap. Deliberately leave aliases ambiguous.
+  (eachp [sym b] root-env
+    (when (and (symbol? sym) (dictionary? b) (cfunction? (get b :value)))
+      (def f (b :value))
+      (put core f (if (get core f) :ambiguous (string sym)))))
+  (eachp [id e] entries
+    (def d (e :d))
+    # With an exposed frame, a call can mutate a captured slot indirectly.
+    # Never prove those definitions' call targets using local writers.
+    (when (and (zero? (band (d :flags) 0x20000)) (empty? (d :defs)))
+      (def rows (try (map |(decode/decode d $) (range (length (d :bytecode)))) ([_] nil)))
+      (when rows
+        (def pred (map (fn [_] @[]) rows))
+        (each row rows
+          (each s (row :successors) (array/push (pred s) (row :pc))))
+        (def targets @{})
+        (def core-targets @{})
+        (each [pc ins] (pairs (d :bytecode))
+          (def operand (get calls (ins 0)))
+          (when operand
+            (def value (constant-before rows pred (d :constants) pc (ins operand)))
+            (def target (get ids value))
+            (def name (get core value))
+            (when target (put targets pc target))
+            (when (string? name) (put core-targets pc name))))
+        (unless (empty? targets) (put cmap id targets))
+        (unless (empty? core-targets) (put kmap id core-targets)))))
+  [cmap kmap])

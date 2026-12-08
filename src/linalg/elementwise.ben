@@ -89,6 +89,7 @@
             (if (< k off) 0 (if (= 1 (ts (- k off))) 0 (tst (- k off)))))))
 
 (defn- la-ew-scalar [op t s scalar-first]
+  (la-require-cpu t "elementwise")
   (def t (linalg/contiguous t))
   (def dt (t :dtype))
   (def out (la-new dt (t :shape) (t :device)))
@@ -108,6 +109,7 @@
   out)
 
 (defn- la-ew [op a b]
+  (la-require-cpu a "elementwise") (la-require-cpu b "elementwise")
   (cond
     (and (number? a) (number? b)) (case op 0 (+ a b) 1 (- a b) 2 (* a b) (/ a b))
     (number? b) (la-ew-scalar op a b false)
@@ -222,10 +224,12 @@
       s)))
 
 (defn- la-sum [t]
+  (la-require-cpu t "sum")
   (def c (linalg/contiguous t))
   (la-sum-flat (c :data) (c :offset) (la-numel-of (c :shape))))
 
 (defn- la-trace [t]
+  (la-require-cpu t "trace")
   (def shape (t :shape))
   (unless (and (= 2 (length shape)) (= (shape 0) (shape 1)))
     (errorf "linalg/trace: expected a square matrix, got shape %v" shape))

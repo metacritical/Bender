@@ -280,6 +280,13 @@
   (unless (and (= 2 (length sa)) (= 2 (length sb)) (= (sa 1) (sb 0)))
     (errorf "linalg/matmul: shapes %v and %v do not multiply" sa sb))
   (def m (sa 0)) (def p (sa 1)) (def n (sb 1))
+  (when (or (= :metal (a :device)) (= :metal (b :device)))
+    (unless (= :metal (a :device) (b :device))
+      (error "linalg/matmul: mixed devices require explicit linalg/to"))
+    (when fp (error "linalg/matmul: Metal does not implement CPU :fp modes"))
+    (def aa (linalg/contiguous a)) (def bb (linalg/contiguous b))
+    (break (la-make :f32 (linalg/metal-matmul (aa :data) (bb :data) m p n)
+                    [m n] [n 1] 0 :metal)))
   (def dt (la-promote [a b]))
   # Gram fusion: (transpose X) * X on the same storage -> no transposed copy.
   (def gram (and (= (a :data) (b :data)) (= (a :offset) (b :offset))
@@ -301,15 +308,17 @@
   out)
 
 (defn linalg/matmul
-  ``(linalg/matmul a b &keys :threads :fp) - the matrix product. Exact
-  contract: every C[i,j] is the naive left fold over k from +0.0, so the
+  ``(linalg/matmul a b &keys :threads :fp) - the matrix product.
+  CPU exact contract: every C[i,j] is the naive left fold over k from +0.0, so the
   result is bit-identical to a Bender triple loop, on any blocking and
   thread count. :threads n caps the CPU threads (default automatic: the
   performance cores, at most BENDER_NUM_THREADS if set; an explicit n is
   not limited by that variable). :fp
   :exact (default) or :fma: every C[i,j] is the fold over k of
   (math/fma A[i,k] B[k,j] acc) from +0.0 (one rounding per k; also
-  deterministic and thread-count independent).``
+  deterministic and thread-count independent). Explicit :metal requires two
+  f32 tensors and uses increasing-k f32 FMA on the GPU, not VM-exact CPU
+  arithmetic. Metal rejects explicit CPU :fp modes; transfer devices with linalg/to.``
   [a b & opts]
   (if (la-any-node a b) (break ((la-late :node) :matmul [a b] (la-opts opts))))
   (la-cross)
@@ -317,14 +326,16 @@
   (la-matmul ((la-late :eval) a) ((la-late :eval) b) (o :threads) nil (o :fp)))
 
 (defn linalg/gram
-  ``(linalg/gram a &keys :fp) - AᵀA without forming the transpose
-  (symmetric; same contract as matmul, :fp :exact or :fma).``
+  ``(linalg/gram a &keys :fp) - AᵀA without forming the transpose.
+  CPU is symmetric with matmul's exact/:fma contract. Explicit Metal uses
+  f32 GPU matmul and does not accept CPU :fp modes.``
   [a & opts]
   (if (la-any-node a) (break ((la-late :node) :gram [a] (la-opts opts))))
   (la-cross)
   (la-matmul (linalg/transpose a) a nil nil ((la-opts opts) :fp)))
 
 (defn- la-pow [a p &opt fp]
+  (la-require-cpu a "pow")
   (def s (a :shape))
   (unless (and (= 2 (length s)) (= (s 0) (s 1))) (error "linalg/pow: expected a square matrix"))
   (unless (and (= p (math/floor p)) (>= p 0)) (error "linalg/pow: expected a non-negative integer power"))

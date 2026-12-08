@@ -74,12 +74,26 @@
   (each o outs (la-walk o seen order))
   order)
 
+# Metal batching is not implemented. Inspect reachable tensor leaves before RNG work.
+(defn- la-reject-metal-graph [outs]
+  (def seen @{})
+  (defn visit [x]
+    (when (and (table? x) (not (seen x)))
+      (put seen x true)
+      (when (= :metal (x :device))
+        (error "linalg/map-eval: Metal batching is not supported; evaluate explicitly"))
+      (when (x :linalg/node) (each a (x :args) (visit a)))))
+  (each x outs (visit x)))
+
 (defn- la-rng-nodes [order]
   (sort (filter |(or (= :rand ($ :op)) (= :randn ($ :op))) order) |(< ($0 :id) ($1 :id))))
 
 (defn- la-validate-rng-devices [rngs]
   # Check every reachable RNG before drawing from any captured stream.
-  (each r rngs (la-opt-device (r :attrs)))
+  (each r rngs
+    (def dev (la-check-device-dtype (la-opt-device (r :attrs)) (r :dtype)))
+    (when (= :metal dev)
+      (error "linalg: lazy Metal RNG is not supported; create and transfer eagerly")))
   rngs)
 
 (defn- la-pow2? [p]
@@ -111,6 +125,7 @@
   s)
 
 (defn- la-trace-mm [x y &opt fp]
+  (la-require-cpu x "trace") (la-require-cpu y "trace")
   # trace(x * y) = sum_i (x*y)[i,i]; each (x*y)[i,i] is the matmul fold
   # over k from +0.0, the sum over i runs left to right from -0.0.
   (def x (linalg/contiguous x)) (def y (linalg/contiguous y))

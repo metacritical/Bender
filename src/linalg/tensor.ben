@@ -45,6 +45,9 @@
   (tuple ;st))
 
 (defn- la-make [dtype data shape strides offset device]
+  (la-check-device-dtype device dtype)
+  (def data (if (and (= device :metal) (= :core/tvec (type data)))
+                (linalg/metal-upload data) data))
   (unless la-attached (la-attach))
   @{:linalg/tensor true :dtype dtype :data data :shape shape :strides strides
     :offset offset :device device})
@@ -109,10 +112,13 @@
 (defn linalg/eye
   "(linalg/eye n &keys :dtype :device) - the n x n identity matrix."
   [n & args]
-  (def t (linalg/zeros n n ;args))
+  (def [_ opts] (la-parse-args args))
+  (def dev (la-check-device-dtype (la-opt-device opts) (la-opt-dtype opts)))
+  (def t (if (= dev :cpu) (linalg/zeros n n ;args)
+           (linalg/zeros n n :dtype :f32 :device :cpu)))
   (def d (t :data))
   (for i 0 n (put d (* i (+ n 1)) 1.0))
-  t)
+  (if (= dev :cpu) t (la-make (t :dtype) d (t :shape) (t :strides) 0 dev)))
 
 (defn linalg/rand
   ``(linalg/rand dims... &keys :rng :dtype :device) - uniform (0,1) numbers
@@ -121,9 +127,10 @@
   (def [shape opts] (la-parse-args args))
   (if (dyn :linalg/lazy) (break ((la-late :rng-node) :rand shape opts)))
   (la-cross)
-  (def t (la-new (la-opt-dtype opts) shape (la-opt-device opts)))
+  (def dev (la-check-device-dtype (la-opt-device opts) (la-opt-dtype opts)))
+  (def t (la-new (la-opt-dtype opts) shape :cpu))
   (rng-fill-uniform! (or (opts :rng) (linalg/default-rng)) (t :data) 0 (la-numel-of shape) 1.0 0.0)
-  t)
+  (if (= dev :cpu) t (la-make (t :dtype) (t :data) shape (t :strides) 0 dev)))
 
 (defn linalg/randn
   ``(linalg/randn dims... &keys :rng :dtype :device) - standard normal numbers
@@ -132,7 +139,8 @@
   (def [shape opts] (la-parse-args args))
   (if (dyn :linalg/lazy) (break ((la-late :rng-node) :randn shape opts)))
   (la-cross)
-  (def t (la-new (la-opt-dtype opts) shape (la-opt-device opts)))
+  (def dev (la-check-device-dtype (la-opt-device opts) (la-opt-dtype opts)))
+  (def t (la-new (la-opt-dtype opts) shape :cpu))
   (def n (la-numel-of shape))
   (if (= :f64 (t :dtype))
     (rng-fill-normal! (or (opts :rng) (linalg/default-rng)) (t :data) 0 n 1.0 0.0)
@@ -140,7 +148,7 @@
       (def tmp (double-array n))
       (rng-fill-normal! (or (opts :rng) (linalg/default-rng)) tmp 0 n 1.0 0.0)
       (put t :data (tvec/convert tmp :f32))))
-  t)
+  (if (= dev :cpu) t (la-make (t :dtype) (t :data) shape (t :strides) 0 dev)))
 
 (defn- la-flatten-into [x acc shape depth]
   (if (indexed? x)
@@ -210,11 +218,14 @@
   "(linalg/at t i j ...) - one element of a concrete tensor."
   [t & idx]
   (def c ((la-late :eval) t))
-  (get (c :data) (la-flat-index c idx)))
+  (def d (if (= :metal (c :device)) (linalg/metal-readback (c :data)) (c :data)))
+  (get d (la-flat-index c idx)))
 
 (defn linalg/set-at!
   "(linalg/set-at! t value i j ...) - store one element; returns t."
   [t value & idx]
+  (when (= :metal (t :device))
+    (error "linalg/set-at!: Metal tensors are immutable; transfer to :cpu first"))
   (put (t :data) (la-flat-index t idx) value)
   t)
 

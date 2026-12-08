@@ -33,8 +33,8 @@ sections from "REVISED DIRECTION" on, and "Devices", "Multi-core CPU" and
 | `src/linalg/bprog.ben` | `map-eval`: graph -> register program, tiles, threads (Phase 2b). |
 | `src/linalg/linalg.ben` | Wiring (late bindings, `stats`, the attach roots). |
 | `src/core/linalg_rt.c` | The thin C bridge: `linalg/native-attach`, `linalg/cpu-info` (OS helpers). |
-| `src/core/linalg_native_gen.c` | Generated: the library compiled by Bender's AOT compiler. |
-| `tools/linalg-native-gen.ben` | The generator (`make linalg-native`). |
+| `src/core/linalg_native_gen.c` | Generated: Tier-B executors for the core-image linalg functions. |
+| `tools/linalg-native-gen.ben`, `tools/linalg-native-roots.ben` | Build-only generator and exact live-root adapter (`make linalg-native`). |
 | `test/suite-linalg.ben`, `test/fixtures/linalg-diff.ben` | Differential tests. |
 
 All tensor code is Bender. The C bridge holds no numeric kernel.
@@ -44,36 +44,33 @@ All tensor code is Bender. The C bridge holds no numeric kernel.
 1. `boot.ben` compiles `src/linalg/*.ben` into the core image (after the rest
    of boot.ben, in the order of `LINALG_SOURCES`), so `linalg/*` are core
    functions in every VM, interpreted or AOT.
-2. `make linalg-native` runs `tools/linalg-native-gen.ben`:
-   it concatenates the same sources in the same order, compiles them with
-   `bender --aot --native` (the normal AOT pipeline: typed-array strips,
-   vectorizable kernels), and wraps the emitted executors as
-   `src/core/linalg_native_gen.c`: telemetry off, the image entry points
-   made static, identifiers prefixed `la`, and an accessor
-   `bender_linalg_native_codes` listing the executors. Setup code and
-   drivers that loop once per row or chunk around a native kernel are left
-   out (they stay interpreted; the kernels they call are native): the
-   executors add about 0.5 MB to a native-executor build (`build/bender`
-   2.30 MB on master, 2.80 MB with linalg; 2.31 MB without the executor
-   tier). The file is checked in, appended at the
-   very end of the amalgamation (its macros cannot reach core code) and
-   compiled separately in `BENDER_NO_AMALG`/meson builds. It is empty unless
-   `BENDER_NATIVE_EXECUTORS` is defined and the compiler is clang or GCC.
-   In the default `make` build that is the AOT runtime `build/libbender.a`
-   (`--native` images and embedders); the CLI interpreter and plain AOT
-   images use the executor-free core and run linalg on the VM unless the
-   tree is built with `make NATIVE_EXECUTORS=1` (see the Makefile).
-3. The first tensor a VM creates calls `linalg/native-attach` with every
-   linalg function. It binds a function to an executor through the normal
-   registration (`bender_native_register`): the descriptor's bytecode,
-   arity, slots and number constants must match the definition word for
-   word. Stale generated code therefore never attaches, and linalg simply
-   runs interpreted (still correct). `make test-linalg-native-fresh` fails
-   when the checked-in file is stale.
+2. `make linalg-native` (or the Meson `linalg-native` target) runs the
+   AI-authored generator against the freshly built runtime. The tool follows
+   a checked chain of existing function constants to the private linalg
+   attachment roots and passes those exact function definitions to the
+   shared Tier-B emitter. It does not recompile the linalg sources: their
+   top-level form spans only locate existing typed-array hints. Call targets
+   are selected only where the caller's live constants prove the same
+   function object, including across source files. Unknown targets keep
+   the VM fallback.
+3. The checked-in `src/core/linalg_native_gen.c` has telemetry off, private
+   identifiers prefixed `la`, and no AOT image installer. Setup, debug-only
+   work, and small drivers excluded by the linalg generator stay interpreted.
+   The normal build consumes the checked-in file without running the generator.
+   It is appended at the end of the amalgamation or compiled separately in
+   `BENDER_NO_AMALG` builds, and is inert when the native tier is disabled.
+   Default Make builds enable that tier in `build/libbender.a`, not in the
+   CLI/ordinary AOT VM; `NATIVE_EXECUTORS=1` enables it there too.
+4. On first use per VM, `linalg/native-attach` tries the linked descriptors
+   through the unchanged `bender_native_register` validator. The bytecode,
+   frame shape, constant count, and primitive constant bits must match; opaque
+   constants are loaded live. A mismatch leaves the function interpreted.
+   `make test-linalg-native-fresh` checks identical regeneration with hostile
+   emitter settings; `make test-linalg-native-identity` checks every linked
+   descriptor against the actual image and refuses word/count mutants.
 
-The interpreter therefore runs linalg kernels as native code, and AOT images
-call the same core functions, so both produce identical bits (checked by
-`test/suite-linalg.ben`).
+`test/suite-linalg.ben` checks that the interpreter and AOT images still
+produce identical output bits.
 
 ### Evaluation contract (exact)
 
@@ -324,7 +321,7 @@ against the exact `la-k44`: `fmul.2d v27, v26, v1[0]; fadd.2d v25, v25, v27; ...
   this host (kernel alone, n = 960): 4x4 37.9 GFLOP/s, 4x3 35.3, 3x4 34.7,
   8x2 29.1, 4x8 / 8x4 lower (the 32 A values spill); clang interleave 2
   adds about 4%.
-- The generator (tools/linalg-native-gen.ben) now compiles the library with
+- The generator (tools/linalg-native-gen.ben) emits the linked executors with
   two settings of its own (not user flags): `BENDER_NATIVE_TVEC=1` (boxed
   executor code reads and writes tvec elements inline; before, every read of
   an A value in the per-k driver left the executor, about 1 us per k step)

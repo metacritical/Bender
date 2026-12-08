@@ -138,6 +138,7 @@ core_headers = [
   'src/core/tvec_store.h',
   'src/core/tvec_native.h',
   'src/core/linalg_rt.h',
+  'src/core/linalg_metal.h',
   'src/core/vm_tvec.h',
   'src/core/tvec_lib.h',
   'src/core/tvec_marshal.h',
@@ -302,6 +303,7 @@ core_src = [
   'src/core/quantum_refill.c',
   'src/core/quantum_auto.c',
   'src/core/linalg_rt.c',
+  'src/core/linalg_metal_vm.c',
   'src/core/linalg_pool.c',
   'src/core/linalg_native_gen.c'
 ]
@@ -326,6 +328,18 @@ if not get_option('single_threaded')
   bender_native_dependencies += native_thread_dep
 endif
 
+# Supply a separate Objective-C TU only to finished macOS runtimes. The C
+# bootstrap runs on the build machine and always registers portable stubs.
+metal_src = []
+metal_cflags = []
+if host_machine.system() == 'darwin'
+  add_languages('objc', native : false)
+  metal_src = files('src/core/linalg_metal.m')
+  metal_cflags = ['-DBENDER_LINALG_METAL']
+  bender_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation'])
+endif
+metal_objcflags = ['-std=c11', '-fobjc-arc', '-fvisibility=hidden']
+
 # Build boot binary
 bender_boot = executable('bender-boot', core_src, boot_src,
   include_directories : incdir,
@@ -343,7 +357,9 @@ benderc = custom_target('benderc',
                   'src/linalg/tensor.ben', 'src/linalg/shape.ben',
                   'src/linalg/elementwise.ben', 'src/linalg/gemm.ben',
                   'src/linalg/graph.ben', 'src/linalg/batch.ben',
-                  'src/linalg/bprog.ben', 'src/linalg/linalg.ben'],
+                  'src/linalg/bprog.ben', 'src/linalg/linalg.ben',
+                  'src/core/linalg_metal.h', 'src/core/linalg_metal_vm.c',
+                  'src/core/linalg_native_gen.c'],
   output : 'bender.c',
   capture : true,
   command : [
@@ -363,13 +379,14 @@ if cc.has_argument('-fvisibility=hidden')
 else
   lib_cflags = root_turn_cflags
 endif
+lib_cflags += metal_cflags
 if get_option('shared')
-  libbender = library('bender', benderc,
+  libbender = library('bender', benderc, metal_src,
     include_directories : incdir,
     dependencies : bender_dependencies,
     version: meson.project_version(),
     soversion: version_parts[0] + '.' + version_parts[1],
-    c_args : lib_cflags,
+    c_args : lib_cflags, objc_args : metal_objcflags,
     install : true)
 # Extra c flags - adding -fvisibility=hidden matches the Makefile and
 # shaves off about 10k on linux x64, likely similar on other platforms.
@@ -388,10 +405,10 @@ if get_option('shared')
     install : true)
 else
   # No shared library
-  bender_mainclient = executable('bender', mainclient_src, benderc,
+  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src,
     include_directories : incdir,
     dependencies : bender_dependencies,
-    c_args : lib_cflags,
+    c_args : lib_cflags, objc_args : metal_objcflags,
     install : true)
 endif
 
@@ -402,13 +419,49 @@ if meson.is_cross_build()
   else
     extra_native_cflags = []
   endif
-  bender_nativeclient = executable('bender-native', benderc, mainclient_src,
+  native_metal_src = []
+  native_metal_cflags = []
+  if build_machine.system() == 'darwin'
+    add_languages('objc', native : true)
+    native_metal_src = files('src/core/linalg_metal.m')
+    native_metal_cflags = ['-DBENDER_LINALG_METAL']
+    bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation'], native : true)
+  endif
+  bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src,
     include_directories : incdir,
     dependencies : bender_native_dependencies,
-    c_args : extra_native_cflags + root_turn_cflags,
+    c_args : extra_native_cflags + root_turn_cflags + native_metal_cflags,
+    objc_args : metal_objcflags,
     native : true)
 else
   bender_nativeclient = bender_mainclient
+endif
+
+# Explicit regeneration, not a dependency of the runtime that supplies roots.
+linalg_native_gen = join_paths(meson.current_source_dir(), 'tools/linalg-native-gen.ben')
+run_target('linalg-native',
+  command : [bender_nativeclient, linalg_native_gen,
+             join_paths(meson.current_source_dir(), 'src/core/linalg_native_gen.c'),
+             join_paths(meson.current_build_dir(), 'linalg-gen')],
+  env : {'BENDER_LINALG_SOURCE_ROOT' : meson.current_source_dir()})
+
+# Link the C probe with the generated runtime so the descriptor accessor
+# stays hidden in the installed shared library.
+if not meson.is_cross_build()
+  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src,
+    'test/c/test-linalg-native-identity.c',
+    include_directories : incdir,
+    dependencies : bender_dependencies,
+    c_args : lib_cflags, objc_args : metal_objcflags,
+    build_by_default : false)
+  test('linalg-native-identity', linalg_identity, env : {'BENDER_LANES' : '0'})
+  if metal_src.length() > 0
+    linalg_metal_bridge_test = executable('test-linalg-metal-bridge',
+      'test/c/test-linalg-metal-bridge.c', metal_src,
+      dependencies : bender_dependencies, objc_args : metal_objcflags,
+      build_by_default : false)
+    test('linalg-metal-bridge', linalg_metal_bridge_test, env : {'MTL_DEBUG_LAYER' : '1'})
+  endif
 endif
 
 # Documentation
@@ -437,6 +490,7 @@ test_files = [
   'test/suite-filewatch.ben',
   'test/suite-inttypes.ben',
   'test/suite-tvec.ben',
+  'test/suite-linalg-metal.ben',
   'test/suite-io.ben',
   'test/suite-marsh.ben',
   'test/suite-math.ben',
@@ -490,9 +544,50 @@ install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'ben
 install_man('bender.1')
 install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
-# Offline executor emitter and its import/optional scalar-strip dependencies.
+# Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
 install_data(
+  'tools/bytecode-private-call-verify.ben',
+  'tools/callgraph-cli.ben',
+  'tools/callgraph-dce.ben',
+  'tools/callgraph-dispatch.ben',
+  'tools/callgraph-emit-native.ben',
+  'tools/callgraph-ffi-alias.ben',
+  'tools/callgraph-ffi-census.ben',
+  'tools/callgraph-graph.ben',
+  'tools/callgraph-hints.ben',
+  'tools/callgraph-inference.ben',
+  'tools/callgraph-linkage.ben',
+  'tools/callgraph-native-lib.ben',
+  'tools/callgraph-profile-identity.ben',
+  'tools/callgraph-profile.ben',
+  'tools/callgraph-registry.ben',
+  'tools/callgraph-superops.ben',
+  'tools/callgraph-tier-a-deopt.ben',
+  'tools/callgraph-tier-a-flow.ben',
+  'tools/callgraph-tier-a.ben',
+  'tools/callgraph-units.ben',
+  'tools/callgraph-walk.ben',
+  'tools/callgraph-wrappers.ben',
+  'tools/callgraph.ben',
+  'tools/mkimage.ben',
+  'tools/native-captured-state-leaf.ben',
+  'tools/native-captured-state-production.ben',
+  'tools/native-private-call.ben',
+  'tools/native-pure-leaf.ben',
+  'tools/native-spec.ben',
+  'tools/profile-divergence.ben',
+  'tools/profile-merge.ben',
+  'tools/work-profile-template.c',
+
   'tools/jit-executor-unit.ben',
+  'tools/linalg-native-gen.ben',
+  'tools/linalg-native-roots.ben',
+  'tools/callgraph-executors.ben',
+  'tools/native-inline.ben',
+  'tools/native-inline-tree.ben',
+  'tools/native-spec-cfun.ben',
+  'tools/callgraph-tier-a-ops.ben',
+  'tools/infer.ben',
   'tools/callgraph-ctypes.ben',
   'tools/callgraph-state.ben',
   'tools/native-fib-frame.ben',
@@ -552,6 +647,11 @@ install_data(
   'tools/callgraph-typed-arrays.ben',
   'tools/native-tvec-decode.ben',
   'tools/native-tvec-cfg.ben',
+  'src/core/tvec_layout.h',
+  'src/core/tvec_index.h',
+  'src/core/tvec_load.h',
+  'src/core/tvec_store.h',
+  'src/core/tvec_inline.h',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools')
 )
 patched_bender = custom_target('patched-benderh',
@@ -566,4 +666,23 @@ patched_bender = custom_target('patched-benderh',
 if meson.version().version_compare('>=0.61')
   install_symlink('bender.h', pointing_to: 'bender/bender_' + meson.project_version() + '.h', install_dir: get_option('includedir'))
   install_symlink('bender.h', pointing_to: 'bender_' + meson.project_version() + '.h', install_dir: join_paths(get_option('includedir'), 'bender'))
+endif
+
+# AOT's root is the parent of tools and has a private build/ layout.
+aot_install_build = join_paths(get_option('libdir'), 'bender', 'build')
+install_data(jconf, install_dir : aot_install_build)
+install_data(
+  'src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h',
+  'src/include/bender-native-v2.h', 'src/include/bender-native-private.h',
+  'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h',
+  'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h',
+  'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h',
+  install_dir : aot_install_build)
+subdir('aot-build')
+
+# Check that the independent Make and Meson install manifests cannot drift.
+python3 = import('python').find_installation('python3', required : false)
+if python3.found()
+  test('aot-installed-tools-parity', python3,
+    args : files('test/meson-aot-manifest.py'))
 endif

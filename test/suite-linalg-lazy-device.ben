@@ -1,4 +1,5 @@
 # AI-authored regression tests for device errors and captured RNG effects.
+# MPS remains unavailable; Metal now has a real explicit backend.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
@@ -31,7 +32,7 @@
     (assert-next r control tag)))
 
 (def device-errors
-  [[:metal "linalg: device :metal is not available in this build"]
+  [[:mps "linalg: device :mps is not available in this build"]
    [:rng-test-unknown "linalg: unknown device :rng-test-unknown"]])
 
 (each [dev expected] device-errors
@@ -93,7 +94,7 @@
 (each map? [false true]
   (def r (linalg/rng 41))
   (def g (linalg/graph (fn []
-    (def earlier (linalg/rand 4 :rng r :device :metal))
+    (def earlier (linalg/rand 4 :rng r :device :mps))
     [(linalg/randn 4 :rng r :device :rng-test-unknown) earlier])))
   (reject (if map? "map error order" "eval error order") ((device-errors 0) 1)
     (if map? (fn [] (linalg/map-eval g 1)) (fn [] (linalg/eval g)))
@@ -118,7 +119,7 @@
     (linalg/stats-reset!)
     (def g (linalg/graph (fn []
       # Unreachable nodes must not take part in preflight.
-      (linalg/randn 9 :rng unused :device :metal)
+      (linalg/randn 9 :rng unused :device :mps)
       (mk r))))
     (def repeat-g (linalg/graph (fn [] (mk s))))
     (def msg (string/format "valid %v %v" dt opts))

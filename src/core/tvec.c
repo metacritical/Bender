@@ -110,6 +110,15 @@ void bender_tvec_unborrow(Bender x) {
     BenderTVec *v = bender_unwrap_abstract(x);
     v->data = NULL; v->length = 0;
 }
+/* AI-authored: an owning destination for a raw f32 readback. Mark the
+ * bytes conservatively: native typed-vector kernels must not assume that
+ * a foreign producer preserved the VM's NaN payload conventions. */
+Bender bender_tvec_new_raw_f32(int64_t count, void **data) {
+    BenderTVec *v = tv_new(TV_F32, count);
+    v->foreign_nan = 1;
+    *data = v->data;
+    return bender_wrap_abstract(v);
+}
 int bender_tvec_raw(Bender x, void **data, int64_t *length, int *f64, int *foreign_nan) {
     if (!bender_checkabstract(x, &tv_type)) return 0;
     BenderTVec *v = bender_unwrap_abstract(x);

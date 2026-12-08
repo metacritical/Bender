@@ -1,30 +1,44 @@
 # AI-authored: linalg devices (docs/internals/linalg-design.md, "Devices").
 #
 # Device is a property of the data and an in-code argument, never an
-# environment flag. Every device implements one interface (a table of
-# functions: :alloc :copy-in :copy-out :gemm :elementwise :reduce :sync);
-# only :cpu exists now. Metal, MPS, ANE and CUDA register here when built;
-# :auto never selects an unavailable device.
+# environment flag. CPU keeps its exact contract. Explicit Metal provides
+# real f32 buffers/transfers/GEMM when built and available; the other planned
+# accelerators are not implemented. :auto deliberately remains on CPU.
 
 (def- la-devices
   @{:cpu {:name :cpu :available true :dtypes [:f64 :f32]
           :precision "VM-exact IEEE: each op's documented evaluation order"}})
 
 (defn linalg/devices
-  "The devices available to linalg in this runtime, as a table name -> info."
+  "Device capability table name -> info, including unavailable Metal reasons."
   []
-  (table/clone la-devices))
+  (def devices (table/clone la-devices))
+  (put devices :metal (linalg/metal-info))
+  devices)
 
 (defn linalg/resolve-device
-  ``Resolve a :device argument: :auto picks a device by availability (only
-  :cpu is built in this runtime: small and float64 work stays on the CPU);
-  an unavailable device is an error.``
+  ``Resolve a :device argument. :auto retains exact CPU execution; explicit
+  :metal requires an available Metal device. Unavailable requests fail
+  rather than silently running on CPU.``
   [dev]
   (cond
     (or (nil? dev) (= dev :auto)) :cpu
     (get la-devices dev) dev
-    (= dev :metal) (error "linalg: device :metal is not available in this build")
+    (= dev :metal)
+    (if ((linalg/metal-info) :available) :metal
+      (errorf "linalg: device :metal is unavailable: %s" ((linalg/metal-info) :reason)))
     (= dev :mps) (error "linalg: device :mps is not available in this build")
     (= dev :ane) (error "linalg: device :ane is not available in this build")
     (= dev :cuda) (error "linalg: device :cuda is not available in this build")
     (errorf "linalg: unknown device %v" dev)))
+
+# AI-authored: explicit Metal is f32-only; :auto retains exact CPU execution.
+(defn- la-check-device-dtype [device dtype]
+  (when (and (= device :metal) (not= dtype :f32))
+    (error "linalg: :metal requires explicit :dtype :f32"))
+  device)
+
+(defn- la-require-cpu [t operation]
+  (when (and (table? t) (= :metal (t :device)))
+    (errorf "linalg/%s: Metal is not supported here; use linalg/to :cpu" operation))
+  t)

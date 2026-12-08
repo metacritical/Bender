@@ -81,6 +81,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
 	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
@@ -199,7 +200,10 @@ LDCONFIG:=ldconfig "$(LIBDIR)"
 # Check OS
 UNAME?=$(shell uname -s)
 ifeq ($(UNAME), Darwin)
-	CLIBS:=$(CLIBS) -ldl
+	BENDER_METAL_FRAMEWORKS=-framework Metal -framework Foundation
+	CLIBS:=$(CLIBS) -ldl $(BENDER_METAL_FRAMEWORKS)
+	BENDER_METAL_CFLAGS=-DBENDER_LINALG_METAL
+	BENDER_TARGET_OBJECTS+=build/core/linalg_metal.o
 	SONAME_SETTER:=-Wl,-install_name,
 	BENDER_LIBRARY=build/libbender.dylib
 	LDCONFIG:=true
@@ -265,7 +269,7 @@ endif
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
-BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
+BENDER_LOCAL_HEADERS=src/core/linalg_rt.h src/core/linalg_metal.h src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
@@ -431,6 +435,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_spec.c \
 				   src/core/quantum_refill.c \
 				   src/core/quantum_auto.c \
+				   src/core/linalg_metal_vm.c \
 				   src/core/linalg_rt.c \
 				   src/core/linalg_pool.c \
 				   src/core/gc_stats.c \
@@ -456,7 +461,7 @@ build/%.boot.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile
 	$(CC) $(BOOT_CFLAGS) -o $@ -c $<
 
 $(BENDER_BOOT): $(BENDER_BOOT_OBJECTS)
-	$(CC) $(BOOT_CFLAGS) -o $@ $(BENDER_BOOT_OBJECTS) $(CLIBS)
+	$(CC) $(BOOT_CFLAGS) -o $@ $(BENDER_BOOT_OBJECTS) $(if $(BENDER_METAL_FRAMEWORKS),$(subst $(BENDER_METAL_FRAMEWORKS),,$(CLIBS)),$(CLIBS))
 
 # Switching modes changes the contents of bender.c, not just the link inputs.
 # Existing generated files may predate this stamp, so first use invalidates
@@ -522,7 +527,7 @@ build/.root-turn-reuse-mode: root-turn-reuse-mode-check
 BENDER_BUILD_MODE_STAMPS=build/.native-executors-mode build/.root-turn-reuse-mode
 
 build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) -o $@ -c $<
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -o $@ -c $<
 
 ########################
 ##### Amalgamation #####
@@ -558,11 +563,15 @@ build/benderconf.h: $(BENDERCONF_HEADER)
 	cp $< $@
 
 build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -c $< -o $@
 
 # AI-authored: the executor-free core object of the default build mode.
 build/bender-vm.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
-	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
+
+build/core/linalg_metal.o: src/core/linalg_metal.m src/core/linalg_metal.h Makefile
+	@mkdir -p $(@D)
+	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -c $< -o $@
 
 build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h src/include/bender-auto-jit.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
@@ -1007,7 +1016,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
+test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1090,20 +1099,39 @@ test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(
 # CALLGRAPH_GOLDEN_EXTRA="/abs/entry.ben[=/abs/profile.jdn] ...". Not part of
 # `make test`: an intended output change fails it against an older base.
 .PHONY: test-callgraph-golden
-# AI-authored: regenerate src/core/linalg_native_gen.c, the linalg kernels
-# compiled AOT by Bender's own compiler. test-linalg-native-fresh fails when
-# the checked-in file is stale.
-.PHONY: linalg-native test-linalg-native-fresh test-linalg
+# AI-authored: regenerate from the built runtime's linalg function roots.
+# The ordinary build uses the checked-in C file, so this is not a clean-build cycle.
+.PHONY: linalg-native test-linalg-native-fresh test-linalg-native-identity test-linalg
 linalg-native: $(BENDER_TARGET)
-	$(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben src/core/linalg_native_gen.c $(LINALG_SOURCES)
+	@mkdir -p build/linalg-gen
+	$(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben src/core/linalg_native_gen.c build/linalg-gen
 
 test-linalg-native-fresh: $(BENDER_TARGET)
-	$(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben build/linalg-gen/fresh.c $(LINALG_SOURCES)
-	cmp build/linalg-gen/fresh.c src/core/linalg_native_gen.c
+	@mkdir -p build/linalg-fresh
+	BENDER_NATIVE_EXECUTORS=0 BENDER_NATIVE_TVEC=0 BENDER_NATIVE_CONT_STATIC=0 \
+	 BENDER_NATIVE_CAPTURED_STATE_LEAF=1 BENDER_NATIVE_S1A=0 BENDER_EXECUTOR_LEAF_MIN_CALLS=0 \
+	 $(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben build/linalg-fresh/fresh.c build/linalg-fresh
+	cmp build/linalg-fresh/fresh.c src/core/linalg_native_gen.c
+
+test-linalg-native-identity: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(LDFLAGS) test/c/test-linalg-native-identity.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-linalg-native-identity
+	@BENDER_LANES=0 $(RUN) ./build/test-linalg-native-identity || test $$? -eq 77
 
 test-linalg: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg.ben
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-lazy-device.ben
+	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-metal.ben
+
+# Focused proof of an actual completed Metal command, independent of the VM.
+.PHONY: test-linalg-metal-bridge
+test-linalg-metal-bridge:
+ifeq ($(UNAME), Darwin)
+test-linalg-metal-bridge: build/core/linalg_metal.o
+	$(HOSTCC) $(BUILD_CFLAGS) $(LDFLAGS) test/c/test-linalg-metal-bridge.c $< $(BENDER_METAL_FRAMEWORKS) -o build/test-linalg-metal-bridge
+	@MTL_DEBUG_LAYER=1 $(RUN) ./build/test-linalg-metal-bridge || test $$? -eq 77
+else
+	@echo 'SKIP: Metal bridge is not built on this platform'
+endif
 
 test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }

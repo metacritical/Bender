@@ -3332,6 +3332,9 @@
   (case k
     "BENDER_PATH" (setdyn *syspath* v)))
 
+# Preserve the build-configured single path, not the CLI module-path override.
+(def- aot-configured-syspath (dyn *syspath*))
+
 (defn make-env
   `Create a new environment table. The new environment
   will inherit bindings from the parent environment, but new
@@ -6246,6 +6249,8 @@
     (array/push cands (string r "/tools"))
     # Installed layout: <prefix>/bin/bender with tools in <prefix>/lib/bender.
     (array/push cands (string r "/lib/bender/tools")))
+  (when aot-configured-syspath
+    (array/push cands (string aot-configured-syspath "/tools")))
   (array/push cands "/usr/local/lib/bender/tools")
   (array/push cands "/usr/lib/bender/tools")
   (var found nil)
@@ -6766,6 +6771,8 @@
             (aot-die "--jit-tcc-lib must name a static libtcc archive"))
           [lib])
       []))
+  # Both macOS runtime archives contain a separately compiled Metal bridge.
+  (def metal-link (if (= (os/which) :macos) ["-framework" "Metal" "-framework" "Foundation"] []))
   # --dce only has an effect on the native path: the dce-reachable gate
   # lives in callgraph.ben, which the plain-image path never invokes.
   # Refuse loudly rather than silently ignoring the flag.
@@ -6925,7 +6932,7 @@
                        "-fno-math-errno" "-fno-trapping-math"
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile (aot-vm-runtime root) ;jit-link
+                       cfile (aot-vm-runtime root) ;jit-link ;metal-link
                        ;sizelink "-lm" "-lpthread" "-o" target])
           (size-finish target)
           (when size-opt (os/rename target out))
@@ -7300,7 +7307,7 @@
                        "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags ;telemetry-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile native-c ;extrac libbender ;jit-link
+                       cfile native-c ;extrac libbender ;jit-link ;metal-link
                        ;(aot-words ldflags) ;sizelink "-lm" "-lpthread" "-o"])
           (var gate-fallback false)
           (when gate
@@ -7769,6 +7776,7 @@
   (def local-headers
     ["src/include/bender-native-v2.h"
      "src/core/linalg_rt.h"
+     "src/core/linalg_metal.h"
      "src/include/bender-native-private.h"
      "src/core/gc_nursery_pages.h" "src/core/gc_nursery_ticket.h"
      "src/core/gc_nursery.h"
@@ -7982,6 +7990,7 @@
       "src/core/quantum_auto.c"
       # AI-authored: linalg's C bridge (appended: layout-neutral).
       "src/core/linalg_rt.c"
+      "src/core/linalg_metal_vm.c"
       "src/core/linalg_pool.c"
       # AI-authored (Phase 3b): static helper call guards (appended).
       "src/core/native_helper.c"
