@@ -2253,6 +2253,19 @@ static void native_switches_once(void) {
 #endif
 }
 
+/* AI-authored (native_redirect.h): Tier-A deopt redirect, out of line.
+ * The JOP_CALL/JOP_TAILCALL cfunction paths only test the REDIRECTED frame
+ * flag; everything a redirect then does lives in vm_redirect_call (defined
+ * after run_vm, outside the hot section), so the hot call path compiles as
+ * it did before redirects existed: an in-run_vm label that re-entered the
+ * function-call path cost the --no-jit matrix_statistics_loops row ~11%
+ * through code layout / register allocation alone. */
+#define VM_REDIRECT_VALUE 0       /* *io is the call's value; maybe_collect */
+#define VM_REDIRECT_VALUE_NOGC 1  /* *io is a call_nonfn value; no collect */
+#define VM_REDIRECT_ENTERED 2     /* a Bender function frame was pushed */
+static int vm_redirect_call(BenderFiber *fiber, Bender *io, BenderFunction *caller,
+                            uint32_t *pc, int tail);
+
 /* AI-authored layout probe (inert by default; see src/core/layout.h). */
 BENDER_LAYOUT_PAD_HERE(bender_layout_probe_pad)
 
@@ -2809,7 +2822,6 @@ vm_native_slow:
             callee = resolve_method(callee, fiber);
             stack = fiber->data + fiber->frame;
         }
-label_vm_call_redirect:
         if (bender_checktype(callee, BENDER_FUNCTION)) {
             BenderFunction *callee_func = bender_unwrap_function(callee);
             /* FFI alias shim fast path (bender_ffi_alias_install): the
@@ -2895,8 +2907,22 @@ label_vm_call_redirect:
                  * call to its boxed original. Its arguments are still in
                  * place above the caller's frame; call the original here. */
                 fiber->stacktop = fiber->stackstart + argc;
-                callee = ret;
-                goto label_vm_call_redirect;
+                int rk = vm_redirect_call(fiber, &ret, func, pc, 0);
+                if (rk == VM_REDIRECT_ENTERED) {
+                    func = bender_unwrap_function(ret);
+                    stack = fiber->data + fiber->frame;
+                    pc = func->def->bytecode;
+                    BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 0);
+                    maybe_collect();
+                    BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 1);
+                    vm_attach_next();
+                }
+                stack = fiber->data + fiber->frame;
+                stack[A] = ret;
+                if (rk == VM_REDIRECT_VALUE_NOGC) {
+                    vm_pcnext();
+                }
+                vm_checkgc_pcnext();
             }
             stack = fiber->data + fiber->frame;
             stack[A] = ret;
@@ -2931,7 +2957,6 @@ label_vm_call_redirect:
             callee = resolve_method(callee, fiber);
             stack = fiber->data + fiber->frame;
         }
-label_vm_tailcall_redirect:
         if (bender_checktype(callee, BENDER_FUNCTION)) {
             func = bender_unwrap_function(callee);
             if (func->gc.flags & BENDER_FUNCFLAG_TRACE) {
@@ -2973,8 +2998,12 @@ label_vm_tailcall_redirect:
                     /* AI-authored (native_redirect.h): tail-call the boxed
                      * original in place of the wrapper. */
                     fiber->stacktop = fiber->stackstart + argc;
-                    callee = retreg;
-                    goto label_vm_tailcall_redirect;
+                    if (vm_redirect_call(fiber, &retreg, func, pc, 1) == VM_REDIRECT_ENTERED) {
+                        func = bender_unwrap_function(retreg);
+                        stack = fiber->data + fiber->frame;
+                        pc = func->def->bytecode;
+                        maybe_collect(); vm_attach_next();
+                    }
                 }
             } else {
                 /* AI-authored (S0.5): tail-position container read; same
@@ -3256,6 +3285,92 @@ label_vm_tailcall_redirect:
     }
 
     VM_END()
+}
+
+/* AI-authored (native_redirect.h): the Tier-A deopt redirect, taken when the
+ * cfunction a JOP_CALL (tail = 0) or JOP_TAILCALL (tail = 1) just called
+ * marked its C frame REDIRECTED. The caller has popped that C frame and
+ * restored stacktop over the call's arguments; *io holds the callee the
+ * wrapper handed back. This repeats exactly what the opcode does for that
+ * callee: a Bender function gets its frame pushed here (with the opcode's
+ * trace, arity error, profiling and call counter) and VM_REDIRECT_ENTERED
+ * tells run_vm to enter it; anything else is called here and its value is
+ * returned in *io. `caller` and `pc` are run_vm's func and pc at the call,
+ * already committed to the caller's frame. Cold and out of line so run_vm's
+ * hot call path does not pay for it. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((cold, noinline))
+#elif defined(_MSC_VER)
+__declspec(noinline)
+#endif
+static int vm_redirect_call(BenderFiber *fiber, Bender *io, BenderFunction *caller,
+                            uint32_t *pc, int tail) {
+    Bender callee = *io;
+    for (;;) {
+        if (bender_checktype(callee, BENDER_FUNCTION)) {
+            BenderFunction *callee_func = bender_unwrap_function(callee);
+            int32_t callargc = fiber->stacktop - fiber->stackstart;
+            if (!tail) {
+                /* JOP_CALL's FFI alias shim fast path, same conditions. */
+                if ((callee_func->def->flags & BENDER_FUNCDEF_FLAG_FFI_ALIAS) &&
+                        (NULL == bender_vm.profile_table) &&
+                        !(callee_func->gc.flags & BENDER_FUNCFLAG_TRACE) &&
+                        (callargc == callee_func->def->arity) &&
+                        (callee_func->def->constants_length == 1) &&
+                        bender_checktype(callee_func->def->constants[0], BENDER_CFUNCTION)) {
+                    BenderCFunction alias_cfun = bender_unwrap_cfunction(callee_func->def->constants[0]);
+                    bender_fiber_cframe(fiber, alias_cfun);
+                    *io = alias_cfun(callargc, fiber->data + fiber->frame);
+                    bender_fiber_popframe(fiber);
+                    return VM_REDIRECT_VALUE;
+                }
+                bender_vm.native_interp_calls++;
+            }
+            if (callee_func->gc.flags & BENDER_FUNCFLAG_TRACE) {
+                vm_do_trace(callee_func, fiber->stacktop - fiber->stackstart, fiber->data + fiber->stackstart);
+            }
+            if (tail ? bender_fiber_funcframe_tail(fiber, callee_func)
+                    : bender_fiber_funcframe(fiber, callee_func)) {
+                if (tail) bender_stack_frame(fiber->data + fiber->frame)->pc = pc;
+                int32_t n = fiber->stacktop - fiber->stackstart;
+                bender_panicf("%v called with %d argument%s, expected %d",
+                             callee, n, n == 1 ? "" : "s", callee_func->def->arity);
+            }
+            if (NULL != bender_vm.profile_table) {
+                bender_profile_call(callee_func, fiber->data + fiber->frame,
+                                   (callee_func->def->flags & BENDER_FUNCDEF_FLAG_VARARG)
+                                   ? callee_func->def->arity + 1
+                                   : callargc);
+                if (!tail) {
+                    bender_profile_calledge(caller, (int32_t)(pc - caller->def->bytecode), callee_func);
+                }
+            }
+            *io = callee;
+            return VM_REDIRECT_ENTERED;
+        }
+        if (bender_checktype(callee, BENDER_CFUNCTION)) {
+            int32_t argc = fiber->stacktop - fiber->stackstart;
+            bender_fiber_cframe(fiber, bender_unwrap_cfunction(callee));
+            bender_fiber_frame(fiber)->flags = BENDER_STACKFRAME_REDIRECT_OK;
+            Bender ret = bender_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
+            int32_t redirected = bender_fiber_frame(fiber)->flags & BENDER_STACKFRAME_REDIRECTED;
+            bender_fiber_popframe(fiber);
+            if (redirected) {
+                fiber->stacktop = fiber->stackstart + argc;
+                callee = ret;
+                continue;
+            }
+            *io = ret;
+            return VM_REDIRECT_VALUE;
+        }
+        /* Containers and other callables: the opcode's call_nonfn path. */
+        {
+            BenderFunction *func = caller;
+            vm_profile_receiver(callee);
+        }
+        *io = call_nonfn(fiber, callee);
+        return tail ? VM_REDIRECT_VALUE : VM_REDIRECT_VALUE_NOGC;
+    }
 }
 
 /*
