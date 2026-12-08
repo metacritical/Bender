@@ -7,7 +7,7 @@
 typedef struct BenderMetalBuffer BenderMetalBuffer;
 typedef struct {
     char message[384];
-    int capability_missing; /* No OS support or physical default device. */
+    int capability_missing; /* No supported OS, default device or MPS support. */
 } BenderMetalError;
 typedef struct {
     char name[256];
@@ -20,7 +20,8 @@ typedef struct {
 typedef enum {
     BENDER_METAL_NO_COMMAND,
     BENDER_METAL_BLIT_COMPLETED,
-    BENDER_METAL_COMPUTE_COMPLETED
+    BENDER_METAL_COMPUTE_COMPLETED,
+    BENDER_MPS_COMPUTE_COMPLETED
 } BenderMetalCompletion;
 
 /* Each call is synchronous. A non-NULL buffer has one owning reference;
@@ -33,5 +34,9 @@ int bender_metal_readback(const BenderMetalBuffer *buf, void *dst, size_t count,
 BenderMetalBuffer *bender_metal_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
                                        uint32_t m, uint32_t k, uint32_t n,
                                        BenderMetalCompletion *completion, BenderMetalError *error);
+int bender_mps_info(BenderMetalInfo *out, BenderMetalError *error);
+BenderMetalBuffer *bender_mps_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
+                                     uint32_t m, uint32_t k, uint32_t n,
+                                     BenderMetalCompletion *completion, BenderMetalError *error);
 void bender_metal_release(BenderMetalBuffer *buf);
 #endif

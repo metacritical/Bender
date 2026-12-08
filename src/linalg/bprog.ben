@@ -375,7 +375,7 @@
   (put la-counters :map-evals (+ 1 (la-counters :map-evals)))
   (def g (if (function? g) (linalg/graph g) g))
   (def outs (g :outputs))
-  (la-reject-metal-graph outs)
+  (la-reject-gpu-graph outs)
   (def order (la-walk-all outs))
   (def rngs (la-validate-rng-devices (la-rng-nodes order)))
   (def res

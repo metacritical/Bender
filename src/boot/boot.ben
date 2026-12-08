@@ -6772,7 +6772,8 @@
           [lib])
       []))
   # Both macOS runtime archives contain a separately compiled Metal bridge.
-  (def metal-link (if (= (os/which) :macos) ["-framework" "Metal" "-framework" "Foundation"] []))
+  (def metal-link (if (= (os/which) :macos)
+                    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders"] []))
   # --dce only has an effect on the native path: the dce-reachable gate
   # lives in callgraph.ben, which the plain-image path never invokes.
   # Refuse loudly rather than silently ignoring the flag.

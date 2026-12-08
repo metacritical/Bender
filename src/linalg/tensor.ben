@@ -46,7 +46,7 @@
 
 (defn- la-make [dtype data shape strides offset device]
   (la-check-device-dtype device dtype)
-  (def data (if (and (= device :metal) (= :core/tvec (type data)))
+  (def data (if (and (la-gpu? device) (= :core/tvec (type data)))
                 (linalg/metal-upload data) data))
   (unless la-attached (la-attach))
   @{:linalg/tensor true :dtype dtype :data data :shape shape :strides strides
@@ -218,14 +218,14 @@
   "(linalg/at t i j ...) - one element of a concrete tensor."
   [t & idx]
   (def c ((la-late :eval) t))
-  (def d (if (= :metal (c :device)) (linalg/metal-readback (c :data)) (c :data)))
+  (def d (if (la-gpu? (c :device)) (linalg/metal-readback (c :data)) (c :data)))
   (get d (la-flat-index c idx)))
 
 (defn linalg/set-at!
   "(linalg/set-at! t value i j ...) - store one element; returns t."
   [t value & idx]
-  (when (= :metal (t :device))
-    (error "linalg/set-at!: Metal tensors are immutable; transfer to :cpu first"))
+  (when (la-gpu? (t :device))
+    (errorf "linalg/set-at!: %s tensors are immutable; transfer to :cpu first" (la-gpu-name (t :device))))
   (put (t :data) (la-flat-index t idx) value)
   t)
 

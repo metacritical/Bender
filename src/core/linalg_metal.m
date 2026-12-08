@@ -1,6 +1,7 @@
-/* AI-authored synchronous macOS f32 Metal bridge. No external shader tools. */
+/* AI-authored synchronous macOS f32 Metal storage and Metal/MPS GEMM bridge. */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
+#import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 #import <dispatch/dispatch.h>
 #import <AvailabilityMacros.h>
 
@@ -15,6 +16,7 @@
  * Make, Meson and the AOT driver. No Clang module cache is needed. */
 __asm__(".linker_option \"-framework\",\"Metal\"\n"
         ".linker_option \"-framework\",\"Foundation\"\n"
+        ".linker_option \"-framework\",\"MetalPerformanceShaders\"\n"
         ".linker_option \"-lobjc\"\n");
 
 #define BENDER_METAL_TILE 8
@@ -55,8 +57,10 @@ static id<MTLDevice> linalg_metal_device;
 static id<MTLCommandQueue> linalg_metal_queue;
 static id<MTLComputePipelineState> linalg_metal_pipeline;
 static BenderMetalInfo linalg_metal_info;
-static BenderMetalError linalg_metal_init_error;
+static BenderMetalError linalg_metal_storage_error;
+static BenderMetalError linalg_metal_pipeline_error;
 static _Atomic uint64_t linalg_metal_completed_matmuls;
+static _Atomic uint64_t linalg_mps_completed_matmuls;
 
 static void metal_error(BenderMetalError *error, const char *message) {
     if (error) {
@@ -74,51 +78,21 @@ static void metal_ns_error(BenderMetalError *error, const char *prefix, NSError 
     }
 }
 
-static int metal_ready(BenderMetalError *error) {
+/* Buffer allocation and blits must not depend on whether MSL can compile. */
+static int metal_storage_ready(BenderMetalError *error) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         @autoreleasepool {
             if (@available(macOS 10.14, *)) {
                 id<MTLDevice> device = MTLCreateSystemDefaultDevice();
                 if (!device) {
-                    metal_error(&linalg_metal_init_error, "Metal has no system default device");
-                    linalg_metal_init_error.capability_missing = 1;
+                    metal_error(&linalg_metal_storage_error, "Metal has no system default device");
+                    linalg_metal_storage_error.capability_missing = 1;
                     return;
                 }
                 id<MTLCommandQueue> queue = [device newCommandQueue];
                 if (!queue) {
-                    metal_error(&linalg_metal_init_error, "Metal could not create a command queue");
-                    return;
-                }
-                NSError *detail = nil;
-                MTLCompileOptions *options = [MTLCompileOptions new];
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
-                if (@available(macOS 15.0, *)) {
-                    options.mathMode = MTLMathModeSafe;
-                } else
-#endif
-                {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-                    options.fastMathEnabled = NO;
-#pragma clang diagnostic pop
-                }
-                id<MTLLibrary> library = [device newLibraryWithSource:linalg_metal_source
-                                                              options:options error:&detail];
-                if (!library) {
-                    metal_ns_error(&linalg_metal_init_error, "Metal could not compile the f32 shader", detail);
-                    return;
-                }
-                id<MTLFunction> function = [library newFunctionWithName:@"bender_f32_matmul"];
-                if (!function) {
-                    metal_error(&linalg_metal_init_error, "Metal f32 shader entry point was not found");
-                    return;
-                }
-                detail = nil;
-                id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
-                                                                                              error:&detail];
-                if (!pipeline || pipeline.maxTotalThreadsPerThreadgroup < BENDER_METAL_TILE * BENDER_METAL_TILE) {
-                    metal_ns_error(&linalg_metal_init_error, "Metal could not create the f32 compute pipeline", detail);
+                    metal_error(&linalg_metal_storage_error, "Metal could not create a command queue");
                     return;
                 }
                 const char *name = device.name.UTF8String;
@@ -128,26 +102,92 @@ static int metal_ready(BenderMetalError *error) {
                 if (@available(macOS 10.15, *)) linalg_metal_info.unified_memory = device.hasUnifiedMemory;
                 linalg_metal_device = device;
                 linalg_metal_queue = queue;
-                linalg_metal_pipeline = pipeline;
             } else {
-                metal_error(&linalg_metal_init_error, "Metal f32 backend requires macOS 10.14 or newer");
-                linalg_metal_init_error.capability_missing = 1;
+                metal_error(&linalg_metal_storage_error, "Metal f32 backend requires macOS 10.14 or newer");
+                linalg_metal_storage_error.capability_missing = 1;
             }
         }
     });
-    if (!linalg_metal_pipeline) {
-        if (error) *error = linalg_metal_init_error;
+    if (!linalg_metal_queue) {
+        if (error) *error = linalg_metal_storage_error;
         return 0;
     }
     metal_error(error, "");
     return 1;
 }
 
+static int metal_pipeline_ready(BenderMetalError *error) {
+    if (!metal_storage_ready(error)) return 0;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        @autoreleasepool {
+            NSError *detail = nil;
+            MTLCompileOptions *options = [MTLCompileOptions new];
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
+            if (@available(macOS 15.0, *)) {
+                options.mathMode = MTLMathModeSafe;
+            } else
+#endif
+            {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                options.fastMathEnabled = NO;
+#pragma clang diagnostic pop
+            }
+            id<MTLLibrary> library = [linalg_metal_device newLibraryWithSource:linalg_metal_source
+                                                                      options:options error:&detail];
+            if (!library) {
+                metal_ns_error(&linalg_metal_pipeline_error, "Metal could not compile the f32 shader", detail);
+                return;
+            }
+            id<MTLFunction> function = [library newFunctionWithName:@"bender_f32_matmul"];
+            if (!function) {
+                metal_error(&linalg_metal_pipeline_error, "Metal f32 shader entry point was not found");
+                return;
+            }
+            detail = nil;
+            id<MTLComputePipelineState> pipeline = [linalg_metal_device newComputePipelineStateWithFunction:function
+                                                                                                  error:&detail];
+            if (!pipeline || pipeline.maxTotalThreadsPerThreadgroup < BENDER_METAL_TILE * BENDER_METAL_TILE) {
+                metal_ns_error(&linalg_metal_pipeline_error, "Metal could not create the f32 compute pipeline", detail);
+                return;
+            }
+            linalg_metal_pipeline = pipeline;
+        }
+    });
+    if (!linalg_metal_pipeline) {
+        if (error) *error = linalg_metal_pipeline_error;
+        return 0;
+    }
+    return 1;
+}
+
+static int mps_ready(BenderMetalError *error) {
+    if (!metal_storage_ready(error)) return 0;
+    if (@available(macOS 10.13, *)) {
+        if (MPSSupportsMTLDevice(linalg_metal_device)) return 1;
+        metal_error(error, "MPS does not support the system default Metal device");
+    } else {
+        metal_error(error, "MPS matrix multiplication is unavailable on this OS");
+    }
+    if (error) error->capability_missing = 1;
+    return 0;
+}
+
 int bender_metal_info(BenderMetalInfo *out, BenderMetalError *error) {
-    if (!metal_ready(error)) return 0;
+    if (!metal_pipeline_ready(error)) return 0;
     if (out) {
         *out = linalg_metal_info;
         out->completed_matmuls = atomic_load_explicit(&linalg_metal_completed_matmuls, memory_order_relaxed);
+    }
+    return 1;
+}
+
+int bender_mps_info(BenderMetalInfo *out, BenderMetalError *error) {
+    if (!mps_ready(error)) return 0;
+    if (out) {
+        *out = linalg_metal_info;
+        out->completed_matmuls = atomic_load_explicit(&linalg_mps_completed_matmuls, memory_order_relaxed);
     }
     return 1;
 }
@@ -210,7 +250,7 @@ static int metal_copy(id<MTLBuffer> src, id<MTLBuffer> dst, size_t bytes, Bender
 BenderMetalBuffer *bender_metal_upload(const void *src, size_t count, BenderMetalError *error) {
     @autoreleasepool {
         size_t bytes;
-        if (!metal_ready(error) || !metal_byte_count(count, &bytes, error)) return NULL;
+        if (!metal_storage_ready(error) || !metal_byte_count(count, &bytes, error)) return NULL;
         if (bytes && !src) {
             metal_error(error, "Metal upload requires a host source");
             return NULL;
@@ -235,7 +275,7 @@ int bender_metal_readback(const BenderMetalBuffer *buf, void *dst, size_t count,
                           BenderMetalError *error) {
     @autoreleasepool {
         size_t bytes;
-        if (!metal_ready(error) || !metal_byte_count(count, &bytes, error)) return 0;
+        if (!metal_storage_ready(error) || !metal_byte_count(count, &bytes, error)) return 0;
         if (!buf || count != buf->count || (bytes && !dst)) {
             metal_error(error, "Metal readback size does not match the buffer or host destination is null");
             return 0;
@@ -265,14 +305,75 @@ static int metal_zero(id<MTLBuffer> buffer, size_t bytes, BenderMetalError *erro
     return metal_completed(command, error);
 }
 
-BenderMetalBuffer *bender_metal_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
-                                       uint32_t m, uint32_t k, uint32_t n,
-                                       BenderMetalCompletion *completion, BenderMetalError *error) {
+static int metal_encode(id<MTLCommandBuffer> command, id<MTLBuffer> a, id<MTLBuffer> b,
+                        id<MTLBuffer> c, uint32_t m, uint32_t k, uint32_t n, BenderMetalError *error) {
+    command.label = @"Bender f32 matmul";
+    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
+    if (!encoder) {
+        metal_error(error, "Metal could not create a compute encoder");
+        return 0;
+    }
+    const uint32_t shape[] = {m, k, n};
+    const NSUInteger tile = BENDER_METAL_TILE;
+    [encoder setComputePipelineState:linalg_metal_pipeline];
+    [encoder setBuffer:a offset:0 atIndex:0];
+    [encoder setBuffer:b offset:0 atIndex:1];
+    [encoder setBuffer:c offset:0 atIndex:2];
+    [encoder setBytes:shape length:sizeof(shape) atIndex:3];
+    [encoder dispatchThreadgroups:MTLSizeMake((n - 1) / tile + 1, (m - 1) / tile + 1, 1)
+            threadsPerThreadgroup:MTLSizeMake(tile, tile, 1)];
+    [encoder endEncoding];
+    return 1;
+}
+
+API_AVAILABLE(macos(10.13))
+static MPSMatrix *mps_packed_matrix(id<MTLBuffer> buffer, uint32_t rows, uint32_t cols) {
+    /* This initializer uses byte offset zero. Match the real allocation's
+     * packed row stride, not the SDK's optional padded recommendation. */
+    MPSMatrixDescriptor *desc = [MPSMatrixDescriptor matrixDescriptorWithRows:rows columns:cols
+                                       rowBytes:(NSUInteger)cols * sizeof(float) dataType:MPSDataTypeFloat32];
+    return desc ? [[MPSMatrix alloc] initWithBuffer:buffer descriptor:desc] : nil;
+}
+
+static int mps_encode(id<MTLCommandBuffer> command, id<MTLBuffer> a, id<MTLBuffer> b,
+                      id<MTLBuffer> c, uint32_t m, uint32_t k, uint32_t n, BenderMetalError *error) {
+    if (@available(macOS 10.13, *)) {
+        @try {
+            MPSMatrix *left = mps_packed_matrix(a, m, k);
+            MPSMatrix *right = mps_packed_matrix(b, k, n);
+            MPSMatrix *result = mps_packed_matrix(c, m, n);
+            MPSMatrixMultiplication *op = [[MPSMatrixMultiplication alloc] initWithDevice:linalg_metal_device
+                transposeLeft:NO transposeRight:NO resultRows:m resultColumns:n interiorColumns:k alpha:1.0 beta:0.0];
+            if (!left || !right || !result || !op) {
+                metal_error(error, "MPS could not create f32 matrix multiplication objects");
+                return 0;
+            }
+            command.label = @"Bender MPS f32 matrix multiplication";
+            [op encodeToCommandBuffer:command leftMatrix:left rightMatrix:right resultMatrix:result];
+            return 1;
+        } @catch (NSException *exception) {
+            if (error) {
+                const char *reason = exception.reason.UTF8String;
+                error->capability_missing = 0;
+                snprintf(error->message, sizeof(error->message), "MPS could not encode f32 matmul: %s",
+                         reason ? reason : "Objective-C exception");
+            }
+            return 0;
+        }
+    }
+    metal_error(error, "MPS matrix multiplication is unavailable on this OS");
+    if (error) error->capability_missing = 1;
+    return 0;
+}
+
+static BenderMetalBuffer *metal_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
+                                     uint32_t m, uint32_t k, uint32_t n, int mps,
+                                     BenderMetalCompletion *completion, BenderMetalError *error) {
     if (completion) *completion = BENDER_METAL_NO_COMMAND;
     @autoreleasepool {
         uint64_t ac = (uint64_t)m * k, bc = (uint64_t)k * n, cc = (uint64_t)m * n;
         size_t bytes;
-        if (!metal_ready(error)) return NULL;
+        if (!(mps ? mps_ready(error) : metal_pipeline_ready(error))) return NULL;
         /* Zero-offset packed prefixes may share larger allocations. */
         if (!a || !b || a->count < ac || b->count < bc) {
             metal_error(error, "Metal matmul dimensions exceed the f32 input buffer lengths");
@@ -292,25 +393,30 @@ BenderMetalBuffer *bender_metal_matmul(const BenderMetalBuffer *a, const BenderM
             return metal_keep(dst, (size_t)cc, error);
         }
         id<MTLCommandBuffer> command = [linalg_metal_queue commandBuffer];
-        command.label = @"Bender f32 matmul";
-        id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
-        if (!encoder) {
-            metal_error(error, "Metal could not create a compute encoder");
+        if (!command) {
+            metal_error(error, "Metal could not create a compute command buffer");
             return NULL;
         }
-        const uint32_t shape[] = {m, k, n};
-        const NSUInteger tile = BENDER_METAL_TILE;
-        [encoder setComputePipelineState:linalg_metal_pipeline];
-        [encoder setBuffer:(__bridge id<MTLBuffer>)a->retained_buffer offset:0 atIndex:0];
-        [encoder setBuffer:(__bridge id<MTLBuffer>)b->retained_buffer offset:0 atIndex:1];
-        [encoder setBuffer:dst offset:0 atIndex:2];
-        [encoder setBytes:shape length:sizeof(shape) atIndex:3];
-        [encoder dispatchThreadgroups:MTLSizeMake((n - 1) / tile + 1, (m - 1) / tile + 1, 1)
-                threadsPerThreadgroup:MTLSizeMake(tile, tile, 1)];
-        [encoder endEncoding];
+        id<MTLBuffer> left = (__bridge id<MTLBuffer>)a->retained_buffer;
+        id<MTLBuffer> right = (__bridge id<MTLBuffer>)b->retained_buffer;
+        if (!(mps ? mps_encode(command, left, right, dst, m, k, n, error)
+                  : metal_encode(command, left, right, dst, m, k, n, error))) return NULL;
         if (!metal_completed(command, error)) return NULL;
-        atomic_fetch_add_explicit(&linalg_metal_completed_matmuls, 1, memory_order_relaxed);
-        if (completion) *completion = BENDER_METAL_COMPUTE_COMPLETED;
+        atomic_fetch_add_explicit(mps ? &linalg_mps_completed_matmuls : &linalg_metal_completed_matmuls,
+                                  1, memory_order_relaxed);
+        if (completion) *completion = mps ? BENDER_MPS_COMPUTE_COMPLETED : BENDER_METAL_COMPUTE_COMPLETED;
         return metal_keep(dst, (size_t)cc, error);
     }
+}
+
+BenderMetalBuffer *bender_metal_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
+                                       uint32_t m, uint32_t k, uint32_t n,
+                                       BenderMetalCompletion *completion, BenderMetalError *error) {
+    return metal_matmul(a, b, m, k, n, 0, completion, error);
+}
+
+BenderMetalBuffer *bender_mps_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
+                                     uint32_t m, uint32_t k, uint32_t n,
+                                     BenderMetalCompletion *completion, BenderMetalError *error) {
+    return metal_matmul(a, b, m, k, n, 1, completion, error);
 }

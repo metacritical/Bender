@@ -336,9 +336,9 @@ if host_machine.system() == 'darwin'
   add_languages('objc', native : false)
   metal_src = files('src/core/linalg_metal.m')
   metal_cflags = ['-DBENDER_LINALG_METAL']
-  bender_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation'])
+  bender_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders'])
 endif
-metal_objcflags = ['-std=c11', '-fobjc-arc', '-fvisibility=hidden']
+metal_objcflags = ['-std=c11', '-fobjc-arc', '-fobjc-arc-exceptions', '-fvisibility=hidden']
 
 # Build boot binary
 bender_boot = executable('bender-boot', core_src, boot_src,
@@ -425,7 +425,7 @@ if meson.is_cross_build()
     add_languages('objc', native : true)
     native_metal_src = files('src/core/linalg_metal.m')
     native_metal_cflags = ['-DBENDER_LINALG_METAL']
-    bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation'], native : true)
+    bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders'], native : true)
   endif
   bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src,
     include_directories : incdir,
@@ -491,6 +491,7 @@ test_files = [
   'test/suite-inttypes.ben',
   'test/suite-tvec.ben',
   'test/suite-linalg-metal.ben',
+  'test/suite-linalg-mps.ben',
   'test/suite-io.ben',
   'test/suite-marsh.ben',
   'test/suite-math.ben',

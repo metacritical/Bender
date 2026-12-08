@@ -42,7 +42,7 @@
   dst)
 
 # AI-authored: GPU storage is opaque; host views are materialized explicitly.
-(defn- la-metal-host [t]
+(defn- la-gpu-host [t]
   (la-make :f32 (linalg/metal-readback (t :data))
            (t :shape) (t :strides) (t :offset) :cpu))
 
@@ -50,10 +50,10 @@
   "A row-major contiguous copy of t (t itself when it already is)."
   [t]
   (def t ((la-late :eval) t))
-  (when (= :metal (t :device))
+  (when (la-gpu? (t :device))
     (if (and (la-contig? t) (= 0 (t :offset))) (break t))
-    (def c (linalg/contiguous (la-metal-host t)))
-    (break (la-make :f32 (c :data) (c :shape) (c :strides) 0 :metal)))
+    (def c (linalg/contiguous (la-gpu-host t)))
+    (break (la-make :f32 (c :data) (c :shape) (c :strides) 0 (t :device))))
   (if (and (la-contig? t) (= 0 (t :offset))) t
     (do
       (def out (la-new (t :dtype) (t :shape) (t :device)))
@@ -64,7 +64,7 @@
   "The elements of t as a flat array in row-major order."
   [t]
   (def t ((la-late :eval) t))
-  (def c (linalg/contiguous (if (= :metal (t :device)) (la-metal-host t) t)))
+  (def c (linalg/contiguous (if (la-gpu? (t :device)) (la-gpu-host t) t)))
   (def d (c :data))
   (def n (la-numel-of (c :shape)))
   # A zero-offset contiguous view may share a longer backing vector.
@@ -76,7 +76,7 @@
   "The elements of t as nested arrays (a number for a 0-d tensor)."
   [t]
   (def t ((la-late :eval) t))
-  (def c (linalg/contiguous (if (= :metal (t :device)) (la-metal-host t) t)))
+  (def c (linalg/contiguous (if (la-gpu? (t :device)) (la-gpu-host t) t)))
   (def d (c :data))
   (def shape (c :shape))
   (defn build [k o]
@@ -206,12 +206,17 @@
 (defn linalg/vcat "(linalg/vcat a b ...) - [a; b; ...]: stack matrices vertically." [& ts] (linalg/cat 0 ;ts))
 
 (defn linalg/to
-  "Transfer a tensor to :cpu or explicit :metal. Metal requires :f32. Same-device returns t."
+  ``Transfer a tensor to :cpu, :metal or :mps. GPU devices require :f32.
+  Same-device returns t; Metal and MPS share storage so switching between
+  them preserves the same GPU buffer and view.``
   [t device]
   (def t ((la-late :eval) t))
   (def dev (la-check-device-dtype (linalg/resolve-device device) (t :dtype)))
-  (if (= dev (t :device)) (break t))
-  (def c (linalg/contiguous (if (= :metal (t :device)) (la-metal-host t) t)))
+  (def src (t :device))
+  (if (= dev src) (break t))
+  (when (and (la-gpu? src) (la-gpu? dev))
+    (break (la-make (t :dtype) (t :data) (t :shape) (t :strides) (t :offset) dev)))
+  (def c (linalg/contiguous (if (la-gpu? src) (la-gpu-host t) t)))
   (def n (la-numel-of (c :shape)))
   (def d (c :data))
   (la-make (c :dtype) (if (< n (tvec/length d)) (tvec/slice d 0 n) d)

@@ -1,4 +1,4 @@
-/* AI-authored standalone qualification of the actual Metal compute bridge. */
+/* AI-authored standalone qualification of the Metal and MPS compute bridge. */
 #include "../../src/core/linalg_metal.h"
 #include <float.h>
 #include <inttypes.h>
@@ -12,6 +12,71 @@
         return 1; \
     } \
 } while (0)
+
+static int test_mps(void) {
+    BenderMetalInfo mps, metal, after;
+    BenderMetalError error = {0};
+    if (!bender_mps_info(&mps, &error)) {
+        REQUIRE(error.capability_missing);
+        printf("MPS SKIP: %s\n", error.message);
+        return 0;
+    }
+    REQUIRE(bender_metal_info(&metal, &error));
+    REQUIRE(mps.registry_id == metal.registry_id);
+    enum { m = 17, k = 7, n = 13 };
+    /* The left matrix describes a packed prefix of the original allocation. */
+    float aa[m*k + 3], bb[k*n], cc[m*n];
+    for (int i = 0; i < m*k + 3; i++) aa[i] = (i % 23 - 11) / 13.0f;
+    for (int i = 0; i < k*n; i++) bb[i] = (i % 11 - 5) / 7.0f;
+    BenderMetalBuffer *a = bender_metal_upload(aa, m*k + 3, &error);
+    BenderMetalBuffer *b = bender_metal_upload(bb, k*n, &error);
+    REQUIRE(a && b);
+    BenderMetalCompletion completion;
+    REQUIRE(!bender_mps_matmul(a, b, UINT32_MAX, k, n, &completion, &error));
+    REQUIRE(completion == BENDER_METAL_NO_COMMAND);
+    REQUIRE(!bender_mps_matmul(a, b, m, k + 1, n, &completion, &error));
+    REQUIRE(completion == BENDER_METAL_NO_COMMAND);
+    BenderMetalBuffer *c = bender_mps_matmul(a, b, m, k, n, &completion, &error);
+    REQUIRE(c && completion == BENDER_MPS_COMPUTE_COMPLETED);
+    bender_metal_release(a);
+    bender_metal_release(b);
+    REQUIRE(bender_metal_readback(c, cc, m*n, &error));
+    double maximum_error = 0;
+    for (int i = 0; i < m; i++) for (int j = 0; j < n; j++) {
+        double ref = 0, scale = 0;
+        for (int p = 0; p < k; p++) {
+            double product = (double)aa[i*k+p] * bb[p*n+j];
+            ref += product;
+            scale += fabs(product);
+        }
+        double diff = fabs((double)cc[i*n+j] - ref);
+        REQUIRE(diff <= 2 * k * FLT_EPSILON * scale);
+        if (maximum_error < diff) maximum_error = diff;
+    }
+    bender_metal_release(c);
+    BenderMetalBuffer *empty = bender_metal_upload(NULL, 0, &error);
+    REQUIRE(empty);
+    c = bender_mps_matmul(empty, empty, 3, 0, 5, &completion, &error);
+    REQUIRE(c && completion == BENDER_METAL_BLIT_COMPLETED);
+    REQUIRE(bender_metal_readback(c, cc, 15, &error));
+    for (int i = 0; i < 15; i++) REQUIRE(cc[i] == 0 && !signbit(cc[i]));
+    bender_metal_release(c);
+    REQUIRE(!bender_mps_matmul(empty, empty, UINT32_MAX, 0, UINT32_MAX, &completion, &error));
+    REQUIRE(completion == BENDER_METAL_NO_COMMAND);
+    c = bender_mps_matmul(empty, empty, 0, 17, 0, &completion, &error);
+    REQUIRE(c && completion == BENDER_METAL_NO_COMMAND);
+    REQUIRE(bender_metal_readback(c, NULL, 0, &error));
+    bender_metal_release(c);
+    bender_metal_release(empty);
+    REQUIRE(bender_metal_info(&after, &error));
+    REQUIRE(after.completed_matmuls == metal.completed_matmuls);
+    REQUIRE(bender_mps_info(&after, &error));
+    REQUIRE(after.completed_matmuls == mps.completed_matmuls + 1);
+    printf("MPSMatrixMultiplication: %s; %dx%d by %dx%d; MTLCommandBufferStatusCompleted; "
+           "all %d values match cancellation-aware tolerance; max abs error=%.9g; "
+           "MPS counter +1, Metal counter unchanged\n", mps.name, m, k, k, n, m*n, maximum_error);
+    return 0;
+}
 
 int main(void) {
     BenderMetalInfo info;
@@ -77,5 +142,5 @@ int main(void) {
     bender_metal_release(c);
     bender_metal_release(empty);
     puts("Metal upload/readback, bounds, zero dimensions and ownership: PASS");
-    return 0;
+    return test_mps();
 }

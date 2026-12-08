@@ -280,13 +280,14 @@
   (unless (and (= 2 (length sa)) (= 2 (length sb)) (= (sa 1) (sb 0)))
     (errorf "linalg/matmul: shapes %v and %v do not multiply" sa sb))
   (def m (sa 0)) (def p (sa 1)) (def n (sb 1))
-  (when (or (= :metal (a :device)) (= :metal (b :device)))
-    (unless (= :metal (a :device) (b :device))
+  (def dev (a :device))
+  (when (or (la-gpu? dev) (la-gpu? (b :device)))
+    (unless (= dev (b :device))
       (error "linalg/matmul: mixed devices require explicit linalg/to"))
-    (when fp (error "linalg/matmul: Metal does not implement CPU :fp modes"))
+    (when fp (errorf "linalg/matmul: %s does not implement CPU :fp modes" (la-gpu-name dev)))
     (def aa (linalg/contiguous a)) (def bb (linalg/contiguous b))
-    (break (la-make :f32 (linalg/metal-matmul (aa :data) (bb :data) m p n)
-                    [m n] [n 1] 0 :metal)))
+    (def dispatch (if (= dev :metal) linalg/metal-matmul linalg/mps-matmul))
+    (break (la-make :f32 (dispatch (aa :data) (bb :data) m p n) [m n] [n 1] 0 dev)))
   (def dt (la-promote [a b]))
   # Gram fusion: (transpose X) * X on the same storage -> no transposed copy.
   (def gram (and (= (a :data) (b :data)) (= (a :offset) (b :offset))
@@ -316,9 +317,11 @@
   not limited by that variable). :fp
   :exact (default) or :fma: every C[i,j] is the fold over k of
   (math/fma A[i,k] B[k,j] acc) from +0.0 (one rounding per k; also
-  deterministic and thread-count independent). Explicit :metal requires two
-  f32 tensors and uses increasing-k f32 FMA on the GPU, not VM-exact CPU
-  arithmetic. Metal rejects explicit CPU :fp modes; transfer devices with linalg/to.``
+  deterministic and thread-count independent). Explicit GPU products require
+  two f32 tensors on the same device. :metal uses increasing-k f32 FMA;
+  :mps uses Apple's MPSMatrixMultiplication with its own summation order.
+  Neither is VM-exact CPU arithmetic or accepts CPU :fp modes. Use linalg/to
+  to transfer devices.``
   [a b & opts]
   (if (la-any-node a b) (break ((la-late :node) :matmul [a b] (la-opts opts))))
   (la-cross)
@@ -327,8 +330,8 @@
 
 (defn linalg/gram
   ``(linalg/gram a &keys :fp) - AᵀA without forming the transpose.
-  CPU is symmetric with matmul's exact/:fma contract. Explicit Metal uses
-  f32 GPU matmul and does not accept CPU :fp modes.``
+  CPU is symmetric with matmul's exact/:fma contract. Explicit Metal or MPS
+  uses f32 GPU matmul and does not accept CPU :fp modes.``
   [a & opts]
   (if (la-any-node a) (break ((la-late :node) :gram [a] (la-opts opts))))
   (la-cross)

@@ -74,14 +74,14 @@
   (each o outs (la-walk o seen order))
   order)
 
-# Metal batching is not implemented. Inspect reachable tensor leaves before RNG work.
-(defn- la-reject-metal-graph [outs]
+# GPU batching is not implemented. Inspect reachable tensor leaves before RNG work.
+(defn- la-reject-gpu-graph [outs]
   (def seen @{})
   (defn visit [x]
     (when (and (table? x) (not (seen x)))
       (put seen x true)
-      (when (= :metal (x :device))
-        (error "linalg/map-eval: Metal batching is not supported; evaluate explicitly"))
+      (when (la-gpu? (x :device))
+        (errorf "linalg/map-eval: %s batching is not supported; evaluate explicitly" (la-gpu-name (x :device))))
       (when (x :linalg/node) (each a (x :args) (visit a)))))
   (each x outs (visit x)))
 
@@ -92,8 +92,8 @@
   # Check every reachable RNG before drawing from any captured stream.
   (each r rngs
     (def dev (la-check-device-dtype (la-opt-device (r :attrs)) (r :dtype)))
-    (when (= :metal dev)
-      (error "linalg: lazy Metal RNG is not supported; create and transfer eagerly")))
+    (when (la-gpu? dev)
+      (errorf "linalg: lazy %s RNG is not supported; create and transfer eagerly" (la-gpu-name dev))))
   rngs)
 
 (defn- la-pow2? [p]

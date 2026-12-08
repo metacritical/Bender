@@ -200,7 +200,7 @@ LDCONFIG:=ldconfig "$(LIBDIR)"
 # Check OS
 UNAME?=$(shell uname -s)
 ifeq ($(UNAME), Darwin)
-	BENDER_METAL_FRAMEWORKS=-framework Metal -framework Foundation
+	BENDER_METAL_FRAMEWORKS=-framework Metal -framework Foundation -framework MetalPerformanceShaders
 	CLIBS:=$(CLIBS) -ldl $(BENDER_METAL_FRAMEWORKS)
 	BENDER_METAL_CFLAGS=-DBENDER_LINALG_METAL
 	SONAME_SETTER:=-Wl,-install_name,
@@ -585,7 +585,7 @@ endif
 
 build/core/linalg_metal.o: src/core/linalg_metal.m src/core/linalg_metal.h Makefile
 	@mkdir -p $(@D)
-	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -c $< -o $@
+	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -fobjc-arc-exceptions -c $< -o $@
 
 build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h src/include/bender-auto-jit.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
@@ -1135,6 +1135,7 @@ test-linalg: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg.ben
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-lazy-device.ben
 	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-metal.ben
+	$(RUN) ./$(BENDER_TARGET) test/suite-linalg-mps.ben
 
 # Focused proof of an actual completed Metal command, independent of the VM.
 .PHONY: test-linalg-metal-bridge

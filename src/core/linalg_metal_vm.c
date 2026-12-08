@@ -67,18 +67,16 @@ static Bender linalg_metal_finish_owner(LinalgMetalOwner *p, const BenderMetalEr
 }
 #endif
 
-BENDER_CORE_FN(cfun_linalg_metal_info, "(linalg/metal-info)",
-               "Internal: capability, system Metal device properties, completed compute commands.") {
-    (void) argv;
-    bender_fixarity(argc, 0);
+static Bender linalg_gpu_info(int mps) {
 #ifdef LINALG_METAL_BUILT
     BenderMetalError error = {0};
     BenderMetalInfo info;
-    if (bender_metal_info(&info, &error)) {
+    if (mps ? bender_mps_info(&info, &error) : bender_metal_info(&info, &error)) {
         char registry[19];
         snprintf(registry, sizeof(registry), "0x%016" PRIx64, info.registry_id);
-        BenderKV *st = bender_struct_begin(6);
+        BenderKV *st = bender_struct_begin(mps ? 7 : 6);
         bender_struct_put(st, bender_ckeywordv("available"), bender_wrap_true());
+        if (mps) bender_struct_put(st, bender_ckeywordv("backend"), bender_ckeywordv("mps-matrix-multiplication"));
         bender_struct_put(st, bender_ckeywordv("name"), bender_cstringv(info.name));
         bender_struct_put(st, bender_ckeywordv("registry-id"), bender_cstringv(registry));
         bender_struct_put(st, bender_ckeywordv("unified-memory"), bender_wrap_boolean(info.unified_memory));
@@ -88,12 +86,27 @@ BENDER_CORE_FN(cfun_linalg_metal_info, "(linalg/metal-info)",
     }
     const char *reason = error.message;
 #else
-    const char *reason = "Metal backend was not built for this runtime";
+    const char *reason = mps ? "MPS backend was not built for this runtime"
+                             : "Metal backend was not built for this runtime";
 #endif
     BenderKV *st = bender_struct_begin(2);
     bender_struct_put(st, bender_ckeywordv("available"), bender_wrap_false());
     bender_struct_put(st, bender_ckeywordv("reason"), bender_cstringv(reason));
     return bender_wrap_struct(bender_struct_end(st));
+}
+
+BENDER_CORE_FN(cfun_linalg_metal_info, "(linalg/metal-info)",
+               "Internal: capability, system Metal device properties, completed compute commands.") {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    return linalg_gpu_info(0);
+}
+
+BENDER_CORE_FN(cfun_linalg_mps_info, "(linalg/mps-info)",
+               "Internal: MPS capability, system Metal device properties, completed MPS matrix products.") {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    return linalg_gpu_info(1);
 }
 
 BENDER_CORE_FN(cfun_linalg_metal_upload, "(linalg/metal-upload f32-tvec)",
@@ -133,9 +146,7 @@ BENDER_CORE_FN(cfun_linalg_metal_readback, "(linalg/metal-readback buffer)",
 #endif
 }
 
-BENDER_CORE_FN(cfun_linalg_metal_matmul, "(linalg/metal-matmul a b m k n)",
-               "Internal: synchronous row-major f32 Metal GEMM into a new Metal buffer.") {
-    bender_fixarity(argc, 5);
+static Bender linalg_gpu_matmul(const Bender *argv, int mps) {
 #ifdef LINALG_METAL_BUILT
     LinalgMetalOwner *a = linalg_metal_get_owner(argv, 0);
     LinalgMetalOwner *b = linalg_metal_get_owner(argv, 1);
@@ -144,12 +155,26 @@ BENDER_CORE_FN(cfun_linalg_metal_matmul, "(linalg/metal-matmul a b m k n)",
     linalg_metal_check_bytes(count);
     LinalgMetalOwner *c = linalg_metal_new_owner((size_t)count);
     BenderMetalError error = {0};
-    c->native = bender_metal_matmul(a->native, b->native, m, k, n, NULL, &error);
+    c->native = mps ? bender_mps_matmul(a->native, b->native, m, k, n, NULL, &error)
+                    : bender_metal_matmul(a->native, b->native, m, k, n, NULL, &error);
     return linalg_metal_finish_owner(c, &error);
 #else
     (void) argv;
-    bender_panic("linalg: device :metal is not available in this build");
+    bender_panic(mps ? "linalg: device :mps is not available in this build"
+                     : "linalg: device :metal is not available in this build");
 #endif
+}
+
+BENDER_CORE_FN(cfun_linalg_metal_matmul, "(linalg/metal-matmul a b m k n)",
+               "Internal: synchronous row-major f32 Metal GEMM into a new Metal buffer.") {
+    bender_fixarity(argc, 5);
+    return linalg_gpu_matmul(argv, 0);
+}
+
+BENDER_CORE_FN(cfun_linalg_mps_matmul, "(linalg/mps-matmul a b m k n)",
+               "Internal: synchronous row-major f32 MPSMatrixMultiplication into a new Metal buffer.") {
+    bender_fixarity(argc, 5);
+    return linalg_gpu_matmul(argv, 1);
 }
 
 void bender_lib_linalg_metal(BenderTable *env) {
@@ -158,6 +183,8 @@ void bender_lib_linalg_metal(BenderTable *env) {
         BENDER_CORE_REG("linalg/metal-upload", cfun_linalg_metal_upload),
         BENDER_CORE_REG("linalg/metal-readback", cfun_linalg_metal_readback),
         BENDER_CORE_REG("linalg/metal-matmul", cfun_linalg_metal_matmul),
+        BENDER_CORE_REG("linalg/mps-info", cfun_linalg_mps_info),
+        BENDER_CORE_REG("linalg/mps-matmul", cfun_linalg_mps_matmul),
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);
