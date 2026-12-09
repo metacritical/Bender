@@ -1269,6 +1269,11 @@ test-quicksort-signed-zero: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_V
 	@test -z '$(RUN)' || { echo 'test-quicksort-signed-zero does not support cross-RUN' >&2; exit 1; }
 	QUICKSORT_PORTS='$(or $(QUICKSORT_PORTS),0)' $(PYTHON) -B bench/micro/aot-parity/quicksort/check-signed-zero.py $(QUICKSORT_AOT_FLAGS)
 
+# AI-authored Game receipt replay: no builds or benchmark processes.
+.PHONY: test-game-receipts
+test-game-receipts:
+	$(PYTHON) -B bench/benchmarksgame/test_game_receipts.py
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)

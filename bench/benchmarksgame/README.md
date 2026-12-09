@@ -119,6 +119,13 @@ preserves the main frame's emitted descriptor shape apart from two closure
 selection operands. This tests reachability in the fixture, not actual bytes
 freed or peak RSS.
 
+Run `make test-game-receipts` to exercise the Game measurement writer and
+strict six-arm, nine-row perf receipt reader on AI-authored synthetic data.
+The replay starts no child processes, checks whole-block retry and warmup
+exclusion, and deliberately rejects several malformed packets. The reader
+reconciles the raw logs with separately supplied commands and oracles; it is
+not a provenance seal, quiet-host attestation, or speed score.
+
 Timings, with the native and PGO build path:
 
 ```sh
