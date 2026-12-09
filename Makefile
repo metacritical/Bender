@@ -748,6 +748,18 @@ test-compact-record-footprint:
 	@echo 'The Stage 1 semantic control currently requires macOS.' >&2; exit 2
 endif
 
+# AI-authored pure fake allocator policy: no runtime or interposition linked.
+ALLOCATOR_POLICY_TEST_FLAGS ?=
+.PHONY: test-allocator-policy-model
+test-allocator-policy-model:
+	@mkdir -p build/allocator-policy-model
+	@set -eu; for fixture in edge_cases model; do \
+		$(HOSTCC) $(ALLOCATOR_POLICY_TEST_FLAGS) -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Itest/c \
+			test/c/allocator-policy-fixture/$$fixture.c test/c/allocator-policy-fixture/policy.c \
+			test/c/compact_footprint_ledger_table.c -o build/allocator-policy-model/$$fixture; \
+		$(RUN) ./build/allocator-policy-model/$$fixture; \
+	done
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
