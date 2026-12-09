@@ -44,6 +44,15 @@
             (when (and (= op :mean) (= 0 (la-numel-of ((args 0) :shape))))
               (error "linalg/grad: mean of an empty tensor is unsupported"))
             (put kinds n :scalar))
+      (= op :dot)
+        (do (unless (and (= 2 (length args))
+                         (= :tensor (la-ad-kind (args 0) kinds))
+                         (= :tensor (la-ad-kind (args 1) kinds)))
+              (error "linalg/grad: dot expects two tensors"))
+            (unless (deep= ((args 0) :shape) ((args 1) :shape))
+              (error "linalg/grad: dot requires equal shapes"))
+            (la-opts [:fp ((n :attrs) :fp)])
+            (put kinds n :scalar))
       (= op :transpose)
         (do (unless (and (= 1 (length args)) (la-ad-node? (args 0)))
               (error "linalg/grad: invalid transpose"))
@@ -90,7 +99,8 @@
                                                  :threads ((n :attrs) :threads) :fp ((n :attrs) :fp))]
                 (la-ad-acc grads a da) (la-ad-acc grads b db))
       (let [b (args 1) bv (la-ad-val b vals)]
-        (case op
+        # Dot has the same product pullback, with a scalar upstream adjoint.
+        (case (if (= op :dot) :mul op)
           :add (do (la-ad-acc grads a g) (la-ad-acc grads b g))
           :sub (do (la-ad-acc grads a g) (when (la-ad-node? b) (la-ad-acc grads b (linalg/mul -1 g))))
           :mul (do (when (la-ad-node? a) (la-ad-acc grads a (linalg/mul g bv)))
@@ -102,8 +112,8 @@
 (defn linalg/value-and-grad
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
-  matmul, same-shape/scalar elementwise ops, transpose, sum and nonempty mean,
-  with scalar-node arithmetic.
+  matmul, same-shape dot, same-shape/scalar elementwise ops, transpose, sum
+  and nonempty mean, with scalar-node arithmetic.
   This approximates formal real derivatives, not derivatives of rounding.
   Reachable RNG and unsupported graph nodes are rejected before evaluation;
   arbitrary effects in f during graph construction cannot be rolled back.``
