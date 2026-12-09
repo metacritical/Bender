@@ -1399,6 +1399,12 @@ test-game-spectralnorm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_ST
 	@test -z '$(RUN)' || { echo 'test-game-spectralnorm does not support cross-RUN' >&2; exit 1; }
 	SPECTRALNORM_PORTS='$(or $(SPECTRALNORM_PORTS),0)' SPECTRALNORM_FULL='$(or $(SPECTRALNORM_FULL),0)' $(PYTHON) -B bench/benchmarksgame/check-game-spectralnorm.py $(GAME_SPECTRALNORM_AOT_FLAGS)
 
+# AI-authored narrow bare-hex conversion correctness (no timing).
+.PHONY: test-bare-hex-format
+test-bare-hex-format: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-bare-hex-format does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) -B test/check-bare-hex.py $(BARE_HEX_AOT_FLAGS)
+
 # AI-authored Game receipt replay: no builds or benchmark processes.
 .PHONY: test-game-receipts
 test-game-receipts:
