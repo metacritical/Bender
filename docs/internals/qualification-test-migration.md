@@ -16,7 +16,7 @@ These entries are pending unless marked otherwise. Names such as R115 identify h
 
 | Area | Additional coverage to make rerunnable |
 |---|---|
-| Native integer ranges, R115–116/118 | Mixed integral/fractional stops, header refusal vs sticky body guard, inclusive signed limit, intact error prefix, ordered native stores and heap/refill controls. |
+| Native integer ranges, R115–116/118 | **Ported:** `make test-native-mixed-range` checks mixed carry, exact state and error prefixes in VM and AOT, with forced, heap/GC and no-refill controls. `make test-native-mixed-range NATIVE_EXECUTORS=1 MIXED_RANGE_AOT_FLAGS=--native` also checks exact guard and ordered generated stores on supported ARM64 builds. Force-deopt does not turn these ordinary paths off; the probe does not count hidden VM writes. |
 | Local Game qualification, R13/24/48–49/60/82/83/98/100–101/104/117/123 | Strict raw writer/reader round trips, transfer/seal and two-window negative controls using synthetic data, plus reproducible preparation and row-specific comparator eligibility; no synthetic performance results. |
 | Game port semantics, R84–97/99/105–107 | Format/output and equivalence checks (regex overlap, k-nucleotide histogram/table variants, FASTA RNG, revcomp wrapping, fannkuch, spectral/nbody FP, tree object identity, PBM strict FP). |
 | Mandelbrot capacity, R129 | **Ported:** 100-width candidate VM/AOT sweep with independent pixels/row padding and exact stock rejections. |

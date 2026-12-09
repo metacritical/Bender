@@ -1,0 +1,18 @@
+# AI-authored loop-range continuation witness: an integral carried value can
+# become fractional after several stores, then return to an integral value.
+(defn g-mixed [start offsets out n]
+  (var state start)
+  (for i 0 n
+    (set state (mod (+ state (offsets i)) 17))
+    (put out i state))
+  state)
+
+(defn check [tag start off]
+  (def out (array/new-filled (length off) :unused))
+  (def fb (fiber/new (fn [] (g-mixed start off out (length off))) :e))
+  (var result (resume fb))
+  (when (= :error (fiber/status fb))
+    (def top ((debug/stack fb) 0))
+    (set result (string (top :name) "@" (top :pc)
+                        ":" (peg/replace-all ~(* "0x" :h+) "0xADDR" (string result)))))
+  (print (string tag " " (fiber/status fb) " " (string/format "%q" result) " " (string/format "%q" out))))

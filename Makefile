@@ -1442,6 +1442,12 @@ test-native-int-ranges: $(NATIVE_TEST_RUNTIME)
 	else BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' BENDER_INT_RANGES_CFLAGS='$(BUILD_CFLAGS)' sh test/suite-native-int-ranges.sh; fi
 
+# AI-authored mixed integer/fractional carry and route witness.
+.PHONY: test-native-mixed-range
+test-native-mixed-range: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-native-mixed-range does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) -B test/check-native-mixed-range.py $(MIXED_RANGE_AOT_FLAGS)
+
 # AI-authored Phase 3h gate: inline executor helpers (borrowed-view polls,
 # inline array/buffer stores and buffer reads) against the interpreter,
 # including an ev quantum interleaving and the GC verifiers.
