@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """AI-authored binary SHA-256 padding regression for stock and literal masks."""
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
 import sys
@@ -76,14 +77,27 @@ def check(bender, native, work, env):
         inputs.append(name + "\n")
     args = "".join(inputs).encode("ascii")
     expected = "".join(f"{len(v)} {d}\n" for v, d in zip(payloads, digests)).encode("ascii")
-    for arm, body in (("stock", core), ("literal masks", literal_variant(core))):
-        source = work / (arm.replace(" ", "-") + ".ben")
+    routes = os.environ.get("SHA_ROUTE_PROBE", "0")
+    if routes not in ("0", "1") or (routes == "1" and not native):
+        raise ValueError("SHA_ROUTE_PROBE must be 0 or 1 and requires --native when set")
+    blocks = sum((len(msg) + 72) // 64 for msg in payloads)
+    if blocks != 3330:
+        raise ValueError("SHA padded block count changed")
+    probes = 0
+    for literal, body in ((False, core), (True, literal_variant(core))):
+        arm = "literal-masks" if literal else "stock"
+        source = work / (arm + ".ben")
         image = source.with_suffix(".img")
         source.write_text(body + DRIVER, encoding="utf-8")
         build_image(bender, source, image, work, env, native)
         for mode, cmd in (("VM", [bender, "--no-jit", source]), ("AOT", [image])):
             check_output(run(cmd, work, env, input_bytes=args), expected, f"SHA {arm} {mode}")
+        if routes == "1":
+            from route_probe import check_routes
+            probes += check_routes(bender, source, work, env, literal, args, expected, blocks)
     print(f"SHA-256 ({'native' if native else 'plain'} AOT): {len(payloads)*4} exact digests and lengths")
+    if probes:
+        print(f"SHA probe: {probes} validated route and budget relinks; {probes*len(payloads)} exact digest rows")
 
 
 if __name__ == "__main__":

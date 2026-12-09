@@ -1,10 +1,6 @@
 """AI-authored opt-in exact-codegen nbody final-store probes; not timing code."""
-import os
-import platform
-import re
-import shutil
-
-from qualification_runtime import ROOT, replace_once, run
+from qualification_native import NativeProbe, frame_bounds, strip_bounds
+from qualification_runtime import replace_once
 
 PROBE = r'''
 #include <stdio.h>
@@ -36,11 +32,7 @@ def instrument(text, role, is_stock):
                                      (6, drift, drift_put, 3)):
         for offset, suffix in enumerate(("", "_g", "_b")):
             function = f"nxls_nx_{role}_{header}{suffix}"
-            starts = list(re.finditer(rf"^static .* int32_t {function}\(Bender \*s,", text, re.M))
-            if len(starts) != 1:
-                raise ValueError(f"expected emitted strip {function}; review route gate")
-            start = starts[0].start()
-            end = text.index("#undef NXLS_BYTES", start)
+            start, end = strip_bounds(text, role, header, suffix)
             body = text[start:end]
             anchor = f"NXLS_TICK(); NXLS_RETIRE({put});"
             pos = body.index(anchor)
@@ -51,8 +43,7 @@ def instrument(text, role, is_stock):
             edits.append((start, end, body))
     for start, end, body in sorted(edits, reverse=True):
         text = text[:start] + body + text[end:]
-    start = text.index(f"static BenderNativeStep nx_{role}(")
-    end = text.index(f"static const BenderNativeCode nx_{role}_code", start)
+    start, end = frame_bounds(text, role)
     body = replace_once(text[start:end], "L0:;\n", "L0:;\nroute_start();\n")
     for event, pc in ((9, pair_put), (11, drift_put)):
         anchor = f"    NX_BOUNDARY({pc});\n  }} }}\nL{pc+1}:;"
@@ -64,42 +55,10 @@ def instrument(text, role, is_stock):
 
 
 def route_images(bender, source, work, env, is_stock):
-    cc = shutil.which(env.get("CC", "cc"), path=env.get("PATH"))
-    if not cc:
-        raise ValueError("route probe needs CC to name one C compiler executable")
-    include = [f"-I{ROOT/'build'}", f"-I{ROOT/'src/include'}", f"-I{ROOT/'src/conf'}"]
-    cap = run([cc, *include, "-dM", "-E", "-x", "c", ROOT/"test/native-int-ranges-support.h"], work, env)
-    if cap.returncode:
-        raise ValueError(f"checking strip compiler/header support failed: {cap.stderr[-800:]!r}")
-    if b"#define BENDER_TEST_INT_RANGES_SUPPORTED 1" not in cap.stdout.splitlines():
-        raise ValueError("requested exact nbody route probe requires ARM64 native loop strip support")
-    base = work / "emit"
-    emitted = run([bender, "--no-jit", "--aot", source, "--native", "--no-auto-pgo", "-c", "-o", base],
-                  ROOT, env, timeout=240)
-    if emitted.returncode:
-        raise ValueError(f"emitting native nbody C failed: {emitted.stderr[-1200:]!r}")
-    code = work / "emit-native"
-    roles = re.findall(r"^(\d+) advance$", (code / "native-executors.txt").read_text(), re.M)
-    if len(roles) != 1:
-        raise ValueError("expected one executor for advance")
-    probe = work / "probe.c"
-    probe.write_text(instrument((code/"native.c").read_text(), roles[0], is_stock))
-    # Deliberate diagnostic relink (not the CLI's default link recipe).
-    flags = ["-std=c99", "-O2", "-fno-fast-math", "-ffp-contract=off",
-             "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_NATIVE_TELEMETRY=0"]
-    libs = ["-lm", "-ldl", "-lpthread"]
-    if platform.system() == "Darwin":
-        for framework in ("Metal", "Foundation", "MetalPerformanceShaders", "IOSurface"):
-            libs.extend(["-framework", framework])
-    result = []
-    for mode, extra in (("probe-enabled", []), ("probe-disabled", ["-DBENDER_NATIVE_LOOP_STRIPS=0"])):
-        exe = work / mode
-        link = run([cc, *flags, *extra, *include, base.with_suffix(".c"), probe,
-                    ROOT/"build/libbender.a", *libs, "-o", exe], ROOT, env, timeout=240)
-        if link.returncode or not exe.is_file():
-            raise ValueError(f"{mode} link failed: {link.stderr.decode(errors='replace')[-1600:]}")
-        result.append((mode, [exe]))
-    return result
+    probe = NativeProbe(bender, source, work, env, "advance")
+    code = instrument(probe.text, probe.role, is_stock)
+    return [("probe-enabled", [probe.link("probe-enabled", code)]),
+            ("probe-disabled", [probe.link("probe-disabled", code, strip_off=True)])]
 
 
 def verify_routes(stderr, count, disabled, label):

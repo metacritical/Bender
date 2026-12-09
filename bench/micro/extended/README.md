@@ -33,7 +33,21 @@ six adversarial traces. SHA-256 checks raw binary padding boundaries against
 `hashlib`. Each compares stock functions and a temporary source variant, not a
 replacement for the stock workloads. The only inputs are checked-in sources
 and deterministic fixtures generated during the test; no prior worktree or
-receipts are used. These checks do not collect timings or assert native routes.
+receipts are used. These default checks do not collect timings or assert native routes.
+
+On ARM64 toolchains that support Bender's native loop strips, opt into the
+AI-authored SHA-256 generated-code regression:
+
+```sh
+make test-extended-regressions NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native SHA_ROUTE_PROBE=1
+```
+
+It checks successful expanded schedule stores and compression-round continuation
+sites at each index, with strips enabled and compiled out. Separate literal-mask
+relinks distinguish the software budget check from the numeric guard and test
+how diagnostic caps 250, 256, and 257 affect the handoff. An unsupported target
+or generated path change fails this explicit opt-in. The probes don't measure
+elapsed time, count all VM activity, or propose changing the runtime cap.
 
 ## Coverage matrix (V = vendored upstream [Zig/Rust/Go entries carry small AI-authored build or API-port edits, see their SOURCE.txt], T = AI-authored translation/implementation, T* = AI-authored Bender, x = present but disabled, (mt) = upstream multi-threaded, excluded unless `--include-mt`)
 
