@@ -61,7 +61,19 @@ stock, live-count, limb-only, and combined variants against an independent LRU
 model. Separate instrumented images check both RNG streams before reducing
 seeds to keys, plus live occupancy, evictions and list/map integrity. Add
 `LRU_WORKLOAD_FULL=1` for the slower 10-million-iteration fixture. These are
-untimed controls; they do not establish helper admission or an A/B speedup.
+untimed controls; they do not establish an A/B speedup. To add the separate
+AI-authored generated-helper witness, run:
+
+```sh
+make test-lru-workload NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native LRU_ROUTE_PROBE=1
+```
+
+The witness checks the stock and limb-only images at the canonical check size
+(and at full size with `LRU_WORKLOAD_FULL=1`). It counts visits, attempts after
+the budget check, and successful helper returns for both LCG call sites.
+Forced deopt leaves visits intact but suppresses the helper. These instrumented
+images are not timing artifacts; an unvisited site does not mean its logical
+recurrence was skipped.
 
 `make test-lru-factorial` replays the AI-authored offline analysis of the four
 variants. It checks the counterbalanced eight-block order, discards warmup and

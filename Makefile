@@ -1349,7 +1349,7 @@ test-extended-regressions: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 .PHONY: test-lru-workload
 test-lru-workload: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-lru-workload does not support cross-RUN' >&2; exit 1; }
-	LRU_WORKLOAD_FULL='$(or $(LRU_WORKLOAD_FULL),0)' $(PYTHON) -B bench/micro/extended/lru/check-workload.py $(EXTENDED_AOT_FLAGS)
+	LRU_ROUTE_PROBE='$(or $(LRU_ROUTE_PROBE),0)' LRU_WORKLOAD_FULL='$(or $(LRU_WORKLOAD_FULL),0)' $(PYTHON) -B bench/micro/extended/lru/check-workload.py $(EXTENDED_AOT_FLAGS)
 
 # AI-authored offline LRU factorial design and normalized observation checks.
 .PHONY: test-lru-factorial

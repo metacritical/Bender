@@ -105,6 +105,9 @@ def check(bender,native,work,env):
     full = os.environ.get('LRU_WORKLOAD_FULL','0')
     if full not in ('0','1'):
         raise ValueError('LRU_WORKLOAD_FULL must be 0 or 1')
+    route = os.environ.get('LRU_ROUTE_PROBE','0')
+    if route not in ('0','1') or (route == '1' and not native):
+        raise ValueError('LRU_ROUTE_PROBE must be 0 or 1; 1 requires --native')
     stock = (HERE/'bender/lru.ben').read_text(encoding='utf-8')
     live = live_count_variant(stock)
     bounds, want, count = bounds_fixture()
@@ -133,6 +136,14 @@ def check(bender,native,work,env):
                 check_output(run([*argv,str(cap),str(n)],work,env,timeout=240),want,f'LRU {label} {mode} {cap}/{n}')
     aot = 'native' if native else 'plain'
     print(f'LRU workload ({aot} AOT): {count} exact seed probes, {2*len(programs)*len(cases)} exact workload outputs')
+    if route == '1':
+        from lru_route_probe import check_routes
+        selected = [(cap,n,result[0]) for (cap,n),result in cases.items() if n == 10000 or n == FULL[1]]
+        for label in ('stock','limbs'):
+            folder = work/(label+'-route')
+            folder.mkdir()
+            check_routes(bender,work/(label+'.ben'),folder,env,selected)
+        print(f'LRU route: {4*len(selected)} exact output and two-site counter checks')
 
 
 if __name__ == '__main__':

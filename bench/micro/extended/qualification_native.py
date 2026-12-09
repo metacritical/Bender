@@ -10,7 +10,7 @@ from qualification_runtime import ROOT, run
 class NativeProbe:
     """Generate against this checkout and link scoped probe-only source copies."""
 
-    def __init__(self, bender, source, work, env, role_name):
+    def __init__(self, bender, source, work, env, role_name, *, require_strips=True):
         self.work = work
         cc = shutil.which(env.get("CC", "cc"), path=env.get("PATH"))
         if not cc:
@@ -23,13 +23,17 @@ class NativeProbe:
                    ROOT/"test/native-int-ranges-support.h"], work, self.env)
         if cap.returncode:
             raise ValueError(f"checking strip compiler/header support failed: {cap.stderr[-800:]!r}")
-        if b"#define BENDER_TEST_INT_RANGES_SUPPORTED 1" not in cap.stdout.splitlines():
+        macros = cap.stdout.splitlines()
+        if require_strips and b"#define BENDER_TEST_INT_RANGES_SUPPORTED 1" not in macros:
             raise ValueError("requested exact route probe requires ARM64 native loop strip support")
+        if not require_strips and not any(re.fullmatch(rb'#define BENDER_NATIVE_EXECUTORS(?: .*)?',line) for line in macros):
+            raise ValueError("requested helper route probe requires native executor support")
         base = work/"emit"
         emitted = run([bender, "--no-jit", "--aot", source, "--native", "--no-auto-pgo", "-c", "-o", base],
                       ROOT, self.env, timeout=240)
         if emitted.returncode:
             raise ValueError(f"emitting native probe C failed: {emitted.stderr[-1200:]!r}")
+        self.emission = emitted.stdout.decode('utf-8')
         code = work/"emit-native"
         roles = re.findall(rf"^(\d+) {re.escape(role_name)}$", (code/"native-executors.txt").read_text(), re.M)
         if len(roles) != 1:
