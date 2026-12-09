@@ -98,6 +98,13 @@ make test-nbody-alias
 make test-nbody-alias NATIVE_EXECUTORS=1 NBODY_AOT_FLAGS=--native NBODY_ROUTE_PROBE=1
 ```
 
+`make test-game-nbody` checks stock printed energies against an independent,
+AI-authored strict C reference and an uncontracted build of the local C port.
+Add `GAME_NBODY_FULL=1` for 5,000,000 steps, `GAME_NBODY_PORTS=1` for all five
+comparator entries, or `NATIVE_EXECUTORS=1 GAME_NBODY_AOT_FLAGS=--native` for
+native AOT. The pair count is measured in the oracle only. Matching printed
+energies does not establish bitwise cross-port state or enroll a new C arm.
+
 The optional probe separately observes the last velocity and position store in
 specialized strips and in an ordinary-native relink with strips compiled out.
 It fails if an expected generated site or route changes, and neither counts

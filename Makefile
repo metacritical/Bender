@@ -1244,6 +1244,12 @@ test-nbody-alias: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_L
 	@test -z '$(RUN)' || { echo 'test-nbody-alias does not support cross-RUN' >&2; exit 1; }
 	NBODY_ROUTE_PROBE='$(or $(NBODY_ROUTE_PROBE),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-alias.py $(NBODY_AOT_FLAGS)
 
+# AI-authored Game nbody independent reference and exact energies (no timing).
+.PHONY: test-game-nbody
+test-game-nbody: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-nbody does not support cross-RUN' >&2; exit 1; }
+	GAME_NBODY_PORTS='$(or $(GAME_NBODY_PORTS),0)' GAME_NBODY_FULL='$(or $(GAME_NBODY_FULL),0)' $(PYTHON) -B bench/benchmarksgame/check-game-nbody.py $(GAME_NBODY_AOT_FLAGS)
+
 # AI-authored Game stretch-tree lifetime check (no timing or RSS).
 .PHONY: test-game-tree-lifetime
 test-game-tree-lifetime: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
