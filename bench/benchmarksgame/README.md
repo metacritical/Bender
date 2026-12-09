@@ -133,6 +133,12 @@ exclusion, and deliberately rejects several malformed packets. The reader
 reconciles the raw logs with separately supplied commands and oracles; it is
 not a provenance seal, quiet-host attestation, or speed score.
 
+`make test-game-window-seal` extends the synthetic replay to a single sealed
+window. The read-only verifier checks the recorded exit seal, raw logs, sample
+ordering and artifact hashes against independently supplied preparation. A seal
+can establish consistency, not authenticate who produced it or prove the host
+was quiet at every instant. Neither reader emits wins or qualifies replication.
+
 `python3 -B bench/benchmarksgame/game_work_policy.py` prints the AI-authored
 source-level comparison policy for the reviewed local perf profile. It first
 checks pinned source, recipe, and reference bytes; `make test-game-work-policy`

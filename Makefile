@@ -1333,6 +1333,11 @@ test-game-spectralnorm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_ST
 test-game-receipts:
 	$(PYTHON) -B bench/benchmarksgame/test_game_receipts.py
 
+# AI-authored sealed Game window replay (synthetic inputs only).
+.PHONY: test-game-window-seal
+test-game-window-seal:
+	$(PYTHON) -B bench/benchmarksgame/test_game_window_seal.py
+
 # AI-authored Game replacement-preparation verification (synthetic inputs only).
 .PHONY: test-game-replacement-intent
 test-game-replacement-intent:

@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from game_receipt_audit import ARMS, CASES, audit
+from game_receipt_audit import ARMS, CASES, H, J, audit
 
 
 def no_child(event, args):
@@ -34,7 +34,7 @@ def reject(fn, fragment, error=ValueError):
         raise AssertionError(f'accepted malformed receipt: {fragment}')
 
 
-def replay(root, mode):
+def replay(root, mode, *, inputs=False):
     root.mkdir()
     file = Path(__file__).with_name('compare-languages.py')
     spec = importlib.util.spec_from_file_location('game_writer', file)
@@ -42,7 +42,6 @@ def replay(root, mode):
     spec.loader.exec_module(g)
     manifest = dict(arms=list(ARMS), programs=list(CASES), files={}, measurement=None,
                     toolchains={x:{'path':f'/synthetic/{x}'} for x in ('julia','sbcl','sbcl-best')})
-    g.t.save(root/'manifest.json',manifest)
     g.t.ENV = {'LC_ALL':'C','BENDER_NO_PROFILE':'1','JULIA_NUM_THREADS':'1'}
     oracles, commands, by_argv, outputs = {}, {}, {}, {}
     for i, case in enumerate(CASES):
@@ -65,6 +64,10 @@ def replay(root, mode):
             key = (tuple(argv),env.get('BENCH_FASL'))
             check(key not in by_argv,'ambiguous synthetic command')
             by_argv[key] = (case,arm)
+    # Independently prepared fixture pins, captured before the writer runs.
+    manifest['files'] = {str(p):H(p) for pair in oracles.values() for p in pair if p is not None}
+    g.t.save(root/'manifest.json',manifest)
+    baseline = J(root/'manifest.json')
     g.ref = lambda case, size: (oracles[case][0], hashlib.sha256(outputs[case]).hexdigest())
     g.input_path = lambda case, size: oracles[case][1]
     times = iter(range(1000,10000000,1000))
@@ -141,7 +144,7 @@ def replay(root, mode):
         measure()
     check(stats['preflight'] == 120 and stats['calls'] == (390 if mode == 'retry' else 384),
           'writer schedule drift')
-    return lambda:audit(root,commands,oracles)
+    return (baseline,commands,oracles) if inputs else lambda:audit(root,commands,oracles)
 
 
 def mutations(root, reader):
