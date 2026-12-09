@@ -1299,6 +1299,12 @@ test-game-knucleotide: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STA
 	@test -z '$(RUN)' || { echo 'test-game-knucleotide does not support cross-RUN' >&2; exit 1; }
 	KNUCLEOTIDE_PORTS='$(or $(KNUCLEOTIDE_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-knucleotide.py $(GAME_KNUCLEOTIDE_AOT_FLAGS)
 
+# AI-authored Game fannkuch permutation and exact-output checks (no timing).
+.PHONY: test-game-fannkuch
+test-game-fannkuch: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-fannkuch does not support cross-RUN' >&2; exit 1; }
+	FANNKUCH_PORTS='$(or $(FANNKUCH_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-fannkuch.py $(GAME_FANNKUCH_AOT_FLAGS)
+
 # AI-authored Game receipt replay: no builds or benchmark processes.
 .PHONY: test-game-receipts
 test-game-receipts:

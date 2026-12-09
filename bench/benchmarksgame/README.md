@@ -176,6 +176,13 @@ check exact canonical and mixed-case tie/wrap output. Add
 stdout, not their internal tables. The stock C source uses its own table and
 remains outside the matched-work rule; none of these checks is timed.
 
+`make test-game-fannkuch` checks exact stock output for `N=1–8` and `N=10`
+against an AI-authored factoradic permutation oracle. A separate bounded
+Bender probe verifies each permutation and flip count at `N=1–7`. The
+full-size flip and swap totals are oracle work counts, not runtime counters.
+Add `NATIVE_EXECUTORS=1 GAME_FANNKUCH_AOT_FLAGS=--native` for native packaging
+or `FANNKUCH_PORTS=1` to require all five comparator source entries.
+
 Timings, with the native and PGO build path:
 
 ```sh
