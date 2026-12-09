@@ -88,6 +88,21 @@ prior benchmark receipts, or machine-specific worktrees are needed. See the
 [qualification test migration checklist](../../docs/internals/qualification-test-migration.md)
 for other checks that still need to be made runnable from a clone.
 
+The AI-authored nbody alias regression compares stock and a pair-local
+mass-cache variant against independent binary64 states for all 877 ways seven
+ordinary array arguments can share storage. It doesn't modify the benchmark.
+
+```sh
+make test-nbody-alias
+# Optional exact generated-site probe (requires ARM64 loop strip support):
+make test-nbody-alias NATIVE_EXECUTORS=1 NBODY_AOT_FLAGS=--native NBODY_ROUTE_PROBE=1
+```
+
+The optional probe separately observes the last velocity and position store in
+specialized strips and in an ordinary-native relink with strips compiled out.
+It fails if an expected generated site or route changes, and neither counts
+hidden VM stores nor measures elapsed time.
+
 Timings, with the native and PGO build path:
 
 ```sh

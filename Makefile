@@ -1238,6 +1238,12 @@ test-mandelbrot-pbm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATI
 	@test -z '$(RUN)' || { echo 'test-mandelbrot-pbm does not support cross-RUN' >&2; exit 1; }
 	$(PYTHON) bench/benchmarksgame/check-mandelbrot-pbm.py $(PBM_AOT_FLAGS)
 
+# AI-authored nbody alias regression; optional exact generated-site checks.
+.PHONY: test-nbody-alias
+test-nbody-alias: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-nbody-alias does not support cross-RUN' >&2; exit 1; }
+	NBODY_ROUTE_PROBE='$(or $(NBODY_ROUTE_PROBE),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-alias.py $(NBODY_AOT_FLAGS)
+
 # AI-authored portable extended benchmark correctness controls (no timing).
 .PHONY: test-extended-regressions
 test-extended-regressions: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
