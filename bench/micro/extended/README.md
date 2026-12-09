@@ -49,6 +49,20 @@ how diagnostic caps 250, 256, and 257 affect the handoff. An unsupported target
 or generated path change fails this explicit opt-in. The probes don't measure
 elapsed time, count all VM activity, or propose changing the runtime cap.
 
+The AI-authored LRU workload gate is separate from the action-by-action trace:
+
+```sh
+make test-lru-workload
+make test-lru-workload NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native
+```
+
+It checks boundary seeds against unbounded integer arithmetic and compares
+stock, live-count, limb-only, and combined variants against an independent LRU
+model. Separate instrumented images check both RNG streams before reducing
+seeds to keys, plus live occupancy, evictions and list/map integrity. Add
+`LRU_WORKLOAD_FULL=1` for the slower 10-million-iteration fixture. These are
+untimed controls; they do not establish helper admission or an A/B speedup.
+
 The AI-authored binary/Merkle tree lifetime checks are separately runnable:
 
 ```sh

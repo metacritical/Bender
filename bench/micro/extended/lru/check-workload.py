@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""AI-authored LRU benchmark-stream, occupancy and limb correctness checks."""
+from collections import OrderedDict
+import os
+from pathlib import Path
+import random
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
+from lru_variants import live_count_variant, limb_variant, LCG_STOCK, LCG_LIMBS
+
+MASK = (1 << 31)-1
+CASES = ((1,2), (10,1000), (77,7777), (100,10000))
+FULL = (1000,10000000)
+
+
+def step(seed):
+    return (1103515245*seed+12345) & MASK
+
+
+def model(cap, n):
+    state = OrderedDict()
+    s0, s1, hit, evicted = 0, 1, 0, 0
+    for _ in range(n):
+        s0 = step(s0)
+        key = s0 % (cap*10)
+        if key in state:
+            state.move_to_end(key)
+        else:
+            if len(state) == cap:
+                state.popitem(last=False)
+                evicted += 1
+            state[key] = None
+        s1 = step(s1)
+        key = s1 % (cap*10)
+        if key in state:
+            hit += 1
+            state.move_to_end(key)
+    return f'{hit}\n{n-hit}\n'.encode(), (s0,s1), len(state), evicted
+
+
+def bounds_fixture():
+    rng = random.Random(431)
+    probes = {0,1,MASK,MASK-1,32767,32768,65535,65536,65537}
+    for limb in (1,2,3,255,256,1023,1024,16383,16384,32766,32767):
+        for edge in (limb*65536, limb*65536+65535):
+            probes.update(x for x in (edge-1,edge,edge+1) if 0 <= x <= MASK)
+    probes.update(rng.randrange(MASK+1) for _ in range(8192))
+    seeds = sorted(probes)
+    source = ('(def LCG-A 1103515245)\n(def LCG-C 12345)\n'
+              + LCG_STOCK.replace('lcg-next','stock-step')+'\n'+LCG_LIMBS+'\n'
+              + '(each s ['+' '.join(map(str,seeds))+']\n'
+              + '  (printf "%d %d %d" s (stock-step s) (lcg-next s)))\n(os/exit 0)\n')
+    return source, ''.join(f'{s} {step(s)} {step(s)}\n' for s in seeds).encode(), len(seeds)
+
+
+def diagnostic(source, live_count):
+    # Separate instrumented build. Check seeds before key reduction, each
+    # deletion immediately, and linked structure at bounded checkpoints.
+    source = replace_once(source,'(defn make-lru',r'''# AI-authored cache/LCG witness.
+(var evictions 0)
+(defn ref-step [seed]
+  # Split at bit 11, different from either benchmark expression.
+  (def lo (band seed 2047))
+  (def hi (brshift seed 11))
+  (% (+ (* (% (* 413293 hi) 1048576) 2048) (* 1103515245 lo) 12345) 2147483648))
+(defn validate-list [lru]
+  (def m (lru :map))
+  (var node (lru :head))
+  (var prev nil)
+  (var count 0)
+  (while node
+    (assert (< count (lru :size)))
+    (assert (= node (table/rawget m (node 0))))
+    (assert (= prev (node 2)))
+    (set prev node)
+    (set node (node 3))
+    (++ count))
+  (assert (= prev (lru :tail)))
+  (assert (= count (length m))))
+
+(defn make-lru''')
+    source = replace_once(source,'        (put m (old 0) nil)', '''        (def before (length m))
+        (put m (old 0) nil)
+        (assert (= (- before 1) (length m)))
+        (assert (nil? (table/rawget m (old 0))))
+        (++ evictions)''')
+    source = replace_once(source,'  (var hit 0)', '  (var ref0 0)\n  (var ref1 1)\n  (var hit 0)')
+    for i in (0,1):
+        anchor = f'    (set seed{i} (lcg-next seed{i}))'
+        source = replace_once(source,anchor,anchor+f'\n    (set ref{i} (ref-step ref{i}))\n    (assert (= ref{i} seed{i}))')
+    anchor = '    (if (nil? (lru-get lru n1)) (++ missed) (++ hit)))'
+    length_check = '' if live_count else '\n    (assert (= occupancy (lru :len)))'
+    return replace_once(source,anchor,anchor[:-1]+f'''
+    (def occupancy (length (lru :map)))
+    (assert (<= occupancy size)){length_check}
+    (when (= 0 (band i 65535)) (validate-list lru)))
+  (validate-list lru)
+  (printf "witness %d %d %d %d" seed0 seed1 (length (lru :map)) evictions)''')
+
+
+def check(bender,native,work,env):
+    full = os.environ.get('LRU_WORKLOAD_FULL','0')
+    if full not in ('0','1'):
+        raise ValueError('LRU_WORKLOAD_FULL must be 0 or 1')
+    stock = (HERE/'bender/lru.ben').read_text(encoding='utf-8')
+    live = live_count_variant(stock)
+    bounds, want, count = bounds_fixture()
+    src = work/'lcg-bounds.ben'
+    src.write_text(bounds,encoding='utf-8')
+    check_output(run([bender,'--no-jit',src],work,env),want,'LRU LCG boundary seeds')
+    cases = {}
+    for cap,n in CASES+((FULL,) if full == '1' else ()):
+        row = cases[cap,n] = model(cap,n)
+        oracle = HERE/'expected'/f'{cap}_{n}_out'
+        if (cap,n) != (1,2) and row[0] != oracle.read_bytes():
+            raise ValueError(f'LRU independent occupancy model disagrees with {oracle.name}')
+    programs = [('stock',stock,False),('live',live,False),('limbs',limb_variant(stock),False),
+                ('live-limbs',limb_variant(live),False),
+                ('stock-witness',diagnostic(stock,False),True),
+                ('live-limbs-witness',diagnostic(limb_variant(live),True),True)]
+    for label,text,witness in programs:
+        src = work/(label+'.ben')
+        image = src.with_suffix('.img')
+        src.write_text(text,encoding='utf-8')
+        build_image(bender,src,image,work,env,native)
+        for (cap,n),(want,(s0,s1),size,evicted) in cases.items():
+            if witness:
+                want = f'witness {s0} {s1} {size} {evicted}\n'.encode()+want
+            for mode, argv in (('VM',[bender,'--no-jit',src]),('AOT',[image])):
+                check_output(run([*argv,str(cap),str(n)],work,env,timeout=240),want,f'LRU {label} {mode} {cap}/{n}')
+    aot = 'native' if native else 'plain'
+    print(f'LRU workload ({aot} AOT): {count} exact seed probes, {2*len(programs)*len(cases)} exact workload outputs')
+
+
+if __name__ == '__main__':
+    raise SystemExit(regression_cli(__doc__,check))

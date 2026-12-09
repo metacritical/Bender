@@ -7,7 +7,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
+from qualification_runtime import build_image, check_output, regression_cli, run
+from lru_variants import live_count_variant
 
 CAPACITIES = (1, 2, 3, 7, 16, 31)
 DRIVER = r'''
@@ -49,17 +50,6 @@ DRIVER = r'''
   (set line (file/read stdin :line)))
 (os/exit 0)
 '''
-
-
-def live_count_variant(core):
-    for old, new in (
-        (":head nil :tail nil :len 0}", ":head nil :tail nil}"),
-        ("(= (lru :len) (lru :size))", "(= (length m) (lru :size))"),
-        ("(put m (old 0) nil)\n        (put lru :len (- (lru :len) 1)))", "(put m (old 0) nil))"),
-        ("(put lru :len (+ (lru :len) 1)))))", "lru)))"),
-    ):
-        core = replace_once(core, old, new)
-    return core
 
 
 def trace(cap):

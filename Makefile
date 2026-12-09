@@ -1257,6 +1257,12 @@ test-extended-regressions: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	$(PYTHON) -B bench/micro/extended/lru/check-trace.py $(EXTENDED_AOT_FLAGS)
 	SHA_ROUTE_PROBE='$(or $(SHA_ROUTE_PROBE),0)' $(PYTHON) -B bench/micro/extended/sha256/check-padding.py $(EXTENDED_AOT_FLAGS)
 
+# AI-authored LRU workload and LCG regression, independent of timing.
+.PHONY: test-lru-workload
+test-lru-workload: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-lru-workload does not support cross-RUN' >&2; exit 1; }
+	LRU_WORKLOAD_FULL='$(or $(LRU_WORKLOAD_FULL),0)' $(PYTHON) -B bench/micro/extended/lru/check-workload.py $(EXTENDED_AOT_FLAGS)
+
 # AI-authored extended tree root-lifetime correctness controls (no timing or RSS).
 .PHONY: test-extended-tree-roots
 test-extended-tree-roots: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
