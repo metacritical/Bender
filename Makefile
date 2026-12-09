@@ -748,6 +748,18 @@ test-compact-record-footprint:
 	@echo 'The Stage 1 semantic control currently requires macOS.' >&2; exit 2
 endif
 
+# AI-authored standalone outcome/admission models; no hooks or runtime linked.
+COMPACT_LEDGER_TEST_FLAGS ?=
+.PHONY: test-compact-ledger-models
+test-compact-ledger-models:
+	@mkdir -p build/compact-ledger-models
+	@set -eu; for fixture in ledger-table alloc-ledger-model; do \
+		$(HOSTCC) -std=c11 -O2 $(COMPACT_LEDGER_TEST_FLAGS) -UNDEBUG -DCFA_PURE_MODEL_TEST -Wall -Wextra -Wpedantic -Werror \
+			test/c/test-compact-footprint-$$fixture.c test/c/compact_footprint_ledger_table.c \
+			-o build/compact-ledger-models/$$fixture; \
+		./build/compact-ledger-models/$$fixture; \
+	done
+
 # AI-authored pure fake allocator policy: no runtime or interposition linked.
 ALLOCATOR_POLICY_TEST_FLAGS ?=
 .PHONY: test-allocator-policy-model

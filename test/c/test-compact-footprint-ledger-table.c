@@ -5,6 +5,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef NDEBUG
+#error "The synthetic checks require active assertions"
+#endif
+
 static struct {
     uint64_t before[4];
     CLT t;

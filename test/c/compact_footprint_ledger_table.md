@@ -2,17 +2,19 @@
 
 This AI-authored, single-owner test component models integer allocation outcomes. It does not observe a process, call an allocator, install hooks, measure memory, or change Bender GC. Its three source files are outside production build lists and ordinary test selection.
 
-Compile and run the synthetic model from the repository root:
+Run the outcome table and separate pure admission model from the repository root:
 
 ```sh
-mkdir -p build/compact-footprint-ledger-model
-cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -UNDEBUG \
-  test/c/compact_footprint_ledger_table.c test/c/test-compact-footprint-ledger-table.c \
-  -o build/compact-footprint-ledger-model/check
-build/compact-footprint-ledger-model/check
+make test-compact-ledger-models
+# Optional on toolchains with both sanitizers:
+make test-compact-ledger-models COMPACT_LEDGER_TEST_FLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer'
 ```
 
-For supported ASan/UBSan hosts, replace `-O2` with `-O1 -g` and add `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. Do not request unsupported Apple LeakSanitizer options. Assertions must remain enabled in the test driver.
+The target uses `HOSTCC`, runs the host executables directly, and links each
+driver separately against the test-only table. It forces assertions on after
+custom flags and hides the Darwin observer declarations for these builds only.
+It does not build Bender or link an observer. Do not request unsupported Apple
+LeakSanitizer options.
 
 The caller supplies a zero-initialized `CLT` in BSS or other valid storage. Only this API may mutate its links, indices and accounting fields; externally corrupted metadata, concurrent access and signal-handler access are outside the contract. The optional `clt_lookup` output must point to separate caller scratch, not alias the table. Read-only lookup remains available after a latched fault.
 

@@ -18,6 +18,9 @@ typedef struct {
     unsigned phase;
 } CFASnapshot;
 
+/* The synthetic model needs the shared counts and reason bits, but not
+ * Darwin observer declarations or weak imports. */
+#if !defined(CFA_PURE_MODEL_TEST)
 #if defined(CFA_OBSERVER_BUILD)
 #define CFA_CONTROL_VIS __attribute__((visibility("default")))
 #else
@@ -35,4 +38,5 @@ CFA_CONTROL_VIS int cfa_arm_v2(const struct mach_header_64 *header, uintptr_t co
 CFA_CONTROL_VIS unsigned cfa_sample(CFASnapshot *out, int stop);
 CFA_CONTROL_VIS unsigned cfa_phase(void);
 #undef CFA_CONTROL_VIS
+#endif /* !CFA_PURE_MODEL_TEST */
 #endif

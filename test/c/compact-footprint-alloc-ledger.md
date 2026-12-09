@@ -33,11 +33,7 @@ Qualification must pin source, object, executable, dylib and runner hashes; insp
 The pure admission-policy check needs no observer or insertion:
 
 ```sh
-mkdir -p build/compact-footprint-alloc-ledger
-cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -UNDEBUG \
-  test/c/compact_footprint_ledger_table.c test/c/test-compact-footprint-alloc-ledger-model.c \
-  -o build/compact-footprint-alloc-ledger/policy-check
-build/compact-footprint-alloc-ledger/policy-check
+make test-compact-ledger-models
 ```
 
 Ordinary Bender allocation identities, OS ranges/fixed VM state and a matched whole-footprint comparison remain separate, uncompleted gates. No public managed-record API or GC-policy change follows from this result.
