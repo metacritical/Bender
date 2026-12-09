@@ -135,6 +135,19 @@ tree, and three historical fused C FP pairs remain separate. A new compiler,
 build, input, or source variant must be reviewed independently: matching this
 inventory alone does not qualify a real measurement or settle any threshold.
 
+`make test-game-fasta` runs the AI-authored FASTA oracle against the checked-in
+Bender program in VM and plain AOT. It checks the full generator period,
+wrapping boundaries, and exact output for both canonical sizes. Add
+`NATIVE_EXECUTORS=1 GAME_FASTA_AOT_FLAGS=--native` to check native AOT packaging.
+To generate the pinned `N=400000` input independently, choose a new output path:
+
+```sh
+python3 -B bench/benchmarksgame/game_fasta_reference.py /path/to/new/input.400000.fa
+```
+
+The generator verifies the checked-in digest before writing and refuses to
+replace an existing path. It does not prepare or authorize a timing run.
+
 Timings, with the native and PGO build path:
 
 ```sh

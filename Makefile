@@ -1269,6 +1269,12 @@ test-quicksort-signed-zero: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_V
 	@test -z '$(RUN)' || { echo 'test-quicksort-signed-zero does not support cross-RUN' >&2; exit 1; }
 	QUICKSORT_PORTS='$(or $(QUICKSORT_PORTS),0)' $(PYTHON) -B bench/micro/aot-parity/quicksort/check-signed-zero.py $(QUICKSORT_AOT_FLAGS)
 
+# AI-authored Game FASTA input and output oracle (no timing).
+.PHONY: test-game-fasta
+test-game-fasta: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-fasta does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) -B bench/benchmarksgame/check-game-fasta.py $(GAME_FASTA_AOT_FLAGS)
+
 # AI-authored Game receipt replay: no builds or benchmark processes.
 .PHONY: test-game-receipts
 test-game-receipts:

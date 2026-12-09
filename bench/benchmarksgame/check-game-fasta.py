@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""AI-authored FASTA test: independent numeric oracle, exact Bender outputs."""
+from pathlib import Path
+import sys
+
+from game_fasta_reference import (
+    MOD, checked_digest, cycles, render, repeat, seed_after, write_verified_stdin,
+)
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent/'micro/extended'))
+from qualification_runtime import build_image, check_output, regression_cli, run
+
+SIZES = (0, 1, 11, 12, 20, 30, 143, 144, 1000, 6400, 6500, 400000, 700000)
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def check_nonoverwrite(work, data):
+    path = work/'generated.fa'
+    require(write_verified_stdin(path) == checked_digest(400000, data), 'wrong generated input hash')
+    require(path.read_bytes() == data, 'published input differs from verified bytes')
+    alias = work/'alias.fa'
+    alias.symlink_to(path)
+    for target in (path,alias):
+        try:
+            write_verified_stdin(target)
+        except FileExistsError:
+            pass
+        else:
+            raise ValueError(f'replaced existing FASTA path: {target.name}')
+    require(alias.is_symlink() and path.read_bytes() == data, 'write guard altered existing files')
+
+
+def check(bender,native,work,env):
+    source = HERE/'fasta.ben'
+    image = work/'fasta.img'
+    build_image(bender,source,image,work,env,native)
+    require(seed_after(2100000) == 99786 and seed_after(5600000) == 136618,
+            'canonical FASTA state trajectory differs')
+    require(all(len(c) == MOD for c in cycles()), 'incorrect mapped cycle length')
+    homo = cycles()[1]
+    carried, reset = repeat(homo,2100000,3500000), repeat(homo,0,3500000)
+    require(sum(x != y for x,y in zip(carried,reset)) == 2586854,
+            'canonical RNG reset negative control differs')
+    for size in SIZES:
+        data = render(size)
+        if size == 1000:
+            require(data == (HERE/'expected/fasta.1000.out').read_bytes(), 'small FASTA reference differs')
+        if size in (400000,700000):
+            checked_digest(size,data)
+            require(len(data) == {400000:4066745,700000:7116745}[size], 'canonical FASTA length differs')
+        if size == 400000:
+            check_nonoverwrite(work,data)
+        commands = (('VM',[bender,'--no-jit',source]),('AOT',[image]))
+        for arm, argv in commands:
+            z = run([*argv,str(size)],work,env,timeout=90)
+            check_output(z,data,f'FASTA {size} {arm}')
+    aot = 'native' if native else 'plain'
+    print(f'Game FASTA ({aot} AOT): {2*len(SIZES)} exact outputs; full LCG period and both canonical digests checked')
+
+
+if __name__ == '__main__':
+    raise SystemExit(regression_cli(__doc__,check))
