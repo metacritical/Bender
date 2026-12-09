@@ -1333,6 +1333,11 @@ test-game-spectralnorm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_ST
 test-game-receipts:
 	$(PYTHON) -B bench/benchmarksgame/test_game_receipts.py
 
+# AI-authored Game replacement-preparation verification (synthetic inputs only).
+.PHONY: test-game-replacement-intent
+test-game-replacement-intent:
+	$(PYTHON) -B bench/benchmarksgame/test_game_replacement_intent.py
+
 # AI-authored Game work eligibility checks; no trial data or toolchains needed.
 .PHONY: test-game-work-policy
 test-game-work-policy:
