@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """AI-authored FASTA test: independent numeric oracle, exact Bender outputs."""
+import os
 from pathlib import Path
 import sys
 
@@ -10,6 +11,7 @@ from game_fasta_reference import (
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent/'micro/extended'))
 from qualification_runtime import build_image, check_output, regression_cli, run
+from game_correctness_ports import port_commands, with_argument
 
 SIZES = (0, 1, 11, 12, 20, 30, 143, 144, 1000, 6400, 6500, 400000, 700000)
 
@@ -36,6 +38,8 @@ def check_nonoverwrite(work, data):
 
 
 def check(bender,native,work,env):
+    all_ports = os.environ.get('FASTA_PORTS','0')
+    require(all_ports in ('0','1'), 'FASTA_PORTS must be 0 or 1')
     source = HERE/'fasta.ben'
     image = work/'fasta.img'
     build_image(bender,source,image,work,env,native)
@@ -46,6 +50,9 @@ def check(bender,native,work,env):
     carried, reset = repeat(homo,2100000,3500000), repeat(homo,0,3500000)
     require(sum(x != y for x,y in zip(carried,reset)) == 2586854,
             'canonical RNG reset negative control differs')
+    commands = {'VM':[bender,'--no-jit',source], 'AOT':[image]}
+    if all_ports == '1':
+        commands.update(port_commands('fasta',work,env))
     for size in SIZES:
         data = render(size)
         if size == 1000:
@@ -55,12 +62,12 @@ def check(bender,native,work,env):
             require(len(data) == {400000:4066745,700000:7116745}[size], 'canonical FASTA length differs')
         if size == 400000:
             check_nonoverwrite(work,data)
-        commands = (('VM',[bender,'--no-jit',source]),('AOT',[image]))
-        for arm, argv in commands:
-            z = run([*argv,str(size)],work,env,timeout=90)
+        for arm, argv in commands.items():
+            z = run(with_argument(arm,argv,size),work,env,timeout=90)
             check_output(z,data,f'FASTA {size} {arm}')
     aot = 'native' if native else 'plain'
-    print(f'Game FASTA ({aot} AOT): {2*len(SIZES)} exact outputs; full LCG period and both canonical digests checked')
+    print(f'Game FASTA ({aot} AOT): {len(commands)*len(SIZES)} exact outputs; '
+          f'full LCG period and both canonical digests checked; arms: {", ".join(commands)}')
 
 
 if __name__ == '__main__':

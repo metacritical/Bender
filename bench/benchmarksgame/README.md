@@ -139,7 +139,9 @@ inventory alone does not qualify a real measurement or settle any threshold.
 Bender program in VM and plain AOT. It checks the full generator period,
 wrapping boundaries, and exact output for both canonical sizes. Add
 `NATIVE_EXECUTORS=1 GAME_FASTA_AOT_FLAGS=--native` to check native AOT packaging.
-To generate the pinned `N=400000` input independently, choose a new output path:
+Add `FASTA_PORTS=1` to require C, Rust, cold Julia, SBCL and SBCL-best as well.
+These use the checked-in source entries with no timing harness; `CC`, `RUSTC`,
+`JULIA`, and `SBCL` may name the executables. To generate the pinned `N=400000` input independently, choose a new output path:
 
 ```sh
 python3 -B bench/benchmarksgame/game_fasta_reference.py /path/to/new/input.400000.fa

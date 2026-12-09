@@ -3,7 +3,6 @@
 from hashlib import sha256
 import os
 from pathlib import Path
-import shutil
 import sys
 
 from game_fasta_reference import checked_digest, render
@@ -11,6 +10,7 @@ from game_fasta_reference import checked_digest, render
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent/'micro/extended'))
 from qualification_runtime import build_image, check_output, regression_cli, run
+from game_correctness_ports import port_commands, with_argument
 
 UPPER = b'ABCDGHKMNRSTUVWY'
 ALPHABET = UPPER + UPPER.lower()
@@ -62,33 +62,6 @@ def fixture():
     return b'\n'.join(out)+b'\n'
 
 
-def comparators(work, env):
-    names = {'C':('CC','cc'), 'Rust':('RUSTC','rustc'), 'Julia':('JULIA','julia'), 'SBCL':('SBCL','sbcl')}
-    tools = {}
-    for arm,(key,default) in names.items():
-        exe = shutil.which(env.get(key,default),path=env.get('PATH'))
-        if exe is None:
-            raise ValueError(f'optional all-port check requires {arm} ({key})')
-        tools[arm] = Path(exe).absolute()
-    arms = {}
-    # subprocess does not inherit make's jobserver descriptors.
-    build_env = {key:value for key,value in env.items()
-                 if key not in ('MAKEFLAGS','MFLAGS','CARGO_MAKEFLAGS')}
-    for arm, ext, flags in (('C','c',['-std=c11','-O2']),('Rust','rs',['-C','opt-level=3'])):
-        executable = work/f'revcomp-{ext}'
-        root = HERE/'ports'/arm.lower()
-        check_output(run([tools[arm],*flags,root/f'revcomp.{ext}','-o',executable],work,build_env),b'',f'build {arm}')
-        arms[arm] = ([executable],0)
-    (work/'depot').mkdir()
-    env.update(JULIA_DEPOT_PATH=str(work/'depot'), JULIA_LOAD_PATH='@stdlib', JULIA_NUM_THREADS='1')
-    arms['Julia'] = ([tools['Julia'],'--startup-file=no','-t','1',HERE/'ports/julia/revcomp.jl'],1)
-    for arm in ('sbcl','sbcl-best'):
-        # Load the checked-in source, then invoke its unmodified entry. No clock harness.
-        arms[arm] = ([tools['SBCL'],'--noinform','--no-sysinit','--no-userinit','--non-interactive',
-                      '--load',HERE/arm/'revcomp.lisp','--eval','(game-main)'],2)
-    return arms
-
-
 def check(bender, native, work, env):
     all_ports = os.environ.get('REVCOMP_PORTS','0')
     if all_ports not in ('0','1'):
@@ -97,7 +70,9 @@ def check(bender, native, work, env):
     build_image(bender,source,image,work,env,native)
     arms = {'VM':([bender,'--no-jit',source],0), 'AOT':([image],0)}
     if all_ports == '1':
-        arms.update(comparators(work,env))
+        family = {'C':0,'Rust':0,'Julia':1,'sbcl':2,'sbcl-best':2}
+        arms.update({arm:(with_argument(arm,cmd),family[arm])
+                     for arm,cmd in port_commands('revcomp',work,env).items()})
     small = (HERE/'expected/input.1000.fa').read_bytes()
     large = render(400000)
     checked_digest(400000,large)
