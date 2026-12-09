@@ -67,8 +67,13 @@ untimed controls; they do not establish helper admission or an A/B speedup.
 variants. It checks the counterbalanced eight-block order, discards warmup and
 contaminated attempts, and reports same-block ratios and the interaction
 `both × stock / (count × limbs)`. These are descriptive medians and ranges,
-not confidence intervals or wins. The normalized reader does not launch trials
-or replace a raw audit, runtime enrollment, or independent quiet repeat.
+not confidence intervals or wins. The target also replays the raw audit against
+synthetic packets in the historical LRU runner’s format. For an actual packet,
+`python3 -B bench/micro/extended/lru/lru_raw_receipts.py /absolute/run/root
+--preparation-sha256 DIGEST` requires a preparation digest from independent
+review, not one computed from the inspected packet. The audit reads only; it
+does not launch trials, authenticate sensor observations, or replace runtime
+enrollment and an independent quiet repeat.
 
 The AI-authored binary/Merkle tree lifetime checks are separately runnable:
 

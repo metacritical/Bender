@@ -13,7 +13,8 @@ ARMS = ('stock', 'count', 'limbs', 'both')
 CONTRASTS = (('count','stock'), ('limbs','stock'), ('both','stock'),
              ('both','count'), ('both','limbs'))
 ARGS = ['1000', '10000000']
-MAX_ELAPSED_NS = 120 * 10**9
+# The extended runner uses 240 seconds, distinct from the Game panel.
+MAX_ELAPSED_NS = 240 * 10**9
 ORACLE = Path(__file__).with_name('expected') / '1000_10000000_out'
 
 

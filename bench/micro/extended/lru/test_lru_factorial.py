@@ -87,7 +87,7 @@ class Factorial(unittest.TestCase):
             (lambda p:p['attempts'][1]['order'].reverse(),'identity mismatch'),
             (lambda p:p['attempts'][1]['trials'].pop('count'),'trial arm'),
             (lambda p:p['attempts'][1]['trials']['stock'].update(elapsed_ns=True),'elapsed duration'),
-            (lambda p:p['attempts'][1]['trials']['stock'].update(elapsed_ns=120*10**9+1),'elapsed duration'),
+            (lambda p:p['attempts'][1]['trials']['stock'].update(elapsed_ns=240*10**9+1),'elapsed duration'),
             (lambda p:p['attempts'][1]['trials']['stock'].update(exit=False),'exit successfully'),
             (lambda p:p['attempts'][1]['trials']['stock'].update(stdout_sha256='0'*64),'output digest'),
             (lambda p:p['attempts'][1].update(samples=[]),'missing attempt samples'),

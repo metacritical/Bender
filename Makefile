@@ -1355,6 +1355,7 @@ test-lru-workload: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_
 .PHONY: test-lru-factorial
 test-lru-factorial:
 	$(PYTHON) -B bench/micro/extended/lru/test_lru_factorial.py
+	$(PYTHON) -B bench/micro/extended/lru/test_lru_raw_receipts.py
 
 # AI-authored extended tree root-lifetime correctness controls (no timing or RSS).
 .PHONY: test-extended-tree-roots
