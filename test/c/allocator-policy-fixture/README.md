@@ -10,7 +10,9 @@ separate direct-index reference model, and the repository's test-only outcome
 table. They check single forwarding, arguments, `errno`, refusal and
 nonpublication, the sticky first fault, and accounting after every operation
 in a deterministic 100,000-event stream. An additional 1,001 forwarded calls
-check that the faulted model stays frozen. The static byte arrays are opaque
+check that the faulted model stays frozen. A synthetic final-site counter is
+seeded at `SIZE_MAX-1` to check the last committable event and forwarding after
+the quota is exhausted. The static byte arrays are opaque
 identities: nothing reads or writes them as allocator payloads.
 
 The test mode for zero-size realloc is a **supplied contract**, not a probe of

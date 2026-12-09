@@ -165,4 +165,29 @@ static void controls(void) {
     puts("nonpublication, overlap and interval overflow, phase and site limits");
 }
 
-int main(void) { good(); refuses(); scope(); controls(); return 0; }
+static void call_quota(void) {
+    memset(&p,0,sizeof p);
+    calls=0;
+    BAISite max[BAI_SITE_CAP];
+    for (unsigned i=0;i<BAI_SITE_CAP;++i) max[i]=(BAISite){0,BAI_MALLOC};
+    REQUIRE(bai_policy_arm(&p,true,max,BAI_SITE_CAP,true));
+    const unsigned last=BAI_SITE_CAP-1;
+    /* Seed only the synthetic per-site counter, not the outcome table. */
+    p.calls[last]=SIZE_MAX-1;
+    malloc_case(TARGET(last),7,a);
+    REQUIRE(p.calls[last]==SIZE_MAX && p.calls[0]==0 && !p.forwarding);
+    query(a,BAI_HIT,7);
+    BAISample s=sample();
+    REQUIRE(s.current==7 && s.live==1 && s.allocations==1);
+    snapshot();
+    malloc_case(TARGET(last),11,b);
+    REQUIRE(!p.forwarding);
+    frozen(BAI_CALL_CAP,CLT_VALID);
+    malloc_case(TARGET(0),13,c);
+    REQUIRE(!p.forwarding && calls==3);
+    frozen(BAI_CALL_CAP,CLT_VALID);
+    REQUIRE(bai_policy_sample(&p,true,&s,true)==BAI_CALL_CAP && !p.active);
+    puts("site quota: last event commits; later forwards keep accounting frozen");
+}
+
+int main(void) { good(); refuses(); scope(); controls(); call_quota(); return 0; }
