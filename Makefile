@@ -780,6 +780,17 @@ test-vm-gc-gate-policy:
 		test/c/test-vm-gc-gate-policy.c -o build/vm-gc-gate-policy/check
 	./build/vm-gc-gate-policy/check
 
+# AI-authored live GC dispatch at a real interpreter call boundary.
+.PHONY: test-vm-gc-gate-live
+test-vm-gc-gate-live: $(BENDER_STATIC_LIBRARY)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-vm-gc-gate-live requires native work counters' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-vm-gc-gate-live does not support cross-RUN' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -Isrc/core $(LDFLAGS) test/c/test-vm-gc-gate-live.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-vm-gc-gate-live
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_GC_ARENA=$$arena BENDER_GC_SCOPED_FULLROOTS=1 BENDER_GC_SCOPED_MODE=full \
+		BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-vm-gc-gate-live || exit 1; \
+	done
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
