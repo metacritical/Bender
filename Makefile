@@ -785,11 +785,17 @@ test-vm-gc-gate-policy:
 test-vm-gc-gate-live: $(BENDER_STATIC_LIBRARY)
 	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-vm-gc-gate-live requires native work counters' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-vm-gc-gate-live does not support cross-RUN' >&2; exit 1; }
-	$(HOSTCC) $(BUILD_CFLAGS) -Isrc/core $(LDFLAGS) test/c/test-vm-gc-gate-live.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-vm-gc-gate-live
+	$(HOSTCC) $(BUILD_CFLAGS) $(GC_GATE_EXPECT_FLAGS) -Isrc/core $(LDFLAGS) test/c/test-vm-gc-gate-live.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-vm-gc-gate-live
 	@for arena in 0 1; do \
 		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_GC_ARENA=$$arena BENDER_GC_SCOPED_FULLROOTS=1 BENDER_GC_SCOPED_MODE=full \
 		BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-vm-gc-gate-live || exit 1; \
 	done
+
+# AI-authored isolated runtime alternatives; correctness only, not an A/B clock.
+.PHONY: test-nursery-pacing-variants
+test-nursery-pacing-variants:
+	@test -z '$(RUN)' || { echo 'test-nursery-pacing-variants does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) -B bench/micro/extended/check-nursery-pacing.py
 
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
