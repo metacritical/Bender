@@ -7,6 +7,24 @@ an array element 121,158 times. The stack samples also point to the VM's
 branch and fused-instruction handlers. Neither counts nor samples measure
 the isolated cost of a recursive edge.
 
+## Reproduce the signed-zero correctness check
+
+```sh
+make test-quicksort-signed-zero
+make test-quicksort-signed-zero NATIVE_EXECUTORS=1 QUICKSORT_AOT_FLAGS=--native
+# Optional: require C, Rust, Julia, and SBCL as well.
+make test-quicksort-signed-zero QUICKSORT_PORTS=1
+```
+
+This AI-authored check extracts the tracked stock sort kernels at build time.
+It verifies numeric order, the signed-zero multiset, and the exact lower-center
+Hoare tie permutation on five bounded nonempty inputs. Both two-element zero
+cases swap their equal keys; this is not a stable sort or total-order guarantee.
+The default checks Bender VM and AOT. With `QUICKSORT_PORTS=1`, all four other
+ports are required via `PATH` or `CC`, `RUSTC`, `JULIA`, and `SBCL` overrides
+(single executables). These shared-input fixtures do not compare the stock
+wrappers' RNG, sinks, or timing work.
+
 ## What ran
 
 The harness extracts `qsort!` and `sortperf` from the vendored `perf.ben`,
