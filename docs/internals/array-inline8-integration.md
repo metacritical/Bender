@@ -8,6 +8,20 @@ Preserve the implementation as an explicitly default-off experimental payload-st
 
 Default builds neither reserve nor interpret its ownership bit. Experimental builds require an explicit compile-time macro, supported64-bit/alignment checks and a separate per-VM new-birth opt-in. Their C-extension data ownership/custom-flag contract is not transparently compatible with unreviewed extensions. Public constructors, weak/new arrays, scratch fallback and unmarshal remain classic.
 
+## Repeat the isolated lifecycle checks
+
+Run `make test-array-inline8` on a supported 64-bit POSIX host with a full
+amalgamation and pthreads. The AI-authored target builds two C fixtures only:
+compiled out, and compiled in with births off and on. It runs all three settings
+with both arena modes and heap/GC verification. Full spill, trim and injected
+OOM coverage runs in the birth-on fixture; the birth-off case checks suppression
+of new inline births and still exercises the ownership-bit teardown path.
+The target does not enable the experimental flag for the shipping runtime.
+
+This gate does not replace full VM/AOT, worker-lane, or GC pacing qualification.
+In particular, it does not waive the known no-major-during-churn failure of the
+separate general inline-array candidate.
+
 ## Established results and tradeoffs
 
 See `array-inline8-verification.md` and `bench/results/array-inline8-bb11f378/`:

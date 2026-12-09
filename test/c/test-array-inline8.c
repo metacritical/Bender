@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <setjmp.h>
 #include <pthread.h>
+
+#ifdef NDEBUG
+#error "The inline8 lifecycle fixture requires active assertions"
+#endif
 static void *interior;
 static int fail_malloc,oom_seen;
 static size_t requested;

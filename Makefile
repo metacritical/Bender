@@ -876,6 +876,28 @@ test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
 
+# AI-authored isolated inline8 experiment tests; never enable the shipping build.
+.PHONY: test-array-inline8
+ifeq ($(BENDER_NO_AMALG),1)
+test-array-inline8:
+	@echo 'test-array-inline8 requires the full amalgamation' >&2; exit 1
+else
+test-array-inline8: build/c/bender.c
+	@test -z '$(RUN)' || { echo 'test-array-inline8 does not support cross-RUN' >&2; exit 1; }
+	@mkdir -p build/array-inline8-gate
+	@set -eu; for mode in off on; do \
+		flags=-UBENDER_EXPERIMENTAL_ARRAY_INLINE8; births=1; \
+		if test "$$mode" = on; then flags=-DBENDER_EXPERIMENTAL_ARRAY_INLINE8; births='0 1'; fi; \
+		$(HOSTCC) $(BUILD_CFLAGS) $(INLINE8_TEST_FLAGS) -UNDEBUG -UTEST_EXPECT_INLINE8 $$flags -ffp-contract=off -Isrc/core $(LDFLAGS) \
+			-DINLINE8_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-inline8.c $(CLIBS) -o build/array-inline8-gate/$$mode; \
+		for birth in $$births; do for arena in 0 1; do \
+			printf 'Inline8 fixture: compiled=%s births=%s arena=%s\n' "$$mode" "$$birth" "$$arena"; \
+			BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_ARRAY_INLINE8=$$birth BENDER_GC_ARENA=$$arena \
+				BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/array-inline8-gate/$$mode; \
+		done; done; \
+	done
+endif
+
 # AI-authored C4 parity gate: the same amalgamation built with the inline bump
 # fast path (default) and without it (-DBENDER_GC_ALLOC_FAST=0) must print
 # byte-identical allocation transcripts: headers, filing, page state and
