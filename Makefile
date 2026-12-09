@@ -1226,6 +1226,12 @@ test-benchmarksgame: $(BENDER_TARGET)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	  sh bench/benchmarksgame/test-benchmarksgame.sh $(BENDER_TARGET)
 
+# AI-authored bounded PBM capacity and packing regression (no timing).
+.PHONY: test-mandelbrot-pbm
+test-mandelbrot-pbm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-mandelbrot-pbm does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) bench/benchmarksgame/check-mandelbrot-pbm.py $(PBM_AOT_FLAGS)
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)

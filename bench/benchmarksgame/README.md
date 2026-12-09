@@ -71,6 +71,23 @@ source and once as a plain `--aot` image -- and requires exit status 0 and
 output byte-identical to `expected/`. It is deliberately not part of
 `make test`.
 
+The AI-authored Mandelbrot PBM regression is a separate, untimed check:
+
+```sh
+make test-mandelbrot-pbm
+# Optional: repeat with native AOT images (requires native executors).
+make test-mandelbrot-pbm NATIVE_EXECUTORS=1 PBM_AOT_FLAGS=--native
+```
+
+It uses the checkout's Bender build, Python 3, and the checked-in 200-pixel
+oracle. It checks all widths 1–96 plus 127, 128, 129, and 200. A temporary copy
+with only the buffer-capacity expression changed must match an independent
+PBM reference in VM and AOT. The stock benchmark remains unchanged; its
+fractional-capacity rejections are checked separately. No archived binaries,
+prior benchmark receipts, or machine-specific worktrees are needed. See the
+[qualification test migration checklist](../../docs/internals/qualification-test-migration.md)
+for other checks that still need to be made runnable from a clone.
+
 Timings, with the native and PGO build path:
 
 ```sh

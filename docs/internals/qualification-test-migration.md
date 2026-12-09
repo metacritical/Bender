@@ -1,0 +1,29 @@
+# Reproducible qualification tests (AI-authored)
+
+A diagnostic counts as reusable coverage only when its code and required small fixtures are in the repository, the invocation is documented, and it passes from a clean checkout on the claimed platform. Generated inputs, executables, disassembly, and raw logs may go into fresh temporary or build directories. The test must not require old receipts, ignored files, or a pre-existing worktree. A platform-specific path test must state its prerequisites and distinguish an unsupported platform from a failed expected path. Output-only diagnostics do not qualify performance or bypass quiet-run gates.
+
+## Rerun now
+
+- `make test-benchmarksgame`: checked-in small stock oracle suite.
+- `make test-mandelbrot-pbm`: 100-width PBM packing and capacity check, including a temporary capacity-only alternative. See [Benchmarks Game instructions](../../bench/benchmarksgame/README.md) for the native AOT variant. This migrates the bounded Round 129 regression, not the historical comparison receipts or a stock source change.
+- `make test-native-int-ranges`, `make test-executors`, and the tracked linalg suites remain existing coverage. Do not treat them as substitutes for additional checks below without comparing assertions.
+
+## Remaining migration checklist
+
+These entries are pending unless marked otherwise. Names such as R115 identify historical local evidence, not paths a clone needs to provide. Keep experimental source variants distinct from stock and split portable correctness from architecture/toolchain-specific route assertions.
+
+| Area | Additional coverage to make rerunnable |
+|---|---|
+| Native integer ranges, R115–116/118 | Mixed integral/fractional stops, header refusal vs sticky body guard, inclusive signed limit, intact error prefix, ordered native stores and heap/refill controls. |
+| Local Game qualification, R13/24/48–49/60/82/83/98/100–101/104/117/123 | Strict raw writer/reader round trips, transfer/seal and two-window negative controls using synthetic data, plus reproducible preparation and row-specific comparator eligibility; no synthetic performance results. |
+| Game port semantics, R84–97/99/105–107 | Format/output and equivalence checks (regex overlap, k-nucleotide histogram/table variants, FASTA RNG, revcomp wrapping, fannkuch, spectral/nbody FP, tree object identity, PBM strict FP). |
+| Mandelbrot capacity, R129 | **Ported:** 100-width candidate VM/AOT sweep with independent pixels/row padding and exact stock rejections. |
+| Warm micros, R18–23/29–30/37–48/62–69/71–72/79–80/108–114/119 | Preserve normalized inputs, full outputs, exact route witnesses where applicable, binary64 signed-zero quicksort, and synthetic timing/parser failure cases. Keep whole-process measurements distinct from in-process clocks. |
+| Nbody, R53/81/94/121–122 | Same-array identity partitions, exact bounded state vectors, plus optional pair and drift completion counts with strip-off control. |
+| LRU, R31–35/120 | Exact LCG and adversarial action-by-action ordered cache state, evictions, table/list links, both stock and live-count variant. |
+| SHA-256, R16/54–57/60/124–126 | Raw byte padding corpus, exact independent digest, schedule/compression route census and branch-local chunk-budget handoff vs numeric-guard controls. |
+| GPU/linalg, R25/61/67–68/127–128 | Empty dims, stepped/overlapping views, separate owners after GC, fractional outputs and adjoint identities with backend routing. Label hardware requirements and avoid inferring no transfers. |
+| GC, compact arrays, trees, R10–11/17/26/36/50–52/58–59/70/73–78/95–97/102–103 | Physical root eligibility, tree footprint controls, compact representation/GC capacity transitions and pure allocator model. No new live allocation observers without separate review. |
+| Extended panel, R14–15/27–28/82 | Build-from-source correctness and comparable-vs-missing comparator evidence for all rows, distinct from scored measurement. |
+
+Raw historical measurements are not regression fixtures. When retiring a historical-only result, retain its reproducible procedure or source transformation and say explicitly which machine-specific observation is not portable; never omit a reusable check solely because an old output file was large.
