@@ -1,0 +1,50 @@
+# AI-authored rounded-f32 eager VJP diagnostic; no timing.
+(defn info [dev]
+  (case dev :metal (linalg/metal-info) :mps (linalg/mps-info)))
+(defn completed [dev]
+  (def result (info dev))
+  (if (result :available)
+    (let [n (result :completed-matmuls)]
+      (assert (and (number? n) (>= n 0) (= n (math/floor n))))
+      n)
+    # Unavailable peer: protocol placeholder, not a measured counter.
+    0))
+(defn counter []
+  [(completed :metal) (completed :mps)])
+(defn delta [before after]
+  [(- (after 0) (before 0)) (- (after 1) (before 1))])
+(defn make [dev rows cols seed]
+  (def a @[])
+  (for i 0 (* rows cols)
+    (def v (- (mod (+ (* 47 i) (* 31 (div i 7)) seed) 103) 51))
+    (array/push a (/ (+ v 0.125) 53)))
+  (linalg/from-array a rows cols :dtype :f32 :device dev))
+(defn emit [t]
+  (print (string/join (map |(string/format "%a" $) (linalg/to-array t)) " ")))
+(each dev [:metal :mps]
+  (if ((info dev) :available)
+    (do
+      (print (string "RUN " dev))
+      (def route (if (= dev :metal) [1 0] [0 1]))
+      (each [m k n seed] [[3 4 5 11] [1 19 3 17] [17 5 7 23] [7 31 9 31]]
+        (def a (make dev m k seed))
+        (def b (make dev k n (+ seed 11)))
+        (def g (make dev m n (+ seed 29)))
+        (def start (counter))
+        (def c (linalg/matmul a b))
+        (def mid (counter))
+        (def [da db] (linalg/matmul-vjp a b g))
+        (def end (counter))
+        (assert (deep= route (delta start mid)))
+        (assert (deep= [(* 2 (route 0)) (* 2 (route 1))] (delta mid end)))
+        (assert (deep= [m n] (c :shape)))
+        (assert (deep= [m k] (da :shape)))
+        (assert (deep= [k n] (db :shape)))
+        (each t [c da db]
+          (assert (= dev (t :device)))
+          (assert (= :f32 (t :dtype))))
+        (print (string dev " " m " " k " " n " " seed))
+        (each t [a b g c da db] (emit t)))
+    )
+    (print (string "SKIP " dev ": " ((info dev) :reason)))))
+(os/exit 0)

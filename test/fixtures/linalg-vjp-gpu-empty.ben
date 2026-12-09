@@ -1,0 +1,58 @@
+# AI-authored edge suite for explicit eager matmul VJP; not graph AD.
+(defn info [dev]
+  (case dev
+    :metal (linalg/metal-info)
+    :mps (linalg/mps-info)))
+(defn completed [dev]
+  (def result (info dev))
+  (if (result :available)
+    (let [n (result :completed-matmuls)]
+      (assert (and (number? n) (>= n 0) (= n (math/floor n))))
+      n)
+    # Unavailable peer: protocol placeholder, not a measured counter.
+    0))
+(defn counters []
+  [(completed :metal) (completed :mps)])
+(defn tensor [dev m n v]
+  (linalg/from-array (array/new-filled (* m n) v) m n :dtype :f32 :device dev))
+(defn inspect [t dev m n v]
+  (assert (deep= [m n] (t :shape)))
+  (assert (= dev (t :device)))
+  (assert (= :f32 (t :dtype)))
+  (assert (deep= [n 1] (t :strides)))
+  (assert (= 0 (t :offset)))
+  (assert (= :linalg/metal-buffer (type (t :data))))
+  (def arr (linalg/to-array t))
+  (assert (= (* m n) (length arr)))
+  (each x arr
+    (assert (= x v))
+    # In IEEE 754 +0 reciprocates to +infinity, -0 to -infinity.
+    (when (zero? v) (assert (> (/ 1.0 x) 0)))))
+
+(each dev [:metal :mps]
+  (if ((info dev) :available)
+    (do
+      (print (string "RUN " dev))
+      (each [m k n] [[0 3 4] [2 3 0] [2 0 4] [0 0 4] [2 0 0] [0 3 0] [0 0 0] [2 3 4]]
+        (def a (tensor dev m k 2))
+        (def b (tensor dev k n -3))
+        (def g (tensor dev m n 5))
+        (def base (counters))
+        (def [da db] (linalg/matmul-vjp a b g))
+        (def regular (and (> m 0) (> k 0) (> n 0)))
+        (def expected (if regular (if (= dev :metal) [2 0] [0 2]) [0 0]))
+        (def after (counters))
+        (assert (deep= expected [(- (after 0) (base 0)) (- (after 1) (base 1))]))
+        (assert (not (= (da :data) (db :data))))
+        (each r [da db]
+          (each i [a b g] (assert (not (= (r :data) (i :data))))))
+        (gccollect)
+        (inspect da dev m k (if regular (* -15 n) 0))
+        (inspect db dev k n (if regular (* 10 m) 0))
+        (inspect a dev m k 2)
+        (inspect b dev k n -3)
+        (inspect g dev m n 5)
+        (print (string dev " " m " " k " " n " " (expected 0) " " (expected 1))))
+    )
+    (print (string "SKIP " dev ": " ((info dev) :reason)))))
+(os/exit 0)

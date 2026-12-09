@@ -1211,6 +1211,12 @@ else
 	@echo 'SKIP: Metal bridge is not built on this platform'
 endif
 
+# AI-authored eager VJP correctness gate, separate from scored measurements.
+.PHONY: test-linalg-vjp-gpu
+test-linalg-vjp-gpu: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-linalg-vjp-gpu does not support cross-RUN' >&2; exit 1; }
+	REQUIRE_VJP_GPU='$(or $(REQUIRE_VJP_GPU),0)' $(PYTHON) -B test/linalg-vjp-gpu.py $(VJP_AOT_FLAGS)
+
 test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }
 	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' CALLGRAPH_GOLDEN_SET='$(CALLGRAPH_GOLDEN_SET)' BENDER_NATIVE_ARRAY_READ=0 sh test/callgraph-golden.sh

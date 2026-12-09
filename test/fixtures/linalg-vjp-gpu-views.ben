@@ -1,0 +1,72 @@
+# AI-authored explicit eager VJP with wide backing strides and offset alias views.
+(defn info [dev]
+  (case dev :metal (linalg/metal-info) :mps (linalg/mps-info)))
+(defn completed [dev]
+  (def result (info dev))
+  (if (result :available)
+    (let [n (result :completed-matmuls)]
+      (assert (and (number? n) (>= n 0) (= n (math/floor n))))
+      n)
+    # Unavailable peer: protocol placeholder, not a measured counter.
+    0))
+(defn counter []
+  [(completed :metal) (completed :mps)])
+(defn make-base [dev seed]
+  (def xs @[])
+  (for i 0 192 (array/push xs (- (mod (+ (* 7 i) (* 11 (div i 13)) seed) 23) 11)))
+  (linalg/from-array xs 12 16 :dtype :f32 :device dev))
+(defn view-info [t shape stride off]
+  (assert (deep= shape (t :shape)))
+  (assert (deep= stride (t :strides)))
+  (assert (= off (t :offset))))
+(defn grad [dev seed shared]
+  (def pa (make-base dev seed))
+  (def pb (if shared pa (make-base dev (+ seed 3))))
+  (def pg (if shared pa (make-base dev (+ seed 6))))
+  (def oa (linalg/to-array pa))
+  (def ob (linalg/to-array pb))
+  (def og (linalg/to-array pg))
+  (def a (linalg/slice pa [1 7 2] [1 13 3]))
+  (def b (linalg/transpose (linalg/slice pb [2 12 2] [2 10 2])))
+  (def g (linalg/slice pg [3 9 2] [1 16 3]))
+  (view-info a [3 4] [32 3] 17)
+  (view-info b [4 5] [2 32] 34)
+  (view-info g [3 5] [32 3] 49)
+  (assert (= (a :data) (pa :data)))
+  (assert (= (b :data) (pb :data)))
+  (assert (= (g :data) (pg :data)))
+  (assert (= shared (= (a :data) (b :data))))
+  (assert (= shared (= (a :data) (g :data))))
+  (assert (= shared (= (b :data) (g :data))))
+  (def start (counter))
+  (def [da db] (linalg/matmul-vjp a b g))
+  (def finish (counter))
+  (def delta [(- (finish 0) (start 0)) (- (finish 1) (start 1))])
+  (assert (deep= delta (case dev :metal [2 0] :mps [0 2])))
+  (view-info da [3 4] [4 1] 0)
+  (view-info db [4 5] [5 1] 0)
+  (assert (not (= (da :data) (db :data))))
+  (each t [da db]
+    (assert (= :f32 (t :dtype)))
+    (assert (= dev (t :device)))
+    (assert (= :linalg/metal-buffer (type (t :data))))
+    (each i [a b g] (assert (not (= (t :data) (i :data))))))
+  (assert (deep= oa (linalg/to-array pa)))
+  (assert (deep= ob (linalg/to-array pb)))
+  (assert (deep= og (linalg/to-array pg)))
+  [da db delta])
+
+(each dev [:metal :mps]
+  (if ((info dev) :available)
+    (do
+      (print (string "RUN " dev))
+      (each shared [false true]
+        (for seed 0 4
+          (def [da db delta] (grad dev seed shared))
+          (gccollect)
+          (print (string dev " " (if shared "alias" "distinct") " " seed " " (delta 0) " " (delta 1)))
+          (each t [da db]
+            (print (string/join (map |(string/format "%a" $) (linalg/to-array t)) " ")))))
+    )
+    (print (string "SKIP " dev ": " ((info dev) :reason)))))
+(os/exit 0)
