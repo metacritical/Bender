@@ -1343,6 +1343,11 @@ test-game-window-seal:
 test-game-window-pair:
 	$(PYTHON) -B bench/benchmarksgame/test_game_window_pair.py
 
+# AI-authored exact Game statistical screens; synthetic, never awards wins.
+.PHONY: test-game-threshold-screen
+test-game-threshold-screen:
+	$(PYTHON) -B bench/benchmarksgame/test_game_threshold_screen.py
+
 # AI-authored Game replacement-preparation verification (synthetic inputs only).
 .PHONY: test-game-replacement-intent
 test-game-replacement-intent:

@@ -142,6 +142,13 @@ was quiet at every instant. Neither reader emits wins or qualifies replication.
 separate samples and rejects duplicate elapsed matrices (even if only warmup
 records vary), mismatched manifests, and overlapping or reversed sample bounds.
 Real comparisons still require independently reviewed work and run conditions.
+`make test-game-threshold-screen` checks the AI-authored advisory reporting
+layer, using an exact percentile interval over all `6^6` paired resamples in
+**each** window. It uses Bender/comparator ratios, a strict `<1` screen for
+Julia and each SBCL variant, and a provisional `≤1.20` screen for C/Rust.
+Excluded comparisons carry descriptive figures only. The exact calculation
+is distinct from the historical sampled bootstrap, and even two favorable
+screens do not enroll an executable, certify host independence, or award a win.
 
 `python3 -B bench/benchmarksgame/game_work_policy.py` prints the AI-authored
 source-level comparison policy for the reviewed local perf profile. It first
