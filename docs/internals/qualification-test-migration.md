@@ -6,6 +6,7 @@ A diagnostic counts as reusable coverage only when its code and required small f
 
 - `make test-benchmarksgame`: checked-in small stock oracle suite.
 - `make test-mandelbrot-pbm`: 100-width PBM packing and capacity check, including a temporary capacity-only alternative. See [Benchmarks Game instructions](../../bench/benchmarksgame/README.md) for the native AOT variant. This migrates the bounded Round 129 regression, not the historical comparison receipts or a stock source change.
+- `make test-extended-regressions`: adversarial LRU and binary SHA-256 output checks. See [extended benchmark instructions](../../bench/micro/extended/README.md) for the native AOT variant.
 - `make test-native-int-ranges`, `make test-executors`, and the tracked linalg suites remain existing coverage. Do not treat them as substitutes for additional checks below without comparing assertions.
 
 ## Remaining migration checklist
@@ -20,8 +21,8 @@ These entries are pending unless marked otherwise. Names such as R115 identify h
 | Mandelbrot capacity, R129 | **Ported:** 100-width candidate VM/AOT sweep with independent pixels/row padding and exact stock rejections. |
 | Warm micros, R18–23/29–30/37–48/62–69/71–72/79–80/108–114/119 | Preserve normalized inputs, full outputs, exact route witnesses where applicable, binary64 signed-zero quicksort, and synthetic timing/parser failure cases. Keep whole-process measurements distinct from in-process clocks. |
 | Nbody, R53/81/94/121–122 | Same-array identity partitions, exact bounded state vectors, plus optional pair and drift completion counts with strip-off control. |
-| LRU, R31–35/120 | Exact LCG and adversarial action-by-action ordered cache state, evictions, table/list links, both stock and live-count variant. |
-| SHA-256, R16/54–57/60/124–126 | Raw byte padding corpus, exact independent digest, schedule/compression route census and branch-local chunk-budget handoff vs numeric-guard controls. |
+| LRU, R31–35/120 | **R120 ported:** adversarial action-by-action cache states, evictions, and list/map invariants in stock and live-count variant. Exact LCG and A/B controls still pending. |
+| SHA-256, R16/54–57/60/124–126 | **R124 ported:** raw byte padding corpus and exact independent digests. Schedule/compression route census, budget handoff and numeric-guard controls, and other candidate variants still pending. |
 | GPU/linalg, R25/61/67–68/127–128 | Empty dims, stepped/overlapping views, separate owners after GC, fractional outputs and adjoint identities with backend routing. Label hardware requirements and avoid inferring no transfers. |
 | GC, compact arrays, trees, R10–11/17/26/36/50–52/58–59/70/73–78/95–97/102–103 | Physical root eligibility, tree footprint controls, compact representation/GC capacity transitions and pure allocator model. No new live allocation observers without separate review. |
 | Extended panel, R14–15/27–28/82 | Build-from-source correctness and comparable-vs-missing comparator evidence for all rows, distinct from scored measurement. |

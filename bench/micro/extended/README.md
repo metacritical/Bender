@@ -17,6 +17,24 @@ Authorship: files marked **AI-authored** (translations, Bender ports, drivers, b
 written by an AI agent at the user's direction; they are labelled in their header comments and in `SOURCE.txt`.
 Vendored files are unmodified copies of third-party work; each keeps its own header/attribution.
 
+## Untimed correctness regressions
+
+From the repository root, run the AI-authored LRU and SHA-256 checks:
+
+```sh
+make test-extended-regressions
+make test-extended-regressions NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native
+```
+
+The first command uses plain AOT; the second also builds native AOT images.
+Both compare VM and AOT results against independent Python references. The LRU
+check compares every return and full least-to-most-recent cache state across
+six adversarial traces. SHA-256 checks raw binary padding boundaries against
+`hashlib`. Each compares stock functions and a temporary source variant, not a
+replacement for the stock workloads. The only inputs are checked-in sources
+and deterministic fixtures generated during the test; no prior worktree or
+receipts are used. These checks do not collect timings or assert native routes.
+
 ## Coverage matrix (V = vendored upstream [Zig/Rust/Go entries carry small AI-authored build or API-port edits, see their SOURCE.txt], T = AI-authored translation/implementation, T* = AI-authored Bender, x = present but disabled, (mt) = upstream multi-threaded, excluded unless `--include-mt`)
 
 | benchmark | c | rust | zig | go | julia | luajit | lua | haxe_hlc | haxe_hl | java | js | python | swift | fortran | sbcl | bender |
