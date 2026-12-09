@@ -1327,6 +1327,12 @@ test-nbody-edge: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-nbody-edge does not support cross-RUN' >&2; exit 1; }
 	NBODY_EDGE_FULL='$(or $(NBODY_EDGE_FULL),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-edge.py --native
 
+# AI-authored extended nbody mass-cache variant, correctness only.
+.PHONY: test-nbody-mass
+test-nbody-mass: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-nbody-mass does not support cross-RUN' >&2; exit 1; }
+	NBODY_MASS_FULL='$(or $(NBODY_MASS_FULL),0)' NBODY_MASS_SITES='$(or $(NBODY_MASS_SITES),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-mass.py $(NBODY_AOT_FLAGS)
+
 # AI-authored Game nbody independent reference and exact energies (no timing).
 .PHONY: test-game-nbody
 test-game-nbody: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

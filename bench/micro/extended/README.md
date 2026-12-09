@@ -94,6 +94,15 @@ output with ordinary direct edges and with direct edges disabled. Add
 `NBODY_EDGE_FULL=1` for 8 million steps. Disabling direct edges leaves AOT and
 strip execution enabled; these instrumented images are never timing arms.
 
+`make test-nbody-mass` checks a separate AI-authored source variant that loads
+each mass once per group of three velocity updates. It compares exact energies
+and 35 binary64 state fields against stock over the same workload, with a
+separate diagnostic confirming the benchmark arrays are distinct. Use
+`NBODY_MASS_FULL=1` for both the 5-million- and 8-million-step sizes, or
+`NATIVE_EXECUTORS=1 NBODY_AOT_FLAGS=--native NBODY_MASS_SITES=1` to also verify
+that the generated ARM64 strip has six stock mass-load sites versus two in the
+variant. That static count is not a machine instruction census or a speedup.
+
 The AI-authored binary/Merkle tree lifetime checks are separately runnable:
 
 ```sh

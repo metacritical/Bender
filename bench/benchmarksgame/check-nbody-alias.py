@@ -8,7 +8,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "micro/extended"))
-from qualification_runtime import build_image, regression_cli, replace_once, run
+from qualification_runtime import build_image, regression_cli, run
+from nbody_variants import reuse_variant
 
 DRIVER = r'''
 # AI-authored single-step ordinary-array alias diagnostic.
@@ -39,18 +40,6 @@ def partitions(prefix=(0,)):
     else:
         for n in range(max(prefix) + 2):
             yield from partitions((*prefix, n))
-
-
-def reuse_variant(body):
-    # Within each group, stores write the opposite index to the cached load.
-    for src, target in (("j", "i"), ("i", "j")):
-        load = f"(ms {src})"
-        if body.count(load) != 3:
-            raise ValueError(f"advance source changed: expected three uses of {load}")
-        body = body.replace(load, f"mass-{src}")
-        first = f"\n      (put vxs {target} "
-        body = replace_once(body, first, f"\n      (def mass-{src} {load})" + first)
-    return body
 
 
 def bits(values):
