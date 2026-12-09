@@ -775,8 +775,11 @@ so execution is not transactional. Lazy graph nodes are not accepted.
 AI-authored `linalg/value-and-grad f inputs` invokes `f` once with distinct
 traced leaves for concrete CPU f64 tensor inputs and returns a numeric value
 and a tuple of gradients; `linalg/grad` returns the latter. It supports matmul,
-transpose, sum, scalar arithmetic, and equal-shape or numeric-constant
-elementwise operations. Differentiable scalar broadcasting and general tensor
+transpose, sum, mean of nonempty tensors, scalar arithmetic, and equal-shape
+or numeric-constant elementwise operations. Mean preserves the eager reduction's
+forward order and divides the incoming adjoint by the logical element count;
+empty mean is rejected before graph evaluation in this API only. Differentiable
+scalar broadcasting and general tensor
 broadcasting are rejected. The VJPs approximate real-valued derivatives, not
 derivatives of rounding. Reachable unsupported and RNG graph nodes are rejected
 before graph evaluation. Arbitrary callback effects during graph construction
