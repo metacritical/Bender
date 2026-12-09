@@ -1351,6 +1351,11 @@ test-lru-workload: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_
 	@test -z '$(RUN)' || { echo 'test-lru-workload does not support cross-RUN' >&2; exit 1; }
 	LRU_WORKLOAD_FULL='$(or $(LRU_WORKLOAD_FULL),0)' $(PYTHON) -B bench/micro/extended/lru/check-workload.py $(EXTENDED_AOT_FLAGS)
 
+# AI-authored offline LRU factorial design and normalized observation checks.
+.PHONY: test-lru-factorial
+test-lru-factorial:
+	$(PYTHON) -B bench/micro/extended/lru/test_lru_factorial.py
+
 # AI-authored extended tree root-lifetime correctness controls (no timing or RSS).
 .PHONY: test-extended-tree-roots
 test-extended-tree-roots: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

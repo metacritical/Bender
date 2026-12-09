@@ -63,6 +63,13 @@ seeds to keys, plus live occupancy, evictions and list/map integrity. Add
 `LRU_WORKLOAD_FULL=1` for the slower 10-million-iteration fixture. These are
 untimed controls; they do not establish helper admission or an A/B speedup.
 
+`make test-lru-factorial` replays the AI-authored offline analysis of the four
+variants. It checks the counterbalanced eight-block order, discards warmup and
+contaminated attempts, and reports same-block ratios and the interaction
+`both × stock / (count × limbs)`. These are descriptive medians and ranges,
+not confidence intervals or wins. The normalized reader does not launch trials
+or replace a raw audit, runtime enrollment, or independent quiet repeat.
+
 The AI-authored binary/Merkle tree lifetime checks are separately runnable:
 
 ```sh
