@@ -126,6 +126,15 @@ exclusion, and deliberately rejects several malformed packets. The reader
 reconciles the raw logs with separately supplied commands and oracles; it is
 not a provenance seal, quiet-host attestation, or speed score.
 
+`python3 -B bench/benchmarksgame/game_work_policy.py` prints the AI-authored
+source-level comparison policy for the reviewed local perf profile. It first
+checks pinned source, recipe, and reference bytes; `make test-game-work-policy`
+exercises the matrix and drift rejections. The 35 conditional logical-work
+cells are not scores. The five regex pairs, C k-nucleotide, Julia immutable-leaf
+tree, and three historical fused C FP pairs remain separate. A new compiler,
+build, input, or source variant must be reviewed independently: matching this
+inventory alone does not qualify a real measurement or settle any threshold.
+
 Timings, with the native and PGO build path:
 
 ```sh

@@ -1274,6 +1274,11 @@ test-quicksort-signed-zero: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_V
 test-game-receipts:
 	$(PYTHON) -B bench/benchmarksgame/test_game_receipts.py
 
+# AI-authored Game work eligibility checks; no trial data or toolchains needed.
+.PHONY: test-game-work-policy
+test-game-work-policy:
+	$(PYTHON) -B bench/benchmarksgame/test_game_work_policy.py
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)
