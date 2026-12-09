@@ -49,6 +49,20 @@ how diagnostic caps 250, 256, and 257 affect the handoff. An unsupported target
 or generated path change fails this explicit opt-in. The probes don't measure
 elapsed time, count all VM activity, or propose changing the runtime cap.
 
+The AI-authored binary/Merkle tree lifetime checks are separately runnable:
+
+```sh
+make test-extended-tree-roots
+make test-extended-tree-roots NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native
+```
+
+The test compares stock, stretch-only and combined helper variants against
+independent tree-count and Merkle leaf-sum formulas at depths 10 and 16. It
+checks whether a weak entry survives immediately before long-lived or second
+iteration construction, without reading the referent. Native mode verifies
+that weak instrumentation changes only the designated closure selectors in
+main's emitted descriptor. This is not a peak memory or allocator test.
+
 ## Coverage matrix (V = vendored upstream [Zig/Rust/Go entries carry small AI-authored build or API-port edits, see their SOURCE.txt], T = AI-authored translation/implementation, T* = AI-authored Bender, x = present but disabled, (mt) = upstream multi-threaded, excluded unless `--include-mt`)
 
 | benchmark | c | rust | zig | go | julia | luajit | lua | haxe_hlc | haxe_hl | java | js | python | swift | fortran | sbcl | bender |
