@@ -27,12 +27,13 @@ def restore(*paths):
             p.write_bytes(raw)
 
 
-def synthetic(folder):
+def prepared_fixture(folder, **options):
+    folder.mkdir(exist_ok=True)
     root, receipts = folder/'packet', folder/'receipts'
     receipts.mkdir()
     packet = receipts/'run-synthetic'
     packet.mkdir()
-    baseline,commands,oracles = replay(root,'retry',inputs=True)
+    baseline,commands,oracles = replay(root,'retry',inputs=True,**options)
     prep = root/'preparation.json'
     write(prep,{'scope':'synthetic only'})
     intent = {'root':str(root),'scope':'synthetic only',
@@ -55,6 +56,11 @@ def synthetic(folder):
     def read():
         return read_window(packet,receipts,intent,baseline,commands,oracles)
 
+    return root,packet,end,prep,oracles,seal,read
+
+
+def synthetic(folder):
+    root,packet,end,prep,oracles,seal,read = prepared_fixture(folder)
     result = read()
     check(len(result['rows']) == 9 and sum(r['retries_including_warmup'] for r in result['rows'].values()) == 2,
           'unexpected sealed replay result')

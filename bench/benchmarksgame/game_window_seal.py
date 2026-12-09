@@ -116,4 +116,6 @@ def read_window(receipt, launch_dir, intent, baseline, commands, oracles):
          'receipt changed during audit')
     need(verify_artifacts(baseline,oracles) == artifacts,'prepared artifact changed during audit')
     return {'root':str(root),'receipt':str(receipt),'capture_bounds_ns':[stamps[0],stamps[-1]],
-            'elapsed_signature':signature,'sealed':hashes,'rows':rows}
+            'elapsed_signature':signature,'sealed':hashes,'rows':rows,
+            'baseline_identity':hashlib.sha256(json.dumps(baseline,sort_keys=True,allow_nan=False,
+                                                         separators=(',',':')).encode()).hexdigest()}

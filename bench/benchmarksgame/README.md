@@ -138,6 +138,10 @@ window. The read-only verifier checks the recorded exit seal, raw logs, sample
 ordering and artifact hashes against independently supplied preparation. A seal
 can establish consistency, not authenticate who produced it or prove the host
 was quiet at every instant. Neither reader emits wins or qualifies replication.
+`make test-game-window-pair` verifies that two synthetic sealed windows retain
+separate samples and rejects duplicate elapsed matrices (even if only warmup
+records vary), mismatched manifests, and overlapping or reversed sample bounds.
+Real comparisons still require independently reviewed work and run conditions.
 
 `python3 -B bench/benchmarksgame/game_work_policy.py` prints the AI-authored
 source-level comparison policy for the reviewed local perf profile. It first

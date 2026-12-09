@@ -34,7 +34,7 @@ def reject(fn, fragment, error=ValueError):
         raise AssertionError(f'accepted malformed receipt: {fragment}')
 
 
-def replay(root, mode, *, inputs=False):
+def replay(root, mode, *, inputs=False, fixtures=None, sample_offset=0, elapsed_offset=0):
     root.mkdir()
     file = Path(__file__).with_name('compare-languages.py')
     spec = importlib.util.spec_from_file_location('game_writer', file)
@@ -43,19 +43,28 @@ def replay(root, mode, *, inputs=False):
     manifest = dict(arms=list(ARMS), programs=list(CASES), files={}, measurement=None,
                     toolchains={x:{'path':f'/synthetic/{x}'} for x in ('julia','sbcl','sbcl-best')})
     g.t.ENV = {'LC_ALL':'C','BENDER_NO_PROFILE':'1','JULIA_NUM_THREADS':'1'}
+    data_dir = root if fixtures is None else fixtures
+    data_dir.mkdir(exist_ok=True)
+    def fixture_file(path, data):
+        try:
+            with path.open('xb') as fp:
+                fp.write(data)
+        except FileExistsError:
+            check(path.read_bytes() == data,'shared synthetic input drift')
+
     oracles, commands, by_argv, outputs = {}, {}, {}, {}
     for i, case in enumerate(CASES):
         data = outputs[case] = f'synthetic output {case}\n'.encode()
-        path = root/(case+'.out')
-        path.write_bytes(data)
+        path = data_dir/(case+'.out')
+        fixture_file(path,data)
         digest = g.t.sha(path)
         if i % 2:
-            path = root/(case+'.sha256')
-            path.write_text(digest.upper()+'  fake.out\n')
+            path = data_dir/(case+'.sha256')
+            fixture_file(path,(digest.upper()+'  fake.out\n').encode())
         inp = None
         if g.t.CASES[case][1] is None:
-            inp = root/(case+'.in')
-            inp.write_text(f'synthetic input {case}\n')
+            inp = data_dir/(case+'.in')
+            fixture_file(inp,f'synthetic input {case}\n'.encode())
         oracles[case] = (path,inp)
         commands[case] = {}
         for arm in ARMS:
@@ -70,7 +79,7 @@ def replay(root, mode, *, inputs=False):
     baseline = J(root/'manifest.json')
     g.ref = lambda case, size: (oracles[case][0], hashlib.sha256(outputs[case]).hexdigest())
     g.input_path = lambda case, size: oracles[case][1]
-    times = iter(range(1000,10000000,1000))
+    times = iter(range(sample_offset+1000,sample_offset+10000000,1000))
     stats = dict(preflight=0, attempts=0, calls=0)
     dirty = {0,3} if mode == 'retry' else {0,1} if mode == 'double' else set()
 
@@ -111,7 +120,7 @@ def replay(root, mode, *, inputs=False):
         nonlocal ticks, duration
         ticks += 1
         if ticks % 2:
-            duration = 9999 if stats['attempts']-1 in dirty | {0, 1} else 1000
+            duration = 9999 if stats['attempts']-1 in dirty | {0, 1} else 1000+elapsed_offset
             return ticks*10000
         return (ticks-1)*10000 + duration
 

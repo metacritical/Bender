@@ -1338,6 +1338,11 @@ test-game-receipts:
 test-game-window-seal:
 	$(PYTHON) -B bench/benchmarksgame/test_game_window_seal.py
 
+# AI-authored two-window Game replay; no measurements or score promotion.
+.PHONY: test-game-window-pair
+test-game-window-pair:
+	$(PYTHON) -B bench/benchmarksgame/test_game_window_pair.py
+
 # AI-authored Game replacement-preparation verification (synthetic inputs only).
 .PHONY: test-game-replacement-intent
 test-game-replacement-intent:
