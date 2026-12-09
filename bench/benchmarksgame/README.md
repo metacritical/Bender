@@ -158,6 +158,15 @@ Add `NATIVE_EXECUTORS=1 GAME_REVCOMP_AOT_FLAGS=--native` for native AOT, and
 `REVCOMP_PORTS=1` to require the C, Rust, cold Julia and both SBCL source ports
 (`CC`, `RUSTC`, `JULIA`, `SBCL` may name their executables). No timings are collected.
 
+`make test-game-regex-redux` verifies the stock overlapping counts and a
+separate AI-authored greedy-count variant against independent oracles. It checks
+both canonical outputs, all nine overlap discriminators, dense matches, and
+substitution stages across line and header boundaries. Add
+`NATIVE_EXECUTORS=1 GAME_REGEX_AOT_FLAGS=--native` for native packaging or
+`REGEX_REDUX_PORTS=1` to require C, Rust, cold Julia and both SBCL source ports.
+Canonical bytes agree, but the stock overlap difference remains an exclusion
+from matched-work scoring; no variant is substituted into the timing packet.
+
 Timings, with the native and PGO build path:
 
 ```sh
