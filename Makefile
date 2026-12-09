@@ -1236,7 +1236,13 @@ test-benchmarksgame: $(BENDER_TARGET)
 .PHONY: test-mandelbrot-pbm
 test-mandelbrot-pbm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-mandelbrot-pbm does not support cross-RUN' >&2; exit 1; }
-	$(PYTHON) bench/benchmarksgame/check-mandelbrot-pbm.py $(PBM_AOT_FLAGS)
+	$(PYTHON) -B bench/benchmarksgame/check-mandelbrot-pbm.py $(PBM_AOT_FLAGS)
+
+# AI-authored canonical Mandelbrot and strict FP reference (no timing).
+.PHONY: test-game-mandelbrot
+test-game-mandelbrot: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-mandelbrot does not support cross-RUN' >&2; exit 1; }
+	MANDELBROT_PORTS='$(or $(MANDELBROT_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-mandelbrot.py $(GAME_MANDELBROT_AOT_FLAGS)
 
 # AI-authored nbody alias regression; optional exact generated-site checks.
 .PHONY: test-nbody-alias

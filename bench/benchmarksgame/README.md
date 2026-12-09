@@ -199,6 +199,15 @@ binary64 even though they print the same value. Add `SPECTRALNORM_FULL=1` for
 `NATIVE_EXECUTORS=1 GAME_SPECTRALNORM_AOT_FLAGS=--native` for native AOT. These
 are untimed tests, not bitwise cross-port evidence or enrollment of a new C arm.
 
+`make test-game-mandelbrot` compares canonical stock PBM bytes at widths 200
+and 1600 plus smaller aligned widths against an AI-authored strict C oracle.
+The separate `test-mandelbrot-pbm` sweep covers the integer-capacity variant
+and unaligned-width rejections. Use `MANDELBROT_PORTS=1` for all comparator
+entries or `NATIVE_EXECUTORS=1 GAME_MANDELBROT_AOT_FLAGS=--native` for native
+packaging. The strict oracle records pixels escaping on the final update;
+matching PBMs do not establish bitwise cross-port trajectories or qualify a
+new C timing arm. A separate local C build disables contraction for this test.
+
 Timings, with the native and PGO build path:
 
 ```sh
