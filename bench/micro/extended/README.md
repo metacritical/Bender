@@ -87,6 +87,13 @@ review, not one computed from the inspected packet. The audit reads only; it
 does not launch trials, authenticate sensor observations, or replace runtime
 enrollment and an independent quiet repeat.
 
+`make test-nbody-edge NATIVE_EXECUTORS=1` links an AI-authored ARM64 diagnostic
+image from the stock **extended** nbody source. It validates the native
+`main` → `advance` call-site outcome, selected strip counts, and exact energy
+output with ordinary direct edges and with direct edges disabled. Add
+`NBODY_EDGE_FULL=1` for 8 million steps. Disabling direct edges leaves AOT and
+strip execution enabled; these instrumented images are never timing arms.
+
 The AI-authored binary/Merkle tree lifetime checks are separately runnable:
 
 ```sh

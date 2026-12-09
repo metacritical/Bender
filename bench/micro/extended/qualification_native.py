@@ -42,12 +42,14 @@ class NativeProbe:
         self.text = (code/"native.c").read_text()
         self.image_c = base.with_suffix(".c")
 
-    def link(self, name, generated_c, *, strip_off=False):
+    def link(self, name, generated_c, *, strip_off=False, strip_probe=False):
         # Deliberate historical diagnostic recipe, not the normal CLI's AOT flags.
         flags = ["-std=c99", "-O2", "-fno-fast-math", "-ffp-contract=off",
                  "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_NATIVE_TELEMETRY=0"]
         if strip_off:
             flags.append("-DBENDER_NATIVE_LOOP_STRIPS=0")
+        if strip_probe:
+            flags.append("-DBENDER_NATIVE_LOOP_STRIP_PROBE")
         libs = ["-lm", "-ldl", "-lpthread"]
         if platform.system() == "Darwin":
             for framework in ("Metal", "Foundation", "MetalPerformanceShaders", "IOSurface"):

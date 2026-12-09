@@ -1321,6 +1321,12 @@ test-nbody-alias: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_L
 	@test -z '$(RUN)' || { echo 'test-nbody-alias does not support cross-RUN' >&2; exit 1; }
 	NBODY_ROUTE_PROBE='$(or $(NBODY_ROUTE_PROBE),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-alias.py $(NBODY_AOT_FLAGS)
 
+# AI-authored exact nbody call-edge counters (ARM64; no timing).
+.PHONY: test-nbody-edge
+test-nbody-edge: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-nbody-edge does not support cross-RUN' >&2; exit 1; }
+	NBODY_EDGE_FULL='$(or $(NBODY_EDGE_FULL),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-edge.py --native
+
 # AI-authored Game nbody independent reference and exact energies (no timing).
 .PHONY: test-game-nbody
 test-game-nbody: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
