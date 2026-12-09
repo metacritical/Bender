@@ -1244,6 +1244,12 @@ test-nbody-alias: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_L
 	@test -z '$(RUN)' || { echo 'test-nbody-alias does not support cross-RUN' >&2; exit 1; }
 	NBODY_ROUTE_PROBE='$(or $(NBODY_ROUTE_PROBE),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-alias.py $(NBODY_AOT_FLAGS)
 
+# AI-authored Game stretch-tree lifetime check (no timing or RSS).
+.PHONY: test-game-tree-lifetime
+test-game-tree-lifetime: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-tree-lifetime does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) -B bench/benchmarksgame/check-tree-lifetime.py $(TREE_AOT_FLAGS)
+
 # AI-authored portable extended benchmark correctness controls (no timing).
 .PHONY: test-extended-regressions
 test-extended-regressions: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

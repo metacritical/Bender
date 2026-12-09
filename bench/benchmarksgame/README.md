@@ -103,6 +103,22 @@ specialized strips and in an ordinary-native relink with strips compiled out.
 It fails if an expected generated site or route changes, and neither counts
 hidden VM stores nor measures elapsed time.
 
+The AI-authored tree lifetime regression compares the stock benchmark with a
+variant that constructs and reports the stretch tree in a separate frame:
+
+```sh
+make test-game-tree-lifetime
+make test-game-tree-lifetime NATIVE_EXECUTORS=1 TREE_AOT_FLAGS=--native
+```
+
+Both check complete benchmark output against an independent tree-count formula,
+anchored to the checked-in reference files. The lifetime witness checks only
+weak-table entry count after collection and before constructing the long-lived
+tree; it never reads the referent. The native mode also checks that the probe
+preserves the main frame's emitted descriptor shape apart from two closure
+selection operands. This tests reachability in the fixture, not actual bytes
+freed or peak RSS.
+
 Timings, with the native and PGO build path:
 
 ```sh
