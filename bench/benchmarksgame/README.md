@@ -183,6 +183,15 @@ full-size flip and swap totals are oracle work counts, not runtime counters.
 Add `NATIVE_EXECUTORS=1 GAME_FANNKUCH_AOT_FLAGS=--native` for native packaging
 or `FANNKUCH_PORTS=1` to require all five comparator source entries.
 
+`make test-game-spectralnorm` checks an AI-authored strict C reference against
+an independently materialized Python matrix and exact stock Bender output.
+The output-only comparison includes C compiled with contraction disabled.
+At `N=3`, direct division and reciprocal-first multiplication disagree in
+binary64 even though they print the same value. Add `SPECTRALNORM_FULL=1` for
+`N=5500`, `SPECTRALNORM_PORTS=1` for all five comparator entries, or
+`NATIVE_EXECUTORS=1 GAME_SPECTRALNORM_AOT_FLAGS=--native` for native AOT. These
+are untimed tests, not bitwise cross-port evidence or enrollment of a new C arm.
+
 Timings, with the native and PGO build path:
 
 ```sh

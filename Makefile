@@ -1305,6 +1305,12 @@ test-game-fannkuch: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC
 	@test -z '$(RUN)' || { echo 'test-game-fannkuch does not support cross-RUN' >&2; exit 1; }
 	FANNKUCH_PORTS='$(or $(FANNKUCH_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-fannkuch.py $(GAME_FANNKUCH_AOT_FLAGS)
 
+# AI-authored Game spectralnorm arithmetic checks (no timing).
+.PHONY: test-game-spectralnorm
+test-game-spectralnorm: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-spectralnorm does not support cross-RUN' >&2; exit 1; }
+	SPECTRALNORM_PORTS='$(or $(SPECTRALNORM_PORTS),0)' SPECTRALNORM_FULL='$(or $(SPECTRALNORM_FULL),0)' $(PYTHON) -B bench/benchmarksgame/check-game-spectralnorm.py $(GAME_SPECTRALNORM_AOT_FLAGS)
+
 # AI-authored Game receipt replay: no builds or benchmark processes.
 .PHONY: test-game-receipts
 test-game-receipts:
