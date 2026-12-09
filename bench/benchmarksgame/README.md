@@ -167,6 +167,15 @@ substitution stages across line and header boundaries. Add
 Canonical bytes agree, but the stock overlap difference remains an exclusion
 from matched-work scoring; no variant is substituted into the timing packet.
 
+`make test-game-knucleotide` verifies complete overlapping-window histograms
+at seven widths with two independent oracles. A separate AI-authored Bender
+probe checks every post-loop bucket, while untouched source and AOT programs
+check exact canonical and mixed-case tie/wrap output. Add
+`NATIVE_EXECUTORS=1 GAME_KNUCLEOTIDE_AOT_FLAGS=--native` for native packaging or
+`KNUCLEOTIDE_PORTS=1` for all five comparator entries. Comparator checks cover
+stdout, not their internal tables. The stock C source uses its own table and
+remains outside the matched-work rule; none of these checks is timed.
+
 Timings, with the native and PGO build path:
 
 ```sh

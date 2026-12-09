@@ -1293,6 +1293,12 @@ test-game-regex-redux: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STA
 	@test -z '$(RUN)' || { echo 'test-game-regex-redux does not support cross-RUN' >&2; exit 1; }
 	REGEX_REDUX_PORTS='$(or $(REGEX_REDUX_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-regex.py $(GAME_REGEX_AOT_FLAGS)
 
+# AI-authored Game k-nucleotide output and table-content checks (no timing).
+.PHONY: test-game-knucleotide
+test-game-knucleotide: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-knucleotide does not support cross-RUN' >&2; exit 1; }
+	KNUCLEOTIDE_PORTS='$(or $(KNUCLEOTIDE_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-knucleotide.py $(GAME_KNUCLEOTIDE_AOT_FLAGS)
+
 # AI-authored Game receipt replay: no builds or benchmark processes.
 .PHONY: test-game-receipts
 test-game-receipts:
