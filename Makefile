@@ -772,6 +772,14 @@ test-allocator-policy-model:
 		$(RUN) ./build/allocator-policy-model/$$fixture; \
 	done
 
+# AI-authored untimed GC gate checks; synthetic state, no runtime linked.
+.PHONY: test-vm-gc-gate-policy
+test-vm-gc-gate-policy:
+	@mkdir -p build/vm-gc-gate-policy
+	$(HOSTCC) -std=c11 -O2 $(GC_GATE_TEST_FLAGS) -Wall -Wextra -Wpedantic -Werror -Isrc/core \
+		test/c/test-vm-gc-gate-policy.c -o build/vm-gc-gate-policy/check
+	./build/vm-gc-gate-policy/check
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
