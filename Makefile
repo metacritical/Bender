@@ -1262,6 +1262,11 @@ test-game-tree-lifetime: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_S
 	@test -z '$(RUN)' || { echo 'test-game-tree-lifetime does not support cross-RUN' >&2; exit 1; }
 	$(PYTHON) -B bench/benchmarksgame/check-tree-lifetime.py $(TREE_AOT_FLAGS)
 
+# AI-authored standalone Julia tree identity/GC diagnostics (no timings).
+.PHONY: test-game-julia-tree-storage
+test-game-julia-tree-storage:
+	REQUIRE_JULIA_TREE_COUNTS='$(or $(REQUIRE_JULIA_TREE_COUNTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-julia-tree.py
+
 # AI-authored portable extended benchmark correctness controls (no timing).
 .PHONY: test-extended-regressions
 test-extended-regressions: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

@@ -208,6 +208,15 @@ packaging. The strict oracle records pixels escaping on the final update;
 matching PBMs do not establish bitwise cross-port trajectories or qualify a
 new C timing arm. A separate local C build disables contraction for this test.
 
+`make test-game-julia-tree-storage` runs an AI-authored Julia-only diagnostic
+on the reviewed stock immutable tree source and a temporary mutable variant.
+It checks canonical output and the distinct identities of every node in four
+bounded mutable trees. It also reports GC counters around isolated, warmed
+retained constructors. Set `JULIA=/path/to/julia` if needed; opt into the
+validated Julia 1.13.4 profile with `REQUIRE_JULIA_TREE_COUNTS=1`. These are not
+whole-program allocation counts, allocator requests, live bytes, or RSS. The
+mutable variant is not a substitute for stock Julia in the timing packet.
+
 Timings, with the native and PGO build path:
 
 ```sh
