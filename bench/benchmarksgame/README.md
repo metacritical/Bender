@@ -148,6 +148,14 @@ python3 -B bench/benchmarksgame/game_fasta_reference.py /path/to/new/input.40000
 The generator verifies the checked-in digest before writing and refuses to
 replace an existing path. It does not prepare or authorize a timing run.
 
+`make test-game-revcomp` checks Bender against an AI-authored byte oracle
+at both canonical sizes and across mixed-case IUPAC and wrap boundaries. The
+large input is regenerated and digest-checked in memory. Three malformed-input
+observations are checked separately, not treated as common parser semantics.
+Add `NATIVE_EXECUTORS=1 GAME_REVCOMP_AOT_FLAGS=--native` for native AOT, and
+`REVCOMP_PORTS=1` to require the C, Rust, cold Julia and both SBCL source ports
+(`CC`, `RUSTC`, `JULIA`, `SBCL` may name their executables). No timings are collected.
+
 Timings, with the native and PGO build path:
 
 ```sh

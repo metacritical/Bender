@@ -1281,6 +1281,12 @@ test-game-fasta: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LI
 	@test -z '$(RUN)' || { echo 'test-game-fasta does not support cross-RUN' >&2; exit 1; }
 	$(PYTHON) -B bench/benchmarksgame/check-game-fasta.py $(GAME_FASTA_AOT_FLAGS)
 
+# AI-authored Game reverse-complement exact-output checks (no timing).
+.PHONY: test-game-revcomp
+test-game-revcomp: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-game-revcomp does not support cross-RUN' >&2; exit 1; }
+	REVCOMP_PORTS='$(or $(REVCOMP_PORTS),0)' $(PYTHON) -B bench/benchmarksgame/check-game-revcomp.py $(GAME_REVCOMP_AOT_FLAGS)
+
 # AI-authored Game receipt replay: no builds or benchmark processes.
 .PHONY: test-game-receipts
 test-game-receipts:
