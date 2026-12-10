@@ -1,0 +1,113 @@
+# AI-authored functional Adam optimizer for CPU f64 parameter trees.
+
+(defn ml/adam-init
+  ``Initialize Adam state {:params :m :v :updates} with separate zero moment trees
+  and update count 0. As in ml/value-and-grad, structs (including prototypes),
+  tuples and arrays may contain concrete CPU f64 tensor leaves. Container shape
+  is copied; parameter tensors are shared. Aliased leaf occurrences have
+  independent moments.``
+  [params]
+  (def tree (training-tree-map
+              (fn [p]
+                (unless (la-ad-input? p)
+                  (error "adam-init: parameter leaves must be concrete CPU f64 tensors"))
+                p) params))
+  (defn zeros [p] (la-new :f64 (p :shape) :cpu))
+  {:params tree :m (training-tree-map zeros tree) :v (training-tree-map zeros tree) :updates 0})
+
+(defn- la-adam-tree-leaves [recipe tree mismatch]
+  # Read leaves in the recipe's order, by own key or index. Traversing only
+  # the recipe bounds the walk even if a supplied tree contains a cycle.
+  (def leaves @[])
+  (defn walk [r x]
+    (cond
+      (struct? r)
+      (do
+        (unless (and (struct? x) (= (length r) (length x))) (error mismatch))
+        (eachp [k child] r
+          (def value (struct/rawget x k))
+          (when (nil? value) (error mismatch))
+          (walk child value))
+        (def rp (struct/getproto r))
+        (def xp (struct/getproto x))
+        (when (not= (nil? rp) (nil? xp)) (error mismatch))
+        (when rp (walk rp xp)))
+      (indexed? r)
+      (do
+        (unless (and (= (type r) (type x)) (= (length r) (length x))
+                     (or (array? r) (= (tuple/type r) (tuple/type x)))) (error mismatch))
+        (eachp [i child] r (walk child (x i))))
+      (do
+        (when (or (struct? x) (indexed? x)) (error mismatch))
+        # Struct storage order need not match the initial traversal order.
+        (put leaves r x))))
+  (walk recipe tree)
+  leaves)
+
+(defn- la-adam-leaf-cpu [p g m v lr beta1 beta2 eps c1 c2]
+  (def shape (p :shape))
+  (def pd ((linalg/contiguous p) :data))
+  (def gd ((linalg/contiguous g) :data))
+  (def md ((linalg/contiguous m) :data))
+  (def vd ((linalg/contiguous v) :data))
+  (def next-p (la-new :f64 shape :cpu))
+  (def next-m (la-new :f64 shape :cpu))
+  (def next-v (la-new :f64 shape :cpu))
+  (def po (next-p :data))
+  (def mo (next-m :data))
+  (def vo (next-v :data))
+  (def mix1 (- 1 beta1))
+  (def mix2 (- 1 beta2))
+  (for i 0 (la-numel-of shape)
+    (def gi (get gd i))
+    (def mi (+ (* beta1 (get md i)) (* mix1 gi)))
+    (def vi (+ (* beta2 (get vd i)) (* mix2 (* gi gi))))
+    (put mo i mi)
+    (put vo i vi)
+    (put po i (- (get pd i) (/ (* lr (/ mi c1)) (+ (math/sqrt (/ vi c2)) eps)))))
+  [next-p next-m next-v])
+
+(defn ml/adam-step
+  ``Return new Adam state after one bias-corrected update; do not mutate inputs.
+  Gradients must match the parameter tree exactly (including own struct keys,
+  prototypes, tuple bracket style, and leaf shapes). All leaves must be concrete
+  CPU f64 tensors. Optimizer fields are :lr (finite, nonnegative), :beta1 and
+  :beta2 (in [0,1)), and :eps (finite, positive; added outside the square root).``
+  [state grads optimizer]
+  (unless (dictionary? state) (error "adam-step: expected Adam state"))
+  (unless (dictionary? optimizer) (error "adam-step: expected optimizer dictionary"))
+  (def {:keys [params m v updates]} state)
+  (def {:keys [lr beta1 beta2 eps]} optimizer)
+  # The increment must remain in the exact, safe binary64 integer range.
+  (unless (and (number? updates) (<= 0 updates 9007199254740990) (= updates (math/floor updates)))
+    (error "adam-step: invalid state update count"))
+  (unless (and (number? lr) (<= 0 lr) (< lr math/inf)
+               (number? beta1) (<= 0 beta1) (< beta1 1)
+               (number? beta2) (<= 0 beta2) (< beta2 1)
+               (number? eps) (< 0 eps math/inf))
+    (error "adam-step: invalid optimizer hyperparameters"))
+  (def ps @[])
+  (def recipe (training-tree-map
+                (fn [p]
+                  (unless (la-ad-input? p)
+                    (error "adam-step: parameter leaves must be concrete CPU f64 tensors"))
+                  (def i (length ps))
+                  (array/push ps p)
+                  i) params))
+  (def gs (la-adam-tree-leaves recipe grads "adam-step: gradient tree mismatch"))
+  (def ms (la-adam-tree-leaves recipe m "adam-step: first moment tree mismatch"))
+  (def vs (la-adam-tree-leaves recipe v "adam-step: second moment tree mismatch"))
+  (eachp [i p] ps
+    (def g (gs i))
+    (unless (la-ad-input? g)
+      (error "adam-step: gradient leaves must be concrete CPU f64 tensors"))
+    (unless (deep= (p :shape) (g :shape)) (error "adam-step: gradient shape mismatch"))
+    (each moment [(ms i) (vs i)]
+      (unless (and (la-ad-input? moment) (deep= (p :shape) (moment :shape)))
+        (error "adam-step: incompatible moment tensor"))))
+  (def t (+ updates 1))
+  (def c1 (- 1 (math/pow beta1 t)))
+  (def c2 (- 1 (math/pow beta2 t)))
+  (def next (map (fn [p g mi vi] (la-adam-leaf-cpu p g mi vi lr beta1 beta2 eps c1 c2)) ps gs ms vs))
+  (defn rebuild [column] (training-tree-map |((next $) column) recipe))
+  {:params (rebuild 0) :m (rebuild 1) :v (rebuild 2) :updates t})

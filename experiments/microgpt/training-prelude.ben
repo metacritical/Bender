@@ -14,6 +14,8 @@
 (def embed ml/embed)
 (def cross-entropy ml/cross-entropy)
 (def value-and-grad ml/value-and-grad)
+(def adam-init ml/adam-init)
+(def adam-step ml/adam-step)
 (def read-documents ml/data/read-documents)
 (def byte-batches ml/data/byte-batches)
 (def report! ml/io/report!)

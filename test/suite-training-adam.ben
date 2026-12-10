@@ -1,0 +1,98 @@
+# AI-authored analytic and parameter-tree tests for the CPU f64 Adam optimizer.
+(import ./helper :prefix "" :exit true)
+(start-suite "training-adam")
+
+(defn tensor [cells shape]
+  (linalg/from-array cells shape :dtype :f64 :device :cpu))
+
+(defn matches [t shape expected]
+  (def actual (linalg/to-array t))
+  (and (= :f64 (linalg/dtype t)) (= :cpu (linalg/device t))
+       (deep= shape (linalg/shape t)) (= (length actual) (length expected))
+       (all |(< (math/abs $) 1e-13) (map - actual expected))))
+
+(def optimizer {:lr 0.125 :beta1 0.5 :beta2 0.25 :eps 0.25})
+# The two :w leaves are independently updated despite having the same key
+# and parameter tensor. The view has both a nonzero offset and a stride.
+(def weights (linalg/slice (tensor [99 2 99 -4 99] [5]) [1 5 2]))
+(def layers @[weights])
+(def params (struct/with-proto {:w weights} :w weights :layers (tuple/brackets layers @[] {})))
+(def s0 (ml/adam-init params))
+(array/push layers weights)
+(defn gradients [a b c]
+  (struct/with-proto {:w c} :layers (tuple/brackets @[b] @[] {}) :w a))
+(def g1 (gradients (tensor [2 -1] [2]) (tensor [0 0] [2]) (tensor [-2 1] [2])))
+(def g2 (gradients (linalg/slice (tensor [99 -3 99 4] [4]) [1 4 2])
+                   (tensor [0 0] [2]) (tensor [3 -4] [2])))
+(def s1 (ml/adam-step s0 g1 optimizer))
+(def s2 (ml/adam-step s1 g2 optimizer))
+(assert (= [0 1 2] (tuple ;(map |($ :updates) [s0 s1 s2]))))
+(assert (= 1 (length (((s0 :params) :layers) 0))) "init snapshots arrays")
+(assert (matches ((s0 :params) :w) [2] [2 -4]))
+(assert (matches ((s0 :m) :w) [2] [0 0]))
+(assert (matches ((s0 :v) :w) [2] [0 0]))
+(assert (not= ((s0 :m) :w) ((s0 :v) :w)) "first and second moment buffers are independent")
+
+# For g1=(2,-1), m1=(1,-0.5), v1=(3,0.75); correcting the
+# moments recovers g1 and g1^2. With g2=(-3,4), m2=(-1,1.75)
+# and v2=(7.5,12.1875); their correction divisors are 3/4 and 15/16.
+(def p1 [(- 2 (/ 0.25 2.25)) (+ -4 (/ 0.125 1.25))])
+(defn expected2 [p mi corrected-vi]
+  (- p (/ (/ mi 6) (+ (math/sqrt corrected-vi) 0.25))))
+(def p2 [(expected2 (p1 0) -1 8) (expected2 (p1 1) 1.75 13)])
+(assert (matches ((s1 :params) :w) [2] p1))
+(assert (matches ((s1 :m) :w) [2] [1 -0.5]))
+(assert (matches ((s1 :v) :w) [2] [3 0.75]))
+(assert (matches ((s2 :params) :w) [2] p2))
+(assert (matches ((s2 :m) :w) [2] [-1 1.75]))
+(assert (matches ((s2 :v) :w) [2] [7.5 12.1875]))
+(assert (matches (get (struct/getproto (s2 :params)) :w) [2] (map - [4 -8] p2)))
+(assert (matches (get (struct/getproto (s2 :m)) :w) [2] [1 -1.75]))
+(assert (matches (g1 :w) [2] [2 -1]))
+(assert (matches (g2 :w) [2] [-3 4]))
+(each k [:params :m :v]
+  (def node ((s2 k) :layers))
+  (assert (= :brackets (tuple/type node)))
+  (assert (array? (node 0)))
+  (assert (deep= [@[] {}] (slice node 1)))
+  (assert (matches ((node 0) 0) [2] (if (= k :params) [2 -4] [0 0]))))
+
+(def structure-error "adam-step: gradient tree mismatch")
+(defn rejects-structure [g]
+  (try (do (ml/adam-step s0 g optimizer) false) ([err] (= structure-error err))))
+(def gradient-keys {:w weights :layers (tuple/brackets @[weights] @[] {})})
+(assert (rejects-structure gradient-keys) "missing prototype")
+(assert (rejects-structure (struct/with-proto {:w weights} :other weights :layers (g1 :layers))) "wrong own key")
+(assert (rejects-structure (struct/with-proto {:w weights} :w weights :layers (g1 :layers) :extra weights)) "extra own key")
+(assert (rejects-structure (struct/with-proto {:w weights :layers (g1 :layers)} :w weights)) "inherited keys cannot replace own keys")
+(assert (rejects-structure (struct/with-proto {:w weights} :w weights :layers (tuple ;(g1 :layers)))) "tuple bracket style differs")
+(assert (rejects-structure (struct/with-proto {:w weights} :w weights :layers (tuple/brackets @[] @[] {}))) "array length differs")
+(def cyclic @[])
+(array/push cyclic cyclic)
+(assert (rejects-structure (struct/with-proto {:w weights} :w weights :layers (tuple/brackets cyclic @[] {}))) "cycle in supplied gradient")
+(assert-error-value "reject cyclic parameter tree" "training tree: cyclic array" (ml/adam-init cyclic))
+(assert-error-value "reject same-numel gradient with different shape" "adam-step: gradient shape mismatch"
+  (ml/adam-step s0 (gradients (linalg/reshape weights [1 2]) weights weights) optimizer))
+(def leaf-error "adam-step: gradient leaves must be concrete CPU f64 tensors")
+(assert-error-value "reject numeric gradient leaf" leaf-error
+  (ml/adam-step s0 (gradients 1 weights weights) optimizer))
+(assert-error-value "reject f32 gradient leaf" leaf-error
+  (ml/adam-step s0 (gradients (linalg/astype weights :f32) weights weights) optimizer))
+(def lazy-weights (((linalg/graph (fn [] (linalg/rand 2))) :outputs) 0))
+(assert-error-value "reject lazy gradient leaf" leaf-error
+  (ml/adam-step s0 (gradients lazy-weights weights weights) optimizer))
+(assert-error-value "reject f32 parameter leaf" "adam-init: parameter leaves must be concrete CPU f64 tensors"
+  (ml/adam-init (linalg/astype weights :f32)))
+(assert-error-value "reject beta equal to one" "adam-step: invalid optimizer hyperparameters"
+  (ml/adam-step s0 g1 {:lr 0.125 :beta1 1 :beta2 0.25 :eps 0.25}))
+(assert-error-value "reject malformed first moment" "adam-step: first moment tree mismatch"
+  (ml/adam-step {:params (s0 :params) :m {} :v (s0 :v) :updates 0} g1 optimizer))
+
+(def scalar (tensor [2] []))
+(def [loss grad] (ml/value-and-grad scalar linalg/sum))
+(assert (= 2 loss))
+(assert (matches ((ml/adam-step (ml/adam-init scalar) grad optimizer) :params) [] [1.9]))
+(def empty (tensor [] [0 2]))
+(assert (matches ((ml/adam-step (ml/adam-init empty) empty optimizer) :params) [0 2] []))
+(assert (deep= [@[] {}] ((ml/adam-step (ml/adam-init [@[] {}]) [@[] {}] optimizer) :params)))
+(end-suite)
