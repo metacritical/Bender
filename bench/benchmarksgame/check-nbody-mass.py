@@ -10,10 +10,11 @@ from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent/'micro/extended'
-sys.path.insert(0,str(EXT))
+sys.path[:0] = [str(HERE),str(EXT)]
 from qualification_native import NativeProbe, strip_bounds
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
 from nbody_variants import reuse_variant
+from nbody_mass_route import verify_program
 
 IDENTITY = '''  # AI-authored diagnostic precondition for the checked-in benchmark.
   (def roles [xs ys zs vxs vys vzs ms])
@@ -82,9 +83,10 @@ def inspect_loads(probe,src,want):
 
 
 def check(bender,native,work,env):
-    full,sites,strict = [os.environ.get(k,'0') for k in ('NBODY_MASS_FULL','NBODY_MASS_SITES','NBODY_MASS_STRICT')]
-    if any(v not in ('0','1') for v in (full,sites,strict)) or (not native and '1' in (sites,strict)):
-        raise ValueError('mass controls must be 0 or 1; site inspection and strict relink require --native')
+    flags = ('NBODY_MASS_FULL','NBODY_MASS_SITES','NBODY_MASS_STRICT','NBODY_MASS_ROUTE')
+    full,sites,strict,route = [os.environ.get(k,'0') for k in flags]
+    if any(v not in ('0','1') for v in (full,sites,strict,route)) or (not native and '1' in (sites,strict,route)):
+        raise ValueError('mass controls must be 0 or 1; site inspection, strict relink and route probe require --native')
     root = EXT/'nbody'
     stock = (root/'bender/nbody.ben').read_text(encoding='utf-8')
     game = (HERE/'nbody.ben').read_text(encoding='utf-8')
@@ -103,7 +105,7 @@ def check(bender,native,work,env):
             label = 'state' if is_witness else 'program'
             src, app = d/(label+'.ben'),d/(label+'.img')
             src.write_text(text,encoding='utf-8')
-            inspect = sites == '1' and not is_witness
+            inspect = (sites == '1' or route == '1') and not is_witness
             if inspect or strict == '1':
                 emitter = d/(label+'-emitter')
                 emitter.mkdir()
@@ -112,6 +114,8 @@ def check(bender,native,work,env):
                     inspect_loads(probe,src,6 if name == 'stock' else 2)
                 if strict == '1':
                     app = probe.link(label+'-strict',probe.text)
+                if route == '1' and not is_witness:
+                    verify_program(probe,1000,oracles[1000].read_bytes(),name)
             if strict == '0':
                 build_image(bender,src,app,d,env,native)
             for n, oracle in oracles.items():

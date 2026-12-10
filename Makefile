@@ -1391,11 +1391,14 @@ test-nbody-edge: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 .PHONY: test-nbody-mass
 test-nbody-mass: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-nbody-mass does not support cross-RUN' >&2; exit 1; }
-	NBODY_MASS_FULL='$(or $(NBODY_MASS_FULL),0)' NBODY_MASS_SITES='$(or $(NBODY_MASS_SITES),0)' NBODY_MASS_STRICT='$(or $(NBODY_MASS_STRICT),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-mass.py $(NBODY_AOT_FLAGS)
+	NBODY_MASS_FULL='$(or $(NBODY_MASS_FULL),0)' NBODY_MASS_SITES='$(or $(NBODY_MASS_SITES),0)' NBODY_MASS_STRICT='$(or $(NBODY_MASS_STRICT),0)' NBODY_MASS_ROUTE='$(or $(NBODY_MASS_ROUTE),0)' $(PYTHON) -B bench/benchmarksgame/check-nbody-mass.py $(NBODY_AOT_FLAGS)
 
-.PHONY: test-nbody-mass-state
+.PHONY: test-nbody-mass-state test-nbody-mass-route-records
 test-nbody-mass-state:
 	$(PYTHON) -B bench/benchmarksgame/test_nbody_mass_state.py
+
+test-nbody-mass-route-records:
+	$(PYTHON) -B bench/benchmarksgame/test_nbody_mass_route.py
 
 # AI-authored Game nbody independent reference and exact energies (no timing).
 .PHONY: test-game-nbody
