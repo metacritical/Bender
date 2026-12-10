@@ -91,6 +91,15 @@
               (error "linalg/grad: invalid transpose"))
             (unless (= :tensor (la-ad-kind (args 0) kinds)) (error "linalg/grad: transpose expects tensor"))
             (la-ad-perm n) (put kinds n :tensor))
+      (= op :gram)
+        (do (unless (and (= 1 (length args)) (= :tensor (la-ad-kind (args 0) kinds))
+                         (= 2 (length ((args 0) :shape))))
+              (error "linalg/grad: gram expects a matrix"))
+            (def cols (((args 0) :shape) 1))
+            (unless (deep= [cols cols] (n :shape))
+              (error "linalg/grad: gram output shape mismatch"))
+            (la-opts [:fp ((n :attrs) :fp)])
+            (put kinds n :tensor))
       (= op :matmul)
         (do
           (unless (and (= 2 (length args)) (or (la-ad-node? (args 0)) (la-ad-input? (args 0)))
@@ -158,6 +167,13 @@
                (for i 0 size (put (adjoint :data) (* i (+ size 1)) g))
                (la-ad-acc grads a adjoint))
       :transpose (la-ad-acc grads a (linalg/transpose g (la-ad-perm n)))
+      :gram (when (la-ad-node? a)
+              (def fp ((n :attrs) :fp))
+              # AᵀA has two edges. Keep the products separate: forming
+              # G + Gᵀ first can overflow even when both partials are finite.
+              (def left (linalg/matmul av (linalg/transpose g) :fp fp))
+              (def right (linalg/matmul av g :fp fp))
+              (la-ad-acc grads a (linalg/add left right)))
       :matmul (let [b (args 1)
                     [da db] (la-matmul-vjp av (la-ad-val b vals) g (la-ad-node? a) (la-ad-node? b)
                                             [:threads ((n :attrs) :threads) :fp ((n :attrs) :fp)])]
@@ -176,7 +192,7 @@
 (defn linalg/value-and-grad
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
-  matmul, same-shape dot, same-shape/scalar elementwise ops, transpose, cat,
+  matmul, Gram, same-shape dot, same-shape/scalar elementwise ops, transpose, cat,
   trace, sum, nonempty mean, and sample std, with scalar-node arithmetic.
   The sample std pullback requires at least two elements and a finite,
   positive forward deviation for a differentiated operand.
