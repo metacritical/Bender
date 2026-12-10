@@ -84,8 +84,8 @@ def contract(case, arm):
     return 'logical-work', 'Canonical logical schedule only; not equal instruction, allocation, or bitwise work.'
 
 
-def report(root=HERE):
-    inventory = verify_sources(root)
+def report(root=HERE, pinfile=PINS):
+    inventory = verify_sources(root,pinfile)
     rows, counts = {}, Counter()
     for case in CASES:
         cells = {}

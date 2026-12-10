@@ -1,0 +1,120 @@
+{
+  "binarytrees": {
+    "default": [
+      "matched-work",
+      "Same full tree depths, multiplicities and node-check traversal; disclose heap, arena, node layout and reclamation strategy."
+    ]
+  },
+  "merkletrees": {
+    "default": [
+      "matched-work",
+      "Same complete trees and cached integer leaf/parent hash workload; disclose node layout, reclamation and hash sentinel choices."
+    ]
+  },
+  "nbody": {
+    "default": [
+      "matched-work",
+      "Same five bodies, initial conditions and step count; f64 pair updates with implementation-specific arithmetic ordering."
+    ],
+    "c": [
+      "inequivalent",
+      "C 2.c:120\u2013149 rescales once outside the advance loop, moving timestep multiplications out of each hot step."
+    ],
+    "julia": [
+      "inequivalent",
+      "7.jl uses a Float32 fast-math reciprocal-square-root seed and one Newton refinement, unlike the full-double baseline; output tolerance does not match arithmetic workload."
+    ]
+  },
+  "spectral-norm": {
+    "default": [
+      "inequivalent",
+      "Equal dimensions/rounds but Bender computes a floating reciprocal then a multiply per term (spectral-norm.ben:8\u201324); these ports divide the vector term directly by an integer-derived denominator. Do not claim operation-matched arithmetic."
+    ],
+    "julia": [
+      "inequivalent",
+      "Direct divide versus Bender reciprocal-multiply; explicitly packed two-lane arithmetic and different reduction order (3.jl:7\u201339). Both selected sizes even; no odd-size bump."
+    ],
+    "sbcl": [
+      "missing",
+      "Stock port starts worker threads and does not meet the one-thread contract."
+    ],
+    "sbcl-upstream-serial-branch": [
+      "inequivalent",
+      "Serial reader variant, not stock SBCL; divides each vector term directly rather than Bender reciprocal-multiply."
+    ]
+  },
+  "fannkuch-redux": {
+    "c": [
+      "matched-work",
+      "Same full-prefix reversals, copies and countdown rotations; integer checksum vs Bender exactly representable number checksum."
+    ],
+    "rust": [
+      "inequivalent",
+      "Rust uses fixed-width 16-element shuffles plus compile-time rotation masks, not a length-dependent prefix swap loop (1.rs:3\u201369, 102)."
+    ],
+    "julia": [
+      "inequivalent",
+      "Same n! permutations, but 24-block factoradic dispatch, skips zero-front copies and uses a shortened flip recurrence (2.jl:90\u2013160)."
+    ],
+    "sbcl": [
+      "missing",
+      "Stock port starts worker threads and does not meet the one-thread contract."
+    ],
+    "sbcl-upstream-serial-branch": [
+      "separate-variant",
+      "Serial reader branch visits the full n! and uses generated unrolled prefix swaps (1.cl:22\u201353, 106\u2013135); report only by variant label."
+    ]
+  },
+  "nsieve": {
+    "default": [
+      "matched-work",
+      "Same byte-flag 2p-crossing/full-scan workload for C/Rust and Bender."
+    ],
+    "julia": [
+      "inequivalent",
+      "Julia uses p-squared/isqrt and packed bits; Bender crosses from 2p and scans the entire range."
+    ],
+    "sbcl": [
+      "matched-work",
+      "Same 2p/full-scan algorithm; requested BOOLEAN array upgrades to a general simple-vector, not a packed bit array; disclose footprint."
+    ]
+  },
+  "lru": {
+    "default": [
+      "matched-work",
+      "Same exact LCG key streams, lookup/touch/update schedule and live-key bounded delete-and-fresh-insert eviction. Bender put(nil) deletes the key (table.c:422\u2013441); deleted probe slots are internal to its open-addressing implementation. C frees the node directly; Bender/Julia/SBCL rely on GC."
+    ],
+    "rust": [
+      "inequivalent",
+      "Rust also deletes the old key, but reuses the evicted node and unconditionally relinks tail hits (1.rs:148\u2013177); Bender allocates fresh nodes and skips tail touches."
+    ]
+  },
+  "coro-prime-sieve": {
+    "default": [
+      "inequivalent",
+      "Same prime output but native fiber transfers, task/channels, explicit recursive generator state and closure execution are not one matched coroutine mechanism."
+    ]
+  },
+  "json-serde": {
+    "default": [
+      "matched-work",
+      "Both-size canonical serialization and equal output demand; disclose parser/serializer and allocation choices."
+    ],
+    "rust": [
+      "inequivalent",
+      "Digest-only 66 bytes vs 6,550,657 bytes of serialized output; output and library contracts differ."
+    ]
+  },
+  "sha256": {
+    "default": [
+      "matched-work",
+      "Same file, repetition count and digest algorithm; disclose wrapping arithmetic, padding and scratch strategies."
+    ]
+  },
+  "opensimplex": {
+    "default": [
+      "matched-work",
+      "Same 16 seeded grids, 1024\u00b2 f64 samples per grid and four contribution calls per sample; Bender groups its running sum by pass, other ports sum globally, so disclose rounding and grouping under the pinned numeric tolerance."
+    ]
+  }
+}

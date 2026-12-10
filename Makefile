@@ -1472,6 +1472,11 @@ test-game-replacement-intent:
 test-game-work-policy:
 	$(PYTHON) -B bench/benchmarksgame/test_game_work_policy.py
 
+# AI-authored stock micro, Game, and extended row coverage (no timing).
+.PHONY: test-panel-scope
+test-panel-scope:
+	$(PYTHON) -B bench/test_panel_scope.py
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)
