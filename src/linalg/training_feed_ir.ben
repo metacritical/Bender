@@ -1,0 +1,54 @@
+# AI-authored private typed feed IR. Validation performs no backend actions.
+
+(defn- la-feed-extent [shape]
+  (assert (and (tuple? shape) (<= (length shape) 8)) "feed IR: invalid shape")
+  (reduce (fn [n d]
+            (assert (and (number? d) (<= 1 d 0xffffffff) (= d (math/floor d)))
+                    "feed IR: invalid dimension")
+            (def count (* n d))
+            (assert (<= count 0xffffffff) "feed IR: tensor exceeds element bound")
+            count)
+          1 shape))
+
+(defn- la-feed-ref [descriptors id]
+  (assert (and (int? id) (<= 0 id) (< id (length descriptors)))
+          "feed IR: operand must precede its consumer")
+  (descriptors id))
+
+(defn- la-feed-check-row [row descriptors]
+  (assert (struct? row) "feed IR: nodes must be immutable records")
+  (def {:keys [op shape dtype inputs eps]} row)
+  (la-feed-extent shape)
+  (assert (has-value? [:f32 :i32 :bool] dtype) "feed IR: unsupported dtype")
+  (assert (tuple? inputs) "feed IR: inputs must be immutable IDs")
+  (def args (map |(la-feed-ref descriptors $) inputs))
+  (case op
+    :feed (assert (empty? args) "feed IR: feed has operands")
+    :rmsnorm (do
+      (assert (and (= 1 (length args)) (= :f32 dtype) (not (empty? shape))
+                   (number? eps) (< 0 eps math/inf)) "feed IR: invalid RMSNorm")
+      (assert (= {:shape shape :dtype dtype} (args 0)) "feed IR: RMSNorm input mismatch"))
+    :add (do
+      (assert (and (= 2 (length args)) (= :f32 dtype)) "feed IR: invalid add")
+      (assert (= {:shape shape :dtype dtype} (args 0) (args 1)) "feed IR: add input mismatch"))
+    (error "feed IR: unsupported operation"))
+  (if (= op :rmsnorm)
+    {:op op :shape shape :dtype dtype :inputs inputs :eps eps}
+    {:op op :shape shape :dtype dtype :inputs inputs}))
+
+(defn ml/private-feed-plan
+  ``Validate and canonicalize a version-1 typed, topologically ordered feed plan
+  without compiling or running it. Feed slots follow node order; output IDs
+  retain caller order. Values are never captured as feed metadata.``
+  [nodes outputs]
+  (assert (and (indexed? nodes) (<= 1 (length nodes) 65535)) "feed IR: invalid node count")
+  (assert (and (indexed? outputs) (not (empty? outputs))) "feed IR: expected outputs")
+  (def descriptors @[])
+  (def feeds @[])
+  (def canonical (seq [row :in nodes]
+    (def node (la-feed-check-row row descriptors))
+    (when (= :feed (node :op)) (array/push feeds (length descriptors)))
+    (array/push descriptors {:shape (node :shape) :dtype (node :dtype)})
+    node))
+  (each id outputs (la-feed-ref descriptors id))
+  {:version 1 :nodes (tuple ;canonical) :feeds (tuple ;feeds) :outputs (tuple ;outputs)})
