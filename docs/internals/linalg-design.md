@@ -792,8 +792,8 @@ traced leaves for concrete CPU f64 tensor inputs and returns a numeric value
 and a tuple of gradients; `linalg/grad` returns the latter. A matmul pullback
 skips the reverse product for a captured concrete operand but still validates
 all operands. The public `linalg/matmul-vjp` still returns both partials.
-Graph reverse mode supports matmul, Gram (rank-two inputs),
-transpose, sum, mean of nonempty tensors, trace of square matrices, same-shape
+Graph reverse mode supports matmul, Gram (rank-two inputs), square matrix
+powers with exponents 0 through 3, transpose, sum, mean of nonempty tensors, trace of square matrices, same-shape
 dot, concatenation, scalar arithmetic, and equal-shape or numeric-constant
 elementwise operations. Concatenation requires equally ranked tensors whose
 non-axis dimensions match; its pullback copies each logical window of the
@@ -801,6 +801,10 @@ incoming gradient into separate storage and accumulates repeated operands.
 Gram preserves the existing lazy evaluator and `:fp` option. Its pullback
 adds `A * transpose(G)` and `A * G` for incoming cotangent `G`. Forming the
 products separately avoids overflowing `G + transpose(G)` before multiplication.
+Matrix power keeps the existing forward evaluator and `:fp` option. Its
+bounded pullback treats exponent zero as constant, exponent one as identity,
+and reverses the existing product schedule for the square and cube. Larger
+exponents remain available in ordinary evaluation, not in graph reverse mode.
 Trace preserves the lazy forward evaluator, including fused
 trace-of-matmul; its adjoint writes the incoming scalar on the diagonal and
 leaves off-diagonal elements zero. Dot preserves its

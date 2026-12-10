@@ -100,6 +100,18 @@
               (error "linalg/grad: gram output shape mismatch"))
             (la-opts [:fp ((n :attrs) :fp)])
             (put kinds n :tensor))
+      (= op :pow)
+        (do (unless (and (= 1 (length args)) (= :tensor (la-ad-kind (args 0) kinds))
+                         (let [shape ((args 0) :shape)]
+                           (and (= 2 (length shape)) (= (shape 0) (shape 1)))))
+              (error "linalg/grad: pow expects a square matrix"))
+            (def p ((n :attrs) :p))
+            (unless (and (number? p) (>= p 0) (<= p 3) (= p (math/floor p)))
+              (error "linalg/grad: pow exponent must be an integer from 0 to 3"))
+            (unless (deep= ((args 0) :shape) (n :shape))
+              (error "linalg/grad: pow output shape mismatch"))
+            (la-opts [:fp ((n :attrs) :fp)])
+            (put kinds n :tensor))
       (= op :matmul)
         (do
           (unless (and (= 2 (length args)) (or (la-ad-node? (args 0)) (la-ad-input? (args 0)))
@@ -140,10 +152,28 @@
       (la-ad-acc grads arg piece))
     (+= start (* (shape axis) (strides axis)))))
 
+(defn- la-ad-square-back [a g opts]
+  (def [left right] (la-matmul-vjp a a g true true opts))
+  (linalg/add left right))
+
+(defn- la-ad-pow-back [a g p fp]
+  (def opts [:fp fp])
+  (case p
+    1 g
+    2 (la-ad-square-back a g opts)
+    3 (let [square (la-pow a 2 fp)
+            [base-part square-part] (la-matmul-vjp a square g true true opts)]
+        # Binary powering evaluates A * (A * A), not (A * A) * A.
+        (linalg/add base-part (la-ad-square-back a square-part opts)))
+    (error "linalg/grad: invalid matrix power pullback")))
+
 (defn- la-ad-back [n g vals grads]
   (def op (n :op)) (def args (n :args))
   (when (not= op :input)
-    (def a (args 0)) (def av (la-ad-val a vals))
+    (def a (args 0))
+    # Fused trace-of-power can evaluate a half-power without caching the
+    # full power. Its operand is evaluated, and that is all the VJP needs.
+    (def av (la-ad-val a vals))
     (case op
       :cat (la-ad-cat-back args ((n :attrs) :axis) g grads)
       :sum (la-ad-acc grads a (linalg/fill g (a :shape) :dtype :f64 :device :cpu))
@@ -174,6 +204,9 @@
               (def left (linalg/matmul av (linalg/transpose g) :fp fp))
               (def right (linalg/matmul av g :fp fp))
               (la-ad-acc grads a (linalg/add left right)))
+      :pow (let [p ((n :attrs) :p)]
+             (when (and (la-ad-node? a) (> p 0))
+               (la-ad-acc grads a (la-ad-pow-back av g p ((n :attrs) :fp)))))
       :matmul (let [b (args 1)
                     [da db] (la-matmul-vjp av (la-ad-val b vals) g (la-ad-node? a) (la-ad-node? b)
                                             [:threads ((n :attrs) :threads) :fp ((n :attrs) :fp)])]
@@ -192,7 +225,8 @@
 (defn linalg/value-and-grad
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
-  matmul, Gram, same-shape dot, same-shape/scalar elementwise ops, transpose, cat,
+  matmul, Gram, square matrix powers with exponents 0 through 3, same-shape
+  dot, same-shape/scalar elementwise ops, transpose, cat,
   trace, sum, nonempty mean, and sample std, with scalar-node arithmetic.
   The sample std pullback requires at least two elements and a finite,
   positive forward deviation for a differentiated operand.

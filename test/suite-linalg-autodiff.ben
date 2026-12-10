@@ -104,8 +104,38 @@
 (assert-error "tensor loss rejected" (linalg/grad (fn [a] a) [x]))
 (assert-error "broadcast rejected" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/ones 1 2)))) [x]))
 (assert-error "differentiable scalar broadcast rejected" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/sum a)))) [x]))
-(assert-error-value "unsupported graph op" "linalg/grad: unsupported graph operation :pow"
-  (linalg/grad (fn [a] (linalg/sum (linalg/pow a 2))) [x]))
+# The nonsymmetric matrix and weight do not commute. Constants below
+# come from repeated product differentiation in each coordinate direction.
+(def pow-view (linalg/slice (linalg/from-array [99 1 99 2 99 3 99 4] 2 4) :all [1 4 2]))
+(def pow-weights (linalg/from-array [2 -1 4 3] 2 2))
+(defn pow-loss [a p fp] (linalg/dot (linalg/pow a p :fp fp) pow-weights))
+(each fp [:exact :fma]
+  (eachp [p reference] [[5 [0 0 0 0]] [24 [2 -1 4 3]] [130 [14 10 30 34]] [698 [108 120 206 282]]]
+    (def [loss grads] (linalg/value-and-grad (fn [a] (pow-loss a p fp)) [pow-view]))
+    (def ga (grads 0))
+    (assert (= loss (reference 0) (pow-loss pow-view p fp)) "matrix power retains eager forward value")
+    (assert (and (deep= [2 2] (ga :shape)) (= :cpu (ga :device)) (= :f64 (ga :dtype))
+                 (deep= (array ;(reference 1)) (arr ga))) "noncommuting matrix power pullback")))
+(def [pow-tv pow-tg] (linalg/value-and-grad (fn [a] (linalg/trace (linalg/pow a 2 :fp :fma))) [pow-view]))
+(assert (and (= 29 pow-tv) (deep= @[2 6 4 8] (arr (pow-tg 0)))) "fused trace of square still differentiates")
+(def pow-grad (arr ((linalg/grad (fn [a] (pow-loss a 3 :exact)) [pow-view]) 0)))
+(for i 0 4
+  (def data (arr pow-view))
+  (def orig (data i))
+  (def step 1e-5)
+  (put data i (+ orig step))
+  (def high (pow-loss (linalg/from-array data 2 2) 3 :exact))
+  (put data i (- orig step))
+  (def low (pow-loss (linalg/from-array data 2 2) 3 :exact))
+  (assert (< (math/abs (- (pow-grad i) (/ (- high low) (* 2 step)))) 1e-7) "cube finite difference"))
+(assert (deep= @[1 2 3 4] (arr pow-view)) "power does not mutate strided input")
+(each p [-1 0.5 4 math/inf nil :bad]
+  (assert-error-value "exponent outside bounded domain" "linalg/grad: pow exponent must be an integer from 0 to 3"
+    (linalg/grad (fn [a] (linalg/trace (linalg/pow a p))) [x])))
+(assert-error-value "rectangular power rejected" "linalg/grad: pow expects a square matrix"
+  (linalg/grad (fn [a] (linalg/sum (linalg/pow a 2))) [(linalg/ones 2 3)]))
+(assert-error-value "altered power output shape rejected" "linalg/grad: pow output shape mismatch"
+  (linalg/grad (fn [a] (def node (linalg/pow a 2)) (put node :shape [4]) (linalg/sum node)) [x]))
 
 # An asymmetric cotangent distinguishes A*G + A*G^T from either doubled edge.
 (def gram-input (linalg/slice (linalg/from-array [99 1 99 2 99 3 99 4 99 5 99 6] 2 6) :all [1 6 2]))
