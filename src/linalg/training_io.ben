@@ -1,0 +1,156 @@
+# AI-authored corpus, batch, and explicit host I/O for the training frontend.
+
+(def- training-io-boundary 95)
+
+(defn- training-io-document! [text where]
+  (assert (and (string? text) (not (empty? text)))
+          "byte batches require nonempty document strings")
+  (each b text
+    (unless (<= 32 b 126)
+      (errorf "expected printable ASCII in %s; got byte %d" where b)))
+  text)
+
+(defn ml/data/read-documents
+  ``Read one printable ASCII document per nonempty line of path (LF or CRLF).
+  Preserve document spaces and return an indexed collection in file order.``
+  [path]
+  (def f (or (file/open path :rb) (errorf "could not open corpus %s" path)))
+  (def documents @[])
+  (var line 0)
+  (defer (file/close f)
+    (while (def raw (file/read f :line))
+      (++ line)
+      (var end (length raw))
+      (when (= 10 (get raw (- end 1)))
+        (-- end)
+        (when (= 13 (get raw (- end 1))) (-- end)))
+      (when (> end 0)
+        (array/push documents
+          (training-io-document! (string/slice raw 0 end) (string path ":" line))))))
+  (assert (not (empty? documents)) "corpus contains no documents")
+  documents)
+
+(defn- training-io-window-doc [ends window]
+  # ends holds exclusive prefix sums of window counts, one per document.
+  (var lo 0)
+  (var hi (length ends))
+  (while (< lo hi)
+    (def mid (+ lo (div (- hi lo) 2)))
+    (if (< window (ends mid)) (set hi mid) (set lo (+ mid 1))))
+  lo)
+
+(defn- training-io-token [text pos]
+  (if (<= 1 pos (length text)) (- (text (- pos 1)) 32) training-io-boundary))
+
+(defn- training-io-batch [documents ends total context batch-size rng]
+  (def tokens @[])
+  (def targets @[])
+  (def valid @[])
+  (for _ 0 batch-size
+    (def window (math/rng-int rng total))
+    (def index (training-io-window-doc ends window))
+    (def start (* context (- window (if (= index 0) 0 (ends (- index 1))))))
+    (def text (documents index))
+    (def n (min context (- (+ (length text) 1) start)))
+    (def x (array/new-filled context training-io-boundary))
+    (def y (array/new-filled context training-io-boundary))
+    (def mask (array/new-filled context false))
+    (for i 0 n
+      (put x i (training-io-token text (+ start i)))
+      (put y i (training-io-token text (+ start i 1)))
+      (put mask i true))
+    (array/push tokens x)
+    (array/push targets y)
+    (array/push valid mask))
+  {:tokens tokens :targets targets :valid valid})
+
+(defn ml/data/byte-batches
+  ``Return a one-pass generator of :steps batches. Each row samples a seeded
+  random context window (with replacement) from [BOS, bytes..., EOS], never
+  crossing a document boundary. Printable bytes map to 0..94; BOS, EOS and
+  masked padding use 95. The generator stores no precomputed batches.``
+  [documents &named batch-size context steps seed]
+  (default seed 0)
+  (assert (and (indexed? documents) (not (empty? documents))) "byte-batches: no documents")
+  (assert (and (int? batch-size) (> batch-size 0)) "byte-batches: expected positive :batch-size")
+  (assert (and (int? context) (> context 0)) "byte-batches: expected positive :context")
+  (assert (and (int? steps) (>= steps 0)) "byte-batches: expected nonnegative :steps")
+  (assert (int? seed) "byte-batches: expected integer :seed")
+  (def docs (tuple ;documents))
+  (var total 0)
+  (def ends
+    (seq [i :range [0 (length docs)]]
+      (def text (training-io-document! (docs i) (string "document " (+ i 1))))
+      # n bytes make n + 1 next-token pairs. Count aligned nonempty windows.
+      (+= total (+ 1 (div (length text) context)))
+      (assert (int? total) "byte-batches: too many windows")
+      total))
+  (def rng (math/rng seed))
+  (generate [_ :range [0 steps]] (training-io-batch docs ends total context batch-size rng)))
+
+(defn ml/io/report!
+  ``Print metrics after a training step. A concrete rank-zero loss tensor is
+  explicitly read back here; numerical losses need no tensor transfer.``
+  [metrics]
+  (assert (not (dyn :linalg/lazy)) "report!: report outside the trace")
+  (assert (dictionary? metrics) "report!: expected a metrics dictionary")
+  (def loss (get metrics :loss))
+  (if (linalg/tensor? loss)
+    (do
+      (assert (and (not (loss :linalg/node)) (empty? (linalg/shape loss)))
+              "report!: expected a concrete scalar loss tensor")
+      (printf "%p" (merge metrics {:loss (linalg/at loss)})))
+    (printf "%p" metrics)))
+
+(defn- training-io-materialize [x ancestors]
+  (cond
+    (or (nil? x) (boolean? x) (number? x) (string? x) (symbol? x) (keyword? x)) x
+
+    (linalg/tensor? x)
+    (do
+      (assert (not (x :linalg/node)) "save-checkpoint!: expected concrete tensors")
+      {:linalg/checkpoint-tensor true :dtype (linalg/dtype x)
+       :shape (tuple ;(linalg/shape x)) :data (linalg/to-array x)})
+
+    (or (dictionary? x) (indexed? x))
+    (do
+      (assert (not (get ancestors x)) "save-checkpoint!: cyclic tree")
+      (put ancestors x true)
+      (def portable
+        (if (dictionary? x)
+          (let [out @{}]
+            (eachp [k v] x
+              (assert (or (keyword? k) (symbol? k) (string? k) (number? k) (boolean? k))
+                      "save-checkpoint!: expected scalar dictionary keys")
+              (put out k (training-io-materialize v ancestors)))
+            (if (struct? x) (struct ;(kvs out)) out))
+          (let [items (map |(training-io-materialize $ ancestors) x)]
+            (if (tuple? x) (tuple ;items) items))))
+      (put ancestors x nil)
+      portable)
+
+    (buffer? x) (string x)
+    (errorf "save-checkpoint!: unsupported value type %v" (type x))))
+
+(defn ml/io/save-checkpoint!
+  ``Materialize and marshal a training state tree at the host I/O boundary.
+  Tensors become plain {:linalg/checkpoint-tensor true :dtype ... :shape ...
+  :data ...} records with flat row-major data (including device readbacks).
+  The saved dictionary has :format :bender-training-checkpoint-v1. Create
+  path exclusively; an existing file, directory, or symlink is never replaced.
+  Requires an event-enabled OS build for exclusive writes.``
+  [path checkpoint]
+  (compif (dyn 'os/open)
+    (do
+      (assert (not (dyn :linalg/lazy)) "save-checkpoint!: save outside the trace")
+      (assert (and (dictionary? checkpoint) (not (linalg/tensor? checkpoint)))
+              "save-checkpoint!: expected a checkpoint dictionary")
+      (when (os/lstat path) (errorf "save-checkpoint!: destination exists: %s" path))
+      (def payload (marshal (merge (training-io-materialize checkpoint @{})
+                                   {:format :bender-training-checkpoint-v1})))
+      # Exclusive create also closes the race after lstat. No destination is
+      # created until materialization and serialization have succeeded.
+      (def out (os/open path :wce 8r600))
+      (defer (ev/close out) (ev/write out payload))
+      path)
+    (error "save-checkpoint!: exclusive file creation unavailable in this build")))

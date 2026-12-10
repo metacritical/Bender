@@ -4,11 +4,11 @@
 
 (def x (linalg/from-array [2 3] 2 :device :cpu))
 (def y (linalg/from-array [5 7] [1 2] :device :cpu))
-(def shared (tabulate 2 (fn [i] (if (= i 0) x y))))
+(def shared (ml/tabulate 2 (fn [i] (if (= i 0) x y))))
 (def params {:a (tuple shared x) :b shared :empty (tuple/brackets @[] {})})
 (def calls @[0])
 (def [loss grad]
-  (value-and-grad params
+  (ml/value-and-grad params
     (fn [p]
       (put calls 0 (+ 1 (calls 0)))
       (def [a0 a1] (p :a))
@@ -35,23 +35,23 @@
 
 (def prototyped (struct/with-proto {:inherited x :shadowed x} :shadowed y))
 (def [proto-loss proto-grad]
-  (value-and-grad prototyped |(linalg/add (linalg/sum ($ :inherited))
+  (ml/value-and-grad prototyped |(linalg/add (linalg/sum ($ :inherited))
                                         (linalg/sum (linalg/mul 2 ($ :shadowed))))))
 (assert (= 29 proto-loss))
 (assert (grad-is (proto-grad :inherited) [2] @[1 1]))
 (assert (grad-is (proto-grad :shadowed) [1 2] @[2 2]))
 (assert (grad-is ((struct/getproto proto-grad) :shadowed) [2] @[0 0]))
 
-(def [empty-loss empty-grad] (value-and-grad [@[] {}] (fn [_] 7)))
+(def [empty-loss empty-grad] (ml/value-and-grad [@[] {}] (fn [_] 7)))
 (assert (= 7 empty-loss))
 (assert (deep= [@[] {}] empty-grad))
-(def [single-loss single-grad] (value-and-grad x linalg/sum))
+(def [single-loss single-grad] (ml/value-and-grad x linalg/sum))
 (assert (= 5 single-loss))
 (assert (grad-is single-grad [2] @[1 1]))
 
 (def mutable @[x])
 (def [mut-loss mut-grad]
-  (value-and-grad mutable
+  (ml/value-and-grad mutable
     (fn [p]
       (def result (linalg/sum (p 0)))
       (array/push mutable y)
@@ -65,12 +65,12 @@
 (array/push cyclic {:loop [cyclic]})
 (def never-call (fn [_] (error "called loss with invalid parameters")))
 (assert-error-value "detect an array cycle through immutable containers"
-                    "training tree: cyclic array" (value-and-grad cyclic never-call))
+                    "training tree: cyclic array" (ml/value-and-grad cyclic never-call))
 (def invalid-leaf "value-and-grad: parameter leaves must be concrete CPU f64 tensors")
-(assert-error-value "reject non-tensor parameters" invalid-leaf (value-and-grad [x 42] never-call))
-(assert-error-value "reject non-tensor tables" invalid-leaf (value-and-grad @{:x x} never-call))
+(assert-error-value "reject non-tensor parameters" invalid-leaf (ml/value-and-grad [x 42] never-call))
+(assert-error-value "reject non-tensor tables" invalid-leaf (ml/value-and-grad @{:x x} never-call))
 (assert-error-value "reject f32 parameters" invalid-leaf
-                    (value-and-grad [(linalg/astype x :f32)] never-call))
+                    (ml/value-and-grad [(linalg/astype x :f32)] never-call))
 (def lazy-x (((linalg/graph (fn [] (linalg/rand 2))) :outputs) 0))
-(assert-error-value "reject lazy parameters" invalid-leaf (value-and-grad lazy-x never-call))
+(assert-error-value "reject lazy parameters" invalid-leaf (ml/value-and-grad lazy-x never-call))
 (end-suite)

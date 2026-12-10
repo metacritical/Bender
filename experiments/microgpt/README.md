@@ -135,3 +135,22 @@ position adds, causal attention and softmax, normalization and activation,
 masked cross-entropy, and differentiation over nested parameters. Prove
 loss, gradients, and updates against the existing scalar GPT before
 benchmarking throughput or enabling an accelerator policy.
+
+### Tardigrad ML API and the exact-source prelude
+
+The AI-authored training runtime uses `ml/` for model primitives and
+parameter-tree differentiation, `ml/data/` for corpus batching, and `ml/io/`
+for reporting and checkpointing. General tensor operations remain `linalg/`.
+Use names such as `ml/linear` and `ml/rmsnorm` in ordinary programs. To load
+short aliases for the unchanged design specimen, use:
+
+```sh
+./build/bender -l ./experiments/microgpt/training-prelude \
+  experiments/microgpt/mps_clojuresque.ben
+```
+
+This invocation is a compile probe for now: `compile-step` and MPS training
+are not yet implemented. The opt-in prelude does not rewrite source, and
+ordinary programs do not receive its unqualified names. The checked-in
+checkpoint writer serializes portable tensor records and refuses to replace
+existing destinations. Reporting and saving are host I/O boundaries.

@@ -1,11 +1,11 @@
 # AI-authored data-first tensor frontend. No implicit device transfers.
 
-(defn rng
+(defn ml/rng
   "Create a deterministic tensor random stream."
   [&opt seed]
   (linalg/rng seed))
 
-(defn normal
+(defn ml/normal
   "Draw a CPU tensor from a zero-mean normal distribution. Scale before dtype conversion."
   [shape &named rng std dtype]
   (default std 1.0)
@@ -17,18 +17,18 @@
       (linalg/mul std)
       (linalg/astype dtype)))
 
-(defn tabulate
+(defn ml/tabulate
   "Call f once per index in [0,n), in order. Return the resulting array."
   [n f]
   (assert (and (int? n) (>= n 0)) "expected nonnegative integer length")
   (seq [i :range [0 n]] (f i)))
 
-(defn reduce-through
+(defn ml/reduce-through
   "Fold layers in iteration order, threading the result as f's first argument."
   [initial layers f]
   (reduce f initial layers))
 
-(defn linear
+(defn ml/linear
   "Project CPU activations along the final axis with [in,out] weights."
   [x weights]
   (la-linear-shape (x :shape) (weights :shape))
@@ -36,7 +36,7 @@
     (la-node :linear [x weights] {})
     (la-linear-cpu x weights)))
 
-(defn relu
+(defn ml/relu
   "CPU rectified linear activation. The derivative at zero is zero."
   [x]
   (assert (linalg/tensor? x) "relu: expected tensor")
@@ -44,13 +44,13 @@
     (la-node :relu [x] {})
     (do (la-cross) (la-relu-cpu x))))
 
-(defn residual
+(defn ml/residual
   "Add a residual branch with identical shape. Broadcasting is not allowed."
   [x branch]
   (assert (and (x :shape) (deep= (x :shape) (branch :shape))) "residual: expected identical tensor shapes")
   (linalg/add x branch))
 
-(defn rmsnorm
+(defn ml/rmsnorm
   "Normalize CPU f64 rows over the last axis using a finite positive :eps (default 1e-5)."
   [x &named eps]
   (default eps 1e-5)
@@ -65,18 +65,18 @@
     (la-node op [x] attrs)
     (do (la-cross) (la-head-layout op x attrs))))
 
-(defn split-heads
+(defn ml/split-heads
   "Split [batch time fused-width] into part-major projections [batch heads time head-width]."
   [x parts &named heads]
   (la-head-shape :split-head (x :shape) {:parts parts :heads heads :part 0})
-  (tabulate parts |(head-layout :split-head x {:parts parts :heads heads :part $})))
+  (ml/tabulate parts |(head-layout :split-head x {:parts parts :heads heads :part $})))
 
-(defn merge-heads
+(defn ml/merge-heads
   "Merge [batch heads time head-width] into [batch time width]."
   [x]
   (head-layout :merge-heads x {}))
 
-(defn attention
+(defn ml/attention
   "Scaled CPU f64 causal self-attention; invalid query positions yield zero."
   [q k v &named mask]
   (def args [q k v])
@@ -85,7 +85,7 @@
     (la-node :attention args {:mask mask})
     (do (la-cross) (la-attention q k v mask))))
 
-(defn embed
+(defn ml/embed
   "Add learned token and position embeddings, returning CPU f64 [batch time width]."
   [{:keys [token position]} tokens]
   (assert (and (linalg/tensor? token) (linalg/tensor? position) (indexed? tokens)
@@ -95,7 +95,7 @@
     (la-node :embed [token position] {:tokens ids})
     (do (la-cross) (la-embed-cpu token position ids))))
 
-(defn cross-entropy
+(defn ml/cross-entropy
   "Mean CPU f64 negative log-likelihood over valid positions; masked rows are ignored."
   [logits targets &named valid reduction]
   (default reduction :mean)
@@ -103,7 +103,7 @@
   (assert (and (linalg/tensor? logits) (indexed? targets) (all indexed? targets))
           "cross-entropy: expected tensor logits and indexed target rows")
   (def ids (tuple ;(map |(tuple ;$) targets)))
-  (def mask (causal-mask valid))
+  (def mask (ml/causal-mask valid))
   (if (get logits :linalg/node)
     (la-node :cross-entropy [logits] {:targets ids :valid mask})
     (do (la-cross) (la-xent-cpu logits ids mask))))

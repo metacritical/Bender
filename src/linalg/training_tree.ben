@@ -25,7 +25,7 @@
       (f node)))
   (walk tree))
 
-(defn value-and-grad
+(defn ml/value-and-grad
   ``Call f once with a traced copy of param-tree and return [numeric-loss gradient-tree].
   Containers may be structs, tuples, or arrays; leaves must be concrete CPU f64
   tensors. Struct keys are labels, not parameters. Struct prototypes and tuple

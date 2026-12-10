@@ -7,13 +7,13 @@
 # A gap followed by a valid token exercises padding on the key side, not just
 # query zeroing. The second batch item is entirely masked.
 (def valid [[true true false true] [false false false false]])
-(def mask (causal-mask valid))
+(def mask (ml/causal-mask valid))
 (defn tensor [xs] (linalg/from-array xs shape :dtype :f64 :device :cpu))
 (defn sample [stride shift]
   (map |(/ (- (mod (+ (* stride $) shift) 19) 9) 10.0) (range n)))
 (def samples [(sample 5 1) (sample 7 2) (sample 11 3)])
 (def inputs (map tensor samples))
-(defn attend [q k v] (attention q k v :mask mask))
+(defn attend [q k v] (ml/attention q k v :mask mask))
 (def out (attend ;inputs))
 (def values (linalg/to-array out))
 (assert (deep= shape (linalg/shape out)) "attention preserves the attention layout")

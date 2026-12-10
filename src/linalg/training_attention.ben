@@ -1,6 +1,6 @@
 # AI-authored dense CPU f64 causal self-attention, without device transfers.
 
-(defn causal-mask
+(defn ml/causal-mask
   "Snapshot boolean [batch][time] validity for causal self-attention."
   [valid]
   (assert (and (indexed? valid) (> (length valid) 0) (indexed? (valid 0))
