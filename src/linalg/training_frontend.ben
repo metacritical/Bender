@@ -1,0 +1,41 @@
+# AI-authored data-first tensor frontend. No implicit device transfers.
+
+(defn rng
+  "Create a deterministic tensor random stream."
+  [&opt seed]
+  (linalg/rng seed))
+
+(defn normal
+  "Draw a CPU tensor from a zero-mean normal distribution. Scale before dtype conversion."
+  [shape &named rng std dtype]
+  (default std 1.0)
+  (default dtype :f64)
+  (assert (and (number? std) (<= 0 std) (< std math/inf)) "expected finite nonnegative standard deviation")
+  (la-dtype-ok dtype)
+  (assert (not (dyn :linalg/lazy)) "normal: initialize parameters outside the trace")
+  (-> (linalg/randn shape :rng rng :dtype :f64 :device :cpu)
+      (linalg/mul std)
+      (linalg/astype dtype)))
+
+(defn tabulate
+  "Call f once per index in [0,n), in order. Return the resulting array."
+  [n f]
+  (assert (and (int? n) (>= n 0)) "expected nonnegative integer length")
+  (seq [i :range [0 n]] (f i)))
+
+(defn reduce-through
+  "Fold layers in iteration order, threading the result as f's first argument."
+  [initial layers f]
+  (reduce f initial layers))
+
+(defn linear
+  "Multiply rank-2 activations [rows,in] by weights [in,out]."
+  [x weights]
+  (assert (= 2 (length (x :shape)) (length (weights :shape))) "linear: expected two rank-2 tensors")
+  (linalg/matmul x weights))
+
+(defn residual
+  "Add a residual branch with identical shape. Broadcasting is not allowed."
+  [x branch]
+  (assert (and (x :shape) (deep= (x :shape) (branch :shape))) "residual: expected identical tensor shapes")
+  (linalg/add x branch))
