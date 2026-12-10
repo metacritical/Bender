@@ -61,8 +61,15 @@ stock, live-count, limb-only, and combined variants against an independent LRU
 model. Separate instrumented images check both RNG streams before reducing
 seeds to keys, plus live occupancy, evictions and list/map integrity. Add
 `LRU_WORKLOAD_FULL=1` for the slower 10-million-iteration fixture. These are
-untimed controls; they do not establish an A/B speedup. To add the separate
-AI-authored generated-helper witness, run:
+untimed controls; they do not establish an A/B speedup.
+
+`make test-lru-workload-trace` adds a bounded, operation-by-operation check
+of the two benchmark streams for all four variants. It compares exact seeds,
+keys, eviction victims, returned values, and the entire least-to-most-recent
+order after each put and get. It accepts the same AOT option and does not
+measure performance or replace the uninstrumented output checks.
+
+To add the separate AI-authored generated-helper witness, run:
 
 ```sh
 make test-lru-workload NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native LRU_ROUTE_PROBE=1
