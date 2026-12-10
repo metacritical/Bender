@@ -6,7 +6,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE),str(HERE.parent)]
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
-from lru_variants import limb_variant, live_count_variant
+from lru_variants import limb_variant, live_count_variant, mask_floor_variant
 from lru_workload_trace import CASES, oracle
 
 WITNESS = r'''# Diagnostic only: observe actual deletes, then traverse the resulting list.
@@ -54,7 +54,8 @@ def instrument(source):
 def check(bender,native,work,env):
     stock = (HERE/'bender/lru.ben').read_text(encoding='utf-8')
     live = live_count_variant(stock)
-    variants = {'stock':stock,'live-count':live,'limbs':limb_variant(stock),'live-limbs':limb_variant(live)}
+    variants = {'stock':stock,'live-count':live,'limbs':limb_variant(stock),'live-limbs':limb_variant(live),
+                'mask-floor':mask_floor_variant(stock),'live-mask-floor':mask_floor_variant(live)}
     expected = {case:oracle(*case) for case in CASES}
     for name,code in variants.items():
         source = work/(name+'.ben')
@@ -65,7 +66,7 @@ def check(bender,native,work,env):
             for mode,argv in (('VM',[bender,'--no-jit',source]),('AOT',[image])):
                 check_output(run([*argv,str(cap),str(n)],work,env),want,f'LRU stream {name}/{mode}/{cap}/{n}')
     states = sum(2*n for _,n in CASES)*len(variants)*2
-    print(f'LRU benchmark stream: {states} exact operation states; 4 variants; '
+    print(f'LRU benchmark stream: {states} exact operation states; {len(variants)} variants; '
           f'{"native-capable" if native else "plain"} AOT and VM; no timing')
 
 

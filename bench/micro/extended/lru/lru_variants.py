@@ -29,3 +29,17 @@ LCG_LIMBS = '''# AI-authored exact 16-bit limb reduction on the LRU's 31-bit see
 
 def limb_variant(source):
     return replace_once(source, LCG_STOCK, LCG_LIMBS)
+
+
+# Round 34 mask/floor control; exact only on the finite UInt31 seed domain.
+LCG_MASK_FLOOR = '''# AI-authored exact reduction on the LRU's nonnegative 31-bit seed domain.
+(defn lcg-next [seed]
+  (def lo (band seed 0xFFFF))
+  (def hi (brshift seed 16))
+  (def h (band (* 20077 hi) 32767))
+  (def t (+ (* h 65536) (* LCG-A lo) LCG-C))
+  (- t (* (math/floor (/ t 2147483648)) 2147483648)))'''
+
+
+def mask_floor_variant(source):
+    return replace_once(source, LCG_STOCK, LCG_MASK_FLOOR)

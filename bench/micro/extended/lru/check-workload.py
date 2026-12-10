@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI-authored LRU benchmark-stream, occupancy and limb correctness checks."""
+"""AI-authored LRU benchmark-stream, occupancy and LCG correctness checks."""
 from collections import OrderedDict
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
-from lru_variants import live_count_variant, limb_variant, LCG_STOCK, LCG_LIMBS
+from lru_variants import live_count_variant, limb_variant, mask_floor_variant, LCG_STOCK, LCG_LIMBS, LCG_MASK_FLOOR
 
 MASK = (1 << 31)-1
 CASES = ((1,2), (10,1000), (77,7777), (100,10000))
@@ -51,9 +51,10 @@ def bounds_fixture():
     seeds = sorted(probes)
     source = ('(def LCG-A 1103515245)\n(def LCG-C 12345)\n'
               + LCG_STOCK.replace('lcg-next','stock-step')+'\n'+LCG_LIMBS+'\n'
+              + LCG_MASK_FLOOR.replace('lcg-next','mask-step')+'\n'
               + '(each s ['+' '.join(map(str,seeds))+']\n'
-              + '  (printf "%d %d %d" s (stock-step s) (lcg-next s)))\n(os/exit 0)\n')
-    return source, ''.join(f'{s} {step(s)} {step(s)}\n' for s in seeds).encode(), len(seeds)
+              + '  (printf "%d %d %d %d" s (stock-step s) (lcg-next s) (mask-step s)))\n(os/exit 0)\n')
+    return source, ''.join(f'{s} {step(s)} {step(s)} {step(s)}\n' for s in seeds).encode(), len(seeds)
 
 
 def diagnostic(source, live_count):
@@ -113,7 +114,10 @@ def check(bender,native,work,env):
     bounds, want, count = bounds_fixture()
     src = work/'lcg-bounds.ben'
     src.write_text(bounds,encoding='utf-8')
-    check_output(run([bender,'--no-jit',src],work,env),want,'LRU LCG boundary seeds')
+    image = src.with_suffix('.img')
+    build_image(bender,src,image,work,env,native)
+    for mode,argv in (('VM',[bender,'--no-jit',src]),('AOT',[image])):
+        check_output(run(argv,work,env),want,f'LRU {mode} LCG boundary seeds')
     cases = {}
     for cap,n in CASES+((FULL,) if full == '1' else ()):
         row = cases[cap,n] = model(cap,n)
@@ -122,8 +126,12 @@ def check(bender,native,work,env):
             raise ValueError(f'LRU independent occupancy model disagrees with {oracle.name}')
     programs = [('stock',stock,False),('live',live,False),('limbs',limb_variant(stock),False),
                 ('live-limbs',limb_variant(live),False),
+                ('mask-floor',mask_floor_variant(stock),False),
+                ('live-mask-floor',mask_floor_variant(live),False),
                 ('stock-witness',diagnostic(stock,False),True),
-                ('live-limbs-witness',diagnostic(limb_variant(live),True),True)]
+                ('live-limbs-witness',diagnostic(limb_variant(live),True),True),
+                ('mask-floor-witness',diagnostic(mask_floor_variant(stock),False),True),
+                ('live-mask-floor-witness',diagnostic(mask_floor_variant(live),True),True)]
     for label,text,witness in programs:
         src = work/(label+'.ben')
         image = src.with_suffix('.img')
@@ -135,7 +143,7 @@ def check(bender,native,work,env):
             for mode, argv in (('VM',[bender,'--no-jit',src]),('AOT',[image])):
                 check_output(run([*argv,str(cap),str(n)],work,env,timeout=240),want,f'LRU {label} {mode} {cap}/{n}')
     aot = 'native' if native else 'plain'
-    print(f'LRU workload ({aot} AOT): {count} exact seed probes, {2*len(programs)*len(cases)} exact workload outputs')
+    print(f'LRU workload ({aot} AOT): {count} seeds checked in both VM and AOT, {2*len(programs)*len(cases)} exact workload outputs')
     if route == '1':
         from lru_route_probe import check_routes
         selected = [(cap,n,result[0]) for (cap,n),result in cases.items() if n == 10000 or n == FULL[1]]

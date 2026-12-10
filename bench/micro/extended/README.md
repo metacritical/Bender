@@ -57,14 +57,16 @@ make test-lru-workload NATIVE_EXECUTORS=1 EXTENDED_AOT_FLAGS=--native
 ```
 
 It checks boundary seeds against unbounded integer arithmetic and compares
-stock, live-count, limb-only, and combined variants against an independent LRU
-model. Separate instrumented images check both RNG streams before reducing
+stock, live-count, limb, and mask/floor variants (the latter two both with
+and without live-count) against an independent LRU model. The mask/floor
+control is exact on the nonnegative 31-bit seed domain; it is not an arm in
+the frozen four-way factorial design. Separate instrumented images check both RNG streams before reducing
 seeds to keys, plus live occupancy, evictions and list/map integrity. Add
 `LRU_WORKLOAD_FULL=1` for the slower 10-million-iteration fixture. These are
 untimed controls; they do not establish an A/B speedup.
 
 `make test-lru-workload-trace` adds a bounded, operation-by-operation check
-of the two benchmark streams for all four variants. It compares exact seeds,
+of the two benchmark streams for all six source variants. It compares exact seeds,
 keys, eviction victims, returned values, and the entire least-to-most-recent
 order after each put and get. It accepts the same AOT option and does not
 measure performance or replace the uninstrumented output checks.
