@@ -236,6 +236,91 @@ BENDER_CORE_FN(cfun_linalg_mps_matmul, "(linalg/mps-matmul a b m k n)",
     return linalg_gpu_matmul(argv, 1);
 }
 
+#ifdef LINALG_METAL_BUILT
+typedef struct {
+    BenderMpsNormPlan *native;
+    uint64_t vm_id, runs;
+} LinalgMpsPlanOwner;
+
+static int linalg_mps_plan_gc(void *p, size_t size) {
+    (void)size;
+    bender_mps_plan_destroy(((LinalgMpsPlanOwner *)p)->native);
+    return 0;
+}
+
+static const BenderAbstractType linalg_mps_plan_type = {
+    "ml/mps-plan", linalg_mps_plan_gc, BENDER_ATEND_GC
+};
+
+static LinalgMpsPlanOwner *linalg_mps_plan_get(const Bender *argv) {
+    LinalgMpsPlanOwner *p = bender_getabstract(argv, 0, &linalg_mps_plan_type);
+    if (!p->native || p->vm_id != bender_vm_identity()) bender_panic("ml: invalid MPSGraph plan owner");
+    return p;
+}
+#endif
+
+BENDER_CORE_FN(cfun_ml_mps_plan_available, "(ml/private-mps-plan-available)",
+               "Internal: check hardware and OS prerequisites for MPSGraph plans.") {
+    (void)argv;
+    bender_fixarity(argc, 0);
+#ifdef LINALG_METAL_BUILT
+    return bender_wrap_boolean(bender_mps_plan_available());
+#else
+    return bender_wrap_false();
+#endif
+}
+
+BENDER_CORE_FN(cfun_ml_mps_plan_compile, "(ml/private-mps-plan-compile rows width epsilon)",
+               "Internal: compile a resident MPSGraph normalization and residual executable.") {
+    bender_fixarity(argc, 3);
+#ifdef LINALG_METAL_BUILT
+    uint32_t rows = linalg_metal_dim(argv, 0), width = linalg_metal_dim(argv, 1);
+    float eps = (float)bender_getnumber(argv, 2);
+    LinalgMpsPlanOwner *p = bender_abstract_begin(&linalg_mps_plan_type, sizeof(*p));
+    *p = (LinalgMpsPlanOwner){NULL, bender_vm_identity(), 0};
+    bender_abstract_end(p);
+    BenderMetalError error = {0};
+    p->native = bender_mps_plan_compile(rows, width, eps, &error);
+    if (!p->native) bender_panicf("ml: %s", error.message);
+    return bender_wrap_abstract(p);
+#else
+    (void)argv;
+    bender_panic("ml: MPSGraph plans were not built for this runtime");
+#endif
+}
+
+BENDER_CORE_FN(cfun_ml_mps_plan_run, "(ml/private-mps-plan-run plan input residual)",
+               "Internal: execute a resident graph and return ordered Metal buffer owners.") {
+    bender_fixarity(argc, 3);
+#ifdef LINALG_METAL_BUILT
+    LinalgMpsPlanOwner *p = linalg_mps_plan_get(argv);
+    LinalgMetalOwner *x = linalg_metal_get_owner(argv, 1), *r = linalg_metal_get_owner(argv, 2);
+    LinalgMetalOwner *a = linalg_metal_new_owner(x->count), *b = linalg_metal_new_owner(x->count);
+    BenderMetalError error = {0};
+    if (!bender_mps_plan_run(p->native, x->native, r->native, &a->native, &b->native, &error))
+        bender_panicf("ml: %s", error.message);
+    p->runs++;
+    Bender *pair = bender_tuple_begin(2);
+    pair[0] = linalg_metal_finish_owner(a, &error);
+    pair[1] = linalg_metal_finish_owner(b, &error);
+    return bender_wrap_tuple(bender_tuple_end(pair));
+#else
+    (void)argv;
+    bender_panic("ml: MPSGraph plans were not built for this runtime");
+#endif
+}
+
+BENDER_CORE_FN(cfun_ml_mps_plan_runs, "(ml/private-mps-plan-runs plan)",
+               "Internal: return the number of successfully completed invocations.") {
+    bender_fixarity(argc, 1);
+#ifdef LINALG_METAL_BUILT
+    return bender_wrap_number((double)linalg_mps_plan_get(argv)->runs);
+#else
+    (void)argv;
+    bender_panic("ml: MPSGraph plans were not built for this runtime");
+#endif
+}
+
 void bender_lib_linalg_metal(BenderTable *env) {
     BenderRegExt cfuns[] = {
         BENDER_CORE_REG("linalg/metal-info", cfun_linalg_metal_info),
@@ -247,6 +332,10 @@ void bender_lib_linalg_metal(BenderTable *env) {
         BENDER_CORE_REG("linalg/metal-matmul", cfun_linalg_metal_matmul),
         BENDER_CORE_REG("linalg/mps-info", cfun_linalg_mps_info),
         BENDER_CORE_REG("linalg/mps-matmul", cfun_linalg_mps_matmul),
+        BENDER_CORE_REG("ml/private-mps-plan-available", cfun_ml_mps_plan_available),
+        BENDER_CORE_REG("ml/private-mps-plan-compile", cfun_ml_mps_plan_compile),
+        BENDER_CORE_REG("ml/private-mps-plan-run", cfun_ml_mps_plan_run),
+        BENDER_CORE_REG("ml/private-mps-plan-runs", cfun_ml_mps_plan_runs),
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);

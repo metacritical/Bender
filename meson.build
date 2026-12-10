@@ -338,7 +338,7 @@ if host_machine.system() == 'darwin'
   add_languages('objc', native : false)
   metal_src = files('src/core/linalg_metal.m')
   metal_cflags = ['-DBENDER_LINALG_METAL']
-  bender_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders'])
+  bender_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders', 'MetalPerformanceShadersGraph'])
 endif
 ane_src = []
 ane_cflags = []
@@ -366,7 +366,7 @@ benderc = custom_target('benderc',
                   'src/linalg/tensor.ben', 'src/linalg/shape.ben',
                   'src/linalg/elementwise.ben', 'src/linalg/gemm.ben',
                   'src/linalg/rmsnorm.ben', 'src/linalg/head_layout.ben', 'src/linalg/training_attention.ben', 'src/linalg/training_projection.ben', 'src/linalg/training_embed.ben', 'src/linalg/training_loss.ben', 'src/linalg/graph.ben', 'src/linalg/batch.ben',
-                  'src/linalg/bprog.ben', 'src/linalg/autodiff.ben', 'src/linalg/training_tree.ben', 'src/linalg/training_adam.ben', 'src/linalg/training_step.ben', 'src/linalg/linalg.ben', 'src/linalg/training_frontend.ben', 'src/linalg/training_io.ben',
+                  'src/linalg/bprog.ben', 'src/linalg/autodiff.ben', 'src/linalg/training_tree.ben', 'src/linalg/training_adam.ben', 'src/linalg/training_step.ben', 'src/linalg/training_mps_plan.ben', 'src/linalg/linalg.ben', 'src/linalg/training_frontend.ben', 'src/linalg/training_io.ben',
                   'src/core/linalg_metal.h', 'src/core/linalg_metal_vm.c',
                   'src/core/linalg_ane.h', 'src/core/linalg_ane_vm.c',
                   'src/core/linalg_native_gen.c'],
@@ -435,7 +435,7 @@ if meson.is_cross_build()
     add_languages('objc', native : true)
     native_metal_src = files('src/core/linalg_metal.m')
     native_metal_cflags = ['-DBENDER_LINALG_METAL']
-    bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders'], native : true)
+    bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders', 'MetalPerformanceShadersGraph'], native : true)
   endif
   bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src,
     include_directories : incdir,
@@ -505,6 +505,7 @@ test_files = [
   'test/suite-linalg-matmul-vjp.ben',
   'test/suite-linalg-autodiff.ben',
   'test/suite-training-frontend.ben',
+  'test/suite-training-mps-plan.ben',
   'test/suite-training-feed-ir.ben',
   'test/suite-training-capture.ben',
   'test/suite-keyword-lookup.ben',

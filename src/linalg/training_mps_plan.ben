@@ -1,0 +1,59 @@
+# AI-authored fixed-shape MPSGraph training frontend. No implicit copies or transfers.
+
+# Keep the native descriptor discoverable for diagnostics without keeping the
+# callable (or its executable) alive once the caller drops it.
+(def- la-mps-norm-descriptors (table/weak-keys 0))
+
+(defn- la-mps-norm-input [t shape strides arg-name]
+  (assert (and (table? t) (t :linalg/tensor) (not (t :linalg/node)))
+          (string "ml/mps-norm-plan: " arg-name " must be a concrete tensor"))
+  (assert (= :mps (t :device)) (string "ml/mps-norm-plan: " arg-name " must be on :mps"))
+  (assert (= :f32 (t :dtype)) (string "ml/mps-norm-plan: " arg-name " must have dtype :f32"))
+  (assert (deep= shape (t :shape)) (string "ml/mps-norm-plan: " arg-name " must match the plan shape"))
+  (assert (and (= 0 (t :offset)) (deep= strides (t :strides)))
+          (string "ml/mps-norm-plan: " arg-name " must be zero-offset and packed row-major"))
+  (def buffer (t :data))
+  (assert (= :linalg/metal-buffer (type buffer))
+          (string "ml/mps-norm-plan: " arg-name " must have resident GPU storage"))
+  buffer)
+
+(defn ml/mps-norm-plan
+  ``Compile a fixed-shape MPSGraph RMSNorm/residual plan with :eps (default
+  1e-5). The return value is a two-argument function (x residual) -> [norm residual-sum].
+  Both arguments must be concrete :mps/:f32 tensors of the given shape with
+  zero offset and packed row-major strides. The results are RMSNorm(x)
+  along the last axis and RMSNorm(x) + residual, in that order. Both keep
+  the original shape and stay resident on :mps.``
+  [shape &named eps]
+  (default eps 1e-5)
+  (assert (and (indexed? shape) (not (empty? shape)))
+          "ml/mps-norm-plan: expected a nonempty shape")
+  (def shape (tuple ;shape))
+  (each d shape
+    (assert (and (number? d) (< 0 d math/inf) (= d (math/floor d)))
+            "ml/mps-norm-plan: expected positive integer dimensions"))
+  (assert (and (number? eps) (< 0 eps math/inf))
+          "ml/mps-norm-plan: expected finite positive epsilon")
+  (def width (get shape (- (length shape) 1)))
+  (def rows (/ (la-numel-of shape) width))
+  (def strides (la-row-major shape))
+  (def descriptor (ml/private-mps-plan-compile rows width eps))
+  (def run (fn [x residual]
+    (def xb (la-mps-norm-input x shape strides "x"))
+    (def rb (la-mps-norm-input residual shape strides "residual"))
+    (la-cross)
+    (def [norm residual-sum] (ml/private-mps-plan-run descriptor xb rb))
+    # Native results must already own Metal buffers; la-make only wraps them.
+    (assert (= :linalg/metal-buffer (type norm) (type residual-sum))
+            "ml/mps-norm-plan: expected resident native outputs")
+    [(la-make :f32 norm shape strides 0 :mps)
+     (la-make :f32 residual-sum shape strides 0 :mps)]))
+  (put la-mps-norm-descriptors run descriptor)
+  run)
+
+(defn ml/mps-norm-plan-runs
+  "Return the number of successful native executions of an ml/mps-norm-plan callable."
+  [plan]
+  (def descriptor (get la-mps-norm-descriptors plan))
+  (assert descriptor "ml/mps-norm-plan-runs: expected an ml/mps-norm-plan callable")
+  (ml/private-mps-plan-runs descriptor))

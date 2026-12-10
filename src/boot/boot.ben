@@ -6774,7 +6774,7 @@
       []))
   # Both macOS runtime archives contain a separately compiled Metal bridge.
   (def metal-link (if (= (os/which) :macos)
-                    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders"] []))
+                    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"] []))
   # Query build metadata only; compiling AOT never loads the private API.
   (def ane-link (if (and (= (os/which) :macos) ((linalg/ane-info false) :built))
                   ["-framework" "IOSurface"] []))
@@ -7713,7 +7713,7 @@
 ###
 
 (def- linalg-sources
-  ["device" "rng" "tensor" "shape" "elementwise" "gemm" "rmsnorm" "head_layout" "training_attention" "training_projection" "training_embed" "training_loss" "graph" "batch" "bprog" "autodiff" "training_tree" "training_adam" "training_step" "linalg" "training_frontend" "training_io"])
+  ["device" "rng" "tensor" "shape" "elementwise" "gemm" "rmsnorm" "head_layout" "training_attention" "training_projection" "training_embed" "training_loss" "graph" "batch" "bprog" "autodiff" "training_tree" "training_adam" "training_step" "training_mps_plan" "linalg" "training_frontend" "training_io"])
 (each name linalg-sources
   (def path (string "src/linalg/" name ".ben"))
   (def p (parser/new))

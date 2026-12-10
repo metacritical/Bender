@@ -483,3 +483,5 @@ BenderMetalBuffer *bender_mps_matmul(const BenderMetalBuffer *a, const BenderMet
                                      BenderMetalCompletion *completion, BenderMetalError *error) {
     return metal_matmul(a, b, m, k, n, 1, completion, error);
 }
+
+#include "linalg_mps_plan.inc"

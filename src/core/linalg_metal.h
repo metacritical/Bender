@@ -49,5 +49,12 @@ int bender_mps_info(BenderMetalInfo *out, BenderMetalError *error);
 BenderMetalBuffer *bender_mps_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
                                      uint32_t m, uint32_t k, uint32_t n,
                                      BenderMetalCompletion *completion, BenderMetalError *error);
+typedef struct BenderMpsNormPlan BenderMpsNormPlan;
+int bender_mps_plan_available(void);
+BenderMpsNormPlan *bender_mps_plan_compile(uint32_t rows, uint32_t width, float eps, BenderMetalError *error);
+int bender_mps_plan_run(const BenderMpsNormPlan *p, const BenderMetalBuffer *x,
+                        const BenderMetalBuffer *r, BenderMetalBuffer **norm,
+                        BenderMetalBuffer **sum, BenderMetalError *error);
+void bender_mps_plan_destroy(BenderMpsNormPlan *plan);
 void bender_metal_release(BenderMetalBuffer *buf);
 #endif
