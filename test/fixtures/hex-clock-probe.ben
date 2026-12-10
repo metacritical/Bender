@@ -1,0 +1,22 @@
+# AI-authored clock-only probe; no hexadecimal workload is run.
+(defn microsummary [name read delta]
+  (var prior (read))
+  (var best math/inf)
+  (var positive 0)
+  (for i 0 2048
+    (def now (read))
+    (def step (delta now prior))
+    (assert (and (>= step 0) (< step math/inf)) "invalid or backward Bender clock")
+    (when (> step 0)
+      (++ positive)
+      (set best (min best step)))
+    (set prior now))
+  (assert (> positive 0) "Bender clock produced no positive deltas")
+  (printf "hex-clock-v1 %s 2048 1000000000 %s %d" name (string/format "%.12f" best) positive))
+
+# Relative tuple differences avoid rounding a large absolute nanosecond epoch.
+(microsummary "bender-tuple" (fn [] (os/clock :monotonic :tuple))
+             (fn [a b] (+ (* 1e9 (- (a 0) (b 0))) (- (a 1) (b 1)))))
+(microsummary "bender-double" (fn [] (os/clock :monotonic))
+             (fn [a b] (* 1e9 (- a b))))
+(os/exit 0)

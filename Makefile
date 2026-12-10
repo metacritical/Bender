@@ -1494,6 +1494,15 @@ test-hex-warm-synthetic: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_S
 	@test -z '$(RUN)' || { echo 'test-hex-warm-synthetic does not support cross-RUN' >&2; exit 1; }
 	HEX_WARM_PORTS='$(or $(HEX_WARM_PORTS),0)' $(PYTHON) -B test/check-hex-warm-synthetic.py $(HEX_WARM_AOT_FLAGS)
 
+# AI-authored clock API diagnostics, separate from the workload runner.
+.PHONY: test-hex-clock-probe test-hex-clock-probe-records
+test-hex-clock-probe: $(BENDER_TARGET)
+	@test -z '$(RUN)' || { echo 'test-hex-clock-probe does not support cross-RUN' >&2; exit 1; }
+	HEX_WARM_PORTS='$(or $(HEX_WARM_PORTS),0)' $(PYTHON) -B test/check-hex-clock-probe.py
+
+test-hex-clock-probe-records:
+	$(PYTHON) -B bench/micro/test_hex_clock_probe.py
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)

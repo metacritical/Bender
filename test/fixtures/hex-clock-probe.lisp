@@ -1,0 +1,16 @@
+;; AI-authored clock-only diagnostic; no benchmark work is measured.
+(let ((previous (get-internal-real-time))
+      (minimum nil)
+      (positive 0))
+  (dotimes (i 2048)
+    (declare (ignorable i))
+    (let* ((now (get-internal-real-time))
+           (ticks (- now previous)))
+      (when (minusp ticks) (error "SBCL clock moved backward"))
+      (setf previous now)
+      (when (plusp ticks)
+        (setf minimum (if minimum (min minimum ticks) ticks))
+        (incf positive))))
+  (unless (plusp positive) (error "SBCL clock produced no positive deltas"))
+  (format t "hex-clock-v1 sbcl 2048 ~d ~d ~d~%"
+          internal-time-units-per-second minimum positive))
