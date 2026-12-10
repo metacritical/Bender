@@ -321,6 +321,8 @@ BENDER_CORE_FN(cfun_ml_mps_plan_runs, "(ml/private-mps-plan-runs plan)",
 #endif
 }
 
+#include "linalg_mps_training_vm.inc"
+
 void bender_lib_linalg_metal(BenderTable *env) {
     BenderRegExt cfuns[] = {
         BENDER_CORE_REG("linalg/metal-info", cfun_linalg_metal_info),
@@ -336,6 +338,8 @@ void bender_lib_linalg_metal(BenderTable *env) {
         BENDER_CORE_REG("ml/private-mps-plan-compile", cfun_ml_mps_plan_compile),
         BENDER_CORE_REG("ml/private-mps-plan-run", cfun_ml_mps_plan_run),
         BENDER_CORE_REG("ml/private-mps-plan-runs", cfun_ml_mps_plan_runs),
+        BENDER_CORE_REG("ml/private-mps-graph-compile", cfun_ml_graph_compile),
+        BENDER_CORE_REG("ml/private-mps-graph-run", cfun_ml_graph_run),
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);

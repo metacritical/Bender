@@ -1,0 +1,106 @@
+# AI-authored resident MPSGraph qualification on the unchanged specimen.
+# Run `build/bender test/fixtures/mps-capture-full.ben` with a Metal build.
+
+(defn read-forms [file]
+  (parse-all (slurp (string (module/expand-path (string "../../experiments/microgpt/" file) ":cur:/:all:")))))
+(def env (make-env))
+(put env :keyword-lookup true)
+(each form (read-forms "training-prelude.ben") (eval form env))
+(def forms (read-forms "mps_clojuresque.ben"))
+(eachp [i name] '[model-config init-params block logits objective compile-trainer]
+  (assert (= name ((forms i) 1)))
+  (eval (forms i) env))
+(defn binding [name] ((env name) :value))
+# Positional embeddings include one row not seen by the fixed-time batches.
+(def config {:layers 2 :width 4 :heads 2 :context 5 :mlp-width 3 :vocab-size 5 :norm-eps 0.002})
+(def optimizer {:lr 0.003 :beta1 0.85 :beta2 0.99 :eps 1e-7})
+(def policy {:device :mps :dtype :f32 :fallback :error})
+(defn trainer [policy] ((binding 'compile-trainer) config policy optimizer))
+
+(defn map-tree [tree f]
+  (cond
+    (linalg/tensor? tree) (f tree)
+    (struct? tree) (struct ;(mapcat (fn [[k v]] [k (map-tree v f)]) (pairs tree)))
+    (array? tree) (map |(map-tree $ f) tree)
+    (error "unexpected fixture tree type")))
+
+(defn assert-near [a b abs-tol rel-tol where]
+  (assert (and (<= (math/abs a) 3.4028234663852886e38)
+               (<= (math/abs b) 3.4028234663852886e38)
+               (<= (math/abs (- a b)) (+ abs-tol (* rel-tol (math/abs b)))))
+          (string where ": got " a ", expected " b)))
+
+(defn resident? [x]
+  (and (linalg/tensor? x) (= :f32 (linalg/dtype x)) (= :mps (linalg/device x))
+       (= :linalg/metal-buffer (type (x :data))) (= 0 (x :offset))))
+
+(defn compare-tree [device reference path abs-tol rel-tol]
+  (cond
+    (struct? reference)
+    (do (assert (and (struct? device) (= (length device) (length reference))))
+        (eachp [k v] reference (compare-tree (device k) v [;path k] abs-tol rel-tol)))
+    (array? reference)
+    (do (assert (and (array? device) (= (length device) (length reference))))
+        (eachp [i v] reference (compare-tree (device i) v [;path i] abs-tol rel-tol)))
+    (do
+      (assert (and (resident? device) (deep= (linalg/shape device) (linalg/shape reference)))
+              (string "resident f32 output shape at " path))
+      (def actual (linalg/to-array device))
+      (def expected (linalg/to-array reference))
+      (eachp [i x] actual (assert-near x (expected i) abs-tol rel-tol [;path i])))))
+
+(defn rejects? [f]
+  (def task (fiber/new f :e))
+  (resume task)
+  (= :error (fiber/status task)))
+
+(defn native-input-validation []
+  # Minimal loss graph exercises raw feed validation independently of the
+  # ordinary host binder, including malformed split descriptors.
+  (def n [[:feed [1 2 2] :f32 [] []] [:feed [1 2] :i32 [] []]
+          [:feed [1 2] :i32 [] []] [:cross-entropy [] :f32 [0 1 2] []]])
+  (def compiled (ml/private-mps-graph-compile n [3]))
+  (def scores (tvec/to-buffer (tvec/from :f32 [1 2 3 4])))
+  (def labels (buffer/push-word @"" 1 0))
+  (assert (rejects? |(ml/private-mps-graph-run compiled [scores labels (buffer/push-word @"" 0 0)])))
+  (assert (rejects? |(ml/private-mps-graph-run compiled [scores labels (buffer/push-word @"" 2 1)])))
+  (assert (rejects? |(ml/private-mps-graph-run compiled
+    [scores (buffer/push-word @"" 8 0) (buffer/push-word @"" 1 0)])))
+  (assert (rejects? |(ml/private-mps-graph-compile
+    [[:feed [1 2 2] :f32 [] []] [:split-head [1 1 2 1] :f32 [0] [1e200 1 0]]] [1]))))
+
+(defn qualification []
+  (native-input-validation)
+  (def params ((binding 'init-params) config (ml/rng 42)))
+  (def gpu-state (ml/adam-init params))
+  (def cpu-state (ml/adam-init (map-tree params |(linalg/astype $ :f64))))
+  (def run (trainer policy))
+  (def reference (trainer {:device :cpu :dtype :f64 :fallback :error}))
+  # Keep shape fixed but change tokens, labels and the mask across steps. Test
+  # a causal hole, unsanitized inactive labels, and a fully masked row.
+  (def batch1 {:tokens [[0 4 1 4] [1 2 4 4]] :targets [[1 -1 2 99] [2 0 99 -1]]
+               :valid [[true false true false] [true true false false]]})
+  (def batch2 {:tokens [[3 2 2 1] [4 0 1 2]] :targets [[4 3 2 1] [3 3 1 0]]
+               :valid [[false false false false] [true false true true]]})
+  # No device output is materialized before it becomes the next state's feed.
+  (def [gpu1 metrics1] (run gpu-state batch1))
+  (def [gpu2 metrics2] (run gpu1 batch2))
+  (def [cpu1 oracle1] (reference cpu-state batch1))
+  (def [cpu2 oracle2] (reference cpu1 batch2))
+  (assert (= 0 (gpu-state :updates)))
+  (each [step gpu cpu got expected] [[1 gpu1 cpu1 metrics1 oracle1] [2 gpu2 cpu2 metrics2 oracle2]]
+    (assert (= step (gpu :updates) (cpu :updates)))
+    (assert (and (resident? (got :loss)) (empty? (linalg/shape (got :loss)))))
+    (assert-near (linalg/at (got :loss)) (expected :loss) 2e-6 2e-5 [step :loss])
+    (compare-tree (gpu :params) (cpu :params) [step :params] 2e-5 2e-4)
+    (compare-tree (gpu :m) (cpu :m) [step :m] 2e-7 2e-4)
+    (compare-tree (gpu :v) (cpu :v) [step :v] 5e-8 3e-4))
+  (print "MPS exact specimen qualification passed (two resident steps)"))
+
+(if (ml/private-mps-plan-available)
+  (qualification)
+  (do
+    (def f (fiber/new |(trainer policy) :e))
+    (resume f)
+    (assert (= :error (fiber/status f)) "unavailable explicit MPS does not fall back")
+    (print "MPS exact specimen resident checks skipped (backend unavailable)")))

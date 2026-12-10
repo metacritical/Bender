@@ -1,0 +1,3 @@
+# AI-authored exact specimen resident backend and portable capture gates.
+(import ./fixtures/mps-capture-plan :as capture :exit true)
+(import ./fixtures/mps-capture-full :as native :exit true)

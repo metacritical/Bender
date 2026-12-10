@@ -3,16 +3,18 @@
 (defn ml/adam-init
   ``Initialize Adam state {:params :m :v :updates} with separate zero moment trees
   and update count 0. As in ml/value-and-grad, structs (including prototypes),
-  tuples and arrays may contain concrete CPU f64 tensor leaves. Container shape
+  tuples and arrays may contain concrete CPU f32 or f64 tensor leaves. Container shape
   is copied; parameter tensors are shared. Aliased leaf occurrences have
   independent moments.``
   [params]
   (def tree (training-tree-map
               (fn [p]
-                (unless (la-ad-input? p)
-                  (error "adam-init: parameter leaves must be concrete CPU f64 tensors"))
+                (unless (or (la-ad-input? p)
+                            (and (table? p) (get p :linalg/tensor) (not (get p :linalg/node))
+                                 (= :cpu (p :device)) (= :f32 (p :dtype))))
+                  (error "adam-init: parameter leaves must be concrete CPU f32 or f64 tensors"))
                 p) params))
-  (defn zeros [p] (la-new :f64 (p :shape) :cpu))
+  (defn zeros [p] (la-new (p :dtype) (p :shape) :cpu))
   {:params tree :m (training-tree-map zeros tree) :v (training-tree-map zeros tree) :updates 0})
 
 (defn- la-adam-tree-leaves [recipe tree mismatch]
@@ -74,6 +76,7 @@
   CPU f64 tensors. Optimizer fields are :lr (finite, nonnegative), :beta1 and
   :beta2 (in [0,1)), and :eps (finite, positive; added outside the square root).``
   [state grads optimizer]
+  (when-let [capture (dyn :ml/mps-capture)] (break (capture :adam-step state grads optimizer)))
   (unless (dictionary? state) (error "adam-step: expected Adam state"))
   (unless (dictionary? optimizer) (error "adam-step: expected optimizer dictionary"))
   (def {:keys [params m v updates]} state)

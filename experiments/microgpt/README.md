@@ -149,15 +149,31 @@ short aliases for the unchanged design specimen, use:
   -t ./experiments/microgpt/mps_clojuresque corpus.txt checkpoint.bin
 ```
 
-This invocation compiles and enters `main`, then refuses its strict MPS
-policy because resident training is not yet implemented. `ml/compile-step`
-currently supports only CPU Float64 with `:fallback :error`; it uses graph
-autodiff without fusion or specialization. The specimen test calls the exact
-`compile-trainer` and `train` forms with that explicit CPU policy and compares
-all weights and moments against an independent step driver. The opt-in prelude does not rewrite source, and
-ordinary programs do not receive its unqualified names. Tool mode (`-t`)
-passes only the user arguments to `main`, and `--keyword-lookup` lowers
-literal one-argument forms such as `(:params state)` to field reads.
-Without that flag the existing method-call semantics are unchanged. The checked-in
-checkpoint writer serializes portable tensor records and refuses to replace
-existing destinations. Reporting and saving are host I/O boundaries.
+This runs the unchanged specimen's 450-update trainer on macOS 13 or later
+with an available MPS device. The first batch fixes the input signature.
+`ml/compile-step` traces model and Adam operations into one Level0 MPSGraph
+executable, with explicit reverse rules for masked attention and loss.
+After the initial CPU Float32 weights and moments are bound, model state
+stays on the GPU; each step binds a fresh batch and Adam correction scalars.
+Bender does not schedule a CPU fallback. `report!` downloads only a scalar;
+checkpointing explicitly downloads the final state and never overwrites an
+existing destination. The CPU Float64 policy remains separate. The MPS
+arithmetic is Float32 and assumes finite, representable model intermediates;
+it does not promise the CPU path's nonfinite-input diagnostics or bitwise
+results. Apple's scheduler is not independently instrumented; this uses
+Level0, an explicit Metal device and no Bender CPU or ANE fallback.
+
+`test/suite-training-mps-full.ben` checks two resident updates from the exact
+specimen against a CPU Float64 oracle with changing masked batches. The
+opt-in prelude does not rewrite source. Tool mode (`-t`) passes only user
+arguments to `main`, and `--keyword-lookup` lowers literal one-argument
+forms such as `(:params state)` to field reads without changing default
+keyword method dispatch.
+
+On the development M2 Pro, the AI-run three-story smoke completed all 450
+updates in 3.55 seconds (whole process, including compilation and I/O).
+Training loss went from 4.580850 to 0.049501; the checkpoint contained 33
+Float32 tensors with 98,304 finite values. This is a tiny-corpus correctness
+run, not a throughput benchmark or a generalization result. Use
+`build/bender test/fixtures/mps-check-training-checkpoint.ben checkpoint.bin`
+to verify the saved fixture. Only unmarshal a checkpoint you trust.

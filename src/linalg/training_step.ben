@@ -1,16 +1,63 @@
-# AI-authored training step policy boundary. CPU currently uses eager graph AD.
+# AI-authored training step policy boundary and explicit batch/initial state binding.
+
+(defn- training-mps-tensor-feed [t shape]
+  (assert (and (linalg/tensor? t) (= :f32 (t :dtype)) (deep= shape (t :shape)))
+          "compile-step: invalid MPS tensor feed")
+  (case (t :device)
+    :mps (do
+           (assert (and (= 0 (t :offset)) (deep= (t :strides) (la-row-major shape))
+                        (= :linalg/metal-buffer (type (t :data))))
+                   "compile-step: expected packed resident MPS state")
+           (t :data))
+    :cpu (let [data ((linalg/contiguous t) :data) n (la-numel-of shape)]
+           (tvec/to-buffer (if (= (length data) n) data (tvec/slice data 0 n))))
+    (error "compile-step: invalid state device")))
+
+(defn- training-mps-int-feed [values]
+  (def out @"")
+  (each value values (buffer/push-word out value))
+  out)
+
+(defn- training-mps-scalar-feed [x] (buffer/push-float32 @"" :le x))
+
+(defn- training-mps-result [owner shape]
+  (la-make :f32 owner shape (la-row-major shape) 0 :mps))
+
+(defn- training-mps-prepare [f]
+  (assert (ml/private-mps-plan-available) "compile-step: resident MPSGraph is unavailable; CPU fallback is disabled")
+  (var plan nil)
+  (var executable nil)
+  (fn [state batch]
+    (defn bind [p]
+      (ml/private-mps-bind p state batch training-mps-tensor-feed training-mps-int-feed training-mps-scalar-feed))
+    (def feeds
+      (if plan (bind plan)
+        (do
+          (assert (dictionary? batch) "compile-step: expected a batch dictionary")
+          (def rows (batch :tokens))
+          (assert (and (indexed? rows) (not (empty? rows)) (indexed? (rows 0)))
+                  "compile-step: expected indexed batch tokens")
+          (def prepared (ml/private-mps-capture f state [(length rows) (length (rows 0))]))
+          (def initial-feeds (bind prepared))
+          (def compiled (ml/private-mps-graph-compile (prepared :nodes) (prepared :outputs)))
+          (set executable compiled)
+          (set plan prepared)
+          initial-feeds)))
+    (def resident (ml/private-mps-graph-run executable feeds))
+    (ml/private-mps-unbind plan state resident training-mps-result)))
 
 (defn ml/compile-step
   ``Prepare a training callable under an explicit device and dtype policy.
-  Current support is CPU Float64 with :fallback :error. This path uses graph
-  differentiation but does not fuse or specialize the step. Unsupported
-  policies, including MPS training, fail at preparation without calling f.``
+  CPU Float64 uses eager graph AD. MPS Float32 specializes once against the
+  first batch shape and runs a resident graph. Unsupported policies fail
+  without a CPU fallback.``
   [policy f]
   (assert (and (dictionary? policy) (function? f)) "compile-step: expected a policy and function")
   (def {:keys [device dtype fallback]} policy)
   (assert (= fallback :error) "compile-step: expected :fallback :error")
   (when (= device :mps)
-    (error "compile-step: resident MPS training is not implemented; CPU fallback is disabled"))
+    (assert (= dtype :f32) "compile-step: MPS training requires Float32")
+    (break (training-mps-prepare f)))
   (assert (and (= device :cpu) (= dtype :f64)) "compile-step: only CPU f64 training is implemented")
   (fn [state batch]
     (assert (dictionary? state) "compile-step: expected training state")

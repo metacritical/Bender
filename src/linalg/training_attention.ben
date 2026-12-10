@@ -3,6 +3,7 @@
 (defn ml/causal-mask
   "Snapshot boolean [batch][time] validity for causal self-attention."
   [valid]
+  (when-let [capture (dyn :ml/mps-capture)] (break (capture :causal-mask valid)))
   (assert (and (indexed? valid) (> (length valid) 0) (indexed? (valid 0))
                (> (length (valid 0)) 0)) "causal-mask: expected nonempty batch and time axes")
   (def time (length (valid 0)))

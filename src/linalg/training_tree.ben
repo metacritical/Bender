@@ -34,6 +34,7 @@
   preserved or tied, and their gradients are not combined. Supported losses and
   operations are the same as in linalg/value-and-grad.``
   [param-tree f]
+  (when-let [capture (dyn :ml/mps-capture)] (break (capture :value-and-grad param-tree f)))
   (unless (function? f) (error "value-and-grad: expected a function"))
   (def leaves @[])
   # Keep an independent shape recipe so f cannot alter gradient reconstruction

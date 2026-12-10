@@ -81,8 +81,9 @@
 (def lazy-weights (((linalg/graph (fn [] (linalg/rand 2))) :outputs) 0))
 (assert-error-value "reject lazy gradient leaf" leaf-error
   (ml/adam-step s0 (gradients lazy-weights weights weights) optimizer))
-(assert-error-value "reject f32 parameter leaf" "adam-init: parameter leaves must be concrete CPU f64 tensors"
-  (ml/adam-init (linalg/astype weights :f32)))
+(def f32-state (ml/adam-init (linalg/astype weights :f32)))
+(assert (= :f32 (linalg/dtype (f32-state :params)) (linalg/dtype (f32-state :m)) (linalg/dtype (f32-state :v))))
+(assert (all zero? (linalg/to-array (f32-state :m))))
 (assert-error-value "reject beta equal to one" "adam-step: invalid optimizer hyperparameters"
   (ml/adam-step s0 g1 {:lr 0.125 :beta1 1 :beta2 0.25 :eps 0.25}))
 (assert-error-value "reject malformed first moment" "adam-step: first moment tree mismatch"

@@ -485,3 +485,6 @@ BenderMetalBuffer *bender_mps_matmul(const BenderMetalBuffer *a, const BenderMet
 }
 
 #include "linalg_mps_plan.inc"
+
+#include "linalg_mps_training_ops.inc"
+#include "linalg_mps_training_graph.inc"

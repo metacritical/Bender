@@ -1,0 +1,342 @@
+# AI-authored strict MPS training capture. Neither tracing nor binding evaluates
+# tensor operations. The native graph sees only flat immutable typed rows.
+
+(def- mps-cap-max-nodes 512)
+(def- mps-cap-max-boundary 128)
+(def- mps-cap-max-elements 0x3fffffff)
+(def- mps-cap-max-float 3.4028234663852886e38)
+(def- mps-cap-min-float 1.1754943508222875e-38)
+
+(defn- mps-cap-shape [shape]
+  (assert (and (indexed? shape) (<= (length shape) 8)) "MPS capture: invalid shape")
+  (var count 1)
+  (each d shape
+    (assert (and (int? d) (<= 1 d (div mps-cap-max-elements count)))
+            "MPS capture: invalid dimension or tensor exceeds byte bound")
+    (set count (* count d)))
+  (tuple ;shape))
+
+(defn- mps-cap-f32? [x]
+  (and (number? x) (<= (math/abs x) mps-cap-max-float)))
+
+(defn- mps-cap-updates [state]
+  (def n (get state :updates))
+  (assert (and (number? n) (<= 0 n 9007199254740990) (= n (math/floor n)))
+          "MPS capture: invalid Adam update count")
+  (+ n 1))
+
+(defn- mps-cap-tensor-shape [leaf]
+  (assert (and (linalg/tensor? leaf) (not (leaf :linalg/node)) (= :f32 (leaf :dtype)))
+          "MPS capture: state leaves must be concrete f32 tensors")
+  (mps-cap-shape (leaf :shape)))
+
+(defn- mps-cap-key? [key]
+  (or (keyword? key) (symbol? key) (string? key) (boolean? key)
+      (and (number? key) (< (math/abs key) math/inf))))
+
+(defn- mps-cap-recipe [params]
+  # Recipes contain leaf IDs and no tensors. Tag array vs. tuple independently
+  # of the immutable representation used to save the recipe.
+  (def shapes @[])
+  (var visits 0)
+  (defn walk [x depth]
+    (++ visits)
+    (assert (and (<= depth 32) (<= visits mps-cap-max-nodes)) "MPS capture: parameter tree exceeds bound")
+    (cond
+      (struct? x)
+      (let [entries (seq [[k v] :pairs x]
+                      (assert (mps-cap-key? k) "MPS capture: nonportable parameter key")
+                      [k (walk v (+ depth 1))])
+            proto (struct/getproto x)]
+        [:struct (tuple ;entries) (when proto (walk proto (+ depth 1)))])
+      (indexed? x)
+      [(if (array? x) :array (tuple/type x)) (tuple ;(map |(walk $ (+ depth 1)) x))]
+      (do
+        (def id (length shapes))
+        (array/push shapes (mps-cap-tensor-shape x))
+        [:leaf id])))
+  (def recipe (walk params 0))
+  (assert (not (empty? shapes)) "MPS capture: expected at least one parameter")
+  [recipe (tuple ;shapes)])
+
+(defn- mps-cap-tree [recipe leaves]
+  (defn walk [[tag body proto]]
+    (case tag
+      :leaf (leaves body)
+      :struct (let [entries @[]]
+                (each [k sub] body (array/push entries k (walk sub)))
+                (struct/with-proto (when proto (walk proto)) ;entries))
+      :array (map walk body)
+      :brackets (tuple/brackets ;(map walk body))
+      (tuple ;(map walk body))))
+  (walk recipe))
+
+(defn- mps-cap-leaves [recipe tree mismatch]
+  (def leaves @[])
+  (defn walk [[tag body proto] value]
+    (case tag
+      :leaf (do (assert (not (nil? value)) mismatch) (put leaves body value))
+      :struct (do
+        (assert (and (struct? value) (= (length body) (length value))) mismatch)
+        (each [k sub] body
+          (def child (struct/rawget value k))
+          (assert (not (nil? child)) mismatch)
+          (walk sub child))
+        (def p (struct/getproto value))
+        (assert (= (nil? p) (nil? proto)) mismatch)
+        (when proto (walk proto p)))
+      (do
+        (assert (and (indexed? value) (= (length body) (length value))
+                     (= tag (if (array? value) :array (tuple/type value)))) mismatch)
+        (eachp [i sub] body (walk sub (value i))))))
+  (walk recipe tree)
+  leaves)
+
+(defn- mps-cap-state-leaves [recipe shapes state]
+  (assert (dictionary? state) "MPS capture: expected Adam state")
+  (seq [field :in [:params :m :v]]
+    (def column (mps-cap-leaves recipe (state field) "MPS capture: incompatible Adam state tree"))
+    (eachp [i leaf] column
+      (assert (deep= (shapes i) (mps-cap-tensor-shape leaf)) "MPS capture: incompatible Adam state shape"))
+    column))
+
+(defn- mps-cap-optimizer [optimizer]
+  (assert (dictionary? optimizer) "MPS capture: expected optimizer dictionary")
+  (def {:keys [lr beta1 beta2 eps]} optimizer)
+  (assert (and (mps-cap-f32? lr) (<= 0 lr)
+               (number? beta1) (<= 0 beta1) (< beta1 1)
+               (number? beta2) (<= 0 beta2) (< beta2 1)
+               (mps-cap-f32? eps) (<= mps-cap-min-float eps))
+          "MPS capture: invalid Adam optimizer constants")
+  [lr beta1 beta2 eps])
+
+(defn ml/private-mps-capture
+  ``Run a strict symbolic training closure once given Adam state metadata and
+  a fixed [batch time] shape. Return a portable feed plan, not a compiled
+  executable. The closure must use the ML capture operations, one scalar
+  value-and-grad, one Adam update, and return [next-state {:loss loss}].
+  This is not a sandbox for arbitrary effects in the closure.``
+  [f state batch-shape]
+  (assert (and (function? f) (dictionary? state)) "MPS capture: expected step function and Adam state")
+  (mps-cap-updates state)
+  (def batch-shape (mps-cap-shape batch-shape))
+  (assert (= 2 (length batch-shape)) "MPS capture: expected [batch time]")
+  (def [batch-size time] batch-shape)
+  (def [recipe shapes] (mps-cap-recipe (state :params)))
+  (assert (<= (+ (* 3 (length shapes)) 5) mps-cap-max-boundary)
+          "MPS capture: too many Adam state feeds")
+  (mps-cap-state-leaves recipe shapes state)
+  (def rows @[])
+  (def ids @{})
+  (def masks @{})
+  (defn id [x]
+    (def i (get ids x))
+    (assert (not (nil? i)) "MPS capture: expected a tensor from this trace")
+    i)
+  (defn desc [x] (rows (id x)))
+  (defn f32-shape [x]
+    (def row (desc x))
+    (assert (= :f32 (row 2)) "MPS capture: expected f32 tensor")
+    (row 1))
+  (defn emit [op shape dtype args &opt attrs]
+    (assert (< (length rows) mps-cap-max-nodes) "MPS capture: node count exceeds bound")
+    (def shape (mps-cap-shape shape))
+    (def i (length rows))
+    (array/push rows [op shape dtype (tuple ;(map id args)) (or attrs [])])
+    (def handle @{:shape shape :dtype dtype})
+    (put ids handle i)
+    handle)
+  (defn out [op shape args &opt attrs] (emit op shape :f32 args attrs))
+  (defn state-feed [_] (map |(emit :feed $ :f32 []) shapes))
+  (def [ps ms vs] (map state-feed [:params :m :v]))
+  (def tokens (emit :feed batch-shape :i32 []))
+  (def targets (emit :feed batch-shape :i32 []))
+  (def valid (emit :feed batch-shape :i32 []))
+  (def c1 (emit :feed [] :f32 []))
+  (def c2 (emit :feed [] :f32 []))
+  (def feed-ids (tuple ;(range (length rows))))
+  # The update count is a host boundary, not a graph constant exposed to f.
+  (def update-marker @{})
+  (def symbolic-state {:params (mps-cap-tree recipe ps) :m (mps-cap-tree recipe ms)
+                       :v (mps-cap-tree recipe vs) :updates update-marker})
+  (def symbolic-batch {:tokens tokens :targets targets :valid valid})
+  (var token-vocab nil)
+  (var target-vocab nil)
+  (var loss nil)
+  (var gradients nil)
+  (var optimizer nil)
+  (var next-columns nil)
+  (var next-state nil)
+  (defn same-leaves [tree expected]
+    (assert (deep= (map id (mps-cap-leaves recipe tree "MPS capture: symbolic state layout changed"))
+                   (map id expected)) "MPS capture: symbolic state leaves changed"))
+  (defn linear [x w]
+    (def s (f32-shape x))
+    (def ws (f32-shape w))
+    (def axis (- (length s) 1))
+    (assert (and (>= axis 1) (= 2 (length ws)) (= (s axis) (ws 0))) "MPS capture: invalid linear shapes")
+    (out :linear (tuple ;(slice s 0 axis) (ws 1)) [x w]))
+  (defn rmsnorm [x eps]
+    (default eps 1e-5)
+    (def s (f32-shape x))
+    (assert (and (not (empty? s)) (mps-cap-f32? eps) (<= mps-cap-min-float eps))
+            "MPS capture: invalid RMSNorm input")
+    (out :rmsnorm s [x] [eps]))
+  (defn split-heads [x parts heads]
+    (def s (f32-shape x))
+    (assert (and (= 3 (length s)) (int? parts) (int? heads)
+                 (<= 1 parts (s 2)) (<= 1 heads (s 2))
+                 (<= parts (- mps-cap-max-nodes (length rows)))
+                 (= 0 (mod (s 2) (* parts heads)))) "MPS capture: invalid packed head shape")
+    (def result [(s 0) heads (s 1) (div (s 2) (* parts heads))])
+    (seq [part :range [0 parts]] (out :split-head result [x] [parts heads part])))
+  (defn merge-heads [x]
+    (def s (f32-shape x))
+    (assert (= 4 (length s)) "MPS capture: expected [batch heads time head-width]")
+    (out :merge-heads [(s 0) (s 2) (* (s 1) (s 3))] [x]))
+  (defn causal-mask [x]
+    (assert (= valid x) "MPS capture: expected the batch validity feed")
+    (def mask @{})
+    (put masks mask x)
+    mask)
+  (defn attention [q k v mask]
+    (def s (f32-shape q))
+    (assert (and (= 4 (length s)) (= batch-size (s 0)) (= time (s 2))
+                 (deep= s (f32-shape k)) (deep= s (f32-shape v)) (= valid (get masks mask)))
+            "MPS capture: invalid causal attention inputs")
+    # Attention lowering owns a dense score tensor in both directions.
+    (mps-cap-shape [batch-size (s 1) time time])
+    (out :attention s [q k v valid]))
+  (defn embed [tables x]
+    (assert (and (dictionary? tables) (= tokens x)) "MPS capture: expected embedding tables and the token feed")
+    (def {:keys [token position]} tables)
+    (def ts (f32-shape token))
+    (def ps (f32-shape position))
+    (assert (and (= 2 (length ts)) (= 2 (length ps)) (= (ts 1) (ps 1)) (<= time (ps 0)))
+            "MPS capture: invalid embedding table shapes")
+    # The scatter-add pullback uses a dense one-hot token matrix.
+    (mps-cap-shape [batch-size time (ts 0)])
+    (set token-vocab (min (or token-vocab (ts 0)) (ts 0)))
+    (out :embed [batch-size time (ts 1)] [token position x]))
+  (defn cross-entropy [logits labels mask reduction]
+    (def s (f32-shape logits))
+    (assert (and (= :mean (or reduction :mean)) (= 3 (length s))
+                 (= batch-size (s 0)) (= time (s 1)) (= labels targets) (= mask valid))
+            "MPS capture: expected mean cross-entropy with batch targets and validity")
+    (set target-vocab (min (or target-vocab (s 2)) (s 2)))
+    (out :cross-entropy [] [logits labels mask]))
+  (defn value-and-grad [params objective]
+    (assert (and (nil? loss) (function? objective)) "MPS capture: expected one value-and-grad")
+    (same-leaves params ps)
+    # Reserve the single allowed call before entering user code.
+    (set loss :pending)
+    (def value (objective (mps-cap-tree recipe ps)))
+    (assert (and (empty? (f32-shape value)) (= :cross-entropy ((desc value) 0)))
+            "MPS capture: expected a symbolic scalar cross-entropy loss")
+    (set loss value)
+    (set gradients (map |(out :grad (f32-shape $) [loss $]) ps))
+    [loss (mps-cap-tree recipe gradients)])
+  (defn adam-step [state grads opts]
+    (assert (and gradients (nil? optimizer) (dictionary? state) (= update-marker (state :updates)))
+            "MPS capture: expected one Adam step over the traced state")
+    (same-leaves (state :params) ps)
+    (same-leaves (state :m) ms)
+    (same-leaves (state :v) vs)
+    (same-leaves grads gradients)
+    (set optimizer (mps-cap-optimizer opts))
+    (def [lr beta1 beta2 eps] optimizer)
+    (def new-m (map (fn [m g] (out :adam-m (f32-shape m) [m g] [beta1])) ms gradients))
+    (def new-v (map (fn [v g] (out :adam-v (f32-shape v) [v g] [beta2])) vs gradients))
+    (def new-p (map (fn [p m v] (out :adam-param (f32-shape p) [p m v c1 c2] [lr eps])) ps new-m new-v))
+    (set next-columns [new-p new-m new-v])
+    (set next-state {:params (mps-cap-tree recipe new-p) :m (mps-cap-tree recipe new-m)
+                      :v (mps-cap-tree recipe new-v) :updates update-marker})
+    next-state)
+  (defn capture [op & args]
+    ((case op
+       :linear linear
+       :rmsnorm rmsnorm
+       :relu (fn [x] (out :relu (f32-shape x) [x]))
+       :add (fn [x y]
+              (def s (f32-shape x))
+              (assert (deep= s (f32-shape y)) "MPS capture: residual shapes must match")
+              (out :add s [x y]))
+       :split-heads split-heads
+       :merge-heads merge-heads
+       :attention attention
+       :causal-mask causal-mask
+       :embed embed
+       :cross-entropy cross-entropy
+       :value-and-grad value-and-grad
+       :adam-step adam-step
+       (errorf "MPS capture: unsupported operation %v" op)) ;args))
+  (def result (with-dyns [:ml/mps-capture capture :linalg/lazy true] (f symbolic-state symbolic-batch)))
+  (assert (and next-state (indexed? result) (= 2 (length result)) (= next-state (result 0))
+               (dictionary? (result 1)) (= 1 (length (result 1))) (= loss ((result 1) :loss)))
+          "MPS capture: expected [Adam result {:loss traced-loss}]")
+  (eachp [i field] [:params :m :v]
+    (same-leaves (next-state field) (next-columns i)))
+  (assert (and token-vocab target-vocab) "MPS capture: expected token and target consumers")
+  {:version 1 :nodes (tuple ;rows) :feeds feed-ids
+   :outputs (tuple (id loss) ;(map id (next-columns 0)) ;(map id (next-columns 1)) ;(map id (next-columns 2)))
+   :gradients (tuple ;(map id gradients))
+   :state-recipe recipe :parameter-shapes shapes :batch-shape batch-shape
+   :optimizer optimizer :vocab-sizes [token-vocab target-vocab]})
+
+(defn- mps-cap-batch [batch batch-shape sizes]
+  (assert (dictionary? batch) "MPS capture: expected a batch dictionary")
+  (def [b t] batch-shape)
+  (def [tok-max label-max] sizes)
+  (def {:keys [tokens targets valid]} batch)
+  (each column [tokens targets valid]
+    (assert (and (indexed? column) (= b (length column))
+                 (all |(and (indexed? $) (= t (length $))) column))
+            "MPS capture: batch differs from the fixed [batch time] shape"))
+  (def labels @[])
+  (def indices @[])
+  (def flags @[])
+  (var active-count 0)
+  (for i 0 b
+    (for j 0 t
+      (def x ((tokens i) j))
+      (def y ((targets i) j))
+      (def on ((valid i) j))
+      (assert (boolean? on) "MPS capture: validity must be boolean")
+      (assert (and (int? x) (<= 0 x) (< x tok-max)) "MPS capture: token ID out of vocabulary")
+      (when on
+        (assert (and (int? y) (<= 0 y) (< y label-max)) "MPS capture: active target ID out of vocabulary")
+        (++ active-count))
+      (array/push indices x)
+      (array/push labels (if on y 0))
+      (array/push flags (if on 1 0))))
+  (assert (> active-count 0) "MPS capture: no valid targets")
+  [indices labels flags])
+
+(defn ml/private-mps-bind
+  ``Validate the live state and batch, then bind feeds in node order. Encoders
+  own representation/placement: tensor takes [tensor shape], i32 takes flat
+  row-major values, and f32 takes a scalar. No tensor is read here.``
+  [plan state batch encode-tensor encode-i32 encode-f32]
+  (def {:keys [state-recipe parameter-shapes batch-shape vocab-sizes optimizer]} plan)
+  (def columns (mps-cap-state-leaves state-recipe parameter-shapes state))
+  (def t (mps-cap-updates state))
+  (def [_ beta1 beta2 _eps] optimizer)
+  (def data (mps-cap-batch batch batch-shape vocab-sizes))
+  (def feeds @[])
+  (each column columns
+    (eachp [i x] column (array/push feeds (encode-tensor x (parameter-shapes i)))))
+  (each values data (array/push feeds (encode-i32 values)))
+  (array/push feeds (encode-f32 (- 1 (math/pow beta1 t))) (encode-f32 (- 1 (math/pow beta2 t))))
+  feeds)
+
+(defn ml/private-mps-unbind
+  ``Reconstruct [new-Adam-state {:loss loss}] from the ordered native outputs.
+  The decode callback takes [owner shape] and wraps without reading it back.``
+  [plan state outputs decode]
+  (def {:keys [state-recipe parameter-shapes]} plan)
+  (def n (length parameter-shapes))
+  (assert (and (indexed? outputs) (= (length outputs) (+ 1 (* 3 n)))) "MPS capture: wrong native output count")
+  (defn column [start]
+    (mps-cap-tree state-recipe (seq [i :range [0 n]] (decode (outputs (+ start i)) (parameter-shapes i)))))
+  [{:params (column 1) :m (column (+ 1 n)) :v (column (+ 1 (* 2 n))) :updates (mps-cap-updates state)}
+   {:loss (decode (outputs 0) [])}])

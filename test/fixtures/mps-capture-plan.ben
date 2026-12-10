@@ -1,0 +1,140 @@
+# AI-authored portable capture qualification. No MPS device is needed.
+# Replay below is an independent test oracle, not an execution fallback.
+
+(defn read-forms [file]
+  (parse-all (slurp (string (module/expand-path (string "../../experiments/microgpt/" file) ":cur:/:all:")))))
+(def env (make-env))
+(put env :keyword-lookup true)
+(each form (read-forms "training-prelude.ben") (eval form env))
+# Capture the real step closure passed by the unchanged compile-trainer, but
+# inspect its plan rather than requiring a native graph in this fixture.
+(eval '(defn compile-step [policy f]
+         (assert (= policy {:device :mps :dtype :f32 :fallback :error}))
+         f) env)
+(def forms (read-forms "mps_clojuresque.ben"))
+(eachp [i name] '[model-config init-params block logits objective compile-trainer]
+  (assert (= name ((forms i) 1)))
+  (eval (forms i) env))
+(defn binding [name] ((env name) :value))
+(def config {:layers 2 :width 4 :heads 2 :context 4 :mlp-width 3 :vocab-size 5 :norm-eps 0.002})
+(def optimizer {:lr 0.01 :beta1 0.8 :beta2 0.98 :eps 1e-6})
+(def policy {:device :mps :dtype :f32 :fallback :error})
+(def closure ((binding 'compile-trainer) config policy optimizer))
+(def params ((binding 'init-params) config (ml/rng 42)))
+(def state (ml/adam-init params))
+(def plan (ml/private-mps-capture closure state [2 4]))
+(def {:keys [nodes feeds outputs gradients parameter-shapes]} plan)
+(def n (length parameter-shapes))
+(assert (= 11 n))
+(assert (= 1 (plan :version)))
+(assert (= [5 5] (plan :vocab-sizes)))
+(assert (= 38 (length feeds)))
+(assert (= 34 (length outputs)))
+(assert (= n (length gradients)))
+(assert (deep= plan (unmarshal (marshal plan))) "plan must be portable")
+(eachp [i [op shape dtype inputs attrs]] nodes
+  (assert (and (tuple? shape) (tuple? inputs) (tuple? attrs)))
+  (assert (all |(<= 0 $ (- i 1)) inputs) "inputs are topological")
+  (assert (= dtype (if (<= (* 3 n) i (+ (* 3 n) 2)) :i32 :f32)))
+  (assert (= (= op :feed) (has-value? feeds i))))
+(def logits-id (((nodes (outputs 0)) 3) 0))
+(assert (deep= (nodes (outputs 0)) [:cross-entropy [] :f32 [logits-id 34 35] []]))
+(defn count-op [op] (length (filter |(= op ($ 0)) nodes)))
+(each [op count] [[:embed 1] [:rmsnorm 4] [:linear 9] [:split-head 6] [:attention 2]
+                  [:merge-heads 2] [:relu 2] [:add 4] [:cross-entropy 1] [:grad 11]
+                  [:adam-m 11] [:adam-v 11] [:adam-param 11]]
+  (assert (= count (count-op op)) (string "unexpected count for " op)))
+(eachp [i grad] gradients
+  (def shape (parameter-shapes i))
+  (def mid (outputs (+ 1 n i)))
+  (def vid (outputs (+ 1 (* 2 n) i)))
+  (assert (deep= [:grad shape :f32 [(outputs 0) i] []] (nodes grad)))
+  (assert (deep= [:adam-m shape :f32 [(+ n i) grad] [0.8]] (nodes mid)))
+  (assert (deep= [:adam-v shape :f32 [(+ (* 2 n) i) grad] [0.98]] (nodes vid)))
+  (assert (deep= [:adam-param shape :f32 [i mid vid 36 37] [0.01 1e-6]] (nodes (outputs (+ 1 i))))))
+(each [op _shape _dtype inputs attrs] nodes
+  (case op
+    :embed (assert (= 33 (inputs 2)))
+    :attention (assert (= 35 (inputs 3)))
+    :rmsnorm (assert (= [0.002] attrs))
+    nil))
+
+(def batch {:tokens [[0 4 1 4] [1 2 4 4]] :targets [[1 -1 2 :ignored] [2 0 99 -1]]
+            :valid [[true false true false] [true true false false]]})
+(defn bind [state batch]
+  (ml/private-mps-bind plan state batch (fn [tensor _] tensor) |(tuple ;$) identity))
+(def bound (bind state batch))
+(def bound2 (bind (merge state {:updates 2}) (merge batch {:tokens [[1 4 1 4] [1 2 4 4]]})))
+(assert (deep= (tuple 0 4 1 4 1 2 4 4) (bound 33)))
+(assert (deep= (tuple 1 0 2 0 2 0 0 0) (bound 34)))
+(assert (deep= (tuple 1 0 1 0 1 1 0 0) (bound 35)))
+(assert (= 1 ((bound2 33) 0)))
+(assert (= (- 1 (math/pow (optimizer :beta1) 3)) (bound2 36)))
+(assert (= (- 1 (math/pow (optimizer :beta2) 3)) (bound2 37)))
+(assert (not= (bound 36) (bound2 36)))
+
+# Replay just the typed forward rows on a CPU f64 oracle, including the
+# checked live feeds. Compare against the unchanged objective on the same data.
+(defn cast [x] (linalg/astype x :f64))
+(defn rows [flat map-f]
+  (tuple ;(seq [i :range [0 2]] (tuple ;(map map-f (slice flat (* i 4) (* (+ i 1) 4)))))))
+(defn forward-loss [bound]
+  (def work @[])
+  (for i 0 (+ 1 (outputs 0))
+    (def [op _shape dtype inputs attrs] (nodes i))
+    (def args (map work inputs))
+    (array/push work
+      (case op
+        :feed (cond
+                (< i 33) (cast (bound i))
+                (= i 35) (rows (bound i) |(= 1 $))
+                (= :i32 dtype) (rows (bound i) identity)
+                (bound i))
+        :embed (ml/embed {:token (args 0) :position (args 1)} (args 2))
+        :rmsnorm (ml/rmsnorm (args 0) :eps (attrs 0))
+        :linear (ml/linear ;args)
+        :split-head ((ml/split-heads (args 0) (attrs 0) :heads (attrs 1)) (attrs 2))
+        :merge-heads (ml/merge-heads ;args)
+        :attention (ml/attention (args 0) (args 1) (args 2) :mask (ml/causal-mask (args 3)))
+        :relu (ml/relu ;args)
+        :add (ml/residual ;args)
+        :cross-entropy (ml/cross-entropy (args 0) (args 1) :valid (args 2))
+        (errorf "unexpected forward operation %v" op))))
+  (work (outputs 0)))
+(def reference-params
+  {:embedding {:token (cast (get-in params [:embedding :token]))
+               :position (cast (get-in params [:embedding :position]))}
+   :blocks (seq [block :in (params :blocks)] (struct ;(mapcat (fn [[k v]] [k (cast v)]) (pairs block))))
+   :head (cast (params :head))})
+(def reference ((binding 'objective) reference-params batch config))
+(assert (< (math/abs (- reference (forward-loss bound))) 1e-12) "replayed feed plan matches the exact objective")
+(assert (not= (forward-loss bound) (forward-loss bound2)) "second bound batch affects loss without retracing")
+
+(def fake (range (length outputs)))
+(def [next metrics] (ml/private-mps-unbind plan state fake |[$0 $1]))
+(assert (= 1 (next :updates)))
+(assert (= [0 []] (metrics :loss)))
+(each field [:params :m :v]
+  (assert (and (struct? (next field)) (array? (get-in next [field :blocks]))))
+  (assert (deep= [4 5] (get-in next [field :head 1]))))
+
+(defn rejects [f expected]
+  (def runner (fiber/new f :e))
+  (def result (resume runner))
+  (assert (= :error (fiber/status runner)))
+  (assert (= expected result) (string "expected: " expected ", got: " result)))
+(rejects |(bind state (merge batch {:valid [[false false false false] [false false false false]]}))
+         "MPS capture: no valid targets")
+(rejects |(bind state (merge batch {:tokens [[0 5 1 4] [1 2 4 4]]}))
+         "MPS capture: token ID out of vocabulary")
+(rejects |(bind state (merge batch {:targets [[-1 0 2 0] [2 0 0 0]]}))
+         "MPS capture: active target ID out of vocabulary")
+(rejects |(bind state (merge batch {:tokens [[0] [1]]}))
+         "MPS capture: batch differs from the fixed [batch time] shape")
+(rejects |(bind (merge state {:m {:wrong 1}}) batch) "MPS capture: incompatible Adam state tree")
+(rejects |(ml/private-mps-capture (fn [_ _] (ml/relu (params :head))) state [2 4])
+         "MPS capture: expected a tensor from this trace")
+(rejects |(ml/private-mps-capture closure state [2 5]) "MPS capture: invalid embedding table shapes")
+(rejects |(ml/private-mps-capture closure state [50000 50000])
+         "MPS capture: invalid dimension or tensor exceeds byte bound")
+(print "MPS capture qualification passed")

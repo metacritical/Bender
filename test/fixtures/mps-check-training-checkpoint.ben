@@ -1,0 +1,27 @@
+# AI-authored verifier for a checkpoint produced by the exact CLI trainer.
+# Only load a trusted local fixture (unmarshal is not a data sandbox).
+(def args (dyn :args))
+(assert (= 2 (length args)) "expected checkpoint path")
+(def checkpoint (unmarshal (slurp (args 1))))
+(assert (= :bender-training-checkpoint-v1 (checkpoint :format)))
+(def state (checkpoint :state))
+(assert (= 450 (state :updates)))
+(var tensors 0)
+(var cells 0)
+(defn check-tree [x]
+  (cond
+    (and (dictionary? x) (get x :linalg/checkpoint-tensor))
+    (do
+      (++ tensors)
+      (assert (= :f32 (x :dtype)))
+      (assert (= (reduce * 1 (x :shape)) (length (x :data))))
+      (each v (x :data)
+        (assert (< (math/abs v) math/inf))
+        (++ cells)))
+    (dictionary? x) (eachp [_ v] x (check-tree v))
+    (indexed? x) (each v x (check-tree v))
+    (error "unexpected checkpoint state leaf")))
+(each key [:params :m :v] (check-tree (state key)))
+(assert (= 33 tensors))
+(assert (= 98304 cells))
+(printf "PASS: %d updates, %d Float32 tensors, %d finite values" (state :updates) tensors cells)

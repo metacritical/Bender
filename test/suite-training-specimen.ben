@@ -168,9 +168,9 @@
     (fn [path _shape _phase]
       (assert (deep= (linalg/to-array (get-in (after field) path))
                      (linalg/to-array (get-in (expected-after field) path)))))))
-(assert-error-value "strict MPS must not call CPU step"
-  "compile-step: resident MPS training is not implemented; CPU fallback is disabled"
-  (compile-trainer tiny {:device :mps :dtype :f32 :fallback :error} optimizer))
+(assert-error-value "MPS rejects the CPU dtype rather than falling back"
+  "compile-step: MPS training requires Float32"
+  (compile-trainer tiny {:device :mps :dtype :f64 :fallback :error} optimizer))
 (assert (= 0 (before :updates)))
 (assert (= 2 (after :updates)))
 (assert (near? value (losses 0) 1e-12))
