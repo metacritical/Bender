@@ -1,0 +1,54 @@
+# AI-authored CPU f64 masked classification loss over [batch,time,vocab].
+
+(defn- la-xent-count [shape targets valid]
+  (assert (and (= 3 (length shape)) (all |(> $ 0) shape))
+          "cross-entropy: expected nonempty [batch time vocab] logits")
+  (def [batch time vocab] shape)
+  (assert (and (tuple? targets) (tuple? valid) (= batch (length targets) (length valid)))
+          "cross-entropy: expected matching target and validity batches")
+  (var n 0)
+  (for b 0 batch
+    (def ids (targets b)) (def mask (valid b))
+    (assert (and (tuple? ids) (tuple? mask) (= time (length ids) (length mask))
+                 (all boolean? mask)) "cross-entropy: expected rectangular targets and boolean validity")
+    (for t 0 time
+      (when (mask t)
+        (def id (ids t))
+        (assert (and (int? id) (<= 0 id) (< id vocab)) "cross-entropy: invalid active target ID")
+        (++ n))))
+  (assert (> n 0) "cross-entropy: no valid targets")
+  n)
+
+(defn- la-xent-row [data offset vocab target out scale]
+  (var peak (- math/inf))
+  (for j offset (+ offset vocab)
+    (def x (get data j))
+    (assert (< (math/abs x) math/inf) "cross-entropy: nonfinite active logit")
+    (set peak (max peak x)))
+  (var sum-exp 0.0)
+  (for j offset (+ offset vocab)
+    (def z (math/exp (- (get data j) peak)))
+    (+= sum-exp z)
+    (when out (put out j z)))
+  (if out
+    (for j offset (+ offset vocab)
+      (put out j (* scale (- (/ (get out j) sum-exp) (if (= j (+ offset target)) 1.0 0.0)))))
+    (+ (- peak (get data (+ offset target))) (math/log sum-exp))))
+
+(defn- la-xent-cpu [logits targets valid &opt cotangent]
+  (la-require-cpu logits "cross-entropy")
+  (assert (= :f64 (logits :dtype)) "cross-entropy: CPU f64 only")
+  (def shape (logits :shape))
+  (def n (la-xent-count shape targets valid))
+  (def [batch time vocab] shape)
+  (def data ((linalg/contiguous logits) :data))
+  (def grad (when (not (nil? cotangent)) (la-new :f64 shape :cpu)))
+  (def out (when grad (grad :data)))
+  (def scale (when grad (/ cotangent n)))
+  (var loss 0.0)
+  (for b 0 batch
+    (for t 0 time
+      (when ((valid b) t)
+        (def row (la-xent-row data (* (+ (* b time) t) vocab) vocab ((targets b) t) out scale))
+        (unless grad (+= loss (/ row n))))))
+  (if grad grad loss))

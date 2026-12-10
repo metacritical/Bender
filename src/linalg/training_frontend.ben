@@ -94,3 +94,16 @@
   (if (la-any-node token position)
     (la-node :embed [token position] {:tokens ids})
     (do (la-cross) (la-embed-cpu token position ids))))
+
+(defn cross-entropy
+  "Mean CPU f64 negative log-likelihood over valid positions; masked rows are ignored."
+  [logits targets &named valid reduction]
+  (default reduction :mean)
+  (assert (= reduction :mean) "cross-entropy: only :mean reduction is supported")
+  (assert (and (linalg/tensor? logits) (indexed? targets) (all indexed? targets))
+          "cross-entropy: expected tensor logits and indexed target rows")
+  (def ids (tuple ;(map |(tuple ;$) targets)))
+  (def mask (causal-mask valid))
+  (if (get logits :linalg/node)
+    (la-node :cross-entropy [logits] {:targets ids :valid mask})
+    (do (la-cross) (la-xent-cpu logits ids mask))))
