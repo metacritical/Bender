@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from micro_fib_policy import review as review_fibonacci
+from micro_quicksort_policy import review as review_quicksort
 from panel_scope import ROOT, check_order, extension_pins, report
 
 
@@ -105,6 +106,42 @@ class PanelScope(unittest.TestCase):
                             review_fibonacci(copy)
                     finally:
                         target.write_bytes(clean)
+
+    def test_quicksort_shared_pivot_does_not_match_stock_inputs(self):
+        row = self.rows('micro')['recursion_quicksort']
+        work = row['source_work']
+        self.assertIs(type(work['length']), int)
+        self.assertEqual(work['length'], 5000)
+        self.assertEqual(work['pivot'], 'lower-center')
+        self.assertIs(type(work['source_reference_pins']), int)
+        self.assertEqual(work['source_reference_pins'], 7)
+        self.assertIsInstance(work['baseline'], dict)
+        for arm, account in [('bender', work['baseline']), *row['comparators'].items()]:
+            with self.subTest(arm=arm):
+                for field in ('timed_scope', 'rng'):
+                    self.assertIsInstance(account[field], str)
+                    self.assertTrue(account[field].strip(), field)
+                if arm != 'bender':
+                    self.assertEqual(account['classification'], 'inequivalent-stock-input')
+                    self.assertIsNone(account['target'])
+                    self.assertEqual(account['measurement'], 'not-enrolled')
+                    self.assertIs(account['accepted_win'], False)
+
+    def test_quicksort_review_refuses_changed_rust_rng_helper(self):
+        files = ('bender/perf.ben', 'c/perf.c', 'julia/perf.jl', 'rust/src/main.rs',
+                 'sbcl/perf.lisp', 'rust/src/util.rs', 'rust/Cargo.toml')
+        upstream = ROOT/'bench/micro/upstream'
+        with TemporaryDirectory() as directory:
+            copy = Path(directory).resolve()/'upstream'
+            for name in files:
+                target = copy/name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((upstream/name).read_bytes())
+            review_quicksort(copy)
+            helper = copy/'rust/src/util.rs'
+            helper.write_bytes(helper.read_bytes()+b'\n')
+            with self.assertRaises(ValueError):
+                review_quicksort(copy)
 
     def test_game_exclusions_do_not_receive_thresholds(self):
         for arm in STOCK | {'sbcl-best'}:

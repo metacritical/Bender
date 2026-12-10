@@ -37,6 +37,11 @@ the "Build status" section; they do not fail the run.
   clock interval over 1,000 calls while Bender/Julia/SBCL time single calls.
   The latter still need clock, result, and quiet-window qualification. None
   of these stock timings is promoted by the inventory.
+  For quicksort, all five source kernels use the lower-center pivot on the
+  same finite input, but stock timing includes generation of 5,000 keys with
+  different streams or reset policies. Bender and SBCL read the upper-middle
+  element **after sorting**; that is not the pivot. The signed-zero regression
+  uses common inputs and does not validate the stock timing wrapper.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
   (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`, `BENDER_NUM_THREADS=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
