@@ -47,6 +47,14 @@ static void bender_collect_process_probed(void *p) {
 /* Fixed oracle values independent of the implementation's macros. */
 #define KIB ((size_t)1024)
 #define MIB (1024 * KIB)
+#ifndef GC_GATE_EXPECT_PLAIN_BASE_KIB
+#define GC_GATE_EXPECT_PLAIN_BASE_KIB 8192
+#endif
+#ifndef GC_GATE_EXPECT_PLAIN_SCALE
+#define GC_GATE_EXPECT_PLAIN_SCALE 96
+#endif
+#define EXPECT_PLAIN_LIMIT(blocks) (256 * KIB + GC_GATE_EXPECT_PLAIN_BASE_KIB * KIB \
+                                    + (size_t)(blocks) * GC_GATE_EXPECT_PLAIN_SCALE)
 static const size_t base = 256 * KIB;
 static const size_t interval = 4 * MIB;
 static const size_t major_live = 53;
@@ -54,7 +62,7 @@ static const size_t live_blocks = 127;
 static const size_t snapshot_blocks = 19;
 static const size_t MAJOR_LIMIT = 4 * MIB + 53 * KIB;
 static const size_t GLOBAL_LIMIT = 256 * KIB + 127 * 256;
-static const size_t PLAIN_LIMIT = 256 * KIB + 8 * MIB + 19 * 96;
+static const size_t PLAIN_LIMIT = EXPECT_PLAIN_LIMIT(19);
 static const size_t PROC_LIMIT = 256 * KIB + 19 * 256;
 static unsigned checked;
 
@@ -72,6 +80,26 @@ static void trial(const char *label, BenderFiber *f, size_t pressure, size_t you
         exit(1);
     }
     ++checked;
+}
+
+static void plain_boundary(const char *below, const char *exact, size_t blocks, bool strict) {
+    size_t limit = EXPECT_PLAIN_LIMIT(blocks);
+    BenderFiber f = {.gc_nursery_bytes = limit - 1, .gc_minor_blocks = blocks,
+                     .heap_strict = strict};
+    trial(below, &f, 0, 0, NONE);
+    f.gc_nursery_bytes = limit;
+    trial(exact, &f, 0, 0, FIBER_MINOR);
+}
+
+static void check_plain_snapshots(void) {
+    plain_boundary("strict plain below scaled", "strict plain exact scaled", snapshot_blocks, true);
+    plain_boundary("zero snapshot below fixed base", "zero snapshot at fixed base", 0, false);
+    plain_boundary("strict zero snapshot below fixed base", "strict zero snapshot at fixed base", 0, true);
+    /* The stock (8 MiB + 96 per block) and old (256 per block) thresholds
+     * cross between these snapshots. Both policies must pass either side. */
+    plain_boundary("plain crossover low: below", "plain crossover low: exact", 52428, false);
+    plain_boundary("plain crossover high: below", "plain crossover high: exact", 52429, false);
+    plain_boundary("plain large snapshot: below unclamped", "plain large snapshot: exact unclamped", 70000, false);
 }
 
 int main(void) {
@@ -92,8 +120,7 @@ int main(void) {
     f.heap_strict = true;
     f.gc_nursery_bytes = base;
     trial("strict flag alone is still plain",&f,0,0,NONE);
-    f.gc_nursery_bytes = PLAIN_LIMIT;
-    trial("strict plain exact scaled",&f,0,0,FIBER_MINOR);
+    check_plain_snapshots();
     f.proc = &process;
     f.gc_nursery_bytes = base-1;
     trial("strict proc below base",&f,0,0,NONE);
@@ -107,13 +134,6 @@ int main(void) {
     trial("nonstrict proc declines, global due",&f,0,GLOBAL_LIMIT,GLOBAL_MINOR);
     f.gc_nursery_bytes = PROC_LIMIT;
     trial("nonstrict proc exact snapshot",&f,0,0,FIBER_MINOR);
-    f.proc = NULL;
-    f.gc_minor_blocks = 0;
-    f.gc_nursery_bytes = base+8*MIB-1;
-    trial("zero snapshot below fixed base",&f,0,0,NONE);
-    f.gc_nursery_bytes++;
-    trial("zero snapshot at fixed base",&f,0,0,FIBER_MINOR);
-    f.proc = &process;
     f.gc_minor_blocks = 70000;
     f.gc_nursery_bytes = 16*MIB;
     trial("proc declines at former clamp",&f,0,0,NONE);

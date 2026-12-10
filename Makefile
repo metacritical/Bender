@@ -797,6 +797,12 @@ test-nursery-pacing-variants:
 	@test -z '$(RUN)' || { echo 'test-nursery-pacing-variants does not support cross-RUN' >&2; exit 1; }
 	$(PYTHON) -B bench/micro/extended/check-nursery-pacing.py
 
+# AI-authored threshold policy cross-check; no VM or allocator linked.
+.PHONY: test-nursery-pacing-policy
+test-nursery-pacing-policy:
+	@test -z '$(RUN)' || { echo 'test-nursery-pacing-policy does not support cross-RUN' >&2; exit 1; }
+	HOSTCC='$(HOSTCC)' $(PYTHON) -B bench/micro/extended/check-nursery-pacing-policy.py
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
