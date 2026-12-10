@@ -14,6 +14,16 @@
   {:d (s :quantum-dormant) :a (s :quantum-arms) :e (s :quantum-expiries)})
 (defn since [s0 k] (- ((stats) k) (s0 k)))
 
+# Delivering a thread's payload does not mean its VM has shut down. The
+# completion post can still arm a later quantum. Let the worker run beside
+# the hog, but wait for the awaitable completion before leaving each case.
+(defn start-thread [f]
+  (def done (ev/chan 1))
+  (ev/go (fn [] (ev/thread f) (ev/give done :joined)))
+  done)
+(defn await-thread [done]
+  (unless (= :joined (ev/take done)) (error "expected thread completion")))
+
 # --- compute -------------------------------------------------------------
 (defn work [n] (var s 0) (for i 0 n (+= s (% (* i 7) 13))) s)
 (defn fib [n] (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
@@ -108,12 +118,13 @@
 (def flag5 (double-array 1))
 (def c5 (ev/chan 4))
 (ev/go (fn [] (def v (ev/take tc5)) (put flag5 0 1) (ev/give c5 [:got v])))
-(ev/thread (fn [] (ev/sleep 0.02) (ev/give tc5 :hello)) nil :n)
+(def joined5 (start-thread (fn [] (ev/sleep 0.02) (ev/give tc5 :hello))))
 (ev/go (fn [] (ev/give c5 (hog-until flag5 5))))
 (def r5 @[(ev/take c5) (ev/take c5)])
 (line :thread (sort r5))
 (fact :thread-served-during-hog (= :flag (find keyword? r5)))
 (fact :thread-hog-was-dormant-then-armed (and (> (since s5 :d) 0) (> (since s5 :a) 0)))
+(await-thread joined5)
 
 # --- 6. dormant hog + proc lane message ------------------------------------
 (proc/lanes-start 1)
@@ -154,10 +165,11 @@
   (var got6c nil)
   (os/sigaction :usr1 (fn [] (set got6c (os/clock :monotonic)) (put flag6c 0 1)))
   (def pid6c (os/getpid))
-  (ev/thread (fn [] (ev/sleep 0.05) (os/execute ["kill" "-USR1" (string pid6c)] :p)) nil :n)
+  (def joined6c (start-thread (fn [] (ev/sleep 0.05) (os/execute ["kill" "-USR1" (string pid6c)] :p))))
   (ev/go (fn [] (ev/give c6c (hog-until flag6c 5))))
   (line :sigaction (ev/take c6c))
-  (fact :sigaction-handler-prompt (and got6c (< (- got6c t6c) 2))))
+  (fact :sigaction-handler-prompt (and got6c (< (- got6c t6c) 2)))
+  (await-thread joined6c))
 (unless have-sig (line :sigaction :flag) (fact :sigaction-handler-prompt true))
 
 # --- 6d. dormant hog on a worker lane receiving a proc message ---------------
@@ -193,22 +205,24 @@
 (def t7 (os/clock :monotonic))
 (def hog7 (ev/go (fn [] (hog-until never 5)) nil sup7))
 (ev/go (fn [] (ev/take tc7) (ev/cancel hog7 :stop)))
-(ev/thread (fn [] (ev/sleep 0.01) (ev/give tc7 :go)) nil :n)
+(def joined7 (start-thread (fn [] (ev/sleep 0.01) (ev/give tc7 :go))))
 (def e7 (ev/take sup7))
 (line :cancel (e7 0) (= (e7 1) hog7) (fiber/last-value hog7))
 (fact :cancel-prompt (< (- (os/clock :monotonic) t7) 2))
+(await-thread joined7)
 
 (def isup (ev/chan 4))
 (def tc7b (ev/thread-chan 4))
 (def t7b (os/clock :monotonic))
 (def victim (ev/go (fiber/new (fn [] (hog-until never 5) :victim-done) :yie) nil isup))
 (ev/go (fn [] (ev/take tc7b) (ev/interrupt victim :pause)))
-(ev/thread (fn [] (ev/sleep 0.01) (ev/give tc7b :go)) nil :n)
+(def joined7b (start-thread (fn [] (ev/sleep 0.01) (ev/give tc7b :go))))
 (def e7b (ev/take isup))
 (line :interrupt (e7b 0) (= (e7b 1) victim) (fiber/last-value victim))
 (fact :interrupt-prompt (< (- (os/clock :monotonic) t7b) 2))
 (ev/cancel victim :finish)
 (line :interrupt-cancelled ((ev/take isup) 0))
+(await-thread joined7b)
 
 # --- 8. nested fibers: arming from inside a coroutine of a dormant task ----
 (set cur-log @[])
