@@ -8,7 +8,8 @@
 #error "This test must compile the opt-in layout in both comparison arms"
 #endif
 
-#define COHORT 512
+#define COHORT 49152
+#define INITIAL_INTERVAL ((size_t)4 * 1024 * 1024)
 #define REQUIRE(expr) do { if (!(expr)) { \
     fprintf(stderr, "inline8 promotion failed at %d: %s\n", __LINE__, #expr); \
     exit(1); \
@@ -46,10 +47,47 @@ static void witness(BenderArray *holder, int born_inline, int age) {
     }
 }
 
+static void check_route(BenderArray *holder, int born_inline) {
+    bender_collect();
+    witness(holder, born_inline, 0);
+    const size_t occupied = occupied_at(0);
+    REQUIRE(occupied == bender_vm.gc_live_bytes && bender_vm.gc_promoted == 0);
+    REQUIRE(occupied >= COHORT * (born_inline ? 96u : 32u));
+    REQUIRE(bender_vm.gc_interval == INITIAL_INTERVAL);
+    REQUIRE(born_inline ? occupied > INITIAL_INTERVAL : occupied < INITIAL_INTERVAL);
+
+    BenderLaneProbe *probe = bender_lane_probe_self();
+    const double major = probe->major, minor = probe->gminor;
+    for (int age = 1; age <= BENDER_SLAB_OLD_AGE; ++age) {
+        REQUIRE(!bender_gc_promotion_due());
+        bender_collect_minor();
+        REQUIRE(probe->major == major && probe->gminor == minor + age);
+        witness(holder, born_inline, age);
+        REQUIRE(occupied_at(age) == occupied);
+        REQUIRE(bender_vm.gc_promoted == (age == BENDER_SLAB_OLD_AGE ? occupied : 0));
+    }
+    /* No allocations since the baseline major. Above the interval, the
+     * real post-major live watermark itself sets the promotion limit. */
+    REQUIRE(bender_vm.next_collection == 0 && bender_vm.gc_live_bytes == occupied);
+    REQUIRE(bender_vm.gc_interval == INITIAL_INTERVAL && bender_gc_promotion_due() == born_inline);
+    bender_collect_minor();
+    REQUIRE(probe->major == major + born_inline);
+    REQUIRE(probe->gminor == minor + BENDER_SLAB_OLD_AGE + !born_inline);
+    const int age = born_inline ? 0 : BENDER_SLAB_OLD_AGE;
+    witness(holder, born_inline, age);
+    REQUIRE(occupied_at(age) == occupied && bender_vm.gc_live_bytes == occupied);
+    REQUIRE(bender_vm.gc_promoted == (born_inline ? 0 : occupied));
+    REQUIRE(bender_vm.next_collection == 0 && bender_vm.gc_interval == INITIAL_INTERVAL);
+    printf("Inline8 promotion: %d witnessed %s births (%u-byte slots); "
+           "live-slots=%zu interval=%zu next=%s\n", COHORT, born_inline ? "inline" : "classic",
+           born_inline ? 96u : 32u, occupied, INITIAL_INTERVAL, born_inline ? "major" : "minor");
+}
+
 int main(int argc, char **argv) {
     REQUIRE(argc == 2 && (strcmp(argv[1], "0") == 0 || strcmp(argv[1], "1") == 0));
     const int born_inline = argv[1][0] == '1';
     REQUIRE(bender_init() == 0 && bender_vm.array_inline8 == born_inline);
+    REQUIRE(bender_vm.gc_interval == INITIAL_INTERVAL);
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     Bender maker;
@@ -69,26 +107,12 @@ int main(int argc, char **argv) {
     }
     bender_gcunroot(bender_wrap_fiber(fiber));
     witness(holder, born_inline, -1);
-
-    bender_collect();
-    witness(holder, born_inline, 0);
-    const size_t occupied = occupied_at(0);
-    REQUIRE(occupied == bender_vm.gc_live_bytes && bender_vm.gc_promoted == 0);
-    REQUIRE(occupied >= COHORT * (born_inline ? 96u : 32u) && occupied < bender_vm.gc_interval);
-    for (int age = 1; age <= BENDER_SLAB_OLD_AGE; ++age) {
-        REQUIRE(!bender_gc_promotion_due());
-        bender_collect_minor();
-        witness(holder, born_inline, age);
-        REQUIRE(occupied_at(age) == occupied);
-        REQUIRE(bender_vm.gc_promoted == (age == BENDER_SLAB_OLD_AGE ? occupied : 0));
-    }
+    check_route(holder, born_inline);
     bender_gcunroot(bender_wrap_array(holder));
     bender_gcunroot(maker);
     bender_gcunroot(bender_wrap_table(env));
     bender_collect();
     REQUIRE(bender_vm.gc_promoted == 0);
     bender_deinit();
-    printf("Inline8 promotion: %d witnessed %s births (%u-byte slots); exact payloads and promotion debt\n",
-           COHORT, born_inline ? "inline" : "classic", born_inline ? 96u : 32u);
     return 0;
 }
