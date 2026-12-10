@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """AI-authored normalized hexadecimal batch correctness checks; no timing."""
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0,str(HERE.parent/'bench/micro/extended'))
+sys.path[:0] = [str(HERE),str(HERE.parent/'bench/micro/extended')]
 from qualification_runtime import build_image, check_output, regression_cli, run
+from hex_warm_ports import comparator_tools, comparators
 
 FIXTURE = HERE/'fixtures'
 PINS = {
@@ -55,6 +57,9 @@ def inputs():
 
 
 def check(bender, native, work, env):
+    mode = os.environ.get('HEX_WARM_PORTS','0')
+    need(mode in ('0','1'),'HEX_WARM_PORTS must be 0 or 1')
+    tools = comparator_tools(env) if mode == '1' else None
     valid = inputs()
     source, app = FIXTURE/'hex-warm-batch.ben', work/'hex-warm-batch.img'
     build_image(bender,source,app,work,env,native)
@@ -69,6 +74,16 @@ def check(bender, native, work, env):
             result = run([*argv,work/(name+'.input')],work,env)
             need(result.returncode == 1 and not result.stdout and b'invalid UInt32 input batch' in result.stderr,
                  f'{arm}/{name}: unexpected refusal {result.returncode}, {result.stderr[:300]!r}')
+    if tools is not None:
+        ports = comparators(work,env,tools)
+        for name,(raw,oracle) in valid.items():
+            path = work/(name+'.input')
+            for arm,argv in ports.items():
+                need(path.read_bytes() == raw,f'{name}: batch input changed before {arm}')
+                check_output(run([*argv,path],work,env),oracle,f'{arm}/{name}')
+                need(path.read_bytes() == raw,f'{name}: batch input changed after {arm}')
+        print(f'Normalized hex comparator correctness: {len(valid)*len(ports)} exact outputs; '
+              f'arms: {", ".join(ports)}; valid inputs only; no timing')
     print(f'Normalized hex batch ({"native" if native else "plain"} AOT): '
           f'{len(valid)*2} exact outputs and {len(INVALID)*2} input refusals; no timing')
 
