@@ -142,4 +142,27 @@
       (def fd (/ (- (loss (perturb path i step-size)) (loss (perturb path i (- step-size)))) (* 2 step-size)))
       (assert (near? analytic fd 1e-7)
               (string "finite difference at " path "[" i "]: AD=" analytic ", FD=" fd)))))
+# Exercise the actual train reduction form, with an explicit CPU oracle step.
+# This intentionally does not evaluate compile-trainer or main, substitute an
+# MPS policy, or define a fake compile-step.
+(def train-form (forms 6))
+(assert (deep= '(defn train) (slice train-form 0 2)))
+(eval train-form specimen-env)
+(def train-loop (model-binding 'train))
+(def optimizer {:lr 0.001 :beta1 0.9 :beta2 0.999 :eps 1e-8})
+(def losses @[])
+(defn cpu-oracle-step [state input]
+  (def [value gradients] (ml/value-and-grad (state :params) |(objective $ input tiny)))
+  (array/push losses value)
+  [(ml/adam-step state gradients optimizer) {:loss value}])
+(def before (ml/adam-init fixture))
+(def after (train-loop cpu-oracle-step before [batch batch]))
+(assert (= 0 (before :updates)))
+(assert (= 2 (after :updates)))
+(assert (near? value (losses 0) 1e-12))
+(assert (< (losses 1) (losses 0)))
+(assert (< (loss (after :params)) (losses 1)))
+(check-layout (after :params) fixture :f64 [])
+(check-layout (after :m) fixture :f64 [])
+(check-layout (after :v) fixture :f64 [])
 (end-suite)
