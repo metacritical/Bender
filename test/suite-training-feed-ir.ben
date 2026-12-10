@@ -25,4 +25,22 @@
 (assert-error "float and index feeds are distinct"
   (ir/ml/private-feed-plan [index-feed norm] [1]))
 (assert-error "mutable attributes rejected" (ir/ml/private-feed-plan [(table ;(kvs a))] [0]))
+(def activation {:op :feed :shape [2 4 3] :dtype :f32 :inputs []})
+(def weights {:op :feed :shape [3 5] :dtype :f32 :inputs []})
+(def project {:op :linear :shape [2 4 5] :dtype :f32 :inputs [0 1]})
+(def activation-node {:op :relu :shape [2 4 5] :dtype :f32 :inputs [2]})
+(def flatten {:op :reshape :shape [8 5] :dtype :f32 :inputs [3]})
+(def scalar {:op :literal :shape [] :dtype :i32 :inputs [] :value -2147483648})
+(def compiled (ir/ml/private-feed-plan [activation weights project activation-node flatten scalar] [5 4]))
+(assert (deep= [0 1] (compiled :feeds)) "literals do not occupy feed slots")
+(assert (= scalar ((compiled :nodes) 5)))
+(assert (= flatten ((compiled :nodes) 4)))
+(assert-error "invalid output width" (ir/ml/private-feed-plan [activation weights
+  {:op :linear :shape [2 4 4] :dtype :f32 :inputs [0 1]}] [2]))
+(assert-error "cannot reshape to different element count" (ir/ml/private-feed-plan [activation
+  {:op :reshape :shape [1] :dtype :f32 :inputs [0]}] [1]))
+(each [dtype value] [[:i32 2147483648] [:i32 -2147483649] [:i32 1.5]
+                    [:bool 1] [:f32 math/inf] [:f32 1e40]]
+  (assert-error "invalid literal" (ir/ml/private-feed-plan
+    [{:op :literal :shape [] :dtype dtype :inputs [] :value value}] [0])))
 (end-suite)

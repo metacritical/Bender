@@ -15,25 +15,56 @@
           "feed IR: operand must precede its consumer")
   (descriptors id))
 
+(defn- la-feed-f32? [x]
+  (and (number? x) (<= (math/abs x) 3.4028234663852886e38)))
+
+(defn- la-feed-literal? [dtype value]
+  (case dtype
+    :bool (boolean? value)
+    :i32 (and (number? value) (<= -2147483648 value 2147483647)
+              (= value (math/floor value)))
+    :f32 (la-feed-f32? value)
+    false))
+
+(defn- la-feed-project-shape [left right]
+  (assert (and (>= (length left) 2) (= 2 (length right))
+               (= (get left (- (length left) 1)) (right 0)))
+          "feed IR: invalid linear shapes")
+  (tuple ;(tuple/slice left 0 (- (length left) 1)) (right 1)))
+
 (defn- la-feed-check-row [row descriptors]
   (assert (struct? row) "feed IR: nodes must be immutable records")
-  (def {:keys [op shape dtype inputs eps]} row)
+  (def {:keys [op shape dtype inputs eps value]} row)
   (la-feed-extent shape)
   (assert (has-value? [:f32 :i32 :bool] dtype) "feed IR: unsupported dtype")
   (assert (tuple? inputs) "feed IR: inputs must be immutable IDs")
   (def args (map |(la-feed-ref descriptors $) inputs))
   (case op
     :feed (assert (empty? args) "feed IR: feed has operands")
+    :literal (assert (and (empty? args) (empty? shape) (la-feed-literal? dtype value))
+                     "feed IR: invalid typed scalar literal")
+    :linear (do
+      (assert (and (= 2 (length args)) (= :f32 dtype)
+                   (all |(= :f32 ($ :dtype)) args)) "feed IR: invalid linear operands")
+      (assert (deep= shape (la-feed-project-shape ((args 0) :shape) ((args 1) :shape)))
+              "feed IR: linear result shape mismatch"))
+    :relu (assert (and (= 1 (length args)) (= :f32 dtype)
+                       (= {:shape shape :dtype dtype} (args 0))) "feed IR: invalid ReLU")
+    :reshape (do
+      (assert (and (= 1 (length args)) (= dtype ((args 0) :dtype))) "feed IR: invalid reshape")
+      (assert (= (la-feed-extent shape) (la-feed-extent ((args 0) :shape)))
+              "feed IR: reshape changes element count"))
     :rmsnorm (do
       (assert (and (= 1 (length args)) (= :f32 dtype) (not (empty? shape))
-                   (number? eps) (< 0 eps math/inf)) "feed IR: invalid RMSNorm")
+                   (la-feed-f32? eps) (< 0 eps)) "feed IR: invalid RMSNorm")
       (assert (= {:shape shape :dtype dtype} (args 0)) "feed IR: RMSNorm input mismatch"))
     :add (do
       (assert (and (= 2 (length args)) (= :f32 dtype)) "feed IR: invalid add")
       (assert (= {:shape shape :dtype dtype} (args 0) (args 1)) "feed IR: add input mismatch"))
     (error "feed IR: unsupported operation"))
-  (if (= op :rmsnorm)
-    {:op op :shape shape :dtype dtype :inputs inputs :eps eps}
+  (case op
+    :rmsnorm {:op op :shape shape :dtype dtype :inputs inputs :eps eps}
+    :literal {:op op :shape shape :dtype dtype :inputs inputs :value value}
     {:op op :shape shape :dtype dtype :inputs inputs}))
 
 (defn ml/private-feed-plan
