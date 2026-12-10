@@ -73,6 +73,12 @@
                          (deep= (la-attention-shape (map |($ :shape) args) ((n :attrs) :mask)) (n :shape)))
               (error "linalg/grad: invalid attention"))
             (put kinds n :tensor))
+      (= op :embed)
+        (do (unless (and (= 2 (length args)) (all |(= :tensor (la-ad-kind $ kinds)) args)
+                         (deep= (la-embed-shape ((args 0) :shape) ((args 1) :shape) ((n :attrs) :tokens))
+                                (n :shape)))
+              (error "linalg/grad: invalid embedding"))
+            (put kinds n :tensor))
       (= op :linear)
         (do (unless (and (= 2 (length args)) (all |(= :tensor (la-ad-kind $ kinds)) args)
                          (deep= (la-linear-shape ((args 0) :shape) ((args 1) :shape)) (n :shape)))
@@ -230,6 +236,10 @@
       :attention (let [partials (la-attention av (la-ad-val (args 1) vals)
                                                (la-ad-val (args 2) vals) ((n :attrs) :mask) g)]
                    (for i 0 3 (la-ad-acc grads (args i) (partials i))))
+      :embed (let [b (args 1)
+                   [dt dp] (la-embed-vjp-cpu (a :shape) (b :shape) ((n :attrs) :tokens) g)]
+               (la-ad-acc grads a dt)
+               (la-ad-acc grads b dp))
       :linear (let [b (args 1)
                     [da db] (la-linear-vjp av (la-ad-val b vals) g (la-ad-node? a) (la-ad-node? b))]
                 (la-ad-acc grads a da)

@@ -84,3 +84,13 @@
   (if (some |(get $ :linalg/node) args)
     (la-node :attention args {:mask mask})
     (do (la-cross) (la-attention q k v mask))))
+
+(defn embed
+  "Add learned token and position embeddings, returning CPU f64 [batch time width]."
+  [{:keys [token position]} tokens]
+  (assert (and (linalg/tensor? token) (linalg/tensor? position) (indexed? tokens)
+               (all indexed? tokens)) "embed: expected weight tensors and indexed token rows")
+  (def ids (tuple ;(map |(tuple ;$) tokens)))
+  (if (la-any-node token position)
+    (la-node :embed [token position] {:tokens ids})
+    (do (la-cross) (la-embed-cpu token position ids))))

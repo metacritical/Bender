@@ -1,0 +1,68 @@
+# AI-authored CPU f64 token and position embedding, and its scatter-add pullback.
+
+(defn- la-embed-matrix-shape? [shape]
+  (and (indexed? shape) (= 2 (length shape))
+       (all |(and (number? $) (<= 0 $) (< $ math/inf) (= $ (math/floor $))) shape)))
+
+(defn- la-embed-shape [token-shape position-shape tokens]
+  (assert (and (la-embed-matrix-shape? token-shape) (la-embed-matrix-shape? position-shape))
+          "embed: expected token [vocab width] and position [context width] tables")
+  (def [vocab width] token-shape)
+  (assert (= width (position-shape 1)) "embed: table widths must match")
+  (assert (tuple? tokens) "embed: expected immutable [batch][time] token IDs")
+  (def batch (length tokens))
+  (def first-row (get tokens 0))
+  (assert (or (= 0 batch) (tuple? first-row)) "embed: expected immutable token rows")
+  (def time (if (= 0 batch) 0 (length first-row)))
+  (assert (<= time (position-shape 0)) "embed: sequence exceeds position context")
+  (each row tokens
+    (assert (and (tuple? row) (= time (length row))) "embed: expected rectangular immutable token rows")
+    (each id row
+      (assert (and (number? id) (<= 0 id) (< id vocab) (= id (math/floor id)))
+              "embed: token ID must be an integer in the vocabulary")))
+  [batch time width])
+
+(defn- la-embed-data [x]
+  (la-require-cpu x "embed")
+  (assert (and (= :cpu (x :device)) (= :f64 (x :dtype))) "embed: CPU f64 only")
+  ((linalg/contiguous x) :data))
+
+(defn- la-embed-cpu [token position tokens]
+  (def shape (la-embed-shape (token :shape) (position :shape) tokens))
+  (def [batch time width] shape)
+  (def td (la-embed-data token))
+  (def pd (la-embed-data position))
+  (def out (la-new :f64 shape :cpu))
+  (def dst (out :data))
+  (for b 0 batch
+    (def row (tokens b))
+    (for t 0 time
+      (def ti (* width (row t)))
+      (def pi (* width t))
+      (def oi (* width (+ (* b time) t)))
+      (for j 0 width
+        (put dst (+ oi j) (+ (get td (+ ti j)) (get pd (+ pi j)))))))
+  out)
+
+(defn- la-embed-vjp-cpu [token-shape position-shape tokens grad]
+  (def shape (la-embed-shape token-shape position-shape tokens))
+  (assert (deep= shape (grad :shape)) "embed: cotangent shape must match [batch time width]")
+  (def [batch time width] shape)
+  (def gd (la-embed-data grad))
+  (def dtoken (la-new :f64 (tuple ;token-shape) :cpu))
+  (def dposition (la-new :f64 (tuple ;position-shape) :cpu))
+  (def dt (dtoken :data))
+  (def dp (dposition :data))
+  (for b 0 batch
+    (def row (tokens b))
+    (for t 0 time
+      (def ti (* width (row t)))
+      (def pi (* width t))
+      (def gi (* width (+ (* b time) t)))
+      (for j 0 width
+        (def kt (+ ti j))
+        (def kp (+ pi j))
+        (def g (get gd (+ gi j)))
+        (put dt kt (+ (get dt kt) g))
+        (put dp kp (+ (get dp kp) g)))))
+  [dtoken dposition])
