@@ -8,7 +8,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from qualification_runtime import build_image, check_output, regression_cli, run
-from lru_variants import live_count_variant
+from lru_variants import live_count_variant, reuse_node_variant
 
 CAPACITIES = (1, 2, 3, 7, 16, 31)
 DRIVER = r'''
@@ -109,7 +109,9 @@ def check(bender, native, work, env):
         encoded = str(cap) + "\n" + "".join(" ".join(map(str, op)) + "\n" for op in ops)
         expected, evictions = oracle(cap, ops)
         cases.append((cap, encoded.encode("ascii"), expected, len(ops), evictions))
-    for name, body, expected_length in (("stock", core, "true"), ("live-count", live_count_variant(core), "false")):
+    variants = (("stock", core, "true"), ("live-count", live_count_variant(core), "false"),
+                ("reuse-nodes", reuse_node_variant(core), "true"))
+    for name, body, expected_length in variants:
         src = work / (name + ".ben")
         app = src.with_suffix(".img")
         src.write_text(body + f"\n(def expect-len {expected_length})\n" + DRIVER,
@@ -117,9 +119,10 @@ def check(bender, native, work, env):
         build_image(bender, src, app, work, env, native)
         for cap, data, expected, _, _ in cases:
             for mode, argv in (("VM", [bender, "--no-jit", src]), ("AOT", [app])):
-                result = run(argv, work, env, input_bytes=data)
+                child = {**env, 'BENDER_HEAP_VERIFY':'1', 'BENDER_GC_VERIFY':'1'} if name == 'reuse-nodes' else env
+                result = run(argv, work, child, input_bytes=data)
                 check_output(result, expected, f"LRU {name} {mode} cap={cap}")
-    states = 4 * sum(row[3] for row in cases)
+    states = 2 * len(variants) * sum(row[3] for row in cases)
     evictions = sum(row[4] for row in cases)
     print(f"LRU ({'native' if native else 'plain'} AOT): {states} exact states, {evictions} logical evictions")
 

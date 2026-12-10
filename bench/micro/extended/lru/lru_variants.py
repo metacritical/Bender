@@ -43,3 +43,32 @@ LCG_MASK_FLOOR = '''# AI-authored exact reduction on the LRU's nonnegative 31-bi
 
 def mask_floor_variant(source):
     return replace_once(source, LCG_STOCK, LCG_MASK_FLOOR)
+
+
+def reuse_node_variant(source):
+    # AI-authored benchmark-local control: private nodes, positive capacity.
+    # Delete the old mapping before rekeying; keep full-cache occupancy fixed.
+    return replace_once(source, '''    (do
+      (when (= (lru :len) (lru :size))
+        (def old (lru :head))
+        (unlink lru old)
+        (put m (old 0) nil)
+        (put lru :len (- (lru :len) 1)))
+      (def fresh @[key value nil nil])
+      (put m key fresh)
+      (push-back lru fresh)
+      (put lru :len (+ (lru :len) 1)))))''', '''    (if (= (lru :len) (lru :size))
+      (do
+        (def old (lru :head))
+        (unlink lru old)
+        (put m (old 0) nil)
+        (put old 0 key)
+        (put old 1 value)
+        (put m key old)
+        (push-back lru old)
+        lru)
+      (do
+        (def fresh @[key value nil nil])
+        (put m key fresh)
+        (push-back lru fresh)
+        (put lru :len (+ (lru :len) 1))))))''')

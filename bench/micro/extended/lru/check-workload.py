@@ -9,7 +9,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
-from lru_variants import live_count_variant, limb_variant, mask_floor_variant, LCG_STOCK, LCG_LIMBS, LCG_MASK_FLOOR
+from lru_variants import live_count_variant, limb_variant, mask_floor_variant, reuse_node_variant, LCG_STOCK, LCG_LIMBS, LCG_MASK_FLOOR
+from lru_reuse_witness import instrument_reuse
 
 MASK = (1 << 31)-1
 CASES = ((1,2), (10,1000), (77,7777), (100,10000))
@@ -132,6 +133,8 @@ def check(bender,native,work,env):
                 ('live-limbs-witness',diagnostic(limb_variant(live),True),True),
                 ('mask-floor-witness',diagnostic(mask_floor_variant(stock),False),True),
                 ('live-mask-floor-witness',diagnostic(mask_floor_variant(live),True),True)]
+    reuse = reuse_node_variant(stock)
+    programs.extend((('reuse-nodes',reuse,False),('reuse-nodes-witness',instrument_reuse(reuse),False)))
     for label,text,witness in programs:
         src = work/(label+'.ben')
         image = src.with_suffix('.img')
@@ -140,6 +143,8 @@ def check(bender,native,work,env):
         for (cap,n),(want,(s0,s1),size,evicted) in cases.items():
             if witness:
                 want = f'witness {s0} {s1} {size} {evicted}\n'.encode()+want
+            if label == 'reuse-nodes-witness':
+                want = f'node-reuse {size} {evicted}\n'.encode()+want
             for mode, argv in (('VM',[bender,'--no-jit',src]),('AOT',[image])):
                 check_output(run([*argv,str(cap),str(n)],work,env,timeout=240),want,f'LRU {label} {mode} {cap}/{n}')
     aot = 'native' if native else 'plain'
