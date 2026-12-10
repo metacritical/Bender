@@ -812,6 +812,15 @@ test-gc-promotion-route: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 			BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/test-gc-promotion-route || exit 1; \
 	done
 
+# AI-authored promotion accounting over real rooted slab occupants.
+.PHONY: test-gc-promotion-aging
+test-gc-promotion-aging: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -Isrc/core $(LDFLAGS) test/c/test-gc-promotion-aging.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-gc-promotion-aging
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_GC_MAJOR_LOG=0 BENDER_GC_ARENA=$$arena \
+			BENDER_NURSERY=off BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/test-gc-promotion-aging || exit 1; \
+	done
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
