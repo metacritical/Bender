@@ -1,0 +1,81 @@
+# AI-authored design specimen — aspirational Bender, not executable today.
+# A batched MicroGPT trainer in the proposed Clojuresque style. The scalar
+# experiment remains the reference. Tensor operations below are proposed APIs,
+# not imports, and this file deliberately does not emulate them with shims.
+
+(def model-config
+  {:layers 2 :width 32 :heads 4 :context 64 :mlp-width 128
+   :vocab-size 96 :norm-eps 1e-5})
+
+(defn init-params [{:keys [layers width context mlp-width vocab-size]} rng]
+  (let [weight (fn [shape] (normal shape :rng rng :std 0.08 :dtype :f32))]
+    {:embedding {:token    (weight [vocab-size width])
+                 :position (weight [context width])}
+     :blocks    (tabulate layers
+                  (fn [_]
+                    {:qkv  (weight [width (* 3 width)])
+                     :out  (weight [width width])
+                     :up   (weight [width mlp-width])
+                     :down (weight [mlp-width width])}))
+     :head      (weight [width vocab-size])}))
+
+# Activations are [batch time width]; linear weights are [in out].
+# split-heads returns Q, K, V as [batch heads time head-width].
+(defn block [x {:keys [qkv out up down]} mask {:keys [heads norm-eps]}]
+  (let [[q k v] (-> x (rmsnorm :eps norm-eps)
+                      (linear qkv)
+                      (split-heads 3 :heads heads))
+        x       (residual x
+                  (-> (attention q k v :mask mask)
+                      merge-heads
+                      (linear out)))]
+    (residual x
+      (-> x (rmsnorm :eps norm-eps) (linear up) relu (linear down)))))
+
+(defn logits [{:keys [embedding blocks head]} tokens mask config]
+  (-> (embed embedding tokens)
+      (reduce-through blocks
+        (fn [x weights] (block x weights mask config)))
+      (linear head)))
+
+# Batches contain shifted input/target token pairs and boolean valid positions.
+# Mask keys causally and exclude padded targets from the loss. The batch
+# producer rejects batches with no valid targets. Loss is per valid token.
+(defn objective [params {:keys [tokens targets valid]} config]
+  (let [mask (causal-mask valid)]
+    (-> (logits params tokens mask config)
+        (cross-entropy targets :valid valid :reduction :mean))))
+
+(defn compile-trainer [config policy optimizer]
+  (compile-step policy
+    (fn [state batch]
+      (let [[loss grads] (value-and-grad (:params state)
+                           (fn [params] (objective params batch config)))]
+        [(adam-step state grads optimizer) {:loss loss}]))))
+
+(defn train [step state batches]
+  (reduce
+    (fn [state batch]
+      (let [[next metrics] (step state batch)]
+        (report! metrics)
+        next))
+    state
+    batches))
+
+(defn main [corpus checkpoint]
+  (let [policy    {:device :mps :dtype :f32 :fallback :error}
+        optimizer {:lr 0.001 :beta1 0.9 :beta2 0.999 :eps 1e-8}
+        params    (init-params model-config (rng 42))
+        step      (compile-trainer model-config policy optimizer)
+        batches   (-> (read-documents corpus)
+                      (byte-batches :batch-size 32 :context (:context model-config)
+                                    :steps 450 :seed 42))
+        state     (train step (adam-init params) batches)]
+    (save-checkpoint! checkpoint {:config model-config :state state})))
+
+# compile-step prepares the complete forward, backward, and optimizer plan.
+# :fallback :error rejects unsupported device operations before running a step.
+# State stays resident across steps; batch upload, metric readback, and final
+# checkpoint materialization are explicit execution boundaries, not implicit
+# transfers inserted between model operations. The proposed compiler may reuse
+# buffers internally when it can preserve this functional state interface.
