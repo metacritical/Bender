@@ -387,11 +387,12 @@ build improved 24–32% per effect (e.g. wipe 50.3 → 36.8 ms, scattered
 
 ## Examples
 
-See the examples directory for all provided example programs.
+See the examples directory for all provided example programs. The snippets are
+Bender; GitHub uses Clojure syntax highlighting for them.
 
 ### Game of Life
 
-```bender
+```clojure
 # John Conway's Game of Life
 
 (def- window
@@ -435,7 +436,7 @@ See the examples directory for all provided example programs.
 
 ### TCP Echo Server
 
-```bender
+```clojure
 # A simple TCP echo server using the built-in socket networking and event loop.
 
 (defn handler
@@ -457,7 +458,7 @@ See the examples directory for all provided example programs.
 
 ### Windows FFI Hello, World!
 
-```bender
+```clojure
 # Use the FFI to popup a Windows message box - no C required
 
 (ffi/context "user32.dll")
@@ -519,7 +520,7 @@ See the examples directory for all provided example programs.
 Documentation is also available locally in the REPL.
 Use the `(doc symbol-name)` macro to get API
 documentation for symbols in the core library. For example,
-```
+```clojure
 (doc apply)
 ```
 shows documentation for the `apply` function.
@@ -768,7 +769,7 @@ To some extent, yes. However, it is not the recommended method of abstraction, a
 That said, tables can be used to make mutable objects with inheritance and polymorphism, where object
 methods are implemented with keywords.
 
-```clj
+```clojure
 (def Car @{:honk (fn [self msg] (print "car " self " goes " msg)) })
 (def my-car (table/setproto @{} Car))
 (:honk my-car "Beep!")
