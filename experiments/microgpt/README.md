@@ -145,12 +145,15 @@ Use names such as `ml/linear` and `ml/rmsnorm` in ordinary programs. To load
 short aliases for the unchanged design specimen, use:
 
 ```sh
-./build/bender -l ./experiments/microgpt/training-prelude \
-  experiments/microgpt/mps_clojuresque.ben
+./build/bender --keyword-lookup -l ./experiments/microgpt/training-prelude \
+  -t ./experiments/microgpt/mps_clojuresque corpus.txt checkpoint.bin
 ```
 
 This invocation is a compile probe for now: `compile-step` and MPS training
 are not yet implemented. The opt-in prelude does not rewrite source, and
-ordinary programs do not receive its unqualified names. The checked-in
+ordinary programs do not receive its unqualified names. Tool mode (`-t`)
+passes only the user arguments to `main`, and `--keyword-lookup` lowers
+literal one-argument forms such as `(:params state)` to field reads.
+Without that flag the existing method-call semantics are unchanged. The checked-in
 checkpoint writer serializes portable tensor records and refuses to replace
 existing destinations. Reporting and saving are host I/O boundaries.
