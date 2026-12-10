@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from micro_fib_policy import review as review_fibonacci
 from panel_scope import ROOT, check_order, extension_pins, report
 
 
@@ -62,6 +63,48 @@ class PanelScope(unittest.TestCase):
             for arm in STOCK:
                 with self.subTest(row=row, arm=arm):
                     self.assertIsNone(self.cell('micro', row, arm)['target'])
+
+    def test_fibonacci_source_work_is_not_timing_enrollment(self):
+        row = self.rows('micro')['recursion_fibonacci']
+        work = row['source_work']
+        for key, expected in (('argument', 20), ('result', 6765),
+                              ('logical_nodes', 21891), ('source_reference_pins', 5)):
+            with self.subTest(source_field=key):
+                self.assertIs(type(work[key]), int)
+                self.assertEqual(work[key], expected)
+        self.assertIsInstance(work['baseline'], dict)
+        self.assertTrue(work['baseline'])
+        for arm in STOCK:
+            with self.subTest(arm=arm):
+                cell = row['comparators'][arm]
+                batched = arm in ('c', 'rust')
+                self.assertEqual(cell['classification'], 'inequivalent-timing-unit' if batched else 'timing-review-pending')
+                self.assertIs(type(cell['timed_calls_per_sample']), int)
+                self.assertEqual(cell['timed_calls_per_sample'], 1000 if batched else 1)
+                self.assertIsNone(cell['target'])
+                self.assertEqual(cell['measurement'], 'not-enrolled')
+                self.assertIs(cell['accepted_win'], False)
+
+    def test_fibonacci_review_refuses_any_changed_source_pin(self):
+        files = ('bender/perf.ben', 'c/perf.c', 'julia/perf.jl', 'rust/src/main.rs', 'sbcl/perf.lisp')
+        upstream = ROOT/'bench/micro/upstream'
+        with TemporaryDirectory() as directory:
+            copy = Path(directory).resolve()/'upstream'
+            for name in files:
+                target = copy/name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((upstream/name).read_bytes())
+            review_fibonacci(copy)
+            for name in files:
+                with self.subTest(source=name):
+                    target = copy/name
+                    clean = target.read_bytes()
+                    target.write_bytes(clean+b'\n')
+                    try:
+                        with self.assertRaisesRegex(ValueError, 'Fibonacci review source drift'):
+                            review_fibonacci(copy)
+                    finally:
+                        target.write_bytes(clean)
 
     def test_game_exclusions_do_not_receive_thresholds(self):
         for arm in STOCK | {'sbcl-best'}:

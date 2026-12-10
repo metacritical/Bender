@@ -30,7 +30,13 @@ the "Build status" section; they do not fail the run.
 
 - Same workload: each port is the idiomatic upstream program for the same eight rows (sizes and
   checks as upstream). Ports self-time in-process and print `lang,row,ms` (the minimum of their own
-  repetitions); a non-zero exit (failed check) invalidates the run.
+  repetitions); a non-zero exit invalidates the run. This is not evidence that
+  the ports have equivalent timed boundaries or verify every timed result.
+  The AI-authored `make test-panel-scope` audits the stock Fibonacci row:
+  all five reviewed sources express `fib(20) = 6765`, but C/Rust amortize each
+  clock interval over 1,000 calls while Bender/Julia/SBCL time single calls.
+  The latter still need clock, result, and quiet-window qualification. None
+  of these stock timings is promoted by the inventory.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
   (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`, `BENDER_NUM_THREADS=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).

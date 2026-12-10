@@ -9,9 +9,10 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'bench/benchmarksgame'))
+sys.path[:0] = [str(ROOT/'bench'),str(ROOT/'bench/benchmarksgame')]
 from game_receipt_audit import ARMS, CASES, J, need
 from game_work_policy import report as game_work
+from micro_fib_policy import review as fib_review
 
 MICRO = ('recursion_fibonacci','parse_integers','userfunc_mandelbrot','recursion_quicksort',
          'iteration_pi_sum','matrix_statistics','matrix_multiply','print_to_file')
@@ -45,6 +46,8 @@ def micro_panel(root):
                 any(isinstance(t,ast.Name) and t.id == 'ROWS' for t in n.targets)]
     need(len(bindings) == 1,'micro: expected one literal row list')
     check_order(ast.literal_eval(bindings[0]),MICRO,'micro')
+    fib = fib_review(micro/'upstream')
+    fib_comparators = fib.pop('comparators')
     rows = {}
     for name in MICRO:
         comparators = {}
@@ -52,8 +55,12 @@ def micro_panel(root):
             need((micro/'upstream'/source).is_file(),f'missing stock comparator source: {source}')
             detail = ('Pin RNG, draw order, matrix data, operation, and effective BLAS/library thread settings.'
                       if name.startswith('matrix_') else 'Pin per-row work, exact result and equivalent warm timing boundaries.')
-            comparators[arm] = cell(arm,'work-review-pending',detail,port='stock upstream '+source)
+            metadata = fib_comparators[arm] if name == 'recursion_fibonacci' else {
+                'classification':'work-review-pending','reason':detail}
+            comparators[arm] = cell(arm,port='stock upstream '+source,**metadata)
         rows[name] = {'comparators':comparators}
+        if name == 'recursion_fibonacci':
+            rows[name]['source_work'] = fib
     return {'metric':'warm in-process self-time; not whole-process wall time','rows':rows}
 
 
