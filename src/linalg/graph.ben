@@ -145,6 +145,15 @@
   s)
 
 # ------------------------------------------------------------ single eval
+(defn- la-ev-pow [node a fp vals]
+  (def p ((node :attrs) :p))
+  (def tapes (get vals :linalg/pow-tapes))
+  (if (and tapes (> p 1) (get ((node :args) 0) :linalg/node))
+    (let [tape @[] out (la-pow a p fp tape)]
+      (put tapes node tape)
+      out)
+    (la-pow a p fp)))
+
 (defn- la-ev [x vals]
   # Value of x: memoized, on demand (a fused trace never forms its product).
   (cond
@@ -169,7 +178,7 @@
                   :cat (la-cat (at :axis) a)
                   :matmul (la-matmul (a 0) (a 1) (at :threads) nil fp)
                   :gram (la-matmul (linalg/transpose (a 0)) (a 0) nil nil fp)
-                  :pow (la-pow (a 0) (at :p) fp)
+                  :pow (la-ev-pow n (a 0) fp vals)
                   :add (la-ew 0 (a 0) (a 1))
                   :sub (la-ew 1 (a 0) (a 1))
                   :mul (la-ew 2 (a 0) (a 1))

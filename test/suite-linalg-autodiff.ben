@@ -124,6 +124,13 @@
 (def [pow-t4v pow-t4g] (linalg/value-and-grad (fn [a] (linalg/trace (linalg/pow a 4))) [pow-view]))
 (assert (and (= 833 pow-t4v) (deep= @[148 324 216 472] (arr (pow-t4g 0))))
         "fused trace of a larger power uses all reverse products")
+# Visit the same power first through a fused trace and then through dot.
+# Only the latter materializes the full power and its tape.
+(def [pow-shared-v pow-shared-g] (linalg/value-and-grad
+  (fn [a] (def z (linalg/pow a 4 :fp :fma))
+    (linalg/add (linalg/trace z) (linalg/dot z pow-weights))) [pow-view]))
+(assert (and (= 4583 pow-shared-v) (deep= @[894 1334 1566 2518] (arr (pow-shared-g 0))))
+        "shared fused and materialized power combines both cotangents")
 # This nontrivial exponent cannot be tested with a linear reverse expansion.
 # At identity, each formal term is the same weight, so the oracle is p*G.
 (def pow-max 9007199254740991)

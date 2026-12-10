@@ -804,10 +804,12 @@ adds `A * transpose(G)` and `A * G` for incoming cotangent `G`. Forming the
 products separately avoids overflowing `G + transpose(G)` before multiplication.
 Matrix power keeps the existing forward evaluator and `:fp` option. Its
 pullback treats exponent zero as constant and exponent one as identity. For
-larger safe integers (through `2^53 - 1`), it replays the binary powering
-schedule on a tape and reverses its products, accumulating both edges of
-each square. The tape and number of matrix products grow logarithmically
-with the exponent. Ordinary forward evaluation does not retain a tape.
+larger safe integers (through `2^53 - 1`), it reverses the binary powering
+schedule, accumulating both edges of each square. For a power materialized
+in the differentiated forward pass, reverse mode reuses the recorded products.
+A fused trace can bypass that materialization; reverse mode then replays the
+schedule without changing the fused forward result. Tape size and product count
+grow logarithmically with the exponent. Ordinary evaluation retains no tape.
 Trace preserves the lazy forward evaluator, including fused
 trace-of-matmul; its adjoint writes the incoming scalar on the diagonal and
 leaves off-diagonal elements zero. Dot preserves its

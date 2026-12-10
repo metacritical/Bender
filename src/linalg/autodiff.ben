@@ -152,12 +152,16 @@
       (la-ad-acc grads arg piece))
     (+= start (* (shape axis) (strides axis)))))
 
-(defn- la-ad-pow-back [a g p fp]
+(defn- la-ad-pow-back [node a g vals]
+  (def p ((node :attrs) :p))
   (when (= p 1) (break g))
-  # Replay only in the pullback, so ordinary evaluation and fused trace
-  # need not materialize intermediates for graphs that are not differentiated.
-  (def tape @[])
-  (def out (la-pow a p fp tape))
+  (def fp ((node :attrs) :fp))
+  (def tapes (vals :linalg/pow-tapes))
+  (def saved (get tapes node))
+  (def tape (or saved @[]))
+  # A fused trace may not have evaluated this power as a standalone node.
+  (def out (if saved (vals node) (la-pow a p fp tape)))
+  (when saved (put tapes node nil))
   (def partials @{out g})
   (def opts [:fp fp])
   (defn accumulate [operand part]
@@ -213,7 +217,7 @@
               (la-ad-acc grads a (linalg/add left right)))
       :pow (let [p ((n :attrs) :p)]
              (when (and (la-ad-node? a) (> p 0))
-               (la-ad-acc grads a (la-ad-pow-back av g p ((n :attrs) :fp)))))
+               (la-ad-acc grads a (la-ad-pow-back n av g vals))))
       :matmul (let [b (args 1)
                     [da db] (la-matmul-vjp av (la-ad-val b vals) g (la-ad-node? a) (la-ad-node? b)
                                             [:threads ((n :attrs) :threads) :fp ((n :attrs) :fp)])]
@@ -257,6 +261,7 @@
   (la-ad-preflight order leaves first-id kinds)
   (when (and (la-ad-node? loss) (not= :scalar (kinds loss)))
     (error "linalg/grad: expected scalar numeric loss"))
+  (put vals :linalg/pow-tapes @{})
   (def value (la-ev loss vals))
   (unless (number? value) (error "linalg/grad: loss is not numeric"))
   (def grads @{})
