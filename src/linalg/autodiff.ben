@@ -29,6 +29,25 @@
 (defn- la-ad-kind [x kinds]
   (cond (number? x) :scalar (la-ad-node? x) (kinds x) :tensor))
 
+(defn- la-ad-cat-check [node args kinds]
+  (unless (and (> (length args) 0) (all |(= :tensor (la-ad-kind $ kinds)) args))
+    (error "linalg/grad: cat expects tensors"))
+  (def shape ((args 0) :shape))
+  (def rank (length shape))
+  (def axis ((node :attrs) :axis))
+  (unless (and (number? axis) (>= axis 0) (< axis rank) (= axis (math/floor axis)))
+    (error "linalg/grad: invalid cat axis"))
+  (var extent 0)
+  (each x args
+    (def dims (x :shape))
+    (unless (= rank (length dims)) (error "linalg/grad: cat shape mismatch"))
+    (for i 0 rank
+      (unless (or (= i axis) (= (shape i) (dims i))) (error "linalg/grad: cat shape mismatch")))
+    (+= extent (dims axis)))
+  (def output (array ;shape))
+  (put output axis extent)
+  (unless (deep= (tuple ;output) (node :shape)) (error "linalg/grad: cat shape mismatch")))
+
 (defn- la-ad-preflight [order leaves first-id kinds]
   (each n order
     (def op (n :op)) (def args (n :args))
@@ -44,6 +63,7 @@
             (when (and (= op :mean) (= 0 (la-numel-of ((args 0) :shape))))
               (error "linalg/grad: mean of an empty tensor is unsupported"))
             (put kinds n :scalar))
+      (= op :cat) (do (la-ad-cat-check n args kinds) (put kinds n :tensor))
       (= op :trace)
         (do (unless (and (= 1 (length args))
                          (= :tensor (la-ad-kind (args 0) kinds))
@@ -92,11 +112,25 @@
 (defn- la-ad-acc [grads x v]
   (when (la-ad-node? x)
     (put grads x (if (get grads x) (linalg/add (grads x) v) v))))
+(defn- la-ad-cat-back [args axis grad grads]
+  (def strides (grad :strides))
+  (var start (grad :offset))
+  (each arg args
+    (def shape (arg :shape))
+    (when (la-ad-node? arg)
+      # Copy the logical window into independent storage, even if the
+      # window starts at zero or the upstream gradient is a transpose.
+      (def piece (la-new :f64 shape :cpu))
+      (la-copy-rows! (piece :data) 0 (grad :data) start shape strides)
+      (la-ad-acc grads arg piece))
+    (+= start (* (shape axis) (strides axis)))))
+
 (defn- la-ad-back [n g vals grads]
   (def op (n :op)) (def args (n :args))
   (when (not= op :input)
     (def a (args 0)) (def av (la-ad-val a vals))
     (case op
+      :cat (la-ad-cat-back args ((n :attrs) :axis) g grads)
       :sum (la-ad-acc grads a (linalg/fill g (a :shape) :dtype :f64 :device :cpu))
       :mean (when (la-ad-node? a)
               (def shape (a :shape))
@@ -126,8 +160,8 @@
 (defn linalg/value-and-grad
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
-  matmul, same-shape dot, same-shape/scalar elementwise ops, transpose, trace,
-  sum and nonempty mean, with scalar-node arithmetic.
+  matmul, same-shape dot, same-shape/scalar elementwise ops, transpose, cat,
+  trace, sum and nonempty mean, with scalar-node arithmetic.
   This approximates formal real derivatives, not derivatives of rounding.
   Reachable RNG and unsupported graph nodes are rejected before evaluation;
   arbitrary effects in f during graph construction cannot be rolled back.``

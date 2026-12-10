@@ -149,6 +149,60 @@
   (linalg/grad linalg/trace [(linalg/ones 2 2 1)]))
 (assert-error-value "scalar trace rejected" "linalg/grad: trace expects a square matrix"
   (linalg/grad (fn [a] (linalg/trace (linalg/sum a))) [x]))
+# The transpose pullback gives cat a strided upstream adjoint. The captured
+# constant consumes a column, the empty input consumes none, and a is repeated.
+(def cata (linalg/from-array [2 3] 2 1))
+(def catb (linalg/from-array [5 7 17 19] 2 2))
+(def catc (linalg/from-array [11 13] 2 1))
+(def cate (linalg/zeros 2 0))
+(def catw (linalg/from-array (range 1 11) 5 2))
+(def [catv catg] (linalg/value-and-grad
+  (fn [a e b] (linalg/dot (linalg/transpose (linalg/cat 1 a catc e b a)) catw)) [cata cate catb]))
+(assert (= 469 catv) "cat forward keeps captured, empty and repeated pieces in order")
+(assert (and (deep= [2 1] ((catg 0) :shape)) (deep= @[10 12] (arr (catg 0))))
+        "cat accumulates both occurrences of a repeated node")
+(assert (and (deep= [2 0] ((catg 1) :shape)) (empty? (arr (catg 1)))) "cat empty piece adjoint keeps its shape")
+(assert (and (deep= [2 2] ((catg 2) :shape)) (deep= @[5 7 6 8] (arr (catg 2))))
+        "cat splits a strided adjoint after the captured and empty pieces")
+(each g catg
+  (assert (and (= :cpu (g :device)) (= :f64 (g :dtype)) (= 0 (g :offset))) "cat returns CPU f64 adjoints at offset zero"))
+
+# Distinct traced arguments can alias the same input. Their adjoints must not
+# be views into one common backing allocation, even if the views do not overlap.
+(def catpairw (linalg/from-array [1 2 3 4] 4 1))
+(def catpairg (linalg/grad (fn [a b] (linalg/dot (linalg/cat 0 a b) catpairw)) [cata cata]))
+(def catleft (catpairg 0))
+(def catright (catpairg 1))
+(assert (and (deep= [2 1] (catleft :shape)) (deep= [2 1] (catright :shape))
+             (deep= @[1 2] (arr catleft)) (deep= @[3 4] (arr catright))) "cat keeps aliased arguments' partials separate")
+(assert (not= (catleft :data) (catright :data)) "cat pieces have independent backing storage")
+(linalg/set-at! catleft -99 0 0)
+(assert (and (deep= @[3 4] (arr catright)) (deep= @[2 3] (arr cata))
+             (deep= @[1 2 3 4] (arr catpairw))) "writing one cat adjoint does not change its sibling, input, or weights")
+
+# A middle axis with a nontrivial inner extent must copy slices for each row.
+(def catma (linalg/from-array [1 2 7 8] 2 1 2))
+(def catmb (linalg/from-array [3 4 5 6 9 10 11 12] 2 2 2))
+(def catmw (linalg/from-array (range 1 13) 2 3 2))
+(def [catmv catmg] (linalg/value-and-grad (fn [a b] (linalg/dot (linalg/cat 1 a b) catmw)) [catma catmb]))
+(assert (= 650 catmv) "cat middle-axis forward")
+(assert (and (deep= (catma :shape) ((catmg 0) :shape)) (deep= (arr catma) (arr (catmg 0)))
+             (deep= (catmb :shape) ((catmg 1) :shape)) (deep= (arr catmb) (arr (catmg 1))))
+        "cat splits each outer row into correctly sized inner slices")
+
+# Mutate valid lazy nodes after construction, so these tests exercise autodiff
+# preflight rather than whatever errors eager cat or shape inference may raise.
+(each axis [-1 2 0.5 nil]
+  (assert-error-value "invalid graph cat axis rejected" "linalg/grad: invalid cat axis"
+    (linalg/grad (fn [a] (def n (linalg/cat 1 a a)) (put n :attrs {:axis axis}) (linalg/sum n)) [x])))
+(assert-error-value "scalar graph cat input rejected" "linalg/grad: cat expects tensors"
+  (linalg/grad (fn [a] (def n (linalg/cat 1 a a)) (put n :args [a (linalg/sum a)]) (linalg/sum n)) [x]))
+(assert-error-value "different cat rank rejected" "linalg/grad: cat shape mismatch"
+  (linalg/grad (fn [a] (def n (linalg/cat 0 a a)) (put n :args [a (linalg/ones 2)]) (linalg/sum n)) [x]))
+(assert-error-value "non-axis cat dimension mismatch rejected" "linalg/grad: cat shape mismatch"
+  (linalg/grad (fn [a] (linalg/sum (linalg/cat 1 a (linalg/ones 3 2)))) [x]))
+(assert-error-value "mixed dtype cat rejected" "linalg/grad: unsupported graph input"
+  (linalg/grad (fn [a] (linalg/sum (linalg/cat 1 a (linalg/ones 2 1 :dtype :f32)))) [x]))
 (assert-error "f32 input rejected" (linalg/grad (fn [a] (linalg/sum a)) [(linalg/ones 2 2 :dtype :f32)]))
 (def rng (linalg/rng 19)) (def control (linalg/rng 19))
 (assert-error-value "RNG node rejected" "linalg/grad: unsupported graph operation :rand" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/rand 2 2 :rng rng)))) [x]))

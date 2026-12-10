@@ -776,8 +776,11 @@ AI-authored `linalg/value-and-grad f inputs` invokes `f` once with distinct
 traced leaves for concrete CPU f64 tensor inputs and returns a numeric value
 and a tuple of gradients; `linalg/grad` returns the latter. It supports matmul,
 transpose, sum, mean of nonempty tensors, trace of square matrices, same-shape
-dot, scalar arithmetic, and equal-shape or numeric-constant elementwise
-operations. Trace preserves the lazy forward evaluator, including fused
+dot, concatenation, scalar arithmetic, and equal-shape or numeric-constant
+elementwise operations. Concatenation requires equally ranked tensors whose
+non-axis dimensions match; its pullback copies each logical window of the
+incoming gradient into separate storage and accumulates repeated operands.
+Trace preserves the lazy forward evaluator, including fused
 trace-of-matmul; its adjoint writes the incoming scalar on the diagonal and
 leaves off-diagonal elements zero. Dot preserves its
 selected `:exact` or `:fma` forward mode; each operand's adjoint is the incoming
