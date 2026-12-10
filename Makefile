@@ -1488,6 +1488,12 @@ test-hex-warm-batch: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATI
 	@test -z '$(RUN)' || { echo 'test-hex-warm-batch does not support cross-RUN' >&2; exit 1; }
 	HEX_WARM_PORTS='$(or $(HEX_WARM_PORTS),0)' $(PYTHON) -B test/check-hex-warm-batch.py $(HEX_WARM_AOT_FLAGS)
 
+# AI-authored synthetic repetition fixture (no workload clock).
+.PHONY: test-hex-warm-synthetic
+test-hex-warm-synthetic: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-hex-warm-synthetic does not support cross-RUN' >&2; exit 1; }
+	HEX_WARM_PORTS='$(or $(HEX_WARM_PORTS),0)' $(PYTHON) -B test/check-hex-warm-synthetic.py $(HEX_WARM_AOT_FLAGS)
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)

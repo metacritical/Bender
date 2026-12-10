@@ -24,11 +24,17 @@ def comparator_tools(env):
     return {name:Path(path).absolute() for name,path in found.items()}
 
 
-def comparators(work, env, tools):
-    files = {suffix:FIXTURES/f'hex-warm-batch.{suffix}' for suffix in PINS}
-    for suffix,path in files.items():
-        if sha256(path.read_bytes()).hexdigest() != PINS[suffix]:
-            raise ValueError(f'normalized hex comparator driver drift: {path.name}')
+def comparators(work, env, tools, *, transform=None):
+    files = {}
+    for suffix,want in PINS.items():
+        original = FIXTURES/f'hex-warm-batch.{suffix}'
+        raw = original.read_bytes()
+        if sha256(raw).hexdigest() != want:
+            raise ValueError(f'normalized hex comparator driver drift: {original.name}')
+        files[suffix] = original
+        if transform is not None:
+            files[suffix] = work/original.name
+            files[suffix].write_bytes(transform(suffix,raw.decode('utf-8')).encode('utf-8'))
     # Historical C uses signed long and %x with uint32_t on the reviewed ABI.
     abi = work/'hex-c-abi.h'
     abi.write_text('#include <limits.h>\n#include <stdint.h>\n'
