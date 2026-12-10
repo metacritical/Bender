@@ -69,7 +69,11 @@ untimed controls; they do not establish an A/B speedup.
 of the two benchmark streams for all six source variants. It compares exact seeds,
 keys, eviction victims, returned values, and the entire least-to-most-recent
 order after each put and get. It accepts the same AOT option and does not
-measure performance or replace the uninstrumented output checks.
+measure performance or replace the uninstrumented output checks. Add
+`LRU_TRACE_PORTS=1` to require C and Julia (`CC` and `JULIA` override their
+executables). The target verifies the unchanged ports' hit/miss totals and
+checks separate diagnostic copies from pinned sources against the same
+per-operation oracle. SBCL and Rust are not included in this trace target.
 
 To add the separate AI-authored generated-helper witness, run:
 

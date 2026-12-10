@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """AI-authored LRU operation-by-operation replay of the benchmark streams."""
+import os
 from pathlib import Path
 import sys
 
@@ -51,12 +52,37 @@ def instrument(source):
     (printf "G %d %d %d %s|%s" i seed1 n1 (if (nil? value) "-" (string value)) (trace-order lru)))''')
 
 
+def compare_ports(work,env,expected):
+    from lru_c_trace import commands as c_commands
+    from lru_julia_trace import commands as julia_commands
+
+    for name,commands in (('C',c_commands),('Julia',julia_commands)):
+        stage = work/name.lower()
+        stage.mkdir()
+        child = dict(env)
+        stock, trace = commands(stage,child)
+        cases = {case:b'\n'.join(want.splitlines()[-2:])+b'\n' for case,want in expected.items()}
+        canonical = (100,10000)
+        cases[canonical] = (HERE/'expected/100_10000_out').read_bytes()
+        for (cap,n),want in cases.items():
+            check_output(run([*stock,str(cap),str(n)],stage,child),want,f'LRU stock {name}/{cap}/{n}')
+        for (cap,n),want in expected.items():
+            check_output(run([*trace,str(cap),str(n)],stage,child),want,f'LRU trace {name}/{cap}/{n}')
+        print(f'LRU comparator {name}: {sum(2*n for _,n in expected)} exact operation states; '
+              f'{len(cases)} unmodified output checks; no timing')
+
+
 def check(bender,native,work,env):
+    ports = os.environ.get('LRU_TRACE_PORTS','0')
+    if ports not in ('0','1'):
+        raise ValueError('LRU_TRACE_PORTS must be 0 or 1')
     stock = (HERE/'bender/lru.ben').read_text(encoding='utf-8')
     live = live_count_variant(stock)
     variants = {'stock':stock,'live-count':live,'limbs':limb_variant(stock),'live-limbs':limb_variant(live),
                 'mask-floor':mask_floor_variant(stock),'live-mask-floor':mask_floor_variant(live)}
     expected = {case:oracle(*case) for case in CASES}
+    if ports == '1':
+        compare_ports(work,env,expected)
     for name,code in variants.items():
         source = work/(name+'.ben')
         image = source.with_suffix('.img')
