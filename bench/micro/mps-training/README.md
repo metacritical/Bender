@@ -19,3 +19,12 @@ checks a zero row, a nonuniform row, and a deliberately distinct residual.
 It exits 77 if macOS 13 or a supported device is unavailable. The probe does
 not attest placement of every operation inside Apple's runtime and does not
 show that the unchanged MicroGPT training entry point can execute.
+
+The `loss-probe.m` uses the same framework flags. It checks a masked
+cross-entropy on two positions with one valid target and nonfinite masked
+logits. On the development Mac, differentiating the selected fused loss
+through the graph returned zero for the active gradients. The probe instead
+constructs the **explicit** softmax-minus-labels pullback and selects zero
+for masked positions. That graph matches the analytic loss and gradient.
+This is a one-valid-target numerical probe, not a full loss lowering or a
+claim that vendor automatic differentiation fails in general.
