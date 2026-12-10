@@ -9,7 +9,7 @@ import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import analyze, bender_modes, langs, measure  # noqa: E402
+import analyze, apple_matrix, bender_modes, langs, measure  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '../../..'))
 
@@ -100,6 +100,7 @@ def main():
                     help='extended suite: build HashLink\'s hl VM from source (enables the HL/JIT haxe-jit arm)')
     ap.add_argument('--smoke', action='store_true', help='one run per language, no warm-start spin')
     ap.add_argument('--no-build-bender', action='store_true', help='do not run `make` for the repo Bender')
+    ap.add_argument("--ane-bender", help="explicitly run private ANE via this ANE-enabled Bender CLI")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
@@ -137,6 +138,10 @@ def main():
         for v, d in (res.get('bender_commands') or {}).items():
             results['bender_modes'].setdefault(v, {})['extended'] = d
         md_all.append(md)
+    if 'eight-row' in suites and any(l == 'julia' or l.startswith('bender') for l in wanted):
+        matrix, md = apple_matrix.run(ctx, wanted, ready, a, results['suites']['eight-row'])
+        results['suites']['apple-matrix'] = matrix
+        md_all.append(md)
     notes = ['## Build status', ''] + [f'- {l}: {results["status"].get(l, "extended suite only (see its status section)")}' for l in wanted] + ['']
     notes += ['## Versions', ''] + [f'- {l}: {v}' for l, v in results['versions'].items()] + ['']
     table = '\n'.join(md_all) + '\n' + '\n'.join(notes)
@@ -149,6 +154,8 @@ def main():
     failed = [l for l in ready if any(s['rc'] != 0 for s in results['suites'].get('eight-row', {}).get('samples', {}).get(l, []))]
     ext = results['suites'].get('extended', {}).get('results', {})
     failed += [i for i, r in ext.items() if r.get('warmup_ok') is False]
+    failed += [name for name, arm in results["suites"].get("apple-matrix", {}).get("arms", {}).items()
+               if arm["status"].startswith("failed")]
     return 1 if failed else 0
 
 

@@ -185,3 +185,28 @@ and the markdown is printed and written to `table.md` after the eight-row tables
 
 - Windows is not supported (no recipes, `wait4`/`patch`/`sh` assumed).
 - Linux is supported in spirit (`.so` adapter, KiB RSS) but only macOS/arm64 has been exercised.
+
+## Apple matrix companion
+
+Eight-row runs selecting Julia or Bender also emit an **Apple matrix
+multiplication companion** in `table.md` and `results.json`. The stock Julia
+Float64 generate-and-multiply score stays separate. The companion compares
+Julia Float32 CPU BLAS and Bender native CPU, custom Metal and MPS using the
+same binary Float32 operands. It labels device-resident and transfer-inclusive
+rows separately. All outputs are checked outside timing. Smoke uses 16×16;
+normal runs use 1000×1000 and seven warm calls in each backend process,
+independent of `--blocks`. Ratios are descriptive, not equivalent precision
+or equivalent timing boundaries across all rows.
+
+Private ANE is always reported but requires explicit opt-in with an
+ANE-enabled Bender executable. Build that executable in a separate checkout
+with `make BENDER_ANE=1 NATIVE_EXECUTORS=1 all`, then run, for example:
+
+```sh
+bench/micro/bench-all --suites eight-row --langs julia,bender \
+  --ane-bender /absolute/path/to/ane-checkout/build/bender
+```
+
+The child is time-limited. Private evaluation does not establish physical
+ANE use. Julia MPS and ANE remain explicitly unmeasured; there is no CPU
+substitution for those rows. No Julia packages are installed by the runner.
