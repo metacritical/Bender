@@ -90,6 +90,14 @@ def work_record(sites, *, pairs=PAIRS, hits=None):
     return b'nbody-mass-work-v1 pairs=%d' % pairs + fields + b'\n'
 
 
+def continuation_load_record(sites, *, inner=2, frame=1):
+    inner_hits = (inner,) * sites if isinstance(inner, int) else inner
+    frame_hits = (frame,) * sites if isinstance(frame, int) else frame
+    fields = b''.join(b' inner%d=%d frame%d=%d' % (i, a, i, b)
+                      for i, (a, b) in enumerate(zip(inner_hits, frame_hits)))
+    return b'nbody-mass-cont-load-v1' + fields + b'\n'
+
+
 class MassWork(unittest.TestCase):
     def setUp(self):
         self.route = spec_record() + exit_record()
@@ -139,15 +147,50 @@ class MassWork(unittest.TestCase):
                 pairs = steps*10-3
                 work = work_record(6,pairs=pairs,hits=(pairs,)*6)
                 frame = b'nbody-mass-frame-v1 pairs=1 inner=2\n'
-                exact = verify_work(routes+work+frame,ROLE,steps,6,'observed full stock')
+                loads = continuation_load_record(6)
+                exact = verify_work(routes+work+frame+loads,ROLE,steps,6,'observed full stock')
                 self.assertEqual(exact['pairs']+exact['frame_pairs']+exact['inner_pairs'],steps*10)
+                self.assertEqual(exact['inner_load_site_hits'], (2,) * 6)
+                self.assertEqual(exact['frame_load_site_hits'], (1,) * 6)
                 for bad in (b'',frame+frame,frame.replace(b'inner=2',b'inner=1'),
                             frame.replace(b'pairs=1 inner=2',b'pairs=2 inner=1')):
                     with self.assertRaises(ValueError):
-                        verify_work(routes+work+bad,ROLE,steps,6,'bad continuation record')
+                        verify_work(routes+work+bad+loads,ROLE,steps,6,'bad continuation record')
                 with self.assertRaises(ValueError):
-                    verify_work(routes+work_record(2,pairs=pairs,hits=(pairs,)*2)+frame,
+                    verify_work(routes+work_record(2,pairs=pairs,hits=(pairs,)*2)+frame+continuation_load_record(2),
                                 ROLE,steps,2,'reuse cannot borrow stock continuation')
+
+    def test_clean_frame_and_continuation_records_report_zero_counts(self):
+        frame = b'nbody-mass-frame-v1 pairs=0 inner=0\n'
+        for sites in (2, 6):
+            with self.subTest(sites=sites):
+                raw = self.route + work_record(sites) + frame + continuation_load_record(sites, inner=0, frame=0)
+                result = verify_work(raw, ROLE, STEPS, sites, 'clean continuation records')
+                self.assertEqual(result['frame_pairs'], 0)
+                self.assertEqual(result['inner_pairs'], 0)
+                self.assertEqual(result['inner_load_site_hits'], (0,) * sites)
+                self.assertEqual(result['frame_load_site_hits'], (0,) * sites)
+
+    def test_continuation_loads_require_exact_per_site_and_per_route_split(self):
+        steps = 8_000_000
+        pairs = steps*10-3
+        route = spec_record(active=steps+1) + exit_record(refused=1, exits=steps+1)
+        base = route + work_record(6, pairs=pairs, hits=(pairs,)*6)
+        frame = b'nbody-mass-frame-v1 pairs=1 inner=2\n'
+        good = continuation_load_record(6)
+        for label, extra in (
+            ('missing load record', frame),
+            ('load record without frame', good),
+            ('duplicate load record', frame + good + good),
+            ('wrong split with same per-site total', frame + continuation_load_record(6, inner=1, frame=2)),
+            ('inner aggregate-preserving skew', frame + continuation_load_record(6, inner=(1, 3, 2, 2, 2, 2))),
+            ('frame aggregate-preserving skew', frame + continuation_load_record(6, frame=(0, 2, 1, 1, 1, 1))),
+            ('extra index', frame + continuation_load_record(7)),
+            ('missing index', frame + continuation_load_record(5)),
+            ('duplicate index', frame + good.replace(b' frame5=', b' frame4=')),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                verify_work(base + extra, ROLE, steps, 6, label)
 
     def test_aggregate_equality_cannot_hide_per_site_skew(self):
         for sites in (2, 6):
