@@ -110,7 +110,10 @@
 (def pow-weights (linalg/from-array [2 -1 4 3] 2 2))
 (defn pow-loss [a p fp] (linalg/dot (linalg/pow a p :fp fp) pow-weights))
 (each fp [:exact :fma]
-  (eachp [p reference] [[5 [0 0 0 0]] [24 [2 -1 4 3]] [130 [14 10 30 34]] [698 [108 120 206 282]]]
+  (eachp [p reference] [[5 [0 0 0 0]] [24 [2 -1 4 3]] [130 [14 10 30 34]] [698 [108 120 206 282]]
+                        [3750 [746 1010 1350 2046]] [20146 [4904 7384 8558 13846]]
+                        [108230 [31158 50190 52990 89718]] [581442 [193244 326156 322358 564366]]
+                        [3123670 [1177058 2055850 1934230 3474478]]]
     (def [loss grads] (linalg/value-and-grad (fn [a] (pow-loss a p fp)) [pow-view]))
     (def ga (grads 0))
     (assert (= loss (reference 0) (pow-loss pow-view p fp)) "matrix power retains eager forward value")
@@ -118,6 +121,15 @@
                  (deep= (array ;(reference 1)) (arr ga))) "noncommuting matrix power pullback")))
 (def [pow-tv pow-tg] (linalg/value-and-grad (fn [a] (linalg/trace (linalg/pow a 2 :fp :fma))) [pow-view]))
 (assert (and (= 29 pow-tv) (deep= @[2 6 4 8] (arr (pow-tg 0)))) "fused trace of square still differentiates")
+(def [pow-t4v pow-t4g] (linalg/value-and-grad (fn [a] (linalg/trace (linalg/pow a 4))) [pow-view]))
+(assert (and (= 833 pow-t4v) (deep= @[148 324 216 472] (arr (pow-t4g 0))))
+        "fused trace of a larger power uses all reverse products")
+# This nontrivial exponent cannot be tested with a linear reverse expansion.
+# At identity, each formal term is the same weight, so the oracle is p*G.
+(def pow-max 9007199254740991)
+(def [pow-maxv pow-maxg] (linalg/value-and-grad (fn [a] (pow-loss a pow-max :exact)) [(linalg/eye 2)]))
+(assert (and (= 5 pow-maxv) (deep= (arr (linalg/mul pow-max pow-weights)) (arr (pow-maxg 0))))
+        "largest safe exponent has a logarithmic pullback")
 (def pow-grad (arr ((linalg/grad (fn [a] (pow-loss a 3 :exact)) [pow-view]) 0)))
 (for i 0 4
   (def data (arr pow-view))
@@ -129,8 +141,8 @@
   (def low (pow-loss (linalg/from-array data 2 2) 3 :exact))
   (assert (< (math/abs (- (pow-grad i) (/ (- high low) (* 2 step)))) 1e-7) "cube finite difference"))
 (assert (deep= @[1 2 3 4] (arr pow-view)) "power does not mutate strided input")
-(each p [-1 0.5 4 math/inf nil :bad]
-  (assert-error-value "exponent outside bounded domain" "linalg/grad: pow exponent must be an integer from 0 to 3"
+(each p [-1 0.5 9007199254740992 math/inf nil :bad]
+  (assert-error-value "exponent outside safe-integer domain" "linalg/grad: pow exponent must be a nonnegative safe integer"
     (linalg/grad (fn [a] (linalg/trace (linalg/pow a p))) [x])))
 (assert-error-value "rectangular power rejected" "linalg/grad: pow expects a square matrix"
   (linalg/grad (fn [a] (linalg/sum (linalg/pow a 2))) [(linalg/ones 2 3)]))

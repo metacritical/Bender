@@ -106,8 +106,8 @@
                            (and (= 2 (length shape)) (= (shape 0) (shape 1)))))
               (error "linalg/grad: pow expects a square matrix"))
             (def p ((n :attrs) :p))
-            (unless (and (number? p) (>= p 0) (<= p 3) (= p (math/floor p)))
-              (error "linalg/grad: pow exponent must be an integer from 0 to 3"))
+            (unless (and (number? p) (>= p 0) (<= p 9007199254740991) (= p (math/floor p)))
+              (error "linalg/grad: pow exponent must be a nonnegative safe integer"))
             (unless (deep= ((args 0) :shape) (n :shape))
               (error "linalg/grad: pow output shape mismatch"))
             (la-opts [:fp ((n :attrs) :fp)])
@@ -152,20 +152,27 @@
       (la-ad-acc grads arg piece))
     (+= start (* (shape axis) (strides axis)))))
 
-(defn- la-ad-square-back [a g opts]
-  (def [left right] (la-matmul-vjp a a g true true opts))
-  (linalg/add left right))
-
 (defn- la-ad-pow-back [a g p fp]
+  (when (= p 1) (break g))
+  # Replay only in the pullback, so ordinary evaluation and fused trace
+  # need not materialize intermediates for graphs that are not differentiated.
+  (def tape @[])
+  (def out (la-pow a p fp tape))
+  (def partials @{out g})
   (def opts [:fp fp])
-  (case p
-    1 g
-    2 (la-ad-square-back a g opts)
-    3 (let [square (la-pow a 2 fp)
-            [base-part square-part] (la-matmul-vjp a square g true true opts)]
-        # Binary powering evaluates A * (A * A), not (A * A) * A.
-        (linalg/add base-part (la-ad-square-back a square-part opts)))
-    (error "linalg/grad: invalid matrix power pullback")))
+  (defn accumulate [operand part]
+    (def prior (get partials operand))
+    (put partials operand (if prior (linalg/add prior part) part)))
+  (var i (- (length tape) 1))
+  (while (> i 0)
+    (def [left right product] (tape i))
+    (def adjoint (get partials product))
+    (def [dl dr] (la-matmul-vjp left right adjoint true true opts))
+    (put partials product nil)
+    (accumulate left dl)
+    (accumulate right dr)
+    (-- i))
+  (get partials (tape 0)))
 
 (defn- la-ad-back [n g vals grads]
   (def op (n :op)) (def args (n :args))
@@ -225,7 +232,7 @@
 (defn linalg/value-and-grad
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
-  matmul, Gram, square matrix powers with exponents 0 through 3, same-shape
+  matmul, Gram, square matrix powers with nonnegative safe-integer exponents, same-shape
   dot, same-shape/scalar elementwise ops, transpose, cat,
   trace, sum, nonempty mean, and sample std, with scalar-node arithmetic.
   The sample std pullback requires at least two elements and a finite,

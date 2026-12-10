@@ -376,7 +376,13 @@
   (la-cross)
   (la-matmul (linalg/transpose a) a nil nil ((la-opts opts) :fp)))
 
-(defn- la-pow [a p &opt fp]
+# AI-authored: the optional tape records concrete operand/result identities.
+(defn- la-pow-product [a b fp tape]
+  (def out (la-matmul a b nil true fp))
+  (when tape (array/push tape [a b out]))
+  out)
+
+(defn- la-pow [a p &opt fp tape]
   (la-require-cpu a "pow")
   (def s (a :shape))
   (unless (and (= 2 (length s)) (= (s 0) (s 1))) (error "linalg/pow: expected a square matrix"))
@@ -389,11 +395,12 @@
   # is a product made below (hint set by la-matmul itself), so trusted.
   (var base (linalg/contiguous a))
   (if (a :symmetric) (set base (merge base {:symmetric (la-sym-values? base)})))
+  (when tape (array/push tape base))
   (var q p)
   (while (> q 0)
-    (if (= 1 (% q 2)) (set result (if result (la-matmul result base nil true fp) base)))
+    (if (= 1 (% q 2)) (set result (if result (la-pow-product result base fp tape) base)))
     (set q (math/floor (/ q 2)))
-    (if (> q 0) (set base (la-matmul base base nil true fp))))
+    (if (> q 0) (set base (la-pow-product base base fp tape))))
   result)
 
 (defn linalg/pow
