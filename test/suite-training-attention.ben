@@ -1,0 +1,89 @@
+# AI-authored CPU f64 causal attention and reverse-mode regression tests.
+(import ./helper :prefix "" :exit true)
+(start-suite "training-attention")
+
+(def shape [2 2 4 2])
+(def n 32)
+# A gap followed by a valid token exercises padding on the key side, not just
+# query zeroing. The second batch item is entirely masked.
+(def valid [[true true false true] [false false false false]])
+(def mask (causal-mask valid))
+(defn tensor [xs] (linalg/from-array xs shape :dtype :f64 :device :cpu))
+(defn sample [stride shift]
+  (map |(/ (- (mod (+ (* stride $) shift) 19) 9) 10.0) (range n)))
+(def samples [(sample 5 1) (sample 7 2) (sample 11 3)])
+(def inputs (map tensor samples))
+(defn attend [q k v] (attention q k v :mask mask))
+(def out (attend ;inputs))
+(def values (linalg/to-array out))
+(assert (deep= shape (linalg/shape out)) "attention preserves the attention layout")
+(assert (and (= :f64 (linalg/dtype out)) (= :cpu (linalg/device out))) "attention stays CPU f64")
+
+# At t=0 exactly one key is visible. At t=1 use the independent two-key
+# logistic formula for scaled dot-product attention.
+(def [qs ks vs] samples)
+(for h 0 2
+  (def base (* h 8))
+  (def query (+ base 2))
+  (def score-delta
+    (/ (+ (* (qs query) (- (ks base) (ks query)))
+          (* (qs (+ query 1)) (- (ks (+ base 1)) (ks (+ query 1)))))
+       (math/sqrt 2)))
+  (def p (/ 1 (+ 1 (math/exp (- score-delta)))))
+  (for d 0 2
+    (assert (< (math/abs (- (values (+ base d)) (vs (+ base d)))) 1e-12)
+            "first token attends only to itself")
+    (def expected (+ (* p (vs (+ base d))) (* (- 1 p) (vs (+ query d)))))
+    (assert (< (math/abs (- (values (+ query d)) expected)) 1e-12)
+            "second token mixes both causal keys with scaled scores")))
+
+(defn padding? [i]
+  (not ((valid (div i 16)) (mod (div i 2) 4))))
+(defn shift-where [xs pred]
+  (map (fn [i] (+ (xs i) (if (pred i) 3.0 0.0))) (range n)))
+(defn assert-same [a b msg]
+  (assert (< (math/abs (- a b)) 1e-12) msg))
+
+# Change a future valid key/value in each head without touching earlier tokens.
+(defn future? [i] (= 3 (mod (div i 2) 4)))
+(def future-inputs [(inputs 0) (tensor (shift-where ks future?)) (tensor (shift-where vs future?))])
+(def future-values (linalg/to-array (attend ;future-inputs)))
+(for i 0 16
+  (unless (future? i)
+    (assert-same (values i) (future-values i) "earlier queries ignore future keys and values")))
+(assert (> (math/abs (- (values 6) (future-values 6))) 1e-3)
+        "the changed token affects a query that can see it")
+
+# Changing all padded Q/K/V elements must not alter any output, including valid
+# queries that follow the padding gap. Invalid queries must return finite zeros.
+(def padded-inputs (map (fn [xs] (tensor (shift-where xs padding?))) samples))
+(def padded-values (linalg/to-array (attend ;padded-inputs)))
+(for i 0 n
+  (assert-same (values i) (padded-values i) "padded tokens do not affect attention")
+  (when (padding? i)
+    (assert (= 0 (values i) (padded-values i)) "padded query output is exactly zero")))
+
+# Give each output element a distinct upstream cotangent and check the central
+# difference of every element of Q, K and V against reverse mode.
+(def coeff (tensor (map |(/ (+ 1 $) 16.0) (range n))))
+(defn loss [q k v] (linalg/sum (linalg/mul (attend q k v) coeff)))
+(def [loss-value grads] (linalg/value-and-grad loss inputs))
+(assert-same loss-value (loss ;inputs) "tracing preserves the attention loss")
+(def eps 1e-6)
+(defn shifted-loss [arg i step]
+  (def shifted (array ;(samples arg)))
+  (put shifted i (+ (shifted i) step))
+  (def args (array ;inputs))
+  (put args arg (tensor shifted))
+  (loss ;args))
+(for arg 0 3
+  (def g (grads arg))
+  (assert (deep= shape (linalg/shape g)) "gradient preserves the input layout")
+  (def gd (linalg/to-array g))
+  (for i 0 n
+    (def fd (/ (- (shifted-loss arg i eps) (shifted-loss arg i (- eps))) (* 2 eps)))
+    (assert (< (math/abs (- fd (gd i))) 1e-7)
+            (string/format "%v gradient at flat index %d agrees with finite difference" ([:q :k :v] arg) i))
+    (when (padding? i)
+      (assert (= 0 (gd i)) "padded inputs have exactly zero gradient"))))
+(end-suite)

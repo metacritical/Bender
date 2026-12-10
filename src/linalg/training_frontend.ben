@@ -65,3 +65,12 @@
   "Merge [batch heads time head-width] into [batch time width]."
   [x]
   (head-layout :merge-heads x {}))
+
+(defn attention
+  "Scaled CPU f64 causal self-attention; invalid query positions yield zero."
+  [q k v &named mask]
+  (def args [q k v])
+  (la-attention-shape (map |($ :shape) args) mask)
+  (if (some |(get $ :linalg/node) args)
+    (la-node :attention args {:mask mask})
+    (do (la-cross) (la-attention q k v mask))))

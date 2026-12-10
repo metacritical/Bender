@@ -1,0 +1,94 @@
+# AI-authored dense CPU f64 causal self-attention, without device transfers.
+
+(defn causal-mask
+  "Snapshot boolean [batch][time] validity for causal self-attention."
+  [valid]
+  (assert (and (indexed? valid) (> (length valid) 0) (indexed? (valid 0))
+               (> (length (valid 0)) 0)) "causal-mask: expected nonempty batch and time axes")
+  (def time (length (valid 0)))
+  (tuple ;(seq [row :in valid]
+    (assert (and (indexed? row) (= time (length row)) (all boolean? row))
+            "causal-mask: expected rectangular boolean rows")
+    (tuple ;row))))
+
+(defn- la-attention-shape [shapes mask]
+  (def q (shapes 0))
+  (assert (and (= 4 (length q)) (all |(> $ 0) q) (all |(deep= q $) shapes))
+          "attention: expected equal nonempty [batch heads time width] tensors")
+  (assert (and (tuple? mask) (= (q 0) (length mask))
+               (all |(and (tuple? $) (= (q 2) (length $)) (all boolean? $)) mask))
+          "attention: expected matching causal mask")
+  q)
+
+(defn- la-attention-data [x]
+  (la-require-cpu x "attention")
+  (assert (= :f64 (x :dtype)) "attention: CPU f64 only")
+  ((linalg/contiguous x) :data))
+
+(defn- la-attention-probs [qd kd base row width valid scale probs]
+  (var peak (- math/inf))
+  (for k 0 (+ row 1)
+    (when (valid k)
+      (var dot 0.0)
+      (for j 0 width
+        (+= dot (* (get qd (+ base (* row width) j)) (get kd (+ base (* k width) j)))))
+      (def score (* dot scale))
+      (assert (< (math/abs score) math/inf) "attention: nonfinite score")
+      (put probs k score)
+      (set peak (max peak score))))
+  # A valid query can always attend to itself, so the denominator is >= 1.
+  (var total 0.0)
+  (for k 0 (+ row 1)
+    (def p (if (valid k) (math/exp (- (get probs k) peak)) 0.0))
+    (put probs k p)
+    (+= total p))
+  (for k 0 (+ row 1) (put probs k (/ (get probs k) total))))
+
+(defn- la-attention-vjp-row [qd kd vd gd dq dk dv base r width valid scale probs dp]
+  (def qr (+ base (* r width)))
+  (var weighted 0.0)
+  (for k 0 (+ r 1)
+    (when (valid k)
+      (def kr (+ base (* k width)))
+      (def p (get probs k))
+      (var dot 0.0)
+      (for j 0 width
+        (def g (get gd (+ qr j)))
+        (+= dot (* g (get vd (+ kr j))))
+        (put dv (+ kr j) (+ (get dv (+ kr j)) (* p g))))
+      (put dp k dot)
+      (+= weighted (* p dot))))
+  (for k 0 (+ r 1)
+    (when (valid k)
+      (def kr (+ base (* k width)))
+      (def ds (* scale (get probs k) (- (get dp k) weighted)))
+      (for j 0 width
+        (def qi (+ qr j)) (def ki (+ kr j))
+        (put dq qi (+ (get dq qi) (* ds (get kd ki))))
+        (put dk ki (+ (get dk ki) (* ds (get qd qi))))))))
+
+(defn- la-attention [q k v mask &opt cotangent]
+  (def shape (la-attention-shape (map |($ :shape) [q k v]) mask))
+  (def [batch heads time width] shape)
+  (def [qd kd vd] (map la-attention-data [q k v]))
+  (def gd (when cotangent (la-attention-data cotangent)))
+  (def out (if gd (seq [_ :range [0 3]] (la-new :f64 shape :cpu)) (la-new :f64 shape :cpu)))
+  (def dest (if gd (map |($ :data) out) (out :data)))
+  (def probs (double-array time))
+  (def dp (when gd (double-array time)))
+  (def scale (/ 1.0 (math/sqrt width)))
+  (for b 0 batch
+    (def valid (mask b))
+    (for h 0 heads
+      (def base (* (+ (* b heads) h) time width))
+      (for r 0 time
+        (when (valid r)
+          (la-attention-probs qd kd base r width valid scale probs)
+          (if gd
+            (la-attention-vjp-row qd kd vd gd (dest 0) (dest 1) (dest 2) base r width valid scale probs dp)
+            (for j 0 width
+              (var sum 0.0)
+              (for k 0 (+ r 1)
+                (when (valid k) (+= sum (* (get probs k) (get vd (+ base (* k width) j))))))
+              (put dest (+ base (* r width) j) sum)))))))
+  out)

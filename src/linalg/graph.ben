@@ -35,6 +35,7 @@
     :gram (let [a (la-shape-of (args 0))] [(a 1) (a 1)])
     :split-head (la-head-shape op (la-shape-of (args 0)) attrs)
     :merge-heads (la-head-shape op (la-shape-of (args 0)) attrs)
+    :attention (la-attention-shape (map la-shape-of args) (attrs :mask))
     :rmsnorm (la-shape-of (args 0))
     :pow (la-shape-of (args 0))
     (cond
@@ -190,6 +191,7 @@
                   :sum (la-sum (a 0))
                   :split-head (la-head-layout :split-head (a 0) at)
                   :merge-heads (la-head-layout :merge-heads (a 0) at)
+                  :attention (la-attention (a 0) (a 1) (a 2) (at :mask))
                   :rmsnorm (la-rmsnorm-cpu (a 0) (at :eps))
                   :mean (la-mean (a 0))
                   :std (la-std (a 0))
