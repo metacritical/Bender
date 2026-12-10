@@ -305,6 +305,24 @@ int bender_metal_readback_range(const BenderMetalBuffer *buf, void *dst, size_t 
     }
 }
 
+BenderMetalBuffer *bender_metal_copy_range(const BenderMetalBuffer *buf, size_t start,
+                                         size_t count, BenderMetalError *error) {
+    @autoreleasepool {
+        if (!buf || start > buf->count || count > buf->count - start) {
+            metal_error(error, "Metal copy range exceeds the buffer");
+            return NULL;
+        }
+        size_t bytes;
+        if (!metal_storage_ready(error) || !metal_byte_count(count, &bytes, error)) return NULL;
+        id<MTLBuffer> dst = metal_native_buffer(bytes, MTLResourceStorageModePrivate, error);
+        if (!dst) return NULL;
+        /* The owner's element count bounds the source offset in bytes. */
+        if (bytes && !metal_copy((__bridge id<MTLBuffer>)buf->retained_buffer,
+                                 start * sizeof(float), dst, bytes, error)) return NULL;
+        return metal_keep(dst, count, error);
+    }
+}
+
 static int metal_zero(id<MTLBuffer> buffer, size_t bytes, BenderMetalError *error) {
     id<MTLCommandBuffer> command = [linalg_metal_queue commandBuffer];
     id<MTLBlitCommandEncoder> encoder = [command blitCommandEncoder];

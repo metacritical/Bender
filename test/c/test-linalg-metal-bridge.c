@@ -60,6 +60,56 @@ static int test_readback_range(void) {
     return 0;
 }
 
+static int test_copy_range(void) {
+    BenderMetalError error = {0};
+    BenderMetalInfo before, after, mps_before, mps_after;
+    REQUIRE(bender_metal_info(&before, &error));
+    const int has_mps = bender_mps_info(&mps_before, &error);
+    REQUIRE(has_mps || error.capability_missing);
+
+    /* A blit preserves binary32 storage, including signs and NaN payloads. */
+    static const uint32_t input[] = {
+        UINT32_C(0x41200000), UINT32_C(0x80000000), UINT32_C(0x00000000),
+        UINT32_C(0x3f400000), UINT32_C(0x7fc12345), UINT32_C(0xc0e00000)
+    };
+    enum { total = sizeof(input) / sizeof(input[0]), interior = total - 2 };
+    BenderMetalBuffer *buf = bender_metal_upload(input, total, &error);
+    REQUIRE(buf);
+    REQUIRE(!bender_metal_copy_range(buf, total, 1, &error));
+    REQUIRE(!bender_metal_copy_range(buf, total - 1, 2, &error));
+    REQUIRE(!bender_metal_copy_range(buf, total + 1, 0, &error));
+    REQUIRE(!bender_metal_copy_range(buf, SIZE_MAX, 2, &error));
+    REQUIRE(!bender_metal_copy_range(buf, 1, SIZE_MAX, &error));
+    REQUIRE(!bender_metal_copy_range(NULL, 0, 0, &error));
+
+    BenderMetalBuffer *copy = bender_metal_copy_range(buf, 1, interior, &error);
+    BenderMetalBuffer *empty = bender_metal_copy_range(buf, total, 0, &error);
+    REQUIRE(copy && empty && copy != buf && empty != buf && empty != copy);
+    bender_metal_release(buf);
+
+    const uint32_t guard = UINT32_C(0xdeadbeef);
+    uint32_t out[interior + 2];
+    for (size_t i = 0; i < interior + 2; ++i) out[i] = guard;
+    REQUIRE(bender_metal_readback(copy, out + 1, interior, &error));
+    REQUIRE(!memcmp(out + 1, input + 1, interior * sizeof(input[0])));
+    REQUIRE(out[0] == guard && out[interior + 1] == guard);
+    uint32_t untouched = guard;
+    REQUIRE(bender_metal_readback(empty, NULL, 0, &error));
+    REQUIRE(bender_metal_readback(empty, &untouched, 0, &error));
+    REQUIRE(!bender_metal_readback(empty, &untouched, 1, &error));
+    REQUIRE(untouched == guard);
+    bender_metal_release(copy);
+    bender_metal_release(empty);
+
+    REQUIRE(bender_metal_info(&after, &error));
+    REQUIRE(after.completed_matmuls == before.completed_matmuls);
+    if (has_mps) {
+        REQUIRE(bender_mps_info(&mps_after, &error));
+        REQUIRE(mps_after.completed_matmuls == mps_before.completed_matmuls);
+    }
+    return 0;
+}
+
 static int test_mps(void) {
     BenderMetalInfo mps, metal, after;
     BenderMetalError error = {0};
@@ -138,7 +188,7 @@ int main(void) {
     }
     printf("Metal device: %s; registry-id=0x%016" PRIx64 "; unified=%d; max-buffer-length=%zu\n",
            info.name, info.registry_id, info.unified_memory, info.max_buffer_length);
-    if (test_readback_range()) return 1;
+    if (test_readback_range() || test_copy_range()) return 1;
     /* Non-multiple, rectangular extents cross all three tile boundaries.
      * Vary signs and use non-dyadic inputs to exercise rounding/cancellation. */
     enum { m = 17, k = 11, n = 13 };

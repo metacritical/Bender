@@ -84,7 +84,14 @@
   [t]
   (def t ((la-late :eval) t))
   (when (la-gpu? (t :device))
-    (if (and (la-contig? t) (= 0 (t :offset))) (break t))
+    (when (la-contig? t)
+      (when (= 0 (t :offset)) (break t))
+      (def count (la-numel-of (t :shape)))
+      # Empty views have no addressable cells, even if their offset lies
+      # beyond the backing allocation after slicing several axes.
+      (def start (if (= 0 count) 0 (t :offset)))
+      (break (la-make :f32 (linalg/metal-copy-range (t :data) start count)
+                      (t :shape) (t :strides) 0 (t :device))))
     (def c (linalg/contiguous (la-gpu-host t)))
     (break (la-make :f32 (c :data) (c :shape) (c :strides) 0 (t :device))))
   (if (and (la-contig? t) (= 0 (t :offset))) t
