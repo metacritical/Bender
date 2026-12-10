@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from micro_fib_policy import review as review_fibonacci
+from micro_matrix_io_policy import reviews as review_matrix_io
 from micro_parse_policy import review as review_parse
 from micro_quicksort_policy import review as review_quicksort
 from micro_scalar_policy import reviews as review_scalar
@@ -221,6 +222,59 @@ class PanelScope(unittest.TestCase):
             target.write_bytes(target.read_bytes()+b'\n# changed reviewed manifest\n')
             with self.assertRaisesRegex(ValueError, 'Scalar review source drift'):
                 review_scalar(copy)
+
+    def test_matrix_work_shapes_do_not_enroll_stock_comparisons(self):
+        for row, expected in (
+            ('matrix_statistics', {'trials':1000, 'block_shape':[5,5], 'block_count':4}),
+            ('matrix_multiply', {'matrix_shape':[1000,1000]}),
+        ):
+            with self.subTest(row=row):
+                entry = self.rows('micro')[row]
+                for field, value in expected.items():
+                    self.assertIs(type(entry['source_work'][field]), type(value))
+                    self.assertEqual(entry['source_work'][field], value, field)
+                for arm, cell in entry['comparators'].items():
+                    self.assertEqual(cell['classification'], 'inequivalent-stock-input', arm)
+                    self.assertIsNone(cell['target'])
+                    self.assertEqual(cell['measurement'], 'not-enrolled')
+                    self.assertIs(cell['accepted_win'], False)
+
+    def test_print_same_line_count_does_not_mean_same_bytes(self):
+        entry = self.rows('micro')['print_to_file']
+        work = entry['source_work']
+        self.assertIs(type(work['lines']), int)
+        self.assertEqual(work['lines'], 100000)
+        baseline = work['baseline']
+        self.assertEqual(baseline['first_line'], '1 2')
+        self.assertEqual(baseline['last_line'], '100000 100001')
+        self.assertEqual(baseline['expected_bytes'], 1177795)
+        for arm, cell in entry['comparators'].items():
+            with self.subTest(arm=arm):
+                zero_based = arm in ('c', 'rust')
+                want = 'inequivalent-result-work' if zero_based else 'timing-review-pending'
+                self.assertEqual(cell['classification'], want)
+                self.assertIs(type(cell['expected_bytes']), int)
+                self.assertEqual(cell['expected_bytes'], 1177785 if zero_based else 1177795)
+                self.assertIsNone(cell['target'])
+                self.assertEqual(cell['measurement'], 'not-enrolled')
+                self.assertIs(cell['accepted_win'], False)
+
+    def test_matrix_io_review_refuses_changed_c_normal_source(self):
+        files = ('bender/perf.ben', 'c/perf.c', 'c/randmtzig.c', 'julia/perf.jl',
+                 'rust/src/main.rs', 'rust/src/util.rs', 'rust/src/direct_blas.rs',
+                 'rust/Cargo.toml', 'sbcl/perf.lisp')
+        upstream = ROOT/'bench/micro/upstream'
+        with TemporaryDirectory() as directory:
+            copy = Path(directory).resolve()/'upstream'
+            for name in files:
+                target = copy/name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((upstream/name).read_bytes())
+            self.assertEqual(set(review_matrix_io(copy)), {'matrix_statistics', 'matrix_multiply', 'print_to_file'})
+            target = copy/'c/randmtzig.c'
+            target.write_bytes(target.read_bytes()+b'\n/* changed reviewed normal generator */\n')
+            with self.assertRaises(ValueError):
+                review_matrix_io(copy)
 
     def test_game_exclusions_do_not_receive_thresholds(self):
         for arm in STOCK | {'sbcl-best'}:

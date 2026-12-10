@@ -54,6 +54,11 @@ the "Build status" section; they do not fail the run.
   repeats executed. Rust exposes only the last sum, while the other ports
   store each pass using different mechanisms. Neither source review enrolls
   any timing.
+  The stock matrix rows generate different inputs and use different numerical
+  routes. They are not shared-operand GEMM tests. The print rows all generate
+  100,000 lines, but C/Rust start at `0 1` (1,177,785 expected bytes) while
+  Bender/Julia/SBCL start at `1 2` (1,177,795 bytes). Matching the intended
+  text alone is not proof of matching writes, flushes, or timing boundaries.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
   (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`, `BENDER_NUM_THREADS=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
@@ -76,10 +81,11 @@ the "Build status" section; they do not fail the run.
   language starts from the same CPU clock state.
 - Alternating blocks: each block runs every language once; the starting language rotates and every
   odd block reverses the order. Reported value = median over blocks.
-- Same BLAS where a port uses one: C, Rust, Go, Swift and Zig link the LP64 Homebrew OpenBLAS
-  (`OPENBLAS_PREFIX` overrides); Julia uses its own ILP64 OpenBLAS; Bender reaches that same Julia
-  OpenBLAS through `openblas64-adapter.c` (LP64 `cblas_dgemm` forwarding to ILP64 `cblas_dgemm64_`),
-  built by the runner. Haxe and Bender's scalar rows use no BLAS (see the Haxe README).
+- BLAS variants: C, Rust, Go, Swift and Zig use the LP64 OpenBLAS configuration
+  (`OPENBLAS_PREFIX` overrides); Julia uses its own ILP64 OpenBLAS. The panel
+  can build `openblas64-adapter.c` for Bender experiments, but the stock Bender
+  matrix source calls its built-in CPU linalg, not that adapter. Configured
+  libraries and thread limits still need verification for any measured arm.
 - Bender: the repo's own `build/bender` (a plain `make`, no make variables or environment flags: the default build is
   what is measured), measured in six execution configurations,
   each its own column in both suites (`--langs bender-all` selects all six; the old name `bender` means

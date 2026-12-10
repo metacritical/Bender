@@ -13,6 +13,7 @@ sys.path[:0] = [str(ROOT/'bench'),str(ROOT/'bench/benchmarksgame')]
 from game_receipt_audit import ARMS, CASES, J, need
 from game_work_policy import report as game_work
 from micro_fib_policy import review as fib_review
+from micro_matrix_io_policy import reviews as matrix_io_reviews
 from micro_parse_policy import review as parse_review
 from micro_quicksort_policy import review as quicksort_review
 from micro_scalar_policy import reviews as scalar_reviews
@@ -51,22 +52,17 @@ def micro_panel(root):
     check_order(ast.literal_eval(bindings[0]),MICRO,'micro')
     upstream = micro/'upstream'
     reviews = {'recursion_fibonacci':fib_review(upstream),'parse_integers':parse_review(upstream),
-               'recursion_quicksort':quicksort_review(upstream),**scalar_reviews(upstream)}
+               'recursion_quicksort':quicksort_review(upstream),**scalar_reviews(upstream),
+               **matrix_io_reviews(upstream)}
+    need(reviews.keys() == set(MICRO),'stock micro source review coverage drift')
     rows = {}
     for name in MICRO:
-        detail = ('Pin RNG, draw order, matrix data, operation, and effective BLAS/library thread settings.'
-                  if name.startswith('matrix_') else 'Pin per-row work, exact result and equivalent warm timing boundaries.')
-        work = reviews.get(name)
-        checked = work.pop('comparators') if work is not None else None
-        comparators = {}
-        for arm, source in MICRO_SOURCES.items():
-            need((micro/'upstream'/source).is_file(),f'missing stock comparator source: {source}')
-            metadata = checked[arm] if checked is not None else {
-                'classification':'work-review-pending','reason':detail}
-            comparators[arm] = cell(arm,port='stock upstream '+source,**metadata)
-        rows[name] = {'comparators':comparators}
-        if work is not None:
-            rows[name]['source_work'] = work
+        work = reviews[name]
+        checked = work.pop('comparators')
+        need(checked.keys() == set(MICRO_SOURCES),f'stock micro comparator review coverage drift: {name}')
+        comparators = {arm:cell(arm,port='stock upstream '+source,**checked[arm])
+                       for arm,source in MICRO_SOURCES.items()}
+        rows[name] = {'comparators':comparators,'source_work':work}
     return {'metric':'warm in-process self-time; not whole-process wall time','rows':rows}
 
 
