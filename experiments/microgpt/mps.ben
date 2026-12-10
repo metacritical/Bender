@@ -1,0 +1,64 @@
+# AI-authored hybrid inference. Only projections run on the GPU.
+(import ./model :as gpt)
+
+(defn- weight [w device]
+  # Pack transposed once: [input, output], with no strided GPU views.
+  (def ins (length (w 0)))
+  (def outs (length w))
+  (def flat @[])
+  (for i 0 ins (for j 0 outs (array/push flat (((w j) i) 0))))
+  (linalg/from-array flat ins outs :dtype :f32 :device device))
+
+(defn prepare [model device]
+  (assert (has-value? [:mps :metal] device) "expected mps or metal")
+  (def info (if (= device :mps) (linalg/mps-info) (linalg/metal-info)))
+  (assert (info :available) (or (info :reason) "GPU backend unavailable"))
+  (def layers (seq [w :in (model :layers)]
+    (table ;(mapcat (fn [k] [k (weight (w k) device)]) [:wq :wk :wv :wo :fc1 :fc2]))))
+  {:model model :device device :layers layers :head (weight (model :lm-head) device)})
+
+(defn- project [prepared rows w]
+  (def n (length rows))
+  (def width (length (rows 0)))
+  (def flat @[])
+  (each row rows (each x row (array/push flat (x 0))))
+  (def a (linalg/from-array flat n width :dtype :f32 :device (prepared :device)))
+  (def c (linalg/matmul a w))
+  (assert (= (prepared :device) (linalg/device c)))
+  (def out (linalg/to-array c))
+  (def stride (div (length out) n))
+  (seq [i :range [0 n]]
+    (seq [j :range [0 stride]] (gpt/value (out (+ (* i stride) j))))))
+
+(defn- forward [prepared tokens offset cache]
+  (def model (prepared :model))
+  (def n (length tokens))
+  (assert (and (> n 0) (<= 0 offset) (<= (+ offset n) ((model :config) :context))))
+  (var xs (seq [j :range [0 n]]
+    (gpt/rmsnorm nil (gpt/vec-add nil ((model :wte) (tokens j)) ((model :wpe) (+ offset j))))))
+  (for i 0 (length (prepared :layers))
+    (def w ((prepared :layers) i))
+    (def [ks vs] (cache i))
+    (assert (= offset (length ks) (length vs)))
+    (def zs (map |(gpt/rmsnorm nil $) xs))
+    (def qs (project prepared zs (w :wq)))
+    (def new-ks (project prepared zs (w :wk)))
+    (def new-vs (project prepared zs (w :wv)))
+    # Append one position at a time so each attention row sees only its causal prefix.
+    (def attended (seq [j :range [0 n]]
+      (array/push ks (new-ks j))
+      (array/push vs (new-vs j))
+      (gpt/attention nil (qs j) ks vs ((model :config) :heads))))
+    (set xs (map |(gpt/vec-add nil $0 $1) xs (project prepared attended (w :wo))))
+    (def hidden (project prepared (map |(gpt/rmsnorm nil $) xs) (w :fc1)))
+    (def activated (map (fn [row] (map |(gpt/relu nil $) row)) hidden))
+    (set xs (map |(gpt/vec-add nil $0 $1) xs (project prepared activated (w :fc2)))))
+  # Sampling only consumes the final position's logits.
+  ((project prepared [(xs (- n 1))] (prepared :head)) 0))
+
+(defn prefill [prepared tokens]
+  (def cache (gpt/new-cache (prepared :model)))
+  [cache (forward prepared tokens 0 cache) (length tokens)])
+
+(defn decode [prepared token pos cache]
+  (forward prepared [token] pos cache))

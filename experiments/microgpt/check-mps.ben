@@ -1,0 +1,65 @@
+# AI-authored parity and dispatch regression check. No training or checkpoint required.
+(import ./model :as gpt)
+(import ./mps :as gpu)
+
+(def tokens [10 1 5 1 7 3 0 9])
+(def vocab-size 11)
+(def config {:layers 2 :width 16 :heads 4 :context (length tokens)})
+(def tolerance 2e-4)
+(def projection-count (+ (* 6 (config :layers)) 1))
+
+(defn check-logits [device phase pos actual expected]
+  (assert (= vocab-size (length actual) (length expected)) "unexpected logit count")
+  (var worst 0.0)
+  (for i 0 vocab-size
+    (def got ((actual i) 0))
+    (def want ((expected i) 0))
+    (def delta (math/abs (- got want)))
+    # A bounded comparison rejects NaN and infinity as well as excessive error.
+    (assert (<= delta tolerance)
+      (string/format "%s %s position %d logit %d: got %g, expected %g (absolute tolerance %g)"
+                     device phase pos i got want tolerance))
+    (set worst (max worst delta)))
+  worst)
+
+(defn check-dispatch [device info phase pos before]
+  (def completed (- ((info) :completed-matmuls) before))
+  (assert (= projection-count completed)
+    (string/format "%s %s position %d: completed %d matmuls, expected %d"
+                   device phase pos completed projection-count))
+  completed)
+
+(defn check-device [device info]
+  (def capability (info))
+  (if (not (capability :available))
+    (printf "SKIP %s: %s" device (or (capability :reason) "backend unavailable"))
+    (do
+      (def model (gpt/init-model (math/rng 42) vocab-size config))
+      (def scalar-cache (gpt/new-cache model))
+      (def reference (seq [i :range [0 (length tokens)]]
+                       (gpt/gpt nil model (tokens i) i scalar-cache)))
+      (def prepared (gpu/prepare model device))
+      (var worst 0.0)
+      (var prefill-completed 0)
+      (var decode-completed 0)
+      (def seed-length 3)
+      (var decode-cache nil)
+      # Prefill returns only the last position; run each prefix, including full context.
+      (for i 0 (length tokens)
+        (def before ((info) :completed-matmuls))
+        (def [cache logits pos] (gpu/prefill prepared (tuple/slice tokens 0 (+ i 1))))
+        (when (= seed-length pos) (set decode-cache cache))
+        (assert (= (+ i 1) pos) "prefill must return the next position")
+        (+= prefill-completed (check-dispatch device info :prefill i before))
+        (set worst (max worst (check-logits device :prefill i logits (reference i)))))
+      # Reuse the exact cache returned by a multi-token prefill through the context boundary.
+      (for i seed-length (length tokens)
+        (def before ((info) :completed-matmuls))
+        (def logits (gpu/decode prepared (tokens i) i decode-cache))
+        (+= decode-completed (check-dispatch device info :decode i before))
+        (set worst (max worst (check-logits device :decode i logits (reference i)))))
+      (printf "PASS %s: %d prefill positions (%d matmuls), %d decode positions (%d matmuls), max absolute error %g"
+              device (length tokens) prefill-completed (- (length tokens) seed-length) decode-completed worst))))
+
+(check-device :mps linalg/mps-info)
+(check-device :metal linalg/metal-info)

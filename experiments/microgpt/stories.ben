@@ -1,5 +1,6 @@
 # AI-authored TinyStories training/evaluation for the Bender MicroGPT experiment.
 (import ./model :as gpt)
+(import ./mps :as gpu)
 (import ./train :as train)
 
 (def alphabet (range 32 127)) # printable ASCII, after corpus normalization
@@ -104,7 +105,9 @@
   (report "final" model holdout)
   model)
 
-(defn logits-window [model history limit]
+(defn logits-window [model history limit &opt prepared]
+  (when prepared
+    (break (gpu/prefill prepared (array/slice history (max 0 (- (length history) limit))))))
   (def cache (gpt/new-cache model))
   (var logits nil)
   (def start (max 0 (- (length history) limit)))
@@ -112,14 +115,14 @@
     (set logits (gpt/gpt nil model (history i) (- i start) cache)))
   [cache logits (- (length history) start)])
 
-(defn continue-story [rng model prefix count temperature]
+(defn continue-story [rng model prefix count temperature &opt prepared]
   (assert (> temperature 0.0) "temperature must be positive")
   (def context ((model :config) :context))
   (def history @[bos])
   (each b prefix (array/push history (byte-id b)))
   (def output @"")
   (buffer/push output prefix)
-  (var [cache logits pos] (logits-window model history context))
+  (var [cache logits pos] (logits-window model history context prepared))
   (repeat count
     (def probs (gpt/softmax nil (map (fn [x] (gpt/scale nil x (/ 1.0 temperature))) logits)))
     (def token (gpt/categorical rng probs))
@@ -127,8 +130,9 @@
     (buffer/push-byte output (+ token 32))
     (array/push history token)
     (if (< pos context)
-      (do (set logits (gpt/gpt nil model token pos cache)) (++ pos))
-      (do (def [c l p] (logits-window model history (- context (max 1 (div context 4)))))
+      (do (set logits (if prepared (gpu/decode prepared token pos cache)
+                           (gpt/gpt nil model token pos cache))) (++ pos))
+      (do (def [c l p] (logits-window model history (- context (max 1 (div context 4))) prepared))
           (set cache c) (set logits l) (set pos p))))
   (string output))
 
@@ -158,10 +162,13 @@
       (assert (= (length args) 4) "usage: eval MODEL VAL.txt")
       (report "reload" (load-story-model (args 2)) (read-stories (args 3))))
     "sample" (do
-      (assert (>= (length args) 3) "usage: sample MODEL [PROMPT] [BYTES] [SEED] [TEMPERATURE]")
+      (assert (<= 3 (length args) 8) "usage: sample MODEL [PROMPT] [BYTES] [SEED] [TEMPERATURE] [cpu|mps|metal]")
       (def model (load-story-model (args 2)))
       (def temperature (scan-number (get args 6 "0.65")))
       (assert (number? temperature) "expected numeric temperature")
+      (def backend (keyword (get args 7 "cpu")))
+      (assert (has-value? [:cpu :mps :metal] backend) "expected cpu, mps, or metal")
+      (def prepared (unless (= backend :cpu) (gpu/prepare model backend)))
       (print (continue-story (math/rng (train/positive-arg args 5 "42")) model
                        (get args 3 "Once upon a time, ")
                        (train/positive-arg args 4 "240") temperature)))

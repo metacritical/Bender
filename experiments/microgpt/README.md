@@ -88,3 +88,29 @@ The GPT-4 Clean run consumed 444,754 byte/EOS targets in 1,068.58 seconds on eig
 | Original | 123 | 1.805791 | 1.807468 |
 
 This is one run per corpus. The training samples are from different sources within the parent dataset, so the comparison does not isolate the effect of the cleaning rules. The GPT-4 Clean model learns plausible story openings but still generates malformed words and sentences.
+
+### Optional Metal inference for TinyStories
+
+The AI-authored GPU sampler supports `mps` (Apple Metal Performance Shaders)
+and `metal` (Bender's custom Metal kernel). CPU is still the default:
+
+```sh
+./build/bender experiments/microgpt/stories.ben sample stories.model 'Once upon a time, ' 24 42 0.65 mps
+./build/bender experiments/microgpt/check-mps.ben
+```
+
+The GPU path uses the existing checkpoint format. It uploads Float32
+projection weights once and batches prompt projections across the active
+context. During decoding each projection is a single-row product. Attention,
+RMS normalization, activations, residuals, sampling, and the KV cache stay
+on the CPU; activations are uploaded and results read back per projection.
+The explicit GPU choice errors if unavailable, with no CPU substitution for
+its projections. Training and evaluation are unchanged, and there is no ANE
+path. Rounding may change samples near categorical decision boundaries.
+
+The parity test compares prompt and incremental logits against the scalar
+model and checks completed dispatch counts. On the TinyStories 32K checkpoint,
+a single 24-byte sampling smoke on M2 Pro emitted identical text in CPU, MPS,
+and custom Metal modes (whole-process times about 0.08, 0.10, and 0.10 s).
+This is not a performance benchmark; no speedup is claimed. For this small
+model, per-projection transfers and synchronization can dominate.
