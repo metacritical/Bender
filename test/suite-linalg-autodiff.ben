@@ -101,6 +101,54 @@
   (linalg/grad (fn [a] (linalg/mean (linalg/sum a))) [x]))
 (assert-error-value "empty mean rejected" "linalg/grad: mean of an empty tensor is unsupported"
   (linalg/grad (fn [a] (linalg/mean (linalg/transpose a))) [(linalg/zeros 2 0)]))
+# Trace contributes only to the logical diagonal, even for a strided input.
+(def [trv trg] (linalg/value-and-grad (fn [a] (linalg/mul -3 (linalg/trace a))) [x]))
+(assert (= -15 trv) "scaled trace forward")
+(assert (deep= @[-3 0 0 -3] (arr (trg 0))) "trace diagonal receives the scaled adjoint")
+(def trflat (arr (trg 0)))
+(assert (= (string/format "%a" 0.0) (string/format "%a" (trflat 1))
+                                     (string/format "%a" (trflat 2))) "trace off-diagonal zeros are positive")
+(def [triv trig] (linalg/value-and-grad (fn [a] (linalg/mul math/inf (linalg/trace a))) [x]))
+(def trinf (arr (trig 0)))
+(assert (= math/inf triv (trinf 0) (trinf 3)) "infinite trace adjoint reaches both diagonal entries")
+(for j 1 3
+  (assert (= (string/format "%a" 0.0) (string/format "%a" (trinf j)))
+          "infinite trace adjoint leaves each off-diagonal entry positive zero"))
+(def [trsv trsg] (linalg/value-and-grad (fn [a] (def tr (linalg/trace a)) (linalg/mul tr tr)) [x]))
+(assert (and (= 25 trsv) (deep= @[10 0 0 10] (arr (trsg 0)))) "shared trace accumulates both scalar edges")
+(def trview (linalg/slice (linalg/from-array (range 1 21) 4 5) [1 4 2] [1 5 2]))
+(def [trvv trvg] (linalg/value-and-grad linalg/trace [trview]))
+(assert (and (= 26 trvv (linalg/trace trview)) (deep= [2 2] ((trvg 0) :shape))
+             (deep= @[1 0 0 1] (arr (trvg 0))) (= :f64 ((trvg 0) :dtype))
+             (= :cpu ((trvg 0) :device))) "strided offset trace uses the logical shape")
+(def tre (linalg/zeros 0 0))
+(def [trev treg] (linalg/value-and-grad linalg/trace [tre]))
+(assert (= (string/format "%a" trev) (string/format "%a" (linalg/trace tre))) "empty trace keeps the eager zero sign")
+(assert (and (deep= [0 0] ((treg 0) :shape)) (empty? (arr (treg 0)))) "empty trace adjoint keeps its shape")
+
+# Rectangular factors produce a square product. The adjoints are the two
+# transposed factors scaled by the upstream trace adjoint, not all-ones sums.
+(def tra (linalg/from-array [1 2 3 4 5 6] 2 3))
+(def trb (linalg/from-array [7 8 9 10 11 12] 3 2))
+(def [trpv trpg] (linalg/value-and-grad
+  (fn [a b] (linalg/mul -2 (linalg/trace (linalg/matmul a b)))) [tra trb]))
+(assert (= -424 trpv) "rectangular matmul trace value")
+(assert (deep= @[-14 -18 -22 -16 -20 -24] (arr (trpg 0))) "trace of matmul left adjoint")
+(assert (deep= @[-2 -8 -4 -10 -6 -12] (arr (trpg 1))) "trace of matmul right adjoint")
+(def trfa (linalg/reshape dx 1 2))
+(def trfb (linalg/reshape dy 2 1))
+(def [trxe trxg] (linalg/value-and-grad (fn [a b] (linalg/trace (linalg/matmul a b :fp :exact))) [trfa trfb]))
+(def [trfe trfg] (linalg/value-and-grad (fn [a b] (linalg/trace (linalg/matmul a b :fp :fma))) [trfa trfb]))
+(assert (and (= 0 trxe) (= (- (math/pow 2 -54)) trfe)) "trace of matmul preserves its explicit FP option")
+(assert (and (deep= (arr trfb) (arr (trfg 0))) (deep= (arr trfa) (arr (trfg 1)))
+             (deep= (arr (trxg 0)) (arr (trfg 0))) (deep= (arr (trxg 1)) (arr (trfg 1))))
+        "trace of matmul uses the same formal adjoint in both FP modes")
+(assert-error-value "non-square trace rejected" "linalg/grad: trace expects a square matrix"
+  (linalg/grad linalg/trace [tra]))
+(assert-error-value "rank-three trace rejected" "linalg/grad: trace expects a square matrix"
+  (linalg/grad linalg/trace [(linalg/ones 2 2 1)]))
+(assert-error-value "scalar trace rejected" "linalg/grad: trace expects a square matrix"
+  (linalg/grad (fn [a] (linalg/trace (linalg/sum a))) [x]))
 (assert-error "f32 input rejected" (linalg/grad (fn [a] (linalg/sum a)) [(linalg/ones 2 2 :dtype :f32)]))
 (def rng (linalg/rng 19)) (def control (linalg/rng 19))
 (assert-error-value "RNG node rejected" "linalg/grad: unsupported graph operation :rand" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/rand 2 2 :rng rng)))) [x]))
