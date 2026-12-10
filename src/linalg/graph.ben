@@ -36,6 +36,8 @@
     :split-head (la-head-shape op (la-shape-of (args 0)) attrs)
     :merge-heads (la-head-shape op (la-shape-of (args 0)) attrs)
     :attention (la-attention-shape (map la-shape-of args) (attrs :mask))
+    :linear (la-linear-shape (la-shape-of (args 0)) (la-shape-of (args 1)))
+    :relu (la-shape-of (args 0))
     :rmsnorm (la-shape-of (args 0))
     :pow (la-shape-of (args 0))
     (cond
@@ -192,6 +194,8 @@
                   :split-head (la-head-layout :split-head (a 0) at)
                   :merge-heads (la-head-layout :merge-heads (a 0) at)
                   :attention (la-attention (a 0) (a 1) (a 2) (at :mask))
+                  :linear (la-linear-cpu (a 0) (a 1))
+                  :relu (la-relu-cpu (a 0))
                   :rmsnorm (la-rmsnorm-cpu (a 0) (at :eps))
                   :mean (la-mean (a 0))
                   :std (la-std (a 0))

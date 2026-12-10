@@ -1,0 +1,33 @@
+# AI-authored CPU projection and activation kernels for the training frontend.
+
+(defn- la-linear-shape [a w]
+  (assert (and (>= (length a) 2) (= (length w) 2)
+               (= (get a (- (length a) 1)) (w 0)))
+          "linear: incompatible activation and weight shapes")
+  (tuple ;(tuple/slice a 0 -2) (w 1)))
+
+(defn- la-linear-flat [x]
+  (def shape (x :shape))
+  (def leading (tuple/slice shape 0 -2))
+  (linalg/reshape x [(la-numel-of leading) (get shape (- (length shape) 1))]))
+
+(defn- la-linear-cpu [x w]
+  (la-require-cpu x "linear")
+  (la-require-cpu w "linear")
+  (linalg/reshape (linalg/matmul (la-linear-flat x) w) (la-linear-shape (x :shape) (w :shape))))
+
+(defn- la-linear-vjp [x w g left right]
+  (def [dx dw] (la-matmul-vjp (la-linear-flat x) w (la-linear-flat g) left right []))
+  [(when left (linalg/reshape dx (x :shape))) dw])
+
+(defn- la-relu-cpu [x &opt g]
+  (la-require-cpu x "relu")
+  (def shape (x :shape))
+  (def data ((linalg/contiguous x) :data))
+  (def upstream (when g ((linalg/contiguous g) :data)))
+  (def result (la-new (x :dtype) shape :cpu))
+  (def out (result :data))
+  (for i 0 (la-numel-of shape)
+    (def a (get data i))
+    (put out i (if (> a 0) (if upstream (get upstream i) a) (if (= a a) 0.0 a))))
+  result)

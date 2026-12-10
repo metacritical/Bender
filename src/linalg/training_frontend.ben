@@ -29,10 +29,20 @@
   (reduce f initial layers))
 
 (defn linear
-  "Multiply rank-2 activations [rows,in] by weights [in,out]."
+  "Project CPU activations along the final axis with [in,out] weights."
   [x weights]
-  (assert (= 2 (length (x :shape)) (length (weights :shape))) "linear: expected two rank-2 tensors")
-  (linalg/matmul x weights))
+  (la-linear-shape (x :shape) (weights :shape))
+  (if (la-any-node x weights)
+    (la-node :linear [x weights] {})
+    (la-linear-cpu x weights)))
+
+(defn relu
+  "CPU rectified linear activation. The derivative at zero is zero."
+  [x]
+  (assert (linalg/tensor? x) "relu: expected tensor")
+  (if (get x :linalg/node)
+    (la-node :relu [x] {})
+    (do (la-cross) (la-relu-cpu x))))
 
 (defn residual
   "Add a residual branch with identical shape. Broadcasting is not allowed."
