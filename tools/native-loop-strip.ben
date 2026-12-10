@@ -724,7 +724,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (def spec (lsi/facts p))
     (put p :hcands nil)
     (put p :spec nil)
-    (def use-spec (not (deep= plain spec)))
+    # A vectorized kernel (tools/native-loop-strip-vector.ben) advances the
+    # loop's locals at H without their shadows: no header facts there.
+    (def use-spec (if (p :vector) false (not (deep= plain spec))))
     (put p :int-facts plain)
     (if (p :bytes-variant)
       (do (put p :bytes true) (emit-function out p tag) (put p :bytes false)))
