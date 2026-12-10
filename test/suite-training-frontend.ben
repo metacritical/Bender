@@ -36,4 +36,21 @@
 (assert (deep= @[1 -1] (linalg/to-array (rmsnorm (linalg/from-array [1e300 -1e300] [1 2])))))
 (assert-error "zero epsilon" (rmsnorm z :eps 0))
 (assert-error "nonfinite inputs" (rmsnorm (linalg/from-array [math/inf] 1)))
+(def packed (linalg/from-array (range 24) [2 2 6]))
+(def [q k v] (split-heads packed 3 :heads 2))
+(assert (deep= [2 2 2 1] (linalg/shape q)))
+(assert (deep= @[0 6 1 7 12 18 13 19] (linalg/to-array q)))
+(assert (deep= @[2 8 3 9 14 20 15 21] (linalg/to-array k)))
+(assert (deep= @[4 10 5 11 16 22 17 23] (linalg/to-array v)))
+(assert (deep= @[2 3 8 9 14 15 20 21] (linalg/to-array (merge-heads k))))
+(def [layout-loss [layout-grad]]
+  (linalg/value-and-grad
+    (fn [z]
+      (let [[a b c] (split-heads z 3 :heads 2)]
+        (linalg/sum (linalg/add (merge-heads a) (linalg/mul 2 (merge-heads c))))))
+    [packed]))
+(assert (= 292 layout-loss))
+(assert (deep= (array ;(map |(case (mod $ 6) 0 1 1 1 2 0 3 0 2) (range 24)))
+               (linalg/to-array layout-grad)))
+(assert-error "heads must divide the packed width" (split-heads packed 3 :heads 4))
 (end-suite)

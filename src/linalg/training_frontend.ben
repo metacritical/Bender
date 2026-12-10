@@ -48,3 +48,20 @@
   (if (get x :linalg/node)
     (la-node :rmsnorm [x] {:eps eps})
     (do (la-cross) (la-rmsnorm-cpu x eps))))
+
+(defn- head-layout [op x attrs]
+  (la-head-shape op (x :shape) attrs)
+  (if (get x :linalg/node)
+    (la-node op [x] attrs)
+    (do (la-cross) (la-head-layout op x attrs))))
+
+(defn split-heads
+  "Split [batch time fused-width] into part-major projections [batch heads time head-width]."
+  [x parts &named heads]
+  (la-head-shape :split-head (x :shape) {:parts parts :heads heads :part 0})
+  (tabulate parts |(head-layout :split-head x {:parts parts :heads heads :part $})))
+
+(defn merge-heads
+  "Merge [batch heads time head-width] into [batch time width]."
+  [x]
+  (head-layout :merge-heads x {}))

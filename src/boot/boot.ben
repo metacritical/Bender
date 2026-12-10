@@ -7710,7 +7710,7 @@
 ###
 
 (def- linalg-sources
-  ["device" "rng" "tensor" "shape" "elementwise" "gemm" "rmsnorm" "graph" "batch" "bprog" "autodiff" "linalg" "training_frontend"])
+  ["device" "rng" "tensor" "shape" "elementwise" "gemm" "rmsnorm" "head_layout" "graph" "batch" "bprog" "autodiff" "linalg" "training_frontend"])
 (each name linalg-sources
   (def path (string "src/linalg/" name ".ben"))
   (def p (parser/new))

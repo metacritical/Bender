@@ -1,0 +1,37 @@
+# AI-authored dense CPU head layout transforms and their inverse pullbacks.
+
+(defn- la-head-shape [op shape attrs]
+  (if (= op :split-head)
+    (do
+      (assert (= 3 (length shape)) "split-heads: expected [batch time fused-width]")
+      (def h (attrs :heads)) (def parts (attrs :parts)) (def part (attrs :part))
+      (assert (and (int? h) (> h 0) (int? parts) (> parts 0)
+                   (int? part) (<= 0 part) (< part parts) (> (shape 2) 0)
+                   (= 0 (mod (shape 2) (* h parts)))) "split-heads: invalid packed shape")
+      [(shape 0) h (shape 1) (div (shape 2) (* h parts))])
+    (do
+      (assert (and (= 4 (length shape)) (> (shape 1) 0) (> (shape 3) 0))
+              "merge-heads: expected [batch heads time head-width]")
+      [(shape 0) (shape 2) (* (shape 1) (shape 3))])))
+
+(defn- la-head-layout [op x attrs &opt input-shape]
+  (la-require-cpu x "head layout")
+  (def backward (not (nil? input-shape)))
+  (def shape (or input-shape (x :shape)))
+  (def out-shape (la-head-shape op shape attrs))
+  (def split (= op :split-head))
+  (def [b h t d] (if split out-shape shape))
+  (def parts (if split (attrs :parts) 1))
+  (def part (if split (attrs :part) 0))
+  (def src ((linalg/contiguous x) :data))
+  (def out (la-new (x :dtype) (if backward shape out-shape) :cpu))
+  (def dst (out :data))
+  (for batch 0 b
+    (for head 0 h
+      (for time 0 t
+        (def packed (* d (+ head (* h (+ part (* parts (+ time (* t batch))))))))
+        (def heads (* d (+ time (* t (+ head (* h batch))))))
+        (for j 0 d
+          (def i (+ packed j)) (def k (+ heads j))
+          (if (not= split backward) (put dst k (get src i)) (put dst i (get src k)))))))
+  out)
