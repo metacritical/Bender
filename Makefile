@@ -1477,6 +1477,11 @@ test-game-work-policy:
 test-panel-scope:
 	$(PYTHON) -B bench/test_panel_scope.py
 
+# AI-authored normalized warm-hex clock receipt replay (synthetic data only).
+.PHONY: test-hex-warm-receipts
+test-hex-warm-receipts:
+	$(PYTHON) -B bench/micro/test_hex_warm_receipt.py
+
 # AI-authored opt-in matrix-fill differential checks (no timing).
 .PHONY: test-matrix-fill
 test-matrix-fill: $(BENDER_TARGET)
