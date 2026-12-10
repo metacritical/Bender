@@ -55,8 +55,11 @@ def instrument(source):
 def compare_ports(work,env,expected):
     from lru_c_trace import commands as c_commands
     from lru_julia_trace import commands as julia_commands
+    from lru_rust_trace import commands as rust_commands
+    from lru_sbcl_trace import commands as sbcl_commands
 
-    for name,commands in (('C',c_commands),('Julia',julia_commands)):
+    for name,commands in (('C',c_commands),('Julia',julia_commands),
+                          ('SBCL',sbcl_commands),('Rust',rust_commands)):
         stage = work/name.lower()
         stage.mkdir()
         child = dict(env)
