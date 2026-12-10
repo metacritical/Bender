@@ -84,6 +84,7 @@
 (def- stack-ok "!(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack)")
 
 (defn- local [slot type] (string (if (= type :num) "nxls_d" "nxls_b") slot "_"))
+(def- int-cmp {"isless" "<" "isgreater" ">" "islessequal" "<=" "isgreaterequal" ">=" "==" "==" "!=" "!="})
 (defn- pub-value [slot t facts]
   (def f (if (= t :num) (if facts (facts slot) nil) nil))
   (if (if f (not (f 2)) false)
@@ -251,6 +252,18 @@
             (out "__asm__ volatile(\"\" : \"+w\"(nxls_q_));")
             (out (local dst :num) " = " lhs " / nxls_q_; }"))
         (out (local dst :num) " = " lhs " " sym " " rhs ";")))
+    # AI-authored (Phase 3h step 8): integers with facts compare exactly on
+    # their shadows (-0.0 and 0 are both 0; no NaN).
+    (if (if (lsp/compare-ops op) true (lsp/compare-imm-ops op))
+      (do (def kf ((p :int-facts) pc))
+          (def f (if (lsp/compare-ops op) (lsp/compare-ops op) (lsp/compare-imm-ops op)))
+          (if (if (kf (uses 0)) (if (lsp/compare-ops op) (kf (uses 1)) true) false)
+            (do (out (local dst :bool) " = (" (lsi/shadow (local (uses 0) :num)) " " (int-cmp f) " "
+                     (if (lsp/compare-ops op) (lsi/shadow (local (uses 1) :num)) (lsi/int-literal (args 2))) ");")
+                true)
+            false))
+      false)
+    nil
     (lsp/compare-ops op)
     (out (local dst :bool) " = " (lsp/compare-expr (lsp/compare-ops op) (local (uses 0) :num) (local (uses 1) :num)) ";")
     (lsp/compare-imm-ops op)
@@ -696,8 +709,16 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (def hc @{})
     (def written @{})
     (each slot (p :written) (put written slot true))
+    # Invariant numbers compared in the region join them (a bound narrows a
+    # counter's fact on the loop edges).
+    (def compared @{})
+    (loop [q :range-to [(p :H) (p :L)]]
+      (def row ((p :rows) q))
+      (if (lsp/compare-ops (row :op)) (each u (row :uses) (put compared u true)))
+      (if (lsp/compare-imm-ops (row :op)) (put compared ((row :uses) 0) true)))
     (eachp [slot g] (p :guards)
-      (if (if (= g :num) (written slot) false) (put hc slot [-2147483648 2147483647 false])))
+      (if (if (= g :num) (if (written slot) true (compared slot)) false)
+        (put hc slot [-2147483648 2147483647 false])))
     (put p :hcands hc)
     (put p :spec flag)
     (def spec (lsi/facts p))

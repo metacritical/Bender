@@ -317,6 +317,42 @@
         ok)
     false))
 
+# AI-authored (Phase 3h step 8): a conditional jump right after the compare
+# that defines its condition (the jump's only predecessor) narrows the
+# compared facts on each edge: integers are ordered (no NaN), so x < y false
+# is y <= x. Only facts are narrowed; nothing is assumed about other values.
+(def- cmp-ops {'lt [:lt false] 'lte [:le false] 'gt [:lt true] 'gte [:le true]
+               'ltim [:lt false] 'gtim [:lt true]})
+
+(defn- narrow-cond [row facts truth]
+  (def c (cmp-ops (row :op)))
+  (def uses (row :uses))
+  (def imm (if (= (row :op) 'ltim) true (= (row :op) 'gtim)))
+  (def xs (uses 0))
+  (def ys (if imm nil (uses 1)))
+  (def xf (facts xs))
+  (def yf (if imm [((row :args) 2) ((row :args) 2) false] (facts ys)))
+  (if (if c (if xf yf false) false)
+    (do
+      # a REL b with REL < or <=: swapped for gt/gte, negated when false.
+      (var sa (if (c 1) ys xs)) (var fa (if (c 1) yf xf))
+      (var sb (if (c 1) xs ys)) (var fb (if (c 1) xf yf))
+      (var strict (= (c 0) :lt))
+      (if (not truth)
+        (do (def t1 sa) (def t2 fa)
+            (set sa sb) (set fa fb) (set sb t1) (set fb t2)
+            (set strict (not strict))))
+      (def k (if strict 1 0))
+      (def na [(fa 0) (min (fa 1) (- (fb 1) k)) (fa 2)])
+      (def nb [(max (fb 0) (+ (fa 0) k)) (fb 1) (fb 2)])
+      (if (if (<= (na 0) (na 1)) (if (<= (nb 0) (nb 1)) (not= sa sb) false) false)
+        (do (def out (table/clone facts))
+            (if sa (put out sa na))
+            (if sb (put out sb nb))
+            out)
+        nil))
+    nil))
+
 (defn facts
   "pc -> (slot -> fact) known before each op of the region [:H, :L] of p.
   p: :rows :H :L, optional :seed (slot -> fact at :H), :hcands (speculated
@@ -340,6 +376,22 @@
         (do (if (nil? (back t)) (put back t @[])) (array/push (back t) pc)))
       (++ i))
     (++ pc))
+  # Conditional jumps whose condition the previous row compares.
+  (def conds @{})
+  (set pc (+ h 1))
+  (while (<= pc l)
+    (def row (rows pc))
+    (def prev (rows (- pc 1)))
+    (def ps (preds pc))
+    (if (if (if (= (row :op) 'jmpif) true (= (row :op) 'jmpno))
+          (if (cmp-ops (prev :op))
+            (if (= ((prev :defs) 0) ((row :args) 0))
+              (if ps (if (= 1 (length ps)) (if (= (ps 0) (- pc 1)) (nil? (back pc)) false) false) false)
+              false)
+            false)
+          false)
+      (put conds pc prev))
+    (++ pc))
   # cand: header -> candidate facts (nil: not yet known, the forward facts).
   (def cand @{})
   (if (p :hcands) (put cand h (p :hcands)))
@@ -349,6 +401,8 @@
   (while again
     (set before @{h (if (cand h) (table/clone (cand h)) (if (p :seed) (table/clone (p :seed)) @{}))})
     (def after @{})
+    (def edge @{})
+    (defn edge-of [a b] (def e (edge (string a ":" b))) (if e e (after a)))
     (set pc h)
     (while (<= pc l)
       (if (> pc h)
@@ -357,13 +411,22 @@
           (var acc nil)
           (var i 0)
           (while (< i (length ps))
-            (def a (after (ps i)))
+            (def a (if (after (ps i)) (edge-of (ps i) pc) nil))
             (if a (set acc (if (nil? acc) a (meet acc a))))
             (++ i))
           (if (nil? acc) (set acc @{}))
           (if (back pc) (if (cand pc) (set acc (meet acc (cand pc)))))
           (put before pc acc)))
       (put after pc (transfer p (rows pc) pc (before pc)))
+      (def cmp (conds pc))
+      (if cmp
+        (do (def row (rows pc))
+            (def taken (+ pc ((row :args) 1)))
+            (def jt (= (row :op) 'jmpif))
+            (def ft (narrow-cond cmp (after pc) jt))
+            (def ff (narrow-cond cmp (after pc) (not jt)))
+            (if ft (put edge (string pc ":" taken) ft))
+            (if ff (put edge (string pc ":" (+ pc 1)) ff))))
       (++ pc))
     (set again false)
     (++ rounds)
@@ -378,7 +441,7 @@
           (var lf nil)
           (var j 0)
           (while (< j (length bs))
-            (def a (after (bs j)))
+            (def a (edge-of (bs j) t))
             (set lf (if (nil? lf) a (meet lf a)))
             (++ j))
           (def nc (if (> rounds 32) @{} (widen (before t) lf)))
