@@ -803,6 +803,15 @@ test-nursery-pacing-policy:
 	@test -z '$(RUN)' || { echo 'test-nursery-pacing-policy does not support cross-RUN' >&2; exit 1; }
 	HOSTCC='$(HOSTCC)' $(PYTHON) -B bench/micro/extended/check-nursery-pacing-policy.py
 
+# AI-authored promotion input/route checks through the real collector.
+.PHONY: test-gc-promotion-route
+test-gc-promotion-route: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -Isrc/core $(LDFLAGS) test/c/test-gc-promotion-route.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-gc-promotion-route
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_GC_MAJOR_LOG=0 BENDER_GC_ARENA=$$arena \
+			BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/test-gc-promotion-route || exit 1; \
+	done
+
 # AI-authored collection-callback reentrancy regression, both arena modes.
 .PHONY: test-gc-reentrant
 test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
