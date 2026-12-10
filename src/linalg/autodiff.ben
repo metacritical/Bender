@@ -124,21 +124,27 @@
           (la-opts [:threads ((n :attrs) :threads) :fp ((n :attrs) :fp)])
           (put kinds n :tensor))
       (get {:add true :sub true :mul true :div true} op)
-        (do (unless (and (= 2 (length args))
-                         (la-ad-arg? (args 0)) (la-ad-arg? (args 1))
-                         (or (number? (args 0)) (number? (args 1))
-                             (deep= ((args 0) :shape) ((args 1) :shape))))
-              (error "linalg/grad: elementwise shapes must match or be numeric scalar constants"))
+        (do (unless (and (= 2 (length args)) (la-ad-arg? (args 0)) (la-ad-arg? (args 1)))
+              (error "linalg/grad: invalid elementwise operands"))
             (def ka (la-ad-kind (args 0) kinds)) (def kb (la-ad-kind (args 1) kinds))
-            (when (and (not= ka kb) (or (and (= ka :scalar) (la-ad-node? (args 0)))
-                                         (and (= kb :scalar) (la-ad-node? (args 1)))))
-              (error "linalg/grad: differentiable scalar broadcasting unsupported"))
+            (when (and (= ka :tensor kb) (not (deep= ((args 0) :shape) ((args 1) :shape))))
+              (error "linalg/grad: elementwise tensor shapes must match"))
+            (when (and (not= ka kb) (not (or (= op :add) (= op :sub)))
+                       (la-ad-node? (if (= ka :scalar) (args 0) (args 1))))
+              (error "linalg/grad: differentiable scalar broadcasting requires add or sub"))
             (put kinds n (if (and (= ka :scalar) (= kb :scalar)) :scalar :tensor)))
       (errorf "linalg/grad: unsupported graph operation %v" op))))
 
 (defn- la-ad-acc [grads x v]
   (when (la-ad-node? x)
     (put grads x (if (get grads x) (linalg/add (grads x) v) v))))
+(defn- la-ad-additive-back [grads x value g negate]
+  (when (la-ad-node? x)
+    # A scalar graph edge reused for each output cell collects all of their
+    # cotangents. Reduce in the existing logical sum order, including views.
+    (def part (if (and (number? value) (not (number? g))) (la-sum g) g))
+    (la-ad-acc grads x (if negate (linalg/mul -1 part) part))))
+
 (defn- la-ad-cat-back [args axis grad grads]
   (def strides (grad :strides))
   (var start (grad :offset))
@@ -225,8 +231,8 @@
       (let [b (args 1) bv (la-ad-val b vals)]
         # Dot has the same product pullback, with a scalar upstream adjoint.
         (case (if (= op :dot) :mul op)
-          :add (do (la-ad-acc grads a g) (la-ad-acc grads b g))
-          :sub (do (la-ad-acc grads a g) (when (la-ad-node? b) (la-ad-acc grads b (linalg/mul -1 g))))
+          :add (do (la-ad-additive-back grads a av g false) (la-ad-additive-back grads b bv g false))
+          :sub (do (la-ad-additive-back grads a av g false) (la-ad-additive-back grads b bv g true))
           :mul (do (when (la-ad-node? a) (la-ad-acc grads a (linalg/mul g bv)))
                    (when (la-ad-node? b) (la-ad-acc grads b (linalg/mul g av))))
           :div (do (when (la-ad-node? a) (la-ad-acc grads a (linalg/div g bv)))
@@ -237,8 +243,11 @@
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
   matmul, Gram, square matrix powers with nonnegative safe-integer exponents, same-shape
-  dot, same-shape/scalar elementwise ops, transpose, cat,
+  dot, same-shape or numeric-constant elementwise ops, transpose, cat,
   trace, sum, nonempty mean, and sample std, with scalar-node arithmetic.
+  Add/subtract also broadcast a differentiable numeric scalar over a tensor;
+  the scalar cotangent is the logical sum of output cotangents (negated on
+  the right of subtraction). Tensor-to-tensor broadcasting is unsupported.
   The sample std pullback requires at least two elements and a finite,
   positive forward deviation for a differentiated operand.
   This approximates formal real derivatives, not derivatives of rounding.

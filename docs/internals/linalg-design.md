@@ -820,9 +820,12 @@ empty mean is rejected before graph evaluation in this API only. Sample
 standard deviation preserves the existing forward reduction; its pullback
 multiplies the incoming scalar by `(x - mean(x)) / std(x) / (n - 1)`. The
 reverse-mode API requires at least two elements and rejects differentiated
-standard deviations that evaluate to zero, infinity, or NaN. Differentiable
-scalar broadcasting and general tensor
-broadcasting are rejected. The VJPs approximate real-valued derivatives, not
+standard deviations that evaluate to zero, infinity, or NaN. Add and subtract
+can broadcast a differentiable numeric scalar over a tensor. The scalar edge
+sums the output cotangent in logical reduction order and negates it on the
+right of subtraction; the tensor edge retains its shape. A rank-zero tensor
+remains a tensor. Differentiable scalar multiplication/division broadcasts and
+unequal tensor shapes remain unsupported. The VJPs approximate real-valued derivatives, not
 derivatives of rounding. Reachable unsupported and RNG graph nodes are rejected
 before graph evaluation. Arbitrary callback effects during graph construction
 cannot be prevented or rolled back; mutated or forged graph/tensor metadata and

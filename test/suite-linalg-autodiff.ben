@@ -103,7 +103,50 @@
 (assert (deep= [2 0] ((zg 0) :shape)) "empty gradient shape")
 (assert-error "tensor loss rejected" (linalg/grad (fn [a] a) [x]))
 (assert-error "broadcast rejected" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/ones 1 2)))) [x]))
-(assert-error "differentiable scalar broadcast rejected" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/sum a)))) [x]))
+(assert-error-value "differentiable scalar multiply broadcast still rejected" "linalg/grad: differentiable scalar broadcasting requires add or sub"
+  (linalg/grad (fn [a] (linalg/sum (linalg/mul a (linalg/sum a)))) [x]))
+(assert-error-value "differentiable scalar divide broadcast still rejected" "linalg/grad: differentiable scalar broadcasting requires add or sub"
+  (linalg/grad (fn [a] (linalg/sum (linalg/div (linalg/sum a) a))) [x]))
+(assert-error "rank-zero tensor is not a numeric scalar for autodiff broadcasting"
+  (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/ones [])))) [x]))
+
+# Nonuniform weights make the scalar contribution a sum, not a count.
+(def bias (linalg/from-array [2 3 4] 3))
+(def ad-weights (linalg/from-array [2 -1 4 3] 2 2))
+(each spec [[linalg/add false 96 1 1] [linalg/add true 96 1 1]
+            [linalg/sub false -48 1 -1] [linalg/sub true 48 -1 1]]
+  (def [op scalar-first loss tx ts] spec)
+  (def [actual gs] (linalg/value-and-grad
+    (fn [a b]
+      (def s (linalg/sum b))
+      (linalg/dot (if scalar-first (op s a) (op a s)) ad-weights)) [x bias]))
+  (assert (= actual loss) "scalar broadcast forward")
+  (assert (deep= (arr (linalg/mul tx ad-weights)) (arr (gs 0))) "broadcast tensor cotangent")
+  (assert (deep= (array/new-filled 3 (* 8 ts)) (arr (gs 1))) "broadcast scalar cotangent reduces all weights"))
+(def [shared-v shared-g] (linalg/value-and-grad
+  (fn [a] (def s (linalg/sum a)) (linalg/sum (linalg/add (linalg/transpose a) s))) [view]))
+(assert (and (= 50 shared-v) (deep= @[5 5 5 5] (arr (shared-g 0)))) "strided shared scalar/tensor source")
+(def [empty-v empty-g] (linalg/value-and-grad
+  (fn [a b] (linalg/sum (linalg/sub a (linalg/sum b)))) [e0 bias]))
+(assert (and (= empty-v 0) (deep= [2 0] ((empty-g 0) :shape)) (empty? (arr (empty-g 0)))
+             (deep= @[0 0 0] (arr (empty-g 1)))) "empty broadcast has zero scalar cotangent")
+(def [empty-left-v empty-left-g] (linalg/value-and-grad
+  (fn [a b] (linalg/sum (linalg/sub (linalg/sum b) a))) [e0 bias]))
+(each v (arr (empty-g 1))
+  (assert (= (string/format "%a" +0.0) (string/format "%a" v)) "empty right scalar cotangent negates the sum identity"))
+(each v (arr (empty-left-g 1))
+  (assert (= (string/format "%a" -0.0) (string/format "%a" v)) "empty left scalar cotangent retains the sum identity"))
+(assert (= empty-left-v 0) "empty left-scalar subtraction preserves forward sum")
+# The incoming cotangent is the transpose of nonuniform weights, not the
+# original contiguous tensor; reducing and assigning both must use its view.
+(def [strided-v strided-g] (linalg/value-and-grad
+  (fn [a b] (linalg/dot (linalg/transpose (linalg/add a (linalg/sum b))) ad-weights)) [x bias]))
+(assert (and (= 91 strided-v) (deep= @[2 4 -1 3] (arr (strided-g 0)))
+             (deep= @[8 8 8] (arr (strided-g 1)))) "broadcast with transposed output cotangent")
+(def [atom-v atom-g] (linalg/value-and-grad
+  (fn [a b] (linalg/sum (linalg/sub (linalg/sum b) a))) [(linalg/fill 2 []) bias]))
+(assert (and (= 7 atom-v) (deep= [] ((atom-g 0) :shape)) (deep= @[-1] (arr (atom-g 0)))
+             (deep= @[1 1 1] (arr (atom-g 1)))) "rank-zero tensor and numeric scalar are distinct")
 # The nonsymmetric matrix and weight do not commute. Constants below
 # come from repeated product differentiation in each coordinate direction.
 (def pow-view (linalg/slice (linalg/from-array [99 1 99 2 99 3 99 4] 2 4) :all [1 4 2]))
