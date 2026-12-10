@@ -8,7 +8,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from qualification_runtime import build_image, check_output, regression_cli, run
-from lru_variants import live_count_variant, reuse_node_variant, stable_length_variant
+from lru_variants import live_count_variant, reuse_node_variant, reuse_node_with_writes_variant, stable_length_variant
 
 CAPACITIES = (1, 2, 3, 7, 16, 31)
 DRIVER = r'''
@@ -111,6 +111,7 @@ def check(bender, native, work, env):
         cases.append((cap, encoded.encode("ascii"), expected, len(ops), evictions))
     variants = (("stock", core, "true"), ("live-count", live_count_variant(core), "false"),
                 ("stable-length", stable_length_variant(core), "true"),
+                ("reuse-with-writes", reuse_node_with_writes_variant(core), "true"),
                 ("reuse-nodes", reuse_node_variant(core), "true"))
     for name, body, expected_length in variants:
         src = work / (name + ".ben")
@@ -118,9 +119,9 @@ def check(bender, native, work, env):
         src.write_text(body + f"\n(def expect-len {expected_length})\n" + DRIVER,
                        encoding="utf-8")
         build_image(bender, src, app, work, env, native)
+        child = env if name in ('stock','live-count') else {**env,'BENDER_HEAP_VERIFY':'1','BENDER_GC_VERIFY':'1'}
         for cap, data, expected, _, _ in cases:
             for mode, argv in (("VM", [bender, "--no-jit", src]), ("AOT", [app])):
-                child = {**env, 'BENDER_HEAP_VERIFY':'1', 'BENDER_GC_VERIFY':'1'} if name in ('stable-length','reuse-nodes') else env
                 result = run(argv, work, child, input_bytes=data)
                 check_output(result, expected, f"LRU {name} {mode} cap={cap}")
     states = 2 * len(variants) * sum(row[3] for row in cases)

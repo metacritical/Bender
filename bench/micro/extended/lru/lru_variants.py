@@ -83,3 +83,19 @@ def stable_length_variant(source):
         (push-back lru old)''', '''        (def fresh @[key value nil nil])
         (put m key fresh)
         (push-back lru fresh)''')
+
+
+def reuse_node_with_writes_variant(source):
+    # AI-authored paired control: reuse the node but retain stock length writes.
+    return replace_once(reuse_node_variant(source), '''        (put m (old 0) nil)
+        (put old 0 key)
+        (put old 1 value)
+        (put m key old)
+        (push-back lru old)
+        lru)''', '''        (put m (old 0) nil)
+        (put lru :len (- (lru :len) 1))
+        (put old 0 key)
+        (put old 1 value)
+        (put m key old)
+        (push-back lru old)
+        (put lru :len (+ (lru :len) 1)))''')

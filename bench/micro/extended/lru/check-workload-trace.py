@@ -9,7 +9,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE),str(HERE.parent)]
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
-from lru_variants import limb_variant, live_count_variant, mask_floor_variant, reuse_node_variant, stable_length_variant
+from lru_variants import (limb_variant, live_count_variant, mask_floor_variant, reuse_node_variant,
+                          reuse_node_with_writes_variant, stable_length_variant)
 from lru_workload_trace import CASES, oracle
 
 WITNESS = r'''# Diagnostic only: observe actual deletes, then traverse the resulting list.
@@ -109,7 +110,8 @@ def check(bender,native,work,env):
     live = live_count_variant(stock)
     variants = {'stock':stock,'live-count':live,'limbs':limb_variant(stock),'live-limbs':limb_variant(live),
                 'mask-floor':mask_floor_variant(stock),'live-mask-floor':mask_floor_variant(live),
-                'stable-length':stable_length_variant(stock),'reuse-nodes':reuse_node_variant(stock)}
+                'stable-length':stable_length_variant(stock),'reuse-with-writes':reuse_node_with_writes_variant(stock),
+                'reuse-nodes':reuse_node_variant(stock)}
     expected = {case:oracle(*case) for case in CASES}
     if ports == '1':
         compare_ports(work,env,expected,full == '1')

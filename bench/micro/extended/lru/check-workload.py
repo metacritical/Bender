@@ -10,7 +10,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
 from lru_variants import (LCG_LIMBS, LCG_MASK_FLOOR, LCG_STOCK, limb_variant, live_count_variant,
-                          mask_floor_variant, reuse_node_variant, stable_length_variant)
+                          mask_floor_variant, reuse_node_variant, reuse_node_with_writes_variant,
+                          stable_length_variant)
 from lru_reuse_witness import expected_node_work, instrument_node_work
 
 MASK = (1 << 31)-1
@@ -134,7 +135,8 @@ def check(bender,native,work,env):
                 ('live-limbs-witness',diagnostic(limb_variant(live),True),True),
                 ('mask-floor-witness',diagnostic(mask_floor_variant(stock),False),True),
                 ('live-mask-floor-witness',diagnostic(mask_floor_variant(live),True),True)]
-    controls = {'stock':stock,'stable-length':stable_length_variant(stock),'reuse-nodes':reuse_node_variant(stock)}
+    controls = {'stock':stock,'stable-length':stable_length_variant(stock),
+                'reuse-with-writes':reuse_node_with_writes_variant(stock),'reuse-nodes':reuse_node_variant(stock)}
     programs.extend((kind,text,False) for kind,text in controls.items() if kind != 'stock')
     ledger = {kind+'-node-work':kind for kind in controls}
     programs.extend((label,instrument_node_work(controls[kind],kind),False) for label,kind in ledger.items())
