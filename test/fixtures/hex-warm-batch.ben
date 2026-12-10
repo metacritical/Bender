@@ -1,0 +1,51 @@
+# AI-authored normalized, untimed correctness driver for stock format/scan.
+(defn round-trip [values]
+  (var total 0)
+  (var i 0)
+  (each n values
+    (def text (string/format "%x" n))
+    (def parsed (scan-number text 16))
+    (unless (= n parsed) (error "hex mismatch"))
+    (++ i)
+    (+= total (+ (* i parsed) (length text))))
+  total)
+
+(defn read-batch [path]
+  # At most 1000 fields, each 10 decimal digits followed by one LF.
+  # Read a single extra byte to detect overlong input, then close before
+  # parsing or invoking the round-trip kernel.
+  (def file (file/open path :rb))
+  (unless file (error "invalid UInt32 input batch"))
+  (def bytes (with [f file file/close] (file/read f 11001)))
+  (unless (and bytes (<= (length bytes) 11000))
+    (error "invalid UInt32 input batch"))
+  (def values @[])
+  (var value 0)
+  (var digits 0)
+  (each byte bytes
+    (if (= byte 10)
+      (do
+        (when (or (= digits 0) (= (length values) 1000))
+          (error "invalid UInt32 input batch"))
+        (array/push values value)
+        (set value 0)
+        (set digits 0))
+      (do
+        (unless (and (<= 48 byte 57) (< digits 10)
+                     (or (= digits 0) (not= value 0)))
+          (error "invalid UInt32 input batch"))
+        (set value (+ (* 10 value) (- byte 48)))
+        (when (> value 4294967295) (error "invalid UInt32 input batch"))
+        (++ digits))))
+  (when (or (not= digits 0) (empty? values))
+    (error "invalid UInt32 input batch"))
+  values)
+
+(def args (dyn :args))
+(unless (= 2 (length args)) (error "invalid UInt32 input batch"))
+(def values (read-batch (args 1)))
+(def warm (round-trip values))
+(def measured (round-trip values))
+(assert (= warm measured))
+(printf "%d %d" (length values) measured)
+(os/exit 0)
