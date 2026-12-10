@@ -102,6 +102,53 @@ class MassWork(unittest.TestCase):
                 self.assertEqual(verify_work(raw, ROLE, STEPS, sites, 'synthetic exact work'),
                                  {**route, 'pairs': PAIRS, 'load_site_hits': (PAIRS,) * sites})
 
+    def test_full_size_work_accepts_exact_counts_in_both_variants(self):
+        for steps, pairs in ((5_000_000, 50_000_000), (8_000_000, 80_000_000)):
+            route = spec_record(active=steps) + exit_record(exits=steps)
+            for sites in (2, 6):
+                with self.subTest(steps=steps, sites=sites):
+                    hits = (pairs,) * sites
+                    raw = route + work_record(sites, pairs=pairs, hits=hits)
+                    self.assertEqual(verify_work(raw, ROLE, steps, sites, 'synthetic full-size'),
+                                     {'active': steps, 'range_refused': 0, 'generic_active': 0,
+                                      'refused': 0, 'exits': steps, 'interrupts': 0,
+                                      'pairs': pairs, 'load_site_hits': hits})
+
+    def test_full_size_work_cannot_be_truncated_or_one_short(self):
+        for steps, pairs in ((5_000_000, 50_000_000), (8_000_000, 80_000_000)):
+            route = spec_record(active=steps) + exit_record(exits=steps)
+            for sites in (2, 6):
+                hits = (pairs,) * sites
+                good = work_record(sites, pairs=pairs, hits=hits)
+                for label, raw in (
+                    ('truncated inside final site count', route + good[:-2] + b'\n'),
+                    ('truncated final site', route + work_record(sites, pairs=pairs, hits=hits[:-1])),
+                    ('final site one short', route + work_record(sites, pairs=pairs,
+                                                                 hits=hits[:-1] + (pairs-1,))),
+                    ('pair count one short', route + work_record(sites, pairs=pairs-1, hits=hits)),
+                    ('entry count one short', spec_record(active=steps-1) + exit_record(exits=steps) + good),
+                    ('exit count one short', spec_record(active=steps) + exit_record(exits=steps-1) + good),
+                ):
+                    with self.subTest(steps=steps, sites=sites, label=label), self.assertRaises(ValueError):
+                        verify_work(raw, ROLE, steps, sites, label)
+
+    def test_full_size_stock_continuation_requires_independent_pair_counts(self):
+        for steps in (5_000_000,8_000_000):
+            with self.subTest(steps=steps):
+                routes = spec_record(active=steps+1) + exit_record(refused=1, exits=steps+1)
+                pairs = steps*10-3
+                work = work_record(6,pairs=pairs,hits=(pairs,)*6)
+                frame = b'nbody-mass-frame-v1 pairs=1 inner=2\n'
+                exact = verify_work(routes+work+frame,ROLE,steps,6,'observed full stock')
+                self.assertEqual(exact['pairs']+exact['frame_pairs']+exact['inner_pairs'],steps*10)
+                for bad in (b'',frame+frame,frame.replace(b'inner=2',b'inner=1'),
+                            frame.replace(b'pairs=1 inner=2',b'pairs=2 inner=1')):
+                    with self.assertRaises(ValueError):
+                        verify_work(routes+work+bad,ROLE,steps,6,'bad continuation record')
+                with self.assertRaises(ValueError):
+                    verify_work(routes+work_record(2,pairs=pairs,hits=(pairs,)*2)+frame,
+                                ROLE,steps,2,'reuse cannot borrow stock continuation')
+
     def test_aggregate_equality_cannot_hide_per_site_skew(self):
         for sites in (2, 6):
             hits = (PAIRS-1, PAIRS+1) + (PAIRS,) * (sites-2)

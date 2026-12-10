@@ -5,12 +5,13 @@ MASS_LOAD = 'Bender nxls_el_ = nxls_e7_[nxls_ix_];'
 PAIR_PC = {6:62,2:58}
 REPORT = r'''
 #include <stdio.h>
-static unsigned long long nbody_mass_pairs, nbody_mass_sites[@SITES@];
+static unsigned long long nbody_mass_pairs, nbody_mass_sites[@SITES@], nbody_mass_frame_pairs, nbody_mass_inner_pairs;
 static void __attribute__((destructor)) nbody_mass_report(void) {
     fprintf(stderr, "nbody-mass-work-v1 pairs=%llu", nbody_mass_pairs);
     for (unsigned i = 0; i < @SITES@; ++i)
         fprintf(stderr, " site%u=%llu", i, nbody_mass_sites[i]);
     fputc('\n', stderr);
+    fprintf(stderr, "nbody-mass-frame-v1 pairs=%llu inner=%llu\n", nbody_mass_frame_pairs, nbody_mass_inner_pairs);
 }
 '''
 
@@ -22,7 +23,7 @@ ROUTE = re.compile(rb'loop-strip-probe '+SYMBOL+rb' refused='+UINT+
                    rb' exits='+UINT+rb' interrupts='+UINT+rb'\n')
 
 
-def verify_records(raw,role,steps,label):
+def verify_records(raw,role,steps,label,*,resumed=False):
     if not isinstance(role,str) or not re.fullmatch(r'[0-9]+',role) or type(steps) is not int or steps <= 0:
         raise ValueError(f'{label}: invalid mass route identity or step count')
     spec, route = {}, {}
@@ -36,31 +37,47 @@ def verify_records(raw,role,steps,label):
             raise ValueError(f'{label}: unexpected or duplicate mass route record: {line[:160]!r}')
         records[match[1]] = tuple(map(int,match.groups()[1:]))
     symbol = f'nxls_nx_{role}_2'.encode('ascii')
-    if spec.get(symbol) != (steps,0,0) or route.get(symbol) != (0,steps,0):
+    entries = steps + int(resumed)
+    if spec.get(symbol) != (entries,0,0) or route.get(symbol) != (int(resumed),entries,0):
         raise ValueError(f'{label}: mass strip did not complete the exact specialized route: '
                          f'{spec.get(symbol)!r} {route.get(symbol)!r}')
-    return {'active':steps,'range_refused':0,'generic_active':0,'refused':0,'exits':steps,'interrupts':0}
+    return {'active':entries,'range_refused':0,'generic_active':0,
+            'refused':int(resumed),'exits':entries,'interrupts':0}
 
 
 def verify_work(raw,role,steps,sites,label):
     if sites not in PAIR_PC:
         raise ValueError(f'{label}: unsupported mass-load site count')
-    work, routes = [], []
+    work, frame, routes = [], [], []
     for line in raw.splitlines(keepends=True):
-        (work if line.startswith(b'nbody-mass-work-v1 ') else routes).append(line)
-    counts = verify_records(b''.join(routes),role,steps,label)
-    pairs = 10 * steps  # five bodies, one visit per unordered pair per step
+        if line.startswith(b'nbody-mass-work-v1 '):
+            work.append(line)
+        elif line.startswith(b'nbody-mass-frame-v1 '):
+            frame.append(line)
+        else:
+            routes.append(line)
+    # On the checked full-size stock path, one decline leaves one pair in
+    # the generated frame and two in the separate inner strip. Prove both
+    # counters, rather than treating missing outer work as a tolerance.
+    resumed = frame == [b'nbody-mass-frame-v1 pairs=1 inner=2\n'] and sites == 6 and steps in (5_000_000,8_000_000)
+    if frame not in ([],[b'nbody-mass-frame-v1 pairs=0 inner=0\n']) and not resumed:
+        raise ValueError(f'{label}: unexpected generated-frame pair record: {frame!r}')
+    counts = verify_records(b''.join(routes),role,steps,label,resumed=resumed)
+    pairs = 10 * steps - (3 if resumed else 0)
     # Use exact per-site expectations, so compensating count drift cannot
     # masquerade as the correct aggregate load count.
     want = ('nbody-mass-work-v1 pairs='+str(pairs)+
             ''.join(f' site{i}={pairs}' for i in range(sites))+'\n').encode('ascii')
     if work != [want]:
         raise ValueError(f'{label}: exact mass pair/load-site record mismatch: {work!r}')
-    return {**counts,'pairs':pairs,'load_site_hits':(pairs,)*sites}
+    result = {**counts,'pairs':pairs,'load_site_hits':(pairs,)*sites}
+    if frame:
+        result.update(frame_pairs=int(resumed),inner_pairs=2*int(resumed))
+    return result
 
 
 def instrument(text,role,sites):
-    from qualification_native import strip_bounds
+    from qualification_native import frame_bounds, strip_bounds
     from qualification_runtime import replace_once
 
     start,end = strip_bounds(text,role,2)
@@ -77,21 +94,36 @@ def instrument(text,role,sites):
     if 'NXLS_ARRAY_PUT(s[6]' not in tail or f'goto nxls_xb_2_{pc}_;' not in tail:
         raise ValueError('mass strip final velocity store changed')
     body = replace_once(body,after_store,after_store+'\n++nbody_mass_pairs;')
+    text = text[:start]+body+text[end:]
+    # Follow the same final-store seam in the separate inner strip, then
+    # the generated frame. Neither count is attributed to the outer strip.
+    start,end = strip_bounds(text,role,7)
+    body = replace_once(text[start:end],after_store,after_store+'\n++nbody_mass_inner_pairs;')
+    text = text[:start]+body+text[end:]
+    start,end = frame_bounds(text,role)
+    anchor = f'    NX_BOUNDARY({pc});\n  }} }}\nL{pc+1}:;'
+    edit = f'    NX_BOUNDARY({pc});\n  }}\n  ++nbody_mass_frame_pairs;\n}}\nL{pc+1}:;'
+    body = replace_once(text[start:end],anchor,edit)
     return replace_once(text[:start]+body+text[end:],'#include <string.h>\n',
                         '#include <string.h>\n'+REPORT.replace('@SITES@',str(sites)))
 
 
-def verify_program(probe,steps,expected,label,sites):
+def verify_program(probe,oracles,label,sites):
     from qualification_runtime import check_output, run
 
     # Separate link with diagnostic counters; never substitute the ordinary
     # exact-output executable or a timing packet.
     app = probe.link('mass-route-probe',instrument(probe.text,probe.role,sites),strip_probe=True)
-    result = run([app,str(steps)],probe.work,probe.env,timeout=240)
-    diagnostic = result.stderr
-    result.stderr = b''
-    check_output(result,expected,label)
-    counts = verify_work(diagnostic,probe.role,steps,sites,label)
-    print(f'Nbody mass route {label}: {counts["active"]} specialized strip-2 entries, '
-          f'{counts["exits"]} exits, {counts["pairs"]} completed pairs, '
-          f'{sum(counts["load_site_hits"])} generated mass-load site hits')
+    for steps,oracle in oracles.items():
+        case = f'{label}/{steps}'
+        result = run([app,str(steps)],probe.work,probe.env,timeout=240)
+        diagnostic = result.stderr
+        result.stderr = b''
+        check_output(result,oracle.read_bytes(),case)
+        counts = verify_work(diagnostic,probe.role,steps,sites,case)
+        if 'frame_pairs' not in counts:
+            raise ValueError(f'{case}: generated-frame counter missing')
+        print(f'Nbody mass route {case}: {counts["active"]} specialized strip-2 entries, '
+              f'{counts["exits"]} exits, {counts["refused"]} refusals, '
+              f'{counts["pairs"]} outer + {counts["inner_pairs"]} inner + {counts["frame_pairs"]} frame pairs, '
+              f'{sum(counts["load_site_hits"])} generated mass-load site hits')

@@ -116,7 +116,7 @@ def check(bender,native,work,env):
                 if strict == '1':
                     app = probe.link(label+'-strict',probe.text)
                 if route == '1' and not is_witness:
-                    verify_program(probe,1000,oracles[1000].read_bytes(),name,mass_sites)
+                    verify_program(probe,oracles,name,mass_sites)
             if strict == '0':
                 build_image(bender,src,app,d,env,native)
             for n, oracle in oracles.items():
