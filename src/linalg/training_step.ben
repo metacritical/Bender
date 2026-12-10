@@ -1,0 +1,21 @@
+# AI-authored training step policy boundary. CPU currently uses eager graph AD.
+
+(defn ml/compile-step
+  ``Prepare a training callable under an explicit device and dtype policy.
+  Current support is CPU Float64 with :fallback :error. This path uses graph
+  differentiation but does not fuse or specialize the step. Unsupported
+  policies, including MPS training, fail at preparation without calling f.``
+  [policy f]
+  (assert (and (dictionary? policy) (function? f)) "compile-step: expected a policy and function")
+  (def {:keys [device dtype fallback]} policy)
+  (assert (= fallback :error) "compile-step: expected :fallback :error")
+  (when (= device :mps)
+    (error "compile-step: resident MPS training is not implemented; CPU fallback is disabled"))
+  (assert (and (= device :cpu) (= dtype :f64)) "compile-step: only CPU f64 training is implemented")
+  (fn [state batch]
+    (assert (dictionary? state) "compile-step: expected training state")
+    (assert (not (nil? (state :params))) "compile-step: missing parameters")
+    (training-tree-map
+      (fn [p] (assert (la-ad-input? p) "compile-step: expected concrete CPU f64 parameters") p)
+      (state :params))
+    (f state batch)))

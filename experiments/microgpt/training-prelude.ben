@@ -16,6 +16,7 @@
 (def value-and-grad ml/value-and-grad)
 (def adam-init ml/adam-init)
 (def adam-step ml/adam-step)
+(def compile-step ml/compile-step)
 (def read-documents ml/data/read-documents)
 (def byte-batches ml/data/byte-batches)
 (def report! ml/io/report!)

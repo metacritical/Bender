@@ -149,8 +149,12 @@ short aliases for the unchanged design specimen, use:
   -t ./experiments/microgpt/mps_clojuresque corpus.txt checkpoint.bin
 ```
 
-This invocation is a compile probe for now: `compile-step` and MPS training
-are not yet implemented. The opt-in prelude does not rewrite source, and
+This invocation compiles and enters `main`, then refuses its strict MPS
+policy because resident training is not yet implemented. `ml/compile-step`
+currently supports only CPU Float64 with `:fallback :error`; it uses graph
+autodiff without fusion or specialization. The specimen test calls the exact
+`compile-trainer` and `train` forms with that explicit CPU policy and compares
+all weights and moments against an independent step driver. The opt-in prelude does not rewrite source, and
 ordinary programs do not receive its unqualified names. Tool mode (`-t`)
 passes only the user arguments to `main`, and `--keyword-lookup` lowers
 literal one-argument forms such as `(:params state)` to field reads.

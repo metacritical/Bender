@@ -5,6 +5,7 @@
 (defn read-forms [file]
   (parse-all (slurp (string (module/expand-path (string "../experiments/microgpt/" file) ":cur:/:all:")))))
 (def specimen-env (make-env))
+(put specimen-env :keyword-lookup true)
 (each form (read-forms "training-prelude.ben") (eval form specimen-env))
 (def forms (read-forms "mps_clojuresque.ben"))
 (def model-bindings '[(def model-config) (defn init-params) (defn block) (defn logits) (defn objective)])
@@ -142,9 +143,12 @@
       (def fd (/ (- (loss (perturb path i step-size)) (loss (perturb path i (- step-size)))) (* 2 step-size)))
       (assert (near? analytic fd 1e-7)
               (string "finite difference at " path "[" i "]: AD=" analytic ", FD=" fd)))))
-# Exercise the actual train reduction form, with an explicit CPU oracle step.
-# This intentionally does not evaluate compile-trainer or main, substitute an
-# MPS policy, or define a fake compile-step.
+# Exercise the actual compile-trainer and train forms; use an explicitly
+# CPU-only policy here. The original main still requests strict MPS.
+(def compile-form (forms 5))
+(assert (deep= '(defn compile-trainer) (slice compile-form 0 2)))
+(eval compile-form specimen-env)
+(def compile-trainer (model-binding 'compile-trainer))
 (def train-form (forms 6))
 (assert (deep= '(defn train) (slice train-form 0 2)))
 (eval train-form specimen-env)
@@ -156,7 +160,17 @@
   (array/push losses value)
   [(ml/adam-step state gradients optimizer) {:loss value}])
 (def before (ml/adam-init fixture))
-(def after (train-loop cpu-oracle-step before [batch batch]))
+(def prepared (compile-trainer tiny {:device :cpu :dtype :f64 :fallback :error} optimizer))
+(def after (train-loop prepared before [batch batch]))
+(def expected-after (reduce (fn [state input] (get (cpu-oracle-step state input) 0)) before [batch batch]))
+(each field [:params :m :v]
+  (parameter-tree
+    (fn [path _shape _phase]
+      (assert (deep= (linalg/to-array (get-in (after field) path))
+                     (linalg/to-array (get-in (expected-after field) path)))))))
+(assert-error-value "strict MPS must not call CPU step"
+  "compile-step: resident MPS training is not implemented; CPU fallback is disabled"
+  (compile-trainer tiny {:device :mps :dtype :f32 :fallback :error} optimizer))
 (assert (= 0 (before :updates)))
 (assert (= 2 (after :updates)))
 (assert (near? value (losses 0) 1e-12))
