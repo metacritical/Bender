@@ -772,7 +772,11 @@ so execution is not transactional. Lazy graph nodes are not accepted. A strided
 or offset GPU cotangent is packed once and reused by both reverse products;
 this still uses the existing host staging path, not a device-only copy.
 `make test-linalg-vjp-transfers` counts successful upload/readback bridge calls
-on Metal and MPS, without adding counters to the shipping runtime.
+on Metal and MPS, without adding counters to the shipping runtime. The same
+fixture verifies readback extents: scalar access stages one element, packed
+views stage only their logical range, and nonempty strided views still read
+the backing buffer before compacting on the CPU. Empty views stage no bytes.
+The native range helper validates ownership and bounds before copying.
 
 ### Bounded graph reverse mode
 

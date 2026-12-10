@@ -235,14 +235,15 @@ static int metal_completed(id<MTLCommandBuffer> command, BenderMetalError *error
     return 0;
 }
 
-static int metal_copy(id<MTLBuffer> src, id<MTLBuffer> dst, size_t bytes, BenderMetalError *error) {
+static int metal_copy(id<MTLBuffer> src, size_t offset, id<MTLBuffer> dst,
+                      size_t bytes, BenderMetalError *error) {
     id<MTLCommandBuffer> command = [linalg_metal_queue commandBuffer];
     id<MTLBlitCommandEncoder> encoder = [command blitCommandEncoder];
     if (!encoder) {
         metal_error(error, "Metal could not create a blit encoder");
         return 0;
     }
-    [encoder copyFromBuffer:src sourceOffset:0 toBuffer:dst destinationOffset:0 size:bytes];
+    [encoder copyFromBuffer:src sourceOffset:offset toBuffer:dst destinationOffset:0 size:bytes];
     [encoder endEncoding];
     return metal_completed(command, error);
 }
@@ -265,7 +266,7 @@ BenderMetalBuffer *bender_metal_upload(const void *src, size_t count, BenderMeta
                 return NULL;
             }
             memcpy(staging.contents, src, bytes);
-            if (!metal_copy(staging, dst, bytes, error)) return NULL;
+            if (!metal_copy(staging, 0, dst, bytes, error)) return NULL;
         }
         return metal_keep(dst, count, error);
     }
@@ -273,13 +274,23 @@ BenderMetalBuffer *bender_metal_upload(const void *src, size_t count, BenderMeta
 
 int bender_metal_readback(const BenderMetalBuffer *buf, void *dst, size_t count,
                           BenderMetalError *error) {
+    if (!buf || count != buf->count) {
+        metal_error(error, "Metal readback size does not match the buffer");
+        return 0;
+    }
+    return bender_metal_readback_range(buf, dst, 0, count, error);
+}
+
+int bender_metal_readback_range(const BenderMetalBuffer *buf, void *dst, size_t start,
+                                size_t count, BenderMetalError *error) {
     @autoreleasepool {
-        size_t bytes;
-        if (!metal_storage_ready(error) || !metal_byte_count(count, &bytes, error)) return 0;
-        if (!buf || count != buf->count || (bytes && !dst)) {
-            metal_error(error, "Metal readback size does not match the buffer or host destination is null");
+        if (!buf || start > buf->count || count > buf->count - start || (count && !dst)) {
+            metal_error(error, "Metal readback range exceeds the buffer or host destination is null");
             return 0;
         }
+        /* Both values are bounded by the validated allocation's element count. */
+        size_t bytes;
+        if (!metal_storage_ready(error) || !metal_byte_count(count, &bytes, error)) return 0;
         if (!bytes) return 1;
         id<MTLBuffer> staging = metal_native_buffer(bytes, MTLResourceStorageModeShared, error);
         if (!staging) return 0;
@@ -287,7 +298,8 @@ int bender_metal_readback(const BenderMetalBuffer *buf, void *dst, size_t count,
             metal_error(error, "Metal readback staging is not host-visible");
             return 0;
         }
-        if (!metal_copy((__bridge id<MTLBuffer>)buf->retained_buffer, staging, bytes, error)) return 0;
+        if (!metal_copy((__bridge id<MTLBuffer>)buf->retained_buffer, start * sizeof(float),
+                        staging, bytes, error)) return 0;
         memcpy(dst, staging.contents, bytes);
         return 1;
     }

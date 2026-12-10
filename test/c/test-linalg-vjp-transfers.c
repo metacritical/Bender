@@ -3,6 +3,8 @@
 #include "linalg_metal.h"
 
 static unsigned uploads, readbacks;
+static size_t read_elements;
+static unsigned empty_ranges;
 
 static BenderMetalBuffer *count_upload(const void *src, size_t count, BenderMetalError *error) {
     BenderMetalBuffer *buf = bender_metal_upload(src, count, error);
@@ -12,13 +14,25 @@ static BenderMetalBuffer *count_upload(const void *src, size_t count, BenderMeta
 
 static int count_readback(const BenderMetalBuffer *buf, void *dst, size_t count, BenderMetalError *error) {
     int ok = bender_metal_readback(buf, dst, count, error);
-    if (ok) ++readbacks;
+    if (ok) { ++readbacks; read_elements += count; }
     return ok;
 }
 
+static int count_range(const BenderMetalBuffer *buf, void *dst, size_t start, size_t count,
+                       BenderMetalError *error) {
+    int ok = bender_metal_readback_range(buf, dst, start, count, error);
+    if (ok) {
+        if (count) { ++readbacks; read_elements += count; }
+        else ++empty_ranges;
+    }
+    return ok;
+}
+
+#define bender_metal_readback_range count_range
 #define bender_metal_upload count_upload
 #define bender_metal_readback count_readback
 #include VJP_AMALGAMATION
+#undef bender_metal_readback_range
 #undef bender_metal_upload
 #undef bender_metal_readback
 
@@ -29,11 +43,19 @@ static Bender transfer_counts(int32_t argc, Bender *argv) {
     return bender_wrap_tuple(bender_tuple_n(pair, 2));
 }
 
+static Bender range_counts(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    Bender pair[] = {bender_wrap_number((double)read_elements), bender_wrap_number(empty_ranges)};
+    return bender_wrap_tuple(bender_tuple_n(pair, 2));
+}
+
 int main(void) {
     if (bender_init()) return 1;
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     bender_def(env, "fixture-transfer-counts", bender_wrap_cfunction(transfer_counts), NULL);
+    bender_def(env, "fixture-range-counts", bender_wrap_cfunction(range_counts), NULL);
     int status = bender_dostring(env, "(dofile \"test/fixtures/linalg-vjp-transfers.ben\")",
                                 "gpu-vjp-transfer-driver", NULL);
     bender_gcunroot(bender_wrap_table(env));

@@ -31,6 +31,9 @@ BenderMetalBuffer *bender_metal_upload(const void *src, size_t count,
                                        BenderMetalError *error);
 int bender_metal_readback(const BenderMetalBuffer *buf, void *dst, size_t count,
                           BenderMetalError *error);
+/* start and count are in f32 elements; count == 0 permits a null destination. */
+int bender_metal_readback_range(const BenderMetalBuffer *buf, void *dst, size_t start,
+                                size_t count, BenderMetalError *error);
 BenderMetalBuffer *bender_metal_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
                                        uint32_t m, uint32_t k, uint32_t n,
                                        BenderMetalCompletion *completion, BenderMetalError *error);

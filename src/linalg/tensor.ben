@@ -218,8 +218,10 @@
   "(linalg/at t i j ...) - one element of a concrete tensor."
   [t & idx]
   (def c ((la-late :eval) t))
-  (def d (if (la-gpu? (c :device)) (linalg/metal-readback (c :data)) (c :data)))
-  (get d (la-flat-index c idx)))
+  (def index (la-flat-index c idx))
+  (if (la-gpu? (c :device))
+    (get (linalg/metal-readback-range (c :data) index 1) 0)
+    (get (c :data) index)))
 
 (defn linalg/set-at!
   "(linalg/set-at! t value i j ...) - store one element; returns t."

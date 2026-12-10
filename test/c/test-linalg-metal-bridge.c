@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define REQUIRE(cond) do { \
     if (!(cond)) { \
@@ -12,6 +13,52 @@
         return 1; \
     } \
 } while (0)
+
+static int test_readback_range(void) {
+    BenderMetalError error = {0};
+    /* The upload/readback bridge copies binary32 bytes without FP arithmetic.
+     * Include -0, +0, a finite noninteger, and a quiet NaN payload. */
+    static const uint32_t input[] = {
+        UINT32_C(0x41200000), UINT32_C(0x80000000), UINT32_C(0x00000000),
+        UINT32_C(0x3f400000), UINT32_C(0x7fc12345), UINT32_C(0xc0e00000)
+    };
+    enum { total = sizeof(input) / sizeof(input[0]), interior = total - 2 };
+    const uint32_t guard = UINT32_C(0xdeadbeef);
+    uint32_t dst[total + 2];
+    BenderMetalBuffer *buf = bender_metal_upload(input, total, &error);
+    REQUIRE(buf);
+    for (size_t i = 0; i < total + 2; ++i) dst[i] = guard;
+
+    REQUIRE(bender_metal_readback_range(buf, dst + 1, 1, interior, &error));
+    REQUIRE(!memcmp(dst + 1, input + 1, interior * sizeof(input[0])));
+    REQUIRE(dst[0] == guard && dst[interior + 1] == guard);
+    for (size_t i = 0; i < total + 2; ++i) dst[i] = guard;
+    REQUIRE(bender_metal_readback_range(buf, dst + 1, total - 1, 1, &error));
+    REQUIRE(dst[0] == guard && dst[1] == input[total - 1] && dst[2] == guard);
+    REQUIRE(bender_metal_readback_range(buf, NULL, total, 0, &error));
+    REQUIRE(bender_metal_readback_range(buf, NULL, 0, 0, &error));
+
+    /* Rejected requests must leave the destination unchanged. */
+    for (size_t i = 0; i < total + 2; ++i) dst[i] = guard;
+    REQUIRE(!bender_metal_readback_range(buf, dst + 1, total, 1, &error));
+    REQUIRE(!bender_metal_readback_range(buf, dst + 1, total - 1, 2, &error));
+    REQUIRE(!bender_metal_readback_range(buf, NULL, total + 1, 0, &error));
+    REQUIRE(!bender_metal_readback_range(buf, dst + 1, SIZE_MAX, 2, &error));
+    REQUIRE(!bender_metal_readback_range(buf, dst + 1, 1, SIZE_MAX, &error));
+    REQUIRE(!bender_metal_readback_range(buf, NULL, 1, 1, &error));
+    REQUIRE(!bender_metal_readback_range(NULL, dst + 1, 0, 1, &error));
+    REQUIRE(!bender_metal_readback_range(NULL, NULL, 0, 0, &error));
+    REQUIRE(!bender_metal_readback(buf, dst + 1, total - 1, &error));
+    REQUIRE(!bender_metal_readback(buf, dst + 1, total + 1, &error));
+    REQUIRE(!bender_metal_readback(buf, NULL, 0, &error));
+    for (size_t i = 0; i < total + 2; ++i) REQUIRE(dst[i] == guard);
+
+    REQUIRE(bender_metal_readback(buf, dst + 1, total, &error));
+    REQUIRE(!memcmp(dst + 1, input, sizeof(input)));
+    REQUIRE(dst[0] == guard && dst[total + 1] == guard);
+    bender_metal_release(buf);
+    return 0;
+}
 
 static int test_mps(void) {
     BenderMetalInfo mps, metal, after;
@@ -91,6 +138,7 @@ int main(void) {
     }
     printf("Metal device: %s; registry-id=0x%016" PRIx64 "; unified=%d; max-buffer-length=%zu\n",
            info.name, info.registry_id, info.unified_memory, info.max_buffer_length);
+    if (test_readback_range()) return 1;
     /* Non-multiple, rectangular extents cross all three tile boundaries.
      * Vary signs and use non-dyadic inputs to exercise rounding/cancellation. */
     enum { m = 17, k = 11, n = 13 };

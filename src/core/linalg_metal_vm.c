@@ -146,6 +146,26 @@ BENDER_CORE_FN(cfun_linalg_metal_readback, "(linalg/metal-readback buffer)",
 #endif
 }
 
+BENDER_CORE_FN(cfun_linalg_metal_readback_range, "(linalg/metal-readback-range buffer start count)",
+               "Internal: synchronously read an in-bounds f32 range into an owning vector.") {
+    bender_fixarity(argc, 3);
+#ifdef LINALG_METAL_BUILT
+    LinalgMetalOwner *p = linalg_metal_get_owner(argv, 0);
+    size_t start = linalg_metal_dim(argv, 1), count = linalg_metal_dim(argv, 2);
+    if (start > p->count || count > p->count - start)
+        bender_panic("linalg: Metal readback range exceeds the buffer");
+    void *data;
+    Bender result = bender_tvec_new_raw_f32((int64_t)count, &data);
+    BenderMetalError error = {0};
+    if (!bender_metal_readback_range(p->native, data, start, count, &error))
+        bender_panicf("linalg: %s", error.message);
+    return result;
+#else
+    (void) argv;
+    bender_panic("linalg: device :metal is not available in this build");
+#endif
+}
+
 static Bender linalg_gpu_matmul(const Bender *argv, int mps) {
 #ifdef LINALG_METAL_BUILT
     LinalgMetalOwner *a = linalg_metal_get_owner(argv, 0);
@@ -182,6 +202,7 @@ void bender_lib_linalg_metal(BenderTable *env) {
         BENDER_CORE_REG("linalg/metal-info", cfun_linalg_metal_info),
         BENDER_CORE_REG("linalg/metal-upload", cfun_linalg_metal_upload),
         BENDER_CORE_REG("linalg/metal-readback", cfun_linalg_metal_readback),
+        BENDER_CORE_REG("linalg/metal-readback-range", cfun_linalg_metal_readback_range),
         BENDER_CORE_REG("linalg/metal-matmul", cfun_linalg_metal_matmul),
         BENDER_CORE_REG("linalg/mps-info", cfun_linalg_mps_info),
         BENDER_CORE_REG("linalg/mps-matmul", cfun_linalg_mps_matmul),

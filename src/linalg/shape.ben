@@ -43,8 +43,17 @@
 
 # AI-authored: GPU storage is opaque; host views are materialized explicitly.
 (defn- la-gpu-host [t]
-  (la-make :f32 (linalg/metal-readback (t :data))
-           (t :shape) (t :strides) (t :offset) :cpu))
+  (def shape (t :shape))
+  (def count (la-numel-of shape))
+  (cond
+    # An empty slice has no addressable cells; its nominal offset may lie
+    # beyond the backing end after slicing more than one axis.
+    (= 0 count) (la-make :f32 (linalg/metal-readback-range (t :data) 0 0)
+                         shape (la-row-major shape) 0 :cpu)
+    (la-contig? t) (la-make :f32 (linalg/metal-readback-range (t :data) (t :offset) count)
+                            shape (t :strides) 0 :cpu)
+    (la-make :f32 (linalg/metal-readback (t :data))
+             shape (t :strides) (t :offset) :cpu)))
 
 (defn linalg/contiguous
   "A row-major contiguous copy of t (t itself when it already is)."
