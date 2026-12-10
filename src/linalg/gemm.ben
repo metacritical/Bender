@@ -328,16 +328,9 @@
   (def o (la-opts opts))
   (la-matmul ((la-late :eval) a) ((la-late :eval) b) (o :threads) nil (o :fp)))
 
-# AI-authored explicit reverse product; this is not a graph AD engine.
-(defn linalg/matmul-vjp
-  ``(linalg/matmul-vjp a b cotangent &keys :threads :fp) - return [dA dB]
-  for A[m,k] B[k,n] and cotangent[m,n]. Inputs must be concrete matrices
-  of identical dtype and device. Uses matmul precision/device semantics; no
-  graph construction, RNG differentiation, or implicit device fallback.
-  This approximates the real-valued VJP, not a derivative of rounding.
-  Declared metadata and options are checked before either product. Mutated or
-  forged storage and allocation failures can still fail after partial work.``
-  [a b cotangent & opts]
+# AI-authored shared reverse product. Validate all three operands regardless
+# of which partials the caller will use.
+(defn- la-matmul-vjp [a b cotangent left? right? opts]
   (def o (la-opts opts))
   (each t [a b cotangent]
     (unless (and (table? t) (get t :linalg/tensor) (not (get t :linalg/node)))
@@ -356,8 +349,19 @@
   (when (la-gpu? dev)
     (unless (= dt :f32) (error "linalg/matmul-vjp: GPU requires f32"))
     (when (o :fp) (error "linalg/matmul-vjp: GPU does not implement CPU :fp modes")))
-  [(linalg/matmul cotangent (linalg/transpose b) ;opts)
-   (linalg/matmul (linalg/transpose a) cotangent ;opts)])
+  [(when left? (linalg/matmul cotangent (linalg/transpose b) ;opts))
+   (when right? (linalg/matmul (linalg/transpose a) cotangent ;opts))])
+
+(defn linalg/matmul-vjp
+  ``(linalg/matmul-vjp a b cotangent &keys :threads :fp) - return [dA dB]
+  for A[m,k] B[k,n] and cotangent[m,n]. Inputs must be concrete matrices
+  of identical dtype and device. Uses matmul precision/device semantics; no
+  graph construction, RNG differentiation, or implicit device fallback.
+  This approximates the real-valued VJP, not a derivative of rounding.
+  Declared metadata and options are checked before either product. Mutated or
+  forged storage and allocation failures can still fail after partial work.``
+  [a b cotangent & opts]
+  (la-matmul-vjp a b cotangent true true opts))
 
 (defn linalg/gram
   ``(linalg/gram a &keys :fp) - AᵀA without forming the transpose.

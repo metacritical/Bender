@@ -143,8 +143,9 @@
                (for i 0 size (put (adjoint :data) (* i (+ size 1)) g))
                (la-ad-acc grads a adjoint))
       :transpose (la-ad-acc grads a (linalg/transpose g (la-ad-perm n)))
-      :matmul (let [b (args 1) [da db] (linalg/matmul-vjp av (la-ad-val b vals) g
-                                                 :threads ((n :attrs) :threads) :fp ((n :attrs) :fp))]
+      :matmul (let [b (args 1)
+                    [da db] (la-matmul-vjp av (la-ad-val b vals) g (la-ad-node? a) (la-ad-node? b)
+                                            [:threads ((n :attrs) :threads) :fp ((n :attrs) :fp)])]
                 (la-ad-acc grads a da) (la-ad-acc grads b db))
       (let [b (args 1) bv (la-ad-val b vals)]
         # Dot has the same product pullback, with a scalar upstream adjoint.

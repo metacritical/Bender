@@ -8,6 +8,30 @@
 (assert (= 134 v) "matmul forward")
 (assert (deep= @[11 15 11 15] (arr (gs 0))) "matmul dA")
 (assert (deep= @[4 4 6 6] (arr (gs 1))) "matmul dB")
+
+# A lazy forward product and internal transpose views don't increment the
+# crossing counter. The backward sum fill does, as does each eager matmul.
+(def mma (linalg/from-array [1 2 3 4 5 6] 2 3 :dtype :f64 :device :cpu))
+(def mmb (linalg/from-array [7 8 9 10 11 12] 3 2 :dtype :f64 :device :cpu))
+(defn mm-crossings [f inputs]
+  (def before ((linalg/stats) :crossings))
+  (def [value gradients] (linalg/value-and-grad f inputs))
+  [value gradients (- ((linalg/stats) :crossings) before)])
+(def [mmlv mmlg mmlc] (mm-crossings (fn [a] (linalg/sum (linalg/matmul a mmb :threads 1 :fp :exact))) [mma]))
+(def [mmrv mmrg mmrc] (mm-crossings (fn [b] (linalg/sum (linalg/matmul mma b :threads 1 :fp :exact))) [mmb]))
+(def [mmbv mmbg mmbc] (mm-crossings (fn [a b] (linalg/sum (linalg/matmul a b :threads 1 :fp :exact))) [mma mmb]))
+(assert (= 415 mmlv mmrv mmbv) "matmul capture does not change the forward value")
+(assert (and (= 2 mmlc) (= 2 mmrc) (= 3 mmbc)) "one eager VJP product per traced side")
+(assert (and (= 1 (length mmlg) (length mmrg)) (= 2 (length mmbg))) "matmul returns only the traced partials")
+(each g [(mmlg 0) (mmbg 0)]
+  (assert (and (deep= [2 3] (g :shape)) (deep= @[15 19 23 15 19 23] (arr g))
+               (= :cpu (g :device)) (= :f64 (g :dtype))) "left matmul partial with a captured or traced right operand"))
+(each g [(mmrg 0) (mmbg 1)]
+  (assert (and (deep= [3 2] (g :shape)) (deep= @[5 5 7 7 9 9] (arr g))
+               (= :cpu (g :device)) (= :f64 (g :dtype))) "right matmul partial with a captured or traced left operand"))
+(assert (and (deep= @[1 2 3 4 5 6] (arr mma)) (deep= @[7 8 9 10 11 12] (arr mmb)))
+        "matmul differentiating either side leaves captured tensors unchanged")
+
 (def [dv dg] (linalg/value-and-grad linalg/dot [x y]))
 (assert (= 70 dv (linalg/dot x y)) "dot forward matches eager")
 (assert (deep= (arr y) (arr (dg 0))) "dot left gradient is the right operand")
