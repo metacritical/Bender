@@ -37,11 +37,20 @@ static BenderMetalBuffer *count_copy(const BenderMetalBuffer *buf, size_t start,
     return copy;
 }
 
+static BenderMetalBuffer *count_rows(const BenderMetalBuffer *buf, size_t start,
+                                     size_t rows, size_t cols, size_t pitch, BenderMetalError *error) {
+    BenderMetalBuffer *copy = bender_metal_copy_rows(buf, start, rows, cols, pitch, error);
+    if (copy) { ++copy_calls; copy_elements += rows * cols; }
+    return copy;
+}
+
+#define bender_metal_copy_rows count_rows
 #define bender_metal_copy_range count_copy
 #define bender_metal_readback_range count_range
 #define bender_metal_upload count_upload
 #define bender_metal_readback count_readback
 #include VJP_AMALGAMATION
+#undef bender_metal_copy_rows
 #undef bender_metal_copy_range
 #undef bender_metal_readback_range
 #undef bender_metal_upload

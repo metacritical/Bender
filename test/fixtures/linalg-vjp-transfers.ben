@@ -100,10 +100,35 @@
   (check-pack dev prefix [0 0] [0 0] @[1 2 3 4 5 6 7 8] true)
   (check-pack dev (linalg/slice base [3 3] nil) [1 0] [0 0] @[] false)
   (check-pack dev stepped [0 0] [1 1] @[2 4 10 12] false)
+
+  # Two columns from a wider allocation, with nonzero row and column offsets.
+  (def padded-base (linalg/from-array (range 1 265) 66 4 :dtype :f32 :device dev))
+  (def padded (linalg/slice padded-base [1 3] [1 3]))
+  (assert (and (deep= [2 2] (padded :shape)) (deep= [4 1] (padded :strides))
+               (= 5 (padded :offset))) "padded row-copy fixture has unit inner stride and a nonzero offset")
+  (check-pack dev padded [1 4] [0 0] @[6 7 10 11] false)
+  (each rows [64 65]
+    (def window (linalg/slice padded-base [1 (+ 1 rows)] [1 3]))
+    (def expected @[])
+    (for i 0 rows
+      (array/push expected (+ 6 (* 4 i)) (+ 7 (* 4 i))))
+    (check-pack dev window (if (= rows 64) [1 128] [0 0])
+                (if (= rows 64) [0 0] [1 1]) expected false))
+
   (def copy-before (fixture-copy-counts))
   (def transfer-before (fixture-transfer-counts))
   (assert (try (do (linalg/metal-copy-range (base :data) 11 2) false) ([err] (string? err))) "out-of-range device copy must fail")
   (assert (deep= [0 0] (delta copy-before (fixture-copy-counts))) "invalid request did not copy")
   (assert (deep= [0 0] (delta transfer-before (fixture-transfer-counts))) "invalid request did not stage")
-  (print (string "gpu-copy-ranges " dev " packed=1/4 prefix=0/0 empty=1/0 strided-host=1/1")))
+  (print (string "gpu-copy-ranges " dev " packed=1/4 prefix=0/0 empty=1/0 strided-host=1/1"))
+
+  (def compute-before (completed))
+  (each [start rows cols pitch] [[263 1 2 4] [261 2 2 4] [0 0 2 4] [0 2 0 4] [0 65 2 4] [0 2 2 1]]
+    (assert (try (do (linalg/metal-copy-rows (padded-base :data) start rows cols pitch) false)
+                 ([err] (string? err)))
+            (string "device row copy accepted invalid extents: " [start rows cols pitch])))
+  (assert (deep= [0 0] (delta copy-before (fixture-copy-counts))) "invalid row copy did not copy")
+  (assert (deep= [0 0] (delta transfer-before (fixture-transfer-counts))) "invalid row copy did not stage")
+  (assert (deep= [0 0] (delta compute-before (completed))) "invalid row copy did not dispatch compute")
+  (print (string "gpu-copy-rows " dev " padded=1/4 rows64=1/128 rows65-host=1/1 invalid=6")))
 (os/exit 0)

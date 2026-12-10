@@ -184,6 +184,27 @@ BENDER_CORE_FN(cfun_linalg_metal_copy_range, "(linalg/metal-copy-range buffer st
 #endif
 }
 
+BENDER_CORE_FN(cfun_linalg_metal_copy_rows, "(linalg/metal-copy-rows buffer start rows cols pitch)",
+               "Internal: synchronously pack nonoverlapping f32 rows into private Metal storage.") {
+    bender_fixarity(argc, 5);
+#ifdef LINALG_METAL_BUILT
+    LinalgMetalOwner *p = linalg_metal_get_owner(argv, 0);
+    size_t start = linalg_metal_dim(argv, 1), rows = linalg_metal_dim(argv, 2);
+    size_t cols = linalg_metal_dim(argv, 3), pitch = linalg_metal_dim(argv, 4);
+    if (!rows || rows > BENDER_METAL_COPY_MAX_ROWS || !cols || pitch < cols ||
+            start > p->count || cols > p->count - start ||
+            rows - 1 > (p->count - start - cols) / pitch)
+        bender_panic("linalg: Metal row copy has invalid dimensions or exceeds the buffer");
+    LinalgMetalOwner *result = linalg_metal_new_owner(rows * cols);
+    BenderMetalError error = {0};
+    result->native = bender_metal_copy_rows(p->native, start, rows, cols, pitch, &error);
+    return linalg_metal_finish_owner(result, &error);
+#else
+    (void) argv;
+    bender_panic("linalg: device :metal is not available in this build");
+#endif
+}
+
 static Bender linalg_gpu_matmul(const Bender *argv, int mps) {
 #ifdef LINALG_METAL_BUILT
     LinalgMetalOwner *a = linalg_metal_get_owner(argv, 0);
@@ -222,6 +243,7 @@ void bender_lib_linalg_metal(BenderTable *env) {
         BENDER_CORE_REG("linalg/metal-readback", cfun_linalg_metal_readback),
         BENDER_CORE_REG("linalg/metal-readback-range", cfun_linalg_metal_readback_range),
         BENDER_CORE_REG("linalg/metal-copy-range", cfun_linalg_metal_copy_range),
+        BENDER_CORE_REG("linalg/metal-copy-rows", cfun_linalg_metal_copy_rows),
         BENDER_CORE_REG("linalg/metal-matmul", cfun_linalg_metal_matmul),
         BENDER_CORE_REG("linalg/mps-info", cfun_linalg_mps_info),
         BENDER_CORE_REG("linalg/mps-matmul", cfun_linalg_mps_matmul),

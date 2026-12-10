@@ -772,7 +772,10 @@ so execution is not transactional. Lazy graph nodes are not accepted. A strided
 or offset GPU cotangent is packed once and reused by both reverse products.
 Packing an already row-major offset view makes a synchronous device-side copy
 into new private storage; a zero-offset packed view still returns itself.
-Nonpacked views continue to compact through host staging.
+A nonempty matrix with unit inner stride, nonoverlapping rows, and at most
+64 rows packs with one synchronous device blit command. The row cap bounds
+encoder work, not a measured crossover point. Other nonpacked views continue
+to compact through host staging.
 `make test-linalg-vjp-transfers` counts successful copy and transfer bridge calls
 on Metal and MPS, without adding counters to the shipping runtime. The same
 fixture verifies readback extents: scalar access stages one element, packed

@@ -92,6 +92,17 @@
       (def start (if (= 0 count) 0 (t :offset)))
       (break (la-make :f32 (linalg/metal-copy-range (t :data) start count)
                       (t :shape) (t :strides) 0 (t :device))))
+    (def shape (t :shape))
+    (def strides (t :strides))
+    (when (and (= 2 (length shape)) (indexed? strides) (= 2 (length strides)) (= 1 (strides 1)))
+      (def rows (shape 0)) (def cols (shape 1)) (def pitch (strides 0)) (def offset (t :offset))
+      # Keep in sync with BENDER_METAL_COPY_MAX_ROWS: one bounded blit encoder.
+      (when (and (number? offset) (<= 0 offset 0xffffffff) (= offset (math/floor offset))
+                 (number? rows) (<= 1 rows 64) (= rows (math/floor rows))
+                 (number? cols) (<= 1 cols 0xffffffff) (= cols (math/floor cols))
+                 (number? pitch) (<= cols pitch 0xffffffff) (= pitch (math/floor pitch)))
+        (def data (linalg/metal-copy-rows (t :data) offset rows cols pitch))
+        (break (la-make :f32 data shape [cols 1] 0 (t :device)))))
     (def c (linalg/contiguous (la-gpu-host t)))
     (break (la-make :f32 (c :data) (c :shape) (c :strides) 0 (t :device))))
   (if (and (la-contig? t) (= 0 (t :offset))) t

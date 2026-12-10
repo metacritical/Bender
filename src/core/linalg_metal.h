@@ -37,6 +37,11 @@ int bender_metal_readback_range(const BenderMetalBuffer *buf, void *dst, size_t 
 /* Copy a range into a new private buffer, without host staging. */
 BenderMetalBuffer *bender_metal_copy_range(const BenderMetalBuffer *buf, size_t start,
                                          size_t count, BenderMetalError *error);
+/* Gather up to 64 nonoverlapping rows in one command. All sizes are f32 elements. */
+#define BENDER_METAL_COPY_MAX_ROWS 64
+BenderMetalBuffer *bender_metal_copy_rows(const BenderMetalBuffer *buf, size_t start,
+                                        size_t rows, size_t cols, size_t pitch,
+                                        BenderMetalError *error);
 BenderMetalBuffer *bender_metal_matmul(const BenderMetalBuffer *a, const BenderMetalBuffer *b,
                                        uint32_t m, uint32_t k, uint32_t n,
                                        BenderMetalCompletion *completion, BenderMetalError *error);

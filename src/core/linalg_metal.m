@@ -323,6 +323,39 @@ BenderMetalBuffer *bender_metal_copy_range(const BenderMetalBuffer *buf, size_t 
     }
 }
 
+BenderMetalBuffer *bender_metal_copy_rows(const BenderMetalBuffer *buf, size_t start,
+                                        size_t rows, size_t cols, size_t pitch,
+                                        BenderMetalError *error) {
+    @autoreleasepool {
+        if (!buf || !rows || rows > BENDER_METAL_COPY_MAX_ROWS || !cols || pitch < cols ||
+                start > buf->count || cols > buf->count - start ||
+                rows - 1 > (buf->count - start - cols) / pitch) {
+            metal_error(error, "Metal row copy has invalid dimensions or exceeds the buffer");
+            return NULL;
+        }
+        /* Disjoint source rows and the last-row bound also bound rows*cols. */
+        size_t count = rows * cols, bytes;
+        if (!metal_storage_ready(error) || !metal_byte_count(count, &bytes, error)) return NULL;
+        id<MTLBuffer> src = (__bridge id<MTLBuffer>)buf->retained_buffer;
+        id<MTLBuffer> dst = metal_native_buffer(bytes, MTLResourceStorageModePrivate, error);
+        if (!dst) return NULL;
+        id<MTLCommandBuffer> command = [linalg_metal_queue commandBuffer];
+        id<MTLBlitCommandEncoder> encoder = [command blitCommandEncoder];
+        if (!encoder) {
+            metal_error(error, "Metal could not create a row copy encoder");
+            return NULL;
+        }
+        for (size_t row = 0; row < rows; row++) {
+            [encoder copyFromBuffer:src sourceOffset:(start + row * pitch) * sizeof(float)
+                           toBuffer:dst destinationOffset:row * cols * sizeof(float)
+                                size:cols * sizeof(float)];
+        }
+        [encoder endEncoding];
+        if (!metal_completed(command, error)) return NULL;
+        return metal_keep(dst, count, error);
+    }
+}
+
 static int metal_zero(id<MTLBuffer> buffer, size_t bytes, BenderMetalError *error) {
     id<MTLCommandBuffer> command = [linalg_metal_queue commandBuffer];
     id<MTLBlitCommandEncoder> encoder = [command blitCommandEncoder];
