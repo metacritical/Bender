@@ -249,6 +249,17 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
     BenderSlot retslot;
     BenderCompiler *c = opts.compiler;
     int specialized = 0;
+    /* AI-authored opt-in syntax: only a literal keyword with exactly one
+     * argument becomes a field read. Dynamic and multi-arg calls keep
+     * method dispatch; ordinary environments keep all existing semantics. */
+    if (bender_tuple_length(form) == 2 && bender_v_count(slots) == 1 &&
+            bender_checktype(form[0], BENDER_KEYWORD) && !has_spliced(slots) &&
+            bender_truthy(bender_table_get_keyword(c->env, "keyword-lookup"))) {
+        retslot = benderc_gettarget(opts);
+        benderc_emit_sss(c, JOP_GET, retslot, slots[0], fun, 1);
+        benderc_freeslots(c, slots);
+        return retslot;
+    }
     if (fun.flags & BENDER_SLOT_CONSTANT && !has_spliced(slots)) {
         if (bender_checktype(fun.constant, BENDER_FUNCTION)) {
             BenderFunction *f = bender_unwrap_function(fun.constant);

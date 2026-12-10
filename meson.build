@@ -505,6 +505,7 @@ test_files = [
   'test/suite-linalg-matmul-vjp.ben',
   'test/suite-linalg-autodiff.ben',
   'test/suite-training-frontend.ben',
+  'test/suite-keyword-lookup.ben',
   'test/suite-training-tree.ben',
   'test/suite-training-io.ben',
   'test/suite-training-attention.ben',
