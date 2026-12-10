@@ -1,4 +1,5 @@
 /* AI-authored promotion accounting witness using only real rooted objects.
+ * The fixture sets an interval to bracket the real post-major watermark.
  * No synthetic debt, page mutation, allocator interception, or timing. */
 #include "state.h"
 #include "gc.h"
@@ -37,26 +38,42 @@ static void check_cohort(BenderArray *root) {
     }
 }
 
-static void check_epoch(BenderArray *root) {
-    bender_collect();
+static void check_population(BenderArray *root, size_t occupied, int age) {
     check_cohort(root);
+    for (int i = 0; i <= BENDER_SLAB_OLD_AGE; ++i)
+        REQUIRE(live_at_age(i) == (i == age ? occupied : 0));
+    REQUIRE(bender_vm.gc_live_bytes == occupied);
+    REQUIRE(bender_vm.gc_promoted == (age == BENDER_SLAB_OLD_AGE ? occupied : 0));
+    REQUIRE(bender_vm.next_collection == 0);
+}
+
+/* Begin with an unmodified real major and derive the limit only from the
+ * surviving slots. Keep allocation pressure at the observed post-major
+ * zero; the only test override is the interval, never the debt or census. */
+static size_t check_epoch(BenderArray *root, int redirect) {
+    bender_collect();
     const size_t occupied = live_at_age(0);
-    REQUIRE(occupied >= COHORT * 32u && occupied < bender_vm.gc_interval);
-    REQUIRE(occupied == bender_vm.gc_live_bytes && bender_vm.gc_promoted == 0);
-    REQUIRE(live_at_age(1) == 0 && live_at_age(2) == 0);
+    REQUIRE(occupied >= COHORT * 32u && occupied < SIZE_MAX);
+    check_population(root, occupied, 0);
+    const size_t interval = bender_vm.gc_interval;
+    bender_vm.gc_interval = occupied + (redirect ? 0 : 1);
     BenderLaneProbe *probe = bender_lane_probe_self();
     const double major = probe->major, minor = probe->gminor;
-    for (int step = 1; step <= 3; ++step) {
+    for (int step = 1; step <= BENDER_SLAB_OLD_AGE; ++step) {
         REQUIRE(!bender_gc_promotion_due());
         bender_collect_minor();
         REQUIRE(probe->major == major && probe->gminor == minor + step);
-        check_cohort(root);
-        REQUIRE(live_at_age(0) == 0);
-        REQUIRE(live_at_age(1) == (step == 1 ? occupied : 0));
-        REQUIRE(live_at_age(2) == (step >= 2 ? occupied : 0));
-        REQUIRE(bender_vm.gc_promoted == (step >= 2 ? occupied : 0));
-        REQUIRE(bender_vm.gc_live_bytes == occupied);
+        check_population(root, occupied, step);
     }
+    REQUIRE(bender_gc_promotion_due() == redirect);
+    REQUIRE(bender_vm.next_collection < bender_vm.gc_interval);
+    bender_collect_minor();
+    REQUIRE(probe->major == major + redirect);
+    REQUIRE(probe->gminor == minor + BENDER_SLAB_OLD_AGE + !redirect);
+    check_population(root, occupied, redirect ? 0 : BENDER_SLAB_OLD_AGE);
+    REQUIRE(!bender_gc_promotion_due());
+    bender_vm.gc_interval = interval;
+    return occupied;
 }
 
 int main(void) {
@@ -67,17 +84,15 @@ int main(void) {
         Bender pair[] = {bender_wrap_integer(i), bender_wrap_integer(-i)};
         bender_array_push(root, bender_wrap_array(bender_array_n(pair, 2)));
     }
-    /* Keep the redirect out of this test so a third minor can demonstrate
-     * no double charge. The separate route test covers redirect equality. */
-    const size_t interval = bender_vm.gc_interval;
-    bender_vm.gc_interval = (size_t)32 * 1024 * 1024;
-    check_epoch(root);
-    check_epoch(root);
+    /* Same survivors: one byte below stays minor without recharging; exact
+     * equality redirects. Both epochs independently re-age rooted slots. */
+    const size_t below = check_epoch(root, 0);
+    const size_t exact = check_epoch(root, 1);
+    REQUIRE(below == exact);
     bender_gcunroot(bender_wrap_array(root));
-    bender_vm.gc_interval = interval;
     bender_collect();
     REQUIRE(bender_vm.gc_promoted == 0);
     bender_deinit();
-    puts("GC promotion aging: real surviving slots charged once per epoch, reset and re-aged");
+    puts("GC promotion aging: real debt one below stays minor; equality redirects to major");
     return 0;
 }
