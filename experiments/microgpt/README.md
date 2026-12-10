@@ -114,3 +114,24 @@ a single 24-byte sampling smoke on M2 Pro emitted identical text in CPU, MPS,
 and custom Metal modes (whole-process times about 0.08, 0.10, and 0.10 s).
 This is not a performance benchmark; no speedup is claimed. For this small
 model, per-projection transfers and synchronization can dominate.
+
+### Clojuresque trainer: first CPU compatibility milestone
+
+`mps_clojuresque.ben` is the unchanged AI-authored target design, not a CLI
+trainer. The scoped CPU compatibility experiment reuses its actual
+initialization forms and implements data-first `linear` and `reduce-through`.
+The check verifies seeded Float32 initialization and compares two CPU Float64
+batched projection updates against the scalar tape and Adam implementation,
+including loss, gradients, weights, and both optimizer moments:
+
+```sh
+./build/bender experiments/microgpt/check-clojuresque-cpu.ben
+```
+
+The projection uses squared error to stay within the existing graph AD
+contract. It is not transformer training, and nothing runs on MPS here.
+The next milestone is a complete CPU transformer step: embeddings and
+position adds, causal attention and softmax, normalization and activation,
+masked cross-entropy, and differentiation over nested parameters. Prove
+loss, gradients, and updates against the existing scalar GPT before
+benchmarking throughput or enabling an accelerator policy.

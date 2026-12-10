@@ -1,0 +1,67 @@
+# AI-authored tests for the first CPU training slice. Run from the repo root.
+(import ./clojuresque-cpu :as cpu)
+(import ./model :as scalar)
+
+# Evaluate the actual specimen prefix, not a duplicate of init-params. Do not
+# define placeholder operations just to get the remaining forms to compile.
+(def source (parse-all (slurp "experiments/microgpt/mps_clojuresque.ben")))
+(def env (make-env))
+(put env 'normal @{:value cpu/normal})
+(put env 'tabulate @{:value cpu/tabulate})
+(assert (= 'model-config (get (get source 0) 1)))
+(assert (= 'init-params (get (get source 1) 1)))
+(eval (get source 0) env)
+(eval (get source 1) env)
+(def init (eval 'init-params env))
+(def config (eval 'model-config env))
+(def a (init config (cpu/rng 42)))
+(def b (init config (cpu/rng 42)))
+(defn check-weight [x y shape]
+  (assert (deep= shape (linalg/shape x)))
+  (assert (= :f32 (linalg/dtype x)))
+  (assert (= :cpu (linalg/device x)))
+  (assert (deep= (linalg/to-array x) (linalg/to-array y))))
+(check-weight ((a :embedding) :token) ((b :embedding) :token) [96 32])
+(check-weight ((a :embedding) :position) ((b :embedding) :position) [64 32])
+(check-weight (a :head) (b :head) [32 96])
+(assert (= 2 (length (a :blocks))))
+(for i 0 2
+  (each [key shape] [[:qkv [32 96]] [:out [32 32]] [:up [32 128]] [:down [128 32]]]
+    (check-weight (((a :blocks) i) key) (((b :blocks) i) key) shape)))
+(assert (= 10 (cpu/reduce-through 0 [1 2 3 4] +)))
+
+# One batched projection, squared loss, and Adam. Seed nonzero moments by
+# running a second step: this also checks bias correction past step one.
+(def inputs [1 2 -1 3 0.5 1])
+(def targets [0.1 -0.2 0.3 0.4 0.2 -0.5])
+(def weights [0.4 -0.1 0.2 0.3])
+(def batch {:inputs (linalg/from-array inputs 3 2) :targets (linalg/from-array targets 3 2)})
+(var state (cpu/adam-init (linalg/from-array weights 2 2)))
+(def params (map scalar/value weights))
+(def m (array/new-filled 4 0.0))
+(def v (array/new-filled 4 0.0))
+(defn close [a b] (assert (< (math/abs (- a b)) 1e-12)))
+(for step 0 2
+  (def tape @[])
+  (def terms (seq [i :range [0 6]]
+    (def row (* 2 (div i 2)))
+    (def col (mod i 2))
+    (def x (map scalar/value [(inputs row) (inputs (+ row 1))]))
+    (def w [(params col) (params (+ col 2))])
+    (def e (scalar/shift tape (scalar/dot tape x w 0 2) (- (targets i))))
+    (scalar/v* tape e e)))
+  (def loss (scalar/scale tape (scalar/vsum tape terms) (/ 1.0 6)))
+  (scalar/backward tape loss)
+  (def optimizer {:lr (* 0.01 (- 1.0 (/ step 2))) :beta1 0.85 :beta2 0.99 :eps 1e-8})
+  (def [next metrics] (cpu/projection-step state batch optimizer))
+  (close (loss 0) (metrics :loss))
+  (def grad (linalg/to-array (metrics :grad)))
+  (for j 0 4 (close ((params j) 1) (grad j)))
+  (scalar/adam! params m v step 2)
+  (each key [:params :m :v]
+    (def got (linalg/to-array (next key)))
+    (def expected (case key :params (map |($ 0) params) :m m :v v))
+    (for j 0 4 (close (got j) (expected j))))
+  (assert (= (+ step 1) (next :updates)))
+  (set state next))
+(print "PASS: specimen initialization and CPU projection loss/gradients/two Adam updates")

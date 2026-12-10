@@ -1,0 +1,47 @@
+# AI-authored CPU compatibility slice. Not a transformer or an MPS fallback.
+
+(def rng linalg/rng)
+
+(defn normal [shape &named rng std dtype]
+  (default std 1.0)
+  (default dtype :f64)
+  (assert (and (number? std) (<= 0 std) (< std math/inf)))
+  (-> (linalg/randn shape :rng rng :dtype :f64 :device :cpu)
+      (linalg/mul std)
+      (linalg/astype dtype)))
+
+(defn tabulate [n f]
+  (assert (and (int? n) (>= n 0)))
+  (seq [i :range [0 n]] (f i)))
+
+(defn reduce-through [initial layers f]
+  (reduce f initial layers))
+
+(defn linear [x weights]
+  (linalg/matmul x weights))
+
+(defn projection-loss [weights inputs targets]
+  (let [error (-> inputs (linear weights) (linalg/sub targets))]
+    (linalg/mean (linalg/mul error error))))
+
+(defn adam-init [params]
+  (let [zeros (linalg/zeros (linalg/shape params) :dtype :f64 :device :cpu)]
+    {:params params :m zeros :v zeros :updates 0}))
+
+(defn adam-step [{:keys [params m v updates]} grad {:keys [lr beta1 beta2 eps]}]
+  (assert (deep= (linalg/shape params) (linalg/shape grad)) "gradient shape mismatch")
+  (let [updates (+ updates 1)
+        m (linalg/add (linalg/mul m beta1) (linalg/mul grad (- 1 beta1)))
+        v (linalg/add (linalg/mul v beta2) (linalg/mul (linalg/mul grad grad) (- 1 beta2)))
+        c1 (- 1 (math/pow beta1 updates))
+        c2 (- 1 (math/pow beta2 updates))
+        next (map (fn [p mi vi]
+                    (- p (/ (* lr (/ mi c1)) (+ (math/sqrt (/ vi c2)) eps))))
+                  (linalg/to-array params) (linalg/to-array m) (linalg/to-array v))]
+    {:params (linalg/from-array next (linalg/shape params) :dtype :f64 :device :cpu)
+     :m m :v v :updates updates}))
+
+(defn projection-step [state {:keys [inputs targets]} optimizer]
+  (let [{:keys [params]} state
+        [loss [grad]] (linalg/value-and-grad |(projection-loss $ inputs targets) [params])]
+    [(adam-step state grad optimizer) {:loss loss :grad grad}]))
