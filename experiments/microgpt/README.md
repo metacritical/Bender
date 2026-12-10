@@ -136,7 +136,7 @@ masked cross-entropy, and differentiation over nested parameters. Prove
 loss, gradients, and updates against the existing scalar GPT before
 benchmarking throughput or enabling an accelerator policy.
 
-### Tardigrad ML API and the exact-source prelude
+### ML API and the exact-source prelude
 
 The AI-authored training runtime uses `ml/` for model primitives and
 parameter-tree differentiation, `ml/data/` for corpus batching, and `ml/io/`
