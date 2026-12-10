@@ -932,11 +932,11 @@ test-array-inline8-promotion: build/c/bender.c
 	@test -z '$(RUN)' || { echo 'test-array-inline8-promotion does not support cross-RUN' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_EXPERIMENTAL_ARRAY_INLINE8 -ffp-contract=off -Isrc/core $(LDFLAGS) \
 		-DINLINE8_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-inline8-promotion.c $(CLIBS) -o build/test-inline8-promotion
-	@for birth in 0 1; do for arena in 0 1; do \
+	@for birth in 0 1; do for arena in 0 1; do for cohort in keep drop; do \
 		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_NURSERY=off BENDER_ARRAY_CELLS=0 \
 			BENDER_ARRAY_INLINE8=$$birth BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
-			./build/test-inline8-promotion $$birth || exit 1; \
-	done; done
+			./build/test-inline8-promotion $$birth $$cohort || exit 1; \
+	done; done; done
 endif
 
 # AI-authored C4 parity gate: the same amalgamation built with the inline bump
