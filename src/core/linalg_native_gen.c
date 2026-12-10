@@ -137922,16 +137922,20 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #pragma GCC push_options
 #pragma GCC optimize ("fp-contract=off")
 #endif
-static BENDER_THREAD_LOCAL uint64_t lanx_178_entries, lanx_178_edges, lanx_178_fallbacks, lanx_178_ops, lanx_178_vmexits, lanx_178_conts;
+static BENDER_THREAD_LOCAL uint64_t lanx_159_entries, lanx_159_edges, lanx_159_fallbacks, lanx_159_ops, lanx_159_vmexits, lanx_159_conts;
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-static BENDER_THREAD_LOCAL uint64_t lanx_178_retired[9];
-static BENDER_THREAD_LOCAL uint8_t lanx_178_retired_overflow[9];
+static BENDER_THREAD_LOCAL uint64_t lanx_159_retired[70];
+static BENDER_THREAD_LOCAL uint8_t lanx_159_retired_overflow[70];
 #endif
-static const uint32_t lanx_178_words[] = {65835,552,33555273,328479,50332218,33620234,50332489,4294966300,259};
-static const BenderNativeConstant lanx_178_constants[] = {
+static const uint32_t lanx_159_words[] = {812,66604,33817940,1180958,1579,33948744,132126,50463816,853022,132908,34014804,100796197,591646,198700,17303124,394782,2111,67903,151521829,133662,540,4,132379,1576,100664393,2491423,67110458,67176532,68140,101321044,1509662,68395,101386824,133662,50727496,1182238,134188,101452628,184945701,920606,68908,135072596,723742,3627,135138632,134430,50859336,396574,134956,135204436,235409189,134942,796,197915,2332,17172743,134810122,168101126,50661703,133406,796,67109961,4294957852,50660387,328734,33883656,67627,101189382,1795,4};
+static const BenderNativeConstant lanx_159_constants[] = {
+{BENDER_NUMBER,4294967295.0000000},
+{((BenderType)BENDER_NATIVE_OPAQUE),0},
+{((BenderType)BENDER_NATIVE_OPAQUE),0},
+{((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_178_mask[] = {0x00000000000001ff};
-static BenderNativeStep lanx_178(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
+static const uint64_t lanx_159_mask[] = {0x7ffc7c47c1c788f8,0x0000000000000000};
+static BenderNativeStep lanx_159(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
 #ifndef bender_native_poll
@@ -137944,14 +137948,14 @@ BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
 #if BENDER_NATIVE_TELEMETRY
-#define laNX_ENTRY() (lanx_178_entries++)
+#define laNX_ENTRY() (lanx_159_entries++)
 uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ = 0, lanxl_conts_ = 0;
 #define laNX_EDGE() (lanxl_edges_++)
 #define laNX_TICK() (lanxl_ops_++)
 #define laNX_FALLBACK() (lanxl_fallbacks_++)
 #define laNX_VMEXIT() (lanxl_vmexits_++)
 #define laNX_CONT() (lanxl_conts_++)
-#define laNX_FLUSH() do { lanx_178_edges += lanxl_edges_; lanx_178_fallbacks += lanxl_fallbacks_; lanx_178_ops += lanxl_ops_; lanx_178_vmexits += lanxl_vmexits_; lanx_178_conts += lanxl_conts_; lanxl_edges_ = lanxl_fallbacks_ = lanxl_ops_ = lanxl_vmexits_ = lanxl_conts_ = 0; } while (0)
+#define laNX_FLUSH() do { lanx_159_edges += lanxl_edges_; lanx_159_fallbacks += lanxl_fallbacks_; lanx_159_ops += lanxl_ops_; lanx_159_vmexits += lanxl_vmexits_; lanx_159_conts += lanxl_conts_; lanxl_edges_ = lanxl_fallbacks_ = lanxl_ops_ = lanxl_vmexits_ = lanxl_conts_ = 0; } while (0)
 #else
 #define laNX_ENTRY() ((void)0)
 #define laNX_EDGE() ((void)0)
@@ -137962,7 +137966,1559 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_FLUSH() ((void)0)
 #endif
 #if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNX_RETIRE(K) do { if (lanx_178_retired[K] == UINT64_MAX) lanx_178_retired_overflow[K] = 1; else lanx_178_retired[K]++; } while (0)
+#define laNX_RETIRE(K) do { if (lanx_159_retired[K] == UINT64_MAX) lanx_159_retired_overflow[K] = 1; else lanx_159_retired[K]++; } while (0)
+#else
+#define laNX_RETIRE(K) ((void)0)
+#endif
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+#define laNX_ARRAY_PUT bender_native_array_put_fast_probe
+#define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
+#define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_COMMIT_NONE , 0, 0
+#else
+#define laNX_ARRAY_PUT bender_native_array_put_inline
+#define laNX_BUFFER_PUT bender_native_buffer_put_inline
+#define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_COMMIT_NONE
+#endif
+const int lanxs3_ = bender_native_s3lite;
+#ifndef laNX_SAME_BITS
+#if defined(BENDER_NANBOX_64) || defined(BENDER_NANBOX_32)
+#define laNX_SAME_BITS(A, B) ((A).u64 == (B).u64)
+#else
+#define laNX_SAME_BITS(A, B) ((A).type == (B).type && (A).as.u64 == (B).as.u64)
+#endif
+#endif
+#ifndef laNX_FIELD_SLOW
+#define laNX_FIELD_SLOW bender_native_table_field_slow
+#endif
+(void) lanxs3_;
+laNX_ENTRY();
+#define laNX_EXIT(K,R) do { *pc = d->bytecode + (K); laNX_FLUSH(); return (R); } while (0)
+#define laNX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { laNX_FALLBACK(); laNX_EXIT(K,BENDER_NATIVE_VM); } } while (0)
+#define laNX_BOUNDARY(K) do { laNX_VMEXIT(); laNX_EXIT(K,BENDER_NATIVE_VM); } while (0)
+#define laNX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { laNX_FALLBACK(); laNX_EXIT(K,BENDER_NATIVE_VM); } { double lanxd_ = bender_unwrap_number(s[S]); if (!(lanxd_ >= -2147483648.0 && lanxd_ <= 2147483647.0 && lanxd_ == (double)(int32_t)lanxd_)) { laNX_FALLBACK(); laNX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)
+switch (*pc - d->bytecode) {
+case 0: goto L0;
+case 1: goto L1;
+case 2: goto L2;
+case 3: goto L3;
+case 4: goto L4;
+case 5: goto L5;
+case 6: goto L6;
+case 7: goto L7;
+case 8: goto L8;
+case 9: goto L9;
+case 10: goto L10;
+case 11: goto L11;
+case 12: goto L12;
+case 13: goto L13;
+case 14: goto L14;
+case 15: goto L15;
+case 16: goto L16;
+case 17: goto L17;
+case 18: goto L18;
+case 19: goto L19;
+case 20: goto L20;
+case 21: goto L21;
+case 22: goto L22;
+case 23: goto L23;
+case 24: goto L24;
+case 25: goto L25;
+case 26: goto L26;
+case 27: goto L27;
+case 28: goto L28;
+case 29: goto L29;
+case 30: goto L30;
+case 31: goto L31;
+case 32: goto L32;
+case 33: goto L33;
+case 34: goto L34;
+case 35: goto L35;
+case 36: goto L36;
+case 37: goto L37;
+case 38: goto L38;
+case 39: goto L39;
+case 40: goto L40;
+case 41: goto L41;
+case 42: goto L42;
+case 43: goto L43;
+case 44: goto L44;
+case 45: goto L45;
+case 46: goto L46;
+case 47: goto L47;
+case 48: goto L48;
+case 49: goto L49;
+case 50: goto L50;
+case 51: goto L51;
+case 52: goto L52;
+case 53: goto L53;
+case 54: goto L54;
+case 55: goto L55;
+case 56: goto L56;
+case 57: goto L57;
+case 58: goto L58;
+case 59: goto L59;
+case 60: goto L60;
+case 61: goto L61;
+case 62: goto L62;
+case 63: goto L63;
+case 64: goto L64;
+case 65: goto L65;
+case 66: goto L66;
+case 67: goto L67;
+case 68: goto L68;
+case 69: goto L69;
+default: return BENDER_NATIVE_VM; }
+L0:;
+laNX_TICK();
+s[3] = d->constants[0]; laNX_RETIRE(0);
+L1:;
+laNX_TICK();
+s[4] = d->constants[1]; laNX_RETIRE(1);
+L2:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[4];
+  if (f->stack_overflowed) { laNX_EXIT(2, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(2); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[2];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[5] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L3;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(2, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[5] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L3;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[5] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L3;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[5] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L3;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+        s[5] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L3;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+        s[5] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L3;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+      s[5] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L3;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+      s[5] = lanxtv_; f->stacktop = f->stackstart; goto L3; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(2); }
+      if (bender_native_poll(1)) { laNX_EXIT(2, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 2);
+      s = f->data + f->frame;
+      s[5] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(3, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(2, BENDER_NATIVE_VM);
+  } }
+L3:;
+laNX_TICK();
+if (!bender_truthy(s[5])) {
+goto L21;
+}
+L4:;
+laNX_TICK();
+s[6] = bender_wrap_integer(0); laNX_RETIRE(4);
+L5:;
+laNX_TICK();
+laNX_NUM(6,5);
+laNX_NUM(2,5);
+s[4] = bender_wrap_boolean(bender_unwrap_number(s[6]) <= bender_unwrap_number(s[2]));
+L6:;
+laNX_TICK();
+if (!bender_truthy(s[4])) {
+goto L8;
+}
+L7:;
+laNX_TICK();
+laNX_NUM(2,7);
+laNX_NUM(3,7);
+s[4] = bender_wrap_boolean(bender_unwrap_number(s[2]) <= bender_unwrap_number(s[3]));
+L8:;
+laNX_TICK();
+if (!bender_truthy(s[4])) {
+goto L21;
+}
+L9:;
+laNX_TICK();
+s[7] = d->constants[2]; laNX_RETIRE(9);
+L10:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[7];
+  if (f->stack_overflowed) { laNX_EXIT(10, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(10); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[2];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[6] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L11;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(10, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[6] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L11;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[6] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L11;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[6] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L11;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+        s[6] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L11;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+        s[6] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L11;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+      s[6] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L11;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+      s[6] = lanxtv_; f->stacktop = f->stackstart; goto L11; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(10); }
+      if (bender_native_poll(1)) { laNX_EXIT(10, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 10);
+      s = f->data + f->frame;
+      s[6] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(11, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(10, BENDER_NATIVE_VM);
+  } }
+L11:;
+laNX_TICK();
+if (bender_checktype(s[2], BENDER_NUMBER) && bender_checktype(s[6], BENDER_NUMBER)) {
+  s[7] = bender_wrap_boolean(bender_unwrap_number(s[2]) == bender_unwrap_number(s[6]));
+} else {
+  BenderType lanxta_ = bender_type(s[2]);
+  BenderType lanxtb_ = bender_type(s[6]);
+  if (lanxta_ == lanxtb_ && (lanxta_ == BENDER_STRING || lanxta_ == BENDER_SYMBOL ||
+      lanxta_ == BENDER_KEYWORD || lanxta_ == BENDER_NIL || lanxta_ == BENDER_BOOLEAN ||
+      lanxta_ == BENDER_CFUNCTION || lanxta_ == BENDER_FUNCTION)) {
+    s[7] = bender_wrap_boolean(bender_equals(s[2], s[6]));
+  } else if ((lanxs3_ & 2) && (lanxta_ != lanxtb_ || lanxta_ == BENDER_TABLE ||
+      lanxta_ == BENDER_ARRAY || lanxta_ == BENDER_BUFFER || lanxta_ == BENDER_FIBER ||
+      lanxta_ == BENDER_POINTER)) {
+    s[7] = bender_wrap_boolean((lanxta_ == lanxtb_ && bender_equals(s[2], s[6])));
+  } else { laNX_BOUNDARY(11); }
+}
+L12:;
+laNX_TICK();
+if (!bender_truthy(s[7])) {
+goto L21;
+}
+L13:;
+laNX_TICK();
+s[8] = d->constants[3]; laNX_RETIRE(13);
+L14:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[8];
+  if (f->stack_overflowed) { laNX_EXIT(14, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(14); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[1];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[6] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L15;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(14, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[6] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L15;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[6] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L15;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+        s[6] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L15;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+        s[6] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L15;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+      s[6] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L15;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+      s[6] = lanxtv_; f->stacktop = f->stackstart; goto L15; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(14); }
+      if (bender_native_poll(1)) { laNX_EXIT(14, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 14);
+      s = f->data + f->frame;
+      s[6] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(15, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(14, BENDER_NATIVE_VM);
+  } }
+L15:;
+laNX_TICK();
+if (!bender_truthy(s[6])) {
+goto L21;
+}
+L16:;
+{ Bender lanxtv_;
+if (bender_tvec_native_length(s[0], &lanxtv_)) {
+s[8] = lanxtv_;
+laNX_TICK(); laNX_RETIRE(16); goto L17; } }
+{ Bender lanxlen_receiver_ = s[0]; int32_t lanxlen_;
+switch (bender_type(lanxlen_receiver_)) {
+case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD:
+  lanxlen_ = bender_string_length(bender_unwrap_string(lanxlen_receiver_)); break;
+case BENDER_ARRAY: lanxlen_ = bender_unwrap_array(lanxlen_receiver_)->count; break;
+case BENDER_BUFFER: lanxlen_ = bender_unwrap_buffer(lanxlen_receiver_)->count; break;
+case BENDER_TUPLE: lanxlen_ = bender_tuple_length(bender_unwrap_tuple(lanxlen_receiver_)); break;
+case BENDER_STRUCT: lanxlen_ = bender_struct_length(bender_unwrap_struct(lanxlen_receiver_)); break;
+case BENDER_TABLE: lanxlen_ = bender_unwrap_table(lanxlen_receiver_)->count; break;
+default: laNX_BOUNDARY(16); }
+s[8] = bender_wrap_integer(lanxlen_); laNX_TICK(); laNX_RETIRE(16); }
+L17:;
+{ Bender lanxtv_;
+if (bender_tvec_native_length(s[1], &lanxtv_)) {
+s[9] = lanxtv_;
+laNX_TICK(); laNX_RETIRE(17); goto L18; } }
+{ Bender lanxlen_receiver_ = s[1]; int32_t lanxlen_;
+switch (bender_type(lanxlen_receiver_)) {
+case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD:
+  lanxlen_ = bender_string_length(bender_unwrap_string(lanxlen_receiver_)); break;
+case BENDER_ARRAY: lanxlen_ = bender_unwrap_array(lanxlen_receiver_)->count; break;
+case BENDER_BUFFER: lanxlen_ = bender_unwrap_buffer(lanxlen_receiver_)->count; break;
+case BENDER_TUPLE: lanxlen_ = bender_tuple_length(bender_unwrap_tuple(lanxlen_receiver_)); break;
+case BENDER_STRUCT: lanxlen_ = bender_struct_length(bender_unwrap_struct(lanxlen_receiver_)); break;
+case BENDER_TABLE: lanxlen_ = bender_unwrap_table(lanxlen_receiver_)->count; break;
+default: laNX_BOUNDARY(17); }
+s[9] = bender_wrap_integer(lanxlen_); laNX_TICK(); laNX_RETIRE(17); }
+L18:;
+laNX_TICK();
+if (bender_checktype(s[8], BENDER_NUMBER) && bender_checktype(s[9], BENDER_NUMBER)) {
+  s[10] = bender_wrap_boolean(bender_unwrap_number(s[8]) == bender_unwrap_number(s[9]));
+} else {
+  BenderType lanxta_ = bender_type(s[8]);
+  BenderType lanxtb_ = bender_type(s[9]);
+  if (lanxta_ == lanxtb_ && (lanxta_ == BENDER_STRING || lanxta_ == BENDER_SYMBOL ||
+      lanxta_ == BENDER_KEYWORD || lanxta_ == BENDER_NIL || lanxta_ == BENDER_BOOLEAN ||
+      lanxta_ == BENDER_CFUNCTION || lanxta_ == BENDER_FUNCTION)) {
+    s[10] = bender_wrap_boolean(bender_equals(s[8], s[9]));
+  } else if ((lanxs3_ & 2) && (lanxta_ != lanxtb_ || lanxta_ == BENDER_TABLE ||
+      lanxta_ == BENDER_ARRAY || lanxta_ == BENDER_BUFFER || lanxta_ == BENDER_FIBER ||
+      lanxta_ == BENDER_POINTER)) {
+    s[10] = bender_wrap_boolean((lanxta_ == lanxtb_ && bender_equals(s[8], s[9])));
+  } else { laNX_BOUNDARY(18); }
+}
+L19:;
+laNX_TICK();
+if (!bender_truthy(s[10])) {
+goto L21;
+}
+L20:;
+laNX_TICK();
+goto L22;
+L21:;
+laNX_BOUNDARY(21);
+L22:;
+laNX_TICK();
+s[5] = s[2]; laNX_RETIRE(22);
+L23:;
+laNX_TICK();
+s[6] = bender_wrap_nil(); laNX_RETIRE(23);
+L24:;
+laNX_TICK();
+{ Bender nds_ = s[0]; Bender nkey_ = s[6];
+  int32_t lanxi_ = -1;
+  if (bender_checktype(nkey_, BENDER_NIL)) lanxi_ = 0;
+  else if (bender_checkint(nkey_)) {
+    int32_t lanxn_ = bender_unwrap_integer(nkey_);
+    lanxi_ = (lanxn_ == INT32_MAX) ? -1 : lanxn_ + 1;
+  }
+  else { laNX_BOUNDARY(24); }
+  int32_t lanxl_ = -1;
+  if (bender_checktype(nds_, BENDER_ARRAY)) lanxl_ = bender_unwrap_array(nds_)->count;
+  else if (bender_checktype(nds_, BENDER_TUPLE)) lanxl_ = bender_tuple_length(bender_unwrap_tuple(nds_));
+  else if (bender_checktype(nds_, BENDER_STRING)) lanxl_ = bender_string_length(bender_unwrap_string(nds_));
+  else if (bender_checktype(nds_, BENDER_BUFFER)) lanxl_ = bender_unwrap_buffer(nds_)->count;
+  else { laNX_BOUNDARY(24); }
+  s[4] = ((lanxi_ >= 0 && lanxi_ < lanxl_) ? bender_wrap_integer(lanxi_) : bender_wrap_nil()); }
+L25:;
+laNX_TICK();
+if (bender_checktype(s[4], BENDER_NIL)) {
+goto L63;
+}
+L26:;
+{ Bender lanxtv_;
+if (latv_inline_get(s[0], s[4], &lanxtv_)) {
+s[6] = lanxtv_;
+laNX_TICK(); laNX_RETIRE(26); goto L27; } }
+laNX_TICK();
+{ Bender lanxds_ = s[0];
+if (!bender_checktype(s[4], BENDER_NUMBER)) { laNX_BOUNDARY(26); }
+double lanxk_ = bender_unwrap_number(s[4]);
+if (!(lanxk_ >= 0.0 && lanxk_ <= 2147483647.0)) { laNX_BOUNDARY(26); }
+int32_t lanxi_ = (int32_t) lanxk_;
+if (lanxk_ != (double) lanxi_) { laNX_BOUNDARY(26); }
+if (bender_checktype(lanxds_, BENDER_ARRAY)) {
+  BenderArray *lanxa_ = bender_unwrap_array(lanxds_);
+  if (lanxi_ >= lanxa_->count) { laNX_BOUNDARY(26); }
+  s[6] = lanxa_->data[lanxi_];
+} else if (bender_checktype(lanxds_, BENDER_TUPLE)) {
+  const Bender *lanxt_ = bender_unwrap_tuple(lanxds_);
+  if (lanxi_ >= bender_tuple_length(lanxt_)) { laNX_BOUNDARY(26); }
+  s[6] = lanxt_[lanxi_];
+} else { laNX_BOUNDARY(26); } }
+L27:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[1];
+  if (f->stack_overflowed) { laNX_EXIT(27, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(27); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[4];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[8] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L28;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(27, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[8] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L28;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[8] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L28;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[8] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L28;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+        s[8] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L28;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+        s[8] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L28;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+      s[8] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L28;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+      s[8] = lanxtv_; f->stacktop = f->stackstart; goto L28; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(27); }
+      if (bender_native_poll(1)) { laNX_EXIT(27, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 27);
+      s = f->data + f->frame;
+      s[8] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(28, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(27, BENDER_NATIVE_VM);
+  } }
+L28:;
+laNX_TICK();
+s[10] = d->constants[1]; laNX_RETIRE(28);
+L29:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[10];
+  if (f->stack_overflowed) { laNX_EXIT(29, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(29); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[6];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[9] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L30;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(29, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[9] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L30;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[9] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L30;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[9] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L30;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+        s[9] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L30;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+        s[9] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L30;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+      s[9] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L30;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+      s[9] = lanxtv_; f->stacktop = f->stackstart; goto L30; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(29); }
+      if (bender_native_poll(1)) { laNX_EXIT(29, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 29);
+      s = f->data + f->frame;
+      s[9] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(30, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(29, BENDER_NATIVE_VM);
+  } }
+L30:;
+laNX_TICK();
+if (!bender_truthy(s[9])) {
+goto L53;
+}
+L31:;
+laNX_TICK();
+s[11] = bender_wrap_integer(1); laNX_RETIRE(31);
+L32:;
+laNX_TICK();
+laNX_NUM(11,32);
+laNX_NUM(6,32);
+s[10] = bender_wrap_boolean(bender_unwrap_number(s[11]) <= bender_unwrap_number(s[6]));
+L33:;
+laNX_TICK();
+if (!bender_truthy(s[10])) {
+goto L35;
+}
+L34:;
+laNX_TICK();
+laNX_NUM(6,34);
+laNX_NUM(3,34);
+s[10] = bender_wrap_boolean(bender_unwrap_number(s[6]) <= bender_unwrap_number(s[3]));
+L35:;
+laNX_TICK();
+if (!bender_truthy(s[10])) {
+goto L53;
+}
+L36:;
+laNX_TICK();
+s[12] = d->constants[2]; laNX_RETIRE(36);
+L37:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[12];
+  if (f->stack_overflowed) { laNX_EXIT(37, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(37); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[6];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[11] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L38;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(37, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[11] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L38;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[11] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L38;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[11] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L38;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+        s[11] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L38;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+        s[11] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L38;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+      s[11] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L38;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+      s[11] = lanxtv_; f->stacktop = f->stackstart; goto L38; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(37); }
+      if (bender_native_poll(1)) { laNX_EXIT(37, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 37);
+      s = f->data + f->frame;
+      s[11] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(38, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(37, BENDER_NATIVE_VM);
+  } }
+L38:;
+laNX_TICK();
+if (bender_checktype(s[6], BENDER_NUMBER) && bender_checktype(s[11], BENDER_NUMBER)) {
+  s[12] = bender_wrap_boolean(bender_unwrap_number(s[6]) == bender_unwrap_number(s[11]));
+} else {
+  BenderType lanxta_ = bender_type(s[6]);
+  BenderType lanxtb_ = bender_type(s[11]);
+  if (lanxta_ == lanxtb_ && (lanxta_ == BENDER_STRING || lanxta_ == BENDER_SYMBOL ||
+      lanxta_ == BENDER_KEYWORD || lanxta_ == BENDER_NIL || lanxta_ == BENDER_BOOLEAN ||
+      lanxta_ == BENDER_CFUNCTION || lanxta_ == BENDER_FUNCTION)) {
+    s[12] = bender_wrap_boolean(bender_equals(s[6], s[11]));
+  } else if ((lanxs3_ & 2) && (lanxta_ != lanxtb_ || lanxta_ == BENDER_TABLE ||
+      lanxta_ == BENDER_ARRAY || lanxta_ == BENDER_BUFFER || lanxta_ == BENDER_FIBER ||
+      lanxta_ == BENDER_POINTER)) {
+    s[12] = bender_wrap_boolean((lanxta_ == lanxtb_ && bender_equals(s[6], s[11])));
+  } else { laNX_BOUNDARY(38); }
+}
+L39:;
+laNX_TICK();
+if (!bender_truthy(s[12])) {
+goto L53;
+}
+L40:;
+laNX_TICK();
+s[13] = d->constants[1]; laNX_RETIRE(40);
+L41:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[13];
+  if (f->stack_overflowed) { laNX_EXIT(41, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(41); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[8];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[11] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L42;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(41, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[11] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L42;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[11] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L42;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[11] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L42;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+        s[11] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L42;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+        s[11] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L42;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+      s[11] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L42;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+      s[11] = lanxtv_; f->stacktop = f->stackstart; goto L42; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(41); }
+      if (bender_native_poll(1)) { laNX_EXIT(41, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 41);
+      s = f->data + f->frame;
+      s[11] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(42, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(41, BENDER_NATIVE_VM);
+  } }
+L42:;
+laNX_TICK();
+if (!bender_truthy(s[11])) {
+goto L53;
+}
+L43:;
+laNX_TICK();
+s[14] = bender_wrap_integer(0); laNX_RETIRE(43);
+L44:;
+laNX_TICK();
+laNX_NUM(14,44);
+laNX_NUM(8,44);
+s[13] = bender_wrap_boolean(bender_unwrap_number(s[14]) <= bender_unwrap_number(s[8]));
+L45:;
+laNX_TICK();
+if (!bender_truthy(s[13])) {
+goto L47;
+}
+L46:;
+laNX_TICK();
+laNX_NUM(8,46);
+laNX_NUM(3,46);
+s[13] = bender_wrap_boolean(bender_unwrap_number(s[8]) <= bender_unwrap_number(s[3]));
+L47:;
+laNX_TICK();
+if (!bender_truthy(s[13])) {
+goto L53;
+}
+L48:;
+laNX_TICK();
+s[15] = d->constants[2]; laNX_RETIRE(48);
+L49:;
+laNX_TICK();
+{ Bender lanxcallee_ = s[15];
+  if (f->stack_overflowed) { laNX_EXIT(49, BENDER_NATIVE_VM); }
+  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { laNX_BOUNDARY(49); }
+  Bender lanxargv_[1]; lanxargv_[0] = s[8];
+  int32_t lanxargc_ = 1;
+  BenderCFunction lanxfn_ = NULL;
+  switch (bender_type(lanxcallee_)) {
+  case BENDER_FUNCTION: {
+    Bender lanxpred_;
+    int lanxpk_ = bender_native_core_predicate_polled(lanxcallee_, lanxargc_, lanxargv_, &lanxpred_);
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_HIT) {
+      s[14] = lanxpred_;
+      f->stacktop = f->stackstart;
+      goto L50;
+    }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+    if (lanxpk_ == BENDER_NATIVE_PREDICATE_VM) { laNX_EXIT(49, BENDER_NATIVE_VM); }
+    lanxfn_ = bender_native_alias_cfun(lanxcallee_, lanxargc_);
+    if (lanxfn_) {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(lanxfn_, lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (lanxfn_)(lanxargc_, lanxargv_);
+      s[14] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L50;
+    }
+    }
+    break; }
+  case BENDER_CFUNCTION: {
+    if ((bender_native_s4 & 4) && lanx_s4_pure_cfun(bender_unwrap_cfunction(lanxcallee_), lanxargc_, lanxargv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = (bender_unwrap_cfunction(lanxcallee_))(lanxargc_, lanxargv_);
+      s[14] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L50;
+    }
+    const uint8_t *lanxbytes_ = NULL; int32_t lanxlen_ = 0;
+    if (bender_native_buffer_push_string_ready(lanxcallee_, lanxargc_, lanxargv_, &lanxbytes_, &lanxlen_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+      Bender lanxret_ = bender_native_buffer_push_string_commit(lanxargc_, lanxargv_, lanxbytes_, lanxlen_);
+      s[14] = lanxret_;
+      f->stacktop = f->stackstart;
+      goto L50;
+    }
+    break; }
+  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {
+    if (bender_checktype(lanxcallee_, BENDER_ARRAY) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderArray *lanxa_ = bender_unwrap_array(lanxcallee_);
+      int32_t lanxai_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxai_ < (uint32_t)lanxa_->count) {
+        Bender lanxav_ = lanxa_->data[lanxai_];
+        if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+        s[14] = lanxav_;
+        f->stacktop = f->stackstart;
+        goto L50;
+      }
+    }
+    if (bender_checktype(lanxcallee_, BENDER_BUFFER) && lanxargc_ == 1 && bender_checkint(lanxargv_[0])) {
+      BenderBuffer *lanxb_ = bender_unwrap_buffer(lanxcallee_);
+      int32_t lanxbi_ = bender_unwrap_integer(lanxargv_[0]);
+      if ((uint32_t)lanxbi_ < (uint32_t)lanxb_->count) {
+        Bender lanxbv_ = bender_wrap_integer(lanxb_->data[lanxbi_]);
+        if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+        s[14] = lanxbv_;
+        f->stacktop = f->stackstart;
+        goto L50;
+      }
+    }
+    Bender lanxco_;
+    if (bender_native_container_call_fast(lanxcallee_, lanxargc_, lanxargv_, &lanxco_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+      s[14] = lanxco_;
+      f->stacktop = f->stackstart;
+      goto L50;
+    }
+    break; }
+  case BENDER_ABSTRACT: {
+    Bender lanxtv_; if (lanxargc_ == 1 && latv_inline_get(lanxcallee_, lanxargv_[0], &lanxtv_)) {
+      if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+      s[14] = lanxtv_; f->stacktop = f->stackstart; goto L50; }
+    break; }
+  default: break;
+  }
+  if (lanxfn_) {
+      /* Only the direct-wrapper path polls here. Ordinary
+         JOP_CALL polls after fallback; never poll twice. */
+      if (f->stacktop + 1 > f->capacity) { laNX_BOUNDARY(49); }
+      if (bender_native_poll(1)) { laNX_EXIT(49, BENDER_NATIVE_INTERRUPT); }
+      f->data[f->stacktop++] = lanxargv_[0];
+      laNX_FLUSH();
+      Bender lanxret_ = bender_native_alias_call(f, lanxfn_, lanxargc_, d->bytecode + 49);
+      s = f->data + f->frame;
+      s[14] = lanxret_;
+      bender_native_alias_after_call();
+      laNX_VMEXIT(); laNX_EXIT(50, BENDER_NATIVE_VM);
+  } else {
+      laNX_EXIT(49, BENDER_NATIVE_VM);
+  } }
+L50:;
+laNX_TICK();
+if (bender_checktype(s[8], BENDER_NUMBER) && bender_checktype(s[14], BENDER_NUMBER)) {
+  s[15] = bender_wrap_boolean(bender_unwrap_number(s[8]) == bender_unwrap_number(s[14]));
+} else {
+  BenderType lanxta_ = bender_type(s[8]);
+  BenderType lanxtb_ = bender_type(s[14]);
+  if (lanxta_ == lanxtb_ && (lanxta_ == BENDER_STRING || lanxta_ == BENDER_SYMBOL ||
+      lanxta_ == BENDER_KEYWORD || lanxta_ == BENDER_NIL || lanxta_ == BENDER_BOOLEAN ||
+      lanxta_ == BENDER_CFUNCTION || lanxta_ == BENDER_FUNCTION)) {
+    s[15] = bender_wrap_boolean(bender_equals(s[8], s[14]));
+  } else if ((lanxs3_ & 2) && (lanxta_ != lanxtb_ || lanxta_ == BENDER_TABLE ||
+      lanxta_ == BENDER_ARRAY || lanxta_ == BENDER_BUFFER || lanxta_ == BENDER_FIBER ||
+      lanxta_ == BENDER_POINTER)) {
+    s[15] = bender_wrap_boolean((lanxta_ == lanxtb_ && bender_equals(s[8], s[14])));
+  } else { laNX_BOUNDARY(50); }
+}
+L51:;
+laNX_TICK();
+if (!bender_truthy(s[15])) {
+goto L53;
+}
+L52:;
+laNX_TICK();
+goto L55;
+L53:;
+laNX_TICK();
+s[5] = s[3]; laNX_RETIRE(53);
+L54:;
+laNX_TICK();
+goto L63;
+L55:;
+laNX_TICK();
+laNX_NUM(6,55);
+{ double lanxa1_ = bender_unwrap_number(s[6]); double lanxa2_ = (double)(1);
+  laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
+  s[9] = bender_wrap_number(lanxa1_ - lanxa2_); }
+L56:;
+laNX_TICK();
+laNX_NUM(9,56);
+laNX_NUM(8,56);
+{ double lanxa1_ = bender_unwrap_number(s[9]); double lanxa2_ = bender_unwrap_number(s[8]);
+  laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
+  s[10] = bender_wrap_number(laNXH_FMUL(lanxa1_, lanxa2_)); }
+L57:;
+laNX_TICK();
+laNX_NUM(5,57);
+laNX_NUM(10,57);
+{ double lanxa1_ = bender_unwrap_number(s[5]); double lanxa2_ = bender_unwrap_number(s[10]);
+  laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
+  s[5] = bender_wrap_number(laNXH_FADD(lanxa1_, lanxa2_)); }
+L58:;
+laNX_TICK();
+laNX_NUM(5,58);
+laNX_NUM(3,58);
+s[9] = bender_wrap_boolean(bender_unwrap_number(s[5]) >= bender_unwrap_number(s[3]));
+L59:;
+laNX_TICK();
+if (!bender_truthy(s[9])) {
+goto L61;
+}
+L60:;
+laNX_TICK();
+goto L63;
+L61:;
+laNX_TICK();
+{ Bender nds_ = s[0]; Bender nkey_ = s[4];
+  int32_t lanxi_ = -1;
+  if (bender_checktype(nkey_, BENDER_NIL)) lanxi_ = 0;
+  else if (bender_checkint(nkey_)) {
+    int32_t lanxn_ = bender_unwrap_integer(nkey_);
+    lanxi_ = (lanxn_ == INT32_MAX) ? -1 : lanxn_ + 1;
+  }
+  else { laNX_BOUNDARY(61); }
+  int32_t lanxl_ = -1;
+  if (bender_checktype(nds_, BENDER_ARRAY)) lanxl_ = bender_unwrap_array(nds_)->count;
+  else if (bender_checktype(nds_, BENDER_TUPLE)) lanxl_ = bender_tuple_length(bender_unwrap_tuple(nds_));
+  else if (bender_checktype(nds_, BENDER_STRING)) lanxl_ = bender_string_length(bender_unwrap_string(nds_));
+  else if (bender_checktype(nds_, BENDER_BUFFER)) lanxl_ = bender_unwrap_buffer(nds_)->count;
+  else { laNX_BOUNDARY(61); }
+  s[4] = ((lanxi_ >= 0 && lanxi_ < lanxl_) ? bender_wrap_integer(lanxi_) : bender_wrap_nil()); }
+L62:;
+laNX_TICK();
+laNX_EDGE(); if (bender_native_poll(1)) laNX_EXIT(62,BENDER_NATIVE_INTERRUPT);
+goto L25;
+L63:;
+laNX_TICK();
+laNX_NUM(5,63);
+laNX_NUM(3,63);
+s[4] = bender_wrap_boolean(bender_unwrap_number(s[5]) < bender_unwrap_number(s[3]));
+L64:;
+laNX_TICK();
+if (!bender_truthy(s[4])) {
+goto L69;
+}
+L65:;
+laNX_TICK();
+laNX_NUM(5,65);
+laNX_NUM(2,65);
+{ double lanxa1_ = bender_unwrap_number(s[5]); double lanxa2_ = bender_unwrap_number(s[2]);
+  laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
+  s[6] = bender_wrap_number(lanxa1_ - lanxa2_); }
+L66:;
+laNX_TICK();
+s[8] = bender_wrap_integer(1); laNX_RETIRE(66);
+L67:;
+laNX_TICK();
+laNX_NUM(8,67);
+laNX_NUM(6,67);
+{ double lanxa1_ = bender_unwrap_number(s[8]); double lanxa2_ = bender_unwrap_number(s[6]);
+  laNXH_OPAQUE(lanxa1_); laNXH_OPAQUE(lanxa2_);
+  s[7] = bender_wrap_number(laNXH_FADD(lanxa1_, lanxa2_)); }
+L68:;
+laNX_BOUNDARY(68);
+L69:;
+laNX_BOUNDARY(69);
+#undef laNX_TVEC_PUT
+#undef laNX_NUM
+#undef laNX_EXIT
+#undef laNX_BOUNDARY
+#undef laNX_RETIRE
+#undef laNX_COMMIT_NONE
+#undef laNX_ARRAY_PUT
+#undef laNX_BUFFER_PUT
+#undef laNX_TABLE_PUT
+#undef laNX_ENTRY
+#undef laNX_EDGE
+#undef laNX_TICK
+#undef laNX_FALLBACK
+#undef laNX_VMEXIT
+#undef laNX_CONT
+#undef laNX_FLUSH
+#ifdef laNX_POLL_CACHED_
+#undef bender_native_poll
+#undef bender_native_poll_room
+#undef bender_native_poll_consume
+#undef laNX_POLL_CACHED_
+#endif
+}
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
+static const BenderNativeCode lanx_159_code = {lanx_159,lanx_159_words,lanx_159_constants,lanx_159_mask,70,16,3,3,3,1625030656,4,2};
+#ifndef laNXH_FADD
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__(i " %d0, %d1, %d2" : "=w"(lanxh_r_) : "w"(a), "w"(b)); lanxh_r_; })
+#define laNXH_FADD(a, b) laNXH_FOP_("fadd", a, b)
+#define laNXH_FMUL(a, b) laNXH_FOP_("fmul", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("fsub", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("fdiv", a, b)
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__) && defined(__AVX__)
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_; __asm__("v" i " %2, %1, %0" : "=x"(lanxh_r_) : "x"(a), "x"(b)); lanxh_r_; })
+#define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
+#define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+#define laNXH_FOP_(i, a, b) __extension__ ({ double lanxh_r_ = (a); __asm__(i " %1, %0" : "+x"(lanxh_r_) : "x"(b)); lanxh_r_; })
+#define laNXH_FADD(a, b) laNXH_FOP_("addsd", a, b)
+#define laNXH_FMUL(a, b) laNXH_FOP_("mulsd", a, b)
+#define laNXH_FSUB(a, b) laNXH_FOP_("subsd", a, b)
+#define laNXH_FDIV(a, b) laNXH_FOP_("divsd", a, b)
+#else
+#define laNXH_FADD(a, b) ((a) + (b))
+#define laNXH_FMUL(a, b) ((a) * (b))
+#define laNXH_FSUB(a, b) ((a) - (b))
+#define laNXH_FDIV(a, b) ((a) / (b))
+#endif
+#endif
+#ifndef laNXH_OPAQUE
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+#define laNXH_OPAQUE(v) __asm__("" : "+w"(v))
+#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || (defined(__i386__) && defined(__SSE2_MATH__)))
+#define laNXH_OPAQUE(v) __asm__("" : "+x"(v))
+#else
+#define laNXH_OPAQUE(v) do { volatile double lanxh_v_ = (v); (v) = lanxh_v_; } while (0)
+#endif
+#endif
+#include <math.h>
+
+#ifndef laNX_TVEC_INLINE_SUPPORT
+#define laNX_TVEC_INLINE_SUPPORT
+#include <float.h>
+#include <math.h>
+/* AI-authored extraction of the shared internal fixed-size typed-vector layout. */
+/* Include guard (AI-authored): native.c may embed this text twice (tvec
+ * access lowering and the typed loop strips). */
+#ifndef BENDER_TVEC_LAYOUT_H
+#define BENDER_TVEC_LAYOUT_H
+#if defined(__GNUC__) || defined(__clang__)
+#define TV_INLINE static inline __attribute__((always_inline))
+#else
+#define TV_INLINE static inline
+#endif
+typedef struct BenderTVecBlock {
+    size_t refs, bytes;
+    void *base;
+    int mapped;
+} BenderTVecBlock;
+typedef struct BenderTVec {
+    void *data;
+    int64_t length;
+    uint8_t kind;
+    uint8_t foreign_nan; /* tvec_foreign.h */
+    BenderTVecBlock *block;
+} BenderTVec;
+enum { TV_U8, TV_S8, TV_U16, TV_S16, TV_U32, TV_S32, TV_U64, TV_S64, TV_F32, TV_F64 };
+static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
+#endif
+
+/* AI-authored extraction of the shared exact integer index predicate.
+ * Refusal precedes payload access. */
+TV_INLINE int latv_fast_index(BenderTVec *v, Bender key, int64_t *i) {
+    if (!bender_checktype(key, BENDER_NUMBER)) return 0;
+    double d = bender_unwrap_number(key);
+    if (!bender_checkint64range(d) || d < 0) return 0;
+#ifndef BENDER_TEST_TVEC_INLINE_BOUNDS_MUTANT
+    if (d >= (double)v->length) return 0;
+#endif
+    *i = (int64_t)d;
+    return 1;
+}
+
+/* AI-authored shared non-allocating load semantics. Wide refusal is not a panic. */
+TV_INLINE int latv_try_load(BenderTVec *v, int64_t i, Bender *out) {
+    switch (v->kind) {
+#define TV_INLINE_LOAD(K,T) case K: *out = bender_wrap_number(((T *)v->data)[i]); return 1;
+        TV_INLINE_LOAD(TV_U8,uint8_t) TV_INLINE_LOAD(TV_S8,int8_t)
+        TV_INLINE_LOAD(TV_U16,uint16_t) TV_INLINE_LOAD(TV_S16,int16_t)
+        TV_INLINE_LOAD(TV_U32,uint32_t) TV_INLINE_LOAD(TV_S32,int32_t)
+#undef TV_INLINE_LOAD
+        case TV_U64: {
+            uint64_t n = ((uint64_t *)v->data)[i];
+            if (n > UINT64_C(9007199254740992)) return 0;
+            *out = bender_wrap_number((double)n); return 1;
+        }
+        case TV_S64: {
+            int64_t n = ((int64_t *)v->data)[i];
+            if (n < -INT64_C(9007199254740992) || n > INT64_C(9007199254740992)) return 0;
+            *out = bender_wrap_number((double)n); return 1;
+        }
+        case TV_F32: *out = bender_wrap_number_safe((double)((float *)v->data)[i]); return 1;
+        case TV_F64: *out = bender_wrap_number_safe(((double *)v->data)[i]); return 1;
+        default: return 0;
+    }
+}
+
+/* AI-authored extraction of authoritative store conversions, shared with native C. */
+TV_INLINE const char *latv_try_store_integer(BenderTVec *v, int64_t i, uint64_t u, int neg) {
+    unsigned bits = 8u * tv_sizes[v->kind];
+    int sign = v->kind & 1;
+    uint64_t limit = sign ? (UINT64_C(1) << (bits - 1)) : (bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1);
+    if ((!sign && neg) || u > (sign && !neg ? limit - 1 : limit)) return "tvec: integer out of range";
+    uint64_t raw = neg ? (uint64_t)0 - u : u;
+    switch (v->kind) {
+#define STORE(K,T) case K: ((T *)v->data)[i] = (T)raw; break;
+        STORE(TV_U8,uint8_t) STORE(TV_S8,int8_t) STORE(TV_U16,uint16_t) STORE(TV_S16,int16_t)
+        STORE(TV_U32,uint32_t) STORE(TV_S32,int32_t) STORE(TV_U64,uint64_t) STORE(TV_S64,int64_t)
+#undef STORE
+    }
+    return NULL;
+}
+TV_INLINE const char *latv_try_store(BenderTVec *v, int64_t i, Bender x) {
+    if (v->kind >= TV_F32) {
+        if (!bender_checktype(x, BENDER_NUMBER)) return "tvec: expected number";
+        double d = bender_unwrap_number(x);
+        if (v->kind == TV_F32) {
+            /* IEEE binary32 round-to-nearest overflow threshold. */
+            double limit = ldexp(1.0, 128) - ldexp(1.0, 103);
+            if (d >= limit) ((float *)v->data)[i] = INFINITY;
+            else if (d <= -limit) ((float *)v->data)[i] = -INFINITY;
+            else if (d > FLT_MAX) ((float *)v->data)[i] = FLT_MAX;
+            else if (d < -FLT_MAX) ((float *)v->data)[i] = -FLT_MAX;
+            else ((float *)v->data)[i] = (float)d;
+        } else ((double *)v->data)[i] = d;
+        return NULL;
+    }
+    uint64_t u = 0; int neg = 0;
+    if (bender_checktype(x, BENDER_NUMBER)) {
+        double d = bender_unwrap_number(x);
+#ifdef BENDER_TEST_TVEC_INLINE_FRACTION_MUTANT
+        d = trunc(d);
+#endif
+        if (!bender_checkint64range(d)) return "tvec: expected exact integer";
+        int64_t s = (int64_t)d; neg = s < 0; u = neg ? (uint64_t)(-(s + 1)) + 1 : (uint64_t)s;
+#ifdef BENDER_INT_TYPES
+    } else if (bender_is_int(x) == BENDER_INT_U64) {
+        u = *(uint64_t *)bender_unwrap_abstract(x);
+    } else if (bender_is_int(x) == BENDER_INT_S64) {
+        int64_t s = *(int64_t *)bender_unwrap_abstract(x); neg = s < 0;
+        u = neg ? (uint64_t)(-(s + 1)) + 1 : (uint64_t)s;
+#endif
+    } else return "tvec: expected integer";
+    return latv_try_store_integer(v, i, u, neg);
+}
+
+extern const BenderAbstractType bender_tvec_type;
+static inline BenderTVec *lanx_tv_receiver(Bender x) {
+ if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;
+ void *p = bender_unwrap_abstract(x);
+ return bender_abstract_type(p) == &bender_tvec_type ? (BenderTVec *)p : 0;
+}
+#define TV_INLINE_RECEIVER lanx_tv_receiver
+/* AI-authored shared native/VM probes. No allocation or payload residency.
+ * TV_INLINE_RECEIVER is supplied by the embedding translation unit. */
+TV_INLINE int latv_inline_get_receiver(BenderTVec *v, Bender key, Bender *out) {
+    int64_t i;
+    if (!v || !latv_fast_index(v, key, &i)) return 0;
+    return latv_try_load(v, i, out);
+}
+TV_INLINE int latv_inline_get(Bender x, Bender key, Bender *out) {
+    return latv_inline_get_receiver(TV_INLINE_RECEIVER(x), key, out);
+}
+#undef TV_INLINE_RECEIVER
+
+TV_INLINE int lanx_tv_put(Bender x, Bender k, Bender v) {
+ BenderTVec *p = lanx_tv_receiver(x); int64_t i;
+ if (!p || p->kind > TV_F64 || !latv_fast_index(p,k,&i)) return 0;
+ return latv_try_store(p,i,v) == 0;
+}
+#endif
+extern int bender_tvec_native_get(Bender, Bender, Bender *);
+extern int bender_tvec_native_put(Bender, Bender, Bender);
+extern int bender_tvec_native_length(Bender, Bender *);
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeCommitHook, void *);
+#define laNX_TVEC_PUT(x,k,v) bender_tvec_native_put_probe(x,k,v,0,0)
+#else
+#define laNX_TVEC_PUT lanx_tv_put
+#endif
+#include <bender-native-inline.h>
+#ifdef __FAST_MATH__
+#error Native executors require strict floating-point semantics
+#endif
+#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__
+#error Native executors require NaN/inf semantics (no -ffinite-math-only)
+#endif
+#pragma STDC FP_CONTRACT OFF
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize ("fp-contract=off")
+#endif
+static BENDER_THREAD_LOCAL uint64_t lanx_179_entries, lanx_179_edges, lanx_179_fallbacks, lanx_179_ops, lanx_179_vmexits, lanx_179_conts;
+#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
+static BENDER_THREAD_LOCAL uint64_t lanx_179_retired[9];
+static BENDER_THREAD_LOCAL uint8_t lanx_179_retired_overflow[9];
+#endif
+static const uint32_t lanx_179_words[] = {65835,552,33555273,328479,50332218,33620234,50332489,4294966300,259};
+static const BenderNativeConstant lanx_179_constants[] = {
+{BENDER_NIL,0}};
+static const uint64_t lanx_179_mask[] = {0x00000000000001ff};
+static BenderNativeStep lanx_179(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
+Bender *s = f->data + f->frame;
+BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
+#ifndef bender_native_poll
+#define laNX_POLL_CACHED_ 1
+#define bender_native_poll(C) bender_native_poll_cached(&lanxpc_, (C))
+#define bender_native_poll_room(N) bender_native_poll_room_cached(&lanxpc_, (N))
+#define bender_native_poll_consume(N) bender_native_poll_consume_cached(&lanxpc_, (N))
+#endif
+#ifndef BENDER_NATIVE_TELEMETRY
+#define BENDER_NATIVE_TELEMETRY 1
+#endif
+#if BENDER_NATIVE_TELEMETRY
+#define laNX_ENTRY() (lanx_179_entries++)
+uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ = 0, lanxl_conts_ = 0;
+#define laNX_EDGE() (lanxl_edges_++)
+#define laNX_TICK() (lanxl_ops_++)
+#define laNX_FALLBACK() (lanxl_fallbacks_++)
+#define laNX_VMEXIT() (lanxl_vmexits_++)
+#define laNX_CONT() (lanxl_conts_++)
+#define laNX_FLUSH() do { lanx_179_edges += lanxl_edges_; lanx_179_fallbacks += lanxl_fallbacks_; lanx_179_ops += lanxl_ops_; lanx_179_vmexits += lanxl_vmexits_; lanx_179_conts += lanxl_conts_; lanxl_edges_ = lanxl_fallbacks_ = lanxl_ops_ = lanxl_vmexits_ = lanxl_conts_ = 0; } while (0)
+#else
+#define laNX_ENTRY() ((void)0)
+#define laNX_EDGE() ((void)0)
+#define laNX_TICK() ((void)0)
+#define laNX_FALLBACK() ((void)0)
+#define laNX_VMEXIT() ((void)0)
+#define laNX_CONT() ((void)0)
+#define laNX_FLUSH() ((void)0)
+#endif
+#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
+#define laNX_RETIRE(K) do { if (lanx_179_retired[K] == UINT64_MAX) lanx_179_retired_overflow[K] = 1; else lanx_179_retired[K]++; } while (0)
 #else
 #define laNX_RETIRE(K) ((void)0)
 #endif
@@ -138098,7 +139654,7 @@ laNX_BOUNDARY(8);
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC pop_options
 #endif
-static const BenderNativeCode lanx_178_code = {lanx_178,lanx_178_words,lanx_178_constants,lanx_178_mask,9,4,1,1,1,1625030656,0,1};
+static const BenderNativeCode lanx_179_code = {lanx_179,lanx_179_words,lanx_179_constants,lanx_179_mask,9,4,1,1,1,1625030656,0,1};
 /* AI-authored (Phase 3b) shape-only descriptor for la-gpu?: identity proof for helper bodies; never entered. */
 static BENDER_THREAD_LOCAL uint64_t lanx_48_entries, lanx_48_edges, lanx_48_fallbacks, lanx_48_ops, lanx_48_vmexits, lanx_48_conts;
 static BenderNativeStep lanx_48(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) { (void) f; (void) d; (void) pc; return BENDER_NATIVE_VM; }
@@ -138193,7 +139749,8 @@ case 153: ok = bender_native_register(f, &lanx_153_code); break;
 case 154: ok = bender_native_register(f, &lanx_154_code); break;
 case 156: ok = bender_native_register(f, &lanx_156_code); break;
 case 157: ok = bender_native_register(f, &lanx_157_code); break;
-case 178: ok = bender_native_register(f, &lanx_178_code); break;
+case 159: ok = bender_native_register(f, &lanx_159_code); break;
+case 179: ok = bender_native_register(f, &lanx_179_code); break;
 case 48: ok = bender_native_register(f, &lanx_48_code); break;
 case 49: ok = bender_native_register(f, &lanx_49_code); break;
 default: break; } if (!ok) fprintf(stderr, "native executor registration refused id=%d\n", (int) bender_getinteger(argv,0));
@@ -138270,7 +139827,8 @@ case 153: a=lanx_153_entries; b=lanx_153_edges; c=lanx_153_fallbacks; d=lanx_153
 case 154: a=lanx_154_entries; b=lanx_154_edges; c=lanx_154_fallbacks; d=lanx_154_ops; e=lanx_154_vmexits; g=lanx_154_conts; break;
 case 156: a=lanx_156_entries; b=lanx_156_edges; c=lanx_156_fallbacks; d=lanx_156_ops; e=lanx_156_vmexits; g=lanx_156_conts; break;
 case 157: a=lanx_157_entries; b=lanx_157_edges; c=lanx_157_fallbacks; d=lanx_157_ops; e=lanx_157_vmexits; g=lanx_157_conts; break;
-case 178: a=lanx_178_entries; b=lanx_178_edges; c=lanx_178_fallbacks; d=lanx_178_ops; e=lanx_178_vmexits; g=lanx_178_conts; break;
+case 159: a=lanx_159_entries; b=lanx_159_edges; c=lanx_159_fallbacks; d=lanx_159_ops; e=lanx_159_vmexits; g=lanx_159_conts; break;
+case 179: a=lanx_179_entries; b=lanx_179_edges; c=lanx_179_fallbacks; d=lanx_179_ops; e=lanx_179_vmexits; g=lanx_179_conts; break;
 case 48: a=lanx_48_entries; b=lanx_48_edges; c=lanx_48_fallbacks; d=lanx_48_ops; e=lanx_48_vmexits; g=lanx_48_conts; break;
 case 49: a=lanx_49_entries; b=lanx_49_edges; c=lanx_49_fallbacks; d=lanx_49_ops; e=lanx_49_vmexits; g=lanx_49_conts; break;
 } Bender *t=bender_tuple_begin(6); t[0]=bender_wrap_number(a); t[1]=bender_wrap_number(b); t[2]=bender_wrap_number(c); t[3]=bender_wrap_number(d); t[4]=bender_wrap_number(e); t[5]=bender_wrap_number(g); return bender_wrap_tuple(bender_tuple_end(t)); }
@@ -138376,13 +139934,14 @@ static const BenderNativeCode *const linalg_gen_codes[] = {
     &lanx_154_code, /* zig-fix! */
     &lanx_156_code, /* la-copy-strided64! */
     &lanx_157_code, /* la-copy-strided */
-    &lanx_178_code, /* la-numel-of */
+    &lanx_159_code, /* la-gpu-read-span */
+    &lanx_179_code, /* la-numel-of */
     &lanx_48_code, /* la-gpu? */
     &lanx_49_code, /* la-gpu-name */
 };
 const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count);
 const BenderNativeCode *const *bender_linalg_native_codes(int32_t *count) {
-    *count = 73;
+    *count = 74;
     return linalg_gen_codes;
 }
 #pragma GCC diagnostic pop

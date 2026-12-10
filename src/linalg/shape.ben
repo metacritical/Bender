@@ -41,7 +41,28 @@
       (-- k)))
   dst)
 
-# AI-authored: GPU storage is opaque; host views are materialized explicitly.
+# AI-authored: bound the backing interval of a nonempty, forward-strided view.
+# The first cell is at offset; the last is offset + sum((dim-1)*stride).
+# Unsupported metadata stays on the old full-buffer path.
+(defn- la-gpu-read-span [shape strides offset]
+  (def limit 0xffffffff)
+  (unless (and (number? offset) (<= 0 offset limit) (= offset (math/floor offset))
+               (indexed? strides) (= (length shape) (length strides)))
+    (break nil))
+  (var last offset)
+  (eachp [i dim] shape
+    (def stride (strides i))
+    (unless (and (number? dim) (<= 1 dim limit) (= dim (math/floor dim))
+                 (number? stride) (<= 0 stride limit) (= stride (math/floor stride)))
+      (set last limit)
+      (break))
+    # Every term is nonnegative. Anything still below the uint32 bound
+    # was computed exactly in binary64; larger extents fall back.
+    (+= last (* (- dim 1) stride))
+    (when (>= last limit) (break)))
+  (if (< last limit) (+ 1 (- last offset))))
+
+# GPU storage is opaque; host views are materialized explicitly.
 (defn- la-gpu-host [t]
   (def shape (t :shape))
   (def count (la-numel-of shape))
@@ -52,8 +73,11 @@
                          shape (la-row-major shape) 0 :cpu)
     (la-contig? t) (la-make :f32 (linalg/metal-readback-range (t :data) (t :offset) count)
                             shape (t :strides) 0 :cpu)
-    (la-make :f32 (linalg/metal-readback (t :data))
-             shape (t :strides) (t :offset) :cpu)))
+    (if-let [span (la-gpu-read-span shape (t :strides) (t :offset))]
+      (la-make :f32 (linalg/metal-readback-range (t :data) (t :offset) span)
+               shape (t :strides) 0 :cpu)
+      (la-make :f32 (linalg/metal-readback (t :data))
+               shape (t :strides) (t :offset) :cpu))))
 
 (defn linalg/contiguous
   "A row-major contiguous copy of t (t itself when it already is)."

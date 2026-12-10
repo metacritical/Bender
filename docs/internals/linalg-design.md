@@ -774,8 +774,10 @@ this still uses the existing host staging path, not a device-only copy.
 `make test-linalg-vjp-transfers` counts successful upload/readback bridge calls
 on Metal and MPS, without adding counters to the shipping runtime. The same
 fixture verifies readback extents: scalar access stages one element, packed
-views stage only their logical range, and nonempty strided views still read
-the backing buffer before compacting on the CPU. Empty views stage no bytes.
+views stage only their logical range, and nonempty views with nonnegative
+integer strides stage the interval from the first to the last addressed
+cell, including any gaps, before compacting on the CPU. Unsupported stride
+metadata retains the full-buffer path. Empty views stage no bytes.
 The native range helper validates ownership and bounds before copying.
 
 ### Bounded graph reverse mode
