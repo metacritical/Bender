@@ -63,3 +63,78 @@ VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$OUT/probe" "
 
 [Individual synchronized timings and errors](calls-2026-12-02.tsv). A refusal
 is reported explicitly; the probe does not replace an ANE request with CPU work.
+
+## Bender runtime backend comparison
+
+The AI-authored `bender.ben` companion uses the **actual Bender runtime**.
+It does not change the stock Julia microbenchmark. That row times random
+Float64 input generation plus multiplication. Bender's stock CPU linalg
+uses an ordered Float64 fold; Julia calls OpenBLAS. The optional BLAS
+adapter in the panel does not replace Bender's stock CPU kernel. Neither
+GPU backend implements that Float64 contract, and `:auto` remains CPU.
+
+Build in an isolated checkout. `NATIVE_EXECUTORS=1` also enables the native
+linalg kernels on the source-run CLI, avoiding a bytecode-only CPU baseline:
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 all
+for mode in cpu metal mps; do
+  BENDER_NUM_THREADS=1 BENDER_LANES=0 BENDER_NO_PROFILE=1 \
+    build/bender bench/micro/apple-matmul/bender.ben "$mode" 1000 7
+done
+```
+
+The ANE prototype is opt-in, private and not distribution-ready. Only run
+it intentionally in an isolated, externally time-limited child (the private
+framework can block). A successful evaluation does not prove physical ANE
+hardware execution:
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 BENDER_ANE=1 all
+BENDER_NUM_THREADS=1 BENDER_LANES=0 BENDER_NO_PROFILE=1 \
+  python3 -c 'import subprocess,sys; sys.exit(subprocess.run(sys.argv[1:], timeout=120).returncode)' \
+  build/bender bench/micro/apple-matmul/bender.ben ane 1000 7
+```
+
+Each fresh process uses the same seeded positive Float32 inputs. CPU Float64
+uses exactly those rounded values promoted to Float64. Before timing, the
+harness builds an ordered Float64 reference. It checks every output element
+of every call using `abs(actual-reference)/max(1,abs(reference))`, with a
+separate tolerance for each numerical contract. This input distribution and
+error check are not a general numerical qualification. Explicit backends
+never silently fall back: unavailable capabilities exit 77, errors fail,
+and successful GPU/private ANE calls must advance their completion counter.
+
+Input generation, checks and reference construction are outside the clock.
+CPU includes output allocation. Resident Metal and MPS include allocation,
+encoding, and waiting for completion but exclude uploads and readback. The
+second GPU row includes both uploads and a full typed-tensor download, not
+conversion to a boxed array. ANE includes IOSurface staging, private
+execution and host readback; it has no resident path and uses declared
+Float16 computation with Float32 I/O. `first_ms` is the first timed call
+for that boundary (not process startup; the GPU transfer row runs after
+resident warm-up); warm statistics exclude it. These results do not replace
+the Julia Float64 score or establish an equivalent-precision speedup.
+
+### Initial Bender runtime snapshot
+
+Apple M2 Pro, base `4b959c003`, native-executor build with the ANE prototype
+enabled; one CPU worker, one launch per backend, seven warm calls per row.
+Same seeded 1000×1000 operands; all million cells checked per call.
+
+| Backend | Resident/prebuilt median (ms) | Upload + product + download median (ms) |
+|---|---:|---:|
+| CPU ordered Float64 | 86.074 | — |
+| CPU Float32 storage | 173.461 | — |
+| Custom Metal Float32 | 12.818 | 19.535 |
+| MPS Float32 | 1.726 | 5.581 |
+| Private ANE, declared Float16 compute | — | 4.878 |
+
+The private call took 141.853 ms on its first invocation and reported
+hardware `:unknown`. Maximum scaled error was 2.09e-6 or less for Float32
+rows except ANE, at 5.26e-4 or less. These serial per-backend samples are
+exploratory, not a paired comparison; in particular the small difference
+between the MPS transfer row and private ANE does not establish a win.
+`test/suite-linalg-metal.ben` (258 checks) and `test/suite-linalg-mps.ben`
+(51 checks) passed on the same build. Local raw receipts are under
+`build/apple-matmul.9Sobig/` in the originating checkout.

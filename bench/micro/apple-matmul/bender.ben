@@ -1,0 +1,82 @@
+# AI-authored companion to the stock Float64 Julia microbenchmark.
+(def args (dyn :args))
+(def mode (keyword (or (get args 1) "cpu")))
+(def n (scan-number (or (get args 2) "1000")))
+(def reps (scan-number (or (get args 3) "7")))
+(assert (has-value? [:cpu :metal :mps :ane] mode) "mode: cpu, metal, mps, or ane")
+(assert (and (int? n) (<= 1 n 2048) (int? reps) (<= 1 reps 100)))
+
+(def info (case mode :metal linalg/metal-info :mps linalg/mps-info :ane linalg/ane-info nil))
+(when info
+  (def capability (if (= mode :ane) (info false) (info)))
+  (when (not (capability (if (= mode :ane) :built :available)))
+    (printf "skipped,%s,%s" mode (or (capability :reason) "backend unavailable"))
+    (os/exit 77))
+  (when (= mode :ane)
+    (def probe (info))
+    (unless (probe :private-api-compatible)
+      (printf "skipped,ane,%s" (probe :reason))
+      (os/exit 77))))
+(defn clock [] (os/clock :monotonic))
+(defn count-dispatch [] ((info) :completed-matmuls))
+(def rng (linalg/rng 1776))
+(def a (linalg/rand n n :rng rng :dtype :f32 :device :cpu))
+(def b (linalg/rand n n :rng rng :dtype :f32 :device :cpu))
+(def da (linalg/astype a :f64))
+(def db (linalg/astype b :f64))
+(defn check-result [data reference limit]
+  (assert (= (length reference) (length data) (* n n)))
+  (var worst 0.0)
+  (for i 0 (length data)
+    (def x (get data i))
+    (def want (get reference i))
+    (def rel (/ (math/abs (- x want)) (max 1.0 (math/abs want))))
+    # This comparison rejects NaN and infinity as well as excessive error.
+    (assert (<= rel limit) (string/format "output cell %d: got %g, want %g" i x want))
+    (set worst (max worst rel)))
+  worst)
+
+(defn measure [boundary run readback reference limit]
+  (def before (when info (count-dispatch)))
+  (gccollect)
+  (def first-start (clock))
+  (def first (run))
+  (def first-ms (* 1000 (- (clock) first-start)))
+  (var worst (check-result (readback first) reference limit))
+  (def samples @[])
+  (for i 0 reps
+    (gccollect)
+    (def start (clock))
+    (def result (run))
+    (def ms (* 1000 (- (clock) start)))
+    (assert (> ms 0) "timer resolution insufficient")
+    (array/push samples ms)
+    (set worst (max worst (check-result (readback result) reference limit))))
+  (when info (assert (= (+ before reps 1) (count-dispatch)) "backend completion count mismatch"))
+  (sort samples)
+  (def middle (div reps 2))
+  (def median (if (odd? reps) (samples middle) (* 0.5 (+ (samples (- middle 1)) (samples middle)))))
+  (printf "%s,%s,%d,%d,%.6f,%.6f,%.6f,%.6f,%.8g"
+          mode boundary n reps first-ms median (samples 0) (samples (- reps 1)) worst)
+  (flush))
+
+(def reference ((linalg/matmul da db :threads 1) :data))
+(defn host-data [t] (t :data))
+(printf "backend,boundary,n,reps,first_ms,median_ms,min_ms,max_ms,max_scaled_error")
+(case mode
+  :cpu (do
+    (measure "prebuilt-f64" (fn [] (linalg/matmul da db :threads 1)) host-data reference 0.0)
+    (measure "prebuilt-f32" (fn [] (linalg/matmul a b :threads 1)) host-data reference 0.0002))
+  :ane (do
+    (measure "private-fp16-host-result" (fn [] (linalg/ane-matmul (a :data) (b :data) n n n)) identity reference 0.005)
+    (printf "ANE private evaluation; physical hardware attribution: %v" ((info) :hardware)))
+  (do
+    (def ga (linalg/to a mode))
+    (def gb (linalg/to b mode))
+    (defn read-gpu [t]
+      (assert (= mode (linalg/device t)) "unexpected output device")
+      ((linalg/to t :cpu) :data))
+    (measure "resident-f32" (fn [] (linalg/matmul ga gb)) read-gpu reference 0.0002)
+    (measure "upload-matmul-download-f32"
+      (fn [] (read-gpu (linalg/matmul (linalg/to a mode) (linalg/to b mode))))
+      identity reference 0.0002)))

@@ -185,3 +185,7 @@ Older timing receipts are historical. Some reproduction scripts reference old re
 scratch-built runtimes, or external dependencies. Those are experiment
 inputs, not bundled tools. The focused desktop, reduction replay, and
 eight-workload untimed checks build and run on the publication tree.
+
+For a separate matched-input matrix multiply comparison across Bender CPU,
+custom Metal, MPS and the opt-in private ANE prototype, see the
+[backend benchmark](apple-matmul/README.md#bender-runtime-backend-comparison).
