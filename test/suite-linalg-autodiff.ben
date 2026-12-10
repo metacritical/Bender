@@ -104,7 +104,40 @@
 (assert-error "tensor loss rejected" (linalg/grad (fn [a] a) [x]))
 (assert-error "broadcast rejected" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/ones 1 2)))) [x]))
 (assert-error "differentiable scalar broadcast rejected" (linalg/grad (fn [a] (linalg/sum (linalg/add a (linalg/sum a)))) [x]))
-(assert-error "unsupported graph op" (linalg/grad (fn [a] (linalg/std a)) [x]))
+(assert-error-value "unsupported graph op" "linalg/grad: unsupported graph operation :gram"
+  (linalg/grad (fn [a] (linalg/sum (linalg/gram a))) [x]))
+
+# Sample standard deviation uses n-1 and the logical order of a strided view.
+(def std-input (linalg/slice (linalg/from-array [99 1 99 2 99 3 99 4] 8) [1 8 2]))
+(def [stdv stdg] (linalg/value-and-grad linalg/std [std-input]))
+(def sigma (math/sqrt (/ 5 3)))
+(assert (= sigma stdv (linalg/std std-input)) "std keeps eager sample reduction on strided input")
+(assert (and (deep= [4] ((stdg 0) :shape)) (= :f64 ((stdg 0) :dtype)) (= :cpu ((stdg 0) :device)))
+        "std adjoint is CPU f64 with the input shape")
+(def [stdsv stdsg] (linalg/value-and-grad (fn [a] (def s (linalg/std a)) (linalg/mul s s)) [std-input]))
+(assert (= (* sigma sigma) stdsv) "shared sample deviation forward")
+(def std-flat (arr (stdg 0)))
+(def std-shared (arr (stdsg 0)))
+(eachp [i centered] [-1.5 -0.5 0.5 1.5]
+  (assert (< (math/abs (- (std-flat i) (/ centered (* 3 sigma)))) 1e-14) "sample std pullback")
+  (assert (< (math/abs (- (std-shared i) (/ (* 2 centered) 3))) 1e-14) "shared std accumulates adjoints")
+  (def values @[1 2 3 4])
+  (def initial (values i))
+  (def h 1e-5)
+  (put values i (+ initial h))
+  (def hi (linalg/std (linalg/from-array values 4)))
+  (put values i (- initial h))
+  (def lo (linalg/std (linalg/from-array values 4)))
+  (assert (< (math/abs (- (std-flat i) (/ (- hi lo) (* 2 h)))) 1e-9) "std finite difference"))
+(assert (deep= @[1 2 3 4] (arr std-input)) "std does not mutate its input view")
+(assert-error-value "scalar std rejected" "linalg/grad: std expects a tensor"
+  (linalg/grad (fn [a] (linalg/std (linalg/sum a))) [x]))
+(each input [(linalg/zeros 2 0) (linalg/ones 1) (linalg/fill 1 [])]
+  (assert-error-value "short std rejected" "linalg/grad: std requires at least two elements"
+    (linalg/grad linalg/std [input])))
+(each input [(linalg/ones 2) (linalg/from-array [0 math/inf] 2) (linalg/from-array [-1e200 1e200] 2)]
+  (assert-error-value "undefined or nonfinite std derivative rejected" "linalg/grad: std requires finite positive sample deviation"
+    (linalg/grad linalg/std [input])))
 (def [mv mg] (linalg/value-and-grad linalg/mean [x]))
 (assert (= 2.5 mv (linalg/mean x)) "mean uses the ordinary forward reduction")
 (assert (deep= @[0.25 0.25 0.25 0.25] (arr (mg 0))) "mean distributes its adjoint")

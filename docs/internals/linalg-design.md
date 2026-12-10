@@ -804,7 +804,11 @@ leaves off-diagonal elements zero. Dot preserves its
 selected `:exact` or `:fma` forward mode; each operand's adjoint is the incoming
 scalar times the other operand. Mean preserves the eager reduction's
 forward order and divides the incoming adjoint by the logical element count;
-empty mean is rejected before graph evaluation in this API only. Differentiable
+empty mean is rejected before graph evaluation in this API only. Sample
+standard deviation preserves the existing forward reduction; its pullback
+multiplies the incoming scalar by `(x - mean(x)) / std(x) / (n - 1)`. The
+reverse-mode API requires at least two elements and rejects differentiated
+standard deviations that evaluate to zero, infinity, or NaN. Differentiable
 scalar broadcasting and general tensor
 broadcasting are rejected. The VJPs approximate real-valued derivatives, not
 derivatives of rounding. Reachable unsupported and RNG graph nodes are rejected

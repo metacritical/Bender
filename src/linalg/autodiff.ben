@@ -63,6 +63,12 @@
             (when (and (= op :mean) (= 0 (la-numel-of ((args 0) :shape))))
               (error "linalg/grad: mean of an empty tensor is unsupported"))
             (put kinds n :scalar))
+      (= op :std)
+        (do (unless (and (= 1 (length args)) (= :tensor (la-ad-kind (args 0) kinds)))
+              (error "linalg/grad: std expects a tensor"))
+            (unless (>= (la-numel-of ((args 0) :shape)) 2)
+              (error "linalg/grad: std requires at least two elements"))
+            (put kinds n :scalar))
       (= op :cat) (do (la-ad-cat-check n args kinds) (put kinds n :tensor))
       (= op :trace)
         (do (unless (and (= 1 (length args))
@@ -135,6 +141,15 @@
       :mean (when (la-ad-node? a)
               (def shape (a :shape))
               (la-ad-acc grads a (linalg/fill (/ g (la-numel-of shape)) shape :dtype :f64 :device :cpu)))
+      :std (when (la-ad-node? a)
+             (def sigma (vals n))
+             (unless (and (> sigma 0) (< sigma math/inf))
+               (error "linalg/grad: std requires finite positive sample deviation"))
+             (def centered (linalg/sub av (la-mean av)))
+             # Divide in two stages rather than forming (n-1)*sigma.
+             (def unit (linalg/div centered sigma))
+             (def partial (linalg/div unit (- (la-numel-of (a :shape)) 1)))
+             (la-ad-acc grads a (linalg/mul g partial)))
       :trace (when (la-ad-node? a)
                (def size ((a :shape) 0))
                (def adjoint (linalg/zeros size size :dtype :f64 :device :cpu))
@@ -162,7 +177,9 @@
   ``(linalg/value-and-grad f inputs) calls f once with distinct traced CPU f64
   tensor arguments and returns [numeric-loss tuple-of-gradients]. Supports
   matmul, same-shape dot, same-shape/scalar elementwise ops, transpose, cat,
-  trace, sum and nonempty mean, with scalar-node arithmetic.
+  trace, sum, nonempty mean, and sample std, with scalar-node arithmetic.
+  The sample std pullback requires at least two elements and a finite,
+  positive forward deviation for a differentiated operand.
   This approximates formal real derivatives, not derivatives of rounding.
   Reachable RNG and unsupported graph nodes are rejected before evaluation;
   arbitrary effects in f during graph construction cannot be rolled back.``
