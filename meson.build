@@ -507,6 +507,7 @@ test_files = [
   'test/suite-training-frontend.ben',
   'test/suite-keyword-lookup.ben',
   'test/suite-training-tree.ben',
+  'test/suite-training-specimen.ben',
   'test/suite-training-io.ben',
   'test/suite-training-attention.ben',
   'test/suite-io.ben',

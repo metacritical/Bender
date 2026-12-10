@@ -1,0 +1,145 @@
+# AI-authored integration test of the unchanged Clojuresque MicroGPT model forms.
+(import ./helper :prefix "" :exit true)
+(start-suite "training-specimen")
+
+(defn read-forms [file]
+  (parse-all (slurp (string (module/expand-path (string "../experiments/microgpt/" file) ":cur:/:all:")))))
+(def specimen-env (make-env))
+(each form (read-forms "training-prelude.ben") (eval form specimen-env))
+(def forms (read-forms "mps_clojuresque.ben"))
+(def model-bindings '[(def model-config) (defn init-params) (defn block) (defn logits) (defn objective)])
+(eachp [i binding] model-bindings
+  (def form (forms i))
+  (assert (deep= binding (slice form 0 2)) (string "specimen form " i ": " binding))
+  (eval form specimen-env))
+(defn model-binding [name] ((specimen-env name) :value))
+(def model-config (model-binding 'model-config))
+(def init-params (model-binding 'init-params))
+(def logits (model-binding 'logits))
+(def objective (model-binding 'objective))
+
+(def tiny (struct ;(kvs (merge model-config {:layers 2 :width 4 :heads 2 :context 4 :mlp-width 3 :vocab-size 5}))))
+
+# Spell out the expected topology; also use this constructor for nondestructive
+# one-leaf perturbations. Shapes derive from the same tiny config passed to the model.
+(defn parameter-tree [leaf]
+  (def {:keys [layers width context mlp-width vocab-size]} tiny)
+  {:embedding {:token (leaf [:embedding :token] [vocab-size width] 1)
+               :position (leaf [:embedding :position] [context width] 2)}
+   :blocks (seq [i :range [0 layers]]
+             (def phase (+ 3 (* 4 i)))
+             {:qkv (leaf [:blocks i :qkv] [width (* 3 width)] phase)
+              :out (leaf [:blocks i :out] [width width] (+ phase 1))
+              :up (leaf [:blocks i :up] [width mlp-width] (+ phase 2))
+              :down (leaf [:blocks i :down] [mlp-width width] (+ phase 3))})
+   :head (leaf [:head] [width vocab-size] (+ 3 (* 4 layers)))})
+
+(defn tensor [data shape]
+  (linalg/from-array data shape :device :cpu :dtype :f64))
+(def fixture
+  (parameter-tree
+    (fn [_ shape phase]
+      (tensor (seq [i :range [0 (reduce * 1 shape)]]
+                (+ (* 0.19 (math/sin (+ (* 1.31 i) phase)))
+                   (* 0.07 (math/cos (- (* 0.77 i) (* 1.13 phase))))))
+              shape))))
+
+(defn check-layout [actual expected dtype path]
+  (def message (string "parameter layout at " path))
+  (cond
+    (struct? expected)
+    (do (assert (and (struct? actual) (= (length expected) (length actual))) message)
+        (eachp [key value] expected
+          (check-layout (get actual key) value dtype [;path key])))
+    (array? expected)
+    (do (assert (and (array? actual) (= (length expected) (length actual))) message)
+        (eachp [i value] expected
+          (check-layout (get actual i) value dtype [;path i])))
+    (assert (and (linalg/tensor? actual) (= :cpu (linalg/device actual))
+                 (= dtype (linalg/dtype actual))
+                 (deep= (linalg/shape expected) (linalg/shape actual))) message)))
+
+# Interior holes ensure a later valid query must ignore an earlier padded key.
+# Token ID 4 occurs at masked inputs only; position 3 is masked in both rows.
+(def batch {:tokens [[0 4 1 4] [1 2 4 4]] :targets [[1 0 2 0] [2 0 0 0]]
+            :valid [[true false true false] [true true false false]]})
+(defn loss [params] (objective params batch tiny))
+(defn near? [x y tolerance] (< (math/abs (- x y)) tolerance))
+
+# The actual initializer emits f32. Check its full topology against the known
+# fixture, then exercise the exact objective and backward with cast CPU f64 leaves.
+(def initialized (init-params tiny (ml/rng 42)))
+(check-layout initialized fixture :f32 [])
+(def initialized-f64
+  (parameter-tree (fn [path _shape _phase] (linalg/astype (get-in initialized path) :f64))))
+(def [init-loss init-grad] (ml/value-and-grad initialized-f64 loss))
+(assert (and (> init-loss 0) (< init-loss math/inf) (near? init-loss (loss initialized-f64) 1e-12)))
+(check-layout init-grad initialized-f64 :f64 [])
+
+(def [value grad] (ml/value-and-grad fixture loss))
+(assert (near? value (loss fixture) 1e-12) "traced and eager specimen objectives agree")
+(check-layout grad fixture :f64 [])
+
+# Change both padded input IDs and masked labels (even out of range). Verify
+# active logits are unchanged, then independently compute mean NLL over only
+# active positions. The later valid query in the first row is important here.
+(def altered {:tokens [[0 3 1 3] [1 2 3 3]] :targets [[1 -1 2 99] [2 0 99 -1]] :valid (batch :valid)})
+(def mask (ml/causal-mask (batch :valid)))
+(def scores (logits fixture (batch :tokens) mask tiny))
+(def changed (logits fixture (altered :tokens) mask tiny))
+(def vocab (tiny :vocab-size))
+(def [batch-size time] [2 4])
+(assert (deep= [batch-size time vocab] (linalg/shape scores)))
+(defn row-scores [flat b t]
+  (def offset (* (+ (* b time) t) vocab))
+  (slice flat offset (+ offset vocab)))
+(def flat (linalg/to-array scores))
+(def changed-flat (linalg/to-array changed))
+(var total 0.0)
+(var count 0)
+(for b 0 batch-size
+  (for t 0 time
+    (when (get-in batch [:valid b t])
+      (def row (row-scores flat b t))
+      (def other (row-scores changed-flat b t))
+      (assert (deep= row other) (string "padded keys cannot change valid logits at " [b t]))
+      (def peak (reduce max (- math/inf) row))
+      (def denom (reduce + 0.0 (map |(math/exp (- $ peak)) row)))
+      (+= total (+ (- peak (row (get-in batch [:targets b t]))) (math/log denom)))
+      (++ count))))
+(assert (not (deep= (row-scores flat 0 1) (row-scores changed-flat 0 1)))
+        "changing a masked input really changes its unscored logits")
+(assert (and (= count 4) (near? value (/ total count) 1e-12)) "mean NLL over four active tokens")
+(def [altered-value altered-grad] (ml/value-and-grad fixture |(objective $ altered tiny)))
+(assert (near? value altered-value 1e-12) "objective ignores masked labels and keys")
+(defn embedding-row [key i]
+  (def width (tiny :width))
+  (slice (linalg/to-array (get-in grad [:embedding key])) (* i width) (* (+ i 1) width)))
+(assert (all zero? (embedding-row :token 4)) "masked-only token has no gradient")
+(assert (all zero? (embedding-row :position 3)) "masked-only position has no gradient")
+
+(defn perturb [path index delta]
+  (parameter-tree
+    (fn [p shape _]
+      (def original (get-in fixture p))
+      (if (deep= path p)
+        (let [data (linalg/to-array original)]
+          (put data index (+ (data index) delta))
+          (tensor data shape))
+        original))))
+
+# Central differences of the unchanged eager objective check every coordinate
+# of every leaf, including both blocks' fused Q/K/V projections.
+(def step-size 1e-5)
+(parameter-tree
+  (fn [path _shape _]
+    (def gradient (linalg/to-array (get-in grad path)))
+    (assert (deep= gradient (linalg/to-array (get-in altered-grad path)))
+            (string "masked inputs and labels cannot change gradients at " path))
+    (assert (some |(> (math/abs $) 1e-7) gradient)
+            (string "nontrivial fixture sensitivity at " path))
+    (eachp [i analytic] gradient
+      (def fd (/ (- (loss (perturb path i step-size)) (loss (perturb path i (- step-size)))) (* 2 step-size)))
+      (assert (near? analytic fd 1e-7)
+              (string "finite difference at " path "[" i "]: AD=" analytic ", FD=" fd)))))
+(end-suite)
