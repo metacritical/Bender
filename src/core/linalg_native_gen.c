@@ -9288,7 +9288,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
 }
 #endif
 #include <bender-native-helper.h>
-/* General unboxed loop strip at an original bytecode loop header (pcs 20..42). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 20..42). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_9_20_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -11827,7 +11827,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..36). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..36). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_10_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -16278,7 +16278,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 62..69). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 62..69). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_12_62_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -21115,7 +21115,7 @@ laNXLS_RETURN(8);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..10). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..10). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_33_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -23091,7 +23091,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_34_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -24156,7 +24156,7 @@ laNXLS_RETURN(7);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_35_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -25434,7 +25434,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 64..85). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 64..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_36_64_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -39374,7 +39374,7 @@ laNXLS_RETURN(13);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 3..15). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_3_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -40111,7 +40111,7 @@ laNXLS_RETURN(29);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 19..31). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_19_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -40848,7 +40848,7 @@ laNXLS_RETURN(45);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 35..47). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_35_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -41587,7 +41587,7 @@ laNXLS_RETURN(59);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 49..61). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_49_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -43574,7 +43574,7 @@ laNXLS_RETURN(83);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 39..85). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 39..85). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_64_39_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -47948,7 +47948,7 @@ laNXLS_RETURN(213);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 188..215). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 188..215). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_65_188_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -58068,7 +58068,7 @@ laNXLS_RETURN(5);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -62516,7 +62516,7 @@ laNXLS_RETURN(26);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 24..30). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 24..30). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_76_24_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -88415,7 +88415,7 @@ goto lanxls_1_pc5_;
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..18). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..18). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_93_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -89147,7 +89147,7 @@ laNXLS_RETURN(14);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 5..16). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_93_5_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -91603,7 +91603,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..22). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_96_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -92933,7 +92933,7 @@ laNXLS_RETURN(50);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 43..56). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_97_43_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -98096,7 +98096,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_115_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -98907,7 +98907,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..12). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -99897,7 +99897,7 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..13). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..13). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_118_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -130777,7 +130777,7 @@ laNXLS_RETURN(44);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-/* General unboxed loop strip at an original bytecode loop header (pcs 39..46). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 39..46). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_138_39_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
