@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """AI-authored offline tests for the N-body mass strip receipt reader.
 
-The API under test is verify_records(raw: bytes, role: str, steps: int,
-label: str) -> dict. All probe records below are synthetic; they do not
-launch a benchmark or prove that a generated native route executed.
+The APIs are verify_records(raw, role, steps, label) and
+verify_work(raw, role, steps, sites, label). All probe records below are
+synthetic; they do not prove that a generated native route executed.
 """
 import unittest
 
-from nbody_mass_route import verify_records
+from nbody_mass_route import verify_records, verify_work
 
 
 ROLE = '17'
@@ -78,6 +78,70 @@ class MassRoute(unittest.TestCase):
         ):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 verify_records(raw, ROLE, STEPS, name)
+
+
+PAIRS = STEPS * 10
+
+
+def work_record(sites, *, pairs=PAIRS, hits=None):
+    if hits is None:
+        hits = (PAIRS,) * sites
+    fields = b''.join(b' site%d=%d' % (index, hit) for index, hit in enumerate(hits))
+    return b'nbody-mass-work-v1 pairs=%d' % pairs + fields + b'\n'
+
+
+class MassWork(unittest.TestCase):
+    def setUp(self):
+        self.route = spec_record() + exit_record()
+
+    def test_exact_pairs_and_each_load_site_for_both_variants(self):
+        route = verify_records(self.route, ROLE, STEPS, 'synthetic route only')
+        for sites in (2, 6):
+            with self.subTest(sites=sites):
+                raw = spec_record() + work_record(sites) + exit_record()
+                self.assertEqual(verify_work(raw, ROLE, STEPS, sites, 'synthetic exact work'),
+                                 {**route, 'pairs': PAIRS, 'load_site_hits': (PAIRS,) * sites})
+
+    def test_aggregate_equality_cannot_hide_per_site_skew(self):
+        for sites in (2, 6):
+            hits = (PAIRS-1, PAIRS+1) + (PAIRS,) * (sites-2)
+            self.assertEqual(sum(hits), PAIRS * sites)
+            with self.subTest(sites=sites), self.assertRaises(ValueError):
+                verify_work(self.route + work_record(sites, hits=hits), ROLE, STEPS, sites, 'per-site skew')
+
+    def test_missing_duplicate_or_misindexed_work_records(self):
+        good = work_record(2)
+        for label, extra in (
+            ('no work record', b''), ('duplicate work record', good + good),
+            ('conflicting work record', good + work_record(2, pairs=PAIRS+1)),
+            ('missing site', good.replace(b' site1=10000', b'')),
+            ('duplicate site index', good.replace(b' site1=', b' site0=')),
+            ('nonconsecutive site index', good.replace(b' site1=', b' site2=')),
+            ('wrong site order', good.replace(b' site0=10000 site1=10000', b' site1=10000 site0=10000')),
+            ('too many sites', work_record(6)),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                verify_work(self.route + extra, ROLE, STEPS, 2, label)
+
+    def test_wrong_pair_totals_and_noncanonical_records_are_rejected(self):
+        good = work_record(2)
+        for label, extra in (
+            ('pair count low', work_record(2, pairs=PAIRS-1)),
+            ('pair count high', work_record(2, pairs=PAIRS+1)),
+            ('leading zero', good.replace(b'pairs=10000', b'pairs=010000')),
+            ('padded index', good.replace(b' site1=', b' site01=')),
+            ('positive sign', good.replace(b' site1=10000', b' site1=+10000')),
+            ('noncanonical spacing', good.replace(b' site0=', b'  site0=')),
+            ('missing LF', good.rstrip(b'\n')),
+            ('CRLF', good.replace(b'\n', b'\r\n')),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                verify_work(self.route + extra, ROLE, STEPS, 2, label)
+
+    def test_exact_work_cannot_rescue_bad_route(self):
+        with self.assertRaises(ValueError):
+            verify_work(spec_record() + exit_record(interrupts=1) + work_record(2),
+                        ROLE, STEPS, 2, 'synthetic interrupted route')
 
 
 if __name__ == '__main__':

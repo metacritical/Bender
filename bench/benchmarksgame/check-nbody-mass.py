@@ -14,7 +14,7 @@ sys.path[:0] = [str(HERE),str(EXT)]
 from qualification_native import NativeProbe, strip_bounds
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
 from nbody_variants import reuse_variant
-from nbody_mass_route import verify_program
+from nbody_mass_route import MASS_LOAD, verify_program
 
 IDENTITY = '''  # AI-authored diagnostic precondition for the checked-in benchmark.
   (def roles [xs ys zs vxs vys vzs ms])
@@ -77,7 +77,7 @@ def state_controls(result,oracle):
 
 def inspect_loads(probe,src,want):
     a,b = strip_bounds(probe.text,probe.role,2)
-    loads = probe.text[a:b].count('Bender nxls_el_ = nxls_e7_[nxls_ix_];')
+    loads = probe.text[a:b].count(MASS_LOAD)
     if loads != want:
         raise ValueError(f'{src.name}: expected {want} generated mass-load sites in strip 2, found {loads}')
 
@@ -110,12 +110,13 @@ def check(bender,native,work,env):
                 emitter = d/(label+'-emitter')
                 emitter.mkdir()
                 probe = NativeProbe(bender,src,emitter,env,'advance',require_strips=inspect)
+                mass_sites = 6 if name == 'stock' else 2
                 if inspect:
-                    inspect_loads(probe,src,6 if name == 'stock' else 2)
+                    inspect_loads(probe,src,mass_sites)
                 if strict == '1':
                     app = probe.link(label+'-strict',probe.text)
                 if route == '1' and not is_witness:
-                    verify_program(probe,1000,oracles[1000].read_bytes(),name)
+                    verify_program(probe,1000,oracles[1000].read_bytes(),name,mass_sites)
             if strict == '0':
                 build_image(bender,src,app,d,env,native)
             for n, oracle in oracles.items():
