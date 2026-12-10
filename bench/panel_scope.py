@@ -15,6 +15,7 @@ from game_work_policy import report as game_work
 from micro_fib_policy import review as fib_review
 from micro_parse_policy import review as parse_review
 from micro_quicksort_policy import review as quicksort_review
+from micro_scalar_policy import reviews as scalar_reviews
 
 MICRO = ('recursion_fibonacci','parse_integers','userfunc_mandelbrot','recursion_quicksort',
          'iteration_pi_sum','matrix_statistics','matrix_multiply','print_to_file')
@@ -48,13 +49,14 @@ def micro_panel(root):
                 any(isinstance(t,ast.Name) and t.id == 'ROWS' for t in n.targets)]
     need(len(bindings) == 1,'micro: expected one literal row list')
     check_order(ast.literal_eval(bindings[0]),MICRO,'micro')
-    reviews = {'recursion_fibonacci':fib_review,'parse_integers':parse_review,
-               'recursion_quicksort':quicksort_review}
+    upstream = micro/'upstream'
+    reviews = {'recursion_fibonacci':fib_review(upstream),'parse_integers':parse_review(upstream),
+               'recursion_quicksort':quicksort_review(upstream),**scalar_reviews(upstream)}
     rows = {}
     for name in MICRO:
         detail = ('Pin RNG, draw order, matrix data, operation, and effective BLAS/library thread settings.'
                   if name.startswith('matrix_') else 'Pin per-row work, exact result and equivalent warm timing boundaries.')
-        work = reviews[name](micro/'upstream') if name in reviews else None
+        work = reviews.get(name)
         checked = work.pop('comparators') if work is not None else None
         comparators = {}
         for arm, source in MICRO_SOURCES.items():

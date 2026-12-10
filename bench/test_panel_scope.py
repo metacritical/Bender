@@ -8,6 +8,7 @@ from unittest.mock import patch
 from micro_fib_policy import review as review_fibonacci
 from micro_parse_policy import review as review_parse
 from micro_quicksort_policy import review as review_quicksort
+from micro_scalar_policy import reviews as review_scalar
 from panel_scope import ROOT, check_order, extension_pins, report
 
 
@@ -185,6 +186,41 @@ class PanelScope(unittest.TestCase):
             helper.write_bytes(helper.read_bytes()+b'\n')
             with self.assertRaises(ValueError):
                 review_quicksort(copy)
+
+    def test_scalar_source_work_keeps_stock_timing_dispositions(self):
+        for row, expected, inequivalent in (
+            ('userfunc_mandelbrot', {'grid':[21,26], 'escape_limit':80, 'historical_update_total':14791},
+             {'julia', 'c', 'rust'}),
+            ('iteration_pi_sum', {'passes':500, 'terms_per_pass':10000, 'intended_terms':5000000},
+             {'rust'}),
+        ):
+            with self.subTest(row=row):
+                data = self.rows('micro')[row]
+                for field, value in expected.items():
+                    self.assertIs(type(data['source_work'][field]), type(value))
+                    self.assertEqual(data['source_work'][field], value, field)
+                for arm, cell in data['comparators'].items():
+                    want = 'inequivalent-result-work' if arm in inequivalent else 'timing-review-pending'
+                    self.assertEqual(cell['classification'], want, arm)
+                    self.assertIsNone(cell['target'])
+                    self.assertEqual(cell['measurement'], 'not-enrolled')
+                    self.assertIs(cell['accepted_win'], False)
+
+    def test_scalar_review_refuses_changed_rust_manifest(self):
+        files = ('bender/perf.ben', 'c/perf.c', 'julia/perf.jl', 'rust/src/main.rs',
+                 'sbcl/perf.lisp', 'rust/Cargo.toml')
+        upstream = ROOT/'bench/micro/upstream'
+        with TemporaryDirectory() as directory:
+            copy = Path(directory).resolve()/'upstream'
+            for name in files:
+                target = copy/name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((upstream/name).read_bytes())
+            self.assertEqual(set(review_scalar(copy)), {'userfunc_mandelbrot', 'iteration_pi_sum'})
+            target = copy/'rust/Cargo.toml'
+            target.write_bytes(target.read_bytes()+b'\n# changed reviewed manifest\n')
+            with self.assertRaisesRegex(ValueError, 'Scalar review source drift'):
+                review_scalar(copy)
 
     def test_game_exclusions_do_not_receive_thresholds(self):
         for arm in STOCK | {'sbcl-best'}:

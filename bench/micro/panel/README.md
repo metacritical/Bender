@@ -47,6 +47,13 @@ the "Build status" section; they do not fail the run.
   reset policy from Bender; C and Rust also time 100,000 round trips and divide
   elapsed by 100. The shared preloaded-input experiment is a separate variant,
   not a matched stock timing or a parse-only benchmark.
+  The small Mandelbrot row uses a nominal 21×26 grid and an 80-update cap, but
+  Julia, C, and Rust time materialization of the escape counts; Bender and
+  SBCL reduce them during traversal. The pi-sum source specifies five million
+  terms per invocation, but the final result alone does not prove all 500
+  repeats executed. Rust exposes only the last sum, while the other ports
+  store each pass using different mechanisms. Neither source review enrolls
+  any timing.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
   (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`, `BENDER_NUM_THREADS=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
