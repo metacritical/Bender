@@ -1,0 +1,76 @@
+# AI-authored parameter-tree wrapper regression tests.
+(import ./helper :prefix "" :exit true)
+(start-suite "training-tree")
+
+(def x (linalg/from-array [2 3] 2 :device :cpu))
+(def y (linalg/from-array [5 7] [1 2] :device :cpu))
+(def shared (tabulate 2 (fn [i] (if (= i 0) x y))))
+(def params {:a (tuple shared x) :b shared :empty (tuple/brackets @[] {})})
+(def calls @[0])
+(def [loss grad]
+  (value-and-grad params
+    (fn [p]
+      (put calls 0 (+ 1 (calls 0)))
+      (def [a0 a1] (p :a))
+      (def b0 ((p :b) 0))
+      (linalg/add (linalg/sum (linalg/mul (a0 0) a1))
+                  (linalg/add (linalg/sum (linalg/mul 3 (a0 1)))
+                              (linalg/sum (linalg/mul 7 b0)))))))
+(assert (= 1 (calls 0)) "loss called once")
+(assert (= 84 loss))
+(assert (struct? grad))
+(assert (= :parens (tuple/type (grad :a))))
+(assert (array? ((grad :a) 0)))
+(assert (array? (grad :b)))
+(assert (= :brackets (tuple/type (grad :empty))))
+(assert (deep= [@[] {}] (grad :empty)))
+(defn grad-is [t shape data]
+  (and (= :cpu (linalg/device t)) (= :f64 (linalg/dtype t))
+       (deep= shape (linalg/shape t)) (deep= data (linalg/to-array t))))
+(assert (grad-is (((grad :a) 0) 0) [2] @[2 3]))
+(assert (grad-is (((grad :a) 0) 1) [1 2] @[3 3]))
+(assert (grad-is ((grad :a) 1) [2] @[2 3]))
+(assert (grad-is ((grad :b) 0) [2] @[7 7]))
+(assert (grad-is ((grad :b) 1) [1 2] @[0 0]) "unused shared leaf occurrence")
+
+(def prototyped (struct/with-proto {:inherited x :shadowed x} :shadowed y))
+(def [proto-loss proto-grad]
+  (value-and-grad prototyped |(linalg/add (linalg/sum ($ :inherited))
+                                        (linalg/sum (linalg/mul 2 ($ :shadowed))))))
+(assert (= 29 proto-loss))
+(assert (grad-is (proto-grad :inherited) [2] @[1 1]))
+(assert (grad-is (proto-grad :shadowed) [1 2] @[2 2]))
+(assert (grad-is ((struct/getproto proto-grad) :shadowed) [2] @[0 0]))
+
+(def [empty-loss empty-grad] (value-and-grad [@[] {}] (fn [_] 7)))
+(assert (= 7 empty-loss))
+(assert (deep= [@[] {}] empty-grad))
+(def [single-loss single-grad] (value-and-grad x linalg/sum))
+(assert (= 5 single-loss))
+(assert (grad-is single-grad [2] @[1 1]))
+
+(def mutable @[x])
+(def [mut-loss mut-grad]
+  (value-and-grad mutable
+    (fn [p]
+      (def result (linalg/sum (p 0)))
+      (array/push mutable y)
+      (array/push p y)
+      result)))
+(assert (= 5 mut-loss))
+(assert (= 1 (length mut-grad)) "gradient shape is snapshotted before tracing")
+(assert (grad-is (mut-grad 0) [2] @[1 1]))
+
+(def cyclic @[])
+(array/push cyclic {:loop [cyclic]})
+(def never-call (fn [_] (error "called loss with invalid parameters")))
+(assert-error-value "detect an array cycle through immutable containers"
+                    "training tree: cyclic array" (value-and-grad cyclic never-call))
+(def invalid-leaf "value-and-grad: parameter leaves must be concrete CPU f64 tensors")
+(assert-error-value "reject non-tensor parameters" invalid-leaf (value-and-grad [x 42] never-call))
+(assert-error-value "reject non-tensor tables" invalid-leaf (value-and-grad @{:x x} never-call))
+(assert-error-value "reject f32 parameters" invalid-leaf
+                    (value-and-grad [(linalg/astype x :f32)] never-call))
+(def lazy-x (((linalg/graph (fn [] (linalg/rand 2))) :outputs) 0))
+(assert-error-value "reject lazy parameters" invalid-leaf (value-and-grad lazy-x never-call))
+(end-suite)

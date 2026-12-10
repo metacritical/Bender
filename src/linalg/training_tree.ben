@@ -1,0 +1,53 @@
+# AI-authored parameter-tree adapter for flat linalg reverse-mode autodiff.
+
+(defn- training-tree-map
+  # Visit own struct values, then the prototype; visit indexed nodes by index.
+  # Non-container values are passed to f; keys are labels, not tree nodes.
+  [f tree]
+  (def active-arrays @{})
+  (defn walk [node]
+    (case (type node)
+      :struct (do
+                (def entries @[])
+                (eachp [k child] node (array/push entries k (walk child)))
+                (def proto (struct/getproto node))
+                (struct/with-proto (when proto (walk proto)) ;entries))
+      :tuple (let [children (map walk node)]
+               (if (= :brackets (tuple/type node))
+                 (tuple/brackets ;children)
+                 (tuple ;children)))
+      :array (do
+               (when (get active-arrays node) (error "training tree: cyclic array"))
+               (put active-arrays node true)
+               (def children (map walk node))
+               (put active-arrays node nil)
+               children)
+      (f node)))
+  (walk tree))
+
+(defn value-and-grad
+  ``Call f once with a traced copy of param-tree and return [numeric-loss gradient-tree].
+  Containers may be structs, tuples, or arrays; leaves must be concrete CPU f64
+  tensors. Struct keys are labels, not parameters. Struct prototypes and tuple
+  bracket style are preserved. Cycles are rejected. Each leaf occurrence is a
+  distinct differentiation argument: aliases (including shared subtrees) are not
+  preserved or tied, and their gradients are not combined. Supported losses and
+  operations are the same as in linalg/value-and-grad.``
+  [param-tree f]
+  (unless (function? f) (error "value-and-grad: expected a function"))
+  (def leaves @[])
+  # Keep an independent shape recipe so f cannot alter gradient reconstruction
+  # by mutating an input array (or the fresh traced copy).
+  (def recipe
+    (training-tree-map
+      (fn [leaf]
+        (unless (la-ad-input? leaf)
+          (error "value-and-grad: parameter leaves must be concrete CPU f64 tensors"))
+        (def index (length leaves))
+        (array/push leaves leaf)
+        index)
+      param-tree))
+  (defn rebuild [values] (training-tree-map |(values $) recipe))
+  (def [loss gradients]
+    (linalg/value-and-grad (fn [& traced] (f (rebuild traced))) leaves))
+  [loss (rebuild gradients)])
