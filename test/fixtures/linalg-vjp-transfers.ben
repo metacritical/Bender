@@ -1,0 +1,44 @@
+# AI-authored isolated GPU transfer count fixture; requires both GPU backends.
+(defn completed []
+  [((linalg/metal-info) :completed-matmuls) ((linalg/mps-info) :completed-matmuls)])
+(defn delta [start finish]
+  [(- (finish 0) (start 0)) (- (finish 1) (start 1))])
+
+(assert ((linalg/metal-info) :available) "transfer fixture requires Metal")
+(assert ((linalg/mps-info) :available) "transfer fixture requires MPS")
+
+(defn check-valid [dev name a b g expected-transfers]
+  (def transfers-before (fixture-transfer-counts))
+  (def compute-before (completed))
+  (def [da db] (linalg/matmul-vjp a b g))
+  # Observe transfer counts before any result readback in this fixture.
+  (assert (deep= expected-transfers (delta transfers-before (fixture-transfer-counts)))
+          (string dev " " name " readback/upload count"))
+  (assert (deep= (if (= dev :metal) [2 0] [0 2]) (delta compute-before (completed)))
+          (string dev " " name " must complete both products on the selected backend"))
+  (assert (and (= dev (da :device) (db :device)) (= :f32 (da :dtype) (db :dtype))
+               (deep= [2 3] (da :shape)) (deep= [3 2] (db :shape))) "GPU adjoint metadata")
+  (assert (deep= @[23 29 35 53 67 81] (linalg/to-array da)) "analytic GPU dA")
+  (assert (deep= @[13 18 17 24 21 30] (linalg/to-array db)) "analytic GPU dB")
+  (print (string "vjp-transfers " dev " " name " " (expected-transfers 0) " " (expected-transfers 1))))
+
+(each dev [:metal :mps]
+  (def a (linalg/from-array [1 2 3 4 5 6] 2 3 :dtype :f32 :device dev))
+  (def b (linalg/from-array [7 8 9 10 11 12] 3 2 :dtype :f32 :device dev))
+  (def packed (linalg/from-array [1 2 3 4] 2 2 :dtype :f32 :device dev))
+  (def backing (linalg/from-array [99 1 99 2 99 3 99 4] 2 4 :dtype :f32 :device dev))
+  (def view (linalg/slice backing nil [1 4 2]))
+  (assert (and (deep= [2 2] (view :shape)) (deep= [4 2] (view :strides))
+               (= 1 (view :offset)) (= (backing :data) (view :data))) "nonpacked cotangent fixture")
+
+  (check-valid dev "packed" a b packed [2 2])
+  (check-valid dev "nonpacked" a b view [3 3])
+
+  (def transfers-before (fixture-transfer-counts))
+  (def compute-before (completed))
+  (def refused (try (do (linalg/matmul-vjp a b view :fp :exact) nil) ([err] err)))
+  (assert (= "linalg/matmul-vjp: GPU does not implement CPU :fp modes" refused) "GPU FP validation")
+  (assert (deep= [0 0] (delta transfers-before (fixture-transfer-counts))) "validation performs no transfers")
+  (assert (deep= [0 0] (delta compute-before (completed))) "validation dispatches neither backend")
+  (print (string "vjp-transfers " dev " invalid-fp 0 0")))
+(os/exit 0)

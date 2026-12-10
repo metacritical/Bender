@@ -768,7 +768,11 @@ explicit Metal and MPS require f32. Options follow matmul, including GPU
 rejection of CPU `:fp` modes. Declared ranks, shapes, dtypes, devices and
 options are checked before either product. Public tensor metadata is mutable:
 forged storage or allocation failure can still fail after the first product,
-so execution is not transactional. Lazy graph nodes are not accepted.
+so execution is not transactional. Lazy graph nodes are not accepted. A strided
+or offset GPU cotangent is packed once and reused by both reverse products;
+this still uses the existing host staging path, not a device-only copy.
+`make test-linalg-vjp-transfers` counts successful upload/readback bridge calls
+on Metal and MPS, without adding counters to the shipping runtime.
 
 ### Bounded graph reverse mode
 
@@ -795,5 +799,5 @@ broadcasting are rejected. The VJPs approximate real-valued derivatives, not
 derivatives of rounding. Reachable unsupported and RNG graph nodes are rejected
 before graph evaluation. Arbitrary callback effects during graph construction
 cannot be prevented or rolled back; mutated or forged graph/tensor metadata and
-allocation failure are not transactional. GPU and f32 differentiation,
+allocation failure are not transactional. GPU and f32 graph differentiation,
 higher derivatives, and unsupported operators are not implemented.

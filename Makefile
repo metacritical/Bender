@@ -1288,6 +1288,25 @@ test-linalg-vjp-gpu: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATI
 	@test -z '$(RUN)' || { echo 'test-linalg-vjp-gpu does not support cross-RUN' >&2; exit 1; }
 	REQUIRE_VJP_GPU='$(or $(REQUIRE_VJP_GPU),0)' $(PYTHON) -B test/linalg-vjp-gpu.py $(VJP_AOT_FLAGS)
 
+# AI-authored real-device transfer probe; hooks exist only in this test image.
+.PHONY: test-linalg-vjp-transfers
+ifeq ($(UNAME),Darwin)
+ifneq ($(BENDER_NO_AMALG),1)
+test-linalg-vjp-transfers: build/c/bender.c build/core/linalg_metal.o
+	@test -z '$(RUN)' || { echo 'test-linalg-vjp-transfers does not support cross-RUN' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) -Isrc/core $(LDFLAGS) \
+		-DVJP_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-linalg-vjp-transfers.c \
+		build/core/linalg_metal.o -lm -lpthread -ldl $(BENDER_METAL_FRAMEWORKS) -o build/test-linalg-vjp-transfers
+	BENDER_LANES=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 MTL_DEBUG_LAYER=1 ./build/test-linalg-vjp-transfers
+else
+test-linalg-vjp-transfers:
+	@echo 'test-linalg-vjp-transfers requires the full amalgamation' >&2; exit 1
+endif
+else
+test-linalg-vjp-transfers:
+	@echo 'test-linalg-vjp-transfers requires Darwin Metal and MPS' >&2; exit 1
+endif
+
 test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }
 	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' CALLGRAPH_GOLDEN_SET='$(CALLGRAPH_GOLDEN_SET)' BENDER_NATIVE_ARRAY_READ=0 sh test/callgraph-golden.sh

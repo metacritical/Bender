@@ -349,8 +349,12 @@
   (when (la-gpu? dev)
     (unless (= dt :f32) (error "linalg/matmul-vjp: GPU requires f32"))
     (when (o :fp) (error "linalg/matmul-vjp: GPU does not implement CPU :fp modes")))
-  [(when left? (linalg/matmul cotangent (linalg/transpose b) ;opts))
-   (when right? (linalg/matmul (linalg/transpose a) cotangent ;opts))])
+  # GPU matmul needs a packed, zero-offset input. Prepare the shared
+  # cotangent once, after validation, instead of round-tripping its view
+  # through the host once for each reverse product.
+  (def g (if (and left? right? (la-gpu? dev)) (linalg/contiguous cotangent) cotangent))
+  [(when left? (linalg/matmul g (linalg/transpose b) ;opts))
+   (when right? (linalg/matmul (linalg/transpose a) g ;opts))])
 
 (defn linalg/matmul-vjp
   ``(linalg/matmul-vjp a b cotangent &keys :threads :fp) - return [dA dB]
