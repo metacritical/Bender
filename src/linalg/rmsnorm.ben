@@ -1,0 +1,45 @@
+# AI-authored CPU f64 normalization over the last dimension.
+
+(defn- la-rmsnorm-contract [shape eps]
+  (assert (and (> (length shape) 0) (> (get shape (- (length shape) 1)) 0))
+          "linalg/rmsnorm: expected a nonempty last axis")
+  (assert (and (number? eps) (> eps 0) (< eps math/inf))
+          "linalg/rmsnorm: expected finite positive epsilon"))
+
+(defn- la-rmsnorm-scale [data offset width floor]
+  (var scale floor)
+  (for j offset (+ offset width)
+    (def m (math/abs (get data j)))
+    (assert (< m math/inf) "linalg/rmsnorm: nonfinite input")
+    (set scale (max scale m)))
+  (var sumsq 0.0)
+  (for j offset (+ offset width)
+    (def z (/ (get data j) scale))
+    (+= sumsq (* z z)))
+  (def e (/ floor scale))
+  [scale (math/sqrt (+ (/ sumsq width) (* e e)))])
+
+(defn- la-rmsnorm-cpu [x eps &opt cotangent normalized]
+  (la-require-cpu x "rmsnorm")
+  (assert (= :f64 (x :dtype)) "linalg/rmsnorm: CPU f64 only")
+  (def shape (x :shape))
+  (def width (get shape (- (length shape) 1)))
+  (def data ((linalg/contiguous x) :data))
+  (def out (la-new :f64 shape :cpu))
+  (def result (out :data))
+  (def upstream (when cotangent ((linalg/contiguous cotangent) :data)))
+  (def y (when normalized (normalized :data)))
+  (def floor (math/sqrt eps))
+  (for i 0 (div (la-numel-of shape) width)
+    (def offset (* i width))
+    (def stop (+ offset width))
+    (def [scale rms] (la-rmsnorm-scale data offset width floor))
+    (if upstream
+      (do
+        # dX = (dY - Y * mean(Y * dY)) / sqrt(mean(X²) + eps).
+        (var dot 0.0)
+        (for j offset stop (+= dot (* (get y j) (/ (get upstream j) width))))
+        (for j offset stop
+          (put result j (/ (/ (- (get upstream j) (* (get y j) dot)) scale) rms))))
+      (for j offset stop (put result j (/ (/ (get data j) scale) rms)))))
+  out)

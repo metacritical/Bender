@@ -39,3 +39,12 @@
   [x branch]
   (assert (and (x :shape) (deep= (x :shape) (branch :shape))) "residual: expected identical tensor shapes")
   (linalg/add x branch))
+
+(defn rmsnorm
+  "Normalize CPU f64 rows over the last axis using a finite positive :eps (default 1e-5)."
+  [x &named eps]
+  (default eps 1e-5)
+  (la-rmsnorm-contract (x :shape) eps)
+  (if (get x :linalg/node)
+    (la-node :rmsnorm [x] {:eps eps})
+    (do (la-cross) (la-rmsnorm-cpu x eps))))

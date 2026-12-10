@@ -33,6 +33,7 @@
               (unless (= (a 1) (b 0)) (errorf "linalg/matmul: shapes %v and %v do not multiply" a b))
               [(a 0) (b 1)])
     :gram (let [a (la-shape-of (args 0))] [(a 1) (a 1)])
+    :rmsnorm (la-shape-of (args 0))
     :pow (la-shape-of (args 0))
     (cond
       (get {:add 1 :sub 1 :mul 1 :div 1} op) (la-bshape (la-shape-of (args 0)) (la-shape-of (args 1)))
@@ -185,6 +186,7 @@
                   :div (la-ew 3 (a 0) (a 1))
                   :trace (la-trace (a 0))
                   :sum (la-sum (a 0))
+                  :rmsnorm (la-rmsnorm-cpu (a 0) (at :eps))
                   :mean (la-mean (a 0))
                   :std (la-std (a 0))
                   :dot (la-dot (a 0) (a 1) fp)
