@@ -1434,7 +1434,7 @@ test-lru-workload: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_
 .PHONY: test-lru-workload-trace
 test-lru-workload-trace: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-lru-workload-trace does not support cross-RUN' >&2; exit 1; }
-	LRU_TRACE_PORTS='$(or $(LRU_TRACE_PORTS),0)' $(PYTHON) -B bench/micro/extended/lru/check-workload-trace.py $(EXTENDED_AOT_FLAGS)
+	LRU_TRACE_PORTS='$(or $(LRU_TRACE_PORTS),0)' LRU_TRACE_PORTS_FULL='$(or $(LRU_TRACE_PORTS_FULL),0)' $(PYTHON) -B bench/micro/extended/lru/check-workload-trace.py $(EXTENDED_AOT_FLAGS)
 
 # AI-authored offline LRU factorial design and normalized observation checks.
 .PHONY: test-lru-factorial

@@ -77,7 +77,11 @@ sources against the same per-operation oracle. The Rust port retains its
 locked `hashbrown` dependency and uses `cargo --locked --offline`; the
 registry cache must already be populated. The SBCL port returns a boolean
 hit, so its diagnostic reads the hit value directly from the table without
-performing a second cache access.
+performing a second cache access. Add `LRU_TRACE_PORTS_FULL=1` alongside
+`LRU_TRACE_PORTS=1` to check the unmodified ports at the 10-million-iteration
+manifest size. The independent summary model verifies the expected bytes;
+full-size per-operation traces are not generated. These commands exercise
+the checked-in sources, not the enrolled timing executables.
 
 To add the separate AI-authored generated-helper witness, run:
 
