@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from micro_fib_policy import review as review_fibonacci
+from micro_parse_policy import review as review_parse
 from micro_quicksort_policy import review as review_quicksort
 from panel_scope import ROOT, check_order, extension_pins, report
 
@@ -106,6 +107,48 @@ class PanelScope(unittest.TestCase):
                             review_fibonacci(copy)
                     finally:
                         target.write_bytes(clean)
+
+    def test_stock_parse_does_not_share_inputs_or_elapsed_units(self):
+        row = self.rows('micro')['parse_integers']
+        work = row['source_work']
+        self.assertIs(type(work['logical_batch']), int)
+        self.assertEqual(work['logical_batch'], 1000)
+        self.assertEqual(work['alphabet'], 'unsigned 32-bit hexadecimal')
+        self.assertIs(type(work['source_reference_pins']), int)
+        self.assertEqual(work['source_reference_pins'], 7)
+        self.assertEqual(work['baseline']['round_trips_per_sample'], 1000)
+        for account in [work['baseline'], *row['comparators'].values()]:
+            for field in ('formatter', 'parser'):
+                self.assertIsInstance(account[field], str)
+                self.assertTrue(account[field].strip(), field)
+        for arm in STOCK:
+            with self.subTest(arm=arm):
+                cell = row['comparators'][arm]
+                batched = arm in ('c', 'rust')
+                self.assertEqual(cell['classification'], 'inequivalent-stock-input')
+                self.assertIs(type(cell['round_trips_per_sample']), int)
+                self.assertEqual(cell['round_trips_per_sample'], 100000 if batched else 1000)
+                self.assertIs(type(cell['elapsed_divisor']), int)
+                self.assertEqual(cell['elapsed_divisor'], 100 if batched else 1)
+                self.assertIsNone(cell['target'])
+                self.assertEqual(cell['measurement'], 'not-enrolled')
+                self.assertIs(cell['accepted_win'], False)
+
+    def test_parse_review_refuses_changed_c_formatter_and_parser_source(self):
+        files = ('bender/perf.ben', 'c/perf.c', 'julia/perf.jl', 'rust/src/main.rs',
+                 'sbcl/perf.lisp', 'rust/src/util.rs', 'rust/Cargo.toml')
+        upstream = ROOT/'bench/micro/upstream'
+        with TemporaryDirectory() as directory:
+            copy = Path(directory).resolve()/'upstream'
+            for name in files:
+                target = copy/name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((upstream/name).read_bytes())
+            review_parse(copy)
+            source = copy/'c/perf.c'
+            source.write_bytes(source.read_bytes()+b'\n/* changed parse source */\n')
+            with self.assertRaises(ValueError):
+                review_parse(copy)
 
     def test_quicksort_shared_pivot_does_not_match_stock_inputs(self):
         row = self.rows('micro')['recursion_quicksort']

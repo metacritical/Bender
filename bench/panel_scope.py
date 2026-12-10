@@ -13,6 +13,7 @@ sys.path[:0] = [str(ROOT/'bench'),str(ROOT/'bench/benchmarksgame')]
 from game_receipt_audit import ARMS, CASES, J, need
 from game_work_policy import report as game_work
 from micro_fib_policy import review as fib_review
+from micro_parse_policy import review as parse_review
 from micro_quicksort_policy import review as quicksort_review
 
 MICRO = ('recursion_fibonacci','parse_integers','userfunc_mandelbrot','recursion_quicksort',
@@ -47,7 +48,8 @@ def micro_panel(root):
                 any(isinstance(t,ast.Name) and t.id == 'ROWS' for t in n.targets)]
     need(len(bindings) == 1,'micro: expected one literal row list')
     check_order(ast.literal_eval(bindings[0]),MICRO,'micro')
-    reviews = {'recursion_fibonacci':fib_review,'recursion_quicksort':quicksort_review}
+    reviews = {'recursion_fibonacci':fib_review,'parse_integers':parse_review,
+               'recursion_quicksort':quicksort_review}
     rows = {}
     for name in MICRO:
         detail = ('Pin RNG, draw order, matrix data, operation, and effective BLAS/library thread settings.'

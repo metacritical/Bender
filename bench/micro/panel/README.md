@@ -42,6 +42,11 @@ the "Build status" section; they do not fail the run.
   different streams or reset policies. Bender and SBCL read the upper-middle
   element **after sorting**; that is not the pivot. The signed-zero regression
   uses common inputs and does not validate the stock timing wrapper.
+  The stock parse row times RNG, hexadecimal **formatting and parsing**, and
+  round-trip checks. All four comparators use a different input stream or
+  reset policy from Bender; C and Rust also time 100,000 round trips and divide
+  elapsed by 100. The shared preloaded-input experiment is a separate variant,
+  not a matched stock timing or a parse-only benchmark.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
   (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`, `BENDER_NUM_THREADS=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
