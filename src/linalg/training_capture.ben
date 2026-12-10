@@ -1,0 +1,40 @@
+# AI-authored capture into typed feed IR; never binds or uploads concrete data.
+(import ./training_feed_ir :as ir)
+
+(defn ml/private-capture-plan
+  ``Trace f with positional shape/dtype placeholders and return a validated
+  flat feed plan. The function must return a tuple/array of traced tensors.
+  This subset admits Float32 linear, RMSNorm, ReLU and same-shape adds.
+  Captured tensors, foreign traces and unsupported operations are rejected;
+  this is not a sandbox for arbitrary effects in f.``
+  [signature f]
+  (assert (and (indexed? signature) (function? f)) "ML capture: invalid signature or function")
+  (def rows @[])
+  (def ids @{})
+  (def active @{})
+  (def leaves (seq [spec :in signature]
+    (assert (struct? spec) "ML capture: expected immutable feed descriptor")
+    (def node @{:linalg/node true :shape (spec :shape) :dtype (spec :dtype) :op :input})
+    (put ids node (length rows))
+    (array/push rows {:op :feed :shape (spec :shape) :dtype (spec :dtype) :inputs []})
+    node))
+  # Type-check input metadata before running the tracing function.
+  (when (not (empty? leaves)) (ir/ml/private-feed-plan rows [0]))
+  (defn encode [node]
+    (assert (and (table? node) (get node :linalg/node)) "ML capture: expected symbolic tensor, not captured data")
+    (def id (get ids node))
+    (when (not (nil? id)) (break id))
+    (assert (not (get active node)) "ML capture: cycle")
+    (def op (node :op))
+    (assert (has-value? [:linear :rmsnorm :relu :add] op) "ML capture: unsupported or foreign node")
+    (put active node true)
+    (def operands (tuple ;(map encode (node :args))))
+    (put active node nil)
+    (def new-id (length rows))
+    (put ids node new-id)
+    (array/push rows {:op op :shape (node :shape) :dtype (node :dtype)
+                     :inputs operands :eps (get (node :attrs) :eps)})
+    new-id)
+  (def outputs (with-dyns [:linalg/lazy true] (f ;leaves)))
+  (assert (indexed? outputs) "ML capture: expected ordered outputs")
+  (ir/ml/private-feed-plan rows (map encode outputs)))

@@ -1,0 +1,23 @@
+# AI-authored host trace tests, exercising actual ML expressions.
+(import ./helper :prefix "" :exit true)
+(import ../src/linalg/training_capture :as capture)
+(start-suite "training-capture")
+(def sig [{:shape [2 3 4] :dtype :f32} {:shape [4 4] :dtype :f32} {:shape [2 3 4] :dtype :f32}])
+(def plan (capture/ml/private-capture-plan sig
+  (fn [x w residual]
+    (def z (-> x (ml/linear w) (ml/rmsnorm :eps 1e-5) ml/relu))
+    [(ml/residual residual z) z z])))
+(assert (deep= [0 1 2] (plan :feeds)))
+(assert (deep= [6 5 5] (plan :outputs)))
+(assert (deep= [:feed :feed :feed :linear :rmsnorm :relu :add] (tuple ;(map |($ :op) (plan :nodes)))))
+(assert (deep= [2 5] (((plan :nodes) 6) :inputs)))
+(def called @[])
+(assert-error "invalid feeds rejected before invoking trace"
+  (capture/ml/private-capture-plan [{:shape [2 0] :dtype :f32}]
+    (fn [x] (array/push called x) [x])))
+(assert (empty? called))
+(assert-error "capture does not embed a concrete tensor"
+  (capture/ml/private-capture-plan sig (fn [_ _ _] [(linalg/ones 2)])))
+(assert-error "unsupported operators fail closed"
+  (capture/ml/private-capture-plan sig (fn [x _ r] [(linalg/sub x r)])))
+(end-suite)

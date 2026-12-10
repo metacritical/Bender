@@ -506,6 +506,7 @@ test_files = [
   'test/suite-linalg-autodiff.ben',
   'test/suite-training-frontend.ben',
   'test/suite-training-feed-ir.ben',
+  'test/suite-training-capture.ben',
   'test/suite-keyword-lookup.ben',
   'test/suite-training-tree.ben',
   'test/suite-training-adam.ben',
