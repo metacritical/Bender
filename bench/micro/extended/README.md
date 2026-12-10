@@ -75,7 +75,9 @@ writes for four source variants: stock, stable length (fresh replacement
 node without redundant writes), reuse with writes, and reuse without writes.
 The last two rekey the private evicted node on a full-cache miss. These
 controls isolate source-level work, not time, and are separate from the
-sealed live-count/limb factorial. It accepts the same AOT option and does not
+sealed live-count/limb factorial. They also verify that the original
+workload map's put and get lookup outcomes, inserts, and deletes remain
+identical. Those counters do not measure internal hash probes or rehashes. It accepts the same AOT option and does not
 measure performance or replace the uninstrumented output checks. Add
 `LRU_TRACE_PORTS=1` to require C, Julia, SBCL, and Rust (tool overrides:
 `CC`, `JULIA`, `SBCL`, `CARGO`, and `RUSTC`). The target verifies the unchanged

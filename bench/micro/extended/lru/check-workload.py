@@ -13,6 +13,7 @@ from lru_variants import (LCG_LIMBS, LCG_MASK_FLOOR, LCG_STOCK, limb_variant, li
                           mask_floor_variant, reuse_node_variant, reuse_node_with_writes_variant,
                           stable_length_variant)
 from lru_reuse_witness import expected_node_work, instrument_node_work
+from lru_table_witness import instrument_table_work
 
 MASK = (1 << 31)-1
 CASES = ((1,2), (10,1000), (77,7777), (100,10000))
@@ -42,6 +43,16 @@ def model(cap, n):
             hit += 1
             state.move_to_end(key)
     return f'{hit}\n{n-hit}\n'.encode(), (s0,s1), len(state), evicted
+
+
+def expected_table_work(n, hits, live, evictions):
+    # A put miss introduces one key. With no user deletes, it either grows
+    # the live map or replaces exactly one victim. Get hits come from the
+    # independent ordered model, not the instrumented Bender program.
+    inserts = live + evictions
+    if not 0 <= inserts <= n or not 0 <= hits <= n:
+        raise ValueError('LRU model produced impossible table counts')
+    return n-inserts, inserts, hits, n-hits, inserts, evictions
 
 
 def bounds_fixture():
@@ -139,7 +150,8 @@ def check(bender,native,work,env):
                 'reuse-with-writes':reuse_node_with_writes_variant(stock),'reuse-nodes':reuse_node_variant(stock)}
     programs.extend((kind,text,False) for kind,text in controls.items() if kind != 'stock')
     ledger = {kind+'-node-work':kind for kind in controls}
-    programs.extend((label,instrument_node_work(controls[kind],kind),False) for label,kind in ledger.items())
+    programs.extend((label,instrument_table_work(instrument_node_work(controls[kind],kind),kind),False)
+                    for label,kind in ledger.items())
     for label,text,witness in programs:
         src = work/(label+'.ben')
         image = src.with_suffix('.img')
@@ -150,13 +162,18 @@ def check(bender,native,work,env):
                 want = f'witness {s0} {s1} {size} {evicted}\n'.encode()+want
             if label in ledger:
                 fresh,reused,writes = expected_node_work(ledger[label],size,evicted)
-                want = f'node-work {fresh} {reused} {writes}\n'.encode()+want
+                table = expected_table_work(n,int(want.splitlines()[0]),size,evicted)
+                want = (f'node-work {fresh} {reused} {writes}\n'.encode()
+                        + ('table-work '+' '.join(map(str,table))+'\n').encode('ascii') + want)
             for mode, argv in (('VM',[bender,'--no-jit',src]),('AOT',[image])):
                 check_output(run([*argv,str(cap),str(n)],work,env,timeout=240),want,f'LRU {label} {mode} {cap}/{n}')
     aot = 'native' if native else 'plain'
     print(f'LRU workload ({aot} AOT): {count} seeds checked in both VM and AOT, {2*len(programs)*len(cases)} exact workload outputs')
     cap,n = FULL if full == '1' else CASES[-1]
-    _,_,live_nodes,evicted = cases[cap,n]
+    totals,_,live_nodes,evicted = cases[cap,n]
+    put_hit,put_miss,get_hit,get_miss,inserts,deletes = expected_table_work(n,int(totals.splitlines()[0]),live_nodes,evicted)
+    print(f'LRU table work (all four controls)/{cap}/{n}: {put_hit}/{put_miss} put hit/miss, '
+          f'{get_hit}/{get_miss} get hit/miss, {inserts} inserts, {deletes} deletes')
     for kind in controls:
         fresh,reused,writes = expected_node_work(kind,live_nodes,evicted)
         print(f'LRU node work {kind}/{cap}/{n}: {fresh} births, {reused} reuses, {writes} length writes')
