@@ -72,3 +72,14 @@ def reuse_node_variant(source):
         (put m key fresh)
         (push-back lru fresh)
         (put lru :len (+ (lru :len) 1))))))''')
+
+
+def stable_length_variant(source):
+    # AI-authored paired control: keep full-miss length handling, allocate
+    # a fresh node instead of rekeying the detached node.
+    return replace_once(reuse_node_variant(source), '''        (put old 0 key)
+        (put old 1 value)
+        (put m key old)
+        (push-back lru old)''', '''        (def fresh @[key value nil nil])
+        (put m key fresh)
+        (push-back lru fresh)''')

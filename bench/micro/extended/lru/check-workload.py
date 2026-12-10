@@ -9,8 +9,9 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from qualification_runtime import build_image, check_output, regression_cli, replace_once, run
-from lru_variants import live_count_variant, limb_variant, mask_floor_variant, reuse_node_variant, LCG_STOCK, LCG_LIMBS, LCG_MASK_FLOOR
-from lru_reuse_witness import instrument_reuse
+from lru_variants import (LCG_LIMBS, LCG_MASK_FLOOR, LCG_STOCK, limb_variant, live_count_variant,
+                          mask_floor_variant, reuse_node_variant, stable_length_variant)
+from lru_reuse_witness import expected_node_work, instrument_node_work
 
 MASK = (1 << 31)-1
 CASES = ((1,2), (10,1000), (77,7777), (100,10000))
@@ -133,8 +134,10 @@ def check(bender,native,work,env):
                 ('live-limbs-witness',diagnostic(limb_variant(live),True),True),
                 ('mask-floor-witness',diagnostic(mask_floor_variant(stock),False),True),
                 ('live-mask-floor-witness',diagnostic(mask_floor_variant(live),True),True)]
-    reuse = reuse_node_variant(stock)
-    programs.extend((('reuse-nodes',reuse,False),('reuse-nodes-witness',instrument_reuse(reuse),False)))
+    controls = {'stock':stock,'stable-length':stable_length_variant(stock),'reuse-nodes':reuse_node_variant(stock)}
+    programs.extend((kind,text,False) for kind,text in controls.items() if kind != 'stock')
+    ledger = {kind+'-node-work':kind for kind in controls}
+    programs.extend((label,instrument_node_work(controls[kind],kind),False) for label,kind in ledger.items())
     for label,text,witness in programs:
         src = work/(label+'.ben')
         image = src.with_suffix('.img')
@@ -143,12 +146,18 @@ def check(bender,native,work,env):
         for (cap,n),(want,(s0,s1),size,evicted) in cases.items():
             if witness:
                 want = f'witness {s0} {s1} {size} {evicted}\n'.encode()+want
-            if label == 'reuse-nodes-witness':
-                want = f'node-reuse {size} {evicted}\n'.encode()+want
+            if label in ledger:
+                fresh,reused,writes = expected_node_work(ledger[label],size,evicted)
+                want = f'node-work {fresh} {reused} {writes}\n'.encode()+want
             for mode, argv in (('VM',[bender,'--no-jit',src]),('AOT',[image])):
                 check_output(run([*argv,str(cap),str(n)],work,env,timeout=240),want,f'LRU {label} {mode} {cap}/{n}')
     aot = 'native' if native else 'plain'
     print(f'LRU workload ({aot} AOT): {count} seeds checked in both VM and AOT, {2*len(programs)*len(cases)} exact workload outputs')
+    cap,n = FULL if full == '1' else CASES[-1]
+    _,_,live_nodes,evicted = cases[cap,n]
+    for kind in controls:
+        fresh,reused,writes = expected_node_work(kind,live_nodes,evicted)
+        print(f'LRU node work {kind}/{cap}/{n}: {fresh} births, {reused} reuses, {writes} length writes')
     if route == '1':
         from lru_route_probe import check_routes
         selected = [(cap,n,result[0]) for (cap,n),result in cases.items() if n == 10000 or n == FULL[1]]

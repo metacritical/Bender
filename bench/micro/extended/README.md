@@ -66,11 +66,13 @@ seeds to keys, plus live occupancy, evictions and list/map integrity. Add
 untimed controls; they do not establish an A/B speedup.
 
 `make test-lru-workload-trace` adds a bounded, operation-by-operation check
-of the two benchmark streams for all seven source variants. The node-reuse
+of the two benchmark streams for all eight source variants. The node-reuse
 candidate rekeys a private evicted node instead of allocating a replacement
 on a full-cache miss; it is separate from stock and from the sealed LRU
-factorial. The workload check separately counts fresh nodes and confirms
-that the new key maps to the exact evicted node. It compares exact seeds,
+factorial. The stable-length control also skips the two occupancy writes
+on a full miss, but allocates a fresh node. The workload check compares
+stock, stable-length, and node-reuse ledgers for births, identity-proven
+reuse, and occupancy writes. This isolates source-level work, not time. It compares exact seeds,
 keys, eviction victims, returned values, and the entire least-to-most-recent
 order after each put and get. It accepts the same AOT option and does not
 measure performance or replace the uninstrumented output checks. Add
