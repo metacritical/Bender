@@ -222,3 +222,13 @@ values. The focused watched `test/fixtures/ane-training-projection.ben`
 checks all three projection dispatches and compares the loss, gradients and
 Adam update to the same CPU workload. No private evaluation is part of
 `test/suite-training-device.ben`.
+
+A supervised full-length run of the same three-story fixture, with 450
+updates and batch size 2, finished in 21.332 seconds on the M2 Pro. The
+private API completed 12,150 projection products (27 per update, one cached
+padded shape); physical hardware remained `:unknown`. First and final
+training losses were 4.576721 and 0.052912. The saved checkpoint passed the
+Float64 shape and finite-value audit (33 tensors, 98,304 values). This is
+neither a speed comparison nor evidence of model generalization. The local
+raw receipt is retained under `build/ane-full-training.EGyu5u/` in the
+`experiment/ml-ane-training` worktree and includes `SHA256SUMS`.
