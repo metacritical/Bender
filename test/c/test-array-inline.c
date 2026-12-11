@@ -86,13 +86,21 @@ static void trim(void) {
     BenderArray *a = bender_array(3);
     bender_gcroot(bender_wrap_array(a));
     bender_array_push(a, bender_wrap_integer(5));
-    int32_t cap = a->capacity;
     Bender argv[1] = {bender_wrap_array(a)};
+    /* Trim lowers the logical capacity to the count (docstring) but keeps
+     * the elements in the object; growth past it spills normally. */
     cfun_array_trim(1, argv);
-    assert(bender_array_is_inline(a) && a->capacity == cap && a->data == inline_slots(a) && a->count == 1);
-    a->count = 0;
+    assert(bender_array_is_inline(a) && a->capacity == 1 && a->data == inline_slots(a) && a->count == 1);
+    bender_array_push(a, bender_wrap_integer(6));
+    assert(!bender_array_is_inline(a) && a->count == 2 &&
+           bender_unwrap_integer(a->data[0]) == 5 && bender_unwrap_integer(a->data[1]) == 6);
+    bender_gcunroot(bender_wrap_array(a));
+    /* Trimming an empty inline array drops to the empty classic state. */
+    a = bender_array(3);
+    bender_gcroot(bender_wrap_array(a));
+    argv[0] = bender_wrap_array(a);
     cfun_array_trim(1, argv);
-    assert(bender_array_is_inline(a) && a->data == inline_slots(a));
+    assert(!bender_array_is_inline(a) && a->capacity == 0 && a->data == NULL);
     bender_array_push(a, bender_wrap_integer(9));
     assert(a->count == 1 && bender_unwrap_integer(a->data[0]) == 9);
     bender_array_ensure(a, 64, 1);

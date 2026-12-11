@@ -540,9 +540,18 @@ BENDER_CORE_FN(cfun_array_trim,
         return argv[0];
     }
 #endif
-    /* AI-authored: inline small-array storage is part of the object; nothing
-     * to give back (array_cells.h). */
-    if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE) return argv[0];
+    /* AI-authored: inline small-array storage is part of the object, so there
+     * is no memory to give back (array_cells.h). Still lower the logical
+     * capacity to the count, as the docstring promises: a later ensure past
+     * it takes the normal validated growth path and spills (count elements). */
+    if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE) {
+        array->capacity = array->count;
+        if (!array->count) {
+            array->data = NULL;
+            array->gc.flags &= ~BENDER_ARRAY_FLAG_INLINE;
+        }
+        return argv[0];
+    }
     if (array->count) {
         if (array->count < array->capacity) {
             Bender *newData = bender_array_cells_resize(array->data, (size_t) array->count * sizeof(Bender), array->count * sizeof(Bender));

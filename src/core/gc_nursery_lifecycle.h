@@ -93,7 +93,7 @@ static inline size_t bn_life_list(BenderSlabState *ss, void *page,
     BenderSlabPage *p = page;
     if (!e) abort();
     if (!e->lifecycle_unlisted) return 0;
-    if (!objects || !strings || p->class_index < 0 || p->class_index >= 8 ||
+    if (!objects || !strings || p->class_index < 0 || p->class_index >= BENDER_SLAB_NCLASSES ||
         !e->extent_exact || !e->extent_slot ||
         e->extent_end > BENDER_SLAB_USABLE || e->extent_end < e->extent_start ||
         e->extent_slot != bender_slab_classes[p->class_index] ||
