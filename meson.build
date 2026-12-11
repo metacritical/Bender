@@ -175,7 +175,8 @@ core_headers = [
   'src/core/vm_native_attach.h',
   'src/core/vm_op_labels.h',
   'src/core/vm_ushr.h',
-  'src/core/fp_order.h'
+  'src/core/fp_order.h',
+  'src/core/vm_int_rem.h'
 ]
 
 core_src = [

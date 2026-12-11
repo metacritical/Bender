@@ -1,0 +1,51 @@
+# AI-authored: the VM's `%` (JOP_REMAINDER) takes an exact integer path for
+# integral operands below 2^53 (src/core/vm_int_rem.h) and must stay equal to
+# fmod bit for bit: sign of the dividend, -0.0 for a zero remainder of a
+# negative dividend, NaN for y = 0 / x = inf / NaN operands, x for y = inf,
+# and the fmod fallback for non-integral and >= 2^53 operands.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn rem [x y] (% x y))      # a real call, so the opcode runs (no folding)
+(defn neg0? [x] (and (= x 0) (< (/ 1 x) 0)))
+(defn pos0? [x] (and (= x 0) (> (/ 1 x) 0)))
+(defn nan? [x] (not= x x))
+(def inf (/ 1 0))
+
+# Ordinary integers: truncated remainder, sign of the dividend.
+(assert (= 1 (rem 7 3)) "7 % 3")
+(assert (= -1 (rem -7 3)) "-7 % 3")
+(assert (= 1 (rem 7 -3)) "7 % -3")
+(assert (= -1 (rem -7 -3)) "-7 % -3")
+(assert (= 1103515245 (rem 1103515245 2147483648)) "LCG multiplier mod 2^31")
+(assert (= 12691 (rem (* 1103515245 65535) 32768)) "LCG high-half product mod 2^15")
+
+# Zero remainders keep the dividend's sign.
+(assert (pos0? (rem 4 2)) "4 % 2 is +0")
+(assert (neg0? (rem -4 2)) "-4 % 2 is -0")
+(assert (neg0? (rem -4 -2)) "-4 % -2 is -0")
+(assert (pos0? (rem 0 5)) "0 % 5 is +0")
+(assert (neg0? (rem -0 5)) "-0 % 5 is -0")
+
+# Range boundary: 2^53 - 1 takes the integer path, 2^53 falls back to fmod.
+(assert (= 1 (rem 9007199254740991 2)) "(2^53-1) % 2")
+(assert (= -1 (rem -9007199254740991 2)) "-(2^53-1) % 2")
+(assert (pos0? (rem 9007199254740992 2)) "2^53 % 2 (fmod path)")
+(assert (= 1 (rem 9007199254740992 9007199254740991)) "2^53 % (2^53-1)")
+(assert (pos0? (rem 1e300 2)) "1e300 % 2 (fmod path)")
+
+# Non-integral operands use fmod.
+(assert (= 0.5 (rem 2.5 1)) "2.5 % 1")
+(assert (= -1.25 (rem -7.25 2)) "-7.25 % 2")
+(assert (= 1 (rem 7 1.5)) "7 % 1.5")
+
+# Special values.
+(assert (nan? (rem 5 0)) "x % 0 is NaN")
+(assert (nan? (rem 0 0)) "0 % 0 is NaN")
+(assert (nan? (rem inf 3)) "inf % 3 is NaN")
+(assert (nan? (rem (/ 0 0) 3)) "NaN % 3 is NaN")
+(assert (= 5 (rem 5 inf)) "5 % inf is 5")
+(assert (neg0? (rem -0 inf)) "-0 % inf is -0")
+
+(end-suite)

@@ -39,6 +39,7 @@
 #include "execmem.h"
 #include "vm_ushr.h"
 #include "fp_order.h"
+#include "vm_int_rem.h"
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
@@ -2512,7 +2513,7 @@ vm_native_slow:
         if (bender_checktype(op1, BENDER_NUMBER) && bender_checktype(op2, BENDER_NUMBER)) {
             double x1 = bender_unwrap_number(op1);
             double x2 = bender_unwrap_number(op2);
-            stack[A] = bender_wrap_number(fmod(x1, x2));
+            stack[A] = bender_wrap_number(bender_vm_rem(x1, x2));
             vm_pcnext();
         } else {
             vm_commit();

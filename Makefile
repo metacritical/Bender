@@ -317,7 +317,8 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/vm_native_attach.h \
 					src/core/vm_op_labels.h \
 					src/core/vm_ushr.h \
-					src/core/fp_order.h
+					src/core/fp_order.h \
+					src/core/vm_int_rem.h
 
 BENDER_EV_TURN_INCLUDES=src/core/ev_turn_body.inc src/core/ev_root_driver.inc
 

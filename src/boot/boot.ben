@@ -7852,6 +7852,8 @@
      "src/core/vm_ushr.h"
      # AI-authored (Phase 3g): + and * operand-order pin (vm.c-private).
      "src/core/fp_order.h"
+     # AI-authored: exact integer `%` fast path, same rule as nx_int_rem (vm.c-private).
+     "src/core/vm_int_rem.h"
      "src/core/vm_site_profile.h"
      "src/core/vm_clock.h"
      "src/core/callprof.h"
