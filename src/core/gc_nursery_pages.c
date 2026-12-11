@@ -193,14 +193,14 @@ static void np_remove(BenderNurseryPages *t, void *p, int teardown) {
     np_unempty(t, e);
     if (r) {
         if (!teardown) {
-            for (size_t k = 0; k < 8; k++)
+            for (size_t k = 0; k < BENDER_SLAB_NCLASSES; k++)
                 if (r->current[k] == p) abort();
         }
         if (e->prev) bender_np_lookup(t, e->prev)->next = e->next;
         else r->head = e->next;
         if (e->next) bender_np_lookup(t, e->next)->prev = e->prev;
         else r->tail = e->prev;
-        for (size_t k = 0; k < 8; k++) {
+        for (size_t k = 0; k < BENDER_SLAB_NCLASSES; k++) {
             if (r->current[k] == p) r->current[k] = NULL;
             if (r->alternate[k] == p) r->alternate[k] = NULL;
         }

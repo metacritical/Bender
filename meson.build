@@ -150,6 +150,7 @@ core_headers = [
   'src/core/fiber.h',
   'src/core/regalloc.h',
   'src/core/compile.h',
+  'src/core/gc_slab_classes.h',
   'src/core/gc_nursery_pages.h',
   'src/core/gc_internal.h',
   'src/core/gc_stats.h',

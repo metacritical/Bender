@@ -293,7 +293,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/fiber.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
-					src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h src/core/gc_nursery_lifecycle.h \
+					src/core/gc_slab_classes.h src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h src/core/gc_nursery_lifecycle.h \
 					src/core/gc_internal.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
@@ -494,7 +494,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
 build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
-build/c/bender.c: $(LINALG_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: $(LINALG_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -906,9 +906,13 @@ test-callable-array: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) bu
 .PHONY: test-array-ensure
 test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
-		-DARRAY_ENSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		-DARRAY_ENSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' -DBENDER_ARRAY_INLINE_MAX=0 \
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DARRAY_INLINE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-array-inline.c $(CLIBS) -o build/test-array-inline
+	BENDER_LANES=0 $(RUN) ./build/test-array-inline
 
 # AI-authored isolated inline8 experiment tests; never enable the shipping build.
 .PHONY: test-array-inline8
@@ -932,7 +936,10 @@ test-array-inline8: build/c/bender.c
 	done
 endif
 
-# AI-authored same-binary compact/classic birth and promotion witness.
+# AI-authored same-binary compact/classic birth and promotion witness. Its
+# births-off arm is the classic-storage control, so the default inline
+# small-array layout is compiled out here (BENDER_ARRAY_INLINE_MAX=0);
+# test-array-inline-promotion covers that layout with the same cohort.
 .PHONY: test-array-inline8-promotion
 ifeq ($(BENDER_NO_AMALG),1)
 test-array-inline8-promotion:
@@ -940,12 +947,34 @@ test-array-inline8-promotion:
 else
 test-array-inline8-promotion: build/c/bender.c
 	@test -z '$(RUN)' || { echo 'test-array-inline8-promotion does not support cross-RUN' >&2; exit 1; }
-	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_EXPERIMENTAL_ARRAY_INLINE8 -ffp-contract=off -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_EXPERIMENTAL_ARRAY_INLINE8 -DBENDER_ARRAY_INLINE_MAX=0 -ffp-contract=off -Isrc/core $(LDFLAGS) \
 		-DINLINE8_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-inline8-promotion.c $(CLIBS) -o build/test-inline8-promotion
 	@for birth in 0 1; do for arena in 0 1; do for cohort in keep drop; do \
 		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_NURSERY=off BENDER_ARRAY_CELLS=0 \
 			BENDER_ARRAY_INLINE8=$$birth BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
 			./build/test-inline8-promotion $$birth $$cohort || exit 1; \
+	done; done; done
+endif
+
+# AI-authored VM birth/promotion witness for inline small arrays: the same
+# eight-element cohort with inline storage and with classic separate storage
+# (-DBENDER_ARRAY_INLINE_MAX=0). Ported from test-array-inline8-promotion.
+.PHONY: test-array-inline-promotion
+ifeq ($(BENDER_NO_AMALG),1)
+test-array-inline-promotion:
+	@echo 'test-array-inline-promotion requires the full amalgamation' >&2; exit 1
+else
+test-array-inline-promotion: build/c/bender.c
+	@test -z '$(RUN)' || { echo 'test-array-inline-promotion does not support cross-RUN' >&2; exit 1; }
+	@mkdir -p build/array-inline-promotion
+	$(HOSTCC) $(BUILD_CFLAGS) -ffp-contract=off -Isrc/core $(LDFLAGS) \
+		-DARRAY_INLINE_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-inline-promotion.c $(CLIBS) -o build/array-inline-promotion/1
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_ARRAY_INLINE_MAX=0 -ffp-contract=off -Isrc/core $(LDFLAGS) \
+		-DARRAY_INLINE_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-inline-promotion.c $(CLIBS) -o build/array-inline-promotion/0
+	@for birth in 0 1; do for arena in 0 1; do for cohort in keep drop; do \
+		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_NURSERY=off BENDER_ARRAY_CELLS=0 \
+			BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+			./build/array-inline-promotion/$$birth $$birth $$cohort || exit 1; \
 	done; done; done
 endif
 

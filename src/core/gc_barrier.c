@@ -293,6 +293,10 @@ BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
 }
 
 BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type, size_t size) {
+    return bender_gcalloc_slow_charge(type, size, size);
+}
+
+BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryType type, size_t size, size_t charge) {
     BenderGCObject *mem;
     BenderSlabPage *slab_page = NULL;
 
@@ -360,7 +364,7 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type
      * heap_lists head — gcalloc never triggers a collection itself,
      * and no maybe_collect runs mid-construction). Same free-set as
      * before: every sweep path walks globals + all fiber lists. */
-    bender_vm.next_collection += size; BENDER_PRESSURE_CHARGE(size);
+    bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);
     {
         int kind;
         BenderGCObject **head;

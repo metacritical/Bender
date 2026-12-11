@@ -1,0 +1,119 @@
+# AI-authored semantic checks for inline small-array storage (arrays of up to
+# 8 elements keep them in the array object; growth moves them out). The first
+# part is the earlier agent-authored n8 experiment suite; the rest covers every
+# size around the inline limits and every array operation that grows, shrinks
+# or copies storage. Values only; ownership is checked by test-array-inline.c.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(defn eight [x] @[x 1 2 3 4 5 6 7])
+(def values (eight :first))
+(assert (deep= values @[:first 1 2 3 4 5 6 7]) "n8 values")
+(def alias values)
+(array/concat values values)
+(assert (= values alias) "concat identity")
+(assert (= 16 (length values)) "self-concat spill")
+(assert (= :first (get values 8)) "self-concat reloaded data")
+(def cycle (eight nil))
+(put cycle 0 cycle)
+(def copy (unmarshal (marshal cycle)))
+(assert (= copy (get copy 0)) "marshal self cycle")
+(def left (eight nil))
+(def right (eight left))
+(put left 0 right)
+(gccollect)
+(assert (= left (get (get left 0) 0)) "mutual cycles retained")
+(def parked (fiber/new (fn [] (def live (eight :parked)) (yield live) live)))
+(def live (resume parked))
+(gccollect)
+(assert (= live (resume parked)) "parked identity")
+(assert (= :parked (get live 0)) "parked content")
+# Cross-lane message copy; sharing and cycles remain visible as values.
+(def answer (ev/thread-chan 1))
+(proc/spawn (fn [] (def item @[nil 1 2 3 4 5 6 7]) (put item 0 item) (ev/give answer item)))
+(def received (ev/take answer))
+(assert (= received (get received 0)) "worker cyclic value copied")
+(assert (= 8 (length received)) "worker n8 length")
+(gccollect)
+
+(defn range-array [n] (def a @[]) (for i 0 n (array/push a i)) a)
+
+# Every size from empty to past the largest inline class, every constructor.
+(for n 0 20
+  (def ref (range-array n))
+  (def via-new (array/new n))
+  (for i 0 n (array/push via-new i))
+  (assert (deep= ref via-new) (string "array/new " n))
+  (def filled (array/new-filled n :x))
+  (assert (= n (length filled)) (string "new-filled length " n))
+  (assert (all |(= :x $) filled) (string "new-filled values " n))
+  (def sliced (array/slice ref))
+  (assert (deep= ref sliced) (string "slice " n))
+  (def from-tuple (array ;(tuple ;ref)))
+  (assert (deep= ref from-tuple) (string "array from tuple " n))
+  (assert (deep= ref (unmarshal (marshal ref))) (string "marshal " n))
+  # Growth one element at a time across the inline limit.
+  (def grown (array/slice ref))
+  (for i n (+ n 12) (array/push grown i))
+  (assert (deep= (range-array (+ n 12)) grown) (string "push growth " n))
+  # ensure then trim, then keep using it.
+  (def e (array/slice ref))
+  (array/ensure e (+ n 30) 2)
+  (assert (deep= ref e) (string "ensure " n))
+  (array/trim e)
+  (assert (deep= ref e) (string "trim after ensure " n))
+  (def t (array/slice ref))
+  (array/trim t)
+  (array/push t :tail)
+  (assert (= :tail (last t)) (string "push after trim " n))
+  (assert (= (+ n 1) (length t)) (string "length after trim " n)))
+
+# Insert / remove / pop around the inline capacity.
+(def ir @[1 2 3])
+(array/insert ir 1 :a :b :c :d :e :f :g)
+(assert (deep= ir @[1 :a :b :c :d :e :f :g 2 3]) "insert spill")
+(array/remove ir 1 7)
+(assert (deep= ir @[1 2 3]) "remove")
+(array/pop ir)
+(array/pop ir)
+(array/pop ir)
+(assert (nil? (array/pop ir)) "pop empty")
+(array/trim ir)
+(array/push ir :again)
+(assert (deep= ir @[:again]) "push after empty trim")
+
+# Self join/concat at the boundary of the inline capacity.
+(def four @[1 2 3 4])
+(array/join four four)
+(assert (deep= four @[1 2 3 4 1 2 3 4]) "self join")
+(def j @[1 2])
+(array/concat j j j)
+(assert (deep= j @[1 2 1 2 1 2 1 2]) "self concat twice")
+
+# put past the end extends with nil; fill; clear.
+(def p @[1])
+(put p 6 :six)
+(assert (deep= p @[1 nil nil nil nil nil :six]) "put extends")
+(put p 12 :twelve)
+(assert (= 13 (length p)) "put extends past inline")
+(array/fill p 0)
+(assert (all zero? p) "fill")
+(array/clear p)
+(assert (empty? p) "clear")
+
+# Weak inline array.
+(def w (array/weak 2))
+(array/push w @{:dead true})
+(array/push w 7)
+(gccollect)
+(assert (nil? (get w 0)) "weak entry cleared")
+(assert (= 7 (get w 1)) "weak immediate kept")
+
+# Churn: many short-lived small arrays, a long-lived tree of them.
+(defn tree [d] (if (zero? d) @[nil nil] @[(tree (dec d)) (tree (dec d))]))
+(defn count-nodes [t] (if (nil? (t 0)) 1 (+ 1 (count-nodes (t 0)) (count-nodes (t 1)))))
+(def kept (tree 12))
+(for _ 0 50 (tree 8))
+(gccollect)
+(assert (= 8191 (count-nodes kept)) "tree survives churn")
+
+(end-suite)

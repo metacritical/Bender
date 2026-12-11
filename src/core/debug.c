@@ -446,10 +446,12 @@ BENDER_CORE_FN(cfun_debug_argstack,
               "arguments to make a function call. Returns a new array.") {
     bender_fixarity(argc, 1);
     BenderFiber *fiber = bender_getfiber(argv, 0);
-    BenderArray *array = bender_array(fiber->stacktop - fiber->stackstart);
-    if (array->capacity) {
-        memcpy(array->data, fiber->data + fiber->stackstart, array->capacity * sizeof(Bender));
-        array->count = array->capacity;
+    int32_t count = fiber->stacktop - fiber->stackstart;
+    BenderArray *array = bender_array(count);
+    if (count > 0) {
+        /* The capacity may exceed count (inline small-array storage). */
+        memcpy(array->data, fiber->data + fiber->stackstart, (size_t) count * sizeof(Bender));
+        array->count = count;
     }
     return bender_wrap_array(array);
 }

@@ -75,7 +75,7 @@ int main(void) {
     BenderNurseryOwner *r = bender_np_owner(&ss->nursery_pages, 123);
     assert(!bn_life_pinned(ss, &life));
     p->cursor = 1; assert(bn_life_pinned(ss, &life)); p->cursor = 0;
-    for (int k = 0; k < 8; k++) {
+    for (int k = 0; k < BENDER_SLAB_NCLASSES; k++) {
         r->current[k] = p; assert(bn_life_pinned(ss, &life)); r->current[k] = NULL;
         r->alternate[k] = p; assert(bn_life_pinned(ss, &life)); r->alternate[k] = NULL;
         BenderSlabPage *saved = ss->cur[k];
@@ -86,7 +86,7 @@ int main(void) {
     BenderFiber fake = {0}; BenderFiber *fp = &fake;
     BenderFiber **saved_fibers = ss->fibers; size_t saved_count = ss->fibers_count;
     ss->fibers = &fp; ss->fibers_count = 1;
-    for (int k = 0; k < 8; k++) {
+    for (int k = 0; k < BENDER_SLAB_NCLASSES; k++) {
         fake.nursery_cur[k] = p; assert(bn_life_pinned(ss, &life)); fake.nursery_cur[k] = NULL;
     }
     ss->fibers = saved_fibers; ss->fibers_count = saved_count;

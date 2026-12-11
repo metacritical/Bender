@@ -28,9 +28,12 @@
 #include <bender.h>
 #endif
 
-/* Slab size classes (ceiling byte sizes). Shared with the per-fiber
- * nursery cursor array in BenderFiber (sized by literal there). */
-#define BENDER_SLAB_NCLASSES 8
+/* Slab size classes (ceiling byte sizes): BENDER_SLAB_NCLASSES lives in
+ * gc_slab_classes.h, shared with the nursery-pages metadata. The per-fiber
+ * nursery cursor array in BenderFiber is sized by a literal. */
+#ifndef BENDER_AMALG
+#include "gc_slab_classes.h"
+#endif
 
 /* The metadata header associated with an allocated block of memory */
 #define bender_gc_header(mem) ((BenderGCObject *)(mem))

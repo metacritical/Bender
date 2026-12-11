@@ -200,10 +200,10 @@ typedef char BenderInline8SlabStrideAligned[
 
 /* Allocate some memory that is tracked for garbage collection */
 static const size_t bender_slab_classes[BENDER_SLAB_NCLASSES] =
-    {32, 64, 96, 128, 192, 256, 384, 512};
+    {32, 48, 64, 96, 128, 192, 256, 384, 512};
 
 /* Fiber nursery cursors pair with the class table above. */
-_Static_assert(BENDER_SLAB_NCLASSES == 8,
+_Static_assert(BENDER_SLAB_NCLASSES == 9,
     "nursery_cur literal in BenderFiber must match class count");
 
 #define BENDER_STACK_POOL_CLASSES 4
@@ -590,6 +590,8 @@ BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem);
 __attribute__((noinline))
 #endif
 BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type, size_t size);
+/* As above; `charge` is added to the major trigger instead of `size`. */
+BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryType type, size_t size, size_t charge);
 
 /* gc_roots.c */
 BENDERGC_PRIVATE void bender_mark_roots(void);

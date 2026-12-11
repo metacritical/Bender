@@ -8,7 +8,7 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 source = (root / 'build/c/bender.c').read_text()
 hooks = [
-    'BENDER_PRESSURE_CHARGE(size);',
+    'BENDER_PRESSURE_CHARGE(charge);',
     'BENDER_PRESSURE_CATEGORY(capacity * sizeof(Bender), BENDER_PRESSURE_ARRAY);',
     'BENDER_PRESSURE_CATEGORY(sizeof(Bender) * capacity, BENDER_PRESSURE_FIBER);',
     'BENDER_PRESSURE_CATEGORY((size_t) count * sizeof(BenderKV), BENDER_PRESSURE_WRAP);',
@@ -35,11 +35,11 @@ with tempfile.TemporaryDirectory(prefix='bender-pressure-') as tmp:
         print('pressure mutation caught family', index, flush=True)
 
     # Only suppress the slow-path charge for the finalizer's weak array.
-    needle = 'bender_vm.next_collection += size; BENDER_PRESSURE_CHARGE(size);'
-    start = source.index('BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(')
+    needle = 'bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);'
+    start = source.index('BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(')
     pos = source.index(needle, start)
-    mutant = (source[:pos] + needle.replace('BENDER_PRESSURE_CHARGE(size);',
-              'if (type != BENDER_MEMORY_ARRAY_WEAK) BENDER_PRESSURE_CHARGE(size);')
+    mutant = (source[:pos] + needle.replace('BENDER_PRESSURE_CHARGE(charge);',
+              'if (type != BENDER_MEMORY_ARRAY_WEAK) BENDER_PRESSURE_CHARGE(charge);')
               + source[pos + len(needle):])
     amalg = tmp / 'finalizer-mutant.c'
     amalg.write_text(mutant)

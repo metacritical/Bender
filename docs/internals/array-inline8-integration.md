@@ -1,5 +1,13 @@
 # Default-off inline8 experiment integration
 
+> **Status (AI-authored note, 2026-12-11):** kept as a supported, default-off
+> layout option at the user's direction (for bare-metal/kernel targets,
+> 8/16-bit ports and future type-inferred homogeneous layouts). It coexists
+> with the default inline small-array layout
+> ([inline-small-arrays.md](inline-small-arrays.md)), which uses a different
+> array flag bit (0x20000). `make test-array-inline8-promotion` builds its
+> classic control with `-DBENDER_ARRAY_INLINE_MAX=0`.
+
 AI-authored integration under the user's Goose optimization mission. Source/test commit `bb11f378` and evidence-only commit `84861671` were fast-forward integrated from master `ea6ac3f2` after the implementer stopped. Source/test/experiment-doc parity with the fully verified revision was confirmed. No default enablement or remote push.
 
 ## Import decision

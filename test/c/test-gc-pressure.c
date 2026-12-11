@@ -35,10 +35,13 @@ static uint64_t sum;
 static void workload(void) {
     sum = bender_vm.next_collection;
     BenderArray *a;
-    STEP(a = bender_array(3));
+    STEP(a = bender_array(BENDER_ARRAY_INLINE_MAX + 3)); /* separate storage */
     STEP(bender_array_ensure(a, 100, 2));
-#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
     Bender values8[8] = {0};
+    /* AI-authored: an inline small array, then its first spill. */
+    STEP(a = bender_array_n(values8, 8));
+    STEP(bender_array_ensure(a, 100, 1));
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
     STEP(a = bender_array_vm8(values8));
     STEP(bender_array_ensure(a, 100, 1));
 #endif
