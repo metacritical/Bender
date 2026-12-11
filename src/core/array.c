@@ -76,25 +76,42 @@ static inline size_t bender_array_inline_fit(size_t bytes) {
 #define BENDER_ARRAY_INLINE_T3 BENDER_ARRAY_INLINE_SLOTS(BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_MAX))
 
 /* Allocates an empty inline array with room for n (1..MAX) elements, or
- * returns NULL when n is outside that range. */
-static inline BenderArray *bender_array_inline_new(enum BenderMemoryType type, int32_t n) {
+ * returns NULL when n is outside that range. `major` is the charge to the
+ * major trigger: what the classic constructor charged (header, plus the
+ * element bytes when it charged those), so collection pacing is unchanged. */
+static inline BenderArray *bender_array_inline_new(enum BenderMemoryType type, int32_t n, size_t major) {
 #if BENDER_ARRAY_INLINE_MAX > 0
     BenderArray *array;
     int32_t slots;
     if (n < 1 || n > BENDER_ARRAY_INLINE_MAX) return NULL;
+    /* The minor-collection triggers (the requester's nursery bytes and the
+     * global young bytes) count the header's slot only, as they did when the
+     * elements were a separate malloc'd buffer. Charging the whole slot
+     * doubled the minors on 4-slot trees (merkletrees) and their marking.
+     * The allocator charges the whole slot on whichever path it takes, so
+     * the credit is applied only to the counters that grew. */
+    BenderFiber *req = NULL != bender_vm.gc_alloc_ctx ? bender_vm.gc_alloc_ctx : bender_vm.fiber;
+    size_t nursery0 = NULL != req ? req->gc_nursery_bytes : 0;
+    size_t young0 = bender_vm.gc_young_bytes;
     if (type != BENDER_MEMORY_ARRAY) {
         slots = n <= BENDER_ARRAY_INLINE_T1 ? BENDER_ARRAY_INLINE_T1
               : n <= BENDER_ARRAY_INLINE_T2 ? BENDER_ARRAY_INLINE_T2 : BENDER_ARRAY_INLINE_T3;
-        array = bender_gcalloc(type, BENDER_ARRAY_INLINE_BYTES(slots));
+        array = bender_gcalloc_inline_charge(type, BENDER_ARRAY_INLINE_BYTES(slots), major);
     } else if (n <= BENDER_ARRAY_INLINE_T1) {
         slots = BENDER_ARRAY_INLINE_T1;
-        array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T1));
+        array = bender_gcalloc_inline_charge(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T1), major);
     } else if (n <= BENDER_ARRAY_INLINE_T2) {
         slots = BENDER_ARRAY_INLINE_T2;
-        array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T2));
+        array = bender_gcalloc_inline_charge(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T2), major);
     } else {
         slots = BENDER_ARRAY_INLINE_T3;
-        array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T3));
+        array = bender_gcalloc_inline_charge(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T3), major);
+    }
+    {
+        size_t extra = bender_array_inline_fit(BENDER_ARRAY_INLINE_BYTES(slots))
+                     - bender_array_inline_fit(sizeof(BenderArray));
+        if (NULL != req && req->gc_nursery_bytes >= nursery0 + extra) req->gc_nursery_bytes -= extra;
+        if (bender_vm.gc_young_bytes >= young0 + extra) bender_vm.gc_young_bytes -= extra;
     }
     array->gc.flags |= BENDER_ARRAY_FLAG_INLINE;
     array->count = 0;
@@ -104,6 +121,7 @@ static inline BenderArray *bender_array_inline_new(enum BenderMemoryType type, i
 #else
     (void) type;
     (void) n;
+    (void) major;
     return NULL;
 #endif
 }
@@ -124,7 +142,8 @@ static void bender_array_impl(BenderArray *array, int32_t capacity) {
 
 /* Creates a new array */
 BenderArray *bender_array(int32_t capacity) {
-    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY, capacity);
+    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY, capacity,
+        sizeof(BenderArray) + (size_t) (capacity > 0 ? capacity : 0) * sizeof(Bender));
     if (array) return array;
     array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
     bender_array_impl(array, capacity);
@@ -133,7 +152,8 @@ BenderArray *bender_array(int32_t capacity) {
 
 /* Creates a new array with weak references */
 BenderArray *bender_array_weak(int32_t capacity) {
-    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY_WEAK, capacity);
+    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY_WEAK, capacity,
+        sizeof(BenderArray) + (size_t) (capacity > 0 ? capacity : 0) * sizeof(Bender));
     if (!array) {
         array = bender_gcalloc(BENDER_MEMORY_ARRAY_WEAK, sizeof(BenderArray));
         bender_array_impl(array, capacity);
@@ -144,7 +164,8 @@ BenderArray *bender_array_weak(int32_t capacity) {
 
 /* Creates a new array from n elements. */
 BenderArray *bender_array_n(const Bender *elements, int32_t n) {
-    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY, n);
+    /* Like the classic path below, charge the header only. */
+    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY, n, sizeof(BenderArray));
     if (array) {
         array->count = n;
         memcpy(array->data, elements, sizeof(Bender) * (size_t) n);

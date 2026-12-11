@@ -590,6 +590,8 @@ BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem);
 __attribute__((noinline))
 #endif
 BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type, size_t size);
+/* As above; `charge` is added to the major trigger instead of `size`. */
+BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryType type, size_t size, size_t charge);
 
 /* gc_roots.c */
 BENDERGC_PRIVATE void bender_mark_roots(void);

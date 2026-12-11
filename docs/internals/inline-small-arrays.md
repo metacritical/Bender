@@ -89,3 +89,34 @@ current master. Phase-1 measurements are in
 - `make test-array-inline-promotion` ports inline8's promotion witness to
   this layout: the same eight-element VM cohort built with inline storage and
   with `-DBENDER_ARRAY_INLINE_MAX=0`.
+
+## Collection pacing parity (2026-12-11)
+
+AI-authored fix after phase-2 timing showed native merkletrees 5.2% slower.
+A coordinator `sample` profile pointed at the cause: `bender_mark` time
+doubled, and the extra `_tlv_get_addr` time was inside `bender_mark`, not in
+the constructor. Inline births had changed when collections run:
+
+- **Minor triggers.** The requester's nursery bytes and the global young
+  bytes were charged the whole slot (48/64/96 B). Classic arrays charged
+  only the 32 B header, because their elements were malloc'd. On merkletrees
+  that doubled the scoped minors (10 to 20).
+- **Major trigger.** `bender_array_n` (used by VM `MAKE_ARRAY`, `@[...]`) never
+  charged its elements to `next_collection`. Its inline births charged them,
+  which doubled the majors (2 to 4).
+
+Inline births now charge exactly what the classic constructor charged:
+- The allocator takes an explicit major charge (`bender_gcalloc_inline_charge`,
+  `bender_gcalloc_slow_charge`).
+- `bender_array`/`bender_array_weak` charge header plus requested elements.
+  `bender_array_n` charges the header only.
+- The minor counters are credited back to the header's slot, on whichever
+  allocator path grew them.
+
+The census (`memory-census/census.py`) now shows majors, minors and fiber
+minors equal to base on binarytrees, merkletrees, lru and json-serde (VM and
+AOT). Peak RSS returns to about base, because the earlier RSS reduction came
+from the extra collections, not from the layout. The malloc/free traffic is
+still gone (about 15 million pairs per tree program).
+
+The isa spill charge is unchanged: the whole new buffer is charged.

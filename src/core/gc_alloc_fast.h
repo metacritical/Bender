@@ -78,7 +78,10 @@ static inline int bender_gcalloc_fast_class(size_t size) {
     return -1;
 }
 
-static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size) {
+/* `charge` is what the birth adds to the major trigger (next_collection);
+ * ordinary births charge their requested size. Inline small arrays charge
+ * what the equivalent classic array charged (array.c). */
+static inline void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_t size, size_t charge) {
 #if BENDER_GC_ALLOC_FAST
 #if BENDER_NURSERY_PAGES
     if (bender_np_routing()) return NULL;
@@ -138,7 +141,7 @@ static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size)
     if (!page->mixed && page->isolated) {
         mem->flags |= BENDER_MEM_ISOLATED;
     }
-    bender_vm.next_collection += size; BENDER_PRESSURE_CHARGE(size);
+    bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);
     int kind;
     if (type == BENDER_MEMORY_STRING || type == BENDER_MEMORY_SYMBOL) {
         kind = 1;
@@ -155,8 +158,13 @@ static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size)
 #else
     (void) type;
     (void) size;
+    (void) charge;
     return NULL;
 #endif
+}
+
+static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size) {
+    return bender_gcalloc_fast_charge(type, size, size);
 }
 
 /* The inline entry for the hottest constructors (array, tuple, table). */
@@ -172,6 +180,17 @@ static inline void *bender_gcalloc_inline(enum BenderMemoryType type, size_t siz
     if (BENDER_GC_ALLOC_UNLIKELY(BENDER_WORK_COUNTING_FAST())) return bender_gcalloc_slow(type, size);
     void *mem = bender_gcalloc_fast(type, size);
     if (BENDER_GC_ALLOC_UNLIKELY(NULL == mem)) mem = bender_gcalloc_slow(type, size);
+    return mem;
+}
+
+/* As bender_gcalloc_inline, with an explicit major-trigger charge. */
+static inline void *bender_gcalloc_inline_charge(enum BenderMemoryType type, size_t size, size_t charge) {
+#ifdef BENDER_NATIVE_V2_TEST
+    bender_native_v2_test_effect();
+#endif
+    if (BENDER_GC_ALLOC_UNLIKELY(BENDER_WORK_COUNTING_FAST())) return bender_gcalloc_slow_charge(type, size, charge);
+    void *mem = bender_gcalloc_fast_charge(type, size, charge);
+    if (BENDER_GC_ALLOC_UNLIKELY(NULL == mem)) mem = bender_gcalloc_slow_charge(type, size, charge);
     return mem;
 }
 
