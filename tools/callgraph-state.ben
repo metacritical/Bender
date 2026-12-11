@@ -45,6 +45,9 @@
 # int widths compute as double (oracle-identical everywhere, no
 # overflow below 2^53... same as boxed — exact parity by
 # construction, at some speed cost for int-heavy kernels).
+# AI-authored note: under wrap, overflow wrapping at the declared width
+# and the absence of integer -0.0 ((/ 1 (* x -1)) with x = 0 is inf, the
+# VM's -inf) are by design; see docs/internals/aot-notes.md section 2.
 (var int-policy :wrap)
 (var externs {})
 

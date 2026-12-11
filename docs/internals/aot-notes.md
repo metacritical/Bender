@@ -62,6 +62,31 @@ widen conservatively to `:number`.
   `wrap_number`. Extern C declarations keep exact foreign signatures.
 - Boxed bender truncates at 2^53 in both modes — native-vs-boxed
   divergence past 2^53 is by design, now explicit and flagged.
+- AI-authored clarification of what `wrap` deliberately does NOT match.
+  The VM always computes with doubles; these differences are internal
+  to a kernel's arithmetic:
+  - Overflow wraps at the declared width: an `:i32` `(* x y)` of 65536
+    by 65536 gives 0 (the VM gives 4294967296), and 65536 by 32768
+    gives -2147483648. A `:long` kernel wraps at 2^63. An int return
+    narrows to its declared width (`int64_t` -> `int32_t` wraps too).
+    Unsigned widths wrap modulo 2^width: a `:u32` kernel returning
+    `(- x 1)` at x = 0 gives 4294967295 (the VM gives -1). Returns are
+    boxed as the unsigned value they hold; before the boundary fix they
+    went through an `int32_t` cast, which happened to give -1 here but
+    turned every `:u32` result above 2^31 negative.
+  - Integer arithmetic has no negative zero. `(/ 1 (* x -1))` with an
+    `:i32` x = 0 gives `inf` natively and `-inf` in the VM. A printed
+    bare `(* x -1)` shows `0` either way, so only division or the sign
+    of zero observe it.
+  - What is NOT by design, and is held exact: conversions where a value
+    crosses into or out of integer C storage. A `uint64_t` slot never
+    receives a genuine double; kernel-to-kernel and extern call
+    arguments must be proven; struct `:int` field stores raise the VM's
+    `unsafe/poke` error; a `:u64` stored into an array is the int/u64
+    abstract (`test/suite-native-kernel-int-exact.ben`). The boxed entry
+    wrapper's integer guard has its own suite.
+  - Use `--int-policy promote` when overflow or the sign of zero must
+    match the VM exactly.
 
 ### Integer lowering and signed zero (AI-authored)
 
