@@ -76,8 +76,9 @@ and the ASan poison pair.
 
 Types moved verbatim into the header because more than one module needs them:
 the slab size and age constants, `BenderSlabPage`, `BenderStackPoolPage`,
-`BenderLaneRun`, `BenderSlabState`, the xfb bucket node, and the size-class
-ceiling table (the class count is in `gc_slab_classes.h`). The table is `static const` in the
+`BenderLaneRun`, `BenderSlabState`, the xfb bucket node, the inline8 alignment
+asserts, and the size-class ceiling table (the class count is in
+`gc_slab_classes.h`). The table is `static const` in the
 header under both build modes, which is sound because each module that uses it
 only ever reads it and the amalgamation has exactly one copy.
 
