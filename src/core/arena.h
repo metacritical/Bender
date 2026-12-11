@@ -145,7 +145,8 @@ int bender_arena_page_put(BenderLaneArena *a, void *page);
 
 /* G1b: return whole units of handed-back pages to the OS, highest address
  * first, keeping at least `hot_pages` free pages committed. Returns the
- * number of units trimmed by this call. */
+ * number of units the OS accepted. Rejected runs do not change arena
+ * metadata, which is not a guarantee about partial OS syscall effects. */
 size_t bender_arena_trim(BenderLaneArena *a, size_t hot_pages);
 
 /* G1b: 1 when `page` (inside the arena, below hw) is handed back, or lies in

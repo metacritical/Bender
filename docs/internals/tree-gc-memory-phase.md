@@ -124,8 +124,34 @@ That cuts both peak memory and pause times, which matter for games.
 
 ### 5. Return freed pages to the OS
 
-After a large collection, give empty pages back (`madvise` and the Windows
-equivalent), so peak and steady-state memory fall back.
+Major collections already return wholly empty arena units beyond the hot
+reserve when the arena is enabled (default on supported non-ASan macOS
+builds). Minor collections make empty pages available for arena reuse but do
+not return them to the OS. A trim call reports units the OS accepted; this
+is not a measurement of RSS or proof of immediate reclamation. On macOS,
+reusable advice can affect physical footprint before process RSS reflects
+it. Measure post-drop memory separately from the earlier peak and GC pauses.
+
+The Phase 5 candidate fixes accounting when an OS trim call fails: it leaves
+the units unmarked in arena metadata. The simulated refusal tests do not
+assert that a failing OS call preserves every mapping (in particular,
+`MAP_FIXED` failure behavior). This neither changes the trim defaults nor
+adds a new reclamation policy. The AI-authored
+`make test-arena-trim-accounting` fixture checks exact calls and pre-call
+counters for 1-, 4-, and 16-page units, refusal and retry eligibility,
+partial units, bitmap boundaries, the hot reserve, and reuse. It uses
+synthetic backing so a reservation refusal cannot silently skip the test.
+The ordinary arena, trim, and RSS suites passed with heap and GC verification
+on macOS arm64. ASan/UBSan passed for the standalone fixture; a mutant that
+ignores OS refusal fails it. The full Make suite passed on the isolated
+arena branch. The user accepted the arena-only patch for integration after
+a paired screen against `6fe06423a`: all output checks passed, and the worst
+median slowdowns were 0.75% (micro), 0.69% (extended), and 1.74% (Benchmarks
+Game), across 28 rows. This was not a quiet-window qualification: two rows'
+upper screen bounds exceeded 3% (micro Mandelbrot and Game binary trees).
+The AI-authored receipt and checksums are in
+`build/goose-trim/panel-run.wrrul0/` in the locked `goose-memory-phase5`
+worktree. The unrelated packed-column experiment was not integrated.
 
 ### 6. Goose-style data layout (added 2026-12-11 at the user's direction)
 

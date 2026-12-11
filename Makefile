@@ -994,6 +994,14 @@ test-array-inline-promotion: build/c/bender.c
 	done; done; done
 endif
 
+# AI-authored: exercise OS trim acceptance/refusal without a runtime fault flag.
+ARENA_TRIM_CLI_IMPORT_FLAG = -Wl,--out-implib,$(BENDER_IMPORT_LIB)
+.PHONY: test-arena-trim-accounting
+test-arena-trim-accounting: $(BENDERCONF_HEADER)
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG test/c/test-arena-trim-accounting.c $(filter-out $(ARENA_TRIM_CLI_IMPORT_FLAG),$(LDFLAGS)) $(CLIBS) -o build/test-arena-trim-accounting
+	$(RUN) ./build/test-arena-trim-accounting
+
 # AI-authored C4 parity gate: the same amalgamation built with the inline bump
 # fast path (default) and without it (-DBENDER_GC_ALLOC_FAST=0) must print
 # byte-identical allocation transcripts: headers, filing, page state and
@@ -1279,7 +1287,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done

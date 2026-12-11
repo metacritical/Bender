@@ -460,43 +460,56 @@ static int bender_arena_unit_free(const BenderLaneArena *a, size_t u, size_t ppu
     return 1;
 }
 
-size_t bender_arena_trim(BenderLaneArena *a, size_t hot_pages) {
+/* AI-authored: only account for a run after the OS accepts it. The
+ * callback also lets the standalone test inject a refusal without using
+ * a global fault flag or altering the OS mappings of live memory. */
+static size_t bender_arena_trim_run(BenderLaneArena *a, size_t lo, size_t hi,
+                                  int (*os_trim)(BenderLaneArena *, char *, size_t)) {
+    size_t units = hi - lo;
+    if (!units || !os_trim(a, a->base + lo * a->unit, units * a->unit)) return 0;
+    for (size_t u = lo; u < hi; ++u)
+        a->trim_bits[u / 64] |= (uint64_t) 1 << (u % 64);
+    a->trimmed_units += units;
+    a->trims += units;
+    return units;
+}
+
+static size_t bender_arena_trim_with(BenderLaneArena *a, size_t hot_pages,
+                                    int (*os_trim)(BenderLaneArena *, char *, size_t)) {
     if (NULL == a->base || 0 == a->free_pages || 0 == a->unit) return 0;
     size_t ppu = a->unit / BENDER_ARENA_PAGE;
     size_t hot = a->free_pages - a->trimmed_units * ppu;
-    if (hot < hot_pages + ppu) return 0;
+    if (hot <= hot_pages) return 0;
+    size_t budget = (hot - hot_pages) / ppu;
+    if (0 == budget) return 0;
     /* Only units wholly below hw: the page above hw in a partial unit is
      * handed out by bumping, without the untrim step. */
     size_t nunits = a->hw / a->unit;
     if (!bender_arena_bits_grow(&a->trim_bits, &a->trim_words, nunits / 64 + 1)) return 0;
     size_t done = 0, run_lo = 0, run_hi = 0;
-    for (size_t u = nunits; u-- > 0 && hot >= hot_pages + ppu;) {
+    for (size_t u = nunits; u-- > 0 && done < budget;) {
         /* Skip a run of units whose pages share an all-busy bitmap word. */
         size_t w = (u * ppu) / 64;
         int take = (w < a->free_words && 0 != a->free_bits[w] &&
                     !bender_arena_unit_trimmed(a, u) && bender_arena_unit_free(a, u, ppu));
-        if (!take) {
-            if (run_hi > run_lo) {
-                bender_arena_os_trim(a, a->base + run_lo * a->unit, (run_hi - run_lo) * a->unit);
-                run_hi = run_lo = 0;
-            }
-            if (ppu < 64 && (w >= a->free_words || 0 == a->free_bits[w])) {
-                size_t first_u = (w * 64) / ppu;   /* first unit in this word */
-                if (first_u < u) u = first_u;      /* loop decrements past it */
-            }
-            continue;
+        if (take) {
+            if (run_hi == run_lo) run_hi = u + 1;
+            run_lo = u;
         }
-        if (run_hi == run_lo) run_hi = u + 1;
-        run_lo = u;
-        a->trim_bits[u / 64] |= (uint64_t) 1 << (u % 64);
-        a->trimmed_units++;
-        a->trims++;
-        hot -= ppu;
-        done++;
+        if (!take || run_hi - run_lo == budget - done) {
+            done += bender_arena_trim_run(a, run_lo, run_hi, os_trim);
+            run_hi = run_lo = 0;
+        }
+        if (!take && ppu < 64 && (w >= a->free_words || 0 == a->free_bits[w])) {
+            size_t first_u = (w * 64) / ppu;   /* first unit in this word */
+            if (first_u < u) u = first_u;      /* loop decrements past it */
+        }
     }
-    if (run_hi > run_lo)
-        bender_arena_os_trim(a, a->base + run_lo * a->unit, (run_hi - run_lo) * a->unit);
-    return done;
+    return done + bender_arena_trim_run(a, run_lo, run_hi, os_trim);
+}
+
+size_t bender_arena_trim(BenderLaneArena *a, size_t hot_pages) {
+    return bender_arena_trim_with(a, hot_pages, bender_arena_os_trim);
 }
 
 void *bender_arena_page(BenderLaneArena *a) {
