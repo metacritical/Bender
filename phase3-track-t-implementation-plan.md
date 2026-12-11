@@ -1,5 +1,0 @@
-# Implement automatic typed specialization safely
-1. Fix the reproduced unhinted indirect-call failure in the isolated Track T branch; preserve generic identity, existing certified paths, and explicit FFI semantics. Add actual emitted-image regressions.
-2. Implement branch-sensitive facts and conservative joins; implement context-sensitive proven direct-edge specialization separately from public binding replacement.
-3. Implement optional bounded runtime tag feedback selecting guarded versions, with a generic miss and no runtime code-generation requirement. Gate installation on reviewed identity/lifetime rules.
-4. Integrate the slices on the isolated branch; run mixed-type and differential suites, activation checks, default/golden and no-JIT checks. Independently review correctness and explain intentional eligibility/output changes. Measure only validated variants; no push.

@@ -58,6 +58,12 @@ head in `cg`:
 - a new special form → a `cg-*` helper that calls `cg` on subforms
 - a new operator → `cg-arith` (or a similar emitter)
 
+Use `jmpno` for the else branch: `jmpif` jumps when its operand is
+truthy. The evaluator treats `0` as true. Bender resolves globals at
+compile time, so forward-declare mutually recursive emitters before
+referencing them. See [the bootstrap guide](../../bootstrap/README.md)
+for the pinned seed and build identity.
+
 Keep `cg` returning a slot number. Every emitter appends to
 `(st :code)` and allocates slots with `slot!`; labels come from
 `label!` and are pushed into the instruction stream as keywords.

@@ -1,4 +1,6 @@
-# Worktree Recovery and Instruction-Economics Study
+# Historical worktree recovery methodology
+
+This is the study plan, not a live worktree inventory. See the [completed audit](recent-worktree-optimization-audit.md) and [Bender–SBCL comparative study](bender-sbcl-comparative-study.md) for recorded findings.
 
 ## Objective
 

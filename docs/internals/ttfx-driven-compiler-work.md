@@ -242,7 +242,7 @@ feature commits rather than blanket-staged:
 
 | Commit | Preserved work |
 |---|---|
-| `ebb83566` | Archive the unrelated partial recovery at `recovered/role-subagents-plan.partial.md`; restore the tracked Bender plan |
+| `ebb83566` | Recover the tracked Bender plan; the unrelated partial recovery is available at that historical commit |
 | `151bdc24` | Ignore Finder metadata without deleting it |
 | `5ada1e33` | Historical combined compiler/messaging roadmap |
 | `092269e1` | Historical DCE safety-gate/stripping plans |

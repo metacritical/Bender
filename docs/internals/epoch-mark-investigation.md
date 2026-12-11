@@ -1,4 +1,6 @@
-# HANDOFF — epoch-mark ladder + ev2 root-protocol blocker (from the density session)
+# Historical epoch-mark investigation
+
+This snapshot records a past GC experiment and failure diagnosis. For the current subsystem layout, see [the GC module map](gc-module-map.md).
 
 **From:** the Erlang-density goal session (the supervisor_channel / tombstone / decoupling commits)
 **For:** whoever lands the parked-reader scaling fix (100k chain) or touches gc.c mark/sweep
