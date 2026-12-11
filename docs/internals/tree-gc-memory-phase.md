@@ -127,6 +127,29 @@ That cuts both peak memory and pause times, which matter for games.
 After a large collection, give empty pages back (`madvise` and the Windows
 equivalent), so peak and steady-state memory fall back.
 
+### 6. Goose-style data layout (added 2026-12-11 at the user's direction)
+
+The user's "Goose mission" takes ideas from the Goose language
+([notes](../goose-programming-language.md)): pack a structure and its small
+nested data into one contiguous block, use arena or region allocation in place
+of one heap block per node, and avoid pointer chasing. The other agent's
+default-off inline8 work (`array-inline8-integration.md`) came out of it.
+This session took the work over on 2026-12-11.
+
+- Evaluate each idea and every existing candidate: inline8 on master,
+  `perf/inline-small-arrays`, `agent/compact-geometry-320`, plus the documented
+  co-allocation and compact-capture experiments. For each, ask whether enough
+  benchmarks and tests exist to measure it, and what it does to peak memory,
+  allocation counts and time.
+- **Adoption rule (the user's):**
+  - Merge an idea only once measurements prove it and it passes the gates.
+  - It must keep native output bit-exact with the VM.
+  - It must improve benchmarks, and no row may be more than 3% slower across
+    the micro, extended and Benchmarks Game suites.
+  - Merged ideas stay **enabled by default**.
+  - Propose new ideas as well.
+- Status: evaluation under way (branch `perf/compact-arrays-eval`).
+
 ### Considered and set aside
 
 - **Compressing heap memory on a spare core (the user's question):** not a good
