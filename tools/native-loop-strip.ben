@@ -70,6 +70,40 @@
                             file)))))
   (((typed-envs file) sym) :value))
 (defn- typed-kind? [k] (if (= k :f64) true (= k :f32)))
+# AI-authored: a speculative twin pays entry guards and keeps int64 shadows
+# of its header candidates in step with their doubles (a conversion per
+# update). It is emitted only when a speculative fact reaches an op whose
+# lowering it changes beyond a compare or plain arithmetic: an integer, bit
+# or division op (tools/native-loop-strip-int.ben), an array key, or a
+# call-site argument. Speculation that only shadows a loop counter for its
+# exit compare is a net cost (perf.ben matrix_statistics_loops).
+(defn- spec-gain? [p plain spec]
+  (def sites (p :sites))
+  (var gain false)
+  (var pc (p :H))
+  (while (if (not gain) (<= pc (p :L)) false)
+    (def row ((p :rows) pc))
+    (def op (row :op))
+    (def args (row :args))
+    (def sf (spec pc))
+    (def pf (plain pc))
+    (defn changed? [slot]
+      (if (nil? slot) false
+        (do (def a (if sf (sf slot) nil))
+            (def b (if pf (pf slot) nil))
+            (if (nil? a) false (not (deep= a b))))))
+    (cond
+      # Speculative integer division depends on the strip being speculative,
+      # not only on changed operand facts.
+      (lsi/div-ops op) (if (if sf (sf ((row :uses) 0)) false) (set gain true)
+                         (each u (row :uses) (if (changed? u) (set gain true))))
+      (lsi/op? op) (each u (row :uses) (if (changed? u) (set gain true)))
+      (= :slot (lsp/read-ops op)) (if (changed? (args 2)) (set gain true))
+      (= 'put op) (if (changed? (args 1)) (set gain true))
+      (if sites (sites pc) false) (each u (row :uses) (if (changed? u) (set gain true))))
+    (++ pc))
+  gain)
+
 (defn- typed-plan? [p]
   (var found false)
   (def vs (values (p :receivers)))
@@ -563,7 +597,10 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (do (def t (+ pc (if (= 'jmp (row :op)) ((row :args) 0) ((row :args) 1))))
           (if (inside? p t) (put targets t true))))
     (++ pc))
-  (out "/* General unboxed loop strip at an original bytecode loop header (pcs "
+  # The generic twin of a speculative strip says so (and is not counted as
+  # a strip of its own by the suites).
+  (out (if (p :generic) "/* Generic twin of the speculative loop strip" "/* General unboxed loop strip")
+       " at an original bytecode loop header (pcs "
        (string h) ".." (string l) "). */")
   (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag) (if (p :bytes) "_b" "")
        (if (p :generic) "_g" "")
@@ -739,7 +776,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (def spec (lsi/facts p))
         (put p :hcands nil)
         (put p :spec nil)
-        (def use-spec (not (deep= plain spec)))
+        (def use-spec (spec-gain? p plain spec))
         (put p :int-facts plain)
         (if (p :bytes-variant)
           (do (put p :bytes true) (emit-function out p tag) (put p :bytes false)))

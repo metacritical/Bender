@@ -181,7 +181,35 @@
   (show "overflow" (guarded "overflow" (fn [] (g-overflow @[1 2 2147483647 3] 4))) nil)
   (show "overflow-bad" (guarded "overflow-bad" (fn [] (g-overflow @[1 0.5 3] 3))) nil))
 
+# Repeated strip entry (an nbody-style step function called in a loop): the
+# receivers alternate between distinct arrays, tuples and a buffer, an
+# element changes type between calls, the header facts' entry values change
+# (int32, then fractions, -0.0, then int32 again) between calls.
+(defn scale [x] (* x 2))
+(defn g-step [xs vs n k]
+  (var j k)
+  (for i 0 n
+    (put xs i (+ (xs i) (scale (vs i))))
+    (set j (+ j 1)))
+  j)
+
+(defn repeat-runs []
+  (def a @[1 2 3 4]) (def b @[10 20 30 40]) (def va @[1 1 1 1]) (def vb [2 2 2 2])
+  (var acc 0)
+  (for r 0 40
+    (def xs (if (even? r) a b))
+    (def vs (if (= 0 (% r 3)) va vb))
+    (+= acc (g-step xs vs 4 (if (= 0 (% r 5)) 0.5 r))))
+  (show "repeat" acc [;a ;b])
+  (show "repeat-buf" (guarded "repeat-buf" (fn [] (g-step a @"\x01\x02\x03\x04" 4 0))) a)
+  (put va 2 :x)
+  (show "repeat-type" (guarded "repeat-type" (fn [] (g-step a va 4 1))) a)
+  (put va 2 -0.0)
+  (show "repeat-negz" (g-step a va 4 -0.0) a)
+  (show "repeat-again" (g-step b vb 4 7) b))
+
 (defn all-runs []
+  (repeat-runs)
   (rounds-runs)
   (carry-runs)
   (zero-runs)

@@ -43081,7 +43081,7 @@ static void __attribute__((destructor)) lanxls_nx_29_39_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_29_39 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_29_39_spec_probe_[0], lanxls_nx_29_39_spec_probe_[1], lanxls_nx_29_39_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 39..46). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 39..46). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_29_39_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -67909,14 +67909,8 @@ laNXLS_RETURN(13);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_69_3_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_69_3_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_3 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_3_spec_probe_[0], lanxls_nx_69_3_spec_probe_[1], lanxls_nx_69_3_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_3_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_3(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -68012,9 +68006,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_3_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -68024,9 +68015,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_3_spec_probe_[2]++; }
-#endif
 lanxls_iter_3_:;
 lanxls_b12_ = __builtin_isless(lanxls_d11_, lanxls_d9_);
 laNXLS_TICK(); laNXLS_RETIRE(3);
@@ -68141,263 +68129,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(11);
 lanxls_xb_3_13_:;
 s[11] = bender_wrap_number(lanxls_d11_);
-s[12] = bender_wrap_boolean(lanxls_b12_);
-s[13] = bender_wrap_number(lanxls_d13_);
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(13);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_69_3_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_3(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_69_3_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_69_retired[K] == UINT64_MAX) lanx_69_retired_overflow[K] = 1; else lanx_69_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_69_3_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_69_3_spec_, __ATOMIC_RELAXED)) return lanxls_nx_69_3_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[9], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[11], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_ARRAY)) { if (bender_checktype(s[1], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[3], BENDER_ARRAY) && !bender_checktype(s[3], BENDER_TUPLE)) { if (bender_checktype(s[3], BENDER_BUFFER) || bender_checktype(s[3], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[6], BENDER_ARRAY) && !bender_checktype(s[6], BENDER_TUPLE)) { if (bender_checktype(s[6], BENDER_BUFFER) || bender_checktype(s[6], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e1_; int32_t lanxls_n1_;
-if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
-else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
-(void)lanxls_e1_; (void)lanxls_n1_;
-const Bender *lanxls_e3_; int32_t lanxls_n3_;
-if (bender_checktype(s[3], BENDER_ARRAY)) { lanxls_e3_ = bender_unwrap_array(s[3])->data; lanxls_n3_ = bender_unwrap_array(s[3])->count; }
-else { lanxls_e3_ = bender_unwrap_tuple(s[3]); lanxls_n3_ = bender_tuple_length(lanxls_e3_); }
-(void)lanxls_e3_; (void)lanxls_n3_;
-const Bender *lanxls_e6_; int32_t lanxls_n6_;
-if (bender_checktype(s[6], BENDER_ARRAY)) { lanxls_e6_ = bender_unwrap_array(s[6])->data; lanxls_n6_ = bender_unwrap_array(s[6])->count; }
-else { lanxls_e6_ = bender_unwrap_tuple(s[6]); lanxls_n6_ = bender_tuple_length(lanxls_e6_); }
-(void)lanxls_e6_; (void)lanxls_n6_;
-int lanxls_b12_ = 0;
-double lanxls_d11_ = bender_unwrap_number(s[11]);
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d13_ = 0.0;
-int64_t lanxls_d13_l = 0; (void)lanxls_d13_l;
-double lanxls_d14_ = 0.0;
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d15_ = 0.0;
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d16_ = 0.0;
-int64_t lanxls_d16_l = 0; (void)lanxls_d16_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-double lanxls_d9_ = bender_unwrap_number(s[9]);
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_3_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_3_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d11_, -2147483648.0, 2147483647.0, 0, &lanxls_d11_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_3_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_3_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_3_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_3_spec_probe_[0]++; }
-#endif
-lanxls_iter_3_:;
-lanxls_b12_ = (lanxls_d11_l < lanxls_d9_l);
-laNXLS_TICK(); laNXLS_RETIRE(3);
-if (!lanxls_b12_) {
-laNXLS_TICK(); laNXLS_RETIRE(4);
-if (lanxls_it_) {
-  s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-  s[13] = bender_wrap_number(lanxls_d13_);
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-} else {
-  s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(62);
-}
-laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_d13_ = lanxls_d2_ + lanxls_d11_;
-laNXLS_TICK(); laNXLS_RETIRE(5);
-lanxls_d14_ = lanxls_d11_ * lanxls_d5_;
-laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d15_ = lanxls_d4_ + lanxls_d14_;
-laNXLS_TICK(); laNXLS_RETIRE(7);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_3_8_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_3_8_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d14_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(8);
-lanxls_d15_ = lanxls_d11_ * lanxls_d8_;
-laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d16_ = lanxls_d7_ + lanxls_d15_;
-laNXLS_TICK(); laNXLS_RETIRE(10);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_3_11_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_3_11_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d15_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(11);
-lanxls_d16_ = lanxls_d14_ + lanxls_d15_;
-laNXLS_TICK(); laNXLS_RETIRE(12);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d13_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_3_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d16_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d13_), bender_wrap_number(lanxls_d16_))) goto lanxls_xb_3_13_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(13);
-{ int64_t lanxls_ir_ = lanxls_d11_l + INT64_C(1);
-lanxls_d11_ = lanxls_i2d(lanxls_ir_);
-lanxls_d11_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(14);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(15); goto lanxls_iter_3_; }
-s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-s[12] = bender_wrap_boolean(lanxls_b12_);
-s[13] = bender_wrap_number(lanxls_d13_);
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(15);
-goto lanxls_top_3_;
-lanxls_xb_3_8_:;
-if (lanxls_it_) {
-  s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-  s[13] = bender_wrap_number(lanxls_d13_);
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-} else {
-  s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-  s[13] = bender_wrap_number(lanxls_d13_);
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(8);
-lanxls_xb_3_11_:;
-s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-s[12] = bender_wrap_boolean(lanxls_b12_);
-s[13] = bender_wrap_number(lanxls_d13_);
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(11);
-lanxls_xb_3_13_:;
-s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
 s[12] = bender_wrap_boolean(lanxls_b12_);
 s[13] = bender_wrap_number(lanxls_d13_);
 s[14] = bender_wrap_number(lanxls_d14_);
@@ -68672,14 +68403,8 @@ laNXLS_RETURN(29);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_69_19_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_69_19_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_19 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_19_spec_probe_[0], lanxls_nx_69_19_spec_probe_[1], lanxls_nx_69_19_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_19_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_19(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -68775,9 +68500,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_19_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -68787,9 +68509,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_19_spec_probe_[2]++; }
-#endif
 lanxls_iter_19_:;
 lanxls_b17_ = __builtin_isless(lanxls_d12_, lanxls_d9_);
 laNXLS_TICK(); laNXLS_RETIRE(19);
@@ -68904,263 +68623,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(27);
 lanxls_xb_19_29_:;
 s[12] = bender_wrap_number(lanxls_d12_);
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_boolean(lanxls_b17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(29);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_69_19_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_19(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_69_19_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_69_retired[K] == UINT64_MAX) lanx_69_retired_overflow[K] = 1; else lanx_69_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_69_19_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_69_19_spec_, __ATOMIC_RELAXED)) return lanxls_nx_69_19_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[9], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[12], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_ARRAY)) { if (bender_checktype(s[1], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[3], BENDER_ARRAY) && !bender_checktype(s[3], BENDER_TUPLE)) { if (bender_checktype(s[3], BENDER_BUFFER) || bender_checktype(s[3], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[6], BENDER_ARRAY) && !bender_checktype(s[6], BENDER_TUPLE)) { if (bender_checktype(s[6], BENDER_BUFFER) || bender_checktype(s[6], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e1_; int32_t lanxls_n1_;
-if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
-else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
-(void)lanxls_e1_; (void)lanxls_n1_;
-const Bender *lanxls_e3_; int32_t lanxls_n3_;
-if (bender_checktype(s[3], BENDER_ARRAY)) { lanxls_e3_ = bender_unwrap_array(s[3])->data; lanxls_n3_ = bender_unwrap_array(s[3])->count; }
-else { lanxls_e3_ = bender_unwrap_tuple(s[3]); lanxls_n3_ = bender_tuple_length(lanxls_e3_); }
-(void)lanxls_e3_; (void)lanxls_n3_;
-const Bender *lanxls_e6_; int32_t lanxls_n6_;
-if (bender_checktype(s[6], BENDER_ARRAY)) { lanxls_e6_ = bender_unwrap_array(s[6])->data; lanxls_n6_ = bender_unwrap_array(s[6])->count; }
-else { lanxls_e6_ = bender_unwrap_tuple(s[6]); lanxls_n6_ = bender_tuple_length(lanxls_e6_); }
-(void)lanxls_e6_; (void)lanxls_n6_;
-int lanxls_b17_ = 0;
-double lanxls_d12_ = bender_unwrap_number(s[12]);
-int64_t lanxls_d12_l = 0; (void)lanxls_d12_l;
-double lanxls_d14_ = 0.0;
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d15_ = 0.0;
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d16_ = 0.0;
-int64_t lanxls_d16_l = 0; (void)lanxls_d16_l;
-double lanxls_d18_ = 0.0;
-int64_t lanxls_d18_l = 0; (void)lanxls_d18_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-double lanxls_d9_ = bender_unwrap_number(s[9]);
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_19_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_19_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d12_, -2147483648.0, 2147483647.0, 0, &lanxls_d12_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_19_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_19_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_19_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_19_spec_probe_[0]++; }
-#endif
-lanxls_iter_19_:;
-lanxls_b17_ = (lanxls_d12_l < lanxls_d9_l);
-laNXLS_TICK(); laNXLS_RETIRE(19);
-if (!lanxls_b17_) {
-laNXLS_TICK(); laNXLS_RETIRE(20);
-if (lanxls_it_) {
-  s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_boolean(lanxls_b17_);
-  s[18] = bender_wrap_number(lanxls_d18_);
-} else {
-  s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
-  s[17] = bender_wrap_boolean(lanxls_b17_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(62);
-}
-laNXLS_TICK(); laNXLS_RETIRE(20);
-lanxls_d14_ = lanxls_d2_ + lanxls_d12_;
-laNXLS_TICK(); laNXLS_RETIRE(21);
-lanxls_d15_ = lanxls_d12_ * lanxls_d5_;
-laNXLS_TICK(); laNXLS_RETIRE(22);
-lanxls_d16_ = lanxls_d4_ + lanxls_d15_;
-laNXLS_TICK(); laNXLS_RETIRE(23);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_19_24_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_19_24_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d15_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(24);
-lanxls_d16_ = lanxls_d12_ * lanxls_d8_;
-laNXLS_TICK(); laNXLS_RETIRE(25);
-lanxls_d18_ = lanxls_d7_ + lanxls_d16_;
-laNXLS_TICK(); laNXLS_RETIRE(26);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_19_27_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_19_27_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d16_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(27);
-lanxls_d18_ = lanxls_d15_ - lanxls_d16_;
-laNXLS_TICK(); laNXLS_RETIRE(28);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d14_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_19_29_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d18_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d14_), bender_wrap_number(lanxls_d18_))) goto lanxls_xb_19_29_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(29);
-{ int64_t lanxls_ir_ = lanxls_d12_l + INT64_C(1);
-lanxls_d12_ = lanxls_i2d(lanxls_ir_);
-lanxls_d12_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(30);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(31); goto lanxls_iter_19_; }
-s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_boolean(lanxls_b17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(31);
-goto lanxls_top_19_;
-lanxls_xb_19_24_:;
-if (lanxls_it_) {
-  s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_boolean(lanxls_b17_);
-  s[18] = bender_wrap_number(lanxls_d18_);
-} else {
-  s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_boolean(lanxls_b17_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(24);
-lanxls_xb_19_27_:;
-s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_boolean(lanxls_b17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(27);
-lanxls_xb_19_29_:;
-s[12] = bender_wrap_number(lanxls_i2d(lanxls_d12_l));
 s[14] = bender_wrap_number(lanxls_d14_);
 s[15] = bender_wrap_number(lanxls_d15_);
 s[16] = bender_wrap_number(lanxls_d16_);
@@ -69435,14 +68897,8 @@ laNXLS_RETURN(45);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_69_35_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_69_35_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_35 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_35_spec_probe_[0], lanxls_nx_69_35_spec_probe_[1], lanxls_nx_69_35_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_35_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_35(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -69538,9 +68994,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_35_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -69550,9 +69003,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_35_spec_probe_[2]++; }
-#endif
 lanxls_iter_35_:;
 lanxls_b13_ = __builtin_isless(lanxls_d17_, lanxls_d9_);
 laNXLS_TICK(); laNXLS_RETIRE(35);
@@ -69670,263 +69120,6 @@ s[13] = bender_wrap_boolean(lanxls_b13_);
 s[15] = bender_wrap_number(lanxls_d15_);
 s[16] = bender_wrap_number(lanxls_d16_);
 s[17] = bender_wrap_number(lanxls_d17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(45);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_69_35_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_35(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_69_35_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_69_retired[K] == UINT64_MAX) lanx_69_retired_overflow[K] = 1; else lanx_69_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_69_35_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_69_35_spec_, __ATOMIC_RELAXED)) return lanxls_nx_69_35_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[9], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[17], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_ARRAY)) { if (bender_checktype(s[1], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[3], BENDER_ARRAY) && !bender_checktype(s[3], BENDER_TUPLE)) { if (bender_checktype(s[3], BENDER_BUFFER) || bender_checktype(s[3], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[6], BENDER_ARRAY) && !bender_checktype(s[6], BENDER_TUPLE)) { if (bender_checktype(s[6], BENDER_BUFFER) || bender_checktype(s[6], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e1_; int32_t lanxls_n1_;
-if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
-else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
-(void)lanxls_e1_; (void)lanxls_n1_;
-const Bender *lanxls_e3_; int32_t lanxls_n3_;
-if (bender_checktype(s[3], BENDER_ARRAY)) { lanxls_e3_ = bender_unwrap_array(s[3])->data; lanxls_n3_ = bender_unwrap_array(s[3])->count; }
-else { lanxls_e3_ = bender_unwrap_tuple(s[3]); lanxls_n3_ = bender_tuple_length(lanxls_e3_); }
-(void)lanxls_e3_; (void)lanxls_n3_;
-const Bender *lanxls_e6_; int32_t lanxls_n6_;
-if (bender_checktype(s[6], BENDER_ARRAY)) { lanxls_e6_ = bender_unwrap_array(s[6])->data; lanxls_n6_ = bender_unwrap_array(s[6])->count; }
-else { lanxls_e6_ = bender_unwrap_tuple(s[6]); lanxls_n6_ = bender_tuple_length(lanxls_e6_); }
-(void)lanxls_e6_; (void)lanxls_n6_;
-int lanxls_b13_ = 0;
-double lanxls_d15_ = 0.0;
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d16_ = 0.0;
-int64_t lanxls_d16_l = 0; (void)lanxls_d16_l;
-double lanxls_d17_ = bender_unwrap_number(s[17]);
-int64_t lanxls_d17_l = 0; (void)lanxls_d17_l;
-double lanxls_d18_ = 0.0;
-int64_t lanxls_d18_l = 0; (void)lanxls_d18_l;
-double lanxls_d19_ = 0.0;
-int64_t lanxls_d19_l = 0; (void)lanxls_d19_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-double lanxls_d9_ = bender_unwrap_number(s[9]);
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_35_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_35_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_35_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_35_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_35_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_35_spec_probe_[0]++; }
-#endif
-lanxls_iter_35_:;
-lanxls_b13_ = (lanxls_d17_l < lanxls_d9_l);
-laNXLS_TICK(); laNXLS_RETIRE(35);
-if (!lanxls_b13_) {
-laNXLS_TICK(); laNXLS_RETIRE(36);
-if (lanxls_it_) {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-  s[18] = bender_wrap_number(lanxls_d18_);
-  s[19] = bender_wrap_number(lanxls_d19_);
-} else {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(62);
-}
-laNXLS_TICK(); laNXLS_RETIRE(36);
-lanxls_d15_ = lanxls_d2_ + lanxls_d17_;
-laNXLS_TICK(); laNXLS_RETIRE(37);
-lanxls_d16_ = lanxls_d17_ * lanxls_d5_;
-laNXLS_TICK(); laNXLS_RETIRE(38);
-lanxls_d18_ = lanxls_d4_ + lanxls_d16_;
-laNXLS_TICK(); laNXLS_RETIRE(39);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_35_40_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_35_40_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d16_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(40);
-lanxls_d18_ = lanxls_d17_ * lanxls_d8_;
-laNXLS_TICK(); laNXLS_RETIRE(41);
-lanxls_d19_ = lanxls_d7_ + lanxls_d18_;
-laNXLS_TICK(); laNXLS_RETIRE(42);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_35_43_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_35_43_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d18_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(43);
-lanxls_d19_ = lanxls_d16_ * lanxls_d18_;
-laNXLS_TICK(); laNXLS_RETIRE(44);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_35_45_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_35_45_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(45);
-{ int64_t lanxls_ir_ = lanxls_d17_l + INT64_C(1);
-lanxls_d17_ = lanxls_i2d(lanxls_ir_);
-lanxls_d17_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(46);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(47); goto lanxls_iter_35_; }
-s[13] = bender_wrap_boolean(lanxls_b13_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(47);
-goto lanxls_top_35_;
-lanxls_xb_35_40_:;
-if (lanxls_it_) {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-  s[18] = bender_wrap_number(lanxls_d18_);
-  s[19] = bender_wrap_number(lanxls_d19_);
-} else {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-  s[18] = bender_wrap_number(lanxls_d18_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(40);
-lanxls_xb_35_43_:;
-s[13] = bender_wrap_boolean(lanxls_b13_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(43);
-lanxls_xb_35_45_:;
-s[13] = bender_wrap_boolean(lanxls_b13_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
 s[18] = bender_wrap_number(lanxls_d18_);
 s[19] = bender_wrap_number(lanxls_d19_);
 bender_native_view_consume(&lanxls_view_, lanxls_done_);
@@ -70200,14 +69393,8 @@ laNXLS_RETURN(59);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_69_49_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_69_49_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_49 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_49_spec_probe_[0], lanxls_nx_69_49_spec_probe_[1], lanxls_nx_69_49_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_49_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_49(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -70303,9 +69490,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_49_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -70315,9 +69499,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_49_spec_probe_[2]++; }
-#endif
 lanxls_iter_49_:;
 lanxls_b13_ = __builtin_isless(lanxls_d17_, lanxls_d9_);
 laNXLS_TICK(); laNXLS_RETIRE(49);
@@ -70437,265 +69618,6 @@ s[13] = bender_wrap_boolean(lanxls_b13_);
 s[15] = bender_wrap_number(lanxls_d15_);
 s[16] = bender_wrap_number(lanxls_d16_);
 s[17] = bender_wrap_number(lanxls_d17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(59);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_69_49_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_49(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_69_49_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_69_retired[K] == UINT64_MAX) lanx_69_retired_overflow[K] = 1; else lanx_69_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_69_49_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_69_49_spec_, __ATOMIC_RELAXED)) return lanxls_nx_69_49_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[9], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[17], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_ARRAY)) { if (bender_checktype(s[1], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[3], BENDER_ARRAY) && !bender_checktype(s[3], BENDER_TUPLE)) { if (bender_checktype(s[3], BENDER_BUFFER) || bender_checktype(s[3], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[6], BENDER_ARRAY) && !bender_checktype(s[6], BENDER_TUPLE)) { if (bender_checktype(s[6], BENDER_BUFFER) || bender_checktype(s[6], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e1_; int32_t lanxls_n1_;
-if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
-else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
-(void)lanxls_e1_; (void)lanxls_n1_;
-const Bender *lanxls_e3_; int32_t lanxls_n3_;
-if (bender_checktype(s[3], BENDER_ARRAY)) { lanxls_e3_ = bender_unwrap_array(s[3])->data; lanxls_n3_ = bender_unwrap_array(s[3])->count; }
-else { lanxls_e3_ = bender_unwrap_tuple(s[3]); lanxls_n3_ = bender_tuple_length(lanxls_e3_); }
-(void)lanxls_e3_; (void)lanxls_n3_;
-const Bender *lanxls_e6_; int32_t lanxls_n6_;
-if (bender_checktype(s[6], BENDER_ARRAY)) { lanxls_e6_ = bender_unwrap_array(s[6])->data; lanxls_n6_ = bender_unwrap_array(s[6])->count; }
-else { lanxls_e6_ = bender_unwrap_tuple(s[6]); lanxls_n6_ = bender_tuple_length(lanxls_e6_); }
-(void)lanxls_e6_; (void)lanxls_n6_;
-int lanxls_b13_ = 0;
-double lanxls_d15_ = 0.0;
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d16_ = 0.0;
-int64_t lanxls_d16_l = 0; (void)lanxls_d16_l;
-double lanxls_d17_ = bender_unwrap_number(s[17]);
-int64_t lanxls_d17_l = 0; (void)lanxls_d17_l;
-double lanxls_d18_ = 0.0;
-int64_t lanxls_d18_l = 0; (void)lanxls_d18_l;
-double lanxls_d19_ = 0.0;
-int64_t lanxls_d19_l = 0; (void)lanxls_d19_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-double lanxls_d9_ = bender_unwrap_number(s[9]);
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_49_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_49_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_69_49_spec_probe_[1]++;
-#endif
-return lanxls_nx_69_49_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_49_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_69_49_spec_probe_[0]++; }
-#endif
-lanxls_iter_49_:;
-lanxls_b13_ = (lanxls_d17_l < lanxls_d9_l);
-laNXLS_TICK(); laNXLS_RETIRE(49);
-if (!lanxls_b13_) {
-laNXLS_TICK(); laNXLS_RETIRE(50);
-if (lanxls_it_) {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-  s[18] = bender_wrap_number(lanxls_d18_);
-  s[19] = bender_wrap_number(lanxls_d19_);
-} else {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(62);
-}
-laNXLS_TICK(); laNXLS_RETIRE(50);
-lanxls_d15_ = lanxls_d2_ + lanxls_d17_;
-laNXLS_TICK(); laNXLS_RETIRE(51);
-lanxls_d16_ = lanxls_d17_ * lanxls_d5_;
-laNXLS_TICK(); laNXLS_RETIRE(52);
-lanxls_d18_ = lanxls_d4_ + lanxls_d16_;
-laNXLS_TICK(); laNXLS_RETIRE(53);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_49_54_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_49_54_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d16_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(54);
-lanxls_d18_ = lanxls_d17_ * lanxls_d8_;
-laNXLS_TICK(); laNXLS_RETIRE(55);
-lanxls_d19_ = lanxls_d7_ + lanxls_d18_;
-laNXLS_TICK(); laNXLS_RETIRE(56);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_49_57_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_49_57_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d18_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(57);
-{ double lanxls_q_ = lanxls_d18_;
-__asm__ volatile("" : "+w"(lanxls_q_));
-lanxls_d19_ = lanxls_d16_ / lanxls_q_; }
-laNXLS_TICK(); laNXLS_RETIRE(58);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d15_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_49_59_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e1_)[lanxls_ix_] = bender_wrap_number(lanxls_d19_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[1], bender_wrap_number(lanxls_d15_), bender_wrap_number(lanxls_d19_))) goto lanxls_xb_49_59_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(59);
-{ int64_t lanxls_ir_ = lanxls_d17_l + INT64_C(1);
-lanxls_d17_ = lanxls_i2d(lanxls_ir_);
-lanxls_d17_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(60);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(61); goto lanxls_iter_49_; }
-s[13] = bender_wrap_boolean(lanxls_b13_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(61);
-goto lanxls_top_49_;
-lanxls_xb_49_54_:;
-if (lanxls_it_) {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-  s[18] = bender_wrap_number(lanxls_d18_);
-  s[19] = bender_wrap_number(lanxls_d19_);
-} else {
-  s[13] = bender_wrap_boolean(lanxls_b13_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-  s[18] = bender_wrap_number(lanxls_d18_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(54);
-lanxls_xb_49_57_:;
-s[13] = bender_wrap_boolean(lanxls_b13_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(57);
-lanxls_xb_49_59_:;
-s[13] = bender_wrap_boolean(lanxls_b13_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_number(lanxls_i2d(lanxls_d17_l));
 s[18] = bender_wrap_number(lanxls_d18_);
 s[19] = bender_wrap_number(lanxls_d19_);
 bender_native_view_consume(&lanxls_view_, lanxls_done_);
@@ -72226,7 +71148,7 @@ static void __attribute__((destructor)) lanxls_nx_74_43_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_74_43 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_74_43_spec_probe_[0], lanxls_nx_74_43_spec_probe_[1], lanxls_nx_74_43_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 43..89). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 43..89). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_74_43_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -77134,14 +76056,8 @@ laNXLS_RETURN(5);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_83_2_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_83_2_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_83_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_83_2_spec_probe_[0], lanxls_nx_83_2_spec_probe_[1], lanxls_nx_83_2_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_83_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_83_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -77214,9 +76130,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_2_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -77226,9 +76139,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_83_2_spec_probe_[2]++; }
-#endif
 lanxls_iter_2_:;
 lanxls_b5_ = __builtin_isless(lanxls_d4_, lanxls_d2_);
 laNXLS_TICK(); laNXLS_RETIRE(2);
@@ -77296,191 +76206,6 @@ if (lanxls_it_) {
 } else {
   s[3] = bender_wrap_number(lanxls_d3_);
   s[4] = bender_wrap_number(lanxls_d4_);
-  s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[6] = bender_wrap_number(lanxls_d6_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(5);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_83_2_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_83_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_83_2_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_83_retired[K] == UINT64_MAX) lanx_83_retired_overflow[K] = 1; else lanx_83_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_83_2_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_83_2_spec_, __ATOMIC_RELAXED)) return lanxls_nx_83_2_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[0], BENDER_ARRAY) && !bender_checktype(s[0], BENDER_TUPLE)) { if (bender_checktype(s[0], BENDER_BUFFER) || bender_checktype(s[0], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e0_; int32_t lanxls_n0_;
-if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
-else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
-(void)lanxls_e0_; (void)lanxls_n0_;
-int lanxls_b5_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d6_ = 0.0;
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = 0.0;
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-if (!lanxls_inrange_(lanxls_d2_, -2147483648.0, 2147483647.0, 0, &lanxls_d2_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_83_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_83_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_83_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_83_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_2_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_83_2_spec_probe_[0]++; }
-#endif
-lanxls_iter_2_:;
-lanxls_b5_ = (lanxls_d4_l < lanxls_d2_l);
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (!lanxls_b5_) {
-laNXLS_TICK(); laNXLS_RETIRE(3);
-if (lanxls_it_) {
-  s[3] = bender_wrap_number(lanxls_d3_);
-  s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-  s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_d7_);
-} else {
-  s[3] = bender_wrap_number(lanxls_d3_);
-  s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-  s[5] = bender_wrap_boolean(lanxls_b5_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(9);
-}
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d6_ = lanxls_d1_ + lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d6_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_2_5_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_2_5_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d7_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(5);
-lanxls_d3_ = lanxls_d3_ + lanxls_d7_;
-laNXLS_TICK(); laNXLS_RETIRE(6);
-{ int64_t lanxls_ir_ = lanxls_d4_l + INT64_C(1);
-lanxls_d4_ = lanxls_i2d(lanxls_ir_);
-lanxls_d4_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(7);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(8); goto lanxls_iter_2_; }
-s[3] = bender_wrap_number(lanxls_d3_);
-s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-s[5] = bender_wrap_boolean(lanxls_b5_);
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_d7_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(8);
-goto lanxls_top_2_;
-lanxls_xb_2_5_:;
-if (lanxls_it_) {
-  s[3] = bender_wrap_number(lanxls_d3_);
-  s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-  s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_d7_);
-} else {
-  s[3] = bender_wrap_number(lanxls_d3_);
-  s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
   s[5] = bender_wrap_boolean(lanxls_b5_);
   s[6] = bender_wrap_number(lanxls_d6_);
 }
@@ -105159,14 +103884,8 @@ goto lanxls_1_pc5_;
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_112_1_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_112_1_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_112_1 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_112_1_spec_probe_[0], lanxls_nx_112_1_spec_probe_[1], lanxls_nx_112_1_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..18). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -105251,9 +103970,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_1_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -105264,9 +103980,6 @@ if (*lanxls_view_.quantum) {
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_112_1_spec_probe_[2]++; }
-#endif
 lanxls_iter_1_:;
 lanxls_b5_ = __builtin_isless(lanxls_d4_, lanxls_d3_);
 laNXLS_TICK(); laNXLS_RETIRE(1);
@@ -105397,292 +104110,6 @@ s[4] = bender_wrap_number(lanxls_d4_);
 s[5] = bender_wrap_boolean(lanxls_b5_);
 s[6] = bender_wrap_number(lanxls_d6_);
 s[7] = bender_wrap_number(lanxls_d7_);
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-19);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-19);
-#endif
-}
-laNXLS_RETIRE(16);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(5);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(5);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(5);
-lanxls_done_ = 0;
-goto lanxls_1_pc5_;
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_RECHUNK
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_112_1_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..18). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_112_1_probe_[(R) == -1 ? 0 : (R) <= -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_112_retired[K] == UINT64_MAX) lanx_112_retired_overflow[K] = 1; else lanx_112_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_112_1_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_112_1_spec_, __ATOMIC_RELAXED)) return lanxls_nx_112_1_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[0], BENDER_ARRAY)) { if (bender_checktype(s[0], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e0_; int32_t lanxls_n0_;
-if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
-else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
-(void)lanxls_e0_; (void)lanxls_n0_;
-int lanxls_w8_ = 0;
-int lanxls_w9_ = 0;
-int lanxls_w10_ = 0;
-int lanxls_w11_ = 0;
-int lanxls_b5_ = 0;
-int lanxls_b8_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = 0.0;
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d6_ = 0.0;
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = 0.0;
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d3_, -2147483648.0, 2147483647.0, 0, &lanxls_d3_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_112_1_spec_probe_[1]++;
-#endif
-return lanxls_nx_112_1_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_112_1_spec_probe_[1]++;
-#endif
-return lanxls_nx_112_1_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_1_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_112_1_spec_probe_[0]++; }
-#endif
-lanxls_iter_1_:;
-lanxls_b5_ = (lanxls_d4_l < lanxls_d3_l);
-laNXLS_TICK(); laNXLS_RETIRE(1);
-if (!lanxls_b5_) {
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (lanxls_it_) {
-  s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-  s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_d7_);
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  if (lanxls_w9_) s[9] = bender_wrap_number(lanxls_d9_);
-  if (lanxls_w10_) s[10] = bender_wrap_number(lanxls_d10_);
-  if (lanxls_w11_) s[11] = bender_wrap_number(lanxls_d11_);
-} else {
-  s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-  s[5] = bender_wrap_boolean(lanxls_b5_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(19);
-}
-laNXLS_TICK(); laNXLS_RETIRE(2);
-lanxls_d6_ = lanxls_d4_;
-lanxls_d6_l = lanxls_d4_l;
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d7_ = laNXLS_OPAQUE(0.0); lanxls_d7_l = 0;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_1_pc5_:;
-lanxls_b8_ = (lanxls_d7_l < lanxls_d6_l);
-lanxls_w8_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(5);
-laNXLS_TICK(); laNXLS_RETIRE(6);
-if (!lanxls_b8_) goto lanxls_1_pc17_;
-lanxls_d9_ = lanxls_d6_ * lanxls_d2_;
-lanxls_w9_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d10_ = lanxls_d1_ + lanxls_d9_;
-lanxls_w10_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(8);
-lanxls_d10_ = lanxls_d10_ + lanxls_d7_;
-lanxls_w10_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d9_ = lanxls_d7_ * lanxls_d2_;
-lanxls_w9_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d11_ = lanxls_d1_ + lanxls_d9_;
-lanxls_w11_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(11);
-lanxls_d11_ = lanxls_d11_ + lanxls_d6_;
-lanxls_w11_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(12);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d11_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_1_13_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d9_ = lanxls_rv_;
-}
-lanxls_w9_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(13);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_14_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_14_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(14);
-{ int64_t lanxls_ir_ = lanxls_d7_l + INT64_C(1);
-lanxls_d7_ = lanxls_i2d(lanxls_ir_);
-lanxls_d7_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(15);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(16); goto lanxls_1_pc5_; }
-goto lanxls_bx_1_16_;
-lanxls_1_pc17_:;
-{ int64_t lanxls_ir_ = lanxls_d4_l + INT64_C(1);
-lanxls_d4_ = lanxls_i2d(lanxls_ir_);
-lanxls_d4_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(17);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1) || laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(18); goto lanxls_iter_1_; }
-s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-s[5] = bender_wrap_boolean(lanxls_b5_);
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-if (lanxls_w9_) s[9] = bender_wrap_number(lanxls_d9_);
-if (lanxls_w10_) s[10] = bender_wrap_number(lanxls_d10_);
-if (lanxls_w11_) s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(18);
-goto lanxls_top_1_;
-lanxls_xb_1_13_:;
-s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-s[5] = bender_wrap_boolean(lanxls_b5_);
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(13);
-lanxls_xb_1_14_:;
-s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-s[5] = bender_wrap_boolean(lanxls_b5_);
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(14);
-lanxls_bx_1_16_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(16); goto lanxls_1_pc5_; }
-s[4] = bender_wrap_number(lanxls_i2d(lanxls_d4_l));
-s[5] = bender_wrap_boolean(lanxls_b5_);
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
 s[8] = bender_wrap_boolean(lanxls_b8_);
 s[9] = bender_wrap_number(lanxls_d9_);
 s[10] = bender_wrap_number(lanxls_d10_);
@@ -105917,14 +104344,8 @@ laNXLS_RETURN(14);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_112_5_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_112_5_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_112_5 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_112_5_spec_probe_[0], lanxls_nx_112_5_spec_probe_[1], lanxls_nx_112_5_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_5_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_5(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -105999,9 +104420,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_5_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -106011,9 +104429,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_112_5_spec_probe_[2]++; }
-#endif
 lanxls_iter_5_:;
 lanxls_b8_ = __builtin_isless(lanxls_d7_, lanxls_d6_);
 laNXLS_TICK(); laNXLS_RETIRE(5);
@@ -106097,210 +104512,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(13);
 lanxls_xb_5_14_:;
 s[7] = bender_wrap_number(lanxls_d7_);
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(14);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_112_5_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_5(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_112_5_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_112_retired[K] == UINT64_MAX) lanx_112_retired_overflow[K] = 1; else lanx_112_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_112_5_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_112_5_spec_, __ATOMIC_RELAXED)) return lanxls_nx_112_5_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[0], BENDER_ARRAY)) { if (bender_checktype(s[0], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e0_; int32_t lanxls_n0_;
-if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
-else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
-(void)lanxls_e0_; (void)lanxls_n0_;
-int lanxls_b8_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = 0.0;
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_112_5_spec_probe_[1]++;
-#endif
-return lanxls_nx_112_5_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_112_5_spec_probe_[1]++;
-#endif
-return lanxls_nx_112_5_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_5_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_112_5_spec_probe_[0]++; }
-#endif
-lanxls_iter_5_:;
-lanxls_b8_ = (lanxls_d7_l < lanxls_d6_l);
-laNXLS_TICK(); laNXLS_RETIRE(5);
-if (!lanxls_b8_) {
-laNXLS_TICK(); laNXLS_RETIRE(6);
-if (lanxls_it_) {
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-} else {
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(17);
-}
-laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d9_ = lanxls_d6_ * lanxls_d2_;
-laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d10_ = lanxls_d1_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(8);
-lanxls_d10_ = lanxls_d10_ + lanxls_d7_;
-laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d9_ = lanxls_d7_ * lanxls_d2_;
-laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d11_ = lanxls_d1_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(11);
-lanxls_d11_ = lanxls_d11_ + lanxls_d6_;
-laNXLS_TICK(); laNXLS_RETIRE(12);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d11_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_13_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_5_13_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d9_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(13);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_5_14_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d10_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_5_14_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(14);
-{ int64_t lanxls_ir_ = lanxls_d7_l + INT64_C(1);
-lanxls_d7_ = lanxls_i2d(lanxls_ir_);
-lanxls_d7_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(15);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(16); goto lanxls_iter_5_; }
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(16);
-goto lanxls_top_5_;
-lanxls_xb_5_13_:;
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(13);
-lanxls_xb_5_14_:;
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
 s[8] = bender_wrap_boolean(lanxls_b8_);
 s[9] = bender_wrap_number(lanxls_d9_);
 s[10] = bender_wrap_number(lanxls_d10_);
@@ -108390,14 +106601,8 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_116_2_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_116_2_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_116_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_116_2_spec_probe_[0], lanxls_nx_116_2_spec_probe_[1], lanxls_nx_116_2_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_116_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_116_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -108486,9 +106691,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_2_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -108498,9 +106700,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_116_2_spec_probe_[2]++; }
-#endif
 lanxls_iter_2_:;
 lanxls_b8_ = __builtin_isless(lanxls_d7_, lanxls_d5_);
 laNXLS_TICK(); laNXLS_RETIRE(2);
@@ -108639,280 +106838,6 @@ if (lanxls_it_) {
 } else {
   s[6] = bender_wrap_number(lanxls_d6_);
   s[7] = bender_wrap_number(lanxls_d7_);
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(9);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_116_2_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_116_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_116_2_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_116_retired[K] == UINT64_MAX) lanx_116_retired_overflow[K] = 1; else lanx_116_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() laNXLS_RETURN(-1)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_116_2_spec_, __ATOMIC_RELAXED)) return lanxls_nx_116_2_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-BenderTVec *lanxls_tv0_ = lanxls_tv_(s[0], TV_F64);
-if (!lanxls_tv0_) laNXLS_RETURN(-1);
-double *lanxls_e0_ = (double *)lanxls_tv0_->data; int64_t lanxls_n0_ = lanxls_tv0_->length;
-(void)lanxls_e0_; (void)lanxls_n0_;
-int lanxls_w13_ = 0;
-int lanxls_w14_ = 0;
-int lanxls_b12_ = 0;
-int lanxls_b13_ = 0;
-int lanxls_b8_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = 0.0;
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d14_ = 0.0;
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_116_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_116_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_116_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_116_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_2_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_116_2_spec_probe_[0]++; }
-#endif
-lanxls_iter_2_:;
-lanxls_b8_ = (lanxls_d7_l < lanxls_d5_l);
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (!lanxls_b8_) {
-laNXLS_TICK(); laNXLS_RETIRE(3);
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-  if (lanxls_w13_) s[13] = bender_wrap_boolean(lanxls_b13_);
-  if (lanxls_w14_) s[14] = bender_wrap_number(lanxls_d14_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(23);
-}
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d9_ = lanxls_d7_ * lanxls_d2_;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_d10_ = lanxls_d1_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(5);
-{
-  double lanxls_ky_ = lanxls_d10_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_2_6_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_6_;
-  lanxls_d9_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d10_ = lanxls_d7_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(7);
-lanxls_d11_ = lanxls_d3_ + lanxls_d10_;
-laNXLS_TICK(); laNXLS_RETIRE(8);
-{
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_2_9_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_9_;
-  lanxls_d10_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_b12_ = __builtin_islessequal(lanxls_d9_, lanxls_d10_);
-laNXLS_TICK(); laNXLS_RETIRE(10);
-laNXLS_TICK(); laNXLS_RETIRE(11);
-if (!lanxls_b12_) goto lanxls_2_pc19_;
-lanxls_b13_ = __builtin_isgreaterequal(lanxls_d9_, lanxls_d10_);
-lanxls_w13_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(12);
-laNXLS_TICK(); laNXLS_RETIRE(13);
-if (!lanxls_b13_) goto lanxls_2_pc16_;
-lanxls_d14_ = laNXLS_OPAQUE(0.0); lanxls_d14_l = 0;
-lanxls_w14_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(14);
-laNXLS_TICK(); laNXLS_RETIRE(15);
-goto lanxls_2_pc17_;
-lanxls_2_pc16_:;
-lanxls_d14_ = laNXLS_OPAQUE(1.0); lanxls_d14_l = 1;
-lanxls_w14_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(16);
-lanxls_2_pc17_:;
-lanxls_d11_ = lanxls_d14_;
-lanxls_d11_l = lanxls_d14_l;
-laNXLS_TICK(); laNXLS_RETIRE(17);
-laNXLS_TICK(); laNXLS_RETIRE(18);
-goto lanxls_2_pc20_;
-lanxls_2_pc19_:;
-lanxls_d11_ = laNXLS_OPAQUE(1.0); lanxls_d11_l = 1;
-laNXLS_TICK(); laNXLS_RETIRE(19);
-lanxls_2_pc20_:;
-lanxls_d6_ = lanxls_d6_ + lanxls_d11_;
-laNXLS_TICK(); laNXLS_RETIRE(20);
-{ int64_t lanxls_ir_ = lanxls_d7_l + INT64_C(1);
-lanxls_d7_ = lanxls_i2d(lanxls_ir_);
-lanxls_d7_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(21);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(22); goto lanxls_iter_2_; }
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_i2d(lanxls_d11_l));
-s[12] = bender_wrap_boolean(lanxls_b12_);
-if (lanxls_w13_) s[13] = bender_wrap_boolean(lanxls_b13_);
-if (lanxls_w14_) s[14] = bender_wrap_number(lanxls_d14_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(22);
-goto lanxls_top_2_;
-lanxls_xb_2_6_:;
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-  if (lanxls_w13_) s[13] = bender_wrap_boolean(lanxls_b13_);
-  if (lanxls_w14_) s[14] = bender_wrap_number(lanxls_d14_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(6);
-lanxls_xb_2_9_:;
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-  s[12] = bender_wrap_boolean(lanxls_b12_);
-  if (lanxls_w13_) s[13] = bender_wrap_boolean(lanxls_b13_);
-  if (lanxls_w14_) s[14] = bender_wrap_number(lanxls_d14_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
   s[8] = bender_wrap_boolean(lanxls_b8_);
   s[9] = bender_wrap_number(lanxls_d9_);
   s[10] = bender_wrap_number(lanxls_d10_);
@@ -109747,14 +107672,8 @@ laNXLS_RETURN(50);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_117_43_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_117_43_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_117_43 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_117_43_spec_probe_[0], lanxls_nx_117_43_spec_probe_[1], lanxls_nx_117_43_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_43_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_43(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -109838,9 +107757,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_43_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -109850,9 +107766,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_117_43_spec_probe_[2]++; }
-#endif
 lanxls_iter_43_:;
 lanxls_b14_ = __builtin_isless(lanxls_d10_, lanxls_d13_);
 laNXLS_TICK(); laNXLS_RETIRE(43);
@@ -109963,247 +107876,6 @@ if (lanxls_it_) {
   s[17] = bender_wrap_number(lanxls_d17_);
 } else {
   s[10] = bender_wrap_number(lanxls_d10_);
-  s[14] = bender_wrap_boolean(lanxls_b14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_d17_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(50);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_117_43_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_43(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_117_43_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_117_retired[K] == UINT64_MAX) lanx_117_retired_overflow[K] = 1; else lanx_117_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_117_43_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_117_43_spec_, __ATOMIC_RELAXED)) return lanxls_nx_117_43_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[10], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[11], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[12], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[13], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_ARRAY) && !bender_checktype(s[4], BENDER_TUPLE)) { if (bender_checktype(s[4], BENDER_BUFFER) || bender_checktype(s[4], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e4_; int32_t lanxls_n4_;
-if (bender_checktype(s[4], BENDER_ARRAY)) { lanxls_e4_ = bender_unwrap_array(s[4])->data; lanxls_n4_ = bender_unwrap_array(s[4])->count; }
-else { lanxls_e4_ = bender_unwrap_tuple(s[4]); lanxls_n4_ = bender_tuple_length(lanxls_e4_); }
-(void)lanxls_e4_; (void)lanxls_n4_;
-int lanxls_w5_ = 0;
-int lanxls_b14_ = 0;
-int lanxls_b17_ = 0;
-int lanxls_b5_ = 0;
-double lanxls_d10_ = bender_unwrap_number(s[10]);
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = bender_unwrap_number(s[11]);
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d12_ = bender_unwrap_number(s[12]);
-int64_t lanxls_d12_l = 0; (void)lanxls_d12_l;
-double lanxls_d13_ = bender_unwrap_number(s[13]);
-int64_t lanxls_d13_l = 0; (void)lanxls_d13_l;
-double lanxls_d15_ = 0.0;
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d16_ = 0.0;
-int64_t lanxls_d16_l = 0; (void)lanxls_d16_l;
-double lanxls_d17_ = 0.0;
-int64_t lanxls_d17_l = 0; (void)lanxls_d17_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-if (!lanxls_inrange_(lanxls_d10_, -2147483648.0, 2147483647.0, 0, &lanxls_d10_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_117_43_spec_probe_[1]++;
-#endif
-return lanxls_nx_117_43_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, -2147483648.0, 2147483647.0, 0, &lanxls_d13_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_117_43_spec_probe_[1]++;
-#endif
-return lanxls_nx_117_43_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_43_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_117_43_spec_probe_[0]++; }
-#endif
-lanxls_iter_43_:;
-lanxls_b14_ = (lanxls_d10_l < lanxls_d13_l);
-laNXLS_TICK(); laNXLS_RETIRE(43);
-if (!lanxls_b14_) {
-laNXLS_TICK(); laNXLS_RETIRE(44);
-if (lanxls_it_) {
-  if (lanxls_w5_) s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
-  s[14] = bender_wrap_boolean(lanxls_b14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_boolean(lanxls_b17_);
-} else {
-  s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
-  s[14] = bender_wrap_boolean(lanxls_b14_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(57);
-}
-laNXLS_TICK(); laNXLS_RETIRE(44);
-lanxls_d15_ = lanxls_d10_ * lanxls_d7_;
-laNXLS_TICK(); laNXLS_RETIRE(45);
-lanxls_d16_ = lanxls_d11_ + lanxls_d15_;
-laNXLS_TICK(); laNXLS_RETIRE(46);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d16_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_43_47_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_43_47_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d15_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(47);
-lanxls_d16_ = lanxls_d10_ * lanxls_d6_;
-laNXLS_TICK(); laNXLS_RETIRE(48);
-lanxls_d17_ = lanxls_d12_ + lanxls_d16_;
-laNXLS_TICK(); laNXLS_RETIRE(49);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d17_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_43_50_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_43_50_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d16_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(50);
-lanxls_b17_ = (lanxls_d15_ == lanxls_d16_);
-laNXLS_TICK(); laNXLS_RETIRE(51);
-laNXLS_TICK(); laNXLS_RETIRE(52);
-if (!lanxls_b17_) goto lanxls_43_pc54_;
-laNXLS_TICK(); laNXLS_RETIRE(53);
-goto lanxls_43_pc55_;
-lanxls_43_pc54_:;
-lanxls_b5_ = 0;
-lanxls_w5_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(54);
-lanxls_43_pc55_:;
-{ int64_t lanxls_ir_ = lanxls_d10_l + INT64_C(1);
-lanxls_d10_ = lanxls_i2d(lanxls_ir_);
-lanxls_d10_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(55);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(56); goto lanxls_iter_43_; }
-if (lanxls_w5_) s[5] = bender_wrap_boolean(lanxls_b5_);
-s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
-s[14] = bender_wrap_boolean(lanxls_b14_);
-s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_number(lanxls_d16_);
-s[17] = bender_wrap_boolean(lanxls_b17_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(56);
-goto lanxls_top_43_;
-lanxls_xb_43_47_:;
-if (lanxls_it_) {
-  if (lanxls_w5_) s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
-  s[14] = bender_wrap_boolean(lanxls_b14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_boolean(lanxls_b17_);
-} else {
-  s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
-  s[14] = bender_wrap_boolean(lanxls_b14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(47);
-lanxls_xb_43_50_:;
-if (lanxls_it_) {
-  if (lanxls_w5_) s[5] = bender_wrap_boolean(lanxls_b5_);
-  s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
-  s[14] = bender_wrap_boolean(lanxls_b14_);
-  s[15] = bender_wrap_number(lanxls_d15_);
-  s[16] = bender_wrap_number(lanxls_d16_);
-  s[17] = bender_wrap_number(lanxls_d17_);
-} else {
-  s[10] = bender_wrap_number(lanxls_i2d(lanxls_d10_l));
   s[14] = bender_wrap_boolean(lanxls_b14_);
   s[15] = bender_wrap_number(lanxls_d15_);
   s[16] = bender_wrap_number(lanxls_d16_);
@@ -115887,14 +113559,8 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_139_2_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_139_2_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_139_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_139_2_spec_probe_[0], lanxls_nx_139_2_spec_probe_[1], lanxls_nx_139_2_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_139_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_139_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -115978,9 +113644,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_2_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -115990,9 +113653,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_139_2_spec_probe_[2]++; }
-#endif
 lanxls_iter_2_:;
 lanxls_b8_ = __builtin_isless(lanxls_d7_, lanxls_d5_);
 laNXLS_TICK(); laNXLS_RETIRE(2);
@@ -116082,225 +113742,6 @@ laNXLS_RETURN(5);
 lanxls_xb_2_8_:;
 s[6] = bender_wrap_number(lanxls_d6_);
 s[7] = bender_wrap_number(lanxls_d7_);
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(8);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_139_2_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_139_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_139_2_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_139_retired[K] == UINT64_MAX) lanx_139_retired_overflow[K] = 1; else lanx_139_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() laNXLS_RETURN(-1)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_139_2_spec_, __ATOMIC_RELAXED)) return lanxls_nx_139_2_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-BenderTVec *lanxls_tv0_ = lanxls_tv_(s[0], TV_F64);
-if (!lanxls_tv0_) laNXLS_RETURN(-1);
-double *lanxls_e0_ = (double *)lanxls_tv0_->data; int64_t lanxls_n0_ = lanxls_tv0_->length;
-(void)lanxls_e0_; (void)lanxls_n0_;
-BenderTVec *lanxls_tv2_ = lanxls_tv_(s[2], TV_F64);
-if (!lanxls_tv2_) laNXLS_RETURN(-1);
-double *lanxls_e2_ = (double *)lanxls_tv2_->data; int64_t lanxls_n2_ = lanxls_tv2_->length;
-(void)lanxls_e2_; (void)lanxls_n2_;
-int lanxls_b8_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = 0.0;
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_139_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_139_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_139_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_139_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_2_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_139_2_spec_probe_[0]++; }
-#endif
-lanxls_iter_2_:;
-lanxls_b8_ = (lanxls_d7_l < lanxls_d5_l);
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (!lanxls_b8_) {
-laNXLS_TICK(); laNXLS_RETIRE(3);
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(13);
-}
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d9_ = lanxls_d1_ + lanxls_d7_;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-{
-  double lanxls_ky_ = lanxls_d9_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_2_5_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_5_;
-  lanxls_d10_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(5);
-lanxls_d9_ = lanxls_d7_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d11_ = lanxls_d3_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(7);
-{
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_2_8_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_8_;
-  lanxls_d9_ = lanxls_ld_f64_(lanxls_e2_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(8);
-lanxls_d11_ = lanxls_d10_ * lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(9);
-lanxls_d6_ = lanxls_d6_ + lanxls_d11_;
-laNXLS_TICK(); laNXLS_RETIRE(10);
-{ int64_t lanxls_ir_ = lanxls_d7_l + INT64_C(1);
-lanxls_d7_ = lanxls_i2d(lanxls_ir_);
-lanxls_d7_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(11);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(12); goto lanxls_iter_2_; }
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(12);
-goto lanxls_top_2_;
-lanxls_xb_2_5_:;
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-  s[11] = bender_wrap_number(lanxls_d11_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(5);
-lanxls_xb_2_8_:;
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
 s[8] = bender_wrap_boolean(lanxls_b8_);
 s[9] = bender_wrap_number(lanxls_d9_);
 s[10] = bender_wrap_number(lanxls_d10_);
@@ -116903,14 +114344,8 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_140_2_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_140_2_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_140_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_140_2_spec_probe_[0], lanxls_nx_140_2_spec_probe_[1], lanxls_nx_140_2_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..13). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_140_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_140_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -116997,9 +114432,6 @@ const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
 int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_2_:;
 lanxls_cap_ = 256; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -117009,9 +114441,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_140_2_spec_probe_[2]++; }
-#endif
 lanxls_iter_2_:;
 lanxls_b8_ = __builtin_isless(lanxls_d7_, lanxls_d5_);
 laNXLS_TICK(); laNXLS_RETIRE(2);
@@ -117112,239 +114541,6 @@ laNXLS_RETURN(8);
 lanxls_xb_2_9_:;
 s[6] = bender_wrap_number(lanxls_d6_);
 s[7] = bender_wrap_number(lanxls_d7_);
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(9);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_140_2_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..13). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_140_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_140_2_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_140_retired[K] == UINT64_MAX) lanx_140_retired_overflow[K] = 1; else lanx_140_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() laNXLS_RETURN(-1)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_140_2_spec_, __ATOMIC_RELAXED)) return lanxls_nx_140_2_g(s, d, lanxls_counts_, f, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-BenderTVec *lanxls_tv0_ = lanxls_tv_(s[0], TV_F64);
-if (!lanxls_tv0_) laNXLS_RETURN(-1);
-double *lanxls_e0_ = (double *)lanxls_tv0_->data; int64_t lanxls_n0_ = lanxls_tv0_->length;
-(void)lanxls_e0_; (void)lanxls_n0_;
-BenderTVec *lanxls_tv2_ = lanxls_tv_(s[2], TV_F64);
-if (!lanxls_tv2_) laNXLS_RETURN(-1);
-double *lanxls_e2_ = (double *)lanxls_tv2_->data; int64_t lanxls_n2_ = lanxls_tv2_->length;
-(void)lanxls_e2_; (void)lanxls_n2_;
-if (!bender_checktype(d->constants[0], BENDER_CFUNCTION) || !bender_native_is_fma_cfun(bender_unwrap_cfunction(d->constants[0]))) laNXLS_RETURN(-1);
-double lanxls_fm_ = 0.0;
-int lanxls_b8_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = 0.0;
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_140_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_140_2_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_140_2_spec_probe_[1]++;
-#endif
-return lanxls_nx_140_2_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-int lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack); (void)lanxls_sk_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_2_:;
-lanxls_cap_ = 256; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_140_2_spec_probe_[0]++; }
-#endif
-lanxls_iter_2_:;
-lanxls_b8_ = (lanxls_d7_l < lanxls_d5_l);
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (!lanxls_b8_) {
-laNXLS_TICK(); laNXLS_RETIRE(3);
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(14);
-}
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d9_ = lanxls_d1_ + lanxls_d7_;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-{
-  double lanxls_ky_ = lanxls_d9_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_2_5_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_5_;
-  lanxls_d10_ = lanxls_ld_f64_(lanxls_e0_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(5);
-lanxls_d9_ = lanxls_d7_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(6);
-lanxls_d11_ = lanxls_d3_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(7);
-{
-  double lanxls_ky_ = lanxls_d11_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_2_8_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_2_8_;
-  lanxls_d9_ = lanxls_ld_f64_(lanxls_e2_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(8);
-if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto lanxls_xb_2_9_;
-if (lanxls_done_ >= lanxls_cap_ - lanxls_last_) goto lanxls_xb_2_9_;
-lanxls_done_++;
-lanxls_fm_ = fma(lanxls_d10_, lanxls_d9_, lanxls_d6_);
-laNXLS_TICK(); laNXLS_RETIRE(9);
-laNXLS_TICK(); laNXLS_RETIRE(10);
-lanxls_d6_ = lanxls_fm_;
-laNXLS_TICK(); laNXLS_RETIRE(11);
-{ int64_t lanxls_ir_ = lanxls_d7_l + INT64_C(1);
-lanxls_d7_ = lanxls_i2d(lanxls_ir_);
-lanxls_d7_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(12);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (lanxls_done_ + 2 < lanxls_cap_ - lanxls_last_) { lanxls_done_++; laNXLS_RETIRE(13); goto lanxls_iter_2_; }
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-  lanxls_sk_ = !(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack);
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(13);
-goto lanxls_top_2_;
-lanxls_xb_2_5_:;
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-} else {
-  s[6] = bender_wrap_number(lanxls_d6_);
-  s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-  s[8] = bender_wrap_boolean(lanxls_b8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(5);
-lanxls_xb_2_8_:;
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
-s[8] = bender_wrap_boolean(lanxls_b8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-s[11] = bender_wrap_number(lanxls_d11_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(8);
-lanxls_xb_2_9_:;
-s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_number(lanxls_i2d(lanxls_d7_l));
 s[8] = bender_wrap_boolean(lanxls_b8_);
 s[9] = bender_wrap_number(lanxls_d9_);
 s[10] = bender_wrap_number(lanxls_d10_);
@@ -122204,14 +119400,8 @@ goto lanxls_54_pc58_;
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_147_54_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_147_54_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_54 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_54_spec_probe_[0], lanxls_nx_147_54_spec_probe_[1], lanxls_nx_147_54_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 54..95). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_54_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_54(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -122337,9 +119527,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_54_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -122350,9 +119537,6 @@ if (*lanxls_view_.quantum) {
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_54_spec_probe_[2]++; }
-#endif
 lanxls_iter_54_:;
 lanxls_b20_ = __builtin_isless(lanxls_d18_, lanxls_d11_);
 laNXLS_TICK(); laNXLS_RETIRE(54);
@@ -122725,610 +119909,6 @@ s[22] = bender_wrap_number(lanxls_d22_);
 s[23] = bender_wrap_boolean(lanxls_b23_);
 s[24] = bender_wrap_number(lanxls_d24_);
 s[25] = bender_wrap_number(lanxls_d25_);
-s[26] = bender_wrap_boolean(lanxls_b26_);
-if (lanxls_w27_) s[27] = bender_wrap_number(lanxls_d27_);
-if (lanxls_w28_) s[28] = bender_wrap_number(lanxls_d28_);
-if (lanxls_w29_) s[29] = bender_wrap_number(lanxls_d29_);
-if (lanxls_w30_) s[30] = bender_wrap_boolean(lanxls_b30_);
-if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-96);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-96);
-#endif
-}
-laNXLS_RETIRE(93);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(58);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(58);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(58);
-lanxls_done_ = 0;
-goto lanxls_54_pc58_;
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_RECHUNK
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_147_54_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 54..95). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_54(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_147_54_probe_[(R) == -1 ? 0 : (R) <= -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_147_retired[K] == UINT64_MAX) lanx_147_retired_overflow[K] = 1; else lanx_147_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_147_54_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_147_54_spec_, __ATOMIC_RELAXED)) return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[10], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[11], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[12], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[13], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[14], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[15], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[18], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[16], BENDER_ARRAY)) { if (bender_checktype(s[16], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[17], BENDER_ARRAY) && !bender_checktype(s[17], BENDER_TUPLE)) { if (bender_checktype(s[17], BENDER_BUFFER) || bender_checktype(s[17], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e16_; int32_t lanxls_n16_;
-if (bender_checktype(s[16], BENDER_ARRAY)) { lanxls_e16_ = bender_unwrap_array(s[16])->data; lanxls_n16_ = bender_unwrap_array(s[16])->count; }
-else { lanxls_e16_ = bender_unwrap_tuple(s[16]); lanxls_n16_ = bender_tuple_length(lanxls_e16_); }
-(void)lanxls_e16_; (void)lanxls_n16_;
-const Bender *lanxls_e17_; int32_t lanxls_n17_;
-if (bender_checktype(s[17], BENDER_ARRAY)) { lanxls_e17_ = bender_unwrap_array(s[17])->data; lanxls_n17_ = bender_unwrap_array(s[17])->count; }
-else { lanxls_e17_ = bender_unwrap_tuple(s[17]); lanxls_n17_ = bender_tuple_length(lanxls_e17_); }
-(void)lanxls_e17_; (void)lanxls_n17_;
-int lanxls_w23_ = 0;
-int lanxls_w24_ = 0;
-int lanxls_w25_ = 0;
-int lanxls_w26_ = 0;
-int lanxls_w27_ = 0;
-int lanxls_w28_ = 0;
-int lanxls_w29_ = 0;
-int lanxls_w30_ = 0;
-int lanxls_w31_ = 0;
-int lanxls_w32_ = 0;
-int lanxls_w33_ = 0;
-int lanxls_w34_ = 0;
-int lanxls_b20_ = 0;
-int lanxls_b23_ = 0;
-int lanxls_b26_ = 0;
-int lanxls_b30_ = 0;
-int lanxls_b33_ = 0;
-double lanxls_d10_ = bender_unwrap_number(s[10]);
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d11_ = bender_unwrap_number(s[11]);
-int64_t lanxls_d11_l = 0; (void)lanxls_d11_l;
-double lanxls_d12_ = bender_unwrap_number(s[12]);
-int64_t lanxls_d12_l = 0; (void)lanxls_d12_l;
-double lanxls_d13_ = bender_unwrap_number(s[13]);
-int64_t lanxls_d13_l = 0; (void)lanxls_d13_l;
-double lanxls_d14_ = bender_unwrap_number(s[14]);
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d15_ = bender_unwrap_number(s[15]);
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d18_ = bender_unwrap_number(s[18]);
-int64_t lanxls_d18_l = 0; (void)lanxls_d18_l;
-double lanxls_d21_ = 0.0;
-int64_t lanxls_d21_l = 0; (void)lanxls_d21_l;
-double lanxls_d22_ = 0.0;
-int64_t lanxls_d22_l = 0; (void)lanxls_d22_l;
-double lanxls_d24_ = 0.0;
-int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
-double lanxls_d25_ = 0.0;
-int64_t lanxls_d25_l = 0; (void)lanxls_d25_l;
-double lanxls_d27_ = 0.0;
-int64_t lanxls_d27_l = 0; (void)lanxls_d27_l;
-double lanxls_d28_ = 0.0;
-int64_t lanxls_d28_l = 0; (void)lanxls_d28_l;
-double lanxls_d29_ = 0.0;
-int64_t lanxls_d29_l = 0; (void)lanxls_d29_l;
-double lanxls_d31_ = 0.0;
-int64_t lanxls_d31_l = 0; (void)lanxls_d31_l;
-double lanxls_d32_ = 0.0;
-int64_t lanxls_d32_l = 0; (void)lanxls_d32_l;
-double lanxls_d34_ = 0.0;
-int64_t lanxls_d34_l = 0; (void)lanxls_d34_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d11_, -2147483648.0, 2147483647.0, 0, &lanxls_d11_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d12_, -2147483648.0, 2147483647.0, 0, &lanxls_d12_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, -2147483648.0, 2147483647.0, 0, &lanxls_d13_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d14_, -2147483648.0, 2147483647.0, 0, &lanxls_d14_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d18_, -2147483648.0, 2147483647.0, 0, &lanxls_d18_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_54_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_54_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_54_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_54_spec_probe_[0]++; }
-#endif
-lanxls_iter_54_:;
-lanxls_b20_ = (lanxls_d18_l < lanxls_d11_l);
-laNXLS_TICK(); laNXLS_RETIRE(54);
-if (!lanxls_b20_) {
-laNXLS_TICK(); laNXLS_RETIRE(55);
-if (lanxls_it_) {
-  s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-  s[20] = bender_wrap_boolean(lanxls_b20_);
-  s[21] = bender_wrap_number(lanxls_d21_);
-  s[22] = bender_wrap_number(lanxls_d22_);
-  s[23] = bender_wrap_boolean(lanxls_b23_);
-  if (lanxls_w24_) s[24] = bender_wrap_number(lanxls_d24_);
-  if (lanxls_w25_) s[25] = bender_wrap_number(lanxls_d25_);
-  if (lanxls_w26_) s[26] = bender_wrap_boolean(lanxls_b26_);
-  if (lanxls_w27_) s[27] = bender_wrap_number(lanxls_d27_);
-  if (lanxls_w28_) s[28] = bender_wrap_number(lanxls_d28_);
-  if (lanxls_w29_) s[29] = bender_wrap_number(lanxls_d29_);
-  if (lanxls_w30_) s[30] = bender_wrap_boolean(lanxls_b30_);
-  if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-  if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-  if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-  if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-} else {
-  s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-  s[20] = bender_wrap_boolean(lanxls_b20_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(96);
-}
-laNXLS_TICK(); laNXLS_RETIRE(55);
-lanxls_d21_ = lanxls_d18_;
-lanxls_d21_l = lanxls_d18_l;
-laNXLS_TICK(); laNXLS_RETIRE(56);
-lanxls_d22_ = laNXLS_OPAQUE(0.0); lanxls_d22_l = 0;
-laNXLS_TICK(); laNXLS_RETIRE(57);
-lanxls_54_pc58_:;
-lanxls_b23_ = (lanxls_d22_l < lanxls_d12_l);
-lanxls_w23_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(58);
-laNXLS_TICK(); laNXLS_RETIRE(59);
-if (!lanxls_b23_) goto lanxls_54_pc94_;
-lanxls_d24_ = lanxls_d22_;
-lanxls_d24_l = lanxls_d22_l;
-lanxls_w24_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(60);
-lanxls_d25_ = laNXLS_OPAQUE(0.0); lanxls_d25_l = 0;
-lanxls_w25_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(61);
-lanxls_54_pc62_:;
-lanxls_b26_ = (lanxls_d25_l < lanxls_d13_l);
-lanxls_w26_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(62);
-laNXLS_TICK(); laNXLS_RETIRE(63);
-if (!lanxls_b26_) goto lanxls_54_pc92_;
-lanxls_d27_ = lanxls_d13_ * lanxls_d21_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(64);
-lanxls_d28_ = lanxls_d25_ + lanxls_d27_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(65);
-lanxls_d27_ = lanxls_d10_ * lanxls_d28_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(66);
-lanxls_d28_ = lanxls_d15_ + lanxls_d27_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(67);
-lanxls_d27_ = lanxls_d12_ * lanxls_d28_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(68);
-lanxls_d28_ = lanxls_d24_ + lanxls_d27_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(69);
-lanxls_d27_ = lanxls_d14_ * lanxls_d28_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(70);
-lanxls_d28_ = lanxls_d12_ * lanxls_d21_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(71);
-lanxls_d29_ = lanxls_d24_ + lanxls_d28_;
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(72);
-lanxls_d28_ = lanxls_d13_ * lanxls_d29_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(73);
-lanxls_d29_ = lanxls_d25_ + lanxls_d28_;
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(74);
-lanxls_d28_ = lanxls_d14_ * lanxls_d29_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(75);
-lanxls_d29_ = laNXLS_OPAQUE(0.0); lanxls_d29_l = 0;
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(76);
-lanxls_54_pc77_:;
-lanxls_b30_ = (lanxls_d29_l < lanxls_d14_l);
-lanxls_w30_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(77);
-laNXLS_TICK(); laNXLS_RETIRE(78);
-if (!lanxls_b30_) goto lanxls_54_pc90_;
-lanxls_d31_ = lanxls_d27_ + lanxls_d29_;
-lanxls_w31_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(79);
-lanxls_d32_ = lanxls_d28_ + lanxls_d29_;
-lanxls_w32_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(80);
-lanxls_b33_ = (lanxls_d8_l != lanxls_d6_l);
-lanxls_w33_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(81);
-laNXLS_TICK(); laNXLS_RETIRE(82);
-if (!lanxls_b33_) goto lanxls_54_pc86_;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_54_83_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_54_83_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-lanxls_w34_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(83);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_54_84_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d32_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_54_84_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(84);
-laNXLS_TICK(); laNXLS_RETIRE(85);
-goto lanxls_54_pc88_;
-lanxls_54_pc86_:;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_54_86_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_54_86_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-lanxls_w34_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(86);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_54_87_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d31_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_54_87_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(87);
-lanxls_54_pc88_:;
-{ int64_t lanxls_ir_ = lanxls_d29_l + INT64_C(1);
-lanxls_d29_ = lanxls_i2d(lanxls_ir_);
-lanxls_d29_l = lanxls_ir_; }
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(88);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(89); goto lanxls_54_pc77_; }
-goto lanxls_bx_54_89_;
-lanxls_54_pc90_:;
-{ int64_t lanxls_ir_ = lanxls_d25_l + INT64_C(1);
-lanxls_d25_ = lanxls_i2d(lanxls_ir_);
-lanxls_d25_l = lanxls_ir_; }
-lanxls_w25_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(90);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(91); goto lanxls_54_pc62_; }
-goto lanxls_bx_54_91_;
-lanxls_54_pc92_:;
-{ int64_t lanxls_ir_ = lanxls_d22_l + INT64_C(1);
-lanxls_d22_ = lanxls_i2d(lanxls_ir_);
-lanxls_d22_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(92);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(93); goto lanxls_54_pc58_; }
-goto lanxls_bx_54_93_;
-lanxls_54_pc94_:;
-{ int64_t lanxls_ir_ = lanxls_d18_l + INT64_C(1);
-lanxls_d18_ = lanxls_i2d(lanxls_ir_);
-lanxls_d18_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(94);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1) || laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(95); goto lanxls_iter_54_; }
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-if (lanxls_w24_) s[24] = bender_wrap_number(lanxls_d24_);
-if (lanxls_w25_) s[25] = bender_wrap_number(lanxls_d25_);
-if (lanxls_w26_) s[26] = bender_wrap_boolean(lanxls_b26_);
-if (lanxls_w27_) s[27] = bender_wrap_number(lanxls_d27_);
-if (lanxls_w28_) s[28] = bender_wrap_number(lanxls_d28_);
-if (lanxls_w29_) s[29] = bender_wrap_number(lanxls_d29_);
-if (lanxls_w30_) s[30] = bender_wrap_boolean(lanxls_b30_);
-if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(95);
-goto lanxls_top_54_;
-lanxls_xb_54_83_:;
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(83);
-lanxls_xb_54_84_:;
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(84);
-lanxls_xb_54_86_:;
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(86);
-lanxls_xb_54_87_:;
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(87);
-lanxls_bx_54_89_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(89); goto lanxls_54_pc77_; }
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-92);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-92);
-#endif
-}
-laNXLS_RETIRE(89);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(77);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(77);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(77);
-lanxls_done_ = 0;
-goto lanxls_54_pc77_;
-lanxls_bx_54_91_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(91); goto lanxls_54_pc62_; }
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-94);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-94);
-#endif
-}
-laNXLS_RETIRE(91);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(62);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(62);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(62);
-lanxls_done_ = 0;
-goto lanxls_54_pc62_;
-lanxls_bx_54_93_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(93); goto lanxls_54_pc58_; }
-s[18] = bender_wrap_number(lanxls_i2d(lanxls_d18_l));
-s[20] = bender_wrap_boolean(lanxls_b20_);
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
 s[26] = bender_wrap_boolean(lanxls_b26_);
 if (lanxls_w27_) s[27] = bender_wrap_number(lanxls_d27_);
 if (lanxls_w28_) s[28] = bender_wrap_number(lanxls_d28_);
@@ -123858,14 +120438,8 @@ goto lanxls_58_pc62_;
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_147_58_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_147_58_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_58 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_58_spec_probe_[0], lanxls_nx_147_58_spec_probe_[1], lanxls_nx_147_58_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 58..93). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_58_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_58(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -123983,9 +120557,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_58_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -123996,9 +120567,6 @@ if (*lanxls_view_.quantum) {
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_58_spec_probe_[2]++; }
-#endif
 lanxls_iter_58_:;
 lanxls_b23_ = __builtin_isless(lanxls_d22_, lanxls_d12_);
 laNXLS_TICK(); laNXLS_RETIRE(58);
@@ -124292,511 +120860,6 @@ s[26] = bender_wrap_boolean(lanxls_b26_);
 s[27] = bender_wrap_number(lanxls_d27_);
 s[28] = bender_wrap_number(lanxls_d28_);
 s[29] = bender_wrap_number(lanxls_d29_);
-s[30] = bender_wrap_boolean(lanxls_b30_);
-if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-94);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-94);
-#endif
-}
-laNXLS_RETIRE(91);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(62);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(62);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(62);
-lanxls_done_ = 0;
-goto lanxls_58_pc62_;
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_RECHUNK
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_147_58_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 58..93). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_58(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_147_58_probe_[(R) == -1 ? 0 : (R) <= -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_147_retired[K] == UINT64_MAX) lanx_147_retired_overflow[K] = 1; else lanx_147_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_147_58_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_147_58_spec_, __ATOMIC_RELAXED)) return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[10], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[12], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[13], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[14], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[15], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[21], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[22], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[16], BENDER_ARRAY)) { if (bender_checktype(s[16], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[17], BENDER_ARRAY) && !bender_checktype(s[17], BENDER_TUPLE)) { if (bender_checktype(s[17], BENDER_BUFFER) || bender_checktype(s[17], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e16_; int32_t lanxls_n16_;
-if (bender_checktype(s[16], BENDER_ARRAY)) { lanxls_e16_ = bender_unwrap_array(s[16])->data; lanxls_n16_ = bender_unwrap_array(s[16])->count; }
-else { lanxls_e16_ = bender_unwrap_tuple(s[16]); lanxls_n16_ = bender_tuple_length(lanxls_e16_); }
-(void)lanxls_e16_; (void)lanxls_n16_;
-const Bender *lanxls_e17_; int32_t lanxls_n17_;
-if (bender_checktype(s[17], BENDER_ARRAY)) { lanxls_e17_ = bender_unwrap_array(s[17])->data; lanxls_n17_ = bender_unwrap_array(s[17])->count; }
-else { lanxls_e17_ = bender_unwrap_tuple(s[17]); lanxls_n17_ = bender_tuple_length(lanxls_e17_); }
-(void)lanxls_e17_; (void)lanxls_n17_;
-int lanxls_w26_ = 0;
-int lanxls_w27_ = 0;
-int lanxls_w28_ = 0;
-int lanxls_w29_ = 0;
-int lanxls_w30_ = 0;
-int lanxls_w31_ = 0;
-int lanxls_w32_ = 0;
-int lanxls_w33_ = 0;
-int lanxls_w34_ = 0;
-int lanxls_b23_ = 0;
-int lanxls_b26_ = 0;
-int lanxls_b30_ = 0;
-int lanxls_b33_ = 0;
-double lanxls_d10_ = bender_unwrap_number(s[10]);
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d12_ = bender_unwrap_number(s[12]);
-int64_t lanxls_d12_l = 0; (void)lanxls_d12_l;
-double lanxls_d13_ = bender_unwrap_number(s[13]);
-int64_t lanxls_d13_l = 0; (void)lanxls_d13_l;
-double lanxls_d14_ = bender_unwrap_number(s[14]);
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d15_ = bender_unwrap_number(s[15]);
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d21_ = bender_unwrap_number(s[21]);
-int64_t lanxls_d21_l = 0; (void)lanxls_d21_l;
-double lanxls_d22_ = bender_unwrap_number(s[22]);
-int64_t lanxls_d22_l = 0; (void)lanxls_d22_l;
-double lanxls_d24_ = 0.0;
-int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
-double lanxls_d25_ = 0.0;
-int64_t lanxls_d25_l = 0; (void)lanxls_d25_l;
-double lanxls_d27_ = 0.0;
-int64_t lanxls_d27_l = 0; (void)lanxls_d27_l;
-double lanxls_d28_ = 0.0;
-int64_t lanxls_d28_l = 0; (void)lanxls_d28_l;
-double lanxls_d29_ = 0.0;
-int64_t lanxls_d29_l = 0; (void)lanxls_d29_l;
-double lanxls_d31_ = 0.0;
-int64_t lanxls_d31_l = 0; (void)lanxls_d31_l;
-double lanxls_d32_ = 0.0;
-int64_t lanxls_d32_l = 0; (void)lanxls_d32_l;
-double lanxls_d34_ = 0.0;
-int64_t lanxls_d34_l = 0; (void)lanxls_d34_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_58_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_58_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d12_, -2147483648.0, 2147483647.0, 0, &lanxls_d12_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_58_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, -2147483648.0, 2147483647.0, 0, &lanxls_d13_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_58_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d14_, -2147483648.0, 2147483647.0, 0, &lanxls_d14_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_58_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d22_, -2147483648.0, 2147483647.0, 0, &lanxls_d22_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_58_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_58_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_58_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_58_spec_probe_[0]++; }
-#endif
-lanxls_iter_58_:;
-lanxls_b23_ = (lanxls_d22_l < lanxls_d12_l);
-laNXLS_TICK(); laNXLS_RETIRE(58);
-if (!lanxls_b23_) {
-laNXLS_TICK(); laNXLS_RETIRE(59);
-if (lanxls_it_) {
-  s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-  s[23] = bender_wrap_boolean(lanxls_b23_);
-  s[24] = bender_wrap_number(lanxls_d24_);
-  s[25] = bender_wrap_number(lanxls_d25_);
-  s[26] = bender_wrap_boolean(lanxls_b26_);
-  if (lanxls_w27_) s[27] = bender_wrap_number(lanxls_d27_);
-  if (lanxls_w28_) s[28] = bender_wrap_number(lanxls_d28_);
-  if (lanxls_w29_) s[29] = bender_wrap_number(lanxls_d29_);
-  if (lanxls_w30_) s[30] = bender_wrap_boolean(lanxls_b30_);
-  if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-  if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-  if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-  if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-} else {
-  s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-  s[23] = bender_wrap_boolean(lanxls_b23_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(94);
-}
-laNXLS_TICK(); laNXLS_RETIRE(59);
-lanxls_d24_ = lanxls_d22_;
-lanxls_d24_l = lanxls_d22_l;
-laNXLS_TICK(); laNXLS_RETIRE(60);
-lanxls_d25_ = laNXLS_OPAQUE(0.0); lanxls_d25_l = 0;
-laNXLS_TICK(); laNXLS_RETIRE(61);
-lanxls_58_pc62_:;
-lanxls_b26_ = (lanxls_d25_l < lanxls_d13_l);
-lanxls_w26_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(62);
-laNXLS_TICK(); laNXLS_RETIRE(63);
-if (!lanxls_b26_) goto lanxls_58_pc92_;
-lanxls_d27_ = lanxls_d13_ * lanxls_d21_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(64);
-lanxls_d28_ = lanxls_d25_ + lanxls_d27_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(65);
-lanxls_d27_ = lanxls_d10_ * lanxls_d28_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(66);
-lanxls_d28_ = lanxls_d15_ + lanxls_d27_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(67);
-lanxls_d27_ = lanxls_d12_ * lanxls_d28_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(68);
-lanxls_d28_ = lanxls_d24_ + lanxls_d27_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(69);
-lanxls_d27_ = lanxls_d14_ * lanxls_d28_;
-lanxls_w27_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(70);
-lanxls_d28_ = lanxls_d12_ * lanxls_d21_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(71);
-lanxls_d29_ = lanxls_d24_ + lanxls_d28_;
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(72);
-lanxls_d28_ = lanxls_d13_ * lanxls_d29_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(73);
-lanxls_d29_ = lanxls_d25_ + lanxls_d28_;
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(74);
-lanxls_d28_ = lanxls_d14_ * lanxls_d29_;
-lanxls_w28_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(75);
-lanxls_d29_ = laNXLS_OPAQUE(0.0); lanxls_d29_l = 0;
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(76);
-lanxls_58_pc77_:;
-lanxls_b30_ = (lanxls_d29_l < lanxls_d14_l);
-lanxls_w30_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(77);
-laNXLS_TICK(); laNXLS_RETIRE(78);
-if (!lanxls_b30_) goto lanxls_58_pc90_;
-lanxls_d31_ = lanxls_d27_ + lanxls_d29_;
-lanxls_w31_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(79);
-lanxls_d32_ = lanxls_d28_ + lanxls_d29_;
-lanxls_w32_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(80);
-lanxls_b33_ = (lanxls_d8_l != lanxls_d6_l);
-lanxls_w33_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(81);
-laNXLS_TICK(); laNXLS_RETIRE(82);
-if (!lanxls_b33_) goto lanxls_58_pc86_;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_58_83_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_58_83_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-lanxls_w34_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(83);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_58_84_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d32_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_58_84_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(84);
-laNXLS_TICK(); laNXLS_RETIRE(85);
-goto lanxls_58_pc88_;
-lanxls_58_pc86_:;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_58_86_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_58_86_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-lanxls_w34_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(86);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_58_87_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d31_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_58_87_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(87);
-lanxls_58_pc88_:;
-{ int64_t lanxls_ir_ = lanxls_d29_l + INT64_C(1);
-lanxls_d29_ = lanxls_i2d(lanxls_ir_);
-lanxls_d29_l = lanxls_ir_; }
-lanxls_w29_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(88);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(89); goto lanxls_58_pc77_; }
-goto lanxls_bx_58_89_;
-lanxls_58_pc90_:;
-{ int64_t lanxls_ir_ = lanxls_d25_l + INT64_C(1);
-lanxls_d25_ = lanxls_i2d(lanxls_ir_);
-lanxls_d25_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(90);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(91); goto lanxls_58_pc62_; }
-goto lanxls_bx_58_91_;
-lanxls_58_pc92_:;
-{ int64_t lanxls_ir_ = lanxls_d22_l + INT64_C(1);
-lanxls_d22_ = lanxls_i2d(lanxls_ir_);
-lanxls_d22_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(92);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1) || laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(93); goto lanxls_iter_58_; }
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-if (lanxls_w27_) s[27] = bender_wrap_number(lanxls_d27_);
-if (lanxls_w28_) s[28] = bender_wrap_number(lanxls_d28_);
-if (lanxls_w29_) s[29] = bender_wrap_number(lanxls_d29_);
-if (lanxls_w30_) s[30] = bender_wrap_boolean(lanxls_b30_);
-if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(93);
-goto lanxls_top_58_;
-lanxls_xb_58_83_:;
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(83);
-lanxls_xb_58_84_:;
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(84);
-lanxls_xb_58_86_:;
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(86);
-lanxls_xb_58_87_:;
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(87);
-lanxls_bx_58_89_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(89); goto lanxls_58_pc77_; }
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-92);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-92);
-#endif
-}
-laNXLS_RETIRE(89);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(77);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(77);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(77);
-lanxls_done_ = 0;
-goto lanxls_58_pc77_;
-lanxls_bx_58_91_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(91); goto lanxls_58_pc62_; }
-s[22] = bender_wrap_number(lanxls_i2d(lanxls_d22_l));
-s[23] = bender_wrap_boolean(lanxls_b23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
 s[30] = bender_wrap_boolean(lanxls_b30_);
 if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
 if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
@@ -125228,14 +121291,8 @@ goto lanxls_62_pc77_;
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_147_62_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_147_62_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_62 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_62_spec_probe_[0], lanxls_nx_147_62_spec_probe_[1], lanxls_nx_147_62_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 62..91). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_62_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_62(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -125347,9 +121404,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_62_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -125360,9 +121414,6 @@ if (*lanxls_view_.quantum) {
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_62_spec_probe_[2]++; }
-#endif
 lanxls_iter_62_:;
 lanxls_b26_ = __builtin_isless(lanxls_d25_, lanxls_d13_);
 laNXLS_TICK(); laNXLS_RETIRE(62);
@@ -125568,409 +121619,6 @@ s[26] = bender_wrap_boolean(lanxls_b26_);
 s[27] = bender_wrap_number(lanxls_d27_);
 s[28] = bender_wrap_number(lanxls_d28_);
 s[29] = bender_wrap_number(lanxls_d29_);
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-92);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-92);
-#endif
-}
-laNXLS_RETIRE(89);
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(77);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(77);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(77);
-lanxls_done_ = 0;
-goto lanxls_62_pc77_;
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_RECHUNK
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_147_62_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 62..91). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_62(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_147_62_probe_[(R) == -1 ? 0 : (R) <= -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#define laNXLS_RECHUNK(K) (!lanxls_last_ && (bender_native_view_consume(&lanxls_view_, lanxls_done_), lanxls_done_ = 0, lanxls_rechunk_(&lanxls_view_, &lanxls_cap_, &lanxls_last_, 128) && (K) <= lanxls_cap_ - lanxls_last_))
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_147_retired[K] == UINT64_MAX) lanx_147_retired_overflow[K] = 1; else lanx_147_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_147_62_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_147_62_spec_, __ATOMIC_RELAXED)) return lanxls_nx_147_62_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[10], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[12], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[13], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[14], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[15], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[21], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[24], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[25], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[16], BENDER_ARRAY)) { if (bender_checktype(s[16], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[17], BENDER_ARRAY) && !bender_checktype(s[17], BENDER_TUPLE)) { if (bender_checktype(s[17], BENDER_BUFFER) || bender_checktype(s[17], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e16_; int32_t lanxls_n16_;
-if (bender_checktype(s[16], BENDER_ARRAY)) { lanxls_e16_ = bender_unwrap_array(s[16])->data; lanxls_n16_ = bender_unwrap_array(s[16])->count; }
-else { lanxls_e16_ = bender_unwrap_tuple(s[16]); lanxls_n16_ = bender_tuple_length(lanxls_e16_); }
-(void)lanxls_e16_; (void)lanxls_n16_;
-const Bender *lanxls_e17_; int32_t lanxls_n17_;
-if (bender_checktype(s[17], BENDER_ARRAY)) { lanxls_e17_ = bender_unwrap_array(s[17])->data; lanxls_n17_ = bender_unwrap_array(s[17])->count; }
-else { lanxls_e17_ = bender_unwrap_tuple(s[17]); lanxls_n17_ = bender_tuple_length(lanxls_e17_); }
-(void)lanxls_e17_; (void)lanxls_n17_;
-int lanxls_w30_ = 0;
-int lanxls_w31_ = 0;
-int lanxls_w32_ = 0;
-int lanxls_w33_ = 0;
-int lanxls_w34_ = 0;
-int lanxls_b26_ = 0;
-int lanxls_b30_ = 0;
-int lanxls_b33_ = 0;
-double lanxls_d10_ = bender_unwrap_number(s[10]);
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d12_ = bender_unwrap_number(s[12]);
-int64_t lanxls_d12_l = 0; (void)lanxls_d12_l;
-double lanxls_d13_ = bender_unwrap_number(s[13]);
-int64_t lanxls_d13_l = 0; (void)lanxls_d13_l;
-double lanxls_d14_ = bender_unwrap_number(s[14]);
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d15_ = bender_unwrap_number(s[15]);
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d21_ = bender_unwrap_number(s[21]);
-int64_t lanxls_d21_l = 0; (void)lanxls_d21_l;
-double lanxls_d24_ = bender_unwrap_number(s[24]);
-int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
-double lanxls_d25_ = bender_unwrap_number(s[25]);
-int64_t lanxls_d25_l = 0; (void)lanxls_d25_l;
-double lanxls_d27_ = 0.0;
-int64_t lanxls_d27_l = 0; (void)lanxls_d27_l;
-double lanxls_d28_ = 0.0;
-int64_t lanxls_d28_l = 0; (void)lanxls_d28_l;
-double lanxls_d29_ = 0.0;
-int64_t lanxls_d29_l = 0; (void)lanxls_d29_l;
-double lanxls_d31_ = 0.0;
-int64_t lanxls_d31_l = 0; (void)lanxls_d31_l;
-double lanxls_d32_ = 0.0;
-int64_t lanxls_d32_l = 0; (void)lanxls_d32_l;
-double lanxls_d34_ = 0.0;
-int64_t lanxls_d34_l = 0; (void)lanxls_d34_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_62_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_62_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_62_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_62_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, -2147483648.0, 2147483647.0, 0, &lanxls_d13_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_62_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_62_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d14_, -2147483648.0, 2147483647.0, 0, &lanxls_d14_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_62_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_62_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d25_, -2147483648.0, 2147483647.0, 0, &lanxls_d25_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_62_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_62_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_62_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-if (lanxls_cap_ - lanxls_last_ < 0) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_62_spec_probe_[0]++; }
-#endif
-lanxls_iter_62_:;
-lanxls_b26_ = (lanxls_d25_l < lanxls_d13_l);
-laNXLS_TICK(); laNXLS_RETIRE(62);
-if (!lanxls_b26_) {
-laNXLS_TICK(); laNXLS_RETIRE(63);
-if (lanxls_it_) {
-  s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-  s[26] = bender_wrap_boolean(lanxls_b26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-  if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-  if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-  if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-  if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-} else {
-  s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-  s[26] = bender_wrap_boolean(lanxls_b26_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(92);
-}
-laNXLS_TICK(); laNXLS_RETIRE(63);
-lanxls_d27_ = lanxls_d13_ * lanxls_d21_;
-laNXLS_TICK(); laNXLS_RETIRE(64);
-lanxls_d28_ = lanxls_d25_ + lanxls_d27_;
-laNXLS_TICK(); laNXLS_RETIRE(65);
-lanxls_d27_ = lanxls_d10_ * lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(66);
-lanxls_d28_ = lanxls_d15_ + lanxls_d27_;
-laNXLS_TICK(); laNXLS_RETIRE(67);
-lanxls_d27_ = lanxls_d12_ * lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(68);
-lanxls_d28_ = lanxls_d24_ + lanxls_d27_;
-laNXLS_TICK(); laNXLS_RETIRE(69);
-lanxls_d27_ = lanxls_d14_ * lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(70);
-lanxls_d28_ = lanxls_d12_ * lanxls_d21_;
-laNXLS_TICK(); laNXLS_RETIRE(71);
-lanxls_d29_ = lanxls_d24_ + lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(72);
-lanxls_d28_ = lanxls_d13_ * lanxls_d29_;
-laNXLS_TICK(); laNXLS_RETIRE(73);
-lanxls_d29_ = lanxls_d25_ + lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(74);
-lanxls_d28_ = lanxls_d14_ * lanxls_d29_;
-laNXLS_TICK(); laNXLS_RETIRE(75);
-lanxls_d29_ = laNXLS_OPAQUE(0.0); lanxls_d29_l = 0;
-laNXLS_TICK(); laNXLS_RETIRE(76);
-lanxls_62_pc77_:;
-lanxls_b30_ = (lanxls_d29_l < lanxls_d14_l);
-lanxls_w30_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(77);
-laNXLS_TICK(); laNXLS_RETIRE(78);
-if (!lanxls_b30_) goto lanxls_62_pc90_;
-lanxls_d31_ = lanxls_d27_ + lanxls_d29_;
-lanxls_w31_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(79);
-lanxls_d32_ = lanxls_d28_ + lanxls_d29_;
-lanxls_w32_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(80);
-lanxls_b33_ = (lanxls_d8_l != lanxls_d6_l);
-lanxls_w33_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(81);
-laNXLS_TICK(); laNXLS_RETIRE(82);
-if (!lanxls_b33_) goto lanxls_62_pc86_;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_62_83_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_62_83_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-lanxls_w34_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(83);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_62_84_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d32_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_62_84_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(84);
-laNXLS_TICK(); laNXLS_RETIRE(85);
-goto lanxls_62_pc88_;
-lanxls_62_pc86_:;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_62_86_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_62_86_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-lanxls_w34_ = 1;
-laNXLS_TICK(); laNXLS_RETIRE(86);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_62_87_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d31_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_62_87_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(87);
-lanxls_62_pc88_:;
-{ int64_t lanxls_ir_ = lanxls_d29_l + INT64_C(1);
-lanxls_d29_ = lanxls_i2d(lanxls_ir_);
-lanxls_d29_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(88);
-laNXLS_TICK(); laNXLS_EDGE();
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1)) { lanxls_done_++; laNXLS_RETIRE(89); goto lanxls_62_pc77_; }
-goto lanxls_bx_62_89_;
-lanxls_62_pc90_:;
-{ int64_t lanxls_ir_ = lanxls_d25_l + INT64_C(1);
-lanxls_d25_ = lanxls_i2d(lanxls_ir_);
-lanxls_d25_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(90);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (__builtin_expect(lanxls_done_ + 1 <= lanxls_cap_ - lanxls_last_, 1) || laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(91); goto lanxls_iter_62_; }
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-if (lanxls_w31_) s[31] = bender_wrap_number(lanxls_d31_);
-if (lanxls_w32_) s[32] = bender_wrap_number(lanxls_d32_);
-if (lanxls_w33_) s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-if (bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(91);
-goto lanxls_top_62_;
-lanxls_xb_62_83_:;
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(83);
-lanxls_xb_62_84_:;
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(84);
-lanxls_xb_62_86_:;
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-if (lanxls_w34_) s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(86);
-lanxls_xb_62_87_:;
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(87);
-lanxls_bx_62_89_:;
-if (laNXLS_RECHUNK(1)) { lanxls_done_++; laNXLS_RETIRE(89); goto lanxls_62_pc77_; }
-s[25] = bender_wrap_number(lanxls_i2d(lanxls_d25_l));
-s[26] = bender_wrap_boolean(lanxls_b26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
 s[30] = bender_wrap_boolean(lanxls_b30_);
 s[31] = bender_wrap_number(lanxls_d31_);
 s[32] = bender_wrap_number(lanxls_d32_);
@@ -126290,14 +121938,8 @@ laNXLS_RETURN(87);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_147_77_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_147_77_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_77 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_77_spec_probe_[0], lanxls_nx_147_77_spec_probe_[1], lanxls_nx_147_77_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 77..89). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_77_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_77(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -126384,9 +122026,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_77_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -126396,9 +122035,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_77_spec_probe_[2]++; }
-#endif
 lanxls_iter_77_:;
 lanxls_b30_ = __builtin_isless(lanxls_d29_, lanxls_d14_);
 laNXLS_TICK(); laNXLS_RETIRE(77);
@@ -126539,290 +122175,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(86);
 lanxls_xb_77_87_:;
 s[29] = bender_wrap_number(lanxls_d29_);
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(87);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_147_77_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 77..89). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_77(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_147_77_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_147_retired[K] == UINT64_MAX) lanx_147_retired_overflow[K] = 1; else lanx_147_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_147_77_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_147_77_spec_, __ATOMIC_RELAXED)) return lanxls_nx_147_77_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[8], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[14], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[27], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[28], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[29], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[16], BENDER_ARRAY)) { if (bender_checktype(s[16], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[17], BENDER_ARRAY) && !bender_checktype(s[17], BENDER_TUPLE)) { if (bender_checktype(s[17], BENDER_BUFFER) || bender_checktype(s[17], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e16_; int32_t lanxls_n16_;
-if (bender_checktype(s[16], BENDER_ARRAY)) { lanxls_e16_ = bender_unwrap_array(s[16])->data; lanxls_n16_ = bender_unwrap_array(s[16])->count; }
-else { lanxls_e16_ = bender_unwrap_tuple(s[16]); lanxls_n16_ = bender_tuple_length(lanxls_e16_); }
-(void)lanxls_e16_; (void)lanxls_n16_;
-const Bender *lanxls_e17_; int32_t lanxls_n17_;
-if (bender_checktype(s[17], BENDER_ARRAY)) { lanxls_e17_ = bender_unwrap_array(s[17])->data; lanxls_n17_ = bender_unwrap_array(s[17])->count; }
-else { lanxls_e17_ = bender_unwrap_tuple(s[17]); lanxls_n17_ = bender_tuple_length(lanxls_e17_); }
-(void)lanxls_e17_; (void)lanxls_n17_;
-int lanxls_b30_ = 0;
-int lanxls_b33_ = 0;
-double lanxls_d14_ = bender_unwrap_number(s[14]);
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d27_ = bender_unwrap_number(s[27]);
-int64_t lanxls_d27_l = 0; (void)lanxls_d27_l;
-double lanxls_d28_ = bender_unwrap_number(s[28]);
-int64_t lanxls_d28_l = 0; (void)lanxls_d28_l;
-double lanxls_d29_ = bender_unwrap_number(s[29]);
-int64_t lanxls_d29_l = 0; (void)lanxls_d29_l;
-double lanxls_d31_ = 0.0;
-int64_t lanxls_d31_l = 0; (void)lanxls_d31_l;
-double lanxls_d32_ = 0.0;
-int64_t lanxls_d32_l = 0; (void)lanxls_d32_l;
-double lanxls_d34_ = 0.0;
-int64_t lanxls_d34_l = 0; (void)lanxls_d34_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d8_ = bender_unwrap_number(s[8]);
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_77_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_77_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_77_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_77_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d14_, -2147483648.0, 2147483647.0, 0, &lanxls_d14_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_77_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_77_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d29_, -2147483648.0, 2147483647.0, 0, &lanxls_d29_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_147_77_spec_probe_[1]++;
-#endif
-return lanxls_nx_147_77_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_77_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_147_77_spec_probe_[0]++; }
-#endif
-lanxls_iter_77_:;
-lanxls_b30_ = (lanxls_d29_l < lanxls_d14_l);
-laNXLS_TICK(); laNXLS_RETIRE(77);
-if (!lanxls_b30_) {
-laNXLS_TICK(); laNXLS_RETIRE(78);
-if (lanxls_it_) {
-  s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-  s[32] = bender_wrap_number(lanxls_d32_);
-  s[33] = bender_wrap_boolean(lanxls_b33_);
-  s[34] = bender_wrap_number(lanxls_d34_);
-} else {
-  s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(90);
-}
-laNXLS_TICK(); laNXLS_RETIRE(78);
-lanxls_d31_ = lanxls_d27_ + lanxls_d29_;
-laNXLS_TICK(); laNXLS_RETIRE(79);
-lanxls_d32_ = lanxls_d28_ + lanxls_d29_;
-laNXLS_TICK(); laNXLS_RETIRE(80);
-lanxls_b33_ = (lanxls_d8_l != lanxls_d6_l);
-laNXLS_TICK(); laNXLS_RETIRE(81);
-laNXLS_TICK(); laNXLS_RETIRE(82);
-if (!lanxls_b33_) goto lanxls_77_pc86_;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_77_83_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_77_83_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(83);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_77_84_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d32_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_77_84_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(84);
-laNXLS_TICK(); laNXLS_RETIRE(85);
-goto lanxls_77_pc88_;
-lanxls_77_pc86_:;
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d32_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n17_) goto lanxls_xb_77_86_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e17_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_77_86_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d34_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(86);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n16_) goto lanxls_xb_77_87_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e16_)[lanxls_ix_] = bender_wrap_number(lanxls_d34_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[16], bender_wrap_number(lanxls_d31_), bender_wrap_number(lanxls_d34_))) goto lanxls_xb_77_87_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(87);
-lanxls_77_pc88_:;
-{ int64_t lanxls_ir_ = lanxls_d29_l + INT64_C(1);
-lanxls_d29_ = lanxls_i2d(lanxls_ir_);
-lanxls_d29_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(88);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(89); goto lanxls_iter_77_; }
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(89);
-goto lanxls_top_77_;
-lanxls_xb_77_83_:;
-if (lanxls_it_) {
-  s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-  s[32] = bender_wrap_number(lanxls_d32_);
-  s[33] = bender_wrap_boolean(lanxls_b33_);
-  s[34] = bender_wrap_number(lanxls_d34_);
-} else {
-  s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-  s[32] = bender_wrap_number(lanxls_d32_);
-  s[33] = bender_wrap_boolean(lanxls_b33_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(83);
-lanxls_xb_77_84_:;
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-s[30] = bender_wrap_boolean(lanxls_b30_);
-s[31] = bender_wrap_number(lanxls_d31_);
-s[32] = bender_wrap_number(lanxls_d32_);
-s[33] = bender_wrap_boolean(lanxls_b33_);
-s[34] = bender_wrap_number(lanxls_d34_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(84);
-lanxls_xb_77_86_:;
-if (lanxls_it_) {
-  s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-  s[32] = bender_wrap_number(lanxls_d32_);
-  s[33] = bender_wrap_boolean(lanxls_b33_);
-  s[34] = bender_wrap_number(lanxls_d34_);
-} else {
-  s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
-  s[30] = bender_wrap_boolean(lanxls_b30_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-  s[32] = bender_wrap_number(lanxls_d32_);
-  s[33] = bender_wrap_boolean(lanxls_b33_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(86);
-lanxls_xb_77_87_:;
-s[29] = bender_wrap_number(lanxls_i2d(lanxls_d29_l));
 s[30] = bender_wrap_boolean(lanxls_b30_);
 s[31] = bender_wrap_number(lanxls_d31_);
 s[32] = bender_wrap_number(lanxls_d32_);
@@ -129532,7 +124884,7 @@ static void __attribute__((destructor)) lanxls_nx_151_22_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_151_22 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_151_22_spec_probe_[0], lanxls_nx_151_22_spec_probe_[1], lanxls_nx_151_22_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 22..29). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 22..29). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_151_22_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -131079,7 +126431,7 @@ static void __attribute__((destructor)) lanxls_nx_152_57_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_152_57 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_152_57_spec_probe_[0], lanxls_nx_152_57_spec_probe_[1], lanxls_nx_152_57_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 57..65). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 57..65). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_57_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -131768,7 +127120,7 @@ static void __attribute__((destructor)) lanxls_nx_152_67_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_152_67 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_152_67_spec_probe_[0], lanxls_nx_152_67_spec_probe_[1], lanxls_nx_152_67_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 67..77). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 67..77). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_67_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -132453,7 +127805,7 @@ static void __attribute__((destructor)) lanxls_nx_152_79_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_152_79 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_152_79_spec_probe_[0], lanxls_nx_152_79_spec_probe_[1], lanxls_nx_152_79_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 79..86). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 79..86). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_79_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -139133,7 +134485,7 @@ static void __attribute__((destructor)) lanxls_nx_160_64_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_160_64 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_160_64_spec_probe_[0], lanxls_nx_160_64_spec_probe_[1], lanxls_nx_160_64_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 64..71). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 64..71). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_160_64_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -141679,7 +137031,7 @@ static void __attribute__((destructor)) lanxls_nx_162_2_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_162_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_162_2_spec_probe_[0], lanxls_nx_162_2_spec_probe_[1], lanxls_nx_162_2_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..36). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..36). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_162_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -146097,14 +141449,8 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_165_1_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_165_1_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_165_1 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_165_1_spec_probe_[0], lanxls_nx_165_1_spec_probe_[1], lanxls_nx_165_1_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_165_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_165_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -146185,9 +141531,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_1_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -146197,9 +141540,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_165_1_spec_probe_[2]++; }
-#endif
 lanxls_iter_1_:;
 lanxls_b7_ = __builtin_isless(lanxls_d6_, lanxls_d5_);
 laNXLS_TICK(); laNXLS_RETIRE(1);
@@ -146273,206 +141613,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(6);
 lanxls_xb_1_7_:;
 s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_boolean(lanxls_b7_);
-s[8] = bender_wrap_number(lanxls_d8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(7);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_165_1_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_165_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_165_1_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_165_retired[K] == UINT64_MAX) lanx_165_retired_overflow[K] = 1; else lanx_165_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() laNXLS_RETURN(-1)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_165_1_spec_, __ATOMIC_RELAXED)) return lanxls_nx_165_1_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-BenderTVec *lanxls_tv0_ = lanxls_tv_(s[0], TV_F64);
-if (!lanxls_tv0_) laNXLS_RETURN(-1);
-double *lanxls_e0_ = (double *)lanxls_tv0_->data; int64_t lanxls_n0_ = lanxls_tv0_->length;
-(void)lanxls_e0_; (void)lanxls_n0_;
-BenderTVec *lanxls_tv2_ = lanxls_tv_(s[2], TV_F64);
-if (!lanxls_tv2_) laNXLS_RETURN(-1);
-double *lanxls_e2_ = (double *)lanxls_tv2_->data; int64_t lanxls_n2_ = lanxls_tv2_->length;
-(void)lanxls_e2_; (void)lanxls_n2_;
-int lanxls_b7_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d8_ = 0.0;
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_165_1_spec_probe_[1]++;
-#endif
-return lanxls_nx_165_1_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_165_1_spec_probe_[1]++;
-#endif
-return lanxls_nx_165_1_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_1_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_165_1_spec_probe_[0]++; }
-#endif
-lanxls_iter_1_:;
-lanxls_b7_ = (lanxls_d6_l < lanxls_d5_l);
-laNXLS_TICK(); laNXLS_RETIRE(1);
-if (!lanxls_b7_) {
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-  s[7] = bender_wrap_boolean(lanxls_b7_);
-  s[8] = bender_wrap_number(lanxls_d8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-} else {
-  s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-  s[7] = bender_wrap_boolean(lanxls_b7_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(10);
-}
-laNXLS_TICK(); laNXLS_RETIRE(2);
-lanxls_d8_ = lanxls_d1_ + lanxls_d6_;
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d9_ = lanxls_d6_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_d10_ = lanxls_d3_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(5);
-{
-  double lanxls_ky_ = lanxls_d10_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n2_))) goto lanxls_xb_1_6_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_6_;
-  lanxls_d9_ = lanxls_ld_f64_(lanxls_e2_, lanxls_ix_);
-}
-laNXLS_TICK(); laNXLS_RETIRE(6);
-{
-  double lanxls_ky_ = lanxls_d8_;
-  if (!(__builtin_isgreaterequal(lanxls_ky_, 0.0) && __builtin_isless(lanxls_ky_, (double)lanxls_n0_))) goto lanxls_xb_1_7_;
-  int64_t lanxls_ix_ = (int64_t)lanxls_ky_;
-  if ((double)lanxls_ix_ != lanxls_ky_) goto lanxls_xb_1_7_;
-  lanxls_e0_[lanxls_ix_] = lanxls_d9_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(7);
-{ int64_t lanxls_ir_ = lanxls_d6_l + INT64_C(1);
-lanxls_d6_ = lanxls_i2d(lanxls_ir_);
-lanxls_d6_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(8);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_boolean(lanxls_b7_);
-s[8] = bender_wrap_number(lanxls_d8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(9);
-goto lanxls_top_1_;
-lanxls_xb_1_6_:;
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_boolean(lanxls_b7_);
-s[8] = bender_wrap_number(lanxls_d8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(6);
-lanxls_xb_1_7_:;
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
 s[7] = bender_wrap_boolean(lanxls_b7_);
 s[8] = bender_wrap_number(lanxls_d8_);
 s[9] = bender_wrap_number(lanxls_d9_);
@@ -147188,14 +142328,8 @@ laNXLS_RETURN(7);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_166_1_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_166_1_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_166_1 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_166_1_spec_probe_[0], lanxls_nx_166_1_spec_probe_[1], lanxls_nx_166_1_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_166_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_166_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -147278,9 +142412,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_1_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -147290,9 +142421,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_166_1_spec_probe_[2]++; }
-#endif
 lanxls_iter_1_:;
 lanxls_b7_ = __builtin_isless(lanxls_d6_, lanxls_d5_);
 laNXLS_TICK(); laNXLS_RETIRE(1);
@@ -147370,212 +142498,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(6);
 lanxls_xb_1_7_:;
 s[6] = bender_wrap_number(lanxls_d6_);
-s[7] = bender_wrap_boolean(lanxls_b7_);
-s[8] = bender_wrap_number(lanxls_d8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(7);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_166_1_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_166_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_166_1_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_166_retired[K] == UINT64_MAX) lanx_166_retired_overflow[K] = 1; else lanx_166_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_166_1_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_166_1_spec_, __ATOMIC_RELAXED)) return lanxls_nx_166_1_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[1], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[5], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[6], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[0], BENDER_ARRAY)) { if (bender_checktype(s[0], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[2], BENDER_ARRAY) && !bender_checktype(s[2], BENDER_TUPLE)) { if (bender_checktype(s[2], BENDER_BUFFER) || bender_checktype(s[2], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e0_; int32_t lanxls_n0_;
-if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
-else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
-(void)lanxls_e0_; (void)lanxls_n0_;
-const Bender *lanxls_e2_; int32_t lanxls_n2_;
-if (bender_checktype(s[2], BENDER_ARRAY)) { lanxls_e2_ = bender_unwrap_array(s[2])->data; lanxls_n2_ = bender_unwrap_array(s[2])->count; }
-else { lanxls_e2_ = bender_unwrap_tuple(s[2]); lanxls_n2_ = bender_tuple_length(lanxls_e2_); }
-(void)lanxls_e2_; (void)lanxls_n2_;
-int lanxls_b7_ = 0;
-double lanxls_d1_ = bender_unwrap_number(s[1]);
-int64_t lanxls_d1_l = 0; (void)lanxls_d1_l;
-double lanxls_d10_ = 0.0;
-int64_t lanxls_d10_l = 0; (void)lanxls_d10_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-double lanxls_d5_ = bender_unwrap_number(s[5]);
-int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-double lanxls_d6_ = bender_unwrap_number(s[6]);
-int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
-double lanxls_d8_ = 0.0;
-int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-double lanxls_d9_ = 0.0;
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_166_1_spec_probe_[1]++;
-#endif
-return lanxls_nx_166_1_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_166_1_spec_probe_[1]++;
-#endif
-return lanxls_nx_166_1_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_1_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_166_1_spec_probe_[0]++; }
-#endif
-lanxls_iter_1_:;
-lanxls_b7_ = (lanxls_d6_l < lanxls_d5_l);
-laNXLS_TICK(); laNXLS_RETIRE(1);
-if (!lanxls_b7_) {
-laNXLS_TICK(); laNXLS_RETIRE(2);
-if (lanxls_it_) {
-  s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-  s[7] = bender_wrap_boolean(lanxls_b7_);
-  s[8] = bender_wrap_number(lanxls_d8_);
-  s[9] = bender_wrap_number(lanxls_d9_);
-  s[10] = bender_wrap_number(lanxls_d10_);
-} else {
-  s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-  s[7] = bender_wrap_boolean(lanxls_b7_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(10);
-}
-laNXLS_TICK(); laNXLS_RETIRE(2);
-lanxls_d8_ = lanxls_d1_ + lanxls_d6_;
-laNXLS_TICK(); laNXLS_RETIRE(3);
-lanxls_d9_ = lanxls_d6_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(4);
-lanxls_d10_ = lanxls_d3_ + lanxls_d9_;
-laNXLS_TICK(); laNXLS_RETIRE(5);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d10_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n2_) goto lanxls_xb_1_6_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e2_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_1_6_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d9_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(6);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d8_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_1_7_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e0_)[lanxls_ix_] = bender_wrap_number(lanxls_d9_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[0], bender_wrap_number(lanxls_d8_), bender_wrap_number(lanxls_d9_))) goto lanxls_xb_1_7_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(7);
-{ int64_t lanxls_ir_ = lanxls_d6_l + INT64_C(1);
-lanxls_d6_ = lanxls_i2d(lanxls_ir_);
-lanxls_d6_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(8);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(9); goto lanxls_iter_1_; }
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_boolean(lanxls_b7_);
-s[8] = bender_wrap_number(lanxls_d8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(9);
-goto lanxls_top_1_;
-lanxls_xb_1_6_:;
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
-s[7] = bender_wrap_boolean(lanxls_b7_);
-s[8] = bender_wrap_number(lanxls_d8_);
-s[9] = bender_wrap_number(lanxls_d9_);
-s[10] = bender_wrap_number(lanxls_d10_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(6);
-lanxls_xb_1_7_:;
-s[6] = bender_wrap_number(lanxls_i2d(lanxls_d6_l));
 s[7] = bender_wrap_boolean(lanxls_b7_);
 s[8] = bender_wrap_number(lanxls_d8_);
 s[9] = bender_wrap_number(lanxls_d9_);
@@ -150573,7 +145495,7 @@ static void __attribute__((destructor)) lanxls_nx_220_37_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_220_37 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_220_37_spec_probe_[0], lanxls_nx_220_37_spec_probe_[1], lanxls_nx_220_37_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 37..62). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 37..62). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_220_37_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -154547,14 +149469,8 @@ laNXLS_RETURN(20);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_223_11_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_223_11_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_223_11 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_223_11_spec_probe_[0], lanxls_nx_223_11_spec_probe_[1], lanxls_nx_223_11_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 11..24). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_11_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_11(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -154640,9 +149556,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_11_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -154652,9 +149565,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_223_11_spec_probe_[2]++; }
-#endif
 lanxls_iter_11_:;
 lanxls_b16_ = __builtin_isless(lanxls_d15_, lanxls_d4_);
 laNXLS_TICK(); laNXLS_RETIRE(11);
@@ -154757,240 +149667,6 @@ laNXLS_RETURN(16);
 lanxls_xb_11_20_:;
 s[14] = bender_wrap_number(lanxls_d14_);
 s[15] = bender_wrap_number(lanxls_d15_);
-s[16] = bender_wrap_boolean(lanxls_b16_);
-s[17] = bender_wrap_number(lanxls_d17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(20);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_223_11_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 11..24). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_11(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_223_11_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_223_retired[K] == UINT64_MAX) lanx_223_retired_overflow[K] = 1; else lanx_223_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_223_11_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_223_11_spec_, __ATOMIC_RELAXED)) return lanxls_nx_223_11_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[4], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[12], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[14], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[15], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[0], BENDER_ARRAY) && !bender_checktype(s[0], BENDER_TUPLE)) { if (bender_checktype(s[0], BENDER_BUFFER) || bender_checktype(s[0], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[1], BENDER_ARRAY) && !bender_checktype(s[1], BENDER_TUPLE)) { if (bender_checktype(s[1], BENDER_BUFFER) || bender_checktype(s[1], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e0_; int32_t lanxls_n0_;
-if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
-else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
-(void)lanxls_e0_; (void)lanxls_n0_;
-const Bender *lanxls_e1_; int32_t lanxls_n1_;
-if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
-else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
-(void)lanxls_e1_; (void)lanxls_n1_;
-int lanxls_b16_ = 0;
-double lanxls_d12_ = bender_unwrap_number(s[12]);
-int64_t lanxls_d12_l = 0; (void)lanxls_d12_l;
-double lanxls_d14_ = bender_unwrap_number(s[14]);
-int64_t lanxls_d14_l = 0; (void)lanxls_d14_l;
-double lanxls_d15_ = bender_unwrap_number(s[15]);
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d17_ = 0.0;
-int64_t lanxls_d17_l = 0; (void)lanxls_d17_l;
-double lanxls_d18_ = 0.0;
-int64_t lanxls_d18_l = 0; (void)lanxls_d18_l;
-double lanxls_d19_ = 0.0;
-int64_t lanxls_d19_l = 0; (void)lanxls_d19_l;
-double lanxls_d2_ = bender_unwrap_number(s[2]);
-int64_t lanxls_d2_l = 0; (void)lanxls_d2_l;
-double lanxls_d3_ = bender_unwrap_number(s[3]);
-int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
-double lanxls_d4_ = bender_unwrap_number(s[4]);
-int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
-if (!lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_223_11_spec_probe_[1]++;
-#endif
-return lanxls_nx_223_11_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d15_, -2147483648.0, 2147483647.0, 0, &lanxls_d15_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_223_11_spec_probe_[1]++;
-#endif
-return lanxls_nx_223_11_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_11_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_223_11_spec_probe_[0]++; }
-#endif
-lanxls_iter_11_:;
-lanxls_b16_ = (lanxls_d15_l < lanxls_d4_l);
-laNXLS_TICK(); laNXLS_RETIRE(11);
-if (!lanxls_b16_) {
-laNXLS_TICK(); laNXLS_RETIRE(12);
-if (lanxls_it_) {
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_i2d(lanxls_d15_l));
-  s[16] = bender_wrap_boolean(lanxls_b16_);
-  s[17] = bender_wrap_number(lanxls_d17_);
-  s[18] = bender_wrap_number(lanxls_d18_);
-  s[19] = bender_wrap_number(lanxls_d19_);
-} else {
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_i2d(lanxls_d15_l));
-  s[16] = bender_wrap_boolean(lanxls_b16_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(25);
-}
-laNXLS_TICK(); laNXLS_RETIRE(12);
-lanxls_d17_ = lanxls_d3_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(13);
-lanxls_d18_ = lanxls_d2_ + lanxls_d17_;
-laNXLS_TICK(); laNXLS_RETIRE(14);
-lanxls_d18_ = lanxls_d18_ + lanxls_d15_;
-laNXLS_TICK(); laNXLS_RETIRE(15);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d18_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_11_16_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_11_16_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d17_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(16);
-lanxls_d18_ = lanxls_d12_ * lanxls_d4_;
-laNXLS_TICK(); laNXLS_RETIRE(17);
-lanxls_d19_ = lanxls_d2_ + lanxls_d18_;
-laNXLS_TICK(); laNXLS_RETIRE(18);
-lanxls_d19_ = lanxls_d19_ + lanxls_d15_;
-laNXLS_TICK(); laNXLS_RETIRE(19);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d19_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_11_20_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e1_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_11_20_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d18_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(20);
-lanxls_d19_ = lanxls_d17_ * lanxls_d18_;
-laNXLS_TICK(); laNXLS_RETIRE(21);
-lanxls_d14_ = lanxls_d14_ + lanxls_d19_;
-laNXLS_TICK(); laNXLS_RETIRE(22);
-{ int64_t lanxls_ir_ = lanxls_d15_l + INT64_C(1);
-lanxls_d15_ = lanxls_i2d(lanxls_ir_);
-lanxls_d15_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(23);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(24); goto lanxls_iter_11_; }
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_i2d(lanxls_d15_l));
-s[16] = bender_wrap_boolean(lanxls_b16_);
-s[17] = bender_wrap_number(lanxls_d17_);
-s[18] = bender_wrap_number(lanxls_d18_);
-s[19] = bender_wrap_number(lanxls_d19_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(24);
-goto lanxls_top_11_;
-lanxls_xb_11_16_:;
-if (lanxls_it_) {
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_i2d(lanxls_d15_l));
-  s[16] = bender_wrap_boolean(lanxls_b16_);
-  s[17] = bender_wrap_number(lanxls_d17_);
-  s[18] = bender_wrap_number(lanxls_d18_);
-  s[19] = bender_wrap_number(lanxls_d19_);
-} else {
-  s[14] = bender_wrap_number(lanxls_d14_);
-  s[15] = bender_wrap_number(lanxls_i2d(lanxls_d15_l));
-  s[16] = bender_wrap_boolean(lanxls_b16_);
-  s[17] = bender_wrap_number(lanxls_d17_);
-  s[18] = bender_wrap_number(lanxls_d18_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(16);
-lanxls_xb_11_20_:;
-s[14] = bender_wrap_number(lanxls_d14_);
-s[15] = bender_wrap_number(lanxls_i2d(lanxls_d15_l));
 s[16] = bender_wrap_boolean(lanxls_b16_);
 s[17] = bender_wrap_number(lanxls_d17_);
 s[18] = bender_wrap_number(lanxls_d18_);
@@ -155198,7 +149874,7 @@ static void __attribute__((destructor)) lanxls_nx_223_61_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_223_61 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_223_61_spec_probe_[0], lanxls_nx_223_61_spec_probe_[1], lanxls_nx_223_61_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 61..67). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 61..67). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_61_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -157307,14 +151983,8 @@ laNXLS_RETURN(27);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_224_15_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_224_15_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_224_15 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_224_15_spec_probe_[0], lanxls_nx_224_15_spec_probe_[1], lanxls_nx_224_15_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 15..29). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_15_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_15(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -157409,9 +152079,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_15_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -157421,9 +152088,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_224_15_spec_probe_[2]++; }
-#endif
 lanxls_iter_15_:;
 lanxls_b25_ = __builtin_isless(lanxls_d24_, lanxls_d9_);
 laNXLS_TICK(); laNXLS_RETIRE(15);
@@ -157588,313 +152252,6 @@ laNXLS_RETURN(24);
 lanxls_xb_15_27_:;
 s[23] = bender_wrap_number(lanxls_d23_);
 s[24] = bender_wrap_number(lanxls_d24_);
-s[25] = bender_wrap_boolean(lanxls_b25_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[30] = bender_wrap_number(lanxls_d30_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(27);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_224_15_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 15..29). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_15(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_224_15_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_224_retired[K] == UINT64_MAX) lanx_224_retired_overflow[K] = 1; else lanx_224_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_224_15_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_224_15_spec_, __ATOMIC_RELAXED)) return lanxls_nx_224_15_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[9], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[15], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[21], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[22], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[23], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[24], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[2], BENDER_ARRAY) && !bender_checktype(s[2], BENDER_TUPLE)) { if (bender_checktype(s[2], BENDER_BUFFER) || bender_checktype(s[2], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[3], BENDER_ARRAY) && !bender_checktype(s[3], BENDER_TUPLE)) { if (bender_checktype(s[3], BENDER_BUFFER) || bender_checktype(s[3], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[6], BENDER_ARRAY)) { if (bender_checktype(s[6], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e2_; int32_t lanxls_n2_;
-if (bender_checktype(s[2], BENDER_ARRAY)) { lanxls_e2_ = bender_unwrap_array(s[2])->data; lanxls_n2_ = bender_unwrap_array(s[2])->count; }
-else { lanxls_e2_ = bender_unwrap_tuple(s[2]); lanxls_n2_ = bender_tuple_length(lanxls_e2_); }
-(void)lanxls_e2_; (void)lanxls_n2_;
-const Bender *lanxls_e3_; int32_t lanxls_n3_;
-if (bender_checktype(s[3], BENDER_ARRAY)) { lanxls_e3_ = bender_unwrap_array(s[3])->data; lanxls_n3_ = bender_unwrap_array(s[3])->count; }
-else { lanxls_e3_ = bender_unwrap_tuple(s[3]); lanxls_n3_ = bender_tuple_length(lanxls_e3_); }
-(void)lanxls_e3_; (void)lanxls_n3_;
-const Bender *lanxls_e6_; int32_t lanxls_n6_;
-if (bender_checktype(s[6], BENDER_ARRAY)) { lanxls_e6_ = bender_unwrap_array(s[6])->data; lanxls_n6_ = bender_unwrap_array(s[6])->count; }
-else { lanxls_e6_ = bender_unwrap_tuple(s[6]); lanxls_n6_ = bender_tuple_length(lanxls_e6_); }
-(void)lanxls_e6_; (void)lanxls_n6_;
-int lanxls_b25_ = 0;
-double lanxls_d15_ = bender_unwrap_number(s[15]);
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d21_ = bender_unwrap_number(s[21]);
-int64_t lanxls_d21_l = 0; (void)lanxls_d21_l;
-double lanxls_d22_ = bender_unwrap_number(s[22]);
-int64_t lanxls_d22_l = 0; (void)lanxls_d22_l;
-double lanxls_d23_ = bender_unwrap_number(s[23]);
-int64_t lanxls_d23_l = 0; (void)lanxls_d23_l;
-double lanxls_d24_ = bender_unwrap_number(s[24]);
-int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
-double lanxls_d26_ = 0.0;
-int64_t lanxls_d26_l = 0; (void)lanxls_d26_l;
-double lanxls_d27_ = 0.0;
-int64_t lanxls_d27_l = 0; (void)lanxls_d27_l;
-double lanxls_d28_ = 0.0;
-int64_t lanxls_d28_l = 0; (void)lanxls_d28_l;
-double lanxls_d29_ = 0.0;
-int64_t lanxls_d29_l = 0; (void)lanxls_d29_l;
-double lanxls_d30_ = 0.0;
-int64_t lanxls_d30_l = 0; (void)lanxls_d30_l;
-double lanxls_d9_ = bender_unwrap_number(s[9]);
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_224_15_spec_probe_[1]++;
-#endif
-return lanxls_nx_224_15_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d24_, -2147483648.0, 2147483647.0, 0, &lanxls_d24_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_224_15_spec_probe_[1]++;
-#endif
-return lanxls_nx_224_15_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_15_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_224_15_spec_probe_[0]++; }
-#endif
-lanxls_iter_15_:;
-lanxls_b25_ = (lanxls_d24_l < lanxls_d9_l);
-laNXLS_TICK(); laNXLS_RETIRE(15);
-if (!lanxls_b25_) {
-laNXLS_TICK(); laNXLS_RETIRE(16);
-if (lanxls_it_) {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[30] = bender_wrap_number(lanxls_d30_);
-} else {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(30);
-}
-laNXLS_TICK(); laNXLS_RETIRE(16);
-lanxls_d26_ = lanxls_d15_ + lanxls_d24_;
-laNXLS_TICK(); laNXLS_RETIRE(17);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_15_18_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_15_18_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d27_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(18);
-lanxls_d26_ = lanxls_d22_ + lanxls_d24_;
-laNXLS_TICK(); laNXLS_RETIRE(19);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n2_) goto lanxls_xb_15_20_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e2_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_15_20_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d28_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(20);
-lanxls_d26_ = lanxls_d27_ * lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(21);
-lanxls_d23_ = lanxls_d23_ + lanxls_d26_;
-laNXLS_TICK(); laNXLS_RETIRE(22);
-lanxls_d26_ = lanxls_d22_ + lanxls_d24_;
-laNXLS_TICK(); laNXLS_RETIRE(23);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_15_24_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e6_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_15_24_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d29_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(24);
-lanxls_d28_ = lanxls_d21_ * lanxls_d27_;
-laNXLS_TICK(); laNXLS_RETIRE(25);
-lanxls_d30_ = lanxls_d29_ + lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(26);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n6_) goto lanxls_xb_15_27_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e6_)[lanxls_ix_] = bender_wrap_number(lanxls_d30_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[6], bender_wrap_number(lanxls_d26_), bender_wrap_number(lanxls_d30_))) goto lanxls_xb_15_27_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(27);
-{ int64_t lanxls_ir_ = lanxls_d24_l + INT64_C(1);
-lanxls_d24_ = lanxls_i2d(lanxls_ir_);
-lanxls_d24_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(28);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(29); goto lanxls_iter_15_; }
-s[23] = bender_wrap_number(lanxls_d23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-s[25] = bender_wrap_boolean(lanxls_b25_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[30] = bender_wrap_number(lanxls_d30_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(29);
-goto lanxls_top_15_;
-lanxls_xb_15_18_:;
-if (lanxls_it_) {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[30] = bender_wrap_number(lanxls_d30_);
-} else {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(18);
-lanxls_xb_15_20_:;
-if (lanxls_it_) {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[30] = bender_wrap_number(lanxls_d30_);
-} else {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(20);
-lanxls_xb_15_24_:;
-if (lanxls_it_) {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[30] = bender_wrap_number(lanxls_d30_);
-} else {
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
-  s[25] = bender_wrap_boolean(lanxls_b25_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(24);
-lanxls_xb_15_27_:;
-s[23] = bender_wrap_number(lanxls_d23_);
-s[24] = bender_wrap_number(lanxls_i2d(lanxls_d24_l));
 s[25] = bender_wrap_boolean(lanxls_b25_);
 s[26] = bender_wrap_number(lanxls_d26_);
 s[27] = bender_wrap_number(lanxls_d27_);
@@ -158260,14 +152617,8 @@ laNXLS_RETURN(63);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_224_50_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_224_50_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_224_50 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_224_50_spec_probe_[0], lanxls_nx_224_50_spec_probe_[1], lanxls_nx_224_50_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 50..65). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_50_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_50(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -158364,9 +152715,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_50_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -158376,9 +152724,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_224_50_spec_probe_[2]++; }
-#endif
 lanxls_iter_50_:;
 lanxls_b24_ = __builtin_isless(lanxls_d21_, lanxls_d9_);
 laNXLS_TICK(); laNXLS_RETIRE(50);
@@ -158565,337 +152910,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(60);
 lanxls_xb_50_63_:;
 s[21] = bender_wrap_number(lanxls_d21_);
-s[24] = bender_wrap_boolean(lanxls_b24_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[31] = bender_wrap_number(lanxls_d31_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(63);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_224_50_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 50..65). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_50(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_224_50_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_224_retired[K] == UINT64_MAX) lanx_224_retired_overflow[K] = 1; else lanx_224_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_224_50_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_224_50_spec_, __ATOMIC_RELAXED)) return lanxls_nx_224_50_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[9], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[15], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[21], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[22], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[23], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[0], BENDER_ARRAY) && !bender_checktype(s[0], BENDER_TUPLE)) { if (bender_checktype(s[0], BENDER_BUFFER) || bender_checktype(s[0], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[1], BENDER_ARRAY) && !bender_checktype(s[1], BENDER_TUPLE)) { if (bender_checktype(s[1], BENDER_BUFFER) || bender_checktype(s[1], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[4], BENDER_ARRAY)) { if (bender_checktype(s[4], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[5], BENDER_ARRAY)) { if (bender_checktype(s[5], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e0_; int32_t lanxls_n0_;
-if (bender_checktype(s[0], BENDER_ARRAY)) { lanxls_e0_ = bender_unwrap_array(s[0])->data; lanxls_n0_ = bender_unwrap_array(s[0])->count; }
-else { lanxls_e0_ = bender_unwrap_tuple(s[0]); lanxls_n0_ = bender_tuple_length(lanxls_e0_); }
-(void)lanxls_e0_; (void)lanxls_n0_;
-const Bender *lanxls_e1_; int32_t lanxls_n1_;
-if (bender_checktype(s[1], BENDER_ARRAY)) { lanxls_e1_ = bender_unwrap_array(s[1])->data; lanxls_n1_ = bender_unwrap_array(s[1])->count; }
-else { lanxls_e1_ = bender_unwrap_tuple(s[1]); lanxls_n1_ = bender_tuple_length(lanxls_e1_); }
-(void)lanxls_e1_; (void)lanxls_n1_;
-const Bender *lanxls_e4_; int32_t lanxls_n4_;
-if (bender_checktype(s[4], BENDER_ARRAY)) { lanxls_e4_ = bender_unwrap_array(s[4])->data; lanxls_n4_ = bender_unwrap_array(s[4])->count; }
-else { lanxls_e4_ = bender_unwrap_tuple(s[4]); lanxls_n4_ = bender_tuple_length(lanxls_e4_); }
-(void)lanxls_e4_; (void)lanxls_n4_;
-const Bender *lanxls_e5_; int32_t lanxls_n5_;
-if (bender_checktype(s[5], BENDER_ARRAY)) { lanxls_e5_ = bender_unwrap_array(s[5])->data; lanxls_n5_ = bender_unwrap_array(s[5])->count; }
-else { lanxls_e5_ = bender_unwrap_tuple(s[5]); lanxls_n5_ = bender_tuple_length(lanxls_e5_); }
-(void)lanxls_e5_; (void)lanxls_n5_;
-int lanxls_b24_ = 0;
-double lanxls_d15_ = bender_unwrap_number(s[15]);
-int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
-double lanxls_d21_ = bender_unwrap_number(s[21]);
-int64_t lanxls_d21_l = 0; (void)lanxls_d21_l;
-double lanxls_d22_ = bender_unwrap_number(s[22]);
-int64_t lanxls_d22_l = 0; (void)lanxls_d22_l;
-double lanxls_d23_ = bender_unwrap_number(s[23]);
-int64_t lanxls_d23_l = 0; (void)lanxls_d23_l;
-double lanxls_d26_ = 0.0;
-int64_t lanxls_d26_l = 0; (void)lanxls_d26_l;
-double lanxls_d27_ = 0.0;
-int64_t lanxls_d27_l = 0; (void)lanxls_d27_l;
-double lanxls_d28_ = 0.0;
-int64_t lanxls_d28_l = 0; (void)lanxls_d28_l;
-double lanxls_d29_ = 0.0;
-int64_t lanxls_d29_l = 0; (void)lanxls_d29_l;
-double lanxls_d31_ = 0.0;
-int64_t lanxls_d31_l = 0; (void)lanxls_d31_l;
-double lanxls_d9_ = bender_unwrap_number(s[9]);
-int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_224_50_spec_probe_[1]++;
-#endif
-return lanxls_nx_224_50_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d21_, -2147483648.0, 2147483647.0, 0, &lanxls_d21_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_224_50_spec_probe_[1]++;
-#endif
-return lanxls_nx_224_50_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_50_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_224_50_spec_probe_[0]++; }
-#endif
-lanxls_iter_50_:;
-lanxls_b24_ = (lanxls_d21_l < lanxls_d9_l);
-laNXLS_TICK(); laNXLS_RETIRE(50);
-if (!lanxls_b24_) {
-laNXLS_TICK(); laNXLS_RETIRE(51);
-if (lanxls_it_) {
-  s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-  s[24] = bender_wrap_boolean(lanxls_b24_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-} else {
-  s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-  s[24] = bender_wrap_boolean(lanxls_b24_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(66);
-}
-laNXLS_TICK(); laNXLS_RETIRE(51);
-lanxls_d31_ = lanxls_d15_ + lanxls_d21_;
-laNXLS_TICK(); laNXLS_RETIRE(52);
-lanxls_d26_ = lanxls_d22_ + lanxls_d21_;
-laNXLS_TICK(); laNXLS_RETIRE(53);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_50_54_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e4_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_50_54_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d27_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(54);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n1_) goto lanxls_xb_50_55_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e1_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_50_55_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d28_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(55);
-lanxls_d29_ = lanxls_d23_ * lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(56);
-lanxls_d28_ = lanxls_d27_ + lanxls_d29_;
-laNXLS_TICK(); laNXLS_RETIRE(57);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n4_) goto lanxls_xb_50_58_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e4_)[lanxls_ix_] = bender_wrap_number(lanxls_d28_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[4], bender_wrap_number(lanxls_d31_), bender_wrap_number(lanxls_d28_))) goto lanxls_xb_50_58_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(58);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n5_) goto lanxls_xb_50_59_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e5_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_50_59_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d27_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(59);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d31_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n0_) goto lanxls_xb_50_60_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e0_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_50_60_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d28_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(60);
-lanxls_d29_ = lanxls_d23_ * lanxls_d28_;
-laNXLS_TICK(); laNXLS_RETIRE(61);
-lanxls_d28_ = lanxls_d27_ + lanxls_d29_;
-laNXLS_TICK(); laNXLS_RETIRE(62);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d26_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n5_) goto lanxls_xb_50_63_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e5_)[lanxls_ix_] = bender_wrap_number(lanxls_d28_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[5], bender_wrap_number(lanxls_d26_), bender_wrap_number(lanxls_d28_))) goto lanxls_xb_50_63_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(63);
-{ int64_t lanxls_ir_ = lanxls_d21_l + INT64_C(1);
-lanxls_d21_ = lanxls_i2d(lanxls_ir_);
-lanxls_d21_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(64);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(65); goto lanxls_iter_50_; }
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[24] = bender_wrap_boolean(lanxls_b24_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[31] = bender_wrap_number(lanxls_d31_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(65);
-goto lanxls_top_50_;
-lanxls_xb_50_54_:;
-if (lanxls_it_) {
-  s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-  s[24] = bender_wrap_boolean(lanxls_b24_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-} else {
-  s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-  s[24] = bender_wrap_boolean(lanxls_b24_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(54);
-lanxls_xb_50_55_:;
-if (lanxls_it_) {
-  s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-  s[24] = bender_wrap_boolean(lanxls_b24_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[28] = bender_wrap_number(lanxls_d28_);
-  s[29] = bender_wrap_number(lanxls_d29_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-} else {
-  s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-  s[24] = bender_wrap_boolean(lanxls_b24_);
-  s[26] = bender_wrap_number(lanxls_d26_);
-  s[27] = bender_wrap_number(lanxls_d27_);
-  s[31] = bender_wrap_number(lanxls_d31_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(55);
-lanxls_xb_50_58_:;
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[24] = bender_wrap_boolean(lanxls_b24_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[31] = bender_wrap_number(lanxls_d31_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(58);
-lanxls_xb_50_59_:;
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[24] = bender_wrap_boolean(lanxls_b24_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[31] = bender_wrap_number(lanxls_d31_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(59);
-lanxls_xb_50_60_:;
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
-s[24] = bender_wrap_boolean(lanxls_b24_);
-s[26] = bender_wrap_number(lanxls_d26_);
-s[27] = bender_wrap_number(lanxls_d27_);
-s[28] = bender_wrap_number(lanxls_d28_);
-s[29] = bender_wrap_number(lanxls_d29_);
-s[31] = bender_wrap_number(lanxls_d31_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(60);
-lanxls_xb_50_63_:;
-s[21] = bender_wrap_number(lanxls_i2d(lanxls_d21_l));
 s[24] = bender_wrap_boolean(lanxls_b24_);
 s[26] = bender_wrap_number(lanxls_d26_);
 s[27] = bender_wrap_number(lanxls_d27_);
@@ -162703,7 +156717,7 @@ static void __attribute__((destructor)) lanxls_nx_229_22_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_229_22 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_229_22_spec_probe_[0], lanxls_nx_229_22_spec_probe_[1], lanxls_nx_229_22_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 22..50). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 22..50). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_22_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -164136,7 +158150,7 @@ static void __attribute__((destructor)) lanxls_nx_229_27_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_229_27 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_229_27_spec_probe_[0], lanxls_nx_229_27_spec_probe_[1], lanxls_nx_229_27_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 27..48). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 27..48). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_27_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -165149,14 +159163,8 @@ laNXLS_RETURN(44);
 #undef laNXLS_ARRAY_PUT
 #undef laNXLS_DIRECT_PUT
 }
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long lanxls_nx_229_36_spec_probe_[3];
-static void __attribute__((destructor)) lanxls_nx_229_36_spec_probe_report(void) {
-  fprintf(stderr, "loop-strip-spec-probe lanxls_nx_229_36 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_229_36_spec_probe_[0], lanxls_nx_229_36_spec_probe_[1], lanxls_nx_229_36_spec_probe_[2]);
-}
-#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 36..46). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_36_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
+static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_36(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
 #pragma clang fp exceptions(strict)
@@ -165246,9 +159254,6 @@ if (!lanxls_vp_) laNXLS_RETURN(-1);
 const BenderNativePollView lanxls_view_ = *lanxls_vp_;
 int lanxls_it_ = 0, lanxls_last_;
 int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
 lanxls_top_36_:;
 lanxls_cap_ = 128; lanxls_last_ = 0;
 if (*lanxls_view_.quantum) {
@@ -165258,9 +159263,6 @@ if (*lanxls_view_.quantum) {
 }
 if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
 lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_229_36_spec_probe_[2]++; }
-#endif
 lanxls_iter_36_:;
 lanxls_b21_ = __builtin_isless(lanxls_d20_, lanxls_d7_);
 laNXLS_TICK(); laNXLS_RETIRE(36);
@@ -165378,260 +159380,6 @@ bender_native_view_consume(&lanxls_view_, lanxls_done_);
 laNXLS_RETURN(42);
 lanxls_xb_36_44_:;
 s[20] = bender_wrap_number(lanxls_d20_);
-s[21] = bender_wrap_boolean(lanxls_b21_);
-s[22] = bender_wrap_number(lanxls_d22_);
-s[23] = bender_wrap_number(lanxls_d23_);
-s[24] = bender_wrap_number(lanxls_d24_);
-s[25] = bender_wrap_number(lanxls_d25_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(44);
-#undef laNXLS_TICK
-#undef laNXLS_EDGE
-#undef laNXLS_ENTRY
-#undef laNXLS_RETURN
-#undef laNXLS_RETIRE
-#undef laNXLS_PROBE
-#undef laNXLS_BYTES
-#undef laNXLS_ARRAY_PUT
-#undef laNXLS_DIRECT_PUT
-}
-static int lanxls_nx_229_36_spec_ = 1;
-/* General unboxed loop strip at an original bytecode loop header (pcs 36..46). */
-static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_36(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
-#pragma STDC FP_CONTRACT OFF
-#if defined(__clang__)
-#pragma clang fp exceptions(strict)
-#endif
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-#define laNXLS_PROBE(R) (lanxls_nx_229_36_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)
-#else
-#define laNXLS_PROBE(R) ((void)0)
-#endif
-#if BENDER_NATIVE_TELEMETRY
-uint64_t lanxls_ops_ = 0, lanxls_edges_ = 0, lanxls_entries_ = 0;
-#define laNXLS_TICK() (lanxls_ops_++)
-#define laNXLS_EDGE() (lanxls_edges_++)
-#define laNXLS_ENTRY() (lanxls_entries_++)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); lanxls_counts_[0] += lanxls_ops_; lanxls_counts_[1] += lanxls_edges_; lanxls_counts_[2] += lanxls_entries_; return (R); } while (0)
-#else
-#define laNXLS_TICK() ((void)0)
-#define laNXLS_EDGE() ((void)0)
-#define laNXLS_ENTRY() ((void)0)
-#define laNXLS_RETURN(R) do { laNXLS_PROBE(R); return (R); } while (0)
-(void)lanxls_counts_;
-#endif
-#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_fast_probe((A), (K), (V), 0, 0)
-#else
-#define laNXLS_ARRAY_PUT(A, K, V) bender_native_array_put_inline((A), (K), (V))
-#endif
-#if (defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-#define laNXLS_DIRECT_PUT 0
-#else
-#define laNXLS_DIRECT_PUT 1
-#endif
-#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS
-#define laNXLS_RETIRE(K) do { if (lanx_229_retired[K] == UINT64_MAX) lanx_229_retired_overflow[K] = 1; else lanx_229_retired[K]++; } while (0)
-#else
-#define laNXLS_RETIRE(K) ((void)0)
-#endif
-#define laNXLS_BYTES() return lanxls_nx_229_36_b(s, d, lanxls_counts_, lanxls_pc_)
-(void)d;
-if (!__atomic_load_n(&lanxls_nx_229_36_spec_, __ATOMIC_RELAXED)) return lanxls_nx_229_36_g(s, d, lanxls_counts_, lanxls_pc_);
-uint64_t lanxls_fpcr_;
-__asm__ volatile("mrs %0, fpcr" : "=r"(lanxls_fpcr_));
-if (lanxls_fpcr_ != 0) laNXLS_RETURN(-1);
-if (!bender_checktype(s[7], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[17], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[18], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[19], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[20], BENDER_NUMBER)) laNXLS_RETURN(-1);
-if (!bender_checktype(s[3], BENDER_ARRAY) && !bender_checktype(s[3], BENDER_TUPLE)) { if (bender_checktype(s[3], BENDER_BUFFER) || bender_checktype(s[3], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[8], BENDER_ARRAY) && !bender_checktype(s[8], BENDER_TUPLE)) { if (bender_checktype(s[8], BENDER_BUFFER) || bender_checktype(s[8], BENDER_STRING)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-if (!bender_checktype(s[10], BENDER_ARRAY)) { if (bender_checktype(s[10], BENDER_BUFFER)) laNXLS_BYTES(); laNXLS_RETURN(-1); }
-const Bender *lanxls_e3_; int32_t lanxls_n3_;
-if (bender_checktype(s[3], BENDER_ARRAY)) { lanxls_e3_ = bender_unwrap_array(s[3])->data; lanxls_n3_ = bender_unwrap_array(s[3])->count; }
-else { lanxls_e3_ = bender_unwrap_tuple(s[3]); lanxls_n3_ = bender_tuple_length(lanxls_e3_); }
-(void)lanxls_e3_; (void)lanxls_n3_;
-const Bender *lanxls_e8_; int32_t lanxls_n8_;
-if (bender_checktype(s[8], BENDER_ARRAY)) { lanxls_e8_ = bender_unwrap_array(s[8])->data; lanxls_n8_ = bender_unwrap_array(s[8])->count; }
-else { lanxls_e8_ = bender_unwrap_tuple(s[8]); lanxls_n8_ = bender_tuple_length(lanxls_e8_); }
-(void)lanxls_e8_; (void)lanxls_n8_;
-const Bender *lanxls_e10_; int32_t lanxls_n10_;
-if (bender_checktype(s[10], BENDER_ARRAY)) { lanxls_e10_ = bender_unwrap_array(s[10])->data; lanxls_n10_ = bender_unwrap_array(s[10])->count; }
-else { lanxls_e10_ = bender_unwrap_tuple(s[10]); lanxls_n10_ = bender_tuple_length(lanxls_e10_); }
-(void)lanxls_e10_; (void)lanxls_n10_;
-int lanxls_b21_ = 0;
-double lanxls_d17_ = bender_unwrap_number(s[17]);
-int64_t lanxls_d17_l = 0; (void)lanxls_d17_l;
-double lanxls_d18_ = bender_unwrap_number(s[18]);
-int64_t lanxls_d18_l = 0; (void)lanxls_d18_l;
-double lanxls_d19_ = bender_unwrap_number(s[19]);
-int64_t lanxls_d19_l = 0; (void)lanxls_d19_l;
-double lanxls_d20_ = bender_unwrap_number(s[20]);
-int64_t lanxls_d20_l = 0; (void)lanxls_d20_l;
-double lanxls_d22_ = 0.0;
-int64_t lanxls_d22_l = 0; (void)lanxls_d22_l;
-double lanxls_d23_ = 0.0;
-int64_t lanxls_d23_l = 0; (void)lanxls_d23_l;
-double lanxls_d24_ = 0.0;
-int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
-double lanxls_d25_ = 0.0;
-int64_t lanxls_d25_l = 0; (void)lanxls_d25_l;
-double lanxls_d7_ = bender_unwrap_number(s[7]);
-int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_229_36_spec_probe_[1]++;
-#endif
-return lanxls_nx_229_36_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d20_, -2147483648.0, 2147483647.0, 0, &lanxls_d20_l)) {
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-lanxls_nx_229_36_spec_probe_[1]++;
-#endif
-return lanxls_nx_229_36_g(s, d, lanxls_counts_, lanxls_pc_);}
-const BenderNativePollView *lanxls_vp_ = bender_native_poll_cache_view(lanxls_pc_);
-if (!lanxls_vp_) laNXLS_RETURN(-1);
-const BenderNativePollView lanxls_view_ = *lanxls_vp_;
-int lanxls_it_ = 0, lanxls_last_;
-int32_t lanxls_cap_, lanxls_done_;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-int lanxls_probed_ = 0;
-#endif
-lanxls_top_36_:;
-lanxls_cap_ = 128; lanxls_last_ = 0;
-if (*lanxls_view_.quantum) {
-  int32_t lanxls_rem_ = *lanxls_view_.remaining;
-  if (lanxls_rem_ < 1) laNXLS_RETURN(-1);
-  if (lanxls_cap_ >= lanxls_rem_) { lanxls_cap_ = lanxls_rem_; lanxls_last_ = 1; }
-}
-if (!bender_native_view_room(&lanxls_view_, lanxls_cap_ - lanxls_last_)) laNXLS_RETURN(-1);
-lanxls_done_ = 0;
-#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-if (!lanxls_probed_) { lanxls_probed_ = 1; lanxls_nx_229_36_spec_probe_[0]++; }
-#endif
-lanxls_iter_36_:;
-lanxls_b21_ = (lanxls_d20_l < lanxls_d7_l);
-laNXLS_TICK(); laNXLS_RETIRE(36);
-if (!lanxls_b21_) {
-laNXLS_TICK(); laNXLS_RETIRE(37);
-if (lanxls_it_) {
-  s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-  s[21] = bender_wrap_boolean(lanxls_b21_);
-  s[22] = bender_wrap_number(lanxls_d22_);
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_d24_);
-  s[25] = bender_wrap_number(lanxls_d25_);
-} else {
-  s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-  s[21] = bender_wrap_boolean(lanxls_b21_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(47);
-}
-laNXLS_TICK(); laNXLS_RETIRE(37);
-lanxls_d22_ = lanxls_d19_ + lanxls_d20_;
-laNXLS_TICK(); laNXLS_RETIRE(38);
-lanxls_d23_ = lanxls_d18_ + lanxls_d20_;
-laNXLS_TICK(); laNXLS_RETIRE(39);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n3_) goto lanxls_xb_36_40_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e3_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_36_40_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d24_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(40);
-lanxls_d23_ = lanxls_d17_ + lanxls_d20_;
-laNXLS_TICK(); laNXLS_RETIRE(41);
-{
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d23_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n8_) goto lanxls_xb_36_42_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  double lanxls_rv_;
-  Bender lanxls_el_ = lanxls_e8_[lanxls_ix_];
-  if (!bender_checktype(lanxls_el_, BENDER_NUMBER)) goto lanxls_xb_36_42_;
-  lanxls_rv_ = bender_unwrap_number(lanxls_el_);
-  lanxls_d25_ = lanxls_rv_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(42);
-lanxls_d23_ = lanxls_d24_ + lanxls_d25_;
-laNXLS_TICK(); laNXLS_RETIRE(43);
-if (laNXLS_DIRECT_PUT) {
-  int64_t lanxls_kv_ = lanxls_key_(lanxls_d22_);
-  if ((uint64_t)lanxls_kv_ >= (uint64_t)lanxls_n10_) goto lanxls_xb_36_44_;
-  int32_t lanxls_ix_ = (int32_t)lanxls_kv_;
-  ((Bender *)lanxls_e10_)[lanxls_ix_] = bender_wrap_number(lanxls_d23_);
-} else {
-if (!laNXLS_ARRAY_PUT(s[10], bender_wrap_number(lanxls_d22_), bender_wrap_number(lanxls_d23_))) goto lanxls_xb_36_44_;
-}
-laNXLS_TICK(); laNXLS_RETIRE(44);
-{ int64_t lanxls_ir_ = lanxls_d20_l + INT64_C(1);
-lanxls_d20_ = lanxls_i2d(lanxls_ir_);
-lanxls_d20_l = lanxls_ir_; }
-laNXLS_TICK(); laNXLS_RETIRE(45);
-laNXLS_EDGE(); laNXLS_TICK(); lanxls_it_ = 1;
-if (++lanxls_done_ < lanxls_cap_) { laNXLS_RETIRE(46); goto lanxls_iter_36_; }
-s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-s[21] = bender_wrap_boolean(lanxls_b21_);
-s[22] = bender_wrap_number(lanxls_d22_);
-s[23] = bender_wrap_number(lanxls_d23_);
-s[24] = bender_wrap_number(lanxls_d24_);
-s[25] = bender_wrap_number(lanxls_d25_);
-bender_native_view_consume(&lanxls_view_, lanxls_done_ - lanxls_last_);
-if (lanxls_last_ && bender_native_view_poll(&lanxls_view_)) {
-#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)
-  do {
-    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) laNXLS_RETURN(-2);
-    laNXLS_ENTRY(); laNXLS_EDGE(); laNXLS_TICK();
-  } while (bender_native_view_poll(&lanxls_view_));
-#else
-  laNXLS_RETURN(-2);
-#endif
-}
-laNXLS_RETIRE(46);
-goto lanxls_top_36_;
-lanxls_xb_36_40_:;
-if (lanxls_it_) {
-  s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-  s[21] = bender_wrap_boolean(lanxls_b21_);
-  s[22] = bender_wrap_number(lanxls_d22_);
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_d24_);
-  s[25] = bender_wrap_number(lanxls_d25_);
-} else {
-  s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-  s[21] = bender_wrap_boolean(lanxls_b21_);
-  s[22] = bender_wrap_number(lanxls_d22_);
-  s[23] = bender_wrap_number(lanxls_d23_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(40);
-lanxls_xb_36_42_:;
-if (lanxls_it_) {
-  s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-  s[21] = bender_wrap_boolean(lanxls_b21_);
-  s[22] = bender_wrap_number(lanxls_d22_);
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_d24_);
-  s[25] = bender_wrap_number(lanxls_d25_);
-} else {
-  s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
-  s[21] = bender_wrap_boolean(lanxls_b21_);
-  s[22] = bender_wrap_number(lanxls_d22_);
-  s[23] = bender_wrap_number(lanxls_d23_);
-  s[24] = bender_wrap_number(lanxls_d24_);
-}
-bender_native_view_consume(&lanxls_view_, lanxls_done_);
-laNXLS_RETURN(42);
-lanxls_xb_36_44_:;
-s[20] = bender_wrap_number(lanxls_i2d(lanxls_d20_l));
 s[21] = bender_wrap_boolean(lanxls_b21_);
 s[22] = bender_wrap_number(lanxls_d22_);
 s[23] = bender_wrap_number(lanxls_d23_);
@@ -167727,7 +161475,7 @@ static void __attribute__((destructor)) lanxls_nx_232_38_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_232_38 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_232_38_spec_probe_[0], lanxls_nx_232_38_spec_probe_[1], lanxls_nx_232_38_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 38..53). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 38..53). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_232_38_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
