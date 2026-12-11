@@ -24,6 +24,8 @@ acceptable. None of these experiments requires removing dynamic values.
 
 **Experiment update:** [the measured feature batch](../../bench/micro/aot-parity/feature-batches/README.md)
 was faster in columns but used more peak process memory when built from records.
-Test direct construction before changing the allocator. The
+The direct-construction follow-up reduced both end-to-end time and peak RSS
+in a bounded VM experiment. No API or allocator change has been qualified.
+A pre-existing AOT-image failure prevents VM/AOT parity on this workload. The
 [scoped-borrow proposal](scoped-borrow-experiments.md) sets separate proof and
 measurement gates for compiler-internal views.

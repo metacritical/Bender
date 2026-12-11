@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import platform
@@ -16,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 PHASES = ("generate", "prepare", "compute", "consume", "from_records", "end_to_end")
-ARMS = ("records", "packed")
+ARMS = ("records", "packed", "direct")
 
 
 def fingerprint(path):
@@ -45,7 +46,7 @@ def oracle(n, passes):
 
 def environment():
     env = {k: v for k, v in os.environ.items() if not k.startswith("BENDER_")}
-    env.update(BENDER_NO_PROFILE="1", BENDER_LANES="0", LC_ALL="C")
+    env.update(BENDER_NO_PROFILE="1", BENDER_LANES="0", BENDER_JIT="off", LC_ALL="C")
     return env
 
 
@@ -70,7 +71,10 @@ def sample(vm, arm, n, passes, expected, memory=False):
         if len(times) != len(PHASES) or not all(t >= 0 for t in times):
             raise ValueError(f"{arm}: invalid phase timings {times}")
         if not memory:
-            return dict(zip(PHASES, times))
+            values = dict(zip(PHASES, times))
+            if arm == "direct":
+                values["from_records"] = None
+            return values
         rss = re.search(r"(\d+)  maximum resident set size", result.stderr)
         kib = re.search(r"rss_kib=(\d+)", result.stderr)
         counts = None
@@ -101,8 +105,9 @@ def main():
     vm_hash = fingerprint(vm)
     expected, text_bytes = oracle(args.rows, args.passes)
     trials = []
+    orders = tuple(itertools.permutations(ARMS))
     for pair in range(args.pairs):
-        order = ARMS if pair % 2 == 0 else ARMS[::-1]
+        order = orders[pair % len(orders)]
         trials.append({arm: sample(vm, arm, args.rows, args.passes, expected) for arm in order})
     memory = {a: sample(vm, a, args.rows, args.passes, expected, memory=True) for a in ARMS}
     cpu = platform.processor()
@@ -113,17 +118,17 @@ def main():
         raise RuntimeError("VM binary changed during measurement")
     receipt = {
         "authorship": "AI-authored benchmark and experiment",
-        "execution": "source on bytecode VM; BENDER_NO_PROFILE=1 BENDER_LANES=0",
+        "execution": "source on bytecode VM; BENDER_NO_PROFILE=1 BENDER_LANES=0 BENDER_JIT=off",
         "vm_version": version, "vm_sha256": vm_hash,
         "batch_sha256": fingerprint(HERE / "batch.ben"), "runner_sha256": fingerprint(Path(__file__)),
         "host": [platform.system(), platform.release(), platform.machine(), cpu],
         "rows": args.rows, "passes": args.passes, "pairs": args.pairs,
-        "order": "fresh processes, sequential, records first in even zero-based pairs",
+        "order": "fresh processes, sequential, cycle through all six permutations of records, packed, direct",
         "wire_validation": "every byte of every timed and diagnostic output equals Python oracle",
         "wire_bytes": len(expected), "wire_sha256": hashlib.sha256(expected).hexdigest(),
         "logical_bytes": {"label_content": text_bytes, "packed_columns": 17 * args.rows + text_bytes},
         "raw_seconds": trials,
-        "median_seconds": {a: {k: statistics.median(t[a][k] for t in trials) for k in PHASES}
+        "median_seconds": {a: {k: (None if trials[0][a][k] is None else statistics.median(t[a][k] for t in trials)) for k in PHASES}
                            for a in ARMS},
         "separate_memory_processes": memory,
     }

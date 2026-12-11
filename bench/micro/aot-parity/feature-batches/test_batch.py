@@ -12,7 +12,7 @@ class BatchTest(unittest.TestCase):
         vm = Path(os.environ.get("FEATURE_BENDER", ROOT / "build/bender")).resolve()
         # Empty/singleton, unchanged input, first clip, multiple alternating clips,
         # and label offsets beyond what would fit in an unsigned 16-bit field.
-        for n, passes in ((0, 1), (1, 0), (311, 0), (311, 1), (311, 2), (10000, 7)):
+        for n, passes in ((0, 1), (1, 0), (2, 0), (311, 0), (311, 1), (311, 2), (10000, 7)):
             expected, text_bytes = oracle(n, passes)
             if n == 10000:
                 self.assertGreater(text_bytes, 65535)

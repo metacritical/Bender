@@ -1,31 +1,39 @@
-# AI-authored VM benchmark. Both arms start with the very same record generator.
+# AI-authored VM benchmark. All arms use the same field generators.
+(defn value-at [i] (/ (- (% (* i 47) 257) 128) 4))
+(defn gain-at [i] (% (* i 7) 17))
+(defn label-at [i]
+  (if (zero? (% i 11)) ""
+    (string (if (zero? (% i 5)) "µ\0" "f:") i
+      (in ["" "/x" "/long"] (% i 3)))))
+
 (defn generate-rows [n]
   (def rows (array/new n))
   (for i 0 n
-    (def text (if (zero? (% i 11)) ""
-                 (string (if (zero? (% i 5)) "µ\0" "f:") i
-                         (in ["" "/x" "/long"] (% i 3)))))
-    (array/push rows @{:value (/ (- (% (* i 47) 257) 128) 4)
-                       :gain (% (* i 7) 17) :label text}))
+    (array/push rows @{:value (value-at i) :gain (gain-at i) :label (label-at i)}))
   rows)
 
-(defn pack [rows]
-  (def n (length rows))
-  (def values (tvec/new :f64 n))
-  (def gains (tvec/new :u8 n))
-  (def offsets (tvec/new :u32 n))
-  (def lengths (tvec/new :u32 n))
-  (def bytes (buffer/new n))
+(defn allocate-columns [n]
+  [(tvec/new :f64 n) (tvec/new :u8 n) (tvec/new :u32 n)
+   (tvec/new :u32 n) (buffer/new n)])
+
+(defn put-row [[values gains offsets lengths bytes] i value gain label]
+  (put values i value)
+  (put gains i gain)
+  (put offsets i (length bytes))
+  (put lengths i (length label))
+  (buffer/push-string bytes label))
+
+(defn generate-packed [n]
+  (def columns (allocate-columns n))
   (for i 0 n
-    (def row (in rows i))
-    (def s (in row :label))
-    (put values i (in row :value))
-    (put gains i (in row :gain))
-    (put offsets i (length bytes))
-    (put lengths i (length s))
-    (buffer/push-string bytes s))
-  # No writes to the label store after this point; offsets are byte offsets.
-  [values gains offsets lengths bytes])
+    (put-row columns i (value-at i) (gain-at i) (label-at i)))
+  columns)
+
+(defn pack [rows]
+  (def columns (allocate-columns (length rows)))
+  (eachp [i row] rows
+    (put-row columns i (in row :value) (in row :gain) (in row :label)))
+  columns)
 
 (defmacro clipped [value gain bias]
   ~(let [x (+ ,value (- ,gain 8) ,bias)]
@@ -64,11 +72,12 @@
           (string/slice bytes start (+ start (in lengths i)))))
   out)
 
-(defn run [packed n passes]
+(defn run [arm n passes]
+  (def packed (not= arm "records"))
   (def start (os/clock :monotonic))
-  (var rows (generate-rows n))
+  (var rows (if (= arm "direct") (generate-packed n) (generate-rows n)))
   (def generated (os/clock :monotonic))
-  (def batch (if packed (pack rows) rows))
+  (def batch (if (= arm "packed") (pack rows) rows))
   (set rows nil)
   (def prepared (os/clock :monotonic))
   (if packed (compute-packed batch passes) (compute-rows batch passes))
@@ -79,10 +88,9 @@
    (- end computed) (- end generated) (- end start)])
 
 (def [arm n-str passes-str outfile] (array/slice (dyn :args) 1))
-(assert (or (= arm "packed") (= arm "records")))
-(def packed (= arm "packed"))
-(run packed 256 2)
+(assert (or (= arm "packed") (= arm "direct") (= arm "records")))
+(run arm 256 2)
 (gccollect)
-(def [out & timings] (run packed (scan-number n-str) (scan-number passes-str)))
+(def [out & timings] (run arm (scan-number n-str) (scan-number passes-str)))
 (each t timings (printf "%.9f" t))
 (with [f (file/open outfile :wb)] (file/write f out))

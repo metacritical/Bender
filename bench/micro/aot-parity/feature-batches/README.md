@@ -12,6 +12,11 @@ bytecode VM (`1.43.0-dev-31b8e34f0`); this is not a native AOT result. The
 worktree base was `a69ee92b7`. [The path-free receipt](receipt.json) identifies
 the measured binary by SHA-256 and contains all samples.
 
+## Original two-arm run
+
+The following numbers and protocol describe the preserved `receipt.json`, not
+the later direct-construction run below.
+
 ## What was timed
 
 Both arms generate the same array of mutable tables, each containing a numeric
@@ -79,3 +84,39 @@ the Python oracle byte for byte. The oracle computes the updates independently
 in integer quarter-units, then encodes the expected fields in row order. Tests
 cover empty and singleton batches, zero, one and multiple passes, and
 string offsets beyond 65,535 bytes.
+
+
+## Follow-up: construct columns directly
+
+The third arm fills the same columns from the same generators without ever
+allocating record tables. It shares the packed compute and consumer with the
+conversion arm. This is an AI-authored library-layout experiment using
+existing Bender primitives, not a new allocator, public column API, or
+change to any of the adoption panels.
+
+On the Apple M2 Pro at `be50b005a` (32,000 rows, 12 passes):
+
+| Representation | Build median | End-to-end median (range) | Peak process RSS |
+|---|---:|---:|---:|
+| Ordinary records | 21.55 ms | 52.41 ms (50.34–62.08) | 19.53 MiB |
+| Pack from records | 26.10 ms | 44.20 ms (42.10–46.85) | 21.83 MiB |
+| Build columns directly | 18.37 ms | 36.33 ms (35.35–41.89) | 15.66 MiB |
+
+Build time is generation plus preparation per trial, then the median.
+Direct construction was approximately 31% faster end to end than records,
+with 20% lower peak process RSS in the separate diagnostic sample. All arms
+wrote the same 683,224-byte result. The [follow-up receipt](direct-receipt.json)
+contains 12 sequential fresh-process blocks cycling through all six orders,
+with `BENDER_JIT=off` and an independent byte oracle on each invocation.
+RSS is a one-process high-water sample per arm, not a live-heap estimate;
+allocation counters were unavailable. These are VM-only results, not
+comparisons with the historical binary or evidence of a default-on win.
+
+**AOT parity is not qualified.** The native build reported no emitted kernels
+for this input and its image failed during warm-up. The plain AOT image of
+both the updated and original two-arm source also failed in `consume-rows`
+with `buffer/push-float64` receiving a tuple instead of a number. To recreate
+the pre-existing failure at this base, extract the original `batch.ben` with
+`git show be50b005a:bench/micro/aot-parity/feature-batches/batch.ben`, build it
+with `build/bender --aot`, then invoke the linked image with
+`records 0 1 OUTPUT`. The VM path matches the byte oracle for all three arms.
