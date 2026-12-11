@@ -24,7 +24,8 @@ ASan/UBSan with strict floating-point flags; it prints its evidence directory.
 registration, discovers `suite-native-pure-leaf-source.ben` (which imports the
 unchanged source-byte/ID fixture), and runs `test-array-ensure`. The latter
 compiles the existing bounded allocator/OOM fixture against the current
-amalgamation with Make's compile/link flags and assertions enabled. It does not
+amalgamation with Make's compile/link flags and assertions enabled, plus the
+inline small-array contract test (`test/c/test-array-inline.c`). It does not
 build the inline8 or sanitizer matrix. The ordinary suite remains PGO-enabled;
 focused test environment controls are not exported into it.
 

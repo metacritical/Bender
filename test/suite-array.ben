@@ -81,8 +81,9 @@
   (def a @[71])
   (array/trim a)
   (assert (= a (array/ensure a 1 growth)) "ensure invalid-growth no-op identity")
+  # 100 exceeds any inline small-array capacity, so this must really resize.
   (assert-error "ensure actual resize rejects nonpositive growth"
-    (array/ensure a 2 growth))
+    (array/ensure a 100 growth))
   (assert (deep= a @[71]) "ensure rejection preserves contents")
   (gccollect)
   (assert (deep= a @[71]) "ensure rejected receiver remains rooted"))

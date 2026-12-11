@@ -906,9 +906,13 @@ test-callable-array: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) bu
 .PHONY: test-array-ensure
 test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
-		-DARRAY_ENSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		-DARRAY_ENSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' -DBENDER_ARRAY_INLINE_MAX=0 \
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DARRAY_INLINE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-array-inline.c $(CLIBS) -o build/test-array-inline
+	BENDER_LANES=0 $(RUN) ./build/test-array-inline
 
 # AI-authored isolated inline8 experiment tests; never enable the shipping build.
 .PHONY: test-array-inline8
@@ -946,6 +950,28 @@ test-array-inline8-promotion: build/c/bender.c
 		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_NURSERY=off BENDER_ARRAY_CELLS=0 \
 			BENDER_ARRAY_INLINE8=$$birth BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
 			./build/test-inline8-promotion $$birth $$cohort || exit 1; \
+	done; done; done
+endif
+
+# AI-authored VM birth/promotion witness for inline small arrays: the same
+# eight-element cohort with inline storage and with classic separate storage
+# (-DBENDER_ARRAY_INLINE_MAX=0). Ported from test-array-inline8-promotion.
+.PHONY: test-array-inline-promotion
+ifeq ($(BENDER_NO_AMALG),1)
+test-array-inline-promotion:
+	@echo 'test-array-inline-promotion requires the full amalgamation' >&2; exit 1
+else
+test-array-inline-promotion: build/c/bender.c
+	@test -z '$(RUN)' || { echo 'test-array-inline-promotion does not support cross-RUN' >&2; exit 1; }
+	@mkdir -p build/array-inline-promotion
+	$(HOSTCC) $(BUILD_CFLAGS) -ffp-contract=off -Isrc/core $(LDFLAGS) \
+		-DARRAY_INLINE_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-inline-promotion.c $(CLIBS) -o build/array-inline-promotion/1
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_ARRAY_INLINE_MAX=0 -ffp-contract=off -Isrc/core $(LDFLAGS) \
+		-DARRAY_INLINE_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-inline-promotion.c $(CLIBS) -o build/array-inline-promotion/0
+	@for birth in 0 1; do for arena in 0 1; do for cohort in keep drop; do \
+		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_NURSERY=off BENDER_ARRAY_CELLS=0 \
+			BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+			./build/array-inline-promotion/$$birth $$birth $$cohort || exit 1; \
 	done; done; done
 endif
 

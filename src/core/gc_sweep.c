@@ -113,6 +113,8 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
 #ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
             if (mem->flags & BENDER_ARRAY_FLAG_INLINE8) break;
 #endif
+            /* AI-authored: inline small-array elements live in the object. */
+            if (mem->flags & BENDER_ARRAY_FLAG_INLINE) break;
             bender_array_cells_free(((BenderArray *) mem)->data);
             break;
         case BENDER_MEMORY_TABLE:

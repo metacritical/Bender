@@ -59,6 +59,55 @@ BenderArray *bender_array_vm8(const Bender *elements) {
 }
 #endif
 
+/* AI-authored: inline small-array storage (array_cells.h). An inline array
+ * fills the slab class its size rounds to. The sizes come in three tiers,
+ * each a compile-time constant so the bump allocation inlines: the class one
+ * element rounds to, the next class up, and the class BENDER_ARRAY_INLINE_MAX
+ * elements round to (tiers that coincide fold together). */
+#define BENDER_ARRAY_INLINE_BYTES(n) (BENDER_ARRAY_INLINE_OFFSET + (size_t) (n) * sizeof(Bender))
+static inline size_t bender_array_inline_fit(size_t bytes) {
+    int cls = bender_gcalloc_fast_class(bytes);
+    return cls >= 0 ? bender_slab_classes[cls] : bytes;
+}
+#define BENDER_ARRAY_INLINE_SLOTS(bytes) \
+    ((int32_t) ((bender_array_inline_fit(bytes) - BENDER_ARRAY_INLINE_OFFSET) / sizeof(Bender)))
+#define BENDER_ARRAY_INLINE_T1 BENDER_ARRAY_INLINE_SLOTS(BENDER_ARRAY_INLINE_BYTES(1))
+#define BENDER_ARRAY_INLINE_T2 BENDER_ARRAY_INLINE_SLOTS(BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T1 + 1))
+#define BENDER_ARRAY_INLINE_T3 BENDER_ARRAY_INLINE_SLOTS(BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_MAX))
+
+/* Allocates an empty inline array with room for n (1..MAX) elements, or
+ * returns NULL when n is outside that range. */
+static inline BenderArray *bender_array_inline_new(enum BenderMemoryType type, int32_t n) {
+#if BENDER_ARRAY_INLINE_MAX > 0
+    BenderArray *array;
+    int32_t slots;
+    if (n < 1 || n > BENDER_ARRAY_INLINE_MAX) return NULL;
+    if (type != BENDER_MEMORY_ARRAY) {
+        slots = n <= BENDER_ARRAY_INLINE_T1 ? BENDER_ARRAY_INLINE_T1
+              : n <= BENDER_ARRAY_INLINE_T2 ? BENDER_ARRAY_INLINE_T2 : BENDER_ARRAY_INLINE_T3;
+        array = bender_gcalloc(type, BENDER_ARRAY_INLINE_BYTES(slots));
+    } else if (n <= BENDER_ARRAY_INLINE_T1) {
+        slots = BENDER_ARRAY_INLINE_T1;
+        array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T1));
+    } else if (n <= BENDER_ARRAY_INLINE_T2) {
+        slots = BENDER_ARRAY_INLINE_T2;
+        array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T2));
+    } else {
+        slots = BENDER_ARRAY_INLINE_T3;
+        array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, BENDER_ARRAY_INLINE_BYTES(BENDER_ARRAY_INLINE_T3));
+    }
+    array->gc.flags |= BENDER_ARRAY_FLAG_INLINE;
+    array->count = 0;
+    array->capacity = slots;
+    array->data = ((BenderArrayInline *) array)->values;
+    return array;
+#else
+    (void) type;
+    (void) n;
+    return NULL;
+#endif
+}
+
 static void bender_array_impl(BenderArray *array, int32_t capacity) {
     Bender *data = NULL;
     if (capacity > 0) {
@@ -75,22 +124,33 @@ static void bender_array_impl(BenderArray *array, int32_t capacity) {
 
 /* Creates a new array */
 BenderArray *bender_array(int32_t capacity) {
-    BenderArray *array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
+    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY, capacity);
+    if (array) return array;
+    array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
     bender_array_impl(array, capacity);
     return array;
 }
 
 /* Creates a new array with weak references */
 BenderArray *bender_array_weak(int32_t capacity) {
-    BenderArray *array = bender_gcalloc(BENDER_MEMORY_ARRAY_WEAK, sizeof(BenderArray));
-    bender_array_impl(array, capacity);
+    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY_WEAK, capacity);
+    if (!array) {
+        array = bender_gcalloc(BENDER_MEMORY_ARRAY_WEAK, sizeof(BenderArray));
+        bender_array_impl(array, capacity);
+    }
     bender_gc_weak_born(array); /* AI-authored: gc_minor_reclaim.c */
     return array;
 }
 
 /* Creates a new array from n elements. */
 BenderArray *bender_array_n(const Bender *elements, int32_t n) {
-    BenderArray *array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
+    BenderArray *array = bender_array_inline_new(BENDER_MEMORY_ARRAY, n);
+    if (array) {
+        array->count = n;
+        memcpy(array->data, elements, sizeof(Bender) * (size_t) n);
+        return array;
+    }
+    array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
     array->capacity = n;
     array->count = n;
     array->data = bender_array_cells_alloc((size_t) n);
@@ -115,8 +175,8 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         bender_panic("array overflow");
     }
     capacity = (int32_t) new_capacity;
-#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
-    if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE8) {
+    /* Inline storage (either layout) spills to a separate buffer. */
+    if (array->gc.flags & BENDER_ARRAY_FLAGS_IN_OBJECT) {
         newData = bender_array_cells_alloc((size_t) capacity);
         if (NULL == newData) {
             BENDER_OUT_OF_MEMORY;
@@ -127,10 +187,9 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         bender_vm.next_collection += (size_t) capacity * sizeof(Bender); BENDER_PRESSURE_CATEGORY((size_t) capacity * sizeof(Bender), BENDER_PRESSURE_ARRAY);
         array->data = newData;
         array->capacity = capacity;
-        array->gc.flags &= ~BENDER_ARRAY_FLAG_INLINE8;
+        array->gc.flags &= ~BENDER_ARRAY_FLAGS_IN_OBJECT;
         return;
     }
-#endif
     newData = bender_array_cells_resize(old, (size_t) (array->capacity > 0 ? array->capacity : 0) * sizeof(Bender), (size_t) capacity * sizeof(Bender));
     if (NULL == newData) {
         BENDER_OUT_OF_MEMORY;
@@ -460,6 +519,9 @@ BENDER_CORE_FN(cfun_array_trim,
         return argv[0];
     }
 #endif
+    /* AI-authored: inline small-array storage is part of the object; nothing
+     * to give back (array_cells.h). */
+    if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE) return argv[0];
     if (array->count) {
         if (array->count < array->capacity) {
             Bender *newData = bender_array_cells_resize(array->data, (size_t) array->count * sizeof(Bender), array->count * sizeof(Bender));

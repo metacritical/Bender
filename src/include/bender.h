@@ -1120,7 +1120,7 @@ struct BenderFiber {
      * pure-owned young allocation, plus lifetime slab bytes charged to
      * this fiber (pressure accounting for per-fiber minors). NULL/0 at
      * birth; kept across resets (pages stay valid). */
-    struct BenderSlabPage *nursery_cur[8];
+    struct BenderSlabPage *nursery_cur[9];
     size_t gc_nursery_bytes;
     /* Live block count observed at the END of this fiber's last scoped
      * collection. maybe_collect scales the fiber's minor trigger by this
@@ -1215,13 +1215,15 @@ struct BenderStackFrame {
  * The runtime owns data. Extensions must not free() or realloc() data, adopt
  * it, or replace it directly. Use the array APIs to grow and trim storage;
  * direct element access is supported, but data alone is not a GC root.
- * Experimental BENDER_EXPERIMENTAL_ARRAY_INLINE8 builds reserve array gc.flags
- * bit 0x10000 for array types generally (including weak arrays), even after
- * runtime births are off; only strong VM n8 arrays are born with borrowed data.
- * Such builds require extensions not to free/realloc/adopt/replace data or
- * overwrite flags directly. Use array APIs; data alone is not a GC root.
- * This is NOT transparent compatibility with unreviewed extensions or a new
- * buildconfig ABI guarantee. Default builds do not reserve/interpret the bit. */
+ * Small arrays (capacity 1 to 8 at birth) keep their elements inside the
+ * array object itself: data points just past this header and array gc.flags
+ * bit 0x20000 is set, so data may not be a separate allocation at all; growth
+ * moves it to one. The default-off fixed inline8 layout
+ * (BENDER_EXPERIMENTAL_ARRAY_INLINE8 builds) additionally reserves array
+ * gc.flags bit 0x10000 for array types generally (including weak arrays),
+ * even after its runtime births are off; only strong VM n8 arrays are born
+ * with it. Extensions must not free/realloc/adopt/replace data or overwrite
+ * flags directly. Use array APIs; data alone is not a GC root. */
 struct BenderArray {
     BenderGCObject gc;
     int32_t count;
