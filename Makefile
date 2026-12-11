@@ -295,6 +295,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/compile.h \
 					src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h src/core/gc_nursery_lifecycle.h \
 					src/core/gc_internal.h \
+					src/core/marsh_decode.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
 					src/core/bytecode_internal.h \
@@ -910,6 +911,21 @@ test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
 
+# These internal fixtures require a full amalgamation (image-only output has
+# no internal definitions). Explicit unsupported skip is NOT modular coverage.
+ifeq ($(BENDER_NO_AMALG),1)
+.PHONY: test-env-detach test-marsh-lengths test-cc-generated-cleanup
+test-env-detach test-marsh-lengths test-cc-generated-cleanup:
+	@echo "SKIP $@: full-amalgamation fixture unsupported with BENDER_NO_AMALG=1 (not a modular pass)"
+else
+# AI-authored benign detach validation and idempotence.
+.PHONY: test-env-detach
+test-env-detach: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DENV_DETACH_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-env-detach.c $(CLIBS) -o build/test-env-detach
+	BENDER_LANES=0 $(RUN) ./build/test-env-detach
+
 # AI-authored isolated inline8 experiment tests; never enable the shipping build.
 .PHONY: test-array-inline8
 ifeq ($(BENDER_NO_AMALG),1)
@@ -1008,6 +1024,28 @@ test-gc-sweep-page-cache-parity: $(BENDER_TARGET) build/bender.h build/c/bender.
 		cmp build/test-gc-sweep-page-cache-on-count.a$$arena.out build/test-gc-sweep-page-cache-off-count.a$$arena.out || exit 1; \
 		cmp build/test-gc-sweep-page-cache-on-count.a$$arena.out build/test-gc-sweep-page-cache-off-count.a$$arena.verify.out || exit 1; \
 	done
+
+# AI-authored bounded decode allocation checks and sparse metadata compatibility.
+.PHONY: test-marsh-lengths
+test-marsh-lengths: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DMARSH_LENGTHS_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-marsh-lengths.c $(CLIBS) -o build/test-marsh-lengths
+	BENDER_LANES=0 $(RUN) ./build/test-marsh-lengths
+
+# AI-authored normal producer-generated code-cache cleanup compatibility.
+.PHONY: test-cc-generated-cleanup
+test-cc-generated-cleanup: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DCC_GENERATED_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-cc-generated-cleanup.c $(CLIBS) -o build/test-cc-generated-cleanup
+	BENDER_LANES=0 $(RUN) ./build/test-cc-generated-cleanup
+
+endif
+
+# AI-authored durable default regression gate; no timers or destructive inputs.
+.PHONY: test-defensive-runtime
+test-defensive-runtime: test-env-detach test-marsh-lengths test-cc-generated-cleanup
 
 # AI-authored teardown contract: embedder bender_deinit frees everything,
 # bender_deinit_for_exit runs every finalizer (same order) without freeing,
@@ -1212,7 +1250,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done

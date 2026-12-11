@@ -2759,7 +2759,9 @@ vm_native_slow:
             int32_t i;
             for (i = 0; i < elen; ++i) {
                 int32_t inherit = fd->environments[i];
-                if (inherit == -1 || inherit >= func->def->environments_length) {
+                /* AI-authored: unsigned compare also sends any other negative
+                 * index to the current frame instead of reading envs OOB. */
+                if ((uint32_t) inherit >= (uint32_t) func->def->environments_length) {
                     BenderStackFrame *frame = bender_stack_frame(stack);
                     if (!frame->env) {
                         /* Lazy capture of current stack frame */
@@ -3055,8 +3057,8 @@ vm_native_slow:
 
     VM_OP(JOP_SIGNAL) {
         int32_t s = C;
-        if (s > BENDER_SIGNAL_USER9) s = BENDER_SIGNAL_USER9;
-        if (s < 0) s = 0;
+        /* AI-authored: USER8/USER9 are the scheduler's INTERRUPT/EVENT. */
+        if (s > BENDER_SIGNAL_USER7) vm_throw("sig immediate above user7");
         vm_return(s, stack[B]);
     }
 

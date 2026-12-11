@@ -152,6 +152,7 @@ core_headers = [
   'src/core/compile.h',
   'src/core/gc_nursery_pages.h',
   'src/core/gc_internal.h',
+  'src/core/marsh_decode.h',
   'src/core/gc_stats.h',
   'src/core/gc_minor_reclaim.h',
   'src/core/array_cells.h',

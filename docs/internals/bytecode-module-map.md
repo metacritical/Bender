@@ -10,7 +10,7 @@ authorship and license header.
 
 | File | Lines | Contents |
 |---|---:|---|
-| `src/core/bytecode.c` | 295 | `bender_instructions` operand-format table, bootstrap counters, `bender_verify`, `bender_funcdef_alloc`, `bender_thunk` |
+| `src/core/bytecode.c` | 367 | `bender_instructions` operand-format table, bootstrap counters, `bender_verify` (AI-authored verifier-safety checks added after the split: nested-def environments, reserved `sig` ids, arity/slot/named-arg bounds), `bender_verify_message`, `bender_funcdef_alloc`, `bender_thunk` |
 | `src/core/bytecode_internal.h` | 72 | private optimizer interface: `BytecodeBB`, bitset helpers, prototypes of the (already extern) pass entry points |
 | `src/core/bytecode_optimize.c` | 485 | `bender_bytecode_optimize[_for_analysis]` driver, basic-block construction, unused constant/closure removal, slot compaction |
 | `src/core/bytecode_lvn.c` | 613 | local value numbering (one cohesive pass; above the preferred size, under the ceiling) |
@@ -18,7 +18,7 @@ authorship and license header.
 | `src/core/bytecode_movopt.c` | 377 | move optimization (unused-write removal); since bytecode increment 3 also the AI-authored kill set (mode 2) and the generation-3 driver |
 | `src/core/bytecode_liveness.c` | 240 | AI-authored (bytecode increment 3, added after the split): kill-aware liveness for generation-3 dead-store removal and the debug symbol-map maintenance for removed stores (`docs/internals/bytecode-inc3-coalesce.md`) |
 | `src/core/bytecode_inline.c` | 172 | `bender_bytecode_inline_chunk` |
-| `src/core/bytecode_inventory.c` | 449 | bounded C0 inventory diagnostic `bender_bytecode_inventory` |
+| `src/core/bytecode_inventory.c` | 467 | bounded C0 inventory diagnostic `bender_bytecode_inventory` |
 | `src/core/native_registry.c` | 388 | executor descriptors: exact structural match (`native_structure_matches`, the verifier opcode allowlist read by `test/native-executor-allowlist.py`), `bender_native_matches`, revalidation, registration, registry and buckets, lazy attach, epochs, stats |
 | `src/core/native_predicates.c` | 354 | core-predicate recognition (`bender_native_register_predicates`, `bender_native_core_predicate`); AI-authored poll accounting added after the split: `bender_native_core_predicate_polled` (the executor fast path, charging the VM's exact polls) and `bender_native_core_predicate_vm_polls` (the per-predicate VM poll count derived at registration) |
 | `src/core/native_link.c` | 180 | linkage installer `bender_native_link_install` |

@@ -1,0 +1,19 @@
+# AI-authored ordinary scratch opcode compatibility, including strict heaps.
+# Inputs are verified assembly and normal same-owner heap values, not corruption.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def scratch-copy
+  (asm '{:arity 1 :bytecode @[(ldn 1) (push 0) (mkscr 1 1)
+                             (push 0) (mkscr 1 1) (ret 1)]}))
+(assert (deep= @[@[1 2]] (scratch-copy @[1 2])) "scratch reused with ordinary array")
+(assert (deep= @[[3 4]] (scratch-copy [3 4])) "scratch reused with ordinary tuple")
+(proc/lanes-start 1)
+(def out (ev/thread-chan 1))
+(proc/spawn-isolated (fn []
+  (def x @[7 8])
+  (def result (scratch-copy x))
+  (gccollect)
+  (ev/give out (and (= 1 (length result)) (deep= x (result 0))))))
+(assert (true? (ev/take out)) "strict same-owner scratch writes and GC remain valid")
+(proc/lanes-stop)
+(end-suite)

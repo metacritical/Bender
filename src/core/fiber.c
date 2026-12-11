@@ -980,8 +980,10 @@ BENDER_HOT int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) 
 BENDER_HOT static void bender_env_detach(BenderFuncEnv *env) {
     /* Check for closure environment */
     if (env) {
-        bender_env_valid(env);
-        int32_t len = env->length; /* Maximum is 256 */
+        /* AI-authored: validation can turn an untrusted env into the empty
+         * detached variant. Both that and an already detached env are no-ops. */
+        if (!bender_env_valid(env) || env->offset <= 0) return;
+        int32_t len = env->length;
         size_t s = sizeof(Bender) * (size_t) len;
         Bender *vmem = bender_malloc(s);
         bender_vm.next_collection += (uint32_t) s; BENDER_PRESSURE_CATEGORY((uint32_t) s, BENDER_PRESSURE_FIBER);

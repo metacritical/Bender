@@ -164,13 +164,40 @@ int bender_verify_symbolmap(const BenderFuncDef *def) {
 int bender_verify(BenderFuncDef *def) {
     int vargs = !!(def->flags & BENDER_FUNCDEF_FLAG_VARARG);
     int32_t i;
-    int32_t maxslot = def->arity + vargs;
     int32_t sc = def->slotcount;
 
     if (def->environments_length > 256) return 15;
-    if (def->bytecode_length == 0) return 1;
+    if (def->bytecode_length <= 0) return 1;
 
-    if (maxslot > sc) return 2;
+    /* AI-authored (verifier safety): frame setup (fiber.c funcframe and
+     * funcframe_tail) does int32 arithmetic on slotcount and arity, the
+     * vararg tuple lands at frame + arity, and fiber/new pushes min_arity
+     * nils. No slot operand can name a slot past 2^24 (JINT_S's field). */
+    if (def->arity < 0 || (int64_t) def->arity + vargs > sc) return 2;
+    if (sc > (1 << 24)) return 18;
+    if (def->min_arity < 0) return 19;
+    if (def->constants_length < 0 || def->defs_length < 0 ||
+            def->environments_length < 0 || def->symbolmap_length < 0) return 22;
+    /* The optimizer keeps the first named_args_count constants (the &named
+     * keys) and sizes its bitset by constants_length; the compiler only
+     * sets STRUCTARG and NAMEDARGS together with VARARG. */
+    if (def->named_args_count < 0 || def->named_args_count > def->constants_length) return 20;
+    if ((def->flags & (BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_NAMEDARGS)) &&
+            !vargs) return 21;
+
+    /* AI-authored (verifier safety): JOP_CLOSURE reads func->envs[inherit]
+     * for every environment index of a nested def, where func is a closure
+     * of THIS def. An index is -1 (capture the current stack frame) or an
+     * index into this def's environments; the compiler and asm emit only
+     * those. Anything else used to reach the VM unchecked. */
+    for (i = 0; i < def->defs_length; i++) {
+        const BenderFuncDef *sub = def->defs[i];
+        if (sub == NULL) return 16;
+        for (int32_t j = 0; j < sub->environments_length; j++) {
+            int32_t inherit = sub->environments[j];
+            if (inherit < -1 || inherit >= def->environments_length) return 16;
+        }
+    }
 
     /* Verify each instruction */
     for (i = 0; i < def->bytecode_length; i++) {
@@ -207,6 +234,11 @@ int bender_verify(BenderFuncDef *def) {
             case JINT_SSU: {
                 if ((int32_t)((instr >> 8) & 0xFF) >= sc ||
                         (int32_t)((instr >> 16) & 0xFF) >= sc) return 4;
+                /* AI-authored (verifier safety): USER8 and USER9 are the
+                 * scheduler's INTERRUPT and EVENT. The compiler only emits
+                 * DEBUG and YIELD here, so bytecode may not raise them. */
+                if ((instr & 0x7F) == JOP_SIGNAL &&
+                        (instr >> 24) > BENDER_SIGNAL_USER7) return 17;
                 continue;
             }
             case JINT_SL: {
@@ -268,6 +300,36 @@ int bender_verify(BenderFuncDef *def) {
     }
 
     return bender_verify_symbolmap(def);
+}
+
+/* AI-authored (verifier safety): human-readable text for a nonzero
+ * bender_verify status, so asm and unmarshal errors say what was wrong. */
+const char *bender_verify_message(int status) {
+    switch (status) {
+        case 1: return "empty bytecode";
+        case 2: return "negative arity, or arity exceeds slot count";
+        case 3: return "unknown opcode";
+        case 4: return "slot operand out of range";
+        case 5: return "jump target out of range";
+        case 6: return "closure def index out of range";
+        case 7: return "constant index out of range";
+        case 8: return "upvalue environment index out of range";
+        case 9: return "bytecode does not end in a return, jump, error or tail call";
+        case 10: return "symbolmap upvalue environment out of range";
+        case 11: return "symbolmap slot out of range";
+        case 12: return "symbolmap birth pc out of range";
+        case 13: return "symbolmap death pc out of range";
+        case 14: return "symbolmap entry without a symbol";
+        case 15: return "too many environments";
+        case 16: return "nested def environment index must be -1 or an environment of the enclosing def";
+        case 17: return "sig immediate above user7 (the sig opcode raises ok, error, debug, yield and user0-user7; the signal function raises :interrupt and :await by name)";
+        case 18: return "slot count out of range";
+        case 19: return "negative min-arity";
+        case 20: return "named-argument count out of range";
+        case 21: return "structarg or namedargs without vararg";
+        case 22: return "negative table length";
+        default: return "invalid funcdef";
+    }
 }
 
 /* Allocate an empty funcdef. This function may have added functionality

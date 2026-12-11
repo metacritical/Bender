@@ -427,6 +427,9 @@ void bender_lib_filewatch(BenderTable *env);
 void bender_lib_ffi(BenderTable *env);
 #endif
 
+/* AI-authored (verifier safety, bytecode.c): text for a bender_verify status. */
+const char *bender_verify_message(int status);
+
 #ifdef BENDER_EV
 /* P2 wake (ev.c): runtime-internal cross-VM post (never from a signal
  * handler). Queued in memory; wakes the target only when it is asleep. */

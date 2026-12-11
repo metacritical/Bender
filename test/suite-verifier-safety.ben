@@ -1,0 +1,282 @@
+# AI-authored defensive verifier checks. Legacy malformed inputs are checked
+# for rejection only: accepted input prints ACCEPTED and fails the assertion,
+# never executes assembled/decoded functions. This is not crash/hang proof.
+# Perl is an explicit watchdog dependency for the child cases; missing Perl
+# skips only those cases while benign compatibility and in-process checks run.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def watchdog-check (protect (= 0 (os/execute ["perl" "-e" "exit 0"] :p))))
+(var watchdog-ready (and (watchdog-check 0) (true? (watchdog-check 1))))
+(var watchdog-skips 0)
+(unless watchdog-ready
+  (eprint "SKIP verifier child checks: Perl watchdog is unavailable"))
+
+# Run `code` with `bender -e` under a watchdog; return [status stdout stderr].
+(defn run-child [code]
+  (def p (os/spawn ["perl" "-e" "alarm 30; exec @ARGV" (dyn :executable) "-e" code]
+                   :p {:out :pipe :err :pipe}))
+  # The children print little, so reading stdout first cannot stall.
+  (def out (string (:read (p :out) :all)))
+  (def err (string (:read (p :err) :all)))
+  [(os/proc-wait p) out err])
+
+# Each child prints REJECTED <error> when input is refused. Never execute
+# an accepted malformed function; ACCEPTED is an assertion failure.
+(defn rejected? [name code fragment]
+  (if (not watchdog-ready)
+    (++ watchdog-skips)
+    (do
+  (def [status out err] (run-child code))
+  (when (not= 0 status)
+    (eprintf "%s: child exited %v\nstdout: %s\nstderr: %s" name status out err))
+  (assert (= 0 status) (string name ": child exits cleanly (no crash, no hang)"))
+  (assert (string/has-prefix? "REJECTED " out) (string name ": bad bytecode is rejected"))
+  (assert (string/find fragment out) (string name ": rejection names the reason")))))
+
+(def env-msg "nested def environment index")
+(def sig-msg "sig immediate above user7")
+
+# 1. Nested def environment indices, through asm.
+(defn env-probe [envs]
+  (string/format ```
+(def r (protect (asm '{:arity 0
+                       :defs @[{:arity 0 :environments %j
+                                :bytecode @[(ldu 0 0 0) (ret 0)]}]
+                       :bytecode @[(clo 0 0) (ret 0)]})))
+(if (r 0)
+  (print "ACCEPTED")
+  (print "REJECTED " (r 1)))
+```
+                 envs))
+
+(rejected? "env -5000000" (env-probe @[-5000000]) env-msg)
+(rejected? "env -2" (env-probe @[-2]) env-msg)
+# Indices at or past the enclosing def's environment count are rejected
+# too: the compiler and asm never produce them.
+(rejected? "env 0 of a def with no environments" (env-probe @[0]) env-msg)
+(rejected? "env 7 of a def with no environments" (env-probe @[7]) env-msg)
+
+# In process: the rejection is an ordinary error.
+(def [env-ok env-err] (protect (asm '{:arity 0
+                              :defs @[{:arity 0 :environments @[-5000000]
+                                       :bytecode @[(ldu 0 0 0) (ret 0)]}]
+                              :bytecode @[(clo 0 0) (ret 0)]})))
+(assert (not env-ok) "asm raises on a bad nested environment index")
+(assert (and (not env-ok) (string/find "invalid assembly (16)" env-err))
+        "asm reports verifier status 16")
+
+# Valid conventions still work: -1 captures the current frame, and an
+# index into the enclosing def's environments inherits that environment.
+(def counter
+  (asm '{:arity 1 :slotcount 2
+         :defs @[{:arity 0 :slotcount 1 :environments @[-1]
+                  :defs @[{:arity 0 :slotcount 1 :environments @[0]
+                           :bytecode @[(ldu 0 0 0) (ret 0)]}]
+                  :bytecode @[(clo 0 0) (ret 0)]}]
+         :bytecode @[(clo 1 0) (ret 1)]}))
+(assert (= 42 (((counter 42)))) "valid -1 and inherited environment indices")
+(def counter2 (unmarshal (marshal counter)))
+(assert (= 9 (((counter2 9)))) "valid environment indices survive marshal")
+
+# Environment indices through unmarshal. The image of a closure-producing
+# function carries the nested def's single environment index -1 as the two
+# bytes BF FF; splice in the encoding of -5000000 instead.
+(def unmarshal-env-probe ```
+(def f (asm '{:arity 0 :slotcount 1
+              :defs @[{:arity 0 :environments @[-1]
+                       :bytecode @[(ldu 0 0 0) (ret 0)]}]
+              :bytecode @[(ldi 0 41) (clo 0 0) (ret 0)]}))
+(def b (marshal f))
+(def at (string/find "\xBF\xFF" b))
+(assert (and at (nil? (string/find "\xBF\xFF" b (+ at 1)))) "one environment index")
+(def bad (buffer (slice b 0 at) (marshal -5000000) (slice b (+ at 2))))
+(def r (protect (unmarshal bad)))
+(if (r 0)
+  (print "ACCEPTED")
+  (print "REJECTED " (r 1)))
+```)
+(rejected? "unmarshal env -5000000" unmarshal-env-probe env-msg)
+
+# 2. Scheduler-reserved signals.
+(defn sig-probe [id wrap]
+  (string/format ```
+(def r (protect (asm '{:arity 0 :bytecode @[(ldi 0 1) (sig 0 0 %d) (ret 0)]})))
+(if (r 0)
+  (print "ACCEPTED")
+  (print "REJECTED " (r 1)))
+```
+                 id))
+
+# At the root: user9 is EVENT, so the CLI root waited forever.
+(rejected? "sig 200 at the root" (sig-probe 200 "(printf \"%q\" ((r 1)))") sig-msg)
+(rejected? "sig 13 at the root" (sig-probe 13 "(printf \"%q\" ((r 1)))") sig-msg)
+# Under an :e fiber: user8 is INTERRUPT and escaped to the root.
+(rejected? "sig 12 under an :e fiber"
+           (sig-probe 12 "(def fb (fiber/new (r 1) :e)) (printf \"%q %q\" (resume fb) (fiber/status fb))")
+           sig-msg)
+
+# Reserved signals through unmarshal: patch sig's immediate (the top byte
+# of the little-endian instruction word) from user7 to user9.
+(def unmarshal-sig-probe ```
+(def f (asm '{:arity 0 :bytecode @[(ldi 0 1) (sig 0 0 11) (ret 0)]}))
+(def b (marshal f))
+(def word "\x38\x00\x00\x0b")
+(def at (string/find word b))
+(assert (and at (nil? (string/find word b (+ at 1)))) "one sig instruction")
+(def bad (buffer (slice b 0 (+ at 3)) "\x0d" (slice b (+ at 4))))
+(def r (protect (unmarshal bad)))
+(if (r 0)
+  (print "ACCEPTED")
+  (print "REJECTED " (r 1)))
+```)
+(rejected? "unmarshal sig 13" unmarshal-sig-probe sig-msg)
+
+# In process: every reserved immediate is an ordinary asm error.
+(each id [12 13 14 127 200 255]
+  (def [ok err] (protect (asm ~{:arity 0 :bytecode @[(ldi 0 1) (sig 0 0 ,id) (ret 0)]})))
+  (assert (and (not ok) (string/find "invalid assembly (17)" err))
+          (string "asm rejects sig " id)))
+
+# 3. Other def fields the VM, the fiber constructor or the optimizer used to
+#    trust (found while auditing the verifier for this fix).
+(defn asm-probe [src run]
+  (string/format ```
+(def r (protect (asm '%s)))
+(if (r 0)
+  (print "ACCEPTED")
+  (print "REJECTED " (r 1)))
+```
+                 src))
+# Negative min-arity: fiber/new pushed min-arity nils below the stack (bus error).
+(rejected? "min-arity -100000"
+           (asm-probe "{:arity 0 :min-arity -100000 :bytecode @[(retn)]}"
+                      "(print (resume (fiber/new (r 1))))")
+           "negative min-arity")
+# Arity near INT32_MAX: the frame arithmetic wraps.
+(rejected? "arity INT32_MAX"
+           (asm-probe "{:arity 2147483647 :min-arity 0 :bytecode @[(retn)]}"
+                      "(print ((r 1)))")
+           "slot count out of range")
+# :namedargs past the constants: the optimizer set bits past its bitset.
+(rejected? "namedargs 100000000 under :o" ```
+(def r (protect (asm '{:arity 0 :namedargs 100000000 :constants @[1]
+                       :bytecode @[(ldc 0 0) (ret 0)]} :o)))
+(if (r 0) (print "ACCEPTED") (print "REJECTED " (r 1)))
+```
+           "named-argument count out of range")
+# :structarg without :vararg: the optimizer wrote one word past its slot map.
+(rejected? "structarg without vararg under :o" ```
+(def r (protect (asm '{:arity 3 :structarg true :bytecode @[(ret 2)]} :o)))
+(if (r 0) (print "ACCEPTED") (print "REJECTED " (r 1)))
+```
+           "structarg or namedargs without vararg")
+# A short symbolmap entry: asm read past the tuple.
+(rejected? "short symbolmap entry"
+           (asm-probe "{:arity 0 :bytecode @[(retn)] :symbolmap @[[0]]}" "(print :ran)")
+           "expected symbolmap entry")
+# A marshalled function whose environment count disagrees with its def:
+# upvalue reads and the GC indexed func->envs past the allocation. The
+# closure image starts with LB_FUNCTION (D7) and its env count (01).
+(rejected? "unmarshal function with too few environments" ```
+(defn mk [x] (fn [] x))
+(def b (marshal (mk 5)))
+(assert (and (= 0xD7 (b 0)) (= 1 (b 1))) "closure image header")
+(def r (protect (unmarshal (buffer "\xD7\x00" (slice b 2)))))
+(if (r 0)
+  (print "ACCEPTED")
+  (print "REJECTED " (r 1)))
+```
+           "invalid function - 0 environments")
+# The same closure round-trips when the image is intact.
+(defn mk [x] (fn [] x))
+(assert (= 5 ((unmarshal (marshal (mk 5))))) "intact closure image unmarshals")
+# Cyclic images: a `def` table holding closures of the very def that names
+# it. The table is a constant of that def, so unmarshal meets the closures
+# while the def is still being read (no bytecode or env count yet). The
+# env-count check must wait for the def instead of rejecting a valid image.
+(def registry @{})
+(defn make-entry [k] (fn [] [k (length registry)]))
+(put registry :a (make-entry :a))
+(put registry :b (make-entry :b))
+(def round-a (unmarshal (marshal (registry :a))))
+(assert (deep= [:a 2] (round-a)) "closure reached from its own def's constants")
+(def round-make (unmarshal (marshal make-entry)))
+(assert (deep= [:z 2] ((round-make :z))) "maker whose inner def is cyclic")
+(def image-env @{:make @{:value make-entry} :reg @{:value registry}})
+(def loaded (load-image (make-image image-env)))
+(assert (deep= [:b 2] ((((loaded :reg) :value) :b))) "make-image / load-image of the cyclic env")
+(def chan (ev/thread-chan 1))
+(ev/give chan (registry :b))
+(assert (deep= [:b 2] ((ev/take chan))) "cyclic closure through a threaded channel")
+(proc/lanes-start 1)
+(def lane-out (ev/thread-chan 1))
+(proc/spawn (fn [] (ev/give lane-out ((registry :a)))))
+(assert (deep= [:a 2] (ev/take lane-out)) "cyclic closure spawned onto a lane")
+(proc/lanes-stop)
+# The deferred check still rejects a bad count. The inner closure record
+# D7 01 DC <def-ref> gets one extra (off-stack) environment, so its image
+# claims 2 environments for a def that, once fully read, has 1.
+(rejected? "deferred env-count check on a cyclic image" ```
+(def registry @{})
+(defn make-entry [k] (fn [] [k (length registry)]))
+(put registry :a (make-entry :a))
+(put registry :b (make-entry :b))
+(def b (marshal (registry :a)))
+(def at (string/find "\xD7\x01\xDC" b))
+(assert at "inner closure record")
+(def bad (buffer (slice b 0 at) "\xD7\x02\xDC" (slice b (+ at 3) (+ at 4))
+                 "\x00\x01\x00" (slice b (+ at 4))))
+(def r (protect (unmarshal bad)))
+(if (r 0) (print "ACCEPTED") (print "REJECTED " (r 1)))
+```
+           "invalid function - 2 environments for a funcdef with 1")
+
+# Legitimate signal immediates still assemble and behave as before.
+(defn sig-fn [id] (asm ~{:arity 0 :bytecode @[(ldi 0 7) (sig 0 0 ,id) (ret 0)]}))
+(each [id mask status]
+  [[0 :a :dead] [1 :a :error] [2 :a :debug] [3 :a :pending]
+   [4 :a :user0] [9 :a :user5] [11 :a :user7]]
+  (def fb (fiber/new (sig-fn id) mask))
+  (def v (resume fb))
+  (assert (and (= v 7) (= status (fiber/status fb)))
+          (string "sig " id " raises " status)))
+# The compiler's own sig users: yield and debug.
+(def gen (fiber/new (fn [] (yield 1) (yield 2) 3)))
+(assert (deep= @[1 2 3] @[(resume gen) (resume gen) (resume gen)]) "compiled yield")
+(def dbg (fiber/new (fn [] (debug) 5) :d))
+(resume dbg)
+(assert (= :debug (fiber/status dbg)) "compiled debug")
+
+# 4. The `signal` function: integers name user0-user7, matching its
+#    docstring. 8 and 9 used to raise user8/user9 (:interrupt/:await), so
+#    `(signal 9 x)` at the root hung like `sig 0 0 200`. The documented
+#    keywords still raise them by name (upstream API).
+(if watchdog-ready
+  (do
+    (def [sig9-status sig9-out sig9-err]
+      (run-child "(printf \"%q\" (protect (signal 9 1)))"))
+    (assert (= 0 sig9-status) "signal 9 validation child exits cleanly")
+    (assert (string/find "expected user signal between 0 and 7" sig9-out)
+            "signal 9 is an ordinary error"))
+  (++ watchdog-skips))
+# Inside an :a fiber, so a regression is a wrong status, not a hung suite.
+(each n [8 9 10 -1]
+  (def fb (fiber/new (fn [] (signal n 1)) :a))
+  (def err (resume fb))
+  (assert (and (= :error (fiber/status fb)) (string? err)
+               (string/find "between 0 and 7" err))
+          (string "(signal " n " x) is rejected")))
+(each n [0 7]
+  (def fb (fiber/new (fn [] (signal n :payload)) :a))
+  (assert (and (= :payload (resume fb))
+               (= (keyword "user" n) (fiber/status fb)))
+          (string "(signal " n " x) raises user" n)))
+(each [kw st] [[:interrupt :interrupted] [:await :suspended]]
+  (def fb (fiber/new (fn [] (signal kw :p)) :a))
+  (resume fb)
+  (assert (= st (fiber/status fb)) (string "(signal " kw " x) is still allowed by name")))
+
+(when (> watchdog-skips 0)
+  (eprintf "SKIP verifier watchdog-dependent checks: %d\n" watchdog-skips))
+(end-suite)
