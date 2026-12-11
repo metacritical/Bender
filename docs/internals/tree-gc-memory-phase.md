@@ -149,6 +149,18 @@ This session took the work over on 2026-12-11.
   - Merged ideas stay **enabled by default**.
   - Propose new ideas as well.
 - Status: evaluation under way (branch `perf/compact-arrays-eval`).
+- **Type-driven layouts (the user's idea, 2026-12-11):** inline8 and other
+  fixed-shape layouts pay off once the compiler knows that an array's
+  elements share one type.
+  - With better type inference, the AOT compiler could store a proven
+    homogeneous small array unboxed and packed. Two doubles would take 16 B,
+    as in C, and native code could read them without type checks.
+  - Building blocks already exist: the loop-strip and Tier-A type and range
+    facts, and the `ffi/defstruct` layout code (item 2).
+  - The inference must be sound, with a fallback to the boxed array when a
+    value of another type is stored.
+  - Evaluate after the compact-arrays timing round, with the same proof and
+    adoption rule.
 
 ### Considered and set aside
 
