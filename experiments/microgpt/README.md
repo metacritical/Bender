@@ -232,3 +232,22 @@ Float64 shape and finite-value audit (33 tensors, 98,304 values). This is
 neither a speed comparison nor evidence of model generalization. The local
 raw receipt is retained under `build/ane-full-training.EGyu5u/` in the
 `experiment/ml-ane-training` worktree and includes `SHA256SUMS`.
+
+A follow-up used the same compiled Bender binary, byte-identical model and
+corpus, initialization and batch seeds, optimizer, 450 updates, and batch
+size 2 in all three modes. All checkpoints passed the shared verifier
+`test/fixtures/check-device-training-checkpoint.ben CHECKPOINT DTYPE 450`.
+
+| Policy | Whole-process seconds | Final training loss |
+|---|---:|---:|
+| CPU f64 | 64.768 | 0.049577 |
+| Resident MPS f32 | 1.723 | 0.049565 |
+| Private ANE hybrid, f64 host state | 21.332 | 0.052912 |
+
+These are single runs on the same M2 Pro with different numerical policies,
+not a repeated benchmark. The ANE result is from the supervised run above;
+CPU and MPS were measured later. The matched CPU/MPS logs, summary and
+checksum manifest are retained in this worktree at
+`build/device-full-parity.Itl4bw/`; the ANE raw artifacts are in the folder
+noted above. The launcher selects a backend around the same model forms;
+there is no second model implementation.
