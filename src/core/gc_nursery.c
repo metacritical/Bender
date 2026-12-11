@@ -14,6 +14,7 @@
 #include "proc.h"
 #include "fiber.h"
 #include "ev.h"
+#include "record.h"
 #endif
 #if BENDER_NURSERY_COUNT
 typedef struct { void *holder; int kind; size_t parent, next, first, last; } BNDispatch;

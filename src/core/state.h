@@ -565,6 +565,9 @@ struct BenderVM {
      * and slab bytes live after it. */
     size_t gc_promoted;
     size_t gc_live_bytes;
+    /* AI-authored (records, record.c): canonical core/record-type objects
+     * of this VM, keyed by record type id. Lazy; a GC root once created. */
+    BenderTable *record_types;
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;

@@ -42,6 +42,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "record.h"
 #endif
 
 /* Minor-mode edge verifier (Phase 2b-iii debugging, env-gated via
@@ -92,6 +93,10 @@ static int bender_gc_verify_young_marked(const char *holder, Bender v) {
     if (bender_gc_reachable(m)) return 1;
     fprintf(stderr, "gc-verify: young unmarked %p via %s\n", (void *) m, holder);
     return 0;
+}
+
+static void bender_gc_verify_record_ref(void *ctx, Bender v) {
+    if (!bender_gc_verify_young_marked("record-field", v)) *(int *) ctx = 1;
 }
 
 BENDERGC_PRIVATE int bender_gc_verify_minor(void) {
@@ -152,6 +157,12 @@ BENDERGC_PRIVATE int bender_gc_verify_minor(void) {
                     if (!weak_keys && !bender_gc_verify_young_marked("table-key", kv->key)) bad = 1;
                     if (!weak_vals && !bender_gc_verify_young_marked("table-value", kv->value)) bad = 1;
                 }
+            } else if (type == BENDER_MEMORY_RECORD) {
+                /* AI-authored: record :value fields (gc_record.c). */
+                int rbad = 0;
+                bender_record_each_ref((char *) m + sizeof(BenderGCObject),
+                                       bender_gc_verify_record_ref, &rbad);
+                if (rbad) bad = 1;
             } else if (type == BENDER_MEMORY_ARRAY) {
                 BenderArray *a = (BenderArray *) m;
                 for (int32_t i = 0; i < a->count; i++) {

@@ -44,6 +44,7 @@
 #include "compile.h"
 #include "arena.h"
 #include "gc_alloc_fast.h"
+#include "record.h"
 #endif
 
 /* Generational write barrier (Phase 2b-iii policy): record an old
@@ -145,7 +146,13 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
         }
     }
     BenderSlabPage *page = bender_slab_page_for(obj);
-    if (NULL == page) return;
+    if (NULL == page) {
+        /* AI-authored: a record on the malloc-large path is the one
+         * mutable large container (gc_record.c). */
+        if (bender_gc_type((BenderGCObject *) obj) == BENDER_MEMORY_RECORD)
+            bender_record_barrier_large(obj, value);
+        return;
+    }
     if (page->age >= BENDER_SLAB_OLD_AGE) page->dirty = 1;
     /* Cross-fiber edge below; same-owner stores skip it. A SHARED container
      * (owner 0: mixed, unowned or shy page) is not skipped any more: no
@@ -168,6 +175,10 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
         case BENDER_MEMORY_TABLE_WEAKV:
         case BENDER_MEMORY_TABLE_WEAKKV:
             cobj = bender_wrap_table((BenderTable *) obj);
+            break;
+        case BENDER_MEMORY_RECORD:
+            /* AI-authored: records (payload after the bare GC header). */
+            cobj = bender_wrap_abstract((char *) obj + sizeof(BenderGCObject));
             break;
         default:
             return;

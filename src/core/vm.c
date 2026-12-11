@@ -4242,6 +4242,7 @@ int bender_init(void) {
     /* Initialize abstract registry */
     bender_vm.abstract_registry = bender_table(0);
     bender_gcroot(bender_wrap_table(bender_vm.abstract_registry));
+    bender_vm.record_types = NULL; /* AI-authored: lazy (record.c) */
 
     /* B7.1 named proc registry: lazy (NULL until proc/register runs;
      * NULL reads exactly like an empty table at every use site). */
@@ -4691,6 +4692,7 @@ static void bender_deinit_impl(int for_exit) {
     if (!for_exit) bender_free(bender_vm.slab_state);
     bender_vm.slab_state = NULL;
     bender_vm.abstract_registry = NULL;
+    bender_vm.record_types = NULL;
     bender_vm.native_leaf_originals = NULL;
     bender_vm.proc_registry = NULL;
     bender_vm.core_env = NULL;

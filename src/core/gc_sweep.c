@@ -104,6 +104,7 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
     switch (mem->flags & BENDER_MEM_TYPEBITS) {
         default:
         case BENDER_MEMORY_FUNCTION:
+        case BENDER_MEMORY_RECORD: /* AI-authored: no finalizer, no storage */
             break; /* Do nothing for non gc types */
         case BENDER_MEMORY_SYMBOL:
             bender_symbol_deinit(((BenderStringHead *) mem)->data);

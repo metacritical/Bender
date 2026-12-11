@@ -43,6 +43,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "record.h"
 #endif
 
 /* ------------------------------------------------------------------------
@@ -209,6 +210,11 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
         abort();
     }
 #endif
+    /* AI-authored: GC records (bare header, pointer map; gc_record.c). */
+    if (bender_abstract_is_record(adata)) {
+        bender_mark_record(adata);
+        return;
+    }
 #ifdef BENDER_EV
     /* Check if abstract type is a threaded abstract type. If it is, marking means
      * updating the threaded_abstract table. */

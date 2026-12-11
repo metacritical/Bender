@@ -314,6 +314,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/gc_stats.h \
 					src/core/gc_minor_reclaim.h \
 					src/core/record_layout.h \
+					src/core/record.h \
 					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
@@ -457,7 +458,10 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_stats.c \
 				   src/core/gc_minor_reclaim.c \
 				   src/core/record_layout.c \
-				   src/core/abstract_record.c
+				   src/core/abstract_record.c \
+				   src/core/record_registry.c \
+				   src/core/record.c \
+				   src/core/gc_record.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
@@ -956,6 +960,31 @@ test-abstract-discriminator: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	done; done
 endif
 
+# AI-authored records step 4 gate (docs/internals/records-design.md section
+# 14): registry, construction, the record write barrier (old record <- young
+# value), malloc-large records and deep chains, in both arena modes. The
+# barrier mutant (BENDER_TEST_RECORD_NO_BARRIER) must fail it.
+.PHONY: test-record-gc test-record-gc-mutant
+ifeq ($(BENDER_NO_AMALG),1)
+test-record-gc test-record-gc-mutant:
+	@echo "SKIP $@: full-amalgamation fixture unsupported with BENDER_NO_AMALG=1 (not a modular pass)"
+else
+test-record-gc: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DRECORD_GC_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-record-gc.c $(CLIBS) -o build/test-record-gc
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena $(RUN) ./build/test-record-gc || exit 1; \
+	done
+test-record-gc-mutant: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) -DBENDER_TEST_RECORD_NO_BARRIER \
+		-DRECORD_GC_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-record-gc.c $(CLIBS) -o build/test-record-gc-mutant
+	@if BENDER_LANES=0 $(RUN) ./build/test-record-gc-mutant > build/test-record-gc-mutant.out 2>&1; then \
+		echo "FAIL: record barrier mutant escaped test-record-gc"; exit 1; \
+	else echo "record barrier mutant caught:"; tail -1 build/test-record-gc-mutant.out; fi
+endif
+
 # These internal fixtures require a full amalgamation (image-only output has
 # no internal definitions). Explicit unsupported skip is NOT modular coverage.
 ifeq ($(BENDER_NO_AMALG),1)
@@ -1328,7 +1357,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-abstract-head-audit test-abstract-discriminator test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done

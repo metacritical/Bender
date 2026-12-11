@@ -81,14 +81,26 @@ static inline int bender_gcalloc_fast_class(size_t size) {
 /* `charge` is what the birth adds to the major trigger (next_collection);
  * ordinary births charge their requested size. Inline small arrays charge
  * what the equivalent classic array charged (array.c). */
-static inline void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_t size, size_t charge) {
+/* AI-authored (records, records-design.md section 6): the body below takes
+ * the slab class from the caller, so a record constructor can pass its
+ * descriptor's cached class. Forced inline, so bender_gcalloc_fast_charge
+ * (the only other caller) compiles to exactly the code it had before.
+ * Precondition: 0 <= cls < BENDER_SLAB_NCLASSES, size fits class cls, and
+ * type is not BENDER_MEMORY_FIBER. */
+#if defined(__GNUC__) || defined(__clang__)
+#define BENDER_GC_ALLOC_FORCE_INLINE static inline __attribute__((always_inline))
+#elif defined(_MSC_VER)
+#define BENDER_GC_ALLOC_FORCE_INLINE static __forceinline
+#else
+#define BENDER_GC_ALLOC_FORCE_INLINE static inline
+#endif
+BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderMemoryType type, int cls,
+                                                                    size_t size, size_t charge) {
 #if BENDER_GC_ALLOC_FAST
+    (void) size; /* read only by the BENDER_ALLOC_COUNT hook */
 #if BENDER_NURSERY_PAGES
     if (bender_np_routing()) return NULL;
 #endif
-    int cls = bender_gcalloc_fast_class(size);
-    /* Large path, and fibers (always filed on the global lists). */
-    if (cls < 0 || type == BENDER_MEMORY_FIBER) return NULL;
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderFiber *req = bender_vm.fiber;
     /* Host births, construction override, lazy state creation and the
@@ -155,6 +167,24 @@ static inline void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_
     *head = mem;
     bender_vm.block_count++;
     return (void *) mem;
+#else
+    (void) type;
+    (void) cls;
+    (void) size;
+    (void) charge;
+    return NULL;
+#endif
+}
+
+static inline void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_t size, size_t charge) {
+#if BENDER_GC_ALLOC_FAST
+#if BENDER_NURSERY_PAGES
+    if (bender_np_routing()) return NULL;
+#endif
+    int cls = bender_gcalloc_fast_class(size);
+    /* Large path, and fibers (always filed on the global lists). */
+    if (cls < 0 || type == BENDER_MEMORY_FIBER) return NULL;
+    return bender_gcalloc_fast_class_charge(type, cls, size, charge);
 #else
     (void) type;
     (void) size;

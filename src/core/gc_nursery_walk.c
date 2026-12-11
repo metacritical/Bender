@@ -266,6 +266,7 @@ static void bn_fiber(BNWalk *w, BenderFiber *f) {
     if (f->ev_callback) bn_callback(w, f, 1);
 #endif
 }
+static void bn_record_ref(void *ctx, Bender v) { bn_value((BNWalk *) ctx, v, "record field"); }
 static void bn_visit(BNWalk *w, BNNode n) {
     BenderGCObject *head = n.ptr;
     switch (n.kind) {
@@ -344,6 +345,11 @@ static void bn_visit(BNWalk *w, BNNode n) {
         }
         case BENDER_FIBER: bn_fiber(w, n.ptr); break;
         case BENDER_ABSTRACT: {
+            if (bender_abstract_is_record(n.ptr)) {
+                /* AI-authored: record fields, read from the descriptor. */
+                bender_record_each_ref(n.ptr, bn_record_ref, w);
+                break;
+            }
             const BenderAbstractType *at = bender_abstract_type(n.ptr);
             if (!at) bn_error(w, "destructive abstract mutation", &w->nodes[w->current]);
             else if (at->gcmark) bn_callback(w, n.ptr, 0);

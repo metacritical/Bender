@@ -7825,6 +7825,7 @@
      "src/core/gc_stats.h"
      "src/core/gc_minor_reclaim.h"
      "src/core/record_layout.h"
+     "src/core/record.h"
      "src/core/execmem.h"
      "src/core/emit.h"
      "src/core/symcache.h"
@@ -8017,7 +8018,12 @@
       "src/core/record_layout.c"
       # AI-authored: record-aware abstract accessor slow paths (records
       # step 3; appended so no earlier code moves).
-      "src/core/abstract_record.c"])
+      "src/core/abstract_record.c"
+      # AI-authored: GC records (records steps 4-6; appended so no earlier
+      # code moves): registry, instances and type objects, GC support.
+      "src/core/record_registry.c"
+      "src/core/record.c"
+      "src/core/gc_record.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))
