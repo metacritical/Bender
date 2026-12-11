@@ -386,10 +386,17 @@ extern "C" {
 #define BENDER_NANBOX_POINTER_SHIFT_BITS 0
 #endif
 
+/* AI-authored (records step 3, docs/internals/records-design.md section 4):
+ * BenderAbstractHead gained record_guard and reordered its tail, and
+ * bender_abstract_type/size became record-aware. Native modules built
+ * against the old layout lack this bit and are refused at load. */
+#define BENDER_ABSTRACT_RECORD_GUARD_BIT 0x100
+
 #define BENDER_CURRENT_CONFIG_BITS \
     (BENDER_SINGLE_THREADED_BIT | \
      BENDER_NANBOX_BIT | \
-     BENDER_NANBOX_POINTER_SHIFT_BITS)
+     BENDER_NANBOX_POINTER_SHIFT_BITS | \
+     BENDER_ABSTRACT_RECORD_GUARD_BIT)
 
 /* Represents the settings used to compile Bender, as well as the version */
 typedef struct {
@@ -438,6 +445,23 @@ typedef struct BenderChannel BenderChannel;
 #include <stdarg.h>
 #include <setjmp.h>
 #include <stddef.h>
+
+/* AI-authored: pointer width for the BenderAbstractHead record_guard
+ * placement (8- or 16-byte BenderGCObject). UINTPTR_MAX rather than
+ * BENDER_64, so ILP32-on-64-bit ABIs (x32) are classified correctly. */
+#ifndef BENDER_ABSTRACT_GUARD_WIDE
+#if defined(UINTPTR_MAX)
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#define BENDER_ABSTRACT_GUARD_WIDE 1
+#else
+#define BENDER_ABSTRACT_GUARD_WIDE 0
+#endif
+#elif defined(BENDER_64)
+#define BENDER_ABSTRACT_GUARD_WIDE 1
+#else
+#define BENDER_ABSTRACT_GUARD_WIDE 0
+#endif
+#endif
 #include <stdio.h>
 
 /* What to do when out of memory */
@@ -1297,6 +1321,15 @@ struct BenderAbstractHead {
     void *home_vm;
     /* Distinguishes a stopped VM from a later VM reusing its address. */
     uint64_t home_vm_generation;
+    /* AI-authored record discriminator (docs/internals/records-design.md
+     * section 4): always 0, written at every abstract birth. It sits
+     * exactly sizeof(BenderGCObject) before data, where a GC record keeps
+     * its gc.flags (a record's payload follows its bare GC header), so
+     * bender_abstract_is_record reads one int32 at data - that size.
+     * The 64-bit order uses the existing tail pad (size stays 64). */
+#if BENDER_ABSTRACT_GUARD_WIDE
+    int32_t record_guard;
+#endif
     /* Single-shot teardown guard (BUG 2 density double-deinit): the
      * abstract sweep path (bender_deinit_block) and the home-routed
      * teardown both want to run the gc hook; exactly one wins. */
@@ -1305,12 +1338,20 @@ struct BenderAbstractHead {
      * foreign lane may hold claim-less values); exported abstracts
      * pin on their home VM until exit instead of prompt-freeing. */
     int exported;
+#if !BENDER_ABSTRACT_GUARD_WIDE
+    int32_t record_guard;
+#endif
     /* Conservative at creation; a home major's marked visit maintains
      * authorization and only its completed unvisited registry sweep
      * revokes it. Minor and foreign VM traversals cannot change it. */
     int home_gc_authorized;
     long long data[]; /* Use long long to ensure most general alignment */
 };
+/* The discriminator contract, checked at compile time on every target
+ * (C89/C++-compatible static assertion). */
+typedef char bender_abstract_record_guard_check[
+    (offsetof(BenderAbstractHead, data) - offsetof(BenderAbstractHead, record_guard)
+     == sizeof(BenderGCObject)) ? 1 : -1];
 
 /* Some function definition flags */
 #define BENDER_FUNCDEF_FLAG_VARARG 0x10000
@@ -2513,10 +2554,46 @@ BENDER_API Bender bender_dictionary_get(const BenderKV *data, int32_t cap, Bende
 BENDER_API const BenderKV *bender_dictionary_next(const BenderKV *kvs, int32_t cap, const BenderKV *kv);
 
 /* Abstract */
+/* bender_abstract_head is valid ONLY for non-record abstracts: a GC record
+ * (an abstract value whose payload follows a bare BenderGCObject, see
+ * docs/internals/records-design.md) has no BenderAbstractHead, and reading
+ * one is out of bounds. Use bender_abstract_type/size/gcobject for any
+ * abstract value; test/check-abstract-head-audit.sh lists every core use. */
 #define bender_abstract_head(u) ((BenderAbstractHead *)((char *)u - offsetof(BenderAbstractHead, data)))
 #define bender_abstract_from_head(gcobject) ((BenderAbstract)((char *)gcobject + offsetof(BenderAbstractHead, data)))
-#define bender_abstract_type(u) (bender_abstract_head(u)->type)
-#define bender_abstract_size(u) (bender_abstract_head(u)->size)
+/* Record value of the GC memory type byte (BENDER_MEMORY_RECORD, checked
+ * against the private enum in src/core/gc.h). */
+#define BENDER_RECORD_MEMTYPE 14
+/* Record-aware slow paths (out of line; src/core/abstract_record.c). */
+BENDER_API const BenderAbstractType *bender_abstract_type_slow(const void *abstract);
+BENDER_API size_t bender_abstract_size_slow(const void *abstract);
+/* The int32 just before the payload, at payload - sizeof(BenderGCObject):
+ * a record's gc.flags, or an ordinary abstract's record_guard (always 0). */
+static inline int32_t bender_abstract_guard_word(const void *abstract) {
+    int32_t w;
+    memcpy(&w, (const char *) abstract - sizeof(BenderGCObject), sizeof(w));
+    return w;
+}
+static inline int bender_abstract_is_record(const void *abstract) {
+    return (bender_abstract_guard_word(abstract) & 0xFF) == BENDER_RECORD_MEMTYPE;
+}
+/* Fast path: a zero word is an ordinary abstract; anything else (a record)
+ * takes the out-of-line path, which classifies exactly. */
+static inline const BenderAbstractType *bender_abstract_type_of(const void *abstract) {
+    if (bender_abstract_guard_word(abstract) != 0) return bender_abstract_type_slow(abstract);
+    return ((const BenderAbstractHead *)((const char *) abstract - offsetof(BenderAbstractHead, data)))->type;
+}
+static inline size_t bender_abstract_size_of(const void *abstract) {
+    if (bender_abstract_guard_word(abstract) != 0) return bender_abstract_size_slow(abstract);
+    return ((const BenderAbstractHead *)((const char *) abstract - offsetof(BenderAbstractHead, data)))->size;
+}
+/* The GC header of any abstract value (record or not). */
+static inline BenderGCObject *bender_abstract_gcobject(const void *abstract) {
+    return (BenderGCObject *)((char *) abstract - (bender_abstract_is_record(abstract)
+            ? sizeof(BenderGCObject) : offsetof(BenderAbstractHead, data)));
+}
+#define bender_abstract_type(u) bender_abstract_type_of(u)
+#define bender_abstract_size(u) bender_abstract_size_of(u)
 BENDER_API void *bender_abstract_begin(const BenderAbstractType *type, size_t size);
 BENDER_API BenderAbstract bender_abstract_end(void *abstractTemplate);
 BENDER_API BenderAbstract bender_abstract(const BenderAbstractType *type, size_t size); /* begin and end in one call */

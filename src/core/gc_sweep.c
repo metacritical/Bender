@@ -253,7 +253,7 @@ BENDERGC_PRIVATE int bender_check_liveref(Bender x) {
         case BENDER_KEYWORD:
             return bender_gc_reachable(bender_string_head(bender_unwrap_string(x)));
         case BENDER_ABSTRACT:
-            return bender_gc_reachable(bender_abstract_head(bender_unwrap_abstract(x)));
+            return bender_gc_reachable(bender_abstract_gcobject(bender_unwrap_abstract(x)));
         case BENDER_TUPLE:
             return bender_gc_reachable(bender_tuple_head(bender_unwrap_tuple(x)));
         case BENDER_STRUCT:

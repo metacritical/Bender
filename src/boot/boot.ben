@@ -8014,7 +8014,10 @@
       "src/core/gc_stack_shrink.c"
       "src/core/gc_stack_window.c"
       # AI-authored: shared C-layout engine (records step 1; appended).
-      "src/core/record_layout.c"])
+      "src/core/record_layout.c"
+      # AI-authored: record-aware abstract accessor slow paths (records
+      # step 3; appended so no earlier code moves).
+      "src/core/abstract_record.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

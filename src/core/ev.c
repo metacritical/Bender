@@ -1895,7 +1895,7 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
                     xobj = (void *) bender_unwrap_function(x);
                     break;
                 case BENDER_ABSTRACT:
-                    xobj = (void *) bender_abstract_head(bender_unwrap_abstract(x));
+                    xobj = (void *) bender_abstract_gcobject(bender_unwrap_abstract(x));
                     break;
                 case BENDER_FIBER:
                     xobj = (void *) bender_unwrap_fiber(x);

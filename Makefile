@@ -456,7 +456,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/linalg_pool.c \
 				   src/core/gc_stats.c \
 				   src/core/gc_minor_reclaim.c \
-				   src/core/record_layout.c
+				   src/core/record_layout.c \
+				   src/core/abstract_record.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
@@ -935,6 +936,26 @@ test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		test/c/test-array-inline.c $(CLIBS) -o build/test-array-inline
 	BENDER_LANES=0 $(RUN) ./build/test-array-inline
 
+# AI-authored records step 3 gates (docs/internals/records-design.md section
+# 14): the abstract record discriminator over every allocation path (arena
+# and malloc slabs, controls init on and off) and the bender_abstract_head
+# audit. The fixture needs the full amalgamation's internals.
+.PHONY: test-abstract-discriminator test-abstract-head-audit
+test-abstract-head-audit:
+	sh test/check-abstract-head-audit.sh
+ifeq ($(BENDER_NO_AMALG),1)
+test-abstract-discriminator:
+	@echo "SKIP $@: full-amalgamation fixture unsupported with BENDER_NO_AMALG=1 (not a modular pass)"
+else
+test-abstract-discriminator: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DDISCRIMINATOR_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-abstract-discriminator.c $(CLIBS) -o build/test-abstract-discriminator
+	@for arena in 0 1; do for ctl in 1 0; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_ABSTRACT_CTL_INIT=$$ctl $(RUN) ./build/test-abstract-discriminator || exit 1; \
+	done; done
+endif
+
 # These internal fixtures require a full amalgamation (image-only output has
 # no internal definitions). Explicit unsupported skip is NOT modular coverage.
 ifeq ($(BENDER_NO_AMALG),1)
@@ -1307,7 +1328,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-abstract-head-audit test-abstract-discriminator test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done

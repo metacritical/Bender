@@ -105,7 +105,7 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
                 vobj = (void *) bender_unwrap_function(value);
                 break;
             case BENDER_ABSTRACT:
-                vobj = (void *) bender_abstract_head(bender_unwrap_abstract(value));
+                vobj = (void *) bender_abstract_gcobject(bender_unwrap_abstract(value));
                 break;
             case BENDER_FIBER:
                 vobj = (void *) bender_unwrap_fiber(value);

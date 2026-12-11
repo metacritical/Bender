@@ -193,7 +193,7 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
         write(2, bbuf, (size_t) bl);
         abort();
     }
-    if (NULL == bender_abstract_head(adata)->type) {
+    if (NULL == bender_abstract_type(adata)) {
         char bbuf[512];
         int bl = snprintf(bbuf, sizeof bbuf,
                 "[mark-tombstoned] adata=%p"
@@ -212,7 +212,10 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
 #ifdef BENDER_EV
     /* Check if abstract type is a threaded abstract type. If it is, marking means
      * updating the threaded_abstract table. */
-    if ((bender_abstract_head(adata)->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
+    /* Records (bare GC header, no BenderAbstractHead) are never threaded:
+     * the header is located record-aware; the head fields read inside
+     * this branch exist because the memory type is THREADED_ABSTRACT. */
+    if ((bender_abstract_gcobject(adata)->flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
         /* A home major mark authorizes teardown deferral; only an
          * unvisited entry at the end of a complete home major revokes it.
          * Foreign, minor, and scoped traversals cannot change the grant.
@@ -250,11 +253,13 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
         return;
     }
 #endif
-    if (bender_gc_reachable(bender_abstract_head(adata)))
+    BenderGCObject *gco = bender_abstract_gcobject(adata);
+    if (bender_gc_reachable(gco))
         return;
-    bender_gc_mark(bender_abstract_head(adata));
-    if (bender_abstract_head(adata)->type->gcmark) {
-        BN_PUSH(adata, 0); bender_abstract_head(adata)->type->gcmark(adata, bender_abstract_size(adata)); BN_POP();
+    bender_gc_mark(gco);
+    const BenderAbstractType *at = bender_abstract_type(adata);
+    if (at->gcmark) {
+        BN_PUSH(adata, 0); at->gcmark(adata, bender_abstract_size(adata)); BN_POP();
     }
 }
 
@@ -562,7 +567,7 @@ recur:
         for (int k = 0; k < 4; k++) {
             if (bender_checktype(vals[k], BENDER_ABSTRACT)) {
                 void *ad = bender_unwrap_abstract(vals[k]);
-                if (NULL == bender_abstract_head(ad)->type)
+                if (NULL == bender_abstract_type(ad))
                     fprintf(stderr, "[fiber-stale-field] fiber=%p field=%s adata=%p status=%d\n",
                             (void *) fiber, names[k], ad, (int) bender_fiber_status(fiber));
             }

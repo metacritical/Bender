@@ -62,6 +62,9 @@ void *bender_abstract_begin(const BenderAbstractType *atype, size_t size) {
     BenderAbstractHead *header = bender_gcalloc(BENDER_MEMORY_NONE,
         sizeof(BenderAbstractHead) + size);
     if (bender_abstract_ctl_init_enabled()) bender_abstract_init_controls(header);
+    /* Unconditional (not gated like the controls above): the record
+     * discriminator relies on it (records-design.md section 4). */
+    header->record_guard = 0;
     header->size = size;
     header->type = atype;
     return (void *) & (header->data);
@@ -138,6 +141,7 @@ void *bender_abstract_begin_threaded(const BenderAbstractType *atype, size_t siz
     header->gc.flags = BENDER_MEMORY_THREADED_ABSTRACT;
     header->gc.data.next = NULL; /* Clear memory for address sanitizers */
     header->gc.data.refcount = 1;
+    header->record_guard = 0; /* record discriminator: always 0 */
     header->size = size;
     header->type = atype;
     header->home_vm = (void *) &bender_vm;

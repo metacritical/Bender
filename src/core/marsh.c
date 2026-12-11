@@ -502,7 +502,7 @@ static void marshal_one_abstract(MarshalState *st, Bender x, int flags) {
 #ifdef BENDER_EV
     /* Threaded abstract types get passed through as pointers in the unsafe mode */
     if ((flags & BENDER_MARSHAL_UNSAFE) &&
-            (BENDER_MEMORY_THREADED_ABSTRACT == (bender_abstract_head(abstract)->gc.flags & BENDER_MEM_TYPEBITS))) {
+            (BENDER_MEMORY_THREADED_ABSTRACT == (bender_abstract_gcobject(abstract)->flags & BENDER_MEM_TYPEBITS))) {
 
         /* Increment refcount before sending message. This prevents a "death in transit" problem
          * where a message is garbage collected while in transit between two threads - i.e., the sending threads

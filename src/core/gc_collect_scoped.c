@@ -514,7 +514,7 @@ BENDERGC_PRIVATE int bender_verify_points_at(Bender x, BenderGCObject *o) {
             p = (void *) bender_unwrap_function(x);
             break;
         case BENDER_ABSTRACT:
-            p = (void *) bender_abstract_head(bender_unwrap_abstract(x));
+            p = (void *) bender_abstract_gcobject(bender_unwrap_abstract(x));
             break;
         case BENDER_FIBER:
             p = (void *) bender_unwrap_fiber(x);

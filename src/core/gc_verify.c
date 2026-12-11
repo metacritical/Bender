@@ -83,7 +83,7 @@ static int bender_gc_verify_young_marked(const char *holder, Bender v) {
             m = (BenderGCObject *) bender_unwrap_function(v);
             break;
         case BENDER_ABSTRACT:
-            m = (BenderGCObject *) bender_abstract_head(bender_unwrap_abstract(v));
+            m = bender_abstract_gcobject(bender_unwrap_abstract(v));
             break;
     }
     if (NULL == m) return 1;

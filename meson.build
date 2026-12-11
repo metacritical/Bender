@@ -260,6 +260,7 @@ core_src = [
   'src/core/gc_stats.c',
   'src/core/gc_minor_reclaim.c',
   'src/core/record_layout.c',
+  'src/core/abstract_record.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',

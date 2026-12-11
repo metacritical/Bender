@@ -47,7 +47,7 @@ static BenderGCObject *bn_head(void *p, int kind) {
         case BENDER_STRING: return (BenderGCObject *)bender_string_head(p);
         case BENDER_TUPLE: return (BenderGCObject *)bender_tuple_head(p);
         case BENDER_STRUCT: return (BenderGCObject *)bender_struct_head(p);
-        case BENDER_ABSTRACT: return (BenderGCObject *)bender_abstract_head(p);
+        case BENDER_ABSTRACT: return bender_abstract_gcobject(p);
         default: return p;
     }
 }
@@ -272,7 +272,7 @@ static void bn_visit(BNWalk *w, BNNode n) {
         case BENDER_STRING: head = (BenderGCObject *)bender_string_head(n.ptr); break;
         case BENDER_TUPLE: head = (BenderGCObject *)bender_tuple_head(n.ptr); break;
         case BENDER_STRUCT: head = (BenderGCObject *)bender_struct_head(n.ptr); break;
-        case BENDER_ABSTRACT: head = (BenderGCObject *)bender_abstract_head(n.ptr); break;
+        case BENDER_ABSTRACT: head = bender_abstract_gcobject(n.ptr); break;
     }
 #ifdef BENDER_EV
     if (n.kind == BENDER_ABSTRACT && bender_gc_type(head) == BENDER_MEMORY_THREADED_ABSTRACT) {
@@ -344,9 +344,9 @@ static void bn_visit(BNWalk *w, BNNode n) {
         }
         case BENDER_FIBER: bn_fiber(w, n.ptr); break;
         case BENDER_ABSTRACT: {
-            BenderAbstractHead *a = bender_abstract_head(n.ptr);
-            if (!a->type) bn_error(w, "destructive abstract mutation", &w->nodes[w->current]);
-            else if (a->type->gcmark) bn_callback(w, n.ptr, 0);
+            const BenderAbstractType *at = bender_abstract_type(n.ptr);
+            if (!at) bn_error(w, "destructive abstract mutation", &w->nodes[w->current]);
+            else if (at->gcmark) bn_callback(w, n.ptr, 0);
             break;
         }
     }

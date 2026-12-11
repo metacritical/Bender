@@ -184,7 +184,7 @@ static void bender_gc_pin_value_shared(Bender x, int depth) {
             return;
         }
         case BENDER_ABSTRACT:
-            bender_gc_pin_obj_shared(bender_abstract_head(bender_unwrap_abstract(x)));
+            bender_gc_pin_obj_shared(bender_abstract_gcobject(bender_unwrap_abstract(x)));
             return;
     }
 }

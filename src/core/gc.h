@@ -73,11 +73,22 @@ enum BenderMemoryType {
     BENDER_MEMORY_FUNCENV,
     BENDER_MEMORY_FUNCDEF,
     BENDER_MEMORY_THREADED_ABSTRACT,
+    /* AI-authored: GC record (docs/internals/records-design.md section 4),
+     * reserved; nothing allocates it yet. Must stay before TABLE_WEAKK:
+     * `type >= BENDER_MEMORY_TABLE_WEAKK` means "weak" in several places
+     * (gc_alloc_fast.h, gc_barrier.c, gc_nursery.h, gc_sweep.c,
+     * gc_nursery_census.c). Its value is public as BENDER_RECORD_MEMTYPE. */
+    BENDER_MEMORY_RECORD,
     BENDER_MEMORY_TABLE_WEAKK,
     BENDER_MEMORY_TABLE_WEAKV,
     BENDER_MEMORY_TABLE_WEAKKV,
     BENDER_MEMORY_ARRAY_WEAK
 };
+
+_Static_assert(BENDER_MEMORY_RECORD == BENDER_RECORD_MEMTYPE,
+               "BENDER_RECORD_MEMTYPE (bender.h) must equal BENDER_MEMORY_RECORD");
+_Static_assert(BENDER_MEMORY_RECORD < BENDER_MEMORY_TABLE_WEAKK,
+               "records are not weak containers");
 
 /* To allocate collectable memory, one must call bender_alloc, initialize the memory,
  * and then call when bender_enablegc when it is initialized and reachable by the gc (on the BENDER stack) */

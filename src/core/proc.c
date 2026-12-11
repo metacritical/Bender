@@ -609,7 +609,7 @@ static int bender_cc_value_ok(Bender x, int depth, int32_t *budget) {
             void *a = bender_unwrap_abstract(x);
             if (bender_abstract_type(a) == &bender_proc_type) return 1;
             return BENDER_MEMORY_THREADED_ABSTRACT ==
-                   (bender_abstract_head(a)->gc.flags & BENDER_MEM_TYPEBITS);
+                   (bender_abstract_gcobject(a)->flags & BENDER_MEM_TYPEBITS);
         }
         default:
             /* array, table, buffer, fiber */

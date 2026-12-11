@@ -123,7 +123,7 @@ static BenderGCObject *bender_weak_referent(Bender x) {
         case BENDER_KEYWORD:
             return (BenderGCObject *) bender_string_head(bender_unwrap_string(x));
         case BENDER_ABSTRACT:
-            return (BenderGCObject *) bender_abstract_head(bender_unwrap_abstract(x));
+            return bender_abstract_gcobject(bender_unwrap_abstract(x));
         case BENDER_TUPLE:
             return (BenderGCObject *) bender_tuple_head(bender_unwrap_tuple(x));
         case BENDER_STRUCT:

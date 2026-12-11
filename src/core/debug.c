@@ -597,7 +597,7 @@ BENDER_CORE_FN(cfun_debug_page_info,
         case BENDER_KEYWORD:
             obj = (void *) bender_string_head(bender_unwrap_string(x));
             break;
-        case BENDER_ABSTRACT: obj = bender_abstract_head(bender_unwrap_abstract(x)); break;
+        case BENDER_ABSTRACT: obj = bender_abstract_gcobject(bender_unwrap_abstract(x)); break;
         default: break;
     }
     uint32_t owner = 0;
