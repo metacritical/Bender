@@ -70,9 +70,11 @@
 (def renames ["cfun_executor_register" "cfun_executor_stats" "cfun_executor_global_stats"
               "cfun_executor_exit_stat"
               # the shared tvec access helpers (tvec_index.h, tvec_load.h,
-              # tvec_store.h, tvec_inline.h), which core sources also define
-              "tv_fast_index" "tv_try_load" "tv_try_store_integer" "tv_try_store"
-              "tv_inline_get_receiver" "tv_inline_get"])
+              # tvec_store.h, tvec_inline.h), which core sources also define.
+              # num_kind.h is not renamed: its include guard makes the
+              # amalgamation share the core's identical copy.
+              "tv_fast_index" "tv_try_load" "tv_store_error" "tv_try_store_integer"
+              "tv_try_store" "tv_inline_get_receiver" "tv_inline_get"])
 (defn ident-char? [c] (or (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 90))
                           (and (>= c 97) (<= c 122)) (= c 95)))
 (defn prefix-identifiers [text]

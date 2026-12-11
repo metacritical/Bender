@@ -21,6 +21,7 @@
     (out "#ifndef NX_TVEC_INLINE_SUPPORT\n#define NX_TVEC_INLINE_SUPPORT\n#include <float.h>\n#include <math.h>")
     (shared out "tvec_layout.h")
     (shared out "tvec_index.h")
+    (shared out "num_kind.h")
     (shared out "tvec_load.h")
     (shared out "tvec_store.h")
     (out "extern const BenderAbstractType bender_tvec_type;\nstatic inline BenderTVec *nx_tv_receiver(Bender x) {\n if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;\n void *p = bender_unwrap_abstract(x);\n return bender_abstract_type(p) == &bender_tvec_type ? (BenderTVec *)p : 0;\n}\n#define TV_INLINE_RECEIVER nx_tv_receiver")

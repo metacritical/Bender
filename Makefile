@@ -278,7 +278,7 @@ endif
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
-BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
+BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
@@ -2187,7 +2187,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(BENDER_MANPATH)'
 	cp bender.1 '$(DESTDIR)$(BENDER_MANPATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools'
-	cp $(BENDER_INSTALLED_TOOLS) src/core/tvec_layout.h src/core/tvec_load.h src/core/tvec_index.h src/core/tvec_store.h src/core/tvec_inline.h '$(DESTDIR)$(LIBDIR)/bender/tools'
+	cp $(BENDER_INSTALLED_TOOLS) src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_index.h src/core/tvec_store.h src/core/tvec_inline.h '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(LIBDIR)/bender/build/'

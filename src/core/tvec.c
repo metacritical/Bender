@@ -131,6 +131,7 @@ int bender_tvec_raw(Bender x, void **data, int64_t *length, int *f64, int *forei
 #else
 #define TV_WIDE_ADVICE "; cannot represent exactly as a number"
 #endif
+#include "num_kind.h"
 #include "tvec_load.h"
 #include "tvec_foreign.h"
 static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
