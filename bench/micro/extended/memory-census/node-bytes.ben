@@ -1,0 +1,21 @@
+# AI-authored probe: bytes per live small array, for the memory census.
+# Usage: bender node-bytes.ben K [N]
+# Keeps N (default 1048576) arrays made by (array/new-filled K nil) live in
+# one holder, forces a major, and prints the process peak-RSS growth and the
+# slab heap growth per array. Peak RSS includes malloc'd backing storage that
+# gcstats :heap-bytes does not count; the holder's own 8 bytes per element
+# are included. No timing is read.
+(defn main [&]
+  (def k (scan-number (get (dyn :args) 1 "2")))
+  (def n (scan-number (get (dyn :args) 2 "1048576")))
+  (def holder (array/new n))
+  (gccollect)
+  (def before (gcstats))
+  (for i 0 n (array/push holder (array/new-filled k nil)))
+  (gccollect)
+  (def after (gcstats))
+  (printf "k=%d n=%d rss-per-node=%.1f heap-per-node=%.1f"
+          k n
+          (/ (- (after :max-rss) (before :max-rss)) n)
+          (/ (- (after :heap-bytes) (before :heap-bytes)) n))
+  (length holder))
