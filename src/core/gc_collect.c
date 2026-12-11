@@ -320,6 +320,8 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     bender_vm.gc_mark_phase = 0;
     bender_vm.gc_minor_release = 0;
     BN_VERIFY(NULL, 0); BN_END(); bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
+    /* AI-authored: survivors are known; copy parked oversized stacks down. */
+    bender_stack_shrink_parked();
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
     bender_gc_major_done();
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();

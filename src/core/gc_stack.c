@@ -41,6 +41,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_stack_window.h"
 #endif
 
 static int bender_stack_class(size_t bytes) {
@@ -63,12 +64,30 @@ static void bender_stack_avail_add(BenderSlabState *ss, BenderStackPoolPage *p) 
     ss->stack_avail[p->cls] = p;
 }
 
+/* AI-authored large tier: a stack above the largest class takes a 1 MiB
+ * window when one can be had (gc_stack_window.h), else malloc as before. */
+static Bender *bender_stack_large_alloc(BenderSlabState *ss, size_t bytes, void **handle) {
+#ifndef BENDER_NO_STACK_WINDOWS
+    if (ss->lane_pages_on && bender_stack_window_fits(&ss->stack_windows, bytes)) {
+        BenderStackWindow *w = bender_stack_window_alloc(&ss->stack_windows, ss, bytes);
+        if (NULL != w) {
+            *handle = w;
+            return (Bender *) w->base;
+        }
+    }
+#else
+    (void) ss;
+#endif
+    *handle = NULL;
+    return bender_malloc(bytes);
+}
+
 Bender *bender_fiber_stack_alloc(int32_t capacity, void **handle) {
     BenderSlabState *ss = bender_slab_state();
     size_t bytes = (size_t) capacity * sizeof(Bender);
     int cls = ss->lane_pages_on ? bender_stack_class(bytes) : -1;
     *handle = NULL;
-    if (cls < 0) return bender_malloc(bytes);
+    if (cls < 0) return ss->lane_pages_on ? bender_stack_large_alloc(ss, bytes, handle) : bender_malloc(bytes);
     BenderStackPoolPage *p = ss->stack_avail[cls];
     if (!p) {
         p = bender_lane_page_get(BENDER_STACK_POOL_PAGES, 0);
@@ -100,6 +119,14 @@ Bender *bender_fiber_stack_alloc(int32_t capacity, void **handle) {
 void bender_fiber_stack_free(Bender *data, void *handle) {
     if (!handle) { bender_free(data); return; }
     BenderSlabState *ss = bender_slab_state();
+#ifndef BENDER_NO_STACK_WINDOWS
+    if (bender_stack_window_is(handle)) {
+        BenderStackWindow *w = handle;
+        if (w->owner != ss || (char *) data != w->base) abort();
+        bender_stack_window_free(&ss->stack_windows, w);
+        return;
+    }
+#endif
     BenderStackPoolPage *p = handle;
     if (p->magic != BENDER_POOL_MAGIC || p->owner != ss) abort();
     size_t bytes = (size_t) 256 << p->cls;
@@ -125,7 +152,22 @@ void bender_fiber_stack_free(Bender *data, void *handle) {
 void bender_fiber_stack_resize(BenderFiber *f, int32_t capacity) {
     BenderSlabState *ss = bender_slab_state();
     size_t bytes = (size_t) capacity * sizeof(Bender);
-    if (!f->value_stack_page && (!ss->lane_pages_on || bender_stack_class(bytes) < 0)) {
+    int cls = bender_stack_class(bytes);
+#ifndef BENDER_NO_STACK_WINDOWS
+    /* Inside a window, a large-to-large resize moves no data: growth raises
+     * the usable size, shrinking gives pages back. Going down to a pooled
+     * class, past the window, or a refused commit copies as below. */
+    if (bender_stack_window_is(f->value_stack_page) && cls < 0 &&
+            bender_stack_window_resize(&ss->stack_windows, f->value_stack_page, bytes)) {
+        if (capacity > f->capacity) ss->stack_windows.grows_in_place++;
+        return;
+    }
+    /* Malloc stacks keep realloc unless a window can take them. */
+    if (!f->value_stack_page && (!ss->lane_pages_on ||
+            (cls < 0 && !bender_stack_window_fits(&ss->stack_windows, bytes)))) {
+#else
+    if (!f->value_stack_page && (!ss->lane_pages_on || cls < 0)) {
+#endif
         Bender *data = bender_realloc(f->data, bytes);
         if (!data) BENDER_OUT_OF_MEMORY;
         f->data = data;
@@ -146,7 +188,7 @@ void bender_fiber_stack_resize(BenderFiber *f, int32_t capacity) {
  * node, free slot link or fiber handle. Runs at every HEAP_VERIFY boundary. */
 BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
     if (!ss) return;
-    size_t live = 0, raw_pages = 0, arena_pages = 0;
+    size_t live = 0, raw_pages = 0, arena_pages = 0, windows = 0;
     /* Exact live run membership, including arena-off aligned fallback. */
     for (BenderLaneRun *r = ss->pool_runs; r; r = r->next) {
         if (r->next && r->next->prev != r) abort();
@@ -185,6 +227,16 @@ BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *
         BenderFiber *f = ss->fibers[i];
         BenderStackPoolPage *p = f->value_stack_page;
         if (!p) continue;
+#ifndef BENDER_NO_STACK_WINDOWS
+        if (bender_stack_window_is(p)) {
+            BenderStackWindow *w = (BenderStackWindow *) p;
+            if (w->owner != ss || !w->live || (char *) f->data != w->base ||
+                    (size_t) f->capacity * sizeof(Bender) > w->usable ||
+                    w->usable > BENDER_STACK_WINDOW_BYTES) abort();
+            windows++;
+            continue;
+        }
+#endif
         if (p->magic != BENDER_POOL_MAGIC || p->owner != ss) abort();
         size_t bytes = (size_t) 256 << p->cls;
         size_t off = (size_t) ((char *) f->data - (char *) p - BENDER_STACK_POOL_OFFSET);
@@ -214,4 +266,16 @@ BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *
         }
     }
     if (available != expected || live != ss->stack_slots) abort();
+#ifndef BENDER_NO_STACK_WINDOWS
+    /* Every live window belongs to exactly one census fiber (a window holds
+     * one stack, data == base), and free windows are not live. */
+    if (windows != ss->stack_windows.live) {
+        fprintf(stderr, "stack-pool(%s): live windows disagree with fiber census\n", where);
+        abort();
+    }
+    for (BenderStackWindow *w = ss->stack_windows.free; w; w = w->next_free)
+        if (w->magic != BENDER_STACK_WINDOW_MAGIC || w->live || w->usable || w->owner != ss) abort();
+#else
+    (void) windows;
+#endif
 }

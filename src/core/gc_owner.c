@@ -233,6 +233,12 @@ void bender_gc_arena_stats(BenderGcArenaStats *out) {
     out->trim_method = ss->arena.method;
     out->pool_pages = ss->pool_stats.pages;
     out->stack_slots = ss->stack_slots;
+    out->stack_shrinks = ss->stack_shrinks;
+    out->stack_shrink_bytes = ss->stack_shrink_bytes;
+    out->stack_windows = ss->stack_windows.live;
+    out->stack_window_allocs = ss->stack_windows.allocs;
+    out->stack_window_grows = ss->stack_windows.grows_in_place;
+    out->stack_window_trimmed = ss->stack_windows.trimmed_bytes;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
             uintptr_t off = (uintptr_t) p - (uintptr_t) ss->arena.base;

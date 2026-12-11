@@ -169,6 +169,11 @@ typedef struct {
      * trimmed units brought back, unit bytes, macOS method. */
     size_t free_pages, trimmed_units, trims, untrims, trim_unit;
     int trim_method;
+    /* Parked value stacks copied down at majors, and bytes released. */
+    size_t stack_shrinks, stack_shrink_bytes;
+    /* 1 MiB value-stack windows: live, ever handed out, in-place growths,
+     * bytes given back to the OS. */
+    size_t stack_windows, stack_window_allocs, stack_window_grows, stack_window_trimmed;
 } BenderGcArenaStats;
 void bender_gc_arena_stats(BenderGcArenaStats *out);
 /* G1c byte size classes for fiber value stacks. Allocation never collects.

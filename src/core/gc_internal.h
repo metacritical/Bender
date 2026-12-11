@@ -228,6 +228,7 @@ typedef struct BenderLaneRun {
 
 #ifndef BENDER_AMALG
 #include "gc_nursery_pages.h"
+#include "gc_stack_window.h"
 #endif
 typedef struct {
 #if BENDER_NURSERY_PAGES
@@ -246,6 +247,10 @@ typedef struct {
     BenderStackPoolPage *stack_pages;
     BenderStackPoolPage *stack_avail[BENDER_STACK_POOL_CLASSES];
     size_t stack_slots;
+    /* AI-authored parked-stack shrink counters (gc_stack_shrink.c). */
+    size_t stack_shrinks, stack_shrink_bytes;
+    /* AI-authored large tier: 1 MiB value-stack windows (gc_stack_window.h). */
+    BenderStackWindows stack_windows;
     BenderSlabPage *pages[BENDER_SLAB_NCLASSES];
     BenderSlabPage *cur[BENDER_SLAB_NCLASSES];
     /* Shared bump pages for the HYBRID route (a fiber that has not yet
@@ -547,6 +552,8 @@ BENDERGC_PRIVATE void bender_xfb_buckets_free(BenderSlabState *ss);
 
 /* gc_stack.c */
 BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *where);
+/* gc_stack_shrink.c: copy parked fibers' oversized value stacks down. */
+BENDERGC_PRIVATE void bender_stack_shrink_parked(void);
 
 /* gc_owner.c */
 BENDERGC_PRIVATE int bender_slab_obj_old(void *ptr);

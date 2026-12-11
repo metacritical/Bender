@@ -288,6 +288,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/native_redirect.h \
 					src/core/gc.h \
 					src/core/arena.h \
+					src/core/gc_stack_window.h \
                     src/core/array_cells.h \
 					src/core/vector.h \
 					src/core/fiber.h \
@@ -363,6 +364,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_sweep.c \
 				   src/core/gc_slab.c \
 				   src/core/gc_stack.c \
+				   src/core/gc_stack_shrink.c \
+				   src/core/gc_stack_window.c \
 				   src/core/gc_owner.c \
 				   src/core/gc_alloc.c \
 				   src/core/gc_trim.c \
@@ -892,6 +895,20 @@ test-fiber-pending-marshal: $(BENDER_STATIC_LIBRARY)
 		test/c/test-fiber-pending-marshal.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fiber-pending-marshal
 	$(RUN) ./build/test-fiber-pending-marshal
 
+# AI-authored fiber value-stack tiers: pooled classes, 1 MiB windows, malloc
+# past the window, and the parked-stack shrink at majors. Tiers on and off,
+# and under the heap verifier (pool slots and windows audited against the
+# fiber census at every collection boundary).
+.PHONY: test-fiber-stack-tiers
+test-fiber-stack-tiers: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		test/c/test-fiber-stack-tiers.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fiber-stack-tiers
+	BENDER_LANES=0 $(RUN) ./build/test-fiber-stack-tiers
+	BENDER_LANES=0 BENDER_LANE_PAGES=0 $(RUN) ./build/test-fiber-stack-tiers
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/test-fiber-stack-tiers || exit 1; \
+	done
+
 # AI-authored ordinary callable ARRAY regression; reuse matching runtime flags.
 # Source gates include callback ordering and safe source-string negative checks.
 .PHONY: test-callable-array
@@ -1288,7 +1305,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done

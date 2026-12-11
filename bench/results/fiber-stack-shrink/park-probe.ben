@@ -1,0 +1,27 @@
+# AI-authored footprint probe: N parked procs after a recursion of depth D.
+# ./build/bender park-probe.ben N D   (wrap in /usr/bin/time -l for peaks)
+(def n (scan-number (get (dyn :args) 1)))
+(def depth (or (scan-number (or (get (dyn :args) 2) "0")) 0))
+(defn deep [k] (if (= k 0) 0 (+ 1 (deep (- k 1)))))
+(defn rss-kb []
+  (def [r w] (os/pipe))
+  (os/execute ["ps" "-o" "rss=" "-p" (string (os/getpid))] :px {:out w})
+  (:close w)
+  (def out (:read r :all))
+  (:close r)
+  (or (scan-number (string/trim (or out "0"))) 0))
+(def before (rss-kb))
+(def keep @[])
+(for i 0 n
+  (array/push keep (proc/spawn (fn [] (deep depth) (proc/recv)) 8)))
+(ev/sleep 0)
+(def mid (rss-kb))
+(gccollect)
+(gccollect)
+(def after (rss-kb))
+(def s (debug/arena-stats))
+(eprintf "n=%d depth=%d mid_per=%.0f after_per=%.0f shrinks=%v shrink_bytes=%v slots=%v pool_pages=%v os_res=%v"
+  n depth (/ (* 1024.0 (- mid before)) n) (/ (* 1024.0 (- after before)) n)
+  (s :stack-shrinks) (s :stack-shrink-bytes) (s :stack-slots) (s :pool-pages) (s :os-resident))
+(eprintf "windows=%v allocs=%v grows=%v trimmed=%v" (s :stack-windows) (s :stack-window-allocs) (s :stack-window-grows) (s :stack-window-trimmed))
+(os/exit 0)

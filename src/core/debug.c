@@ -649,7 +649,13 @@ BENDER_CORE_FN(cfun_debug_arena_stats,
               ":committed, :listed-pages (slab pages in the arena), "
               ":fallback-pages (posix_memalign pages on the hash directory), "
               ":refused (halvings), :commit-fail, :unit-bytes (slab page "
-              "size), :budget-used, :budget-cap, :asan-default-off and "
+              "size), :budget-used, :budget-cap, :asan-default-off, "
+              ":stack-slots and :pool-pages (pooled fiber value stacks), "
+              ":stack-shrinks and :stack-shrink-bytes (parked value stacks "
+              "shrunk at major collections, and bytes released), "
+              ":stack-windows, :stack-window-allocs, :stack-window-grows and "
+              ":stack-window-trimmed (1 MiB windows for value stacks above "
+              "2 KiB: live, handed out, grown in place, bytes given back) and "
               ":os-resident (bytes the process has resident; the physical "
               "footprint on macOS).") {
     bender_fixarity(argc, 0);
@@ -666,6 +672,12 @@ BENDER_CORE_FN(cfun_debug_arena_stats,
     bender_table_put(t, bender_ckeywordv("refused"), bender_wrap_number((double) s.refused));
     bender_table_put(t, bender_ckeywordv("commit-fail"), bender_wrap_number((double) s.commit_fail));
     bender_table_put(t, bender_ckeywordv("stack-slots"), bender_wrap_number((double) s.stack_slots));
+    bender_table_put(t, bender_ckeywordv("stack-shrinks"), bender_wrap_number((double) s.stack_shrinks));
+    bender_table_put(t, bender_ckeywordv("stack-shrink-bytes"), bender_wrap_number((double) s.stack_shrink_bytes));
+    bender_table_put(t, bender_ckeywordv("stack-windows"), bender_wrap_number((double) s.stack_windows));
+    bender_table_put(t, bender_ckeywordv("stack-window-allocs"), bender_wrap_number((double) s.stack_window_allocs));
+    bender_table_put(t, bender_ckeywordv("stack-window-grows"), bender_wrap_number((double) s.stack_window_grows));
+    bender_table_put(t, bender_ckeywordv("stack-window-trimmed"), bender_wrap_number((double) s.stack_window_trimmed));
     bender_table_put(t, bender_ckeywordv("pool-pages"), bender_wrap_number((double) s.pool_pages));
     bender_table_put(t, bender_ckeywordv("listed-pages"), bender_wrap_number((double) s.listed_pages));
     bender_table_put(t, bender_ckeywordv("fallback-pages"), bender_wrap_number((double) s.fallback_pages));

@@ -1,0 +1,115 @@
+/*
+* Copyright (c) 2026 Calvin Rose
+*
+* Permission is hereby granted, free of charge, to any person obtaining a copy
+* of this software and associated documentation files (the "Software"), to
+* deal in the Software without restriction, including without limitation the
+* rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+* sell copies of the Software, and to permit persons to whom the Software is
+* furnished to do so, subject to the following conditions:
+*
+* The above copyright notice and this permission notice shall be included in
+* all copies or substantial portions of the Software.
+*
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+* IN THE SOFTWARE.
+*/
+
+/* AI-authored: the large tier of fiber value stacks (G2 item 2 of
+ * docs/internals/goose-derived-design.md; see
+ * docs/internals/fiber-stack-shrink.md).
+ *
+ * A value stack that outgrows the largest pooled class (2 KiB) moves once
+ * into a fixed 1 MiB window of reserved address space. Growth inside the
+ * window only raises the usable size: no copy, the stack address is stable.
+ * Shrinking a parked stack in its window gives the pages above the new size
+ * back to the OS; releasing a window returns it to a per-VM free list with
+ * its pages given back. Windows are carved from 64 MiB chunks reserved on
+ * demand, so there is never one mapping per fiber. A stack beyond 1 MiB, or
+ * a VM whose window reservation failed, uses malloc as before.
+ *
+ * Compiled out (plain malloc for large stacks) on 32-bit targets and iOS, and
+ * with -DBENDER_NO_STACK_WINDOWS. BENDER_LANE_PAGES=0 also disables it. */
+
+#ifndef BENDER_GC_STACK_WINDOW_H
+#define BENDER_GC_STACK_WINDOW_H
+
+#ifndef BENDER_AMALG
+#include "features.h"
+#include <bender.h>
+#include "arena.h"
+#endif
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if !defined(BENDER_NO_STACK_WINDOWS) && defined(BENDER_NO_GC_ARENA)
+#define BENDER_NO_STACK_WINDOWS 1
+#endif
+
+#define BENDER_STACK_WINDOW_BYTES ((size_t) 1 << 20)
+#define BENDER_STACK_WINDOWS_PER_CHUNK 64
+#define BENDER_STACK_WINDOW_MAX_CHUNKS 256 /* 16 GiB of address space per VM */
+/* Shares offset 0 with BenderStackPoolPage.magic (BENDER_POOL_MAGIC), so an
+ * allocation handle names its tier by its first word. */
+#define BENDER_STACK_WINDOW_MAGIC 0x53574E44u
+/* A released window keeps at most this many bytes resident for reuse. */
+#define BENDER_STACK_WINDOW_HOT_BYTES ((size_t) 64 << 10)
+
+typedef struct BenderStackWindow {
+    uint32_t magic;
+    int live;
+    void *owner;                    /* the BenderSlabState that owns it */
+    char *base;
+    size_t usable;                  /* bytes the stack may use (>= capacity) */
+    size_t dirty;                   /* bytes from base that may be resident */
+    size_t reusable;                /* macOS: bytes marked MADV_FREE_REUSABLE */
+    struct BenderStackWindow *next_free;
+} BenderStackWindow;
+
+typedef struct BenderStackWindowChunk {
+    struct BenderStackWindowChunk *next;
+    char *base;
+    BenderStackWindow w[BENDER_STACK_WINDOWS_PER_CHUNK];
+} BenderStackWindowChunk;
+
+typedef struct BenderStackWindows {
+    BenderStackWindowChunk *chunks;
+    BenderStackWindow *free;
+    size_t nchunks, live, os_page;
+    int refused;                    /* a reservation failed: stop trying */
+    /* Cumulative counters (debug/arena-stats). */
+    size_t allocs, grows_in_place, trims, trimmed_bytes;
+} BenderStackWindows;
+
+#ifndef BENDER_NO_STACK_WINDOWS
+/* 1 when `handle` (a fiber's value_stack_page) is a window. */
+static inline int bender_stack_window_is(const void *handle) {
+    return NULL != handle && BENDER_STACK_WINDOW_MAGIC == *(const uint32_t *) handle;
+}
+
+/* A window holding at least `bytes` (<= BENDER_STACK_WINDOW_BYTES), or NULL
+ * when none can be had (the caller uses malloc). Never collects. */
+BenderStackWindow *bender_stack_window_alloc(BenderStackWindows *ws, void *owner, size_t bytes);
+/* Resize in place. Growth commits on demand; shrinking gives the pages above
+ * `bytes` back. Returns 0 (nothing changed) when `bytes` exceeds the window
+ * or the OS refuses a commit. */
+int bender_stack_window_resize(BenderStackWindows *ws, BenderStackWindow *w, size_t bytes);
+void bender_stack_window_free(BenderStackWindows *ws, BenderStackWindow *w);
+/* Give every free window's resident pages back (at major collections). */
+void bender_stack_windows_trim_free(BenderStackWindows *ws);
+/* Unmap every chunk. Aborts if a window is still live. */
+void bender_stack_windows_destroy(BenderStackWindows *ws);
+/* 1 when large stacks of `bytes` can use a window in this build. */
+static inline int bender_stack_window_fits(const BenderStackWindows *ws, size_t bytes) {
+    return bytes <= BENDER_STACK_WINDOW_BYTES && (NULL != ws->free ||
+            (!ws->refused && ws->nchunks < BENDER_STACK_WINDOW_MAX_CHUNKS));
+}
+#endif /* BENDER_NO_STACK_WINDOWS */
+
+#endif

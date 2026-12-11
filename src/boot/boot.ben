@@ -7802,6 +7802,7 @@
      "src/core/gc.h"
      "src/core/gc_fast.h"
      "src/core/arena.h"
+     "src/core/gc_stack_window.h"
      "src/core/vector.h"
      "src/core/fiber.h"
      "src/core/ev.h"
@@ -8013,7 +8014,11 @@
       # AI-authored: GC statistics (gcstats); last, so no code moves.
       "src/core/gc_stats.c"
       # AI-authored: memory reclamation at minor collections (appended).
-      "src/core/gc_minor_reclaim.c"])
+      "src/core/gc_minor_reclaim.c"
+      # AI-authored: parked value-stack shrink and 1 MiB stack windows
+      # (appended: layout-neutral; docs/internals/fiber-stack-shrink.md).
+      "src/core/gc_stack_shrink.c"
+      "src/core/gc_stack_window.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

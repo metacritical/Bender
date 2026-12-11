@@ -16,7 +16,7 @@ exported symbol changed.
 | `src/core/gc_mark.c` | 688 | `bender_mark` and its recursion budget, the per-type markers, the bunch markers, the iterative closure-environment work list and its drain, funcdef and function marking, compiler root marking, the fiber marker and the shallow fiber mark |
 | `src/core/gc_sweep.c` | 453 | abstract finalizers, `bender_deinit_block`, the liveref check, `bender_sweep_list` with its generational and owner filters, the quarantine drain and its cap, `bender_sweep` |
 | `src/core/gc_slab.c` | 351 | the size-class lookup, the owner-bucket teardown, the arena switch, the per-VM slab state, the page allocator, the page directory, the hot page-for-pointer probe, the G1c lane pages |
-| `src/core/gc_stack.c` | 218 | the fiber stack pool over the lane pages, and the pool accounting check |
+| `src/core/gc_stack.c` | 281 | the fiber stack pool over the lane pages, the dispatch to the window tier, and the pool and window accounting check |
 | `src/core/gc_owner.c` | 232 | object age and owning-fiber queries, the P-lanes code-cache pinning family, the arena statistics, `bender_gc_page_info`, the pinning test hook |
 | `src/core/gc_alloc.c` | 356 | `bender_slab_alloc` with its bump, shy and recycled routes, `bender_gc_release`, a dying fiber's cursors, page teardown, the old-list merge |
 | `src/core/gc_trim.c` | 210 | the G1b trim mode, the freelist purge, the trim pass and its check, the major reset |
@@ -33,8 +33,10 @@ exported symbol changed.
 
 | `src/core/gc_stats.c` | 165 | AI-authored, added after the split: collection counts and times per kind, the pause histogram, promoted bytes and the `gcstats` core function (header `gc_stats.h`) |
 | `src/core/gc_minor_reclaim.c` | 239 | AI-authored, added after the split: the weak-container registry and the minor weak clear, immediate release in minor sweeps, the minor page trim pacing, and promotion pacing (header `gc_minor_reclaim.h`); see [gc-promotion-policy.md](gc-promotion-policy.md) |
+| `src/core/gc_stack_shrink.c` | 125 | AI-authored, added after the split: the parked value-stack shrink at the end of each major; see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
+| `src/core/gc_stack_window.c` | 259 | AI-authored, added after the split: 1 MiB value-stack windows, the large tier of `gc_stack.c` (header `gc_stack_window.h`); see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
 
-Both later modules are appended at the very end of the amalgamation source
+The later modules are appended at the very end of the amalgamation source
 list, so no earlier code moves.
 
 `gc_mark.c` (688) and `gc_collect_scoped.c` (676) are above the 500-line

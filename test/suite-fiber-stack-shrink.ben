@@ -1,0 +1,146 @@
+# AI-authored regression suite for fiber value-stack tiers and the
+# parked-stack shrink (src/core/gc_stack_shrink.c, gc_stack_window.c;
+# docs/internals/fiber-stack-shrink.md). A stack grows by class (pooled
+# 32/64/128/256 slots), then into a 1 MiB window (in place), then malloc. A
+# fiber parked with no live C frames whose capacity is over 4x its live extent
+# is copied down (or trimmed in its window) at the next major collection.
+# Everything a program can observe must be unchanged: results, yields,
+# errors and their messages, stack overflow limits, debug/stack, marshal.
+# BENDER_LANE_PAGES=0 turns both tiers off; the suite passes either way.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tiers (not= "0" (os/getenv "BENDER_LANE_PAGES")))
+(defn stat [k] ((debug/arena-stats) k))
+(defn deep [k] (if (= k 0) 0 (+ 1 (deep (- k 1)))))
+
+# Growth across every class, into a window, and past the 1 MiB window.
+(each n [10 40 100 300 3000 20000 60000]
+  (assert (= n (deep n)) (string "deep recursion " n)))
+(def w0 (stat :stack-window-allocs))
+(def g0 (stat :stack-window-grows))
+(assert (= 20000 (resume (fiber/new (fn [] (deep 20000))))) "window growth result")
+(when tiers
+  (assert (> (stat :stack-window-allocs) w0) "a large stack takes a window")
+  (assert (> (stat :stack-window-grows) g0) "window growth is in place"))
+
+# Shrink on park, then regrow.
+(defn excursion-then-yield [n]
+  (fiber/new (fn []
+               (def held @{:k n})
+               (def a (deep n))
+               (yield a)
+               (def b (deep n))
+               (yield (+ a b (held :k)))
+               [:done (held :k)])))
+(def f (excursion-then-yield 5000))
+(assert (= 5000 (resume f)) "first excursion")
+(def s0 (stat :stack-shrinks))
+(gccollect)
+(assert (> (stat :stack-shrinks) s0) "parked oversized stack shrinks at a major")
+(def s1 (stat :stack-shrinks))
+(gccollect)
+(assert (= s1 (stat :stack-shrinks)) "a shrunk stack is not shrunk again")
+(assert (= 15000 (resume f)) "regrow after shrink")
+(assert (deep= [:done 5000] (resume f)) "finish after regrow")
+(assert (= :dead (fiber/status f)) "dead after finishing")
+
+# Parked deep: the live extent is kept, only the excess goes.
+(defn nest [k thunk] (if (= k 0) (thunk) (let [r (nest (- k 1) thunk)] r)))
+(def g (fiber/new (fn [] (nest 200 (fn [] (deep 8000) (yield :parked) (deep 10) :up)))))
+(assert (= :parked (resume g)) "parked at depth")
+(def before-frames (length (debug/stack g)))
+(gccollect)
+(assert (= before-frames (length (debug/stack g))) "debug/stack sees every frame after shrink")
+(assert (= :up (resume g)) "resumes at depth after shrink")
+
+# Many parked shrunk fibers holding heap values on their stacks survive
+# repeated collections, including while other fibers churn.
+(def parked
+  (seq [i :range [0 200]]
+    (def fb (fiber/new (fn []
+                         (def mine @[i (string "v" i) @{:i i}])
+                         (deep (+ 500 i))
+                         (def got (yield :ready))
+                         [(mine 0) (mine 1) ((mine 2) :i) got])))
+    (assert (= :ready (resume fb)) "park")
+    fb))
+(repeat 3
+  (repeat 2000 (array/push @[] @{:junk (string "x" (math/random))}))
+  (gccollect))
+(eachp [i fb] parked
+  (assert (deep= [i (string "v" i) i :go] (resume fb :go)) (string "parked fiber " i " intact")))
+
+# Marshal and unmarshal a shrunk fiber; both copies finish identically.
+(def m (excursion-then-yield 4000))
+(assert (= 4000 (resume m)) "marshal source parked")
+(gccollect)
+(def m2 (unmarshal (marshal m)))
+(assert (= 12000 (resume m2)) "unmarshaled shrunk fiber regrows")
+(assert (deep= [:done 4000] (resume m2)) "unmarshaled shrunk fiber finishes")
+(assert (= 12000 (resume m)) "original shrunk fiber regrows")
+(assert (deep= [:done 4000] (resume m)) "original shrunk fiber finishes")
+
+# A fiber suspended through live C frames (a yield inside a peg cmt
+# callback: swap-suspension) is never moved; it resumes correctly.
+(def cy (fiber/new (fn []
+  (deep 5000)
+  (def r (peg/match ~(cmt (capture 1) ,(fn [x] (def v (yield x)) (string x v))) "a"))
+  [r (deep 3000)])))
+(assert (= "a" (resume cy)) "yield through C frames")
+(def cs0 (stat :stack-shrinks))
+(gccollect)
+(assert (= cs0 (stat :stack-shrinks)) "C-frame suspension is not shrunk")
+(assert (deep= [@["az"] 3000] (resume cy "z")) "resume through C frames")
+
+# Stack overflow limits and the error itself are unchanged by the tiers.
+(defn overflow [limit n]
+  (def fb (fiber/new (fn [] (deep n)) :e))
+  (fiber/setmaxstack fb limit)
+  (def r (resume fb))
+  [(fiber/status fb) r])
+(let [[st r] (overflow 2000 100000)]
+  (assert (= :error st) "overflow is an error")
+  (assert (= "stack overflow" (string r)) "overflow message"))
+(let [[st r] (overflow 200000 1000)]
+  (assert (= :dead st) "under the limit")
+  (assert (= 1000 r) "under the limit result"))
+# A parked fiber shrunk below its old size still honors its limit on regrow.
+(def lim (fiber/new (fn [] (deep 3000) (yield :p) (deep 100000)) :ye))
+(fiber/setmaxstack lim 50000)
+(assert (= :p (resume lim)) "limit fiber parks")
+(gccollect)
+(assert (= "stack overflow" (string (resume lim))) "limit after shrink")
+
+# Errors raised after a shrink carry the same message and status.
+(def e (fiber/new (fn [] (deep 3000) (yield 1) (error "boom")) :ye))
+(resume e)
+(gccollect)
+(assert (= "boom" (resume e)) "error after shrink")
+(assert (= :error (fiber/status e)) "error status after shrink")
+
+# Event-loop fibers parked on a channel after a deep excursion.
+(def ch (ev/chan))
+(def out (ev/chan 100))
+(for i 0 50
+  (ev/go (fn [] (deep 2000) (ev/give out (+ i (ev/take ch))))))
+(ev/sleep 0)
+(gccollect)
+(repeat 50 (ev/give ch 1000))
+(var total 0)
+(repeat 50 (+= total (ev/take out)))
+(assert (= total (+ (* 50 1000) (* 49 25))) "ev fibers resume after shrink")
+
+# Processes parked after a deep excursion (replies come back on a channel).
+(def replies (ev/thread-chan 100))
+(def procs
+  (seq [i :range [0 50]]
+    (proc/spawn (fn [] (deep 2000) (def v (proc/recv)) (ev/give replies (+ v i))) 8)))
+(ev/sleep 0)
+(gccollect)
+(each p procs (proc/send p 1))
+(var ptotal 0)
+(repeat 50 (+= ptotal (ev/take replies)))
+(assert (= ptotal (+ 50 (* 49 25))) "procs resume after shrink")
+
+(end-suite)
