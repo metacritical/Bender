@@ -1,0 +1,184 @@
+# AI-authored fixture for native call resume (tools/loop-executor-plan.ben,
+# native-run-lengths-s1a): a native executor loop calls a Bender function
+# the executor cannot run (it allocates tables, so the call exits to the
+# VM), and right after that call returns it calls a numeric helper that the
+# executor runs natively (nx_hb_*). The return PC of the interpreted call
+# must be a native entry, so the helper and the rest of the loop body run
+# natively again instead of in the interpreter.
+#
+# The image must print exactly what the interpreter prints when the
+# interpreted callee (a) returns normally, (b) yields from a fiber, (c)
+# raises an error (message and every frame name@pc), (d) is swapped mid-loop
+# for another definition, and (e) allocates enough to collect, plus a
+# breakpoint inside the callee and an ev interleaving that depends on the
+# polls (test/suite-native-call-resume.sh).
+
+(def MUL 1103515245)
+
+# Numeric helper: exact LCG step on doubles (lowered to a native helper).
+(defn step [seed]
+  (def lo (band seed 0xFFFF))
+  (def hi (brshift seed 16))
+  (def t (+ (* (% (* MUL hi) 32768) 65536) (* MUL lo) 12345))
+  (% t 2147483648))
+
+# Interpreted callees: table allocation keeps them out of native code.
+(defn record [tab k]
+  (def cell (get tab k))
+  (if cell
+    (put cell :n (+ 1 (cell :n)))
+    (put tab k @{:n 1}))
+  (length tab))
+
+(defn record-yield [tab k]
+  (def cell (get tab k))
+  (if cell (put cell :n (+ 1 (cell :n))) (put tab k @{:n 1}))
+  (if (= 0 (% k 7)) (yield k))
+  (length tab))
+
+(defn record-err [tab k]
+  (def cell (get tab k))
+  (if (= k 41) (error (string "bad key " k)))
+  (if cell (put cell :n (+ 1 (cell :n))) (put tab k @{:n 1}))
+  (length tab))
+
+(defn record-alloc [tab k]
+  (def junk @[])
+  (for i 0 64 (array/push junk @{:i i :k k}))
+  (put tab k junk)
+  (length (tab k)))
+
+(defn record-sq [tab k]
+  (put tab k @{:n (* k k)})
+  (+ 1000 (length tab)))
+
+# The native callers. Each loop: interpreted call, then helper calls and
+# arithmetic before the back edge.
+(defn drive [n m]
+  (def tab @{})
+  (var seed 1)
+  (var acc 0)
+  (for i 0 n
+    (+= acc (record tab (% seed m)))
+    (set seed (step seed))
+    (set seed (step seed))
+    (+= acc (% seed 1000)))
+  (+ acc (length tab)))
+
+(defn drive-yield [n m]
+  (def tab @{})
+  (var seed 1)
+  (var acc 0)
+  (for i 0 n
+    (+= acc (record-yield tab (% seed m)))
+    (set seed (step seed))
+    (set seed (step seed))
+    (+= acc (% seed 1000)))
+  (+ acc (length tab)))
+
+(defn drive-err [n m]
+  (def tab @{})
+  (var seed 1)
+  (var acc 0)
+  (for i 0 n
+    (+= acc (record-err tab (% seed m)))
+    (set seed (step seed))
+    (set seed (step seed))
+    (+= acc (% seed 1000)))
+  (+ acc (length tab)))
+
+(defn drive-alloc [n m]
+  (def tab @{})
+  (var seed 1)
+  (var acc 0)
+  (for i 0 n
+    (+= acc (record-alloc tab (% seed m)))
+    (set seed (step seed))
+    (set seed (step seed))
+    (+= acc (% seed 1000)))
+  (+ acc (length tab)))
+
+(var vrec record)
+(defn drive-swap [n m]
+  (def tab @{})
+  (var seed 1)
+  (var acc 0)
+  (for i 0 n
+    (if (= i (div n 2)) (set vrec record-sq))
+    (+= acc (vrec tab (% seed m)))
+    (set seed (step seed))
+    (set seed (step seed))
+    (+= acc (% seed 1000)))
+  (+ acc (length tab)))
+
+(defn frames-of [fb]
+  (def where @[])
+  (each fr (debug/stack fb) (array/push where (string (fr :name) "@" (fr :pc))))
+  (string/join where ","))
+
+(defn break-run []
+  (def stops @[])
+  (debug/fbreak record 13)
+  (def fb (fiber/new (fn [] (drive 3 17)) :d))
+  (resume fb)
+  (while (= :debug (fiber/status fb))
+    (array/push stops (frames-of fb))
+    (if (= 1 (length stops))
+      (for s 0 4 (debug/step fb) (array/push stops (string "step " (frames-of fb)))))
+    (resume fb))
+  (debug/unfbreak record 13)
+  (print "break " (fiber/status fb) " " (fiber/last-value fb) " stops " (length stops))
+  (each s stops (print "  " s)))
+
+# Quantum: an ev task running the native loop interleaves with another at
+# every poll the loop (and the interpreted callee) charges.
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn qrecord [tab k] (note :a) (record tab k))
+(defn qdrive [n]
+  (def tab @{})
+  (var seed 1)
+  (var acc 0)
+  (for i 0 n
+    (+= acc (qrecord tab (% seed 31)))
+    (set seed (step seed))
+    (set seed (step seed))
+    (+= acc (% seed 1000)))
+  acc)
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn [] (ev/give done [:a (qdrive 60000)])))
+  (ev/go (fn [] (for i 0 60000 (note :b)) (ev/give done [:b 60000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(defn main [&]
+  # (a) normal return.
+  (print "drive " (drive 200000 997))
+  # (b) yields inside the callee, resumed from outside.
+  (def yf (fiber/new (fn [] (drive-yield 5000 101)) :y))
+  (def ylog @[])
+  (var ysum 0)
+  (while (not= :dead (fiber/status yf))
+    (def v (resume yf))
+    (if (= :pending (fiber/status yf)) (do (+= ysum v) (array/push ylog v))))
+  (print "yield count " (length ylog) " sum " ysum " last " (fiber/last-value yf))
+  # (c) an error raised in the callee: message and frames.
+  (def ef (fiber/new (fn [] (drive-err 100000 53)) :e))
+  (def er (resume ef))
+  (print "err " (fiber/status ef) " " er " at " (frames-of ef))
+  # (d) the callee is swapped mid-loop.
+  (print "swap " (drive-swap 20000 89))
+  # (e) the callee allocates enough to collect repeatedly.
+  (print "alloc " (drive-alloc 20000 211))
+  (for i 0 3 (gccollect))
+  (print "again " (drive 1000 97))
+  (break-run)
+  (print "quantum " (string/format "%q" (quantum-run))))
+
+(os/exit (do (main) 0))

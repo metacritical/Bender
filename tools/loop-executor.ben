@@ -323,7 +323,7 @@ static inline int nx_checkint(Bender x) {
                                   inline-sites cont-pcs)
                nil))
   (def mask (if main (((main 'mask) :value) main-plan (length (d :bytecode))) (if s1a-on
-               (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers) worth)
+               (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers inline-sites cont-pcs) worth)
                (region-mask (d :bytecode) nil worth))))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))

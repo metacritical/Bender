@@ -89,7 +89,21 @@
             (if (= 'ldi ((bytecode (- i 2)) 0)) true
               (= 'ldc ((bytecode (- i 2)) 0)))))))))))
 
-(defn native-run-lengths-s1a [bytecode receivers]
+# AI-authored (native call resume): a non-tail call the executor performs
+# natively -- an inline/helper site, or a native continuation edge whose
+# callee returns into this frame -- does not end the fall-through run, so the
+# PCs before it, and its own return PC, stay entry candidates. Without this a
+# return PC followed by such a call (e.g. `(f x)` back in the VM after an
+# interpreted callee, then a helper call) never re-entered native code and
+# the VM interpreted the helper's whole body. `sites` (inline sites) and
+# `conts` (continuation PCs) map PC -> truthy; either may be nil.
+(defn- stays-native-call? [op i sites conts]
+  (if (if (nil? sites) true (nil? (get sites i)))
+    (if (if (nil? conts) true (nil? (get conts i))) false
+      (if (= op 'call) true (if (get call-superops op) true false)))
+    (if (= op 'call) true (if (get call-superops op) true false))))
+
+(defn native-run-lengths-s1a [bytecode receivers &opt sites conts]
   (def n (length bytecode))
   (def runs (array/new-filled n 0))
   (var i (- n 1))
@@ -97,6 +111,8 @@
     (def op (bc-compat/canonical-op ((bytecode i) 0)))
     (set (runs i) (cond
                     (container-read-call? bytecode i receivers)
+                    (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
+                    (stays-native-call? op i sites conts)
                     (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
                     (if (get boundaries op) (not= op 'put) false) 0
                     (= op 'call) 0

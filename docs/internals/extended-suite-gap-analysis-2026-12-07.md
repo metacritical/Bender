@@ -110,6 +110,16 @@ and `bender_gc_barrier` even for number stores.
    - (~10%) GC: 814 majors and 9M allocations of 4-slot node arrays. Fix category: GC policy and allocation.
 5. Estimate: fixing the table policy plus integer `%` gives **about 5 to 6 s**. Adding executor coverage for the record
    functions gives about 2 to 3 s.
+6. Follow-up (2026-12-12, agent-implemented, branch `perf/native-call-resume`): half of `main`'s loop body was still
+   interpreted. After `lru-put` returned, the VM tests the executor's region mask at the return PC
+   (`vm_native_reenter`), and that bit was clear: `native-run-lengths-s1a` ended every fall-through run at a `call`,
+   including the `lcg-next` helper call right after the return PC, so the run was 1 instruction (below `useful-min`).
+   The VM then interpreted `lcg-next` in full (both `fmod`s), the `%` and the `lru-get` setup until the next entry PC.
+   Inline/helper sites and continuation PCs no longer end a run (`tools/loop-executor-plan.ben`); `native-entry-admit`
+   still decides whether the entry repays the transition. On master 31703a613 with the manifest build, `lru 1000 10000000`
+   went from 7.0 s to 5.6 s (3 runs each), interpreted dispatches per 1M iterations from 83.4M to 61.4M, interpreted
+   calls from 5.10M to 4.10M; native entries went from 1 to 2 per iteration. The rest of the gap is the
+   untranslatable record functions and table policy above. Gate: `make test-native-call-resume`.
 
 ### nbody: 10.6 s vs Julia 1.06 s (10x)
 
