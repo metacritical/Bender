@@ -425,6 +425,9 @@ void bender_lib_filewatch(BenderTable *env);
 #endif
 #ifdef BENDER_FFI
 void bender_lib_ffi(BenderTable *env);
+/* AI-authored: shared C-layout engine bridge (record_layout.c). */
+void bender_ffi_type_layout(Bender x, size_t *size, size_t *align);
+void bender_lib_record_layout(BenderTable *env);
 #endif
 
 /* AI-authored (verifier safety, bytecode.c): text for a bender_verify status. */

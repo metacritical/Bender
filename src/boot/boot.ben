@@ -5498,18 +5498,11 @@
       (error (string "ffi/defstruct needs field/type pairs: " name)))
     (def fnames (map 0 pairs))
     (def ftypes (map 1 pairs))
-    # layout: align-up walk with ffi size/align (same rules defbind uses)
-    (def offs @[])
-    (var cur 0)
-    (var maxalign 1)
-    (each ft ftypes
-      (def al (ffi/align ft))
-      (def sz (ffi/size ft))
-      (when (> al maxalign) (set maxalign al))
-      (set cur (+ cur (% (- al (% cur al)) al)))
-      (array/push offs cur)
-      (+= cur sz))
-    (def size (+ cur (% (- maxalign (% cur maxalign)) maxalign)))
+    # layout: align-up walk with ffi size/align, shared with records
+    # (src/core/record_layout.c; same rules defbind uses)
+    (def layout (ffi/layout ;ftypes))
+    (def offs (layout :offsets))
+    (def size (layout :size))
     (def descriptor (tuple ;(map (fn [ft] ft) ftypes)))
     (defn acc-name [kind fnm] (symbol name kind fnm))
     (def forms @[(tuple 'def (symbol name "/descriptor") (tuple 'quote descriptor))
@@ -7831,6 +7824,7 @@
      "src/core/gc_charge.h"
      "src/core/gc_stats.h"
      "src/core/gc_minor_reclaim.h"
+     "src/core/record_layout.h"
      "src/core/execmem.h"
      "src/core/emit.h"
      "src/core/symcache.h"
@@ -8018,7 +8012,9 @@
       # AI-authored: parked value-stack shrink and 1 MiB stack windows
       # (appended: layout-neutral; docs/internals/fiber-stack-shrink.md).
       "src/core/gc_stack_shrink.c"
-      "src/core/gc_stack_window.c"])
+      "src/core/gc_stack_window.c"
+      # AI-authored: shared C-layout engine (records step 1; appended).
+      "src/core/record_layout.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

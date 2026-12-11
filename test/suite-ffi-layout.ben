@@ -1,0 +1,98 @@
+# AI-authored: ffi/layout (src/core/record_layout.c) must reproduce, byte
+# for byte, the align-up walk ffi/defstruct used to run in boot.ben, so the
+# move to C changes no /size or /offsets (docs/internals/records-design.md
+# sections 11 and 16 step 1).
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# Layout is pure (no ffi context needed), like the defstruct tests in
+# test/suite-ffi.ben, so everything runs at top level.
+(upscope
+  # The pre-move boot.ben algorithm, verbatim.
+  (defn old-layout [ftypes]
+    (def offs @[])
+    (var cur 0)
+    (var maxalign 1)
+    (each ft ftypes
+      (def al (ffi/align ft))
+      (def sz (ffi/size ft))
+      (when (> al maxalign) (set maxalign al))
+      (set cur (+ cur (% (- al (% cur al)) al)))
+      (array/push offs cur)
+      (+= cur sz))
+    {:offsets (tuple ;offs)
+     :size (+ cur (% (- maxalign (% cur maxalign)) maxalign))
+     :align maxalign})
+
+  (defn same? [ftypes]
+    (def got (ffi/layout ;ftypes))
+    (def want (old-layout ftypes))
+    (unless (deep= got want)
+      (eprintf "layout mismatch for %q: got %q want %q" ftypes got want))
+    (deep= got want))
+
+  (def prims [:bool :ptr :pointer :string :float :double :int8 :uint8
+              :int16 :uint16 :int32 :uint32 :int64 :uint64 :size :ssize
+              :r32 :r64 :s8 :u8 :s16 :u16 :s32 :u32 :s64 :u64 :char
+              :short :int :long :byte :uchar :ushort :uint :ulong])
+  (def inner (ffi/struct :char :double :short))
+  (def packed (ffi/struct :pack-all :char :int :short))
+  (def extras [@[:int 3] @[:char 5] @[:double 2] @[:short 0] inner packed
+               [:char :int] @[inner 2]])
+  (def kinds [;prims ;extras])
+
+  # Every single field, every ordered pair, and many random mixes.
+  (var ok true)
+  (each a kinds
+    (unless (same? [a]) (set ok false))
+    (each b kinds
+      (unless (same? [a b]) (set ok false))))
+  (def rng (math/rng 20261212))
+  (repeat 4000
+    (def n (+ 1 (math/rng-int rng 12)))
+    (def fts (seq [_ :range [0 n]] (kinds (math/rng-int rng (length kinds)))))
+    (unless (same? fts) (set ok false)))
+  (assert ok "ffi/layout matches the old boot.ben walk on all field mixes")
+
+  # Shape of the result, and agreement with ffi/struct for unpacked fields.
+  (assert (deep= (ffi/layout :char :double :int)
+                 {:offsets [0 8 16] :size 24 :align 8}) "ffi/layout shape")
+  (assert (deep= (ffi/layout) {:offsets [] :size 0 :align 1}) "empty layout")
+  (let [l (ffi/layout :char :double :short)]
+    (assert (= (l :size) (ffi/size inner)) "layout size = ffi/struct size")
+    (assert (= (l :align) (ffi/align inner)) "layout align = ffi/struct align")
+    (assert (deep= (l :offsets)
+                   (tuple ;(map |($ :offset) ((ffi/struct-info inner) :fields))))
+            "layout offsets = ffi/struct offsets"))
+  (assert-error "zero-alignment field" (ffi/layout :void))
+  (assert-error "bad type" (ffi/layout :not-a-type))
+
+)
+
+# Existing defstruct shapes (test/suite-ffi.ben, the struct fixtures):
+# /size and /offsets equal the old walk over the /descriptor field types.
+(defn check-ds [name fnames descriptor size offsets]
+  (def want (old-layout descriptor))
+  (assert (= size (want :size)) (string "defstruct size " name))
+  (assert (deep= offsets (struct ;(interleave fnames (want :offsets))))
+          (string "defstruct offsets " name)))
+
+(ffi/defstruct LyPoint x :double y :double n :int)
+(check-ds "LyPoint" [:x :y :n] LyPoint/descriptor LyPoint/size LyPoint/offsets)
+(ffi/defstruct LyMixed a :char b :double c :short d :int e :ptr)
+(check-ds "LyMixed" [:a :b :c :d :e] LyMixed/descriptor LyMixed/size LyMixed/offsets)
+(ffi/defstruct LyBytes a :u8 b :u8 c :u8)
+(check-ds "LyBytes" [:a :b :c] LyBytes/descriptor LyBytes/size LyBytes/offsets)
+(ffi/defstruct LyTail a :double b :char)
+(check-ds "LyTail" [:a :b] LyTail/descriptor LyTail/size LyTail/offsets)
+(ffi/defstruct LyF32 a :float b :int c :float)
+(check-ds "LyF32" [:a :b :c] LyF32/descriptor LyF32/size LyF32/offsets)
+(ffi/defstruct LyLong a :int b :long c :int)
+(check-ds "LyLong" [:a :b :c] LyLong/descriptor LyLong/size LyLong/offsets)
+(ffi/defstruct LyArr a :char b @[:int 3] c :short)
+(check-ds "LyArr" [:a :b :c] LyArr/descriptor LyArr/size LyArr/offsets)
+(ffi/defstruct LyNest a :char b [:char :double] c :int)
+(check-ds "LyNest" [:a :b :c] LyNest/descriptor LyNest/size LyNest/offsets)
+
+(end-suite)

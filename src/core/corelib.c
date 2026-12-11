@@ -1203,6 +1203,7 @@ static void bender_load_libs(BenderTable *env) {
 #endif
 #ifdef BENDER_FFI
     bender_lib_ffi(env);
+    bender_lib_record_layout(env);
 #endif
 }
 

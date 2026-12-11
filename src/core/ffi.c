@@ -589,6 +589,14 @@ BENDER_CORE_FN(cfun_ffi_align,
     return bender_wrap_number((double) size);
 }
 
+/* AI-authored: size and alignment of any ffi type, for the shared layout
+ * engine (record_layout.c, ffi/layout). Panics on a bad type, as ffi/size. */
+void bender_ffi_type_layout(Bender x, size_t *size, size_t *align) {
+    BenderFFIType t = decode_ffi_type(x);
+    *size = type_size(t);
+    *align = type_align(t);
+}
+
 /* Canonical keyword spelling of an ffi prim. The mapping is many-to-one
  * (int/char/s16/... all decode to one prim), so the name is reconstructed
  * from the prim, never echoed back from user input. */
