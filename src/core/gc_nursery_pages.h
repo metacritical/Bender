@@ -7,6 +7,9 @@
 #if BENDER_NURSERY_PAGES
 #include <stddef.h>
 #include <stdint.h>
+#ifndef BENDER_AMALG
+#include "gc_slab_classes.h"
+#endif
 int bender_np_routing(void);
 /* Opaque output pointer keeps this metadata header independently usable. */
 void *bender_slab_alloc_typed(int, void *, int);
@@ -18,8 +21,8 @@ typedef struct BenderNurseryOwner {
     struct BenderNurseryOwner *hash_next;
     uint32_t owner;
     void *head, *tail;
-    void *current[8], *alternate[8];
-    void *empty[8]; /* Empty SEALED pages, segregated by slot class. */
+    void *current[BENDER_SLAB_NCLASSES], *alternate[BENDER_SLAB_NCLASSES];
+    void *empty[BENDER_SLAB_NCLASSES]; /* Empty SEALED pages, segregated by slot class. */
     /* AI-authored B5b: the census fiber whose heap lists receive this owner's
      * materialized objects. Set by the first unlisted birth; retirement
      * refuses while any of the owner's pages is still unlisted. */

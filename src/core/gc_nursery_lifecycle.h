@@ -25,7 +25,7 @@ static inline int bn_life_pinned(BenderSlabState *ss, BNNurseryLifecycle *life) 
 #ifndef BENDER_NP_TEST_LIFE_CURSOR
     if (p->cursor) return 1;
 #endif
-    for (size_t k = 0; k < 8; k++) {
+    for (size_t k = 0; k < BENDER_SLAB_NCLASSES; k++) {
 #ifndef BENDER_NP_TEST_LIFE_OWNER_CURRENT
         if (e->record && e->record->current[k] == p) return 1;
 #endif
