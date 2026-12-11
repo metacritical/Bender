@@ -1,0 +1,32 @@
+# AI-authored watched qualification; never added to automatic suite discovery.
+(defn near-array [a b tolerance]
+  (def got (linalg/to-array a))
+  (def want (linalg/to-array b))
+  (assert (= (length got) (length want)))
+  (eachp [i x] got
+    (assert (< (math/abs (- x (want i))) tolerance)
+            (string "projection value mismatch at " i ": " x " != " (want i)))))
+(def x (linalg/from-array [1.25 -0.5 0.75 1.5] [1 2 2]))
+(def w (linalg/from-array [0.125 0.25 -0.5 0.75] [2 2]))
+(defn objective [params]
+  (def projected (ml/linear (params :x) (params :w)))
+  (linalg/sum (linalg/mul projected projected)))
+(def params {:x x :w w})
+(def opts {:lr 0.001 :beta1 0.9 :beta2 0.999 :eps 1e-8})
+(defn step [state _]
+  (def [loss grads] (ml/value-and-grad (state :params) objective))
+  [(ml/adam-step state grads opts) {:loss loss :grad grads}])
+(defn prepare [d] (ml/compile-step {:device d :dtype :f64 :fallback :error} step))
+(def start (ml/adam-init params))
+(def [ref ref-info] ((prepare :cpu) start nil))
+(def run (prepare :ane-hybrid))
+(def before ((linalg/ane-info) :completed-matmuls))
+(def [out out-info] (run start nil))
+(def info (linalg/ane-info))
+(assert (= (+ before 3) (info :completed-matmuls)) "one forward and two backward products used private ANE")
+(assert (= (out :updates) 1))
+(assert (< (math/abs (- (out-info :loss) (ref-info :loss))) 0.003))
+(each k [:x :w]
+  (near-array ((out-info :grad) k) ((ref-info :grad) k) 0.003)
+  (near-array ((out :params) k) ((ref :params) k) 1e-6))
+(printf "PASS: private ANE projection forward plus two VJPs and CPU Adam (hardware=%v)" (info :hardware))

@@ -1,0 +1,80 @@
+# AI-authored device-selectable runner for the unchanged Clojuresque MicroGPT.
+# Usage: build/bender experiments/microgpt/train-device.ben CORPUS CHECKPOINT [DEVICE [STEPS [BATCH-SIZE]]]
+# Defaults: cpu, 2 updates, 2 examples per batch. CORPUS is printable ASCII,
+# one document per nonempty line. CHECKPOINT must not exist.
+
+(def- usage
+  "usage: bender experiments/microgpt/train-device.ben CORPUS CHECKPOINT [cpu|mps|ane-hybrid [STEPS [BATCH-SIZE]]]")
+
+(def- source-dir (string (module/expand-path "" ":cur:")))
+
+(defn- read-forms [file]
+  (parse-all (slurp (string source-dir "/" file))))
+
+(defn- load-specimen []
+  (def env (make-env))
+  # Enable literal keyword field reads only for the unchanged specimen forms.
+  (put env :keyword-lookup true)
+  (each form (read-forms "training-prelude.ben") (eval form env))
+  (def forms (read-forms "mps_clojuresque.ben"))
+  # Use the original model, optimizer step and loop, but not its fixed MPS main.
+  (def bindings '[(def model-config) (defn init-params) (defn block) (defn logits)
+                  (defn objective) (defn compile-trainer) (defn train)])
+  (eachp [i binding] bindings
+    (def form (get forms i))
+    (assert (and (tuple? form) (deep= binding (slice form 0 2)))
+            (string "unexpected Clojuresque specimen form at " i ": expected " binding))
+    (eval form env))
+  (fn [name] (get (env name) :value)))
+
+(defn- cast-weights [tree dtype]
+  (cond
+    (linalg/tensor? tree)
+    (if (= dtype (linalg/dtype tree)) tree (linalg/astype tree dtype))
+
+    (struct? tree)
+    (struct ;(mapcat (fn [[key value]] [key (cast-weights value dtype)]) (pairs tree)))
+
+    (array? tree) (map |(cast-weights $ dtype) tree)
+    (error "unexpected Clojuresque parameter leaf")))
+
+(defn- positive-int [arg name]
+  (def n (scan-number arg))
+  (assert (and (int? n) (> n 0)) (string name " must be a positive integer"))
+  n)
+
+(defn main [_script & args]
+  (assert (<= 2 (length args) 5) usage)
+  (def [corpus checkpoint] args)
+  (def device-name (get args 2 "cpu"))
+  (def device
+    (case device-name
+      "cpu" :cpu ":cpu" :cpu
+      "mps" :mps ":mps" :mps
+      "ane-hybrid" :ane-hybrid ":ane-hybrid" :ane-hybrid
+      (error (string "unknown training device " device-name "\n" usage))))
+  (def steps (positive-int (get args 3 "2") "steps"))
+  (def batch-size (positive-int (get args 4 "2") "batch size"))
+  (def dtype (if (= device :mps) :f32 :f64))
+  (def policy {:device device :dtype dtype :fallback :error})
+  (def optimizer {:lr 0.001 :beta1 0.9 :beta2 0.999 :eps 1e-8})
+  (def specimen (load-specimen))
+  (def config (specimen 'model-config))
+  (def step ((specimen 'compile-trainer) config policy optimizer))
+  # The initializer always emits CPU f32. CPU and ANE-hybrid graph AD need
+  # CPU f64 leaves, while MPS binds the original f32 leaves on its first step.
+  (def params (cast-weights ((specimen 'init-params) config (ml/rng 42)) dtype))
+  (def batches (ml/data/byte-batches (ml/data/read-documents corpus)
+                 :batch-size batch-size :context (config :context) :steps steps :seed 42))
+  (printf "Training device %v, dtype %v, steps %d, batch size %d" device dtype steps batch-size)
+  (def initial-ane (when (= :ane-hybrid device) (linalg/ane-info)))
+  (def state ((specimen 'train) step (ml/adam-init params) batches))
+  (when initial-ane
+    (def info (linalg/ane-info))
+    (def completed (- (info :completed-matmuls) (initial-ane :completed-matmuls)))
+    (assert (> completed 0) "ANE hybrid training completed no private matmuls")
+    (printf "Private matrix products: %d; cached models: %d; physical hardware: %v"
+            completed (info :cached-models) (info :hardware)))
+  (ml/io/save-checkpoint! checkpoint {:config config :state state})
+  (printf "Saved checkpoint: %s" checkpoint)
+  0)

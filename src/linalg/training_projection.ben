@@ -11,13 +11,33 @@
   (def leading (tuple/slice shape 0 -2))
   (linalg/reshape x [(la-numel-of leading) (get shape (- (length shape) 1))]))
 
+(defn- la-linear-product [x w]
+  (if (not (dyn :ml/ane-hybrid))
+    (linalg/matmul x w)
+    (do
+      (def [m k] (x :shape))
+      (def [wk n] (w :shape))
+      (assert (and (= k wk) (<= 1 m 2048) (<= 1 k 2048) (<= 1 n 2048))
+              "ane-hybrid: projection dimensions must be in [1, 2048]")
+      # Each cast packs logical row-major elements into an owning buffer.
+      (def a ((linalg/astype x :f32) :data))
+      (def b ((linalg/astype w :f32) :data))
+      (def data (linalg/ane-matmul a b m k n))
+      (linalg/astype (la-make :f32 data [m n] [n 1] 0 :cpu) :f64))))
+
 (defn- la-linear-cpu [x w]
   (la-require-cpu x "linear")
   (la-require-cpu w "linear")
-  (linalg/reshape (linalg/matmul (la-linear-flat x) w) (la-linear-shape (x :shape) (w :shape))))
+  (linalg/reshape (la-linear-product (la-linear-flat x) w) (la-linear-shape (x :shape) (w :shape))))
 
 (defn- la-linear-vjp [x w g left right]
-  (def [dx dw] (la-matmul-vjp (la-linear-flat x) w (la-linear-flat g) left right []))
+  (def flat-x (la-linear-flat x))
+  (def flat-g (la-linear-flat g))
+  (def [dx dw]
+    (if (dyn :ml/ane-hybrid)
+      [(when left (la-linear-product flat-g (linalg/transpose w)))
+       (when right (la-linear-product (linalg/transpose flat-x) flat-g))]
+      (la-matmul-vjp flat-x w flat-g left right [])))
   [(when left (linalg/reshape dx (x :shape))) dw])
 
 (defn- la-relu-cpu [x &opt g]

@@ -46,11 +46,22 @@
     (def resident (ml/private-mps-graph-run executable feeds))
     (ml/private-mps-unbind plan state resident training-mps-result)))
 
+(defn- training-host-prepare [f ane?]
+  (fn [state batch]
+    (assert (dictionary? state) "compile-step: expected training state")
+    (assert (not (nil? (state :params))) "compile-step: missing parameters")
+    (training-tree-map
+      (fn [p] (assert (la-ad-input? p) "compile-step: expected concrete CPU f64 parameters") p)
+      (state :params))
+    (with-dyns [:ml/ane-hybrid ane?] (f state batch))))
+
 (defn ml/compile-step
   ``Prepare a training callable under an explicit device and dtype policy.
   CPU Float64 uses eager graph AD. MPS Float32 specializes once against the
-  first batch shape and runs a resident graph. Unsupported policies fail
-  without a CPU fallback.``
+  first batch shape and runs a resident graph. Experimental :ane-hybrid
+  keeps Float64 state and non-projection work on CPU and explicitly invokes
+  the private fp16 matmul path for linear forward and gradient products.
+  Unsupported policies and private bridge failures do not fall back.``
   [policy f]
   (assert (and (dictionary? policy) (function? f)) "compile-step: expected a policy and function")
   (def {:keys [device dtype fallback]} policy)
@@ -58,11 +69,12 @@
   (when (= device :mps)
     (assert (= dtype :f32) "compile-step: MPS training requires Float32")
     (break (training-mps-prepare f)))
-  (assert (and (= device :cpu) (= dtype :f64)) "compile-step: only CPU f64 training is implemented")
-  (fn [state batch]
-    (assert (dictionary? state) "compile-step: expected training state")
-    (assert (not (nil? (state :params))) "compile-step: missing parameters")
-    (training-tree-map
-      (fn [p] (assert (la-ad-input? p) "compile-step: expected concrete CPU f64 parameters") p)
-      (state :params))
-    (f state batch)))
+  (when (= device :ane)
+    (error "compile-step: resident ANE training is unavailable; :ane-hybrid is an explicit experimental policy"))
+  (when (= device :ane-hybrid)
+    (assert (= dtype :f64) "compile-step: ANE hybrid state requires CPU Float64")
+    (def info (linalg/ane-info))
+    (assert (and (info :built) (info :private-api-compatible)) (info :reason))
+    (break (training-host-prepare f true)))
+  (assert (and (= device :cpu) (= dtype :f64)) "compile-step: expected CPU Float64, MPS Float32, or explicit ANE hybrid")
+  (training-host-prepare f false))

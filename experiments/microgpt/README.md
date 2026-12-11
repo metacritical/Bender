@@ -177,3 +177,48 @@ Float32 tensors with 98,304 finite values. This is a tiny-corpus correctness
 run, not a throughput benchmark or a generalization result. Use
 `build/bender test/fixtures/mps-check-training-checkpoint.ben checkpoint.bin`
 to verify the saved fixture. Only unmarshal a checkpoint you trust.
+
+### Selecting a device without editing the model
+
+The older scalar trainer already runs on CPU. The newer ML trainer also
+supports CPU execution, but its graph autodiff takes Float64 parameters.
+The unchanged `mps_clojuresque.ben` CLI hardcodes MPS Float32. The separate
+AI-authored `train-device.ben` entry point reuses its model and training
+forms as-is, and prepares the matching parameter dtype before `adam-init`:
+
+```sh
+./build/bender experiments/microgpt/train-device.ben corpus.txt cpu.bin cpu 5 2
+./build/bender experiments/microgpt/train-device.ben corpus.txt mps.bin mps 5 2
+```
+
+`ane-hybrid` is an explicit experiment, **not resident ANE training**.
+It keeps graph AD, attention, normalization, loss, Adam, and state on the
+CPU. Linear projections and both of their gradient matrix products use
+`linalg/ane-matmul` through the private bridge (FP16 computation with
+Float32 I/O), then convert back to Float64 for host operations. This is a
+real-valued gradient approximation, not a derivative of rounding. A
+private bridge error aborts the step; no product is retried on CPU.
+A plain `:ane` device is still unsupported. The private framework does not
+attest physical ANE execution; `linalg/ane-info` reports `:hardware :unknown`.
+
+Build only in a local, isolated Apple Silicon checkout and keep the private
+call in a supervised, time-limited child:
+
+```sh
+make -j4 BENDER_ANE=1 all
+python3 -c 'import subprocess,sys; sys.exit(subprocess.run(sys.argv[1:],timeout=120).returncode)' \
+  ./build/bender experiments/microgpt/train-device.ben corpus.txt ane-hybrid.bin ane-hybrid 5 2
+```
+
+The bridge still limits each multiply dimension to 2048, pads each dimension
+and bounds its model cache. Benchmarks must include packing and transfers;
+this path is experimental and does not imply a speedup over CPU or MPS.
+
+On the development M2 Pro, the agent-run three-update smoke on three short
+stories passed on CPU, MPS, and ANE hybrid. The hybrid completed 81 private
+matrix products (one cached padded shape); loss went from 4.576721 to
+4.392125. All three checkpoints contained 33 finite tensors with 98,304
+values. The focused watched `test/fixtures/ane-training-projection.ben`
+checks all three projection dispatches and compares the loss, gradients and
+Adam update to the same CPU workload. No private evaluation is part of
+`test/suite-training-device.ben`.

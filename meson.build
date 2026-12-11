@@ -508,6 +508,7 @@ test_files = [
   'test/suite-training-frontend.ben',
   'test/suite-training-mps-plan.ben',
   'test/suite-training-mps-full.ben',
+  'test/suite-training-device.ben',
   'test/suite-training-feed-ir.ben',
   'test/suite-training-capture.ben',
   'test/suite-keyword-lookup.ben',
