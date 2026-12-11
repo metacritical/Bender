@@ -28,6 +28,7 @@
 #include "state.h"
 #include "util.h"
 #include "vector.h"
+#include "record.h"
 #endif
 
 /* Implements functionality to build a debugger from within bender.
@@ -718,7 +719,9 @@ BENDER_CORE_FN(cfun_debug_pin_page,
     void *obj = NULL;
     if (bender_checktype(argv[0], BENDER_TABLE)) obj = bender_unwrap_table(argv[0]);
     else if (bender_checktype(argv[0], BENDER_ARRAY)) obj = bender_unwrap_array(argv[0]);
-    else bender_panic("debug/pin-page expects a table or array");
+    else if (bender_record_check(argv[0])) /* AI-authored: GC records */
+        obj = bender_abstract_gcobject(bender_unwrap_abstract(argv[0]));
+    else bender_panic("debug/pin-page expects a table, array or record");
     bender_gc_pin_obj_shared_for_test(obj);
     return argv[0];
 }

@@ -184,8 +184,46 @@ static Bender record_call(void *p, int32_t argc, Bender *argv) {
     return argc == 2 ? argv[1] : bender_wrap_nil();
 }
 
-/* One level only: a nested record prints as <Name 0x...>, so a deep tree
- * never prints recursively (pp/%m recurse with depth limits instead). */
+/* "<title 0x...>", the address format of every abstract description
+ * (pp.c string_description_b), portable (no %p). */
+static void record_push_address(BenderBuffer *buf, const char *title, const void *ptr) {
+    char s[96];
+#if defined(BENDER_NANBOX_64)
+    int digits = 12;
+#else
+    int digits = (int)(2 * sizeof(void *));
+#endif
+    snprintf(s, sizeof s, "<%.32s 0x%0*llX>", title, digits,
+             (unsigned long long)(uintptr_t) ptr);
+    bender_buffer_push_cstring(buf, s);
+}
+
+/* A numeric field as text: exact digits for 64-bit integers beyond the
+ * +-2^53 that a number can carry, the loaded number otherwise. */
+void bender_record_describe_numeric(BenderBuffer *buf, const BenderRecordType *d,
+                                    const void *payload, int32_t i) {
+    const char *slot = (const char *) payload + d->offsets[i];
+    Bender n;
+    if (num_kind_load(d->kinds[i], slot, 0, &n)) {
+        bender_description_b(buf, n);
+        return;
+    }
+    char s[32];
+    if (d->kinds[i] == TV_U64) {
+        uint64_t u;
+        memcpy(&u, slot, 8);
+        snprintf(s, sizeof s, "%llu", (unsigned long long) u);
+    } else {
+        int64_t v;
+        memcpy(&v, slot, 8);
+        snprintf(s, sizeof s, "%lld", (long long) v);
+    }
+    bender_buffer_push_cstring(buf, s);
+}
+
+/* One level only: a nested record or container prints as <Name 0x...>, so
+ * a deep tree never prints recursively (pp/%m recurse with depth limits
+ * instead, pp_record.h). */
 static void record_tostring(void *p, BenderBuffer *buf) {
     const BenderRecordType *d = bender_record_desc(p);
     for (int32_t i = 0; i < d->nfields; i++) {
@@ -193,46 +231,28 @@ static void record_tostring(void *p, BenderBuffer *buf) {
         bender_buffer_push_u8(buf, ':');
         bender_buffer_push_bytes(buf, (const uint8_t *) d->field_names[i], (int32_t) d->field_lens[i]);
         bender_buffer_push_u8(buf, ' ');
-        const char *slot = (const char *) p + d->offsets[i];
         if (d->kinds[i] != BENDER_RECORD_KIND_VALUE) {
-            Bender n;
-            if (num_kind_load(d->kinds[i], slot, 0, &n)) {
-                bender_description_b(buf, n);
-            } else {
-                char s[32];
-                if (d->kinds[i] == TV_U64) {
-                    uint64_t u;
-                    memcpy(&u, slot, 8);
-                    snprintf(s, sizeof s, "%llu", (unsigned long long) u);
-                } else {
-                    int64_t v;
-                    memcpy(&v, slot, 8);
-                    snprintf(s, sizeof s, "%lld", (long long) v);
-                }
-                bender_buffer_push_cstring(buf, s);
-            }
+            bender_record_describe_numeric(buf, d, p, i);
             continue;
         }
         Bender v;
-        memcpy(&v, slot, sizeof(Bender));
-        if (bender_record_check(v)) {
-            void *q = bender_unwrap_abstract(v);
-            char s[64];
-            snprintf(s, sizeof s, "<%s %p>", bender_record_desc(q)->name, q);
-            bender_buffer_push_cstring(buf, s);
-        } else if (bender_checktype(v, BENDER_ABSTRACT) || bender_checktype(v, BENDER_ARRAY) ||
-                   bender_checktype(v, BENDER_TABLE) || bender_checktype(v, BENDER_TUPLE) ||
-                   bender_checktype(v, BENDER_STRUCT) || bender_checktype(v, BENDER_FIBER) ||
-                   bender_checktype(v, BENDER_FUNCTION)) {
-            /* Containers by address: this hook never recurses. */
-            char s[64];
-            const char *tn = bender_checktype(v, BENDER_ABSTRACT)
-                ? bender_abstract_type(bender_unwrap_abstract(v))->name
-                : bender_type_names[bender_type(v)];
-            snprintf(s, sizeof s, "<%.40s %p>", tn, bender_unwrap_pointer(v));
-            bender_buffer_push_cstring(buf, s);
-        } else {
-            bender_description_b(buf, v);
+        memcpy(&v, (const char *) p + d->offsets[i], sizeof(Bender));
+        switch (bender_type(v)) {
+            case BENDER_ABSTRACT:
+                record_push_address(buf, bender_abstract_type(bender_unwrap_abstract(v))->name,
+                                    bender_unwrap_abstract(v));
+                break;
+            case BENDER_ARRAY:
+            case BENDER_TABLE:
+            case BENDER_TUPLE:
+            case BENDER_STRUCT:
+            case BENDER_FIBER:
+            case BENDER_FUNCTION:
+                record_push_address(buf, bender_type_names[bender_type(v)], bender_unwrap_pointer(v));
+                break;
+            default:
+                bender_description_b(buf, v);
+                break;
         }
     }
 }
@@ -274,11 +294,20 @@ static Bender record_type_call(void *p, int32_t argc, Bender *argv) {
     return bender_record_new(((RecordTypeObject *) p)->desc, argc, argv);
 }
 
+/* "Name [f1 f2 :f64 ...]", the defrecord spelling. */
 static void record_type_tostring(void *p, BenderBuffer *buf) {
     const BenderRecordType *d = ((RecordTypeObject *) p)->desc;
     bender_buffer_push_cstring(buf, d->name);
-    bender_buffer_push_u8(buf, ' ');
-    bender_description_b(buf, ((RecordTypeObject *) p)->fields);
+    bender_buffer_push_cstring(buf, " [");
+    for (int32_t i = 0; i < d->nfields; i++) {
+        if (i) bender_buffer_push_u8(buf, ' ');
+        bender_buffer_push_bytes(buf, (const uint8_t *) d->field_names[i], (int32_t) d->field_lens[i]);
+        if (d->kinds[i] != BENDER_RECORD_KIND_VALUE) {
+            bender_buffer_push_cstring(buf, " :");
+            bender_buffer_push_cstring(buf, bender_record_kind_name(d->kinds[i]));
+        }
+    }
+    bender_buffer_push_u8(buf, ']');
 }
 
 const BenderAbstractType bender_record_type_type = {

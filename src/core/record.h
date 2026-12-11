@@ -111,6 +111,9 @@ void *bender_record_alloc(const BenderRecordType *desc);
 int32_t bender_record_field_index(const BenderRecordType *desc, Bender key);
 /* Load field i; panics for a 64-bit integer outside +-2^53. */
 Bender bender_record_load(const BenderRecordType *desc, const void *payload, int32_t i);
+/* Numeric field i as text (exact digits for 64-bit integers past 2^53). */
+void bender_record_describe_numeric(BenderBuffer *buf, const BenderRecordType *desc,
+                                    const void *payload, int32_t i);
 /* Store into field i with tvec conversion rules and the write barrier. */
 void bender_record_store(const BenderRecordType *desc, void *payload, int32_t i, Bender v);
 /* The canonical per-VM type object for a descriptor. */

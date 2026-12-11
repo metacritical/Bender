@@ -1,0 +1,202 @@
+# AI-authored: GC behaviour of records (docs/internals/records-design.md
+# sections 7 and 14). C-level checks (page dirtiness, the barrier mutant,
+# >512 B ref_offsets marking, deep chains) are in test/c/test-record-gc.c.
+#
+# 1. Old records <- young values across many minors.
+# 2. Owner-0 cross-fiber stores (the suite-gc-owner0-barrier.ben scenario
+#    with the shared container a record): a consumer fiber stores its own
+#    young values into a record another fiber holds, drops the record and
+#    runs a scoped minor; the holder must read every value intact. Variants:
+#    a record on a shy (owner-0) page, one pinned shared, and a record over
+#    512 B on the malloc-large path. Each run is a fresh child process with
+#    BENDER_NO_PROFILE=1 (see suite-gc-owner0-barrier.ben).
+# 3. Strict heaps: a strict proc storing its own value into a shared record
+#    panics with the export rule.
+# 4. Weak-key tables keyed by records drop dead records.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defrecord Box [v w])
+
+# 1. Old record <- young values, across minors and majors
+# (Whether a page has aged old here depends on fiber attachment and cursor
+# pages, as for arrays; test/c/test-record-gc.c checks the old-page barrier
+# directly.)
+(def keep (seq [i :range [0 64]] (Box nil i)))
+(repeat 40000 @[:churn 0])
+(for round 0 30
+  (each b keep
+    (put b :v @[:young round (b :w)]))
+  (repeat 5000 @[:churn round]))
+(gccollect)
+(var bad 0)
+(each b keep
+  (unless (deep= @[:young 29 (b :w)] (b :v)) (++ bad)))
+(assert (= 0 bad) "young values stored into old records survive minors")
+
+# 4. Weak-key tables
+# (Dead keys are made in another frame, so no stale register keeps one.)
+(defn add-dead [wk] (for i 0 100 (put wk (Box i i) :dead)) nil)
+(defn weak-check []
+  (def wk (table/weak-keys 8))
+  (def live (Box 1 2))
+  (put wk live :live)
+  (add-dead wk)
+  (gccollect)
+  (gccollect)
+  [(length wk) (wk live)])
+(let [[n v] (weak-check)]
+  (assert (= :live v) "a live record key stays")
+  (assert (= 1 n) "dead record keys are dropped"))
+
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-record-gc-" (os/getpid)))
+(os/mkdir tmp-iso)
+
+# 2. Owner-0 cross-fiber stores
+(def child-code ``
+(defrecord Small [f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15])
+(def nbig 80)
+(def Big (record/define "Big" (tuple ;(seq [i :range [0 nbig]] (symbol "f" i)))))
+(def fields-small (record/fields Small))
+(def fields-big (record/fields Big))
+(defn fields-of [t] (if (Small? t) fields-small fields-big))
+(defn new-t [mode]
+  (if (= mode :large) (Big ;(seq [i :range [0 nbig]] nil)) (Small ;(seq [i :range [0 16]] nil))))
+(defn tiny-maker [ch mode] (ev/give ch (new-t mode)))
+(defn own-page-fresh [make]
+  (def me (debug/fiber-owner))
+  (var x (make))
+  (var tries 0)
+  (while (and (< tries 100000) (not= me ((debug/page-info x) :sweep-owner)))
+    (set x (make))
+    (++ tries))
+  x)
+(defn fill [inbox]
+  (def t (ev/take inbox))
+  (def infos @[])
+  (def fs (fields-of t))
+  (for i 0 1000
+    (def v @[:young i])
+    (when (= i 0) (array/push infos (debug/page-info v)))
+    (put t (fs (% i (length fs))) v))
+  (get infos 0))
+(defn make-consumer [inbox done]
+  (fn []
+    (def junk (seq [i :range [0 20000]] @[i]))
+    (def vinfo (fill inbox))
+    (def b0 (debug/block-count))
+    (debug/collect-fiber (fiber/current))
+    (def b1 (debug/block-count))
+    (ev/give done [(debug/fiber-owner) vinfo (length junk) (- b0 b1)])))
+(defn make-holder [mode inbox result]
+  (fn []
+    (def t (case mode
+             :pinned (let [x (own-page-fresh (fn [] (new-t mode)))]
+                       (unless (pos? ((debug/page-info x) :sweep-owner)) (error "T not owned before pin"))
+                       (debug/pin-page x))
+             (let [ch (ev/chan 1)] (ev/go (fn [] (tiny-maker ch mode))) (ev/take ch))))
+    (def tinfo (debug/page-info t))
+    (ev/give inbox t)
+    (ev/sleep 0.05)
+    (repeat 20000 @[:churn 0 0 0])
+    (gccollect)
+    (var bad 0)
+    (def fs (fields-of t))
+    (def n (length fs))
+    (for k 0 n
+      # the last store into field k: the largest i <= 999 with i mod n = k
+      (def i (- 999 (% (- 999 k) n)))
+      (unless (deep= @[:young i] (get t (fs k))) (++ bad)))
+    (ev/give result [bad tinfo])))
+(defn run [mode]
+  (def inbox (ev/chan 1))
+  (def done (ev/chan 1))
+  (def result (ev/chan 1))
+  (ev/go (make-holder mode inbox result))
+  (ev/go (make-consumer inbox done))
+  (while (zero? (ev/count done)) (ev/sleep 0.001))
+  (def [owner vinfo junk-len freed] (ev/take done))
+  (while (zero? (ev/count result)) (ev/sleep 0.001))
+  (def [bad tinfo] (ev/take result))
+  {:mode mode :corrupted bad :freed freed :nfields (if (= mode :large) nbig 16) :t-slab (tinfo :slab) :t-sweep-owner (tinfo :sweep-owner)
+   :v-sweep-owner (vinfo :sweep-owner) :v-old (vinfo :old) :consumer owner
+   :junk junk-len})
+(print (string/format "%j" (run (keyword (get (dyn :args) 1)))))
+``)
+
+(def child-env (merge (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(def script (string tmp-iso "/owner0.ben"))
+(spit script child-code)
+(defn run-child [mode &opt extra-env]
+  (def out-file (string tmp-iso "/owner0-" mode ".out"))
+  (def f (file/open out-file :w))
+  (def status (os/execute [(dyn *executable*) script mode] :ep
+                          (merge child-env (or extra-env {}) {:out f})))
+  (file/close f)
+  (def text (string/trim (slurp out-file)))
+  (assert (= 0 status) (string mode " child exits cleanly: " text))
+  (def parsed (protect (parse text)))
+  (if (and (parsed 0) (dictionary? (parsed 1))) (parsed 1) @{}))
+(each r (map run-child ["shy" "pinned" "large" "shy" "large"])
+  (def lbl (string (r :mode) " variant"))
+  (if (= (r :mode) :large)
+    (assert (= false (r :t-slab)) (string lbl ": T is on the malloc-large path"))
+    (assert (= 0 (r :t-sweep-owner)) (string lbl ": T sits on an owner-0 page")))
+  (assert (and (pos? (or (r :consumer) 0)) (= (r :consumer) (r :v-sweep-owner)) (not (r :v-old)))
+          (string lbl ": stored values are young on the consumer's own page"))
+  (assert (= 20000 (r :junk)) (string lbl ": consumer is attached (past 4 KiB)"))
+  (assert (= 0 (r :corrupted)) (string lbl ": T's holder reads every stored value intact")))
+
+# The default scoped minor marks the full root set (bender_gc_scoped_mode),
+# which also reaches T through the holder; with the old narrow marking the
+# barrier's owner-0 record is the only thing keeping T's values. The
+# consumer's minor frees its 1000 stored values and the page-info probe,
+# except the one per field that T still references.
+(each mode ["shy" "pinned" "large"]
+  (def r (run-child mode {"BENDER_GC_SCOPED_FULLROOTS" "0"}))
+  (def lbl (string mode " variant, narrow scoped marking"))
+  (assert (= 0 (r :corrupted)) (string lbl ": T's holder reads every stored value intact"))
+  (assert (and (number? (r :freed)) (<= (r :freed) (- 1001 (r :nfields))))
+          (string lbl ": the consumer's minor keeps the values T references (freed "
+                  (r :freed) " of 1001, T holds " (r :nfields) ")")))
+
+# 3. Strict heaps: the export rule applies to records
+(def strict-code ``
+(defrecord Box [v])
+(def shared (table/getproto (curenv)))
+(put shared :rec (Box nil))
+(def ch (ev/thread-chan 2))
+(def p (proc/spawn-isolated
+         (fn []
+           # Warm up past the shy threshold, so the value is born on the
+           # proc's own isolated page. Only a string crosses back.
+           (def junk (seq [i :range [0 5000]] @[i]))
+           (def x @[:fresh (length junk)])
+           (def r (protect (put (get (table/getproto (curenv)) :rec) :v x)))
+           (ev/give ch (if (r 0) "stored" (string (r 1)))))))
+(def got (ev/with-deadline 5 (ev/take ch)))
+(proc/kill p :done)
+(print (string/format "%j" {:result got :intact (nil? ((shared :rec) :v))}))
+(os/exit 0)
+``)
+(def strict-script (string tmp-iso "/strict.ben"))
+(spit strict-script strict-code)
+(each mode ["0" "1"]
+  (def out-file (string tmp-iso "/strict-" mode ".out"))
+  (def f (file/open out-file :w))
+  (def env (merge child-env {"BENDER_GC_ARENA" mode}))
+  (def proc (os/spawn [(dyn *executable*) strict-script] :ep (merge env {:out f :err f})))
+  (def waited (protect (ev/with-deadline 60 (os/proc-wait proc))))
+  (unless (waited 0) (protect (os/proc-kill proc)))
+  (file/close f)
+  (def text (string/trim (slurp out-file)))
+  (assert (and (waited 0) (= 0 (waited 1))) (string "strict arena=" mode ": child exits cleanly: " text))
+  (def parsed (protect (parse (last (string/split "\n" text)))))
+  (def r (if (and (parsed 0) (dictionary? (parsed 1))) (parsed 1) @{}))
+  (assert (and (string? (r :result)) (string/find "escaping to a shared container" (r :result)))
+          (string "strict arena=" mode ": a strict value stored into a shared record panics: " text)))
+# (As for arrays and tables, the barrier runs after the store, so the refused
+# value is already in the record when the panic is raised.)
+
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
+(end-suite)

@@ -26,6 +26,7 @@
 #include "util.h"
 #include "state.h"
 #include "tvec.h"
+#include "record.h"
 #include <math.h>
 #endif
 
@@ -248,7 +249,10 @@ void bender_to_string_b(BenderBuffer *buffer, Bender x) {
         case BENDER_ABSTRACT: {
             BenderAbstract p = bender_unwrap_abstract(x);
             const BenderAbstractType *t = bender_abstract_type(p);
-            if (t->tostring != NULL) {
+            if (bender_abstract_is_record(p)) {
+                /* AI-authored: records print as <Name ...> (record.c). */
+                bender_description_b(buffer, x);
+            } else if (t->tostring != NULL) {
                 t->tostring(p, buffer);
             } else {
                 string_description_b(buffer, t->name, p);
@@ -574,6 +578,7 @@ static const char *bender_pretty_colors[] = {
 #define BENDER_PRETTY_DICT_KEYSORT_LIMIT 2000
 #define BENDER_PRETTY_ARRAY_LIMIT 160
 #include "pp_tvec.h"
+#include "pp_record.h"
 
 /* Helper for pretty printing */
 static void bender_pretty_one(struct pretty *S, Bender x) {
@@ -608,6 +613,10 @@ static void bender_pretty_one(struct pretty *S, Bender x) {
         default: {
             if (bender_tvec_check(x)) {
                 pretty_tvec(S, x);
+                break;
+            }
+            if (bender_record_check(x)) { /* AI-authored: pp_record.h */
+                pretty_record(S, x);
                 break;
             }
             const char *color = bender_pretty_colors[bender_type(x)];

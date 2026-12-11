@@ -1,0 +1,223 @@
+# AI-authored: GC records (defrecord), docs/internals/records-design.md
+# sections 2, 3 and 8 and step 5 of section 16. Marshal round trips are in
+# test/suite-record-marshal.ben, GC behaviour in test/suite-record-gc.ben
+# and test/c/test-record-gc.c.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def two53 9007199254740992)
+# A var: a def of -0 is inlined as an integer constant and loses its sign.
+(var neg0 (/ -1 math/inf))
+
+(defrecord Node [l r])
+(defrecord Vec3 [x :f64 y :f64 z :f64])
+(defrecord Particle [pos :value mass :f32 id :u32])
+
+# Construction and arity
+(def n (Node 1 2))
+(assert (= :Node (type n)) "type is the record name")
+(assert (record? n) "record?")
+(assert (abstract? n) "records are abstract values")
+(assert (Node? n) "Name? on an instance")
+(assert (not (Node? (Vec3 0 0 0))) "Name? on another record type")
+(assert (not (Node? @[1 2])) "Name? on an array")
+(assert (not (record? @{:l 1})) "record? on a table")
+(assert (not (record? Node)) "a type object is not a record")
+(assert (= Node (record/type n)) "record/type is the canonical type object")
+(assert (nil? (record/type 3)) "record/type on a non-record")
+(assert-error "too few arguments" (Node 1))
+(assert-error "too many arguments" (Node 1 2 3))
+(assert-error "no arguments" (Vec3))
+(assert (= 0 (length (record/fields (record/define "Empty" [])))) "a record with no fields")
+(assert-error "defrecord needs a symbol name" (eval '(defrecord "Bad" [a])))
+(assert-error "defrecord needs a field tuple" (eval '(defrecord Bad a)))
+(assert-error "field names are symbols" (record/define "Bad" [:a]))
+(assert-error "unknown kind" (record/define "Bad" ['a :u128]))
+(assert-error "duplicate field" (record/define "Bad" ['a 'a]))
+
+# Field access
+(assert (= 1 (n :l)) "call with a field keyword")
+(assert (= 2 (get n :r)) "get")
+(assert (= 1 (in n :l)) "in")
+(assert (nil? (get n :zz)) "get of an unknown field is nil")
+(assert (= :d (get n :zz :d)) "get default")
+(assert (nil? (n :zz)) "call with an unknown field is nil")
+(assert (= :d (n :zz :d)) "call default")
+(assert-error "in of an unknown field" (in n :zz))
+(put n :l :new)
+(assert (= :new (n :l)) "put")
+(set (n :r) @[1 2])
+(assert (deep= @[1 2] (n :r)) "set")
+(assert-error "put an unknown field" (put n :zz 1))
+(assert-error "put a non-keyword key" (put n 0 1))
+(let [{:l a :r b} (Node 10 20)]
+  (assert (and (= a 10) (= b 20)) "struct-style destructuring"))
+(assert (deep= [:l :r] (record/fields n)) "record/fields of an instance")
+(assert (deep= [:l :r] (record/fields Node)) "record/fields of a type")
+(assert (deep= [:value :f32 :u32] (record/kinds Particle)) "record/kinds")
+(assert-error "record/fields of a non-record" (record/fields @{}))
+
+# keys / pairs / eachp / length
+(assert (= 3 (length (Vec3 1 2 3))) "length is the field count")
+(assert (deep= @[:x :y :z] (keys (Vec3 1 2 3))) "keys in declaration order")
+(assert (deep= @[1 2 3] (values (Vec3 1 2 3))) "values")
+(assert (deep= @[[:l 1] [:r 2]] (map (fn [[k v]] [k v]) (pairs (Node 1 2)))) "pairs")
+(let [acc @[]]
+  (eachp [k v] (Particle :p 2 7) (array/push acc k v))
+  (assert (deep= @[:pos :p :mass 2 :id 7] acc) "eachp"))
+(assert (nil? (next n :zz)) "next of an unknown key")
+(assert (= :l (next n)) "next from nil")
+
+# Numeric kinds mirror typed-vector store rules
+(defn roundtrip [kind x]
+  (def T (record/define (string "K" kind) ['v kind]))
+  (def r (T 0))
+  (put r :v x)
+  (r :v))
+(defn ctor [kind x]
+  ((record/define (string "K" kind) ['v kind]) x))
+(each [k lo hi] [[:u8 0 255] [:s8 -128 127] [:u16 0 65535] [:s16 -32768 32767]
+                 [:u32 0 4294967295] [:s32 -2147483648 2147483647]
+                 [:u64 0 two53] [:s64 (- two53) two53]]
+  (assert (= lo (roundtrip k lo)) (string k " min"))
+  (assert (= hi (roundtrip k hi)) (string k " max"))
+  (assert (= 7 (roundtrip k 7)) (string k " small"))
+  (assert (= 0 (roundtrip k neg0)) (string k " negative zero"))
+  (assert (= lo ((ctor k lo) :v)) (string k " constructor min"))
+  (when (> lo (- two53))
+    (assert-error (string k " below min") (roundtrip k (- lo 1)))
+    (assert-error (string k " constructor below min") (ctor k (- lo 1))))
+  (when (< hi two53)
+    (assert-error (string k " above max") (roundtrip k (+ hi 1))))
+  (assert-error (string k " fractional") (roundtrip k 1.5))
+  (assert-error (string k " constructor fractional") (ctor k 1.5))
+  (assert-error (string k " tiny fraction") (roundtrip k 0.0000001))
+  (assert-error (string k " nan") (roundtrip k math/nan))
+  (assert-error (string k " inf") (roundtrip k math/inf))
+  (assert-error (string k " -inf") (roundtrip k (- math/inf)))
+  (assert-error (string k " keyword") (roundtrip k :a))
+  (assert-error (string k " nil") (roundtrip k nil)))
+(let [T (record/define "KS" ['a :u8 'b :value])
+      r (T 1 :keep)]
+  (assert-error "failed numeric store" (put r :a 300))
+  (assert (= 1 (r :a)) "a failed store leaves the field unchanged"))
+
+# 64-bit integers beyond 2^53: boxed integers in, a raise on read
+(def u64max (int/u64 "18446744073709551615"))
+(def s64min (int/s64 "-9223372036854775808"))
+(let [U (record/define "U64" ['u :u64 's :s64])
+      r (U u64max s64min)]
+  (assert-error "u64 max raises on read" (r :u))
+  (assert-error "s64 min raises on get" (get r :s))
+  (assert (string/find "18446744073709551615" (string/format "%q" r)) "prints exact u64")
+  (assert (string/find "-9223372036854775808" (string/format "%m" r)) "pp prints exact s64")
+  (put r :u (int/s64 5))
+  (assert (= 5 (r :u)) "small s64 box into u64")
+  (put r :u two53)
+  (assert (= two53 (r :u)) "2^53 is a number")
+  (put r :s (int/u64 9))
+  (assert (= 9 (r :s)) "u64 box into s64")
+  (assert-error "negative s64 box into u64" (put r :u (int/s64 -1)))
+  (assert-error "negative number into u64" (put r :u -1))
+  (assert-error "number beyond 2^53 needs a box" (put r :u (* 4 two53)))
+  (assert-error "u64 max into s64" (put r :s u64max)))
+(assert-error "u64 box into u8 out of range" (roundtrip :u8 (int/u64 256)))
+(assert (= 200 (roundtrip :u8 (int/u64 200))) "u64 box into u8")
+(assert (= -3 (roundtrip :s16 (int/s64 -3))) "s64 box into s16")
+
+# Float kinds
+(assert (= 0.5 (roundtrip :f64 0.5)) "f64 exact")
+(assert (= 0.1 (roundtrip :f64 0.1)) "f64 keeps doubles")
+(assert (= math/inf (roundtrip :f64 math/inf)) "f64 inf")
+(assert (= (- math/inf) (/ 1 (roundtrip :f64 neg0))) "f64 keeps -0")
+(assert (= (- math/inf) (/ 1 (roundtrip :f32 neg0))) "f32 keeps -0")
+(assert (not= 0.1 (roundtrip :f32 0.1)) "f32 rounds")
+(assert (< (math/abs (- 0.1 (roundtrip :f32 0.1))) 1e-8) "f32 rounds to nearest")
+(assert (= 16777216 (roundtrip :f32 16777217)) "f32 rounds integers")
+(def flt-max 3.4028234663852886e38)
+(assert (= flt-max (roundtrip :f32 flt-max)) "f32 max")
+(assert (= flt-max (roundtrip :f32 3.4028235677973362e38)) "below half an ulp rounds to max")
+(assert (= math/inf (roundtrip :f32 3.4028235677973366e38)) "half an ulp above max is inf")
+(assert (= math/inf (roundtrip :f32 1e39)) "f32 overflow is inf")
+(assert (= (- math/inf) (roundtrip :f32 -1e300)) "f32 negative overflow is -inf")
+(assert (= 0 (roundtrip :f32 1e-50)) "f32 underflow is 0")
+(assert-error "f64 needs a number" (roundtrip :f64 :a))
+(assert-error "f32 rejects an int box" (roundtrip :f32 (int/s64 1)))
+(each k [:f32 :f64]
+  (def x (roundtrip k math/nan))
+  (assert (= :number (type x)) (string k " nan is a number"))
+  (assert (nan? x) (string k " nan"))
+  (assert (nan? (roundtrip k (- math/nan))) (string k " negative nan"))
+  (assert (= :number (type (+ x 1))) (string k " nan arithmetic")))
+
+# Equality, hashing, table keys
+(def a (Vec3 1 2 3))
+(def b (Vec3 1 2 3))
+(assert (= a a) "identity")
+(assert (not= a b) "= is identity, like arrays")
+(assert (deep= a b) "deep= compares fields")
+(assert (not (deep= a (Vec3 1 2 4))) "deep= sees a different field")
+(assert (deep= (Node @[1] {:a 2}) (Node @[1] {:a 2})) "deep= recurses into :value fields")
+(assert (not (deep= (Node 1 2) (record/define "Node" '[l r] "elsewhere.ben"))) "deep= with a type object")
+(let [Other (record/define "Node" '[l r] "elsewhere.ben")]
+  (assert (not (deep= (Node 1 2) (Other 1 2))) "same name in another module is another type"))
+(assert (not (deep= (Vec3 math/nan 0 0) (Vec3 math/nan 0 0))) "NaN fields compare unequal")
+(assert (deep= (Vec3 neg0 0 0) (Vec3 0 0 0)) "signed zeros compare equal")
+(assert (= (hash a) (hash a)) "stable hash")
+(let [t @{a :a b :b}]
+  (assert (= 2 (length t)) "distinct records are distinct keys")
+  (assert (= :a (t a)) "lookup by identity")
+  (assert (nil? (t (Vec3 1 2 3))) "an equal-field record is another key"))
+(assert (= 1 (length (distinct [a a a]))) "distinct by identity")
+
+# Printing
+(def p (Node 1 (Node nil "s")))
+(assert (= "<Node :l 1 :r <Node :l nil :r \"s\">>" (string/format "%q" p)) "%q")
+(assert (string/has-prefix? "<Node :l 1 :r <Node 0x" (describe p)) "describe prints one level")
+(assert (string/has-prefix? "<Node :l 1 :r <Node 0x" (string p)) "string prints one level")
+(assert (= "<Vec3 :x 1 :y 2.5 :z -3>" (string/format "%q" (Vec3 1 2.5 -3))) "numeric fields")
+(assert (= "<core/record-type Vec3 [x :f64 y :f64 z :f64]>" (string/format "%q" Vec3)) "type object prints its fields")
+(var deep nil)
+(for i 0 30 (set deep (Node deep i)))
+(def shown (string/format "%.5q" deep)) # depth 5
+(assert (string/find "..." shown) "pp stops at its depth limit")
+(assert (< (length shown) 2000) "a deep tree prints bounded")
+(assert (< (length (describe deep)) 200) "describe never recurses")
+(let [c (Node nil nil)]
+  (put c :l c)
+  (assert (string/find "<cycle" (string/format "%m" c)) "pp detects cycles"))
+
+# Redefinition interning and per-module identity
+(def n0 (Node 0 0))
+(defrecord Node [l r])
+(assert (= Node (record/type n0)) "an identical redefinition is the same type")
+(assert (Node? n0) "old instances satisfy the redefined predicate")
+(def Node1 Node)
+(defrecord Node [l r extra])
+(assert (not= Node1 Node) "a changed field list is a new type")
+(assert (not (Node? n0)) "old instances keep their old type")
+(assert (= :l (first (record/fields n0))) "old instances keep their fields")
+(assert (= 3 (length (record/fields Node))) "the new type has the new fields")
+(assert (= (record/define "P" '[x] "a.ben") (record/define "P" '[x] "a.ben")) "same module, same type")
+(assert (not= (record/define "P" '[x] "a.ben") (record/define "P" '[x] "b.ben")) "another module, another type")
+(assert (not= (record/define "P" '[x]) (record/define "P" '[x :f64])) "kinds are part of the identity")
+
+# defrecord in two module files
+(def tmp (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-record-" (os/getpid)))
+(os/mkdir tmp)
+(spit (string tmp "/a.ben") "(defrecord Point [x y])\n")
+(spit (string tmp "/b.ben") "(defrecord Point [x y])\n")
+(def ma (dofile (string tmp "/a.ben")))
+(def mb (dofile (string tmp "/b.ben")))
+(def ma2 (dofile (string tmp "/a.ben")))
+(def PA (get-in ma ['Point :value]))
+(def PB (get-in mb ['Point :value]))
+(assert (not= PA PB) "Point in two modules: two types")
+(assert (= PA (get-in ma2 ['Point :value])) "reloading a module: the same type")
+(assert (= :Point (type (PA 1 2))) "both are :Point to type")
+(os/rm (string tmp "/a.ben"))
+(os/rm (string tmp "/b.ben"))
+(os/rmdir tmp)
+
+(end-suite)
