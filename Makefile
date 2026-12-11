@@ -936,7 +936,10 @@ test-array-inline8: build/c/bender.c
 	done
 endif
 
-# AI-authored same-binary compact/classic birth and promotion witness.
+# AI-authored same-binary compact/classic birth and promotion witness. Its
+# births-off arm is the classic-storage control, so the default inline
+# small-array layout is compiled out here (BENDER_ARRAY_INLINE_MAX=0);
+# test-array-inline-promotion covers that layout with the same cohort.
 .PHONY: test-array-inline8-promotion
 ifeq ($(BENDER_NO_AMALG),1)
 test-array-inline8-promotion:
@@ -944,7 +947,7 @@ test-array-inline8-promotion:
 else
 test-array-inline8-promotion: build/c/bender.c
 	@test -z '$(RUN)' || { echo 'test-array-inline8-promotion does not support cross-RUN' >&2; exit 1; }
-	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_EXPERIMENTAL_ARRAY_INLINE8 -ffp-contract=off -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_EXPERIMENTAL_ARRAY_INLINE8 -DBENDER_ARRAY_INLINE_MAX=0 -ffp-contract=off -Isrc/core $(LDFLAGS) \
 		-DINLINE8_PROMOTION_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-inline8-promotion.c $(CLIBS) -o build/test-inline8-promotion
 	@for birth in 0 1; do for arena in 0 1; do for cohort in keep drop; do \
 		BENDER_LANES=0 BENDER_JIT=off BENDER_NO_PROFILE=1 BENDER_NURSERY=off BENDER_ARRAY_CELLS=0 \

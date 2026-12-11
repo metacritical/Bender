@@ -216,8 +216,9 @@ that reference the experiment isa removes.
 
 ## Recommendation
 
-- **i8: drop it.** It never fires on the target workloads, and isa
-  subsumes it.
+- **i8: keep it as a default-off layout option** (user decision, made after
+  this evaluation). It never fires on these workloads; it now coexists with
+  isa on `perf/compact-isa`.
 - **geo: do not pursue.** It makes 2-slot arrays 35% larger, binarytrees
   RSS higher, and it needs the grace policy to pass the churn test. grace
   showed no measurable effect. It is also GCC/Clang/POSIX only.
