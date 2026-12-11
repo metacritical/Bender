@@ -15,25 +15,37 @@ work; the design came from that document. Base: master `31703a613`.
 ## What this adds
 
 1. **Large tier: 1 MiB windows** (`src/core/gc_stack_window.c`,
-   `gc_stack_window.h`). A stack that outgrows 2 KiB moves once into a
-   fixed 1 MiB window of reserved address space. Growth inside the window
-   raises the usable size with no copy, so the stack address is stable.
-   Windows come from 64 MiB chunks reserved on demand (at most 256 chunks,
-   16 GiB of address space, per VM). There is one mapping per chunk, never one
-   per fiber. A stack beyond 1 MiB, or any stack once the reservation is
-   refused or exhausted, uses `malloc` as before.
+   `gc_stack_window.h`). A stack that reaches the window minimum,
+   max(32 KiB, 2 OS pages), moves once into a fixed 1 MiB window of
+   reserved address space. Growth inside the window raises the usable size
+   with no copy, so the stack address is stable. Windows come from 64 MiB
+   chunks reserved on demand (at most 256 chunks, 16 GiB of address space,
+   per VM). There is one mapping per chunk, never one per fiber. Stacks
+   between the pooled classes (2 KiB) and the window minimum stay on
+   `malloc`/`realloc` exactly as before. A window there would round a 3 KiB
+   stack up to a whole 16 KiB or 64 KiB OS page and add syscalls to
+   ordinary spawn-heavy code; an earlier revision did that and regressed
+   both memory and time. A stack beyond 1 MiB, or any stack once the
+   reservation is refused or exhausted, uses `malloc` as before.
 2. **Shrink while parked** (`src/core/gc_stack_shrink.c`). At the end of
    every major collection, after the sweep, each census fiber is checked. A
    fiber qualifies when it is parked (status `PENDING` or `USER0`-`USER9`),
    has `suspend_mode == 0` (it returned to its trampoline, so no C frame
-   holds a pointer into its stack), is not the running fiber, and has a
-   capacity above 4 × max(stacktop, 32). Its stack is resized to the next
-   power of two at or above 2 × stacktop (at least 32 slots). That target is
-   a pooled class when it is 256 slots or fewer. Otherwise the stack stays in
-   its window, at the same address, and the pages above the new size go back
-   to the OS.
-3. **Release.** A freed window keeps up to 64 KiB resident for quick reuse
-   and gives the rest back at once. The next major gives back the head too.
+   holds a pointer into its stack), is not the running fiber, has a stack of
+   at most 1 MiB, and has a capacity above 4 × max(stacktop, 32). Its stack
+   is resized to the next power of two at or above 2 × stacktop (at least 32
+   slots). That target is a pooled class when it is 256 slots or fewer, a
+   `malloc` block below the window minimum, or otherwise the same window,
+   trimmed in place. A fiber that resumes and goes deeper than twice its
+   parked extent regrows by the usual doubling. Stacks above 1 MiB are huge
+   `malloc` blocks and are left alone. macOS keeps a freed 16 MiB block
+   resident even after `malloc_zone_pressure_relief`, so shrinking one and
+   regrowing raised peak footprint by 5.5 MiB in a reviewer's test.
+3. **Release.** A freed window keeps up to 64 KiB resident for quick reuse,
+   for at most 64 freed windows at a time, and gives the rest back at once.
+   A major gives a head back only once its window has sat free through a
+   whole major collection, so spawn/exit churn costs no `madvise`.
+   `MADV_FREE_REUSE` is issued only for pages actually trimmed before.
 
 OS methods match the slab arena (`arena.c`). On POSIX, a chunk is one
 `PROT_READ|PROT_WRITE`, `MAP_NORESERVE` mapping and pages become resident on
@@ -73,7 +85,8 @@ memory beyond the usable size is poisoned.
 
 ## Introspection
 
-`debug/arena-stats` adds `:stack-shrinks`, `:stack-shrink-bytes`,
+`debug/arena-stats` adds `:stack-shrinks`, `:stack-shrink-bytes` (capacity
+bytes released; what reaches the OS depends on the allocator),
 `:stack-windows` (live), `:stack-window-allocs`, `:stack-window-grows`
 (in-place growths) and `:stack-window-trimmed` (bytes given back).
 
@@ -97,14 +110,22 @@ See the [footprint results](../../bench/results/fiber-stack-shrink/README.md).
 
 ## Remaining work and risks
 
+- **Fixed after review of `2c95c1afa`.** Every stack above 2 KiB used to
+  take a window. Together with a `madvise` per free window at each major and
+  `MADV_FREE_REUSE` on every reuse, that made a 200K-fiber spawn loop
+  2.7 times slower and raised modest parked fibers' memory by up to 68%. The
+  window minimum, the idle-only trim and the >1 MiB rule fix both; see the
+  results README.
 - **Window exhaustion.** A VM holds at most 16K live windows (16 GiB of
   address space). With 1M processes that each go deep, majors are far apart
   and most deep stacks between majors fall back to `malloc`. The shrink still
-  runs, but macOS `malloc` keeps many freed ~40 KB blocks resident (4.4 KB
-  per process after, against 1.8 KB when windows cover every stack). Options:
+  runs on those (they are under 1 MiB), but macOS `malloc` keeps many freed
+  ~40 KB blocks resident, so the footprint per process ends well above the
+  1.8 KB seen when windows cover every stack. Options:
   a larger per-VM cap where the address space allows it (it must stay inside
   the Linux VA budget that `arena.c` applies), or a multi-page lane-page run
   instead of `malloc` for the overflow.
+- **Huge stacks** (>1 MiB) are never shrunk, as before this work.
 - **Pacing.** The shrink runs only at majors. A burst of deep excursions
   between majors still peaks high (528.6 MB peak against 184.1 MB after, at
   100K × depth 300).

@@ -64,8 +64,9 @@ static void bender_stack_avail_add(BenderSlabState *ss, BenderStackPoolPage *p) 
     ss->stack_avail[p->cls] = p;
 }
 
-/* AI-authored large tier: a stack above the largest class takes a 1 MiB
- * window when one can be had (gc_stack_window.h), else malloc as before. */
+/* AI-authored large tier: a stack of at least the window minimum (32 KiB)
+ * takes a 1 MiB window when one can be had (gc_stack_window.h); everything
+ * else above the pooled classes uses malloc as before. */
 static Bender *bender_stack_large_alloc(BenderSlabState *ss, size_t bytes, void **handle) {
 #ifndef BENDER_NO_STACK_WINDOWS
     if (ss->lane_pages_on && bender_stack_window_fits(&ss->stack_windows, bytes)) {
@@ -154,10 +155,12 @@ void bender_fiber_stack_resize(BenderFiber *f, int32_t capacity) {
     size_t bytes = (size_t) capacity * sizeof(Bender);
     int cls = bender_stack_class(bytes);
 #ifndef BENDER_NO_STACK_WINDOWS
-    /* Inside a window, a large-to-large resize moves no data: growth raises
-     * the usable size, shrinking gives pages back. Going down to a pooled
-     * class, past the window, or a refused commit copies as below. */
-    if (bender_stack_window_is(f->value_stack_page) && cls < 0 &&
+    /* Inside a window, a resize that stays window-sized moves no data:
+     * growth raises the usable size, shrinking gives pages back. Going below
+     * the window minimum (to a pooled class or malloc), past the window, or
+     * a refused commit copies as below. */
+    if (bender_stack_window_is(f->value_stack_page) &&
+            bytes >= bender_stack_window_min(&ss->stack_windows) &&
             bender_stack_window_resize(&ss->stack_windows, f->value_stack_page, bytes)) {
         if (capacity > f->capacity) ss->stack_windows.grows_in_place++;
         return;

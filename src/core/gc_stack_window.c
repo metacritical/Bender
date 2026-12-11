@@ -113,10 +113,12 @@ static int bender_sw_os_use(BenderStackWindow *w, char *p, size_t n) {
     (void) w;
     return NULL != VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE);
 #elif defined(__APPLE__) && defined(MADV_FREE_REUSE)
+    /* Only pages trimmed earlier need REUSE: [dirty, reusable). */
     size_t off = (size_t) (p - w->base);
     if (off < w->reusable) {
         size_t end = off + n < w->reusable ? off + n : w->reusable;
         madvise(p, end - off, MADV_FREE_REUSE);
+        if (end == w->reusable) w->reusable = 0;
     }
     return 1;
 #else
@@ -145,6 +147,15 @@ static void bender_sw_os_trim(BenderStackWindow *w, char *p, size_t n) {
 
 static size_t bender_sw_round(size_t n, size_t q) {
     return (n + q - 1) / q * q;
+}
+
+size_t bender_stack_window_min(BenderStackWindows *ws) {
+    if (0 == ws->min_bytes) {
+        if (0 == ws->os_page) ws->os_page = bender_sw_os_page();
+        size_t two = 2 * ws->os_page;
+        ws->min_bytes = two > BENDER_STACK_WINDOW_MIN_BYTES ? two : BENDER_STACK_WINDOW_MIN_BYTES;
+    }
+    return ws->min_bytes;
 }
 
 static int bender_sw_add_chunk(BenderStackWindows *ws, void *owner) {
@@ -214,7 +225,9 @@ BenderStackWindow *bender_stack_window_alloc(BenderStackWindows *ws, void *owner
     if (NULL == ws->free && !bender_sw_add_chunk(ws, owner)) return NULL;
     BenderStackWindow *w = ws->free;
     if (w->owner != owner || w->live || w->usable) abort();
+    int was_hot = 0 != w->dirty;
     if (!bender_stack_window_resize(ws, w, bytes)) return NULL;
+    if (was_hot) ws->hot_free--;
     ws->free = w->next_free;
     w->next_free = NULL;
     w->live = 1;
@@ -225,11 +238,15 @@ BenderStackWindow *bender_stack_window_alloc(BenderStackWindows *ws, void *owner
 
 void bender_stack_window_free(BenderStackWindows *ws, BenderStackWindow *w) {
     if (w->magic != BENDER_STACK_WINDOW_MAGIC || !w->live) abort();
-    /* Keep a small resident head for a quick reuse; the rest goes back now
-     * and the head goes at the next major (bender_stack_windows_trim_free).
+    /* Keep a small resident head for a quick reuse (for a bounded number of
+     * windows); the rest goes back now and the head goes once the window
+     * has sat free through a whole major (bender_stack_windows_trim_free).
      * On Windows the head stays committed, so reuse never touches a
      * decommitted page: dirty is exactly the committed prefix. */
-    bender_sw_release_above(ws, w, BENDER_STACK_WINDOW_HOT_BYTES);
+    bender_sw_release_above(ws, w, ws->hot_free < BENDER_STACK_WINDOW_HOT_MAX ?
+                            BENDER_STACK_WINDOW_HOT_BYTES : 0);
+    if (w->dirty) ws->hot_free++;
+    w->freed_epoch = ws->epoch;
     BENDER_SW_POISON(w->base, w->usable);
     w->usable = 0;
     w->live = 0;
@@ -239,8 +256,15 @@ void bender_stack_window_free(BenderStackWindows *ws, BenderStackWindow *w) {
 }
 
 void bender_stack_windows_trim_free(BenderStackWindows *ws) {
-    for (BenderStackWindow *w = ws->free; NULL != w; w = w->next_free)
-        bender_sw_trim_to(ws, w, 0);
+    ws->epoch++;
+    if (0 == ws->hot_free) return;
+    for (BenderStackWindow *w = ws->free; NULL != w && ws->hot_free; w = w->next_free) {
+        /* Released before the previous major: idle for a whole cycle. */
+        if (w->dirty && w->freed_epoch + 1 < ws->epoch) {
+            bender_sw_release_above(ws, w, 0);
+            ws->hot_free--;
+        }
+    }
 }
 
 void bender_stack_windows_destroy(BenderStackWindows *ws) {

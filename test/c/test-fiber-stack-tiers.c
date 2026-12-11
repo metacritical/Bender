@@ -25,6 +25,13 @@ static BenderGcArenaStats stats(void) {
     return s;
 }
 
+/* Mirror of the shrink target: next power of two >= 2 * top, at least 32. */
+static size_t bender_stack_target_bytes(int32_t top) {
+    size_t cap = 32;
+    while (cap < 2 * (size_t) top) cap <<= 1;
+    return cap * sizeof(Bender);
+}
+
 static int is_window(const BenderFiber *f) {
     return NULL != f->value_stack_page &&
            0x53574E44u == *(const uint32_t *) f->value_stack_page;
@@ -61,11 +68,19 @@ static void test_growth(BenderFunction *fn) {
     }
     fill(f, 32, 256, 7);
     BenderGcArenaStats s0 = stats();
-    bender_fiber_setcapacity(f, 512);
+    /* 4 KiB to 16 KiB: below the window minimum, malloc as before. */
+    for (int32_t cap = 512; cap <= 2048; cap *= 2) {
+        bender_fiber_setcapacity(f, cap);
+        assert(!f->value_stack_page);
+        check(f, 8, 256, 7);
+    }
+    /* 128 KiB is at or above the window minimum on every page size. */
+    bender_fiber_setcapacity(f, 16384);
     check(f, 8, 256, 7);
     assert(tiers_on == is_window(f));
+    assert(stats().stack_window_allocs == s0.stack_window_allocs + (size_t) tiers_on);
     Bender *base = f->data;
-    for (int32_t cap = 1024; cap <= 131072; cap *= 2) {
+    for (int32_t cap = 32768; cap <= 131072; cap *= 2) {
         fill(f, cap / 2 - 4, cap / 2, 7); /* top of the old capacity */
         bender_fiber_setcapacity(f, cap);
         if (tiers_on) assert(f->data == base); /* in place: no copy */
@@ -75,7 +90,7 @@ static void test_growth(BenderFunction *fn) {
     }
     BenderGcArenaStats s1 = stats();
     if (tiers_on) {
-        assert(s1.stack_window_grows - s0.stack_window_grows == 8);
+        assert(s1.stack_window_grows - s0.stack_window_grows == 3);
         assert(s1.stack_windows == s0.stack_windows + 1);
     }
     /* Past 1 MiB: malloc, the window goes back. */
@@ -84,9 +99,12 @@ static void test_growth(BenderFunction *fn) {
     check(f, 8, 256, 7);
     assert(bender_unwrap_integer(f->data[131071]) == 131072);
     assert(stats().stack_windows == s0.stack_windows);
-    /* Down again: a window, then a pooled class. */
-    bender_fiber_setcapacity(f, 4096);
+    /* Down again: a window, malloc below its minimum, then a pooled class. */
+    bender_fiber_setcapacity(f, 16384);
     assert(tiers_on == is_window(f));
+    check(f, 8, 256, 7);
+    bender_fiber_setcapacity(f, 1024);
+    assert(!f->value_stack_page);
     check(f, 8, 256, 7);
     bender_fiber_setcapacity(f, 32);
     assert(tiers_on ? (f->value_stack_page && !is_window(f)) : !f->value_stack_page);
@@ -135,7 +153,7 @@ static void test_shrink_in_window(BenderTable *env) {
         "(fn [] (defn d [k] (if (= k 0) 0 (+ 1 (d (- k 1)))))"
         "  (defn park [k] (if (= k 0) (do (d 6000) (yield :parked) :up) (park (- k 1))))"
         "  (defn nest [k] (if (= k 0) (park 0) (let [r (nest (- k 1))] r)))"
-        "  (nest 100))");
+        "  (nest 600))");
     bender_gcroot(fn);
     BenderFiber *f = bender_fiber(bender_unwrap_function(fn), 32, 0, NULL);
     bender_gcroot(bender_wrap_fiber(f));
@@ -144,6 +162,9 @@ static void test_shrink_in_window(BenderTable *env) {
     int32_t grown = f->capacity;
     int32_t top = f->stacktop;
     assert(top > 128 && grown > 4 * top);
+    /* Window-sized before and after (>= 128 KiB covers every page size). */
+    assert((size_t) grown * sizeof(Bender) <= ((size_t) 1 << 20));
+    assert(bender_stack_target_bytes(top) >= ((size_t) 128 << 10));
     Bender *base = f->data;
     BenderGcArenaStats s0 = stats();
     bender_collect();
@@ -156,6 +177,28 @@ static void test_shrink_in_window(BenderTable *env) {
     }
     assert(resume(f, &out) == BENDER_SIGNAL_OK);
     assert(bender_checktype(out, BENDER_KEYWORD));
+    bender_gcunroot(bender_wrap_fiber(f));
+    bender_gcunroot(fn);
+}
+
+/* A parked stack above 1 MiB (a huge malloc block) keeps its capacity: the
+ * system allocator may keep a freed huge block resident, so moving it would
+ * not lower the footprint. */
+static void test_huge_not_shrunk(BenderTable *env) {
+    Bender fn = eval(env,
+        "(fn [] (defn d [k] (if (= k 0) 0 (+ 1 (d (- k 1))))) (d 100000) (yield 1) :done)");
+    bender_gcroot(fn);
+    BenderFiber *f = bender_fiber(bender_unwrap_function(fn), 32, 0, NULL);
+    bender_gcroot(bender_wrap_fiber(f));
+    Bender out;
+    assert(resume(f, &out) == BENDER_SIGNAL_YIELD);
+    assert((size_t) f->capacity * sizeof(Bender) > ((size_t) 1 << 20));
+    assert(!f->value_stack_page);
+    int32_t cap = f->capacity;
+    BenderGcArenaStats s0 = stats();
+    bender_collect();
+    assert(f->capacity == cap && stats().stack_shrinks == s0.stack_shrinks);
+    assert(resume(f, &out) == BENDER_SIGNAL_OK);
     bender_gcunroot(bender_wrap_fiber(f));
     bender_gcunroot(fn);
 }
@@ -187,6 +230,7 @@ int main(void) {
     test_shrink_regrow(env);
     test_shrink_in_window(env);
     test_not_eligible(bender_unwrap_function(fn));
+    test_huge_not_shrunk(env);
     bender_collect();
     bender_collect();
     assert(stats().stack_windows <= windows0);

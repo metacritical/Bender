@@ -24,14 +24,21 @@
  * docs/internals/goose-derived-design.md; see
  * docs/internals/fiber-stack-shrink.md).
  *
- * A value stack that outgrows the largest pooled class (2 KiB) moves once
- * into a fixed 1 MiB window of reserved address space. Growth inside the
+ * A value stack that reaches BENDER_STACK_WINDOW_MIN_BYTES (32 KiB, or two
+ * OS pages if that is larger) moves once into a fixed 1 MiB window of
+ * reserved address space. Smaller stacks above the pooled classes stay on
+ * malloc/realloc, where a page-granular window would cost more memory (a
+ * 3 KiB stack would hold a whole 16 KiB or 64 KiB OS page) and more
+ * syscalls than it saves; at the minimum, page rounding costs at most half
+ * a stack's size. Growth inside the
  * window only raises the usable size: no copy, the stack address is stable.
  * Shrinking a parked stack in its window gives the pages above the new size
  * back to the OS; releasing a window returns it to a per-VM free list with
  * its pages given back. Windows are carved from 64 MiB chunks reserved on
  * demand, so there is never one mapping per fiber. A stack beyond 1 MiB, or
- * a VM whose window reservation failed, uses malloc as before.
+ * a VM whose window reservation failed, uses malloc as before. Released
+ * windows keep their pages until they have sat free through a whole major
+ * collection, so a window reused soon after release costs no syscall.
  *
  * Compiled out (plain malloc for large stacks) on 32-bit targets and iOS, and
  * with -DBENDER_NO_STACK_WINDOWS. BENDER_LANE_PAGES=0 also disables it. */
@@ -53,6 +60,7 @@
 #endif
 
 #define BENDER_STACK_WINDOW_BYTES ((size_t) 1 << 20)
+#define BENDER_STACK_WINDOW_MIN_BYTES ((size_t) 32 << 10)
 #define BENDER_STACK_WINDOWS_PER_CHUNK 64
 #define BENDER_STACK_WINDOW_MAX_CHUNKS 256 /* 16 GiB of address space per VM */
 /* Shares offset 0 with BenderStackPoolPage.magic (BENDER_POOL_MAGIC), so an
@@ -60,6 +68,9 @@
 #define BENDER_STACK_WINDOW_MAGIC 0x53574E44u
 /* A released window keeps at most this many bytes resident for reuse. */
 #define BENDER_STACK_WINDOW_HOT_BYTES ((size_t) 64 << 10)
+/* At most this many released windows keep a resident head (the rest are
+ * trimmed to nothing at release). */
+#define BENDER_STACK_WINDOW_HOT_MAX 64
 
 typedef struct BenderStackWindow {
     uint32_t magic;
@@ -68,7 +79,8 @@ typedef struct BenderStackWindow {
     char *base;
     size_t usable;                  /* bytes the stack may use (>= capacity) */
     size_t dirty;                   /* bytes from base that may be resident */
-    size_t reusable;                /* macOS: bytes marked MADV_FREE_REUSABLE */
+    size_t reusable;                /* macOS: [dirty, reusable) is MADV_FREE_REUSABLE */
+    size_t freed_epoch;             /* major count when it was last released */
     struct BenderStackWindow *next_free;
 } BenderStackWindow;
 
@@ -81,10 +93,12 @@ typedef struct BenderStackWindowChunk {
 typedef struct BenderStackWindows {
     BenderStackWindowChunk *chunks;
     BenderStackWindow *free;
-    size_t nchunks, live, os_page;
+    size_t nchunks, live, os_page, min_bytes;
+    size_t epoch;                   /* majors seen (bender_stack_windows_trim_free) */
     int refused;                    /* a reservation failed: stop trying */
     /* Cumulative counters (debug/arena-stats). */
     size_t allocs, grows_in_place, trims, trimmed_bytes;
+    size_t hot_free;                /* released windows with resident pages */
 } BenderStackWindows;
 
 #ifndef BENDER_NO_STACK_WINDOWS
@@ -101,13 +115,17 @@ BenderStackWindow *bender_stack_window_alloc(BenderStackWindows *ws, void *owner
  * or the OS refuses a commit. */
 int bender_stack_window_resize(BenderStackWindows *ws, BenderStackWindow *w, size_t bytes);
 void bender_stack_window_free(BenderStackWindows *ws, BenderStackWindow *w);
-/* Give every free window's resident pages back (at major collections). */
+/* At each major: give back the resident pages of windows that have been
+ * free since before the previous major. */
 void bender_stack_windows_trim_free(BenderStackWindows *ws);
 /* Unmap every chunk. Aborts if a window is still live. */
 void bender_stack_windows_destroy(BenderStackWindows *ws);
 /* 1 when large stacks of `bytes` can use a window in this build. */
-static inline int bender_stack_window_fits(const BenderStackWindows *ws, size_t bytes) {
-    return bytes <= BENDER_STACK_WINDOW_BYTES && (NULL != ws->free ||
+/* Smallest stack a window takes: max(32 KiB, 2 OS pages). */
+size_t bender_stack_window_min(BenderStackWindows *ws);
+static inline int bender_stack_window_fits(BenderStackWindows *ws, size_t bytes) {
+    return bytes <= BENDER_STACK_WINDOW_BYTES && bytes >= bender_stack_window_min(ws) &&
+        (NULL != ws->free ||
             (!ws->refused && ws->nchunks < BENDER_STACK_WINDOW_MAX_CHUNKS));
 }
 #endif /* BENDER_NO_STACK_WINDOWS */

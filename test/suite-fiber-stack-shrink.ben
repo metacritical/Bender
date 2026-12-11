@@ -24,6 +24,11 @@
   (assert (> (stat :stack-window-allocs) w0) "a large stack takes a window")
   (assert (> (stat :stack-window-grows) g0) "window growth is in place"))
 
+# Modest stacks (a few KiB) stay on malloc: no window, no syscall per fiber.
+(def m0 (stat :stack-window-allocs))
+(repeat 1000 (resume (fiber/new (fn [] (deep 40)))))
+(assert (= m0 (stat :stack-window-allocs)) "modest stacks take no window")
+
 # Shrink on park, then regrow.
 (defn excursion-then-yield [n]
   (fiber/new (fn []
