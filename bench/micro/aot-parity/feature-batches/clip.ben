@@ -1,0 +1,4 @@
+# AI-authored clipping expression shared by the VM and AOT builds.
+(defmacro clipped [value gain bias]
+  ~(let [x (+ ,value (- ,gain 8) ,bias)]
+     (if (< x -16) -16 (if (> x 16) 16 x))))

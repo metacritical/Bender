@@ -98,13 +98,13 @@ On the Apple M2 Pro at `be50b005a` (32,000 rows, 12 passes):
 
 | Representation | Build median | End-to-end median (range) | Peak process RSS |
 |---|---:|---:|---:|
-| Ordinary records | 21.55 ms | 52.41 ms (50.34–62.08) | 19.53 MiB |
-| Pack from records | 26.10 ms | 44.20 ms (42.10–46.85) | 21.83 MiB |
-| Build columns directly | 18.37 ms | 36.33 ms (35.35–41.89) | 15.66 MiB |
+| Ordinary records | 21.51 ms | 52.13 ms (50.90–53.26) | 19.50 MiB |
+| Pack from records | 25.58 ms | 43.21 ms (42.39–46.34) | 22.06 MiB |
+| Build columns directly | 18.51 ms | 36.05 ms (35.70–37.16) | 15.84 MiB |
 
 Build time is generation plus preparation per trial, then the median.
 Direct construction was approximately 31% faster end to end than records,
-with 20% lower peak process RSS in the separate diagnostic sample. All arms
+with 19% lower peak process RSS in the separate diagnostic sample. All arms
 wrote the same 683,224-byte result. The [follow-up receipt](direct-receipt.json)
 contains 12 sequential fresh-process blocks cycling through all six orders,
 with `BENDER_JIT=off` and an independent byte oracle on each invocation.
@@ -112,11 +112,18 @@ RSS is a one-process high-water sample per arm, not a live-heap estimate;
 allocation counters were unavailable. These are VM-only results, not
 comparisons with the historical binary or evidence of a default-on win.
 
-**AOT parity is not qualified.** The native build reported no emitted kernels
-for this input and its image failed during warm-up. The plain AOT image of
-both the updated and original two-arm source also failed in `consume-rows`
-with `buffer/push-float64` receiving a tuple instead of a number. To recreate
-the pre-existing failure at this base, extract the original `batch.ben` with
-`git show be50b005a:bench/micro/aot-parity/feature-batches/batch.ben`, build it
-with `build/bender --aot`, then invoke the linked image with
-`records 0 1 OUTPUT`. The VM path matches the byte oracle for all three arms.
+**AOT executable output now matches the VM.** The original file defined
+`clipped` locally. Source loading installs that macro before compiling its
+callers; the whole-file AOT path treated it as a runtime function, returning
+an expression tuple instead of a number. Moving the unchanged expression to
+[`clip.ben`](clip.ben) gives both paths an imported macro at compile time.
+The [image parity receipt](image-parity-receipt.json) covers all three arms
+and eight inputs in source, plain AOT, and `--native` image builds. Every
+output matched the independent byte oracle. The native build emitted **zero
+native kernels** for this workload, so this qualifies image semantics only,
+not native lowering or native speed. It does not change general AOT behavior
+for same-file macros.
+
+For a minimal AOT reproduction without the import, use a file containing
+`(defmacro twice [x] ~(+ ,x ,x))` and `(printf "%j" (twice 3))`: the source
+prints `6`, while the plain AOT image prints the unevaluated tuple.

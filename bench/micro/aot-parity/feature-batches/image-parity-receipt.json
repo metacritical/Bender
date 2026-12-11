@@ -1,0 +1,56 @@
+{
+  "cases": [
+    [
+      0,
+      1,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+      1,
+      0,
+      "0d406839f680cd7d135a73015181d918ffc3f90114ba9a8d50e74b1f190edafd"
+    ],
+    [
+      2,
+      0,
+      "c48ec52350d70ba2ba56d350fc5de7cd42b49f767756bb68cf92050d73feb357"
+    ],
+    [
+      311,
+      0,
+      "e560f668085d1a7707d38b9dfec761c4ef8fd7cbbf3142f1e955ec9e9833acb1"
+    ],
+    [
+      311,
+      1,
+      "a12e35f6230f6d7e9072a8f3725dc3ccaa4b70937c4b53d3718b750c14161ccb"
+    ],
+    [
+      311,
+      2,
+      "aa790666be60f30bb83ec76c801e05817d69a3f7fd18306a25d8a4543a1468be"
+    ],
+    [
+      10000,
+      7,
+      "29155fa393356ef1caead2afe8f990777c75627ceed013ecd962ee391f61dcd8"
+    ],
+    [
+      32000,
+      12,
+      "70ec21621e61afe8e3fe4906f8934a2bb265dd7451e994a9686c72ba659191f0"
+    ]
+  ],
+  "arms": [
+    "records",
+    "packed",
+    "direct"
+  ],
+  "checked_invocations": 72,
+  "native_kernels_reported": 0,
+  "executables_sha256": {
+    "vm": "2d2bcef57d1ce633c14a48506931011c82a7c7361dbd9cf8be299d3bc6d449d7",
+    "plain-aot": "b3e5cc4daadadde542d1627a08ffff024f6b2b101eab5f723e90d313880c0402",
+    "native-aot": "5ac4f026ab422460e4e3e11990236cd43c6605f1c1939e4040a26b195c70b22f"
+  }
+}

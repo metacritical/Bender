@@ -26,6 +26,7 @@ acceptable. None of these experiments requires removing dynamic values.
 was faster in columns but used more peak process memory when built from records.
 The direct-construction follow-up reduced both end-to-end time and peak RSS
 in a bounded VM experiment. No API or allocator change has been qualified.
-A pre-existing AOT-image failure prevents VM/AOT parity on this workload. The
+An imported clipping macro preserves the same semantics in the VM and AOT
+images for all tested inputs; no native kernels were emitted for this workload. The
 [scoped-borrow proposal](scoped-borrow-experiments.md) sets separate proof and
 measurement gates for compiler-internal views.

@@ -1,4 +1,5 @@
 # AI-authored VM benchmark. All arms use the same field generators.
+(import ./clip :as clip)
 (defn value-at [i] (/ (- (% (* i 47) 257) 128) 4))
 (defn gain-at [i] (% (* i 7) 17))
 (defn label-at [i]
@@ -35,22 +36,18 @@
     (put-row columns i (in row :value) (in row :gain) (in row :label)))
   columns)
 
-(defmacro clipped [value gain bias]
-  ~(let [x (+ ,value (- ,gain 8) ,bias)]
-     (if (< x -16) -16 (if (> x 16) 16 x))))
-
 (defn compute-rows [rows passes]
   (for p 0 passes
     (def bias (if (even? p) 9.5 -9.5))
     (each row rows
-      (put row :value (clipped (in row :value) (in row :gain) bias)))))
+      (put row :value (clip/clipped (in row :value) (in row :gain) bias)))))
 
 (defn compute-packed [[values gains] passes]
   (def n (length values))
   (for p 0 passes
     (def bias (if (even? p) 9.5 -9.5))
     (for i 0 n
-      (put values i (clipped (in values i) (in gains i) bias)))))
+      (put values i (clip/clipped (in values i) (in gains i) bias)))))
 
 # Common consumer: numeric values, length prefix, and every byte of every label.
 (defn emit [out value gain text]
