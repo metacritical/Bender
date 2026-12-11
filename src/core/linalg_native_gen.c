@@ -43081,7 +43081,7 @@ static void __attribute__((destructor)) lanxls_nx_29_39_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_29_39 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_29_39_spec_probe_[0], lanxls_nx_29_39_spec_probe_[1], lanxls_nx_29_39_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 39..46). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 39..46). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_29_39_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -67915,7 +67915,7 @@ static void __attribute__((destructor)) lanxls_nx_69_3_spec_probe_report(void) {
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_3 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_3_spec_probe_[0], lanxls_nx_69_3_spec_probe_[1], lanxls_nx_69_3_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 3..15). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_3_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -68678,7 +68678,7 @@ static void __attribute__((destructor)) lanxls_nx_69_19_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_19 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_19_spec_probe_[0], lanxls_nx_69_19_spec_probe_[1], lanxls_nx_69_19_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 19..31). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 19..31). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_19_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -69441,7 +69441,7 @@ static void __attribute__((destructor)) lanxls_nx_69_35_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_35 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_35_spec_probe_[0], lanxls_nx_69_35_spec_probe_[1], lanxls_nx_69_35_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 35..47). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 35..47). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_35_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -70206,7 +70206,7 @@ static void __attribute__((destructor)) lanxls_nx_69_49_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_69_49 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_69_49_spec_probe_[0], lanxls_nx_69_49_spec_probe_[1], lanxls_nx_69_49_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 49..61). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 49..61). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_69_49_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -72226,7 +72226,7 @@ static void __attribute__((destructor)) lanxls_nx_74_43_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_74_43 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_74_43_spec_probe_[0], lanxls_nx_74_43_spec_probe_[1], lanxls_nx_74_43_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 43..89). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 43..89). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_74_43_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -77140,7 +77140,7 @@ static void __attribute__((destructor)) lanxls_nx_83_2_spec_probe_report(void) {
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_83_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_83_2_spec_probe_[0], lanxls_nx_83_2_spec_probe_[1], lanxls_nx_83_2_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_83_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -105165,7 +105165,7 @@ static void __attribute__((destructor)) lanxls_nx_112_1_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_112_1 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_112_1_spec_probe_[0], lanxls_nx_112_1_spec_probe_[1], lanxls_nx_112_1_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..18). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..18). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -105923,7 +105923,7 @@ static void __attribute__((destructor)) lanxls_nx_112_5_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_112_5 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_112_5_spec_probe_[0], lanxls_nx_112_5_spec_probe_[1], lanxls_nx_112_5_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 5..16). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 5..16). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_112_5_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -108396,7 +108396,7 @@ static void __attribute__((destructor)) lanxls_nx_116_2_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_116_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_116_2_spec_probe_[0], lanxls_nx_116_2_spec_probe_[1], lanxls_nx_116_2_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..22). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_116_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -109753,7 +109753,7 @@ static void __attribute__((destructor)) lanxls_nx_117_43_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_117_43 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_117_43_spec_probe_[0], lanxls_nx_117_43_spec_probe_[1], lanxls_nx_117_43_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 43..56). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_117_43_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -115893,7 +115893,7 @@ static void __attribute__((destructor)) lanxls_nx_139_2_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_139_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_139_2_spec_probe_[0], lanxls_nx_139_2_spec_probe_[1], lanxls_nx_139_2_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..12). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_139_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -116909,7 +116909,7 @@ static void __attribute__((destructor)) lanxls_nx_140_2_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_140_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_140_2_spec_probe_[0], lanxls_nx_140_2_spec_probe_[1], lanxls_nx_140_2_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..13). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..13). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_140_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -122210,7 +122210,7 @@ static void __attribute__((destructor)) lanxls_nx_147_54_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_54 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_54_spec_probe_[0], lanxls_nx_147_54_spec_probe_[1], lanxls_nx_147_54_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 54..95). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 54..95). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_54_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -123864,7 +123864,7 @@ static void __attribute__((destructor)) lanxls_nx_147_58_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_58 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_58_spec_probe_[0], lanxls_nx_147_58_spec_probe_[1], lanxls_nx_147_58_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 58..93). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 58..93). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_58_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -125234,7 +125234,7 @@ static void __attribute__((destructor)) lanxls_nx_147_62_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_62 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_62_spec_probe_[0], lanxls_nx_147_62_spec_probe_[1], lanxls_nx_147_62_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 62..91). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 62..91). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_62_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -126296,7 +126296,7 @@ static void __attribute__((destructor)) lanxls_nx_147_77_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_147_77 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_147_77_spec_probe_[0], lanxls_nx_147_77_spec_probe_[1], lanxls_nx_147_77_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 77..89). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 77..89). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_147_77_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -129532,7 +129532,7 @@ static void __attribute__((destructor)) lanxls_nx_151_22_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_151_22 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_151_22_spec_probe_[0], lanxls_nx_151_22_spec_probe_[1], lanxls_nx_151_22_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 22..29). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 22..29). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_151_22_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -131079,7 +131079,7 @@ static void __attribute__((destructor)) lanxls_nx_152_57_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_152_57 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_152_57_spec_probe_[0], lanxls_nx_152_57_spec_probe_[1], lanxls_nx_152_57_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 57..65). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 57..65). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_57_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -131768,7 +131768,7 @@ static void __attribute__((destructor)) lanxls_nx_152_67_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_152_67 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_152_67_spec_probe_[0], lanxls_nx_152_67_spec_probe_[1], lanxls_nx_152_67_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 67..77). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 67..77). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_67_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -132453,7 +132453,7 @@ static void __attribute__((destructor)) lanxls_nx_152_79_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_152_79 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_152_79_spec_probe_[0], lanxls_nx_152_79_spec_probe_[1], lanxls_nx_152_79_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 79..86). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 79..86). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_79_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -139133,7 +139133,7 @@ static void __attribute__((destructor)) lanxls_nx_160_64_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_160_64 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_160_64_spec_probe_[0], lanxls_nx_160_64_spec_probe_[1], lanxls_nx_160_64_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 64..71). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 64..71). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_160_64_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -141679,7 +141679,7 @@ static void __attribute__((destructor)) lanxls_nx_162_2_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_162_2 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_162_2_spec_probe_[0], lanxls_nx_162_2_spec_probe_[1], lanxls_nx_162_2_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 2..36). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 2..36). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_162_2_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -146103,7 +146103,7 @@ static void __attribute__((destructor)) lanxls_nx_165_1_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_165_1 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_165_1_spec_probe_[0], lanxls_nx_165_1_spec_probe_[1], lanxls_nx_165_1_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_165_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -147194,7 +147194,7 @@ static void __attribute__((destructor)) lanxls_nx_166_1_spec_probe_report(void) 
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_166_1 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_166_1_spec_probe_[0], lanxls_nx_166_1_spec_probe_[1], lanxls_nx_166_1_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_166_1_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -150573,7 +150573,7 @@ static void __attribute__((destructor)) lanxls_nx_220_37_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_220_37 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_220_37_spec_probe_[0], lanxls_nx_220_37_spec_probe_[1], lanxls_nx_220_37_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 37..62). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 37..62). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_220_37_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -154553,7 +154553,7 @@ static void __attribute__((destructor)) lanxls_nx_223_11_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_223_11 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_223_11_spec_probe_[0], lanxls_nx_223_11_spec_probe_[1], lanxls_nx_223_11_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 11..24). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 11..24). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_11_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -155198,7 +155198,7 @@ static void __attribute__((destructor)) lanxls_nx_223_61_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_223_61 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_223_61_spec_probe_[0], lanxls_nx_223_61_spec_probe_[1], lanxls_nx_223_61_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 61..67). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 61..67). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_61_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -157313,7 +157313,7 @@ static void __attribute__((destructor)) lanxls_nx_224_15_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_224_15 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_224_15_spec_probe_[0], lanxls_nx_224_15_spec_probe_[1], lanxls_nx_224_15_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 15..29). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 15..29). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_15_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -158266,7 +158266,7 @@ static void __attribute__((destructor)) lanxls_nx_224_50_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_224_50 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_224_50_spec_probe_[0], lanxls_nx_224_50_spec_probe_[1], lanxls_nx_224_50_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 50..65). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 50..65). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_224_50_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -162703,7 +162703,7 @@ static void __attribute__((destructor)) lanxls_nx_229_22_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_229_22 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_229_22_spec_probe_[0], lanxls_nx_229_22_spec_probe_[1], lanxls_nx_229_22_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 22..50). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 22..50). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_22_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -164136,7 +164136,7 @@ static void __attribute__((destructor)) lanxls_nx_229_27_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_229_27 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_229_27_spec_probe_[0], lanxls_nx_229_27_spec_probe_[1], lanxls_nx_229_27_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 27..48). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 27..48). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_27_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -165155,7 +165155,7 @@ static void __attribute__((destructor)) lanxls_nx_229_36_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_229_36 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_229_36_spec_probe_[0], lanxls_nx_229_36_spec_probe_[1], lanxls_nx_229_36_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 36..46). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 36..46). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_229_36_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)
@@ -167727,7 +167727,7 @@ static void __attribute__((destructor)) lanxls_nx_232_38_spec_probe_report(void)
   fprintf(stderr, "loop-strip-spec-probe lanxls_nx_232_38 active=%lu range-refused=%lu generic-active=%lu\n", lanxls_nx_232_38_spec_probe_[0], lanxls_nx_232_38_spec_probe_[1], lanxls_nx_232_38_spec_probe_[2]);
 }
 #endif
-/* General unboxed loop strip at an original bytecode loop header (pcs 38..53). */
+/* Generic twin of the speculative loop strip at an original bytecode loop header (pcs 38..53). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_232_38_g(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
 #if defined(__clang__)

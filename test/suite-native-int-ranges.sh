@@ -51,7 +51,7 @@ grep -qxF 'range-entry-int 8 @[6 7 8]' "$root/$fx.interp" &&
     { echo "fixture did not produce the expected specialization and fallback values" >&2; exit 1; }
 BENDER_NO_PROFILE=1 BENDER_NATIVE_LOOP_STRIP_LOG=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -c -o "$root/$fx" >"$root/$fx.build.log" 2>&1
-for name in g-rounds g-div g-zero g-carry g-overflow g-range-entry; do
+for name in g-rounds g-div g-zero g-carry g-overflow g-range-entry g-step; do
     grep -q "loop-strip $name [0-9]*\.\.[0-9]* admitted" "$root/$fx.build.log" ||
         { echo "$name: the loop was not admitted as a strip" >&2; exit 1; }
 done

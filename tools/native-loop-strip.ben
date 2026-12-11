@@ -563,7 +563,10 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (do (def t (+ pc (if (= 'jmp (row :op)) ((row :args) 0) ((row :args) 1))))
           (if (inside? p t) (put targets t true))))
     (++ pc))
-  (out "/* General unboxed loop strip at an original bytecode loop header (pcs "
+  # The generic twin of a speculative strip says so (and is not counted as
+  # a strip of its own by the suites).
+  (out (if (p :generic) "/* Generic twin of the speculative loop strip" "/* General unboxed loop strip")
+       " at an original bytecode loop header (pcs "
        (string h) ".." (string l) "). */")
   (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag) (if (p :bytes) "_b" "")
        (if (p :generic) "_g" "")
