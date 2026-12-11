@@ -288,6 +288,22 @@
         (get int-hints t) (string "(double)(" (emit-slot slot arity) ")")
         nil))
 
+# AI-authored: the C statement storing a numeric value into a Bender
+# array element (put/puti; the index is already bounds-checked). The VM
+# stores what it holds: a :u64 value IS the int/u64 abstract there (exact
+# 64-bit, any magnitude), so it is boxed with bender_wrap_u64, never as a
+# double (which changed its type and rounded above 2^53). That box is a
+# NEW heap object going into a possibly old array, so it must pass the
+# generational write barrier like every VM array store: it goes through
+# bender_putindex (src/core/value.c, bender_gc_barrier), never a raw
+# ->data[] store. (Allocation itself is safe: collection runs only at VM
+# safe points.) Every other numeric flow type is an immediate number and
+# keeps the direct store.
+(defn store-elem-stmt [t arr idx v]
+  (if (= t :u64)
+    (string "    bender_putindex(bender_wrap_array(" arr "), (int32_t)(" idx "), bender_wrap_u64(" v "));")
+    (string "    " arr "->data[" idx "] = bender_wrap_number(" v ");")))
+
 # Real-division dest must declare double: assigning a fractional
 # double to an int64 temp would truncate where boxed keeps 3.5.
 (defn div-dest-ok? [wtypes dst]
@@ -340,17 +356,10 @@
       (break nil)))
   [spec slots])
 
-# Native-to-native call argument check: each passed arg must convert
-# exactly into the callee param (same type, or int->float which is
-# exact for |v| <= 2^53 like all int kernels). float->int refuses
-# (truncation diverges from boxed). In particular, an array argument
-# must be proven before bypassing the wrapper's type guard.
-(defn call-args-compatible? [tid st d pc]
-  (def cpt (get pts tid))
-  (when (nil? cpt) (break false))
-  (def slots (call-arg-slots d pc))
-  (when (nil? slots)
-    (break (not (some (fn [t] (= t :array)) cpt))))
+# Shared argument rule for direct C calls (native kernels and declared
+# externs): one pushed slot per parameter, each of the same type or an
+# exact numeric -> float-family conversion.
+(defn args-match-params? [slots st cpt]
   (when (not= (length slots) (length cpt)) (break false))
   (var i 0)
   (var ok true)
@@ -363,6 +372,36 @@
       (set ok false))
     (++ i))
   ok)
+
+# Native-to-native call argument check: each passed arg must convert
+# exactly into the callee param (same type, or int->float which is
+# exact for |v| <= 2^53 like all int kernels). float->int refuses
+# (truncation diverges from boxed). In particular, an array argument
+# must be proven before bypassing the wrapper's type guard.
+(defn call-args-compatible? [tid st d pc]
+  (def cpt (get pts tid))
+  (when (nil? cpt) (break false))
+  (def slots (call-arg-slots d pc))
+  # AI-authored: unproven argument slots refuse (fail closed). This used
+  # to accept every non-:array signature, so when the backward walk gave
+  # up (60-instruction cutoff, or an op outside load-ops) a double was
+  # passed straight to an int-typed callee parameter and C truncated it
+  # (2.5 -> 2). A zero-parameter callee needs no proof.
+  (when (nil? slots)
+    (break (empty? cpt)))
+  (args-match-params? slots st cpt))
+
+# AI-authored: the same check for a declared extern (--externs). Its C
+# prototype carries the declared widths, so an unchecked argument was
+# converted implicitly: a double passed to an :i32 parameter truncated
+# (ext-take (* x 1.5)) to ext_take(3) where the boxed fallback computes
+# with 3.75. Declared parameter hints fold through canon-hint; unproven
+# argument slots refuse.
+(defn ext-args-compatible? [ext st d pc]
+  (def cpt (map canon-hint (or (get ext :params) [])))
+  (def slots (call-arg-slots d pc))
+  (when (nil? slots) (break (empty? cpt)))
+  (args-match-params? slots st cpt))
 
 # OOB guard emission with counted-loop upper elision (Step 16):
 # elide? drops the `>= count` half (proven by loop discipline) and

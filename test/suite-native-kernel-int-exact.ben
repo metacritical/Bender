@@ -1,0 +1,243 @@
+# AI-authored regression: exact integer conversions INSIDE Tier-A kernel
+# bodies (tools/callgraph-tier-a.ben, tools/callgraph-tier-a-flow.ben).
+# The boxed entry wrapper is covered by test/suite-native-int-guard.ben;
+# this suite covers conversions that happen after entry, where a double
+# value reached a C integer (or uint64_t) location without a guard and a
+# native image silently computed something the VM never does.
+#
+# Every case builds one --aot --native image and requires its stdout to
+# be byte-identical to the interpreter. Each case also pins the disposition
+# that makes it correct (the unsafe kernel stays boxed, with its reason),
+# and keeps a control kernel of the same shape native so a fix cannot pass
+# by silently refusing everything.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# private per-run scratch under $TMPDIR (test-no-fixed-tmp convention)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                     "/bender-native-kernel-int-exact-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def root (string tmp-iso "/suite"))
+(os/execute ["/bin/mkdir" "-p" (string root "/cache")] :p)
+(def bender (string (os/cwd) "/build/bender"))
+(def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"
+                                  "XDG_CACHE_HOME" (string root "/cache")}))
+
+(defn sh-capture
+  "Run a shell command line in root; return [exit-code stdout stderr]."
+  [line tag]
+  (def out (string root "/" tag ".out"))
+  (def err (string root "/" tag ".err"))
+  (def code (os/execute ["/bin/sh" "-c" (string "cd " root " && " line
+                                               " > " out " 2> " err)]
+                        :pe env))
+  [code (string (slurp out)) (string (slurp err))])
+
+(defn parity-case
+  ``Build tag.ben natively; require interpreter parity, `native` kernels
+  present and each [name reason] in `boxed` refused with that reason.``
+  [tag source native boxed]
+  (spit (string root "/" tag ".ben") source)
+  (def [icode iout _] (sh-capture (string bender " " tag ".ben") (string tag "-interp")))
+  (assert (= 0 icode) (string tag ": interpreter run exits clean"))
+  (def [bcode bout berr] (sh-capture (string bender " --aot " tag ".ben --native --no-auto-pgo -o " tag)
+                                     (string tag "-build")))
+  (assert (= 0 bcode) (string tag ": native image build succeeds " berr))
+  (def names (string/split "\n" (string (slurp (string root "/" tag "-native/native-names.txt")))))
+  (each nm native
+    (assert (has-value? names nm) (string tag ": control kernel " nm " stays native")))
+  (each [nm reason] boxed
+    (assert (not (has-value? names nm)) (string tag ": unsafe kernel " nm " stays boxed"))
+    (assert (string/find (string " " nm " " reason) bout)
+            (string tag ": " nm " refused because " reason)))
+  (def [ncode nout nerr] (sh-capture (string "./" tag) (string tag "-native")))
+  (assert (= 0 ncode) (string tag ": native image exits clean " nerr))
+  (assert (= iout nout) (string tag ": native stdout is byte-identical to the interpreter"))
+  (unless (= iout nout)
+    (eprint "  interp:\n" iout "  native:\n" nout)))
+
+# --- (A) a double written into a uint64_t-declared slot ---------------
+# The register allocator reuses one slot for a u64 temp and for a genuine
+# double: a call-shape array load `(b 0)`, float arithmetic, or a :number
+# kernel-call result. decl-kind declared such a slot uint64_t and the
+# double was assigned unguarded (2.5 -> 2, -3.5 -> wrapped, NaN -> UB).
+# The control keeps the (int/to-number v) reuse, which IS exact in both
+# representations, native.
+(parity-case "u64slot" `
+(defn k-load {:hint {:params [:array :array] :returns :number}} [a b]
+  (def x (bxor (int/u64 (in a 0)) (int/u64 (in a 1))))
+  (def t (int/to-number (band x (int/u64 255))))
+  (def z (b 0))
+  (+ t z))
+(defn k-arith {:hint {:params [:array :number] :returns :number}} [a w]
+  (def x (bxor (int/u64 (in a 0)) (int/u64 (in a 1))))
+  (def t (int/to-number (band x (int/u64 255))))
+  (def z (+ w 0.5))
+  (+ t z))
+(defn h {:hint {:params [:number] :returns :number}} [w] (* w 1.5))
+(defn k-call {:hint {:params [:array :number] :returns :number}} [a w]
+  (def x (bxor (int/u64 (in a 0)) (int/u64 (in a 1))))
+  (def t (int/to-number (band x (int/u64 255))))
+  (def z (h w))
+  (+ t z))
+(defn k-ctl {:hint {:params [:array :array] :returns :array}} [r s]
+  (def w0 (bor (int/u64 (in s 0)) (blshift (int/u64 (in s 1)) 8)))
+  (def res (+ (bor (blshift w0 23) (brshift w0 41)) w0))
+  (put r 0 (int/to-number (band res (int/u64 255))))
+  (put r 1 (int/to-number (band (brshift res 8) (int/u64 255))))
+  r)
+(defn main [&]
+  (def nan (/ 0 (scan-number "0")))
+  (each v [-3.5 -3 2.5 0.25 1e30 nan]
+    (print "load " (k-load @[255 1] @[v]))
+    (print "arith " (k-arith @[255 1] v))
+    (print "call " (k-call @[255 1] v)))
+  (print "ctl " (string/format "%j" (k-ctl @[0 0] @[9 8]))))
+` ["k-ctl" "h"]
+  [["k-load" "slot s3 mixes u64 with non-u64"]
+   ["k-arith" "slot s3 mixes u64 with non-u64"]
+   ["k-call" "slot s3 mixes u64 with non-u64"]])
+
+# --- (B) unproven kernel-to-kernel call arguments ---------------------
+# call-args-compatible? accepted every non-:array callee signature when
+# the backward walk that finds the pushed argument slots gave up (here:
+# a 70-instruction chain exceeds its 60-instruction scan), so k passed a
+# double straight to h's int32_t parameter (2.5 * 1.5 -> 3). Unproven
+# arguments now refuse the caller. The short-chain control proves its
+# int argument and stays native.
+(def chain (string/join (seq [i :range [1 71]]
+                          (string "  (def a" i " (+ a" (dec i) " x))\n")) ""))
+(def calls-src (string `
+(defn h {:hint {:params [:i32] :returns :i32}} [n] (+ n 1))
+(defn k {:hint {:params [:double] :returns :double}} [x]
+  (def a0 1)
+` chain `  (def z (* x 1.5))
+  (+ (h z) a70))
+(defn k-ok {:hint {:params [:i32] :returns :i32}} [n] (+ (h n) n))
+(defn main [&]
+  (print (k 2.5) " " (k -0.5) " " (k 4))
+  (print (k-ok 5) " " (k-ok -7)))
+`))
+(spit (string root "/calls.ben") calls-src)
+(def [_ cbout _] (sh-capture (string bender " --aot calls.ben --native --no-auto-pgo -o calls")
+                             "calls-probe"))
+# The boxed caller k now reaches h's ENTRY wrapper with 3.75. That
+# wrapper only falls back to the boxed h once the entry-boundary fix
+# (test/suite-native-int-guard.ben) is present; full stdout parity is
+# required exactly then. The kernel-body property is pinned either way.
+(def wrapper-exact (truthy? (string/find "_boxed_fallback"
+                                         (string (slurp (string root "/calls-native/native.c"))))))
+(if wrapper-exact
+  (parity-case "calls" calls-src ["h" "k-ok"]
+               [["k" "call to non-native or type mismatch"]])
+  (do
+    (def names (string/split "\n" (string (slurp (string root "/calls-native/native-names.txt")))))
+    (assert (not (has-value? names "k")) "calls: caller with unproven args stays boxed")
+    (assert (string/find " k call to non-native or type mismatch" cbout)
+            "calls: k refused because its call args are unproven")
+    (assert (has-value? names "k-ok") "calls: control k-ok with proven int args stays native")
+    (assert (has-value? names "h") "calls: callee h stays native")))
+
+# --- (D) pointer-intrinsic :int field store ----------------------------
+# A struct :int field setter takes a double (its boxed contract type).
+# The boxed setter's (unsafe/poke :int p v off) raises "bad slot #2,
+# expected 32 bit signed integer, got v" for fractions, out-of-range
+# values, NaN and Inf; the native store used a bare (int32_t) cast
+# (2.75 -> 2, 3e10 -> saturated, NaN -> 0) and never raised. The kernel
+# stays native and now raises the same, protect-visible error. The :float
+# field rounds exactly as the boxed poke does.
+(parity-case "field" `
+(ffi/defstruct P x :int y :float)
+(defn k {:hint {:params [:pointer :double] :returns :double}} [p v]
+  (P/set-x p v)
+  (+ (P/x p) 0))
+(defn kf {:hint {:params [:pointer :double] :returns :double}} [p v]
+  (P/set-y p v)
+  (+ (P/y p) 0))
+(defn main [&]
+  (def p (P/malloc 0 0))
+  (def nan (/ 0 (scan-number "0")))
+  (each v [2 -7 2147483647 -2147483648 2.75 -2.75 2147483648 3e10 1e300 nan
+           (* -1 (scan-number "0"))]
+    (def r (protect (k p v)))
+    (print "int " (r 0) " " (r 1))
+    (print "float " (kf p v)))
+  (P/free p))
+` ["k" "kf"] [])
+
+# --- (E) storing a u64 value into an array ------------------------------
+# put/puti boxed every numeric value with bender_wrap_number. The VM
+# stores the int/u64 abstract it holds, so the native image changed the
+# element's type (core/u64 -> number) and rounded above 2^53
+# (3458764513820540929 -> 3.45876451382054e+18). :u64 values now box
+# with bender_wrap_u64; an int/to-number result still stores a number.
+# The box is a new heap object stored into a possibly OLD array, so the
+# store must pass the generational write barrier (bender_putindex), or a
+# minor collection that skips the clean old array frees it. `aged` below
+# promotes its array first and collects with garbage in between; the
+# codegen assertions pin the barrier path, since a minor collection is
+# not reliably forced from an AOT main fiber.
+(parity-case "u64put" `
+(defn k-puti {:hint {:params [:array] :returns :number}} [r]
+  (def x (+ (blshift (int/u64 (in r 0)) 60) (int/u64 1)))
+  (put r 1 x)
+  0)
+(defn k-put {:hint {:params [:array :number] :returns :number}} [r i]
+  (def x (+ (int/u64 (in r 0)) (int/u64 2)))
+  (put r i x)
+  0)
+(defn k-num {:hint {:params [:array] :returns :number}} [r]
+  (def x (+ (blshift (int/u64 (in r 0)) 8) (int/u64 1)))
+  (put r 1 (int/to-number (band x (int/u64 65535))))
+  0)
+(defn show [r] (print (type (r 1)) " " (r 1)))
+(defn main [&]
+  (def a @[3 0]) (k-puti a) (show a)
+  (def b @[5 0]) (k-put b 1) (show b)
+  (def c @[3 0]) (k-num c) (show c)
+  (def aged @[3 0])
+  (for i 0 4 (gccollect))
+  (for i 0 200
+    (put aged 0 (% i 7))
+    (k-puti aged)
+    (for j 0 50 (array/new 16))
+    (when (= 0 (% i 50)) (gccollect)))
+  (gccollect)
+  (show aged))
+` ["k-puti" "k-put" "k-num"] [])
+(def u64put-c (string (slurp (string root "/u64put-native/native.c"))))
+(assert (string/find "bender_putindex(bender_wrap_array(" u64put-c)
+        "u64put: the u64 element store goes through the write barrier")
+(assert (not (string/find "] = bender_wrap_u64(" u64put-c))
+        "u64put: no raw ->data[] store of a heap-allocated u64 box")
+
+# --- (C) declared extern argument types (codegen level) -----------------
+# Externs are reachable only through `callgraph.ben --externs`, not
+# through `--aot --native`, so this case inspects the emitted library.
+# A double passed to an extern's :i32 parameter used to be emitted as a
+# direct call and converted by C (ext_take(3) for 3.75); it now refuses.
+# A double passed to a :double extern parameter stays native.
+(spit (string root "/ext-decls.ben") `
+(def externs {"ext-take" {:c "ext_take" :params [:i32] :returns :double
+                          :fallback (fn [n] (+ n 1))}
+              "ext-dbl" {:c "ext_dbl" :params [:double] :returns :double
+                         :fallback (fn [x] (* x 2))}})
+`)
+(spit (string root "/ext.ben") `
+(defn ext-take [n] (+ n 1))
+(defn ext-dbl [x] (* x 2))
+(defn k {:hint {:params [:double] :returns :double}} [x] (ext-take (* x 1.5)))
+(defn k-ok {:hint {:params [:double] :returns :double}} [x] (ext-dbl (* x 1.5)))
+(defn main [] (print (k 2.5)) (print (k-ok 2.5)))
+`)
+(def tools (or (os/getenv "BENDER_TOOLS") (string (os/cwd) "/tools")))
+(def [ecode eout eerr] (sh-capture (string bender " " tools "/callgraph.ben ext.ben --externs ext-decls.ben --emit-native-lib ext-lib")
+                                   "ext-lib"))
+(assert (= 0 ecode) (string "ext: callgraph emits " eerr))
+(def ext-c (string (slurp (string root "/ext-lib/native.c"))))
+(assert (string/find " k extern signature mismatch" eout)
+        "ext: a double argument to an :i32 extern parameter refuses the caller")
+(assert (not (string/find "ext_take(" ext-c)) "ext: no unchecked direct ext_take call is emitted")
+(assert (string/find "ext_dbl(" ext-c) "ext: the matching :double extern call stays native")
+
+(end-suite)

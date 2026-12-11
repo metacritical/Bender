@@ -190,8 +190,7 @@ BENDER_HOT Bender bender_table_get(BenderTable *t, Bender key) {
     return bender_wrap_nil();
 }
 
-/* Keys the native executor may look up without leaving the executor. A key
- * qualifies only when bender_hash and the stored-key comparison
+/* A probe is callback-free only when bender_hash and the stored-key comparison
  * (bender_key_equals) can neither allocate, invoke an abstract callback, nor
  * collect:
  *  - primitives: number, nil, boolean, string, symbol, keyword;
@@ -202,10 +201,10 @@ BENDER_HOT Bender bender_table_get(BenderTable *t, Bender key) {
  *    consults bender_equals for number/string/tuple/struct/abstract query
  *    keys. The collector never moves objects, so the address is stable for
  *    the lookup, exactly as for the generic bender_get path.
- * Tuple and struct keys (content hash that may recurse into elements) and
- * abstract keys (user hash/compare callbacks) stay with the VM. The table
- * itself may contain any keys: a qualifying query never calls their hooks. */
-static int bender_native_pure_key_p(Bender key) {
+ * Tuple and struct equality can recurse into abstract elements, and abstract
+ * keys can call user hash/compare hooks directly. The table may contain any
+ * keys: a qualifying query never calls their hooks. */
+static int bender_key_probe_callback_free(Bender key) {
     switch (bender_type(key)) {
         case BENDER_NUMBER:
         case BENDER_NIL:
@@ -226,12 +225,12 @@ static int bender_native_pure_key_p(Bender key) {
     }
 }
 
-/* Native-executor table read fast path (see bender_native_pure_key_p for the
+/* Native-executor table read fast path (see bender_key_probe_callback_free for the
  * admitted key types). Same lookup, prototype walk and miss result as the
  * VM's bender_get on a table. */
 BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) {
     if (!bender_checktype(ds, BENDER_TABLE)) return 0;
-    if (!bender_native_pure_key_p(key)) return 0;
+    if (!bender_key_probe_callback_free(key)) return 0;
     *out = bender_table_get(bender_unwrap_table(ds), key);
     return 1;
 }
@@ -263,7 +262,7 @@ BENDER_API Bender bender_native_table_field_slow(BenderTable *t, Bender key, uin
  * bender_method_invoke to bender_in. Executors recognize the cases that
  * cannot allocate, panic, or invoke a callback and return the exact
  * bender_in result inline. Out-of-range indices, non-pure keys (tuple,
- * struct, abstract: see bender_native_pure_key_p), and all
+ * struct, abstract: see bender_key_probe_callback_free), and all
  * other callee types stay with the VM so its errors and method hooks are
  * preserved. */
 BENDER_HOT BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
@@ -271,11 +270,11 @@ BENDER_HOT BENDER_API int bender_native_container_call_fast(Bender callee, int32
     if (argc != 1) return 0;
     switch (bender_type(callee)) {
         case BENDER_TABLE:
-            if (!bender_native_pure_key_p(argv[0])) return 0;
+            if (!bender_key_probe_callback_free(argv[0])) return 0;
             *out = bender_table_get(bender_unwrap_table(callee), argv[0]);
             return 1;
         case BENDER_STRUCT:
-            if (!bender_native_pure_key_p(argv[0])) return 0;
+            if (!bender_key_probe_callback_free(argv[0])) return 0;
             *out = bender_struct_get(bender_unwrap_struct(callee), argv[0]);
             return 1;
         case BENDER_ARRAY: {
@@ -449,8 +448,12 @@ BENDER_HOT void bender_table_put(BenderTable *t, Bender key, Bender value) {
         } else {
             if (NULL == bucket || 2 * (t->count + t->deleted + 1) > t->capacity) {
                 bender_table_rehash(t, bender_table_grow_size(t));
+                bucket = bender_table_find(t, key);
+            } else if (!bender_key_probe_callback_free(key)) {
+                /* Keep the second probe observable for callback-capable keys.
+                 * Otherwise nothing can invalidate the first probe's bucket. */
+                bucket = bender_table_find(t, key);
             }
-            bucket = bender_table_find(t, key);
             if (bender_checktype(bucket->value, BENDER_BOOLEAN))
                 --t->deleted;
             bucket->key = key;

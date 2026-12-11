@@ -234,11 +234,21 @@ static void malformed(void) {
     assert(iskw(unit(r, 0), "validation", "verifier-rejected"));
     d->bytecode[1] = JOP_RETURN_NIL;
     bender_gcunroot(r);
-    /* Huge arity/slots and max-arity do not allocate quotient-sized arrays. */
+    /* Huge arity/slots and max-arity do not allocate quotient-sized arrays.
+     * AI-authored (verifier safety): the verifier caps slotcount at 2^24
+     * (status 18), the widest slot operand, so INT32_MAX is reported and
+     * rejected without allocating; the cap itself is still accepted. */
     d->slotcount = d->arity = d->min_arity = d->max_arity = INT32_MAX;
     r = report(f, 1);
-    assert(iskw(r, "status", "ok"));
+    assert(iskw(r, "status", "invalid"));
+    assert(iskw(unit(r, 0), "validation", "verifier-rejected"));
+    assert(integer(unit(r, 0), "verifier-code") == 18);
     assert(integer(field(unit(r, 0), "params"), "arity") == INT32_MAX);
+    bender_gcunroot(r);
+    d->slotcount = d->arity = d->min_arity = d->max_arity = 1 << 24;
+    r = report(f, 1);
+    assert(iskw(r, "status", "ok"));
+    assert(integer(field(unit(r, 0), "params"), "arity") == 1 << 24);
     *d = saved;
     bender_gcunroot(r);
 }
@@ -273,6 +283,16 @@ static void graphs(void) {
     assert(iskw(r, "status", "invalid"));
     assert(iskw(unit(r, 1), "validation", "invalid-metadata"));
     a->min_arity = 0;
+    bender_gcunroot(r);
+    /* AI-authored (verifier safety): the verifier's nested-def check reads a
+     * child's environments before that child is preflighted. A child whose
+     * environment array is missing makes the PARENT invalid metadata rather
+     * than a NULL read inside bender_verify. */
+    a->environments_length = 1;
+    r = report(f, 1);
+    assert(iskw(r, "status", "invalid"));
+    assert(iskw(unit(r, 0), "validation", "invalid-metadata"));
+    a->environments_length = 0; /* restore before any collection */
     bender_gcunroot(r);
 }
 

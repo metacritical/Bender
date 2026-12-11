@@ -282,9 +282,27 @@ static int inventory_unit(Inventory *s, const BenderFuncDef *d, int32_t depth, i
     if (d->name) inventory_put(unit, "name", bender_wrap_string(d->name));
     if (d->source) inventory_put(unit, "source", bender_wrap_string(d->source));
     /* Bound every verifier loop before calling the read-only, partial verifier.
-     * constants/defs/envs are only indexed against scalar lengths by verifier. */
+     * constants and envs are only indexed against scalar lengths, but
+     * AI-authored (verifier safety): the nested-def check also reads
+     * defs[k] and each child's environments[0 .. environments_length). The
+     * children are preflighted only after this unit, so check here that
+     * those pointers and lengths can be read, and charge the reads. */
     if (d->bytecode_length > INV_WORDS - s->words ||
             d->symbolmap_length > INV_MAPS - s->maps) { s->budget = 1; return 0; }
+    if (!inventory_work(s, d->defs_length)) return 0;
+    int32_t child_envs = 0;
+    for (int32_t k = 0; k < d->defs_length; k++) {
+        const BenderFuncDef *c = d->defs[k];
+        if (!c || c->environments_length < 0 || c->environments_length > 256 ||
+                (c->environments_length && !c->environments)) {
+            inventory_kw(unit, "validation", "invalid-metadata");
+            s->invalid = 1;
+            return 1;
+        }
+        child_envs += c->environments_length;
+        if (child_envs > INV_WORK) { s->budget = 1; return 0; }
+    }
+    if (!inventory_work(s, child_envs)) return 0;
     if (!inventory_work(s, 2 * d->bytecode_length + d->symbolmap_length)) return 0;
     s->words += d->bytecode_length;
     s->maps += d->symbolmap_length;

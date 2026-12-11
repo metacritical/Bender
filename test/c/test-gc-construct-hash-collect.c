@@ -17,13 +17,17 @@
  *   table         bender_table_put forcing bender_table_rehash
  *   nested        tuple whose element hashes call bender_hash on another
  *                 instance, so hash callbacks nest
- * Each result is checked for length, element identity, instance payload,
+ * Table probe modes also check replay order during reentry, nested equality
+ * through tuple/struct keys, and callback-free bucket selection across
+ * tombstones and rehashes.
+ * Each construction result is checked for length, element identity, instance payload,
  * stored hash, lookups, and survival of a later ordinary collection.
  * Usage: test-gc-construct-hash-collect [mode]   (default: all modes)
  * CONSTRUCT_NO_CHURN=1 skips the in-callback churn, leaving detection of a
  * swept block to AddressSanitizer alone (diagnostic runs only). */
 #include <bender.h>
 #include "state.h"
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,10 +58,22 @@ static int no_churn;
 static int max_depth;
 static Bender nested_child; /* hashed from inside another hash in nested mode */
 static BenderArray *holder; /* rooted: stands in for a fiber stack */
+static char probe_events[5]; /* HCHC plus terminator */
+static const char *probe_mode;
+static size_t probe_event_count;
+static BenderTable *probe_reentry;
 
 static void fail(const char *mode, const char *what, int i) {
     fprintf(stderr, "FAIL [%s]: %s (index %d)\n", mode, what, i);
     exit(1);
+}
+
+static void probe_event(char event) {
+    if (!probe_mode) return;
+    if (probe_event_count == sizeof(probe_events) - 1)
+        fail(probe_mode, "too many probe callbacks", (int) probe_event_count);
+    probe_events[probe_event_count++] = event;
+    probe_events[probe_event_count] = '\0';
 }
 
 /* Reuse freed slots across many size classes and overwrite them. */
@@ -82,6 +98,11 @@ static int32_t inst_hash(void *p, size_t len) {
     Inst *x = (Inst *) p;
     if (len != sizeof(Inst) || x->magic != MAGIC) corrupt_seen++;
     int32_t key = x->key;
+    probe_event('H');
+    if (probe_reentry && probe_event_count == 3) {
+        /* Occupy the first miss's bucket before the second probe reads it. */
+        bender_table_put(probe_reentry, bender_wrap_integer(0), bender_wrap_integer(99));
+    }
     if (!bender_checktype(nested_child, BENDER_NIL) && x->id < 100)
         (void) bender_hash(nested_child); /* nested callback; key unchanged */
     request();
@@ -92,6 +113,7 @@ static int inst_compare(void *a, void *b) {
     Inst *x = (Inst *) a, *y = (Inst *) b;
     if (x->magic != MAGIC || y->magic != MAGIC) corrupt_seen++;
     int32_t xi = x->id, yi = y->id;
+    probe_event('C');
     request();
     return xi < yi ? -1 : (xi > yi ? 1 : 0);
 }
@@ -261,6 +283,113 @@ static void test_table(const char *mode) {
     bender_gcunroot(bender_wrap_table(t));
 }
 
+/* AI-authored probe replay regression. Tuple/struct hashes are cached, but
+ * comparing colliding keys can still descend through containers to an abstract. */
+static Bender probe_key(int32_t id, BenderType type) {
+    Bender key = inst(id);
+    if (type == BENDER_ABSTRACT) return key;
+    key = bender_wrap_tuple(bender_tuple_n(&key, 1));
+    if (type == BENDER_TUPLE) {
+        key = bender_wrap_tuple(bender_tuple_n(&key, 1));
+    } else {
+        BenderKV *st = bender_struct_begin(1);
+        bender_struct_put(st, bender_wrap_true(), key);
+        key = bender_wrap_struct(bender_struct_end(st));
+    }
+    bender_array_push(holder, key);
+    return key;
+}
+
+static void test_table_probe_replay(const char *mode, BenderType type) {
+    reset();
+    BenderTable *t = bender_table(8);
+    Bender vt = bender_wrap_table(t);
+    bender_gcroot(vt);
+    Bender first = probe_key(3, type), second = probe_key(6, type);
+    Bender one = bender_wrap_integer(1), two = bender_wrap_integer(2);
+    if (bender_hash(first) != bender_hash(second)) fail(mode, "keys do not collide", 0);
+    bender_table_put(t, first, one);
+    int32_t cap = t->capacity;
+    probe_event_count = 0;
+    probe_events[0] = '\0';
+    probe_mode = mode;
+    probe_reentry = type == BENDER_ABSTRACT ? t : NULL;
+    collect_on = 1;
+    bender_table_put(t, second, two);
+    collect_on = 0;
+    probe_mode = NULL;
+    probe_reentry = NULL;
+    const char *expect = type == BENDER_ABSTRACT ? "HCHC" : "CC";
+    if (probe_event_count != strlen(expect) || strcmp(probe_events, expect)) {
+        fprintf(stderr, "expected callback order %s, got %s\n", expect, probe_events);
+        fail(mode, "callback replay changed", (int) probe_event_count);
+    }
+    if (t->capacity != cap) fail(mode, "insertion unexpectedly rehashed", cap);
+    if (t->count != (type == BENDER_ABSTRACT ? 3 : 2)) fail(mode, "wrong table count", t->count);
+    if (type == BENDER_ABSTRACT &&
+            !bender_equals(bender_table_rawget(t, bender_wrap_integer(0)), bender_wrap_integer(99)))
+        fail(mode, "reentrant insertion was lost", 0);
+    after(mode, vt);
+    if (!bender_equals(bender_table_rawget(t, first), one) ||
+            !bender_equals(bender_table_rawget(t, second), two))
+        fail(mode, "colliding key missing after collection", 0);
+    bender_gcunroot(vt);
+    bender_gcunroot(vt);
+}
+
+/* AI-authored callback-free insertion regression: keep the initial key on a
+ * signed-zero hit, prefer true empty slots, and re-probe even on a rehash
+ * that keeps capacity unchanged. Two mutable arrays remain distinct keys. */
+static void test_table_probe_pure(const char *mode) {
+    reset();
+    BenderTable *t = bender_table(4);
+    Bender vt = bender_wrap_table(t);
+    bender_gcroot(vt);
+    int32_t cap = t->capacity;
+    Bender zero = bender_wrap_number(0.0), negzero = bender_wrap_number(-0.0);
+    Bender flag = bender_wrap_false(), one = bender_wrap_integer(1), two = bender_wrap_integer(2);
+    bender_table_put(t, flag, one); /* false and both zeros hash to zero */
+    bender_table_put(t, negzero, one);
+    bender_table_put(t, zero, two);
+    BenderKV *stored = bender_table_find(t, zero);
+    if (t->count != 2 || !bender_checktype(stored->key, BENDER_NUMBER) ||
+            !signbit(bender_unwrap_number(stored->key)) || !bender_equals(stored->value, two))
+        fail(mode, "signed-zero replacement did not preserve the original key", 0);
+    BenderKV *tombstone = bender_table_find(t, flag);
+    bender_table_remove(t, flag);
+    bender_table_put(t, flag, one);
+    if (t->capacity != cap || t->count != 2 || t->deleted != 1 ||
+            !bender_checktype(tombstone->key, BENDER_NIL) ||
+            !bender_equals(tombstone->value, flag) || bender_table_find(t, flag) == tombstone)
+        fail(mode, "insertion did not prefer the true empty bucket", t->deleted);
+
+    BenderArray *a = bender_array(1), *b = bender_array(1);
+    Bender ka = bender_wrap_array(a), kb = bender_wrap_array(b);
+    bender_table_put(t, ka, one);
+    bender_table_remove(t, flag);
+    if (t->count != 2 || t->deleted != 2) fail(mode, "bad setup for same-capacity rehash", t->deleted);
+    bender_table_put(t, kb, two);
+    if (t->capacity != cap || t->count != 3 || t->deleted != 0)
+        fail(mode, "expected a same-capacity rehash", t->capacity);
+    bender_array_push(a, one);
+    bender_array_push(b, one);
+    for (int i = 10; i < 26; i++) bender_table_put(t, bender_wrap_integer(i), one);
+    if (t->capacity <= cap || t->count != 19 || t->deleted != 0)
+        fail(mode, "expected growth with intact counts", t->capacity);
+    bender_collect();
+    if (!bender_equals(bender_table_rawget(t, ka), one) ||
+            !bender_equals(bender_table_rawget(t, kb), two))
+        fail(mode, "mutable identity keys did not survive rehash", 0);
+    stored = bender_table_find(t, zero);
+    if (!bender_checktype(stored->key, BENDER_NUMBER) || !signbit(bender_unwrap_number(stored->key)) ||
+            !bender_equals(stored->value, two))
+        fail(mode, "signed-zero key did not survive rehash", 0);
+    for (int i = 10; i < 26; i++)
+        if (!bender_equals(bender_table_rawget(t, bender_wrap_integer(i)), one))
+            fail(mode, "insertion lost across growth", i);
+    bender_gcunroot(vt);
+}
+
 int main(int argc, char **argv) {
     if (bender_init()) {
         fprintf(stderr, "bender_init failed\n");
@@ -279,6 +408,10 @@ int main(int argc, char **argv) {
     if (all || !strcmp(mode, "struct-dup")) { test_struct("struct-dup", 1); ran++; }
     if (all || !strcmp(mode, "table")) { test_table("table"); ran++; }
     if (all || !strcmp(mode, "nested")) { test_tuple("nested", 0, 1); ran++; }
+    if (all || !strcmp(mode, "probe-abstract")) { test_table_probe_replay("probe-abstract", BENDER_ABSTRACT); ran++; }
+    if (all || !strcmp(mode, "probe-tuple")) { test_table_probe_replay("probe-tuple", BENDER_TUPLE); ran++; }
+    if (all || !strcmp(mode, "probe-struct")) { test_table_probe_replay("probe-struct", BENDER_STRUCT); ran++; }
+    if (all || !strcmp(mode, "probe-pure")) { test_table_probe_pure("probe-pure"); ran++; }
     if (!ran) {
         fprintf(stderr, "unknown mode %s\n", mode);
         return 2;

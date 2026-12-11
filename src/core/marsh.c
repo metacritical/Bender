@@ -29,6 +29,7 @@
 #include "fiber.h"
 #include "util.h"
 #include "proc.h"
+#include "marsh_decode.h"
 #endif
 
 /* Per-lane code cache hand-off (see proc.h). Defined here so every build
@@ -844,6 +845,13 @@ typedef struct {
     const uint8_t *end;
     BenderCodeCache *cc; /* non-NULL only for a worker-lane ctl unpack */
     int cc_cleanup;      /* DECREF/discard decode: never register */
+    /* AI-authored (verifier safety): closures of a funcdef that was still
+     * being read when they were decoded (reached from its own constants),
+     * and their image env counts, checked once every body is complete. */
+    BenderFunction **pending_funcs;
+    int32_t *pending_lens;
+    /* Stable GC object pointers; collections remain locked until checked. */
+    BenderFiber **pending_fibers;
 } UnmarshalState;
 
 #define MARSH_EOS(st, data) do { \
@@ -858,14 +866,14 @@ static int32_t readint(UnmarshalState *st, const uint8_t **atdata) {
     if (*data < 128) {
         ret = *data++;
     } else if (*data < 192) {
-        MARSH_EOS(st, data + 1);
+        marsh_require_bytes(data, st->end, 2);
         uint32_t uret = ((data[0] & 0x3F) << 8) + data[1];
         /* Sign extend 18 MSBs */
         uret |= (uret >> 13) ? 0xFFFFC000 : 0;
         ret = (int32_t)uret;
         data += 2;
     } else if (*data == LB_INTEGER) {
-        MARSH_EOS(st, data + 4);
+        marsh_require_bytes(data, st->end, 5);
         uint32_t ui = ((uint32_t)(data[1]) << 24) |
                       ((uint32_t)(data[2]) << 16) |
                       ((uint32_t)(data[3]) << 8) |
@@ -978,6 +986,7 @@ static const uint8_t *unmarshal_one_env(
         bender_v_push(st->lookup_envs, env);
         int32_t offset = readnat(st, &data);
         int32_t length = readnat(st, &data);
+        marsh_require_slots(length);
         if (offset > 0) {
             Bender fiberv;
             /* On stack variant */
@@ -991,6 +1000,7 @@ static const uint8_t *unmarshal_one_env(
             if (length == 0) {
                 bender_panic("invalid funcenv length");
             }
+            marsh_require_items(data, st->end, length, 1, sizeof(Bender));
             env->as.values = array_allocate(sizeof(Bender), length);
             if (!env->as.values) {
                 BENDER_OUT_OF_MEMORY;
@@ -1008,7 +1018,7 @@ static const uint8_t *unmarshal_one_env(
 /* Unmarshal a series of u32s */
 static const uint8_t *bender_unmarshal_u32s(UnmarshalState *st, const uint8_t *data, uint32_t *into, int32_t n) {
     for (int32_t i = 0; i < n; i++) {
-        MARSH_EOS(st, data + 3);
+        marsh_require_bytes(data, st->end, 4);
         into[i] =
             (uint32_t)(data[0]) |
             ((uint32_t)(data[1]) << 8) |
@@ -1153,6 +1163,7 @@ static const uint8_t *unmarshal_def_body(
         /* Read flags and other fixed values */
         def->flags = readint(st, &data);
         def->slotcount = readnat(st, &data);
+        marsh_require_slots(def->slotcount);
         def->arity = readnat(st, &data);
         def->min_arity = readnat(st, &data);
         def->max_arity = readnat(st, &data);
@@ -1185,6 +1196,7 @@ static const uint8_t *unmarshal_def_body(
 
         /* Unmarshal constants */
         if (constants_length) {
+            marsh_require_items(data, st->end, constants_length, 1, sizeof(Bender));
             def->constants = array_allocate(sizeof(Bender), constants_length);
             if (!def->constants) {
                 BENDER_OUT_OF_MEMORY;
@@ -1198,6 +1210,7 @@ static const uint8_t *unmarshal_def_body(
 
         /* Unmarshal symbol map, if needed */
         if (def->flags & BENDER_FUNCDEF_FLAG_HASSYMBOLMAP) {
+            marsh_require_items(data, st->end, symbolmap_length, 4, sizeof(BenderSymbolMap));
             def->symbolmap = array_allocate(sizeof(BenderSymbolMap), symbolmap_length);
             if (def->symbolmap == NULL) {
                 BENDER_OUT_OF_MEMORY;
@@ -1217,6 +1230,7 @@ static const uint8_t *unmarshal_def_body(
         }
 
         /* Unmarshal bytecode */
+        marsh_require_items(data, st->end, bytecode_length, 4, sizeof(uint32_t));
         def->bytecode = array_allocate(sizeof(uint32_t), bytecode_length);
         if (!def->bytecode) {
             BENDER_OUT_OF_MEMORY;
@@ -1226,6 +1240,8 @@ static const uint8_t *unmarshal_def_body(
 
         /* Unmarshal environments */
         if (def->flags & BENDER_FUNCDEF_FLAG_HASENVS) {
+            if (environments_length > 256) bender_panic("too many funcdef environments");
+            marsh_require_items(data, st->end, environments_length, 1, sizeof(int32_t));
             def->environments = bender_calloc(1, sizeof(int32_t) * (size_t) environments_length);
             if (!def->environments) {
                 BENDER_OUT_OF_MEMORY;
@@ -1240,6 +1256,7 @@ static const uint8_t *unmarshal_def_body(
 
         /* Unmarshal sub funcdefs */
         if (def->flags & BENDER_FUNCDEF_FLAG_HASDEFS) {
+            marsh_require_items(data, st->end, defs_length, 1, sizeof(BenderFuncDef *));
             def->defs = bender_calloc(1, sizeof(BenderFuncDef *) * (size_t) defs_length);
             if (!def->defs) {
                 BENDER_OUT_OF_MEMORY;
@@ -1255,12 +1272,15 @@ static const uint8_t *unmarshal_def_body(
         /* Unmarshal source maps if needed */
         if (def->flags & BENDER_FUNCDEF_FLAG_HASSOURCEMAP) {
             int32_t current = 0;
+            marsh_require_items(data, st->end, bytecode_length, 2, sizeof(BenderSourceMapping));
             def->sourcemap = array_allocate(sizeof(BenderSourceMapping), bytecode_length);
             if (!def->sourcemap) {
                 BENDER_OUT_OF_MEMORY;
             }
             for (int32_t i = 0; i < bytecode_length; i++) {
-                current += readint(st, &data);
+                int64_t line = (int64_t) current + readint(st, &data);
+                if (line < INT32_MIN || line > INT32_MAX) bender_panic("source map line overflow");
+                current = (int32_t) line;
                 def->sourcemap[i].line = current;
                 def->sourcemap[i].column = readint(st, &data);
             }
@@ -1271,6 +1291,7 @@ static const uint8_t *unmarshal_def_body(
         /* Unmarshal closure bitset if needed */
         if (def->flags & BENDER_FUNCDEF_FLAG_HASCLOBITSET) {
             int32_t n = ((def->slotcount - 1) >> 5) + 1;
+            marsh_require_items(data, st->end, n, 4, sizeof(uint32_t));
             def->closure_bitset = array_allocate(sizeof(uint32_t), n);
             if (NULL == def->closure_bitset) {
                 BENDER_OUT_OF_MEMORY;
@@ -1282,7 +1303,8 @@ static const uint8_t *unmarshal_def_body(
          * body is discarded in favour of the already-verified def) */
         int status;
         if (verify && (status = bender_verify(def))) {
-            bender_panicf("funcdef has invalid bytecode: %d", status);
+            bender_panicf("funcdef has invalid bytecode: %d (%s)", status,
+                          bender_verify_message(status));
         }
 
         /* Set def */
@@ -1402,6 +1424,7 @@ static const uint8_t *unmarshal_one_fiber(
         /* Extra capacity is usually nice to avoid immediately reallocing on pushed arguments, but not needed */
         fiber->capacity = INT32_MAX;
     }
+    marsh_require_stack(fiber_stackstart, fiber->capacity, data, st->end);
     fiber->data = bender_fiber_stack_alloc(fiber->capacity, &fiber->value_stack_page);
     if (!fiber->data) {
         BENDER_OUT_OF_MEMORY;
@@ -1532,6 +1555,7 @@ static const uint8_t *unmarshal_one_fiber(
 
     /* Return data */
     *out = fiber;
+    bender_v_push(st->pending_fibers, fiber);
     return data;
 }
 
@@ -1562,7 +1586,7 @@ void *bender_unmarshal_ptr(BenderMarshalContext *ctx) {
     }
     UnmarshalState *st = (UnmarshalState *)(ctx->u_state);
     void *ptr;
-    MARSH_EOS(st, ctx->data + sizeof(void *) - 1);
+    marsh_require_bytes(ctx->data, st->end, sizeof(void *));
     memcpy((char *) &ptr, ctx->data, sizeof(void *));
     ctx->data += sizeof(void *);
     return ptr;
@@ -1576,7 +1600,7 @@ uint8_t bender_unmarshal_byte(BenderMarshalContext *ctx) {
 
 void bender_unmarshal_bytes(BenderMarshalContext *ctx, uint8_t *dest, size_t len) {
     UnmarshalState *st = (UnmarshalState *)(ctx->u_state);
-    MARSH_EOS(st, ctx->data + len - 1);
+    marsh_require_bytes(ctx->data, st->end, len);
     safe_memcpy(dest, ctx->data, len);
     ctx->data += len;
 }
@@ -1664,7 +1688,7 @@ static const uint8_t *unmarshal_one(
             return data + 1;
         case LB_INTEGER:
             /* Long integer */
-            MARSH_EOS(st, data + 4);
+            marsh_require_bytes(data, st->end, 5);
             uint32_t ui = ((uint32_t)(data[4])) |
                           ((uint32_t)(data[3]) << 8) |
                           ((uint32_t)(data[2]) << 16) |
@@ -1679,7 +1703,7 @@ static const uint8_t *unmarshal_one(
                 double d;
                 uint8_t bytes[8];
             } u;
-            MARSH_EOS(st, data + 8);
+            marsh_require_bytes(data, st->end, 9);
 #ifdef BENDER_BIG_ENDIAN
             u.bytes[0] = data[8];
             u.bytes[1] = data[7];
@@ -1703,7 +1727,7 @@ static const uint8_t *unmarshal_one(
         case LB_REGISTRY: {
             data++;
             int32_t len = readnat(st, &data);
-            MARSH_EOS(st, data - 1 + len);
+            marsh_require_bytes(data, st->end, (size_t) len);
             if (lead == LB_STRING) {
                 const uint8_t *str = bender_string(data, len);
                 *out = bender_wrap_string(str);
@@ -1746,7 +1770,7 @@ static const uint8_t *unmarshal_one(
                 bender_panicf("invalid function - too many environments (%d)", len);
             }
             func = bender_gcalloc(BENDER_MEMORY_FUNCTION, sizeof(BenderFunction) +
-                                 len * sizeof(BenderFuncEnv));
+                                 (size_t) len * sizeof(BenderFuncEnv *));
             func->def = NULL;
             for (int32_t i = 0; i < len; i++) {
                 func->envs[i] = NULL;
@@ -1754,6 +1778,26 @@ static const uint8_t *unmarshal_one(
             *out = bender_wrap_function(func);
             bender_v_push(st->lookup, *out);
             data = unmarshal_one_def(st, data, &def, flags + 1);
+            /* AI-authored (verifier safety): upvalue ops, JOP_CLOSURE and the GC
+             * index func->envs by def->environments_length, so the image's env
+             * count must match it. A def still being read (no bytecode yet:
+             * this closure was reached from that def's own constants, e.g. a
+             * `def` table holding closures of the def that names it) has no
+             * settled count; its check waits until bender_unmarshal has read
+             * every body. Collections are locked for the whole unmarshal, so
+             * nothing marks the closure before then. Exempt: a code-cache
+             * placeholder (an unresolvable REF in a discarded payload, decoded
+             * with the channel lock held only to drop its claims; it is never
+             * run and the GC marks none of its envs), the same exemption
+             * unmarshal_one_fiber makes. */
+            int placeholder = st->cc_cleanup && NULL == def->bytecode;
+            if (!placeholder && NULL == def->bytecode) {
+                bender_v_push(st->pending_funcs, func);
+                bender_v_push(st->pending_lens, len);
+            } else if (!placeholder && len != def->environments_length) {
+                bender_panicf("invalid function - %d environments for a funcdef with %d",
+                              len, def->environments_length);
+            }
             func->def = def;
             for (int32_t i = 0; i < len; i++) {
                 data = unmarshal_one_env(st, data, &(func->envs[i]), flags + 1);
@@ -1782,9 +1826,18 @@ static const uint8_t *unmarshal_one(
         {
             data++;
             int32_t len = readnat(st, &data);
-            /* DOS check */
             if (lead != LB_REFERENCE) {
-                MARSH_EOS(st, data - 1 + len);
+                int indexed = lead == LB_ARRAY || lead == LB_ARRAY_WEAK || lead == LB_TUPLE;
+                marsh_require_items(data, st->end, len, indexed ? 1 : 2, sizeof(Bender));
+                if (lead == LB_TUPLE && (size_t) len > (SIZE_MAX - sizeof(BenderTupleHead)) / sizeof(Bender))
+                    bender_panic("unmarshal allocation overflow");
+                if (!indexed) {
+                    /* Struct capacity doubles the count before rounding. */
+                    if (len > INT32_MAX / 2) bender_panic("unmarshal dictionary count out of range");
+                    int32_t capacity = bender_tablen((lead == LB_STRUCT || lead == LB_STRUCT_PROTO) ? 2 * len : len);
+                    if ((size_t) capacity > (SIZE_MAX - sizeof(BenderStructHead)) / sizeof(BenderKV))
+                        bender_panic("unmarshal allocation overflow");
+                }
             }
             if (lead == LB_ARRAY || lead == LB_ARRAY_WEAK) {
                 /* Array */
@@ -1858,7 +1911,7 @@ static const uint8_t *unmarshal_one(
             return data;
         }
         case LB_UNSAFE_POINTER: {
-            MARSH_EOS(st, data + sizeof(void *));
+            marsh_require_bytes(data, st->end, 1 + sizeof(void *));
             data++;
             if (!(flags & BENDER_MARSHAL_UNSAFE)) {
                 bender_panicf("unsafe flag not given, "
@@ -1880,7 +1933,7 @@ static const uint8_t *unmarshal_one(
             data++;
             int32_t count = readnat(st, &data);
             int32_t capacity = readnat(st, &data);
-            MARSH_EOS(st, data + sizeof(void *));
+            marsh_require_bytes(data, st->end, 1 + sizeof(void *));
             union {
                 void *ptr;
                 uint8_t bytes[sizeof(void *)];
@@ -1925,7 +1978,7 @@ static const uint8_t *unmarshal_one(
         }
 #ifdef BENDER_EV
         case LB_THREADED_ABSTRACT: {
-            MARSH_EOS(st, data + sizeof(void *));
+            marsh_require_bytes(data, st->end, 1 + sizeof(void *));
             data++;
             if (!(flags & BENDER_MARSHAL_UNSAFE)) {
                 bender_panicf("unsafe flag not given, "
@@ -1980,6 +2033,9 @@ Bender bender_unmarshal(
     st.lookup_defs = NULL;
     st.lookup_envs = NULL;
     st.lookup = NULL;
+    st.pending_funcs = NULL;
+    st.pending_lens = NULL;
+    st.pending_fibers = NULL;
     st.reg = reg;
     /* One-shot: consume the hand-off so nested unmarshals stay plain. */
     st.cc = bender_unmarshal_cc_next;
@@ -1999,7 +2055,22 @@ Bender bender_unmarshal(
     const uint8_t *nextbytes = NULL;
     if (!usig) {
         nextbytes = unmarshal_one(&st, bytes, &out, flags);
+        for (int32_t i = 0; i < bender_v_count(st.pending_fibers); i++)
+            marsh_validate_frame_envs(st.pending_fibers[i], st.cc_cleanup);
+        for (int32_t i = 0; i < bender_v_count(st.pending_funcs); i++) {
+            BenderFunction *func = st.pending_funcs[i];
+            if (NULL == func->def->bytecode ||
+                    st.pending_lens[i] != func->def->environments_length) {
+                int32_t defenvs = func->def->environments_length;
+                func->def = NULL; /* unreachable garbage now: mark nothing */
+                bender_panicf("invalid function - %d environments for a funcdef with %d",
+                              st.pending_lens[i], defenvs);
+            }
+        }
     }
+    bender_v_free(st.pending_fibers);
+    bender_v_free(st.pending_funcs);
+    bender_v_free(st.pending_lens);
     bender_v_free(st.lookup_defs);
     bender_v_free(st.lookup_envs);
     bender_v_free(st.lookup);

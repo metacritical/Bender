@@ -748,8 +748,10 @@ BENDER_CORE_FN(bender_core_signal,
     Bender payload = argc == 2 ? argv[1] : bender_wrap_nil();
     if (bender_checkint(argv[0])) {
         int32_t s = bender_unwrap_integer(argv[0]);
-        if (s < 0 || s > 9) {
-            bender_panicf("expected user signal between 0 and 9, got %d", s);
+        /* AI-authored (verifier safety): user8 and user9 are the
+         * scheduler's :interrupt and :await; raise those by name. */
+        if (s < 0 || s > 7) {
+            bender_panicf("expected user signal between 0 and 7, got %d", s);
         }
         bender_signalv(BENDER_SIGNAL_USER0 + s, payload);
     } else {

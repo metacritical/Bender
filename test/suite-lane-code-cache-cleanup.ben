@@ -1,0 +1,40 @@
+# AI-authored (verifier safety, review M1): a code-cache cleanup decode of
+# a cached closure whose funcdef cannot be resolved (a REF miss, or a stale
+# generation) must not panic. Discarded lane payloads are decoded with the
+# channel lock held, so a panic there would unwind with the lock taken. The
+# decode yields unmarshal_placeholder_def(), which the LB_FUNCTION
+# environment-count check has to exempt.
+#
+# Reaching this through real lanes needs a payload that outlives its
+# producer's retirement, which no scheduling makes deterministic, so the
+# amalgam fixture test/c/test-cc-cleanup-placeholder.c builds the exact
+# wire records and decodes them against a cache this VM neither produces
+# nor consumes.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def scratch (string (or (os/getenv "TMPDIR") "/tmp") "/cc-cleanup-" (os/getpid)))
+(os/mkdir scratch)
+(def exe (string scratch "/fixture"))
+(assert (= 0 (os/execute ["cc" "-O0" "-w" "-Isrc/include" "-Isrc/conf"
+                          "test/c/test-cc-cleanup-placeholder.c"
+                          "-lm" "-lpthread" "-ldl" "-o" exe] :p))
+        "fixture compiles against the current amalgamation")
+(def log (string scratch "/run.log"))
+(def f (file/open log :w))
+(def code (os/execute ["perl" "-e" "alarm 30; exec @ARGV" exe]
+                      :ep (merge (os/environ) {:out f :err f})))
+(file/close f)
+(def text (string (slurp log)))
+(when (not= 0 code) (eprint text))
+(assert (= 0 code) "cleanup decodes of unresolvable REFs do not panic")
+(assert (string/find "ref-miss: decoded function=1 placeholder=1" text)
+        "a REF miss decodes to a placeholder closure")
+(assert (string/find "stale-generation: decoded function=1 placeholder=1" text)
+        "a stale-generation REF decodes to a placeholder closure")
+(assert (string/find "cc-cleanup-placeholder=ok" text) "fixture verdict")
+(os/rm log)
+(os/rm exe)
+(when (os/stat (string exe ".dSYM")) (os/execute ["rm" "-r" (string exe ".dSYM")] :p))
+(os/rmdir scratch)
+(end-suite)

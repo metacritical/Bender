@@ -247,7 +247,7 @@ static int32_t bender_asm_addenv(BenderAssembler *a, Bender envname) {
     envindex = def->environments_length;
     bender_table_put(&a->envs, envname, bender_wrap_number(envindex));
     if (envindex >= a->environments_capacity) {
-        int32_t newcap = 2 * envindex;
+        int32_t newcap = 2 * envindex + 2; /* AI-authored: was 0 for the first env */
         def->environments = bender_realloc(def->environments, newcap * sizeof(int32_t));
         if (NULL == def->environments) {
             BENDER_OUT_OF_MEMORY;
@@ -747,6 +747,9 @@ static BenderAssembleResult bender_asm1(BenderAssembler *parent, Bender source, 
                 bender_asm_error(&a, "expected tuple");
             }
             tup = bender_unwrap_tuple(entry);
+            if (bender_tuple_length(tup) < 2) { /* AI-authored: tup[1] is read below */
+                bender_asm_error(&a, "expected sourcemap entry [line column]");
+            }
             if (!bender_checkint(tup[0])) {
                 bender_asm_error(&a, "expected integer");
             }
@@ -777,6 +780,9 @@ static BenderAssembleResult bender_asm1(BenderAssembler *parent, Bender source, 
                 bender_asm_error(&a, "expected tuple");
             }
             tup = bender_unwrap_tuple(entry);
+            if (bender_tuple_length(tup) < 4) { /* AI-authored: tup[3] is read below */
+                bender_asm_error(&a, "expected symbolmap entry [birth death slot symbol]");
+            }
             if (bender_keyeq(tup[0], "upvalue")) {
                 ss.birth_pc = UINT32_MAX;
             } else if (!bender_checkint(tup[0])) {
@@ -822,7 +828,8 @@ static BenderAssembleResult bender_asm1(BenderAssembler *parent, Bender source, 
     /* Verify the func def */
     int verify_status = bender_verify(def);
     if (verify_status) {
-        bender_asm_errorv(&a, bender_formatc("invalid assembly (%d)", verify_status));
+        bender_asm_errorv(&a, bender_formatc("invalid assembly (%d): %s", verify_status,
+                          bender_verify_message(verify_status)));
     }
 
     /* Optionally do optimization and a second verify step */
@@ -831,7 +838,8 @@ static BenderAssembleResult bender_asm1(BenderAssembler *parent, Bender source, 
         bender_bytecode_optimize(def, optimization_level);
         int verify_status = bender_verify(def);
         if (verify_status) {
-            bender_asm_errorv(&a, bender_formatc("invalid assembly after optimization (%d)", verify_status));
+            bender_asm_errorv(&a, bender_formatc("invalid assembly after optimization (%d): %s",
+                          verify_status, bender_verify_message(verify_status)));
         }
     }
 

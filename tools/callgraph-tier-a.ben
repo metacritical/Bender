@@ -92,8 +92,20 @@
                    (get infer/numeric-types vty)))
       (unless vok (break [nil "intrinsic value type mismatch"]))
       (def vexpr (pending 1))
+      # AI-authored: an :int field takes a double (its boxed contract
+      # type), and the boxed setter's (unsafe/poke :int p v off) rejects
+      # anything but an int32-range integer through bender_getinteger
+      # (src/core/capi.c): fractions, out-of-range values, NaN and Inf
+      # raise "bad slot #2, ...". The bare (int32_t) cast truncated,
+      # saturated or invoked UB instead. Check first and raise the same
+      # error (catchable by protect exactly like the VM's).
+      (def int-check
+        (if (= kty :i32)
+          [(string "    if (!bender_checkintrange((double)(" vexpr "))) bender_panicf(\"bad slot #%d, expected 32 bit signed integer, got %v\", 2, bender_wrap_number((double)(" vexpr ")));")]
+          []))
       # Deopt undo record (kept only when a later guard can deopt).
-      (break [[(string "@@NXTA_SAVE|" cty "|(" cty "*)((char*)(" pexpr ") + " koff ")")
+      (break [[;int-check
+               (string "@@NXTA_SAVE|" cty "|(" cty "*)((char*)(" pexpr ") + " koff ")")
                (string "    " mem " = (" cty ")(" vexpr ");")
                (string "    s" dest " = " vexpr ";")]]))))
 
@@ -254,7 +266,7 @@
               (wput (ins 1) (rts wtid))
               (do (def wpdt (pure-dest-type id wpc))
                 (if wpdt
-                  (do (wput (ins 1) wpdt)
+                  (do
                     # Stream F: an (int/to-number v) result is a double
                     # that the emission GUARDS at 2^53 before converting
                     # out of uint64_t -- exact in BOTH representations,
@@ -262,12 +274,17 @@
                     # Recorded as :u64tonum evidence; decl-kind resolves
                     # it to whichever concrete kind the slot's other
                     # writes need (see the u64 purity rule below).
+                    # AI-authored: ONLY :u64tonum. Also recording wpdt's
+                    # plain :number made this one write look like a second,
+                    # genuine double write; decl-kind's u64 arm then had to
+                    # admit :number, which let real doubles into uint64_t.
                     (def wcn (get (get core-call-map id) wpc))
-                    (when (and wcn (= :u64-to-num (get (get infer/pure-calls wcn) :c)))
-                      (def st0 (or (get wsets (ins 1)) @{}))
-                      (put st0 :u64tonum true)
-                      (put wsets (ins 1) st0)
-                      (put wtypes (ins 1) :number)))
+                    (if (and wcn (= :u64-to-num (get (get infer/pure-calls wcn) :c)))
+                      (do (def st0 (or (get wsets (ins 1)) @{}))
+                        (put st0 :u64tonum true)
+                        (put wsets (ins 1) st0)
+                        (put wtypes (ins 1) :number))
+                      (wput (ins 1) wpdt)))
                   # call-shaped access declares a numeric dst (wtypes stands in
                   # for st in this linear sweep; same rule as flow-check)
                   (do (def wsh (call-shape-idx d wpc wtypes))
@@ -310,15 +327,16 @@
           # `s24 | s25` with s25 a double (a C type error) -- the
           # declaration must follow the u64 writes, and the u64-tonumber
           # store is the one that converts.
-          # :number here is a write whose value came from within the
-          # u64 domain itself (a u64-arm result stored back). It is a
-          # FLOW type, not a concrete kind -- the same reason :u64ok is
-          # admitted -- and admitting it only matters when real u64
-          # writes are also present, which is exactly when uint64_t is
-          # the correct declaration.
+          # AI-authored: plain :number is NOT admitted. It used to be, as
+          # the echo of a :u64tonum write (now recorded as :u64tonum
+          # only), but it is also the evidence of genuine double writes
+          # -- call-shape loads `(b 0)`, float arithmetic, :number call
+          # results -- which were emitted as bare assignments into
+          # uint64_t (2.5 -> 2, -3.5 -> wrapped, NaN -> undefined). Such a
+          # slot now reaches :bad-sign below and the function stays boxed.
           (and (some (fn [t] (= t :u64)) kinds)
                (all (fn [t] (or (= t :u64) (= t :u64ok) (= t :u64load)
-                                (= t :u64tonum) (= t :number))) kinds))
+                                (= t :u64tonum))) kinds))
           :u64
           # :u64tonum without u64 involvement is an ordinary double
           (some (fn [t] (= t :u64tonum)) kinds)
@@ -460,6 +478,11 @@
             (when (and (or (= op 'call) (= op 'tcall))
                        (number? (get cmap pc)))
               (call-args-compatible? (get cmap pc) st d pc)))
+          # AI-authored: the same pre-call snapshot for declared externs
+          (def ext-args-now
+            (when (and (or (= op 'call) (= op 'tcall))
+                       (string? (get cmap pc)) (get externs (get cmap pc)))
+              (ext-args-compatible? (get externs (get cmap pc)) st d pc)))
           # Optimizer level 1 (slot coalescing) aliasing snapshot for
           # `get`: the register allocator reuses the index temp as the
           # result slot (`get 3 2 3` -- dest == index), and the state
@@ -1025,9 +1048,9 @@
                           (string "@@NXTA_SAVE|Bender|&(" (emit-slot (ins 1) arity) "->data[(int64_t)("
                                   (emit-slot (ins 2) arity) ")])"))
               (array/push lines
-                          (string "    " (emit-slot (ins 1) arity) "->data[(int64_t)("
-                                  (emit-slot (ins 2) arity) ")] = bender_wrap_number("
-                                  (emit-slot (ins 3) arity) ");")))))
+                          (store-elem-stmt (get st (ins 3) :unknown) (emit-slot (ins 1) arity)
+                                           (string "(int64_t)(" (emit-slot (ins 2) arity) ")")
+                                           (emit-slot (ins 3) arity))))))
             (= op 'puti)
             # puti: constant-index put (dst=ins1, value=ins2, index=ins3).
             # Bounds deopt like put; the constant is int32
@@ -1043,9 +1066,8 @@
               (array/push lines
                           (string "@@NXTA_SAVE|Bender|&(" (emit-slot (ins 1) arity) "->data[" (ins 3) "])"))
               (array/push lines
-                          (string "    " (emit-slot (ins 1) arity) "->data[" (ins 3)
-                                  "] = bender_wrap_number("
-                                  (emit-slot (ins 2) arity) ");")))
+                          (store-elem-stmt (get st (ins 2) :unknown) (emit-slot (ins 1) arity)
+                                           (string (ins 3)) (emit-slot (ins 2) arity))))
             (or (= op 'add) (= op 'sub) (= op 'mul))
             (do (set pending @[])
               (array/push lines
@@ -1236,7 +1258,8 @@
                   (def extret (get ext :returns))
                   (def extc (get ext :c))
                   (if (and extret extc (= extret rt) (not spread)
-                           (= (length pending) (length (get ext :params))))
+                           (= (length pending) (length (get ext :params)))
+                           ext-args-now)
                     (do (array/push used-externs tid)
                       (array/push lines
                                   (string "    "

@@ -1,0 +1,33 @@
+# AI-authored benign compatibility: shared live environments, cycles through
+# suspended fibers and detached environments. All functions are compiler output.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def f (fiber/new (fn []
+  (var x 41)
+  (defn read [] x)
+  (yield read)
+  (set x (+ x 1))
+  (yield read)
+  x)))
+(def read-live (resume f))
+(def pair (unmarshal (marshal [f read-live])))
+(def f2 (pair 0))
+(def read2 (pair 1))
+(assert (= 41 (read2)) "live closure shares a suspended frame after roundtrip")
+(assert (= 42 ((resume f2))) "resumed fiber mutates the shared environment")
+(assert (= 42 (read2)) "previous closure sees the frame mutation")
+(assert (= 42 (resume f2)) "roundtripped fiber finishes normally")
+(assert (= 42 (read2)) "closure remains valid after detach")
+(def detached (unmarshal (marshal read2)))
+(gccollect)
+(assert (= 42 (detached)) "detached environment survives image and GC")
+(assert (= 42 ((unmarshal (marshal detached)))) "detached repeated roundtrip")
+
+(def child (fiber/new (fn [] (var x :nested) (yield (fn [] x)) x)))
+(def parent (fiber/new (fn [] (resume child) (yield :outer) (resume child))))
+(assert (= :outer (resume parent)) "normal nested fibers suspend")
+(def parent2 (unmarshal (marshal parent)))
+(assert (= :nested (resume parent2)) "nested fiber graph roundtrip resumes")
+
+(end-suite)
