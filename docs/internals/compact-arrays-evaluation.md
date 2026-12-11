@@ -134,8 +134,9 @@ as base, measured 56.5 for 2 slots).
 | GC verify (`BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1`), binarytrees and merkletrees 12, VM and AOT, arena on and off | pass, outputs exact | pass, outputs exact |
 | Own suites | suite-array-inline 243/243, suite-array 69/69 | suite-array-compact 14/14 |
 | `make test-array-ensure test-gc-pressure` | pass | not run |
+| Own C gates | (in test-array-ensure) | `test-array-compact`, `test-gc-request-grace`: pass |
 | `make test-gc-nursery-pages` (`BENDER_NURSERY_PAGES=1` builds) | **abort** (base passes) | not run |
-| `make test` | see below | R322 (earlier run): pass with grace on |
+| `make test` (default build, clang, `-j4`) | **pass**: exit 0, 204 suites, 61,784/61,784 assertions, 0 skips | R322 (earlier run): pass with grace on |
 
 **isa defect after rebase.** isa adds a 9th slab class (48 B). Master's
 nursery-pages experiment hardcodes 8 classes: `gc_nursery_pages.h`
@@ -223,7 +224,7 @@ that reference the experiment isa removes.
 - **isa: the only layout candidate worth phase 2.** It is default-on,
   portable and has the lowest malloc counts. Before merge: fix the 8-class
   hardcoding in the nursery-pages code; remove the stale inline8 Make
-  targets and test; pass `make test` (result below), the native suites and
+  targets and test; keep `make test` passing (it passes now), pass the `NATIVE_EXECUTORS=1` native suites and
   an independent strong-tier GC review. Then phase 2 must time it against
   base, cells and pace-control on all four workloads. Accept it only if it
   is faster or neutral everywhere. On macOS its memory benefit is pacing,
@@ -232,6 +233,16 @@ that reference the experiment isa removes.
   timing run.
 - **Pacing:** time pace-control (or backing-byte charging) in phase 2. It
   gives the tree-memory reduction with no layout or ABI change.
+
+## Phase 2 (timing) plan
+
+Use a quiet machine. Time each workload in VM and native AOT, alternating
+the order of the arms (ABAB) with enough repeats for a confidence interval.
+Arms: base, isa (with the nursery-pages fix), cells, pace-control and
+isa plus the pace change. Gate: every row of the micro, extended and
+Benchmarks Game suites within 3% of base or faster, as `tree-gc-memory-phase.md`
+item 6 requires. Record the GC pause histogram (`gc-pause-report.py`)
+alongside, because isa and pace-control run more collections.
 
 ## Evidence
 
