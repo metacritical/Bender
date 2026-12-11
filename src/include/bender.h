@@ -2567,29 +2567,40 @@ BENDER_API const BenderKV *bender_dictionary_next(const BenderKV *kvs, int32_t c
 /* Record-aware slow paths (out of line; src/core/abstract_record.c). */
 BENDER_API const BenderAbstractType *bender_abstract_type_slow(const void *abstract);
 BENDER_API size_t bender_abstract_size_slow(const void *abstract);
+/* `inline` for the header's static helpers: C99/C++ keyword, GNU or MSVC
+ * spelling for strict C89 (-std=c89), plain static otherwise. */
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
+#define BENDER_HDR_INLINE inline
+#elif defined(__GNUC__) || defined(__clang__)
+#define BENDER_HDR_INLINE __inline__
+#elif defined(_MSC_VER)
+#define BENDER_HDR_INLINE __inline
+#else
+#define BENDER_HDR_INLINE
+#endif
 /* The int32 just before the payload, at payload - sizeof(BenderGCObject):
  * a record's gc.flags, or an ordinary abstract's record_guard (always 0). */
-static inline int32_t bender_abstract_guard_word(const void *abstract) {
+static BENDER_HDR_INLINE int32_t bender_abstract_guard_word(const void *abstract) {
     int32_t w;
     memcpy(&w, (const char *) abstract - sizeof(BenderGCObject), sizeof(w));
     return w;
 }
-static inline int bender_abstract_is_record(const void *abstract) {
+static BENDER_HDR_INLINE int bender_abstract_is_record(const void *abstract) {
     return (bender_abstract_guard_word(abstract) & 0xFF) == BENDER_RECORD_MEMTYPE;
 }
 /* Fast path: a zero word is an ordinary abstract; anything else (a record)
  * takes the out-of-line path, which classifies exactly. */
-static inline const BenderAbstractType *bender_abstract_type_of(const void *abstract) {
+static BENDER_HDR_INLINE const BenderAbstractType *bender_abstract_type_of(const void *abstract) {
     if (bender_abstract_guard_word(abstract) != 0) return bender_abstract_type_slow(abstract);
     return ((const BenderAbstractHead *)((const char *) abstract - offsetof(BenderAbstractHead, data)))->type;
 }
-static inline size_t bender_abstract_size_of(const void *abstract) {
+static BENDER_HDR_INLINE size_t bender_abstract_size_of(const void *abstract) {
     if (bender_abstract_guard_word(abstract) != 0) return bender_abstract_size_slow(abstract);
     return ((const BenderAbstractHead *)((const char *) abstract - offsetof(BenderAbstractHead, data)))->size;
 }
 /* The GC header of any abstract value (record or not). */
-static inline BenderGCObject *bender_abstract_gcobject(const void *abstract) {
-    return (BenderGCObject *)((char *) abstract - (bender_abstract_is_record(abstract)
+static BENDER_HDR_INLINE BenderGCObject *bender_abstract_gcobject(const void *abstract) {
+    return (BenderGCObject *)((uintptr_t) abstract - (bender_abstract_is_record(abstract)
             ? sizeof(BenderGCObject) : offsetof(BenderAbstractHead, data)));
 }
 #define bender_abstract_type(u) bender_abstract_type_of(u)
