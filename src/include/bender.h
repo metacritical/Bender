@@ -2087,6 +2087,10 @@ enum BenderOpCode {
     JOP_SUBTRACT_NUM,
     JOP_MULTIPLY_NUM,
     JOP_DIVIDE_NUM,
+    /* AI-authored: $A = (lazy-seq? $E), one tag and one type-pointer
+     * compare (lazyseq.c). What `(lazy-seq? x)` compiles to, so the lazy
+     * dispatch in map/filter/... costs no call on the eager path. */
+    JOP_IS_LAZY_SEQ,
     JOP_INSTRUCTION_COUNT
 };
 

@@ -568,6 +568,8 @@ struct BenderVM {
     /* AI-authored (records, record.c): canonical core/record-type objects
      * of this VM, keyed by record type id. Lazy; a GC root once created. */
     BenderTable *record_types;
+    /* AI-authored: lazy-seq/pull, built on first use (lazyseq_pull.c), GC-rooted. */
+    BenderFunction *lazyseq_puller;
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;

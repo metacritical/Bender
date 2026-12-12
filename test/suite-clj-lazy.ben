@@ -1,0 +1,252 @@
+# AI-authored tests for the Clojure-style lazy sequences (src/clj/lazy.ben,
+# src/core/lazyseq.c, src/core/lazyseq_pull.c, docs/clojure-style.md).
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def lz-seen @[])
+(doseq [x (take 3 (ints))] (array/push lz-seen x))
+(assert (deep= lz-seen @[0 1 2]) "doseq over a collection from a lazy seq")
+(assert (= (into [] (take 3 (ints))) [0 1 2]) "into from a realized lazy take")
+(assert (= (into [] (lazy-seq [1 2])) [1 2]) "into from a lazy seq")
+(assert (= (vec (take 2 (ints))) [0 1]) "vec of a lazy take")
+(assert (= (vec (lazy-seq [1 2 3])) [1 2 3]) "vec of a lazy seq")
+(assert (deep= (take 2 (rest (ints))) @[1 2]) "rest of a lazy seq is lazy")
+
+# ---- lazy sequences ------------------------------------------------------------
+
+(assert (lazy-seq? (lazy-seq [1])) "lazy-seq?")
+(assert (not (lazy-seq? [1])) "lazy-seq? on a tuple")
+(assert (deep= (take 3 (iterate inc 0)) @[0 1 2]) "iterate + take")
+(assert (deep= (take 0 (iterate inc 0)) @[]) "take 0 of an endless seq")
+(assert (deep= (take 3 (ints)) @[0 1 2]) "ints")
+(assert (deep= (take 3 (ints 5)) @[5 6 7]) "ints start")
+(assert (deep= (take 3 (ints 0 10)) @[0 10 20]) "ints step")
+(assert (deep= (take 4 (replicate :x)) @[:x :x :x :x]) "replicate endless")
+(assert (deep= (vec (replicate 3 :y)) [:y :y :y]) "replicate n")
+(assert (deep= (take 5 (cycle [1 2])) @[1 2 1 2 1]) "cycle")
+(assert (deep= (take 3 (cycle [7])) @[7 7 7]) "cycle one")
+(assert (deep= (vec (cycle [])) []) "cycle empty")
+(def rc (atom 0))
+(assert (deep= (vec (repeatedly 3 (fn [] (swap! rc inc)))) [1 2 3]) "repeatedly n")
+(assert (deep= (take 2 (repeatedly (fn [] :r))) @[:r :r]) "repeatedly endless")
+
+# elements are computed once and cached; seqs are re-iterable
+(def calls (atom 0))
+(def counted (iterate (fn [x] (swap! calls inc) (inc x)) 0))
+(assert (deep= (take 4 counted) @[0 1 2 3]) "first traversal")
+(assert (= (deref calls) 3) "three step calls for four elements")
+(assert (deep= (take 4 counted) @[0 1 2 3]) "second traversal gives the same elements")
+(assert (= (deref calls) 3) "second traversal recomputes nothing")
+(assert (deep= (take 2 counted) @[0 1]) "shorter prefix after a longer one")
+(assert (= (lazy-seq/realized counted) 4) "realized count")
+(assert (= (counted 2) 2) "indexed access to a cached element")
+(assert (= (first counted) 0) "first")
+(assert (= (get counted 5) 5) "get realizes up to the index")
+(assert (= (lazy-seq/realized counted) 6) "get realized through 5")
+(assert (nil? (get counted -1)) "negative index")
+
+# the lazy-seq macro
+(def body-runs (atom 0))
+(def ls1 (lazy-seq (swap! body-runs inc) [1 2 3]))
+(assert (= (deref body-runs) 0) "lazy-seq body does not run at construction")
+(assert (deep= (vec ls1) [1 2 3]) "lazy-seq elements")
+(assert (deep= (vec ls1) [1 2 3]) "lazy-seq re-iterable")
+(assert (= (deref body-runs) 1) "lazy-seq body runs once")
+(assert (deep= (vec (lazy-seq nil)) []) "lazy-seq of nil is empty")
+(assert (deep= (vec (lazy-seq [])) []) "lazy-seq of an empty tuple")
+(assert (lazy-seq/done? ls1) "done after full traversal")
+(assert (realized? ls1) "realized?")
+(assert (not (realized? (iterate inc 0))) "an endless seq is never realized")
+(defn nat [n] (lazy-seq (cons n (nat (inc n)))))
+(assert (deep= (take 5 (nat 0)) @[0 1 2 3 4]) "recursive lazy-seq with cons")
+(defn fib-seq [a b] (lazy-seq (cons a (fib-seq b (+ a b)))))
+(assert (deep= (take 10 (fib-seq 0 1)) @[0 1 1 2 3 5 8 13 21 34]) "fibonacci with lazy-seq")
+(assert (deep= (vec (cons 1 [2 3])) [1 2 3]) "cons onto a tuple")
+(assert (deep= (vec (cons 1 nil)) [1]) "cons onto nil")
+(assert (deep= (vec (cons nil [nil])) [nil nil]) "nil elements survive")
+
+# existing functions accept lazy seqs
+(assert (deep= (take 3 (map inc (ints))) @[1 2 3]) "map over an endless seq is lazy")
+(assert (deep= (take 3 (filter even? (ints))) @[0 2 4]) "filter over an endless seq is lazy")
+(assert (deep= (take 3 (map + (ints) (ints 10))) @[10 12 14]) "map with two lazy seqs")
+(assert (deep= (take 3 (map + (ints) [100 200 300 400])) @[100 201 302]) "map with a lazy seq and a tuple")
+(assert (deep= (take 2 (keep (fn [x] (if (odd? x) (* x x))) (ints))) @[1 9]) "keep over an endless seq")
+(assert (deep= (take 5 (mapcat (fn [x] [x x]) (ints))) @[0 0 1 1 2]) "mapcat over an endless seq")
+(assert (deep= (take 4 (mapcat (fn [x] (if (even? x) [x] [])) (ints))) @[0 2 4 6]) "mapcat with empty results")
+(assert (deep= (take 3 (drop 2 (ints))) @[2 3 4]) "drop over an endless seq is lazy")
+(assert (deep= (take 3 (drop 0 (ints))) @[0 1 2]) "drop 0")
+(assert (deep= (vec (drop 5 (lazy-seq [1 2]))) []) "drop past the end")
+(assert (deep= (take 2 (drop-while (fn [x] (< x 5)) (ints))) @[5 6]) "drop-while over an endless seq")
+(assert (deep= (take-while (fn [x] (< x 4)) (ints)) @[0 1 2 3]) "take-while over an endless seq")
+(assert (deep= (take-until (fn [x] (> x 2)) (ints)) @[0 1 2]) "take-until")
+(assert (deep= (take 3 (->> (ints) (filter odd?) (map (fn [x] (* x x))))) @[1 9 25]) "->> pipeline over an endless seq")
+(assert (= (reduce + 0 (take 5 (ints 1))) 15) "reduce over a realized take")
+(def sum @[0])
+(each x (take-while (fn [x] (< x 4)) (ints)) (put sum 0 (+ (sum 0) x)))
+(assert (= (sum 0) 6) "each over a lazy take-while")
+(assert (deep= (map inc (take 3 (ints))) @[1 2 3]) "map over a realized take stays eager")
+(assert (deep= (filter odd? [1 2 3]) @[1 3]) "filter on a tuple stays eager")
+(assert (deep= (map inc [1 2 3]) @[2 3 4]) "map on a tuple stays eager")
+(assert (deep= (drop 1 [1 2 3]) [2 3]) "drop on a tuple unchanged")
+(assert (all odd? (take 3 (iterate (fn [x] (+ x 2)) 1))) "all over a lazy take")
+(assert (= (find (fn [x] (> x 10)) (ints)) 11) "find over an endless seq")
+(assert (= (count (fn [x] true) (take 4 (ints))) 4) "count over a lazy take")
+
+# an error in a step propagates and leaves the seq usable
+(var boom-armed true)
+(def boom (iterate (fn [x] (if (and boom-armed (= x 1)) (error "boom") (inc x))) 0))
+(assert-error "step error propagates" (take 4 boom))
+(assert (deep= (take 1 boom) @[0]) "elements computed before the error stay cached")
+(set boom-armed false)
+(assert (deep= (take 4 boom) @[0 1 2 3]) "the seq resumes after an error")
+# a step that re-enters its own seq is an error, not a hang
+(def self-ref (lazy-seq/new (fn [s] (get s 0))))
+(assert-error "re-entrancy" (get self-ref 0))
+(assert (string/find "lazy-seq" (string/format "%q" (iterate inc 0))) "lazy seq prints")
+# many elements, iteratively
+(assert (= (length (take 100000 (ints))) 100000) "long take")
+(assert (= (last (take 100000 (ints))) 99999) "long take last")
+(def big (take 20000 (map inc (filter odd? (ints)))))
+(assert (= (length big) 20000) "long lazy pipeline")
+
+
+# lazy steps run with the caller's dynamic bindings
+(assert (deep= (with-dyns [:clj-test-dyn 7] (take 2 (iterate (fn [x] (dyn :clj-test-dyn)) 0))) @[0 7]) "step sees caller dynamic bindings")
+(assert (deep= (with-dyns [:clj-test-dyn 8] (vec (map (fn [x] (dyn :clj-test-dyn)) (take 2 (ints))))) [8 8]) "lazy map sees dynamic bindings")
+(def dyn-out @"")
+(with-dyns [*out* dyn-out] (doall (take 2 (map (fn [x] (prin x) x) (ints)))))
+(assert (= (string dyn-out) "01") ":out is the caller's")
+
+# errors do not drop elements from lazy map / filter / keep / drop
+(var arm true)
+(def em (map (fn [x] (if (and arm (= x 2)) (error "m") (* 10 x))) (ints)))
+(assert-error "map error" (take 5 em))
+(set arm false)
+(assert (deep= (take 5 em) @[0 10 20 30 40]) "lazy map keeps the element after an error")
+(set arm true)
+(def em2 (map + (ints) (ints 100)))
+(def em2b (map (fn [a b] (if (and arm (= a 1)) (error "m2") (+ a b))) (ints) (ints 100)))
+(assert-error "map2 error" (take 3 em2b))
+(set arm false)
+(assert (deep= (take 3 em2b) @[100 102 104]) "two-collection lazy map keeps the element")
+(set arm true)
+(def ef (filter (fn [x] (if (and arm (= x 4)) (error "f") (even? x))) (ints)))
+(assert-error "filter error" (take 4 ef))
+(set arm false)
+(assert (deep= (take 4 ef) @[0 2 4 6]) "lazy filter keeps the element after an error")
+(set arm true)
+(def ek (keep (fn [x] (if (and arm (= x 3)) (error "k") (if (odd? x) x))) (ints)))
+(assert-error "keep error" (take 3 ek))
+(set arm false)
+(assert (deep= (take 3 ek) @[1 3 5]) "lazy keep keeps the element after an error")
+(set arm true)
+(def ed (drop 3 (map (fn [x] (if (and arm (= x 1)) (error "d") x)) (ints))))
+(assert-error "drop error" (take 2 ed))
+(set arm false)
+(assert (deep= (take 2 ed) @[3 4]) "lazy drop skips the right number after an error")
+
+# the recursive cons idiom is linear
+(defn nat2 [n] (lazy-seq (cons n (nat2 (inc n)))))
+(def big-nat (nat2 0))
+(assert (= (get big-nat 200000) 200000) "recursive lazy-seq reaches 200000 elements")
+(assert (= (get big-nat 5) 5) "and earlier elements are still there")
+(assert (= (lazy-seq/realized big-nat) 200001) "realized count of the recursive seq")
+(defn evens [n] (lazy-seq (cons n (evens (+ n 2)))))
+(assert (deep= (take 3 (evens 0)) @[0 2 4]) "recursive lazy-seq with a different step")
+(defn tail-nat [n] (lazy-seq (if (< n 3) (cons n (tail-nat (inc n))) nil)))
+(assert (deep= (vec (tail-nat 0)) [0 1 2]) "recursive lazy-seq that ends")
+(declare nested-ls2)
+(defn nested-ls [n] (lazy-seq (nested-ls2 n)))
+(defn nested-ls2 [n] (if (< n 3) (cons n (nested-ls (inc n))) nil))
+(assert (deep= (vec (nested-ls 0)) [0 1 2]) "lazy-seq whose body returns a lazy-seq")
+(def spliced (lazy-seq (lazy-seq [1 2 3])))
+(assert (and (deep= (vec spliced) [1 2 3]) (deep= (vec spliced) [1 2 3])) "adopted seq is re-iterable")
+(assert (= (get (cons 1 (cons 2 (cons 3 nil))) 2) 3) "cons chain")
+
+# indexes at the 32-bit edge do not overflow
+(assert (nil? (next (iterate inc 0) 2147483647)) "next at INT32_MAX")
+(assert (nil? (get (iterate inc 0) -5)) "negative get")
+
+
+# ---- round 3: steps run as ordinary calls (lazyseq_pull.c) -------------------
+
+# a step may yield like any code; inside a coroutine the seq resumes afterwards
+(def ys (lazy-seq/new (fn [self] (yield :paused) 2)))
+(def yco (coro (get ys 0)))
+(assert (= (resume yco) :paused) "a step can yield to the enclosing coroutine")
+(assert (= (resume yco) 2) "and the element is stored when it resumes")
+(assert (= (get ys 0) 2) "the yielded-through element is cached")
+# a nested coroutine that yields through a C callback inside a step still works
+(def pg ~(cmt (capture 1) ,(fn [c] (yield c) c)))
+(assert (= (get (lazy-seq (let [f (coro (peg/match pg "a"))] [(resume f)])) 0) "a")
+        "nested coroutine yielding through a C callback inside a step")
+# another fiber demanding a seq whose step is suspended raises
+(def held (lazy-seq/new (fn [self] (yield :hold) 1)))
+(def holder (coro (get held 0)))
+(resume holder)
+(assert-error "busy in another fiber" (get held 0))
+(assert (= (resume holder) 1) "the owner finishes the step")
+(assert (= (get held 0) 1) "after which anyone can read it")
+
+# an error unwinds the step without poisoning the seq
+(var once-bad true)
+(def unwound (lazy-seq/new (fn [self] (if once-bad (do (set once-bad false) (error "bad")) 7))))
+(assert-error "step error" (get unwound 0))
+(assert (= (get unwound 0) 7) "the step runs again after an unwinding error")
+
+# lazy-seq/splice is only legal inside the seq's own step
+(assert-error "splice outside a step" (lazy-seq/splice (iterate inc 0) (iterate inc 1)))
+(def other-seq (iterate inc 100))
+(def bad-splice (lazy-seq/new (fn [self] (lazy-seq/splice other-seq self))))
+(assert-error "splice of another seq from inside a step" (get bad-splice 0))
+
+# a mutual splice cycle raises instead of spinning
+(var cyc-b nil)
+(def cyc-a (lazy-seq cyc-b))
+(set cyc-b (lazy-seq cyc-a))
+(assert-error "splice cycle" (get cyc-a 0))
+(assert (string/find "cycle" (get (protect (get cyc-a 0)) 1)) "cycle message")
+
+# deep chains need no C recursion
+(var deep (ints))
+(for i 0 5000 (set deep (map inc deep)))
+(assert (= (get deep 0) 5000) "5000 nested maps")
+(assert (deep= (take 3 deep) @[5000 5001 5002]) "and they iterate")
+(defn sieve [s]
+  (lazy-seq
+    (let [p (first s)]
+      (cons p (sieve (filter (fn [x] (not= 0 (mod x p))) (rest s)))))))
+(def primes (sieve (ints 2)))
+(assert (= (get primes 1100) 8837) "lazy sieve past the old C recursion limit")
+
+# the read instructions realize from inside a step, and from C entries
+(assert (= ((iterate inc 0) 3) 3) "calling a seq as a function")
+(assert (= (in (iterate inc 0) 4) 4) "in")
+(assert (= (first (drop 3 (iterate inc 0))) 3) "first after drop")
+(assert (deep= (array/concat @[] (take 2 (iterate inc 9))) @[9 10]) "C entry through take")
+(assert (= (apply get [(iterate inc 0) 6]) 6) "get through apply (C path)")
+(assert (= (apply next [(iterate inc 0) 2]) 3) "next through apply (C path)")
+
+# ev tasks: a long step is preempted like any code (scheduler interrupts)
+(def ev-ch (ev/chan 4))
+(ev/go (fn [] (var acc 0) (for i 0 300000 (+= acc i)) (ev/give ev-ch [:busy acc])))
+(ev/go (fn [] (ev/give ev-ch [:lazy (protect (get (filter (fn [i] (> i 200000)) (iterate inc 0)) 0))])))
+(def ev-got (sort-by first [(ev/take ev-ch) (ev/take ev-ch)]))
+(assert (deep= (get ev-got 1) [:lazy [true 200001]]) "a lazy step inside an ev task completes")
+(assert (= (get-in ev-got [0 0]) :busy) "alongside a busy task")
+(def ev-ch2 (ev/chan 1))
+(ev/go (fn [] (ev/give ev-ch2 (get (lazy-seq/new (fn [self] (ev/sleep 0) :slept)) 0))))
+(assert (= (ev/take ev-ch2) :slept) "a step may sleep in an ev task")
+
+# iterating a table whose keys are raw pointers (the profiler's) is untouched
+# by the lazy-seq sentinel that JOP_NEXT tests for
+(debug/profile-start)
+(defn prof-target [x] x)
+(prof-target 1)
+(def prof-table (debug/profile-stop))
+(var prof-keys 0)
+(eachp [k v] prof-table (++ prof-keys))
+(assert (> prof-keys 0) "eachp over a pointer-keyed table")
+
+(end-suite)

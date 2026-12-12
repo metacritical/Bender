@@ -4,27 +4,28 @@
 (defmacro fn/multi
   ``
   Build a multi-arity function from clauses `([params] body...)`. `name` is
-  the function's name, a keyword, or nil. This is what
-  `(defn f ([x] ...) ([x y] ...))` and `(fn ([x] ...) ([x y] ...))` expand to
-  (under this reserved name, so a user binding cannot capture it); single-arity
-  `fn` and `defn` never use it.
+  the function's name (a symbol, which the clause bodies can call), a
+  keyword, or nil. This is what `(defn f ([x] ...) ([x y] ...))` and
+  `(fn ([x] ...) ([x y] ...))` expand to (under this reserved name, so a user
+  binding cannot capture it); single-arity `fn` and `defn` never use it.
 
-  The result is one function taking its arguments as a tuple, with each
-  clause's parameters destructured from that tuple in a `case` on the
-  argument count. No clause is a separate closure, and nothing is applied, so
-  a call costs one tuple and a few index reads. A fixed clause wins on an
-  exact count; otherwise the variadic clause (`& more`) with the largest fixed
-  prefix that the count satisfies. A count no clause accepts raises an arity
-  error naming the function and the counts it takes. Two clauses of the same
-  arity are rejected at expansion time. `&opt`, `&named` and type hints are
-  not available in multi-arity clauses; use `& more`.
+  Each clause becomes an ordinary closure, and `fn/multi-make` builds a
+  dispatcher holding a table of them indexed by argument count. The VM
+  routes a call on the dispatcher straight to the clause (one table load, no
+  allocation), so a multi-arity call costs about what a single-arity call
+  does, and a call whose callee is known at compile time goes to the clause
+  directly. A fixed clause wins on an exact count; otherwise the variadic
+  clause (`& more`) with the largest fixed prefix that fits. A count no
+  clause accepts raises an arity error naming the function and the counts it
+  takes. Two clauses of the same arity are rejected at expansion time.
+  `&opt` and `&named` are not available in clauses; use `& more`.
   ``
   [name & clauses]
-  (def args (gensym))
-  (def n (gensym))
   (def fixed @{})
   (def variadic @[])
   (def counts @[])
+  (def defs @[])
+  (def clause-name (cond (symbol? name) (keyword name) (keyword? name) name nil))
   (each clause clauses
     (def params (get clause 0))
     (var min 0)
@@ -35,33 +36,34 @@
           (set open true)
           (errorf "multi-arity clause %v: only & is supported, not %v" params p))
         (unless open (++ min))))
-    (def body (if (> (length clause) 1) (tuple/slice clause 1) [nil]))
-    (def branch
-      (if (empty? params)
-        ~(do ,;body)
-        ~(do (def ,(tuple/brackets ;params) ,args) ,;body)))
+    (def g (gensym))
+    (array/push defs ~(def ,g (fn ,;(if clause-name [clause-name] []) ,params
+                                ,;(if (> (length clause) 1) (tuple/slice clause 1) [nil]))))
     (if open
       (do
         (each v variadic
           (when (= (get v 0) min) (errorf "%v: duplicate variadic arity %d+" name min)))
-        (array/push variadic [min branch])
+        (array/push variadic [min g])
         (array/push counts (string min "+")))
       (do
         (when (get fixed min) (errorf "%v: duplicate arity %d" name min))
-        (put fixed min branch)
+        (put fixed min g)
         (array/push counts (string min)))))
   (sort variadic (fn [a b] (> (get a 0) (get b 0))))
-  (def fallback
-    ~(cond
-       ,;(mapcat (fn [[min branch]] [~(,>= ,n ,min) branch]) variadic)
-       (,error (,string/format "arity mismatch in %s: got %d arguments, takes %s"
-                               ,(string (or name "fn")) ,n ,(string/join counts " or ")))))
-  ~(fn ,;(if name [name] []) [& ,args]
-     (do
-       (def ,n (,length ,args))
-       (case ,n
-         ,;(mapcat (fn [k] [k (get fixed k)]) (sort (keys fixed)))
-         ,fallback))))
+  (var size 0)
+  (eachk k fixed (if (>= k size) (set size (+ k 1))))
+  (each [m _] variadic (if (>= m size) (set size (+ m 1))))
+  (defn best-variadic [n]
+    (var out nil)
+    (each [m g] variadic (if (and (nil? out) (<= m n)) (set out g)))
+    out)
+  (def table (seq [i :range [0 size]] (or (get fixed i) (best-variadic i))))
+  (def overflow (if (empty? variadic) nil (get (first variadic) 1)))
+  (def make ~(,fn/multi-make ,(if name (string name)) ,(string/join counts " or ")
+                             ,(tuple/brackets ;table) ,overflow))
+  (if (symbol? name)
+    ~(do (var ,name :unused nil) ,;defs (set ,name ,make) ,name)
+    ~(do ,;defs ,make)))
 
 # ---- definitions and binding forms -----------------------------------------
 

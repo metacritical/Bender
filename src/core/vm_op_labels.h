@@ -120,7 +120,8 @@
     X(JOP_ADD_NUM) \
     X(JOP_SUBTRACT_NUM) \
     X(JOP_MULTIPLY_NUM) \
-    X(JOP_DIVIDE_NUM)
+    X(JOP_DIVIDE_NUM) \
+    X(JOP_IS_LAZY_SEQ)
 
 /* One designated op_lookup entry, one slow-path switch case, one count. */
 #define VM_OP_LOOKUP_ENTRY(op) [op] = &&label_##op,

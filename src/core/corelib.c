@@ -1115,6 +1115,11 @@ static const uint32_t next_asm[] = {
     JOP_NEXT | (1 << 24),
     JOP_RETURN
 };
+/* AI-authored: lazy-seq? (lazyseq.c, JOP_IS_LAZY_SEQ). */
+static const uint32_t lazyseqp_asm[] = {
+    JOP_IS_LAZY_SEQ | (1 << 8),
+    JOP_RETURN | (1 << 8)
+};
 static const uint32_t cmp_asm[] = {
     JOP_COMPARE | (1 << 24),
     JOP_RETURN
@@ -1169,6 +1174,8 @@ static void bender_load_libs(BenderTable *env) {
     bender_lib_gcstats(env);
     bender_lib_io(env);
     bender_lib_math(env);
+    bender_lib_lazyseq(env); /* AI-authored: lazyseq.c, lazyseq_pull.c */
+    bender_lib_fn_multi(env); /* AI-authored: fn_multi.c */
     bender_lib_array(env);
     bender_lib_tuple(env);
     bender_lib_buffer(env);
@@ -1218,6 +1225,10 @@ BenderTable *bender_core_env(BenderTable *replacements) {
                     JDOC("(cmp x y)\n\n"
                          "Returns -1 if x is strictly less than y, 1 if y is strictly greater "
                          "than x, and 0 otherwise. To return 0, x and y must be the exact same type."));
+    bender_quick_asm(env, BENDER_FUN_LAZYSEQP,
+                    "lazy-seq?", 1, 1, 1, 2, lazyseqp_asm, sizeof(lazyseqp_asm),
+                    JDOC("(lazy-seq? x)\n\n"
+                         "Returns true if `x` is a lazy sequence."));
     bender_quick_asm(env, BENDER_FUN_NEXT,
                     "next", 2, 1, 2, 2, next_asm, sizeof(next_asm),
                     JDOC("(next x &opt key)\n\n"

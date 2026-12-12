@@ -289,6 +289,10 @@ static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
         }
     }
 }
+/* AI-authored: (lazy-seq? x) is one instruction (lazyseq.c). */
+static BenderSlot do_lazyseqp(BenderFopts opts, BenderSlot *args) {
+    return genericSS(opts, JOP_IS_LAZY_SEQ, args[0]);
+}
 static BenderSlot do_length(BenderFopts opts, BenderSlot *args) {
     return genericSS(opts, JOP_LENGTH, args[0]);
 }
@@ -511,7 +515,8 @@ static const BenderFunOptimizer optimizers[] = {
     {NULL, do_remainder},
     {fixarity2, do_cmp},
     {fixarity2, do_cancel},
-    {NULL, do_divf}
+    {NULL, do_divf},
+    {fixarity1, do_lazyseqp}
 };
 
 const BenderFunOptimizer *benderc_funopt(uint32_t flags) {

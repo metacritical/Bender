@@ -376,6 +376,8 @@ typedef struct {
 /* Initialize builtin libraries */
 void bender_lib_io(BenderTable *env);
 void bender_lib_math(BenderTable *env);
+void bender_lib_lazyseq(BenderTable *env);
+void bender_lib_fn_multi(BenderTable *env);
 void bender_lib_array(BenderTable *env);
 void bender_lib_tuple(BenderTable *env);
 void bender_lib_buffer(BenderTable *env);

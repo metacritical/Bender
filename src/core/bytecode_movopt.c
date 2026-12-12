@@ -222,6 +222,7 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 break;
             case JOP_MOVE_NEAR:
             case JOP_LENGTH:
+            case JOP_IS_LAZY_SEQ:
             case JOP_BNOT:
                 out = Ia;
                 nins = 1;

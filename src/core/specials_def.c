@@ -273,11 +273,25 @@ static int is_declare(BenderTable *reftab) {
     return reftab && reftab->count && bender_truthy(bender_table_get_keyword(reftab, "declared"));
 }
 
+/* AI-authored: `fn/multi` is what the fn special rewrites multi-arity forms
+ * to, so once defined (src/clj/core.ben) it may not be rebound. Only a
+ * symbol starting with "fn/m" pays for the lookup. */
+static int reserved_name(BenderCompiler *c, const uint8_t *sym) {
+    BenderBinding b;
+    if (sym[0] != 'f' || sym[1] != 'n' || sym[2] != '/' || sym[3] != 'm') return 0;
+    if (bender_cstrcmp(sym, "fn/multi")) return 0;
+    b = bender_resolve_ext(c->env, sym);
+    if (b.type == BENDER_BINDING_NONE) return 0;
+    benderc_cerror(c, "fn/multi is reserved (multi-arity fn and defn expand to it)");
+    return 1;
+}
+
 static int varleaf(
     BenderCompiler *c,
     const uint8_t *sym,
     BenderSlot s,
     BenderTable *reftab) {
+    if (reserved_name(c, sym)) return 0;
     /* AI-authored: `declare` of a name this scope already binds (its own
      * environment entry at top level) leaves the binding alone. */
     if (is_declare(reftab) && ((c->scope->flags & BENDER_SCOPE_TOP)
@@ -431,6 +445,7 @@ BENDERC_PRIVATE int defleaf(
     BenderTable *tab) {
     BenderTable *entry = NULL;
     int is_redef = 0;
+    if (reserved_name(c, sym)) return 0;
     if (c->scope->flags & BENDER_SCOPE_TOP) {
         BenderTable *declared = declared_entry(c, sym, tab);
         if (declared) return fill_declared(c, sym, s, tab, declared);

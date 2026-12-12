@@ -106,6 +106,7 @@ static const BenderInstructionDef bender_ops[] = {
     {"jmpni", JOP_JUMP_IF_NIL},
     {"jmpnn", JOP_JUMP_IF_NOT_NIL},
     {"jmpno", JOP_JUMP_IF_NOT},
+    {"lazyp", JOP_IS_LAZY_SEQ},
     {"ldc", JOP_LOAD_CONSTANT},
     {"ldf", JOP_LOAD_FALSE},
     {"ldi", JOP_LOAD_INTEGER},

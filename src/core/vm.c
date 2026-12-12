@@ -31,6 +31,8 @@
 #include "util.h"
 #include "vm_superops.h"
 #include "vm_tvec.h"
+#include "vm_lazy.h"
+#include "fn_multi.h"
 #include "vm_site_profile.h"
 #include "native_return.h"
 #include "native_registry_internal.h"
@@ -2681,6 +2683,7 @@ vm_native_slow:
     {
         Bender temp = bender_next_impl(stack[B], stack[C], 1);
         vm_restore();
+        vm_lazy_next(temp); /* AI-authored: vm_lazy.h */
         stack[A] = temp;
     }
     vm_pcnext();
@@ -2836,8 +2839,17 @@ vm_native_slow:
              * path. The generated wrapper never mutates argv, so passing
              * the caller's argument slots is equivalent to the shim's
              * pushes. */
-            if ((callee_func->def->flags & BENDER_FUNCDEF_FLAG_FFI_ALIAS) &&
-                    (NULL == bender_vm.profile_table) &&
+            if (callee_func->def->flags & BENDER_FUNCDEF_FLAG_FFI_ALIAS) {
+              /* AI-authored: a multi-arity dispatcher carries this
+               * runtime-only marker too (fn_multi.c); it never has the
+               * alias shape below. Swap in its clause so the ordinary path
+               * pushes the clause's frame directly. No usable entry: keep
+               * the dispatcher; its funcframe fails below and
+               * bender_multi_frame raises the arity error. */
+              if (bender_multi_def_p(callee_func->def)) {
+                Bender clause = bender_multi_entry(callee_func->def, fiber->stacktop - fiber->stackstart);
+                if (bender_checktype(clause, BENDER_FUNCTION)) callee_func = bender_unwrap_function(clause);
+              } else if ((NULL == bender_vm.profile_table) &&
                     !(callee_func->gc.flags & BENDER_FUNCFLAG_TRACE) &&
                     ((fiber->stacktop - fiber->stackstart) == callee_func->def->arity) &&
                     (callee_func->def->constants_length == 1) &&
@@ -2853,6 +2865,7 @@ vm_native_slow:
                 stack = fiber->data + fiber->frame;
                 stack[A] = ret;
                 vm_checkgc_pcnext();
+              }
             }
             /* Caller identity for the :calledges attribution, captured
              * BEFORE `func` is rebound to the callee. `pc` still points at
@@ -2873,9 +2886,14 @@ vm_native_slow:
             {
                 int32_t callargc = fiber->stacktop - fiber->stackstart;
                 if (bender_fiber_funcframe(fiber, func)) {
-                    int32_t n = fiber->stacktop - fiber->stackstart;
-                    bender_panicf("%v called with %d argument%s, expected %d",
-                                 callee, n, n == 1 ? "" : "s", func->def->arity);
+                    /* AI-authored: a multi-arity dispatcher (fn_multi.c). */
+                    BenderFunction *clause = bender_multi_frame(fiber, func, 0);
+                    if (NULL == clause) {
+                        int32_t n = fiber->stacktop - fiber->stackstart;
+                        bender_panicf("%v called with %d argument%s, expected %d",
+                                     callee, n, n == 1 ? "" : "s", func->def->arity);
+                    }
+                    func = clause;
                 }
                 /* UAF fix (Phase 4A): capture argv AFTER the frame push.
                  * bender_fiber_funcframe may realloc fiber->data (capacity
@@ -2969,9 +2987,14 @@ vm_native_slow:
                 int32_t callargc = fiber->stacktop - fiber->stackstart;
                 if (bender_fiber_funcframe_tail(fiber, func)) {
                     bender_stack_frame(fiber->data + fiber->frame)->pc = pc;
-                    int32_t n = fiber->stacktop - fiber->stackstart;
-                    bender_panicf("%v called with %d argument%s, expected %d",
-                                 callee, n, n == 1 ? "" : "s", func->def->arity);
+                    /* AI-authored: a multi-arity dispatcher (fn_multi.c). */
+                    BenderFunction *clause = bender_multi_frame(fiber, func, 1);
+                    if (NULL == clause) {
+                        int32_t n = fiber->stacktop - fiber->stackstart;
+                        bender_panicf("%v called with %d argument%s, expected %d",
+                                     callee, n, n == 1 ? "" : "s", func->def->arity);
+                    }
+                    func = clause;
                 }
                 /* UAF fix (Phase 4A): same as JOP_CALL — funcframe_tail
                  * reallocs fiber->data on growth and additionally MEMMOVES
@@ -3123,9 +3146,13 @@ vm_native_slow:
     fiber->flags &= ~BENDER_FIBER_RESUME_NO_USEVAL;
     vm_checkgc_pcnext();
 
+    /* AI-authored: shared lazy-seq/pull entry (vm_lazy.h); reached only by goto. */
+    VM_LAZY_ENTER
+
     VM_OP(JOP_IN)
     vm_profile_receiver(stack[B]);
     vm_abstract_read(stack[B], stack[C], stack[A]);
+    vm_lazy_read(stack[B], stack[C], BENDER_LAZY_IN);
     vm_commit();
     {
         Bender a = bender_in(stack[B], stack[C]);
@@ -3143,6 +3170,7 @@ vm_native_slow:
     VM_OP(JOP_IN_IMMEDIATE)
     vm_profile_receiver(stack[B]);
     vm_tvec_read(stack[B], bender_wrap_integer((int32_t)(uint8_t) C), stack[A]);
+    vm_lazy_read(stack[B], bender_wrap_integer((int32_t)(uint8_t) C), BENDER_LAZY_IN);
     vm_commit();
     {
         Bender a = bender_in(stack[B], bender_wrap_integer((int32_t)(uint8_t) C));
@@ -3154,6 +3182,7 @@ vm_native_slow:
     VM_OP(JOP_GET)
     vm_profile_receiver(stack[B]);
     vm_abstract_read(stack[B], stack[C], stack[A]);
+    vm_lazy_read(stack[B], stack[C], BENDER_LAZY_GET);
     vm_commit();
     {
         Bender a = bender_get(stack[B], stack[C]);
@@ -3165,12 +3194,18 @@ vm_native_slow:
     VM_OP(JOP_GET_INDEX)
     vm_profile_receiver(stack[B]);
     vm_tvec_read(stack[B], bender_wrap_integer(C), stack[A]);
+    vm_lazy_read(stack[B], bender_wrap_integer(C), BENDER_LAZY_GET);
     vm_commit();
     {
         Bender a = bender_getindex(stack[B], C);
         stack = fiber->data + fiber->frame;
         stack[A] = a;
     }
+    vm_pcnext();
+
+    VM_OP(JOP_IS_LAZY_SEQ)
+    stack[A] = bender_wrap_boolean(bender_checktype(stack[E], BENDER_ABSTRACT) &&
+                                  bender_abstract_type(bender_unwrap_abstract(stack[E])) == &bender_lazyseq_type);
     vm_pcnext();
 
     VM_OP(JOP_LENGTH)
@@ -3335,9 +3370,13 @@ static int vm_redirect_call(BenderFiber *fiber, Bender *io, BenderFunction *call
             if (tail ? bender_fiber_funcframe_tail(fiber, callee_func)
                     : bender_fiber_funcframe(fiber, callee_func)) {
                 if (tail) bender_stack_frame(fiber->data + fiber->frame)->pc = pc;
-                int32_t n = fiber->stacktop - fiber->stackstart;
-                bender_panicf("%v called with %d argument%s, expected %d",
-                             callee, n, n == 1 ? "" : "s", callee_func->def->arity);
+                BenderFunction *clause = bender_multi_frame(fiber, callee_func, tail); /* AI-authored */
+                if (NULL == clause) {
+                    int32_t n = fiber->stacktop - fiber->stackstart;
+                    bender_panicf("%v called with %d argument%s, expected %d",
+                                 callee, n, n == 1 ? "" : "s", callee_func->def->arity);
+                }
+                callee_func = clause;
             }
             if (NULL != bender_vm.profile_table) {
                 bender_profile_call(callee_func, fiber->data + fiber->frame,
@@ -3348,7 +3387,7 @@ static int vm_redirect_call(BenderFiber *fiber, Bender *io, BenderFunction *call
                     bender_profile_calledge(caller, (int32_t)(pc - caller->def->bytecode), callee_func);
                 }
             }
-            *io = callee;
+            *io = bender_wrap_function(callee_func); /* the clause, for a multi-arity callee */
             return VM_REDIRECT_ENTERED;
         }
         if (bender_checktype(callee, BENDER_CFUNCTION)) {
@@ -3485,7 +3524,8 @@ Bender bender_call(BenderFunction *fun, int32_t argc, const Bender *argv) {
 
     /* Push frame */
     bender_fiber_pushn(bender_vm.fiber, argv, argc);
-    if (bender_fiber_funcframe(bender_vm.fiber, fun)) {
+    if (bender_fiber_funcframe(bender_vm.fiber, fun) &&
+            NULL == bender_multi_frame(bender_vm.fiber, fun, 0)) { /* AI-authored */
         int32_t min = fun->def->min_arity;
         int32_t max = fun->def->max_arity;
         Bender funv = bender_wrap_function(fun);
@@ -4077,6 +4117,7 @@ int bender_init(void) {
     bender_native_activation_v2_init(); BN_VM_INIT();
     bender_poll_v2_generation_clear();
     BENDER_CALLPROF_INIT(); bender_vm.native_leaf_originals = NULL;
+    bender_vm.lazyseq_puller = NULL;
     bender_vm_identity_issue();
     BENDER_SITE_INIT();
 

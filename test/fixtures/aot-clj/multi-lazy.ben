@@ -1,0 +1,27 @@
+# AI-authored AOT parity fixture: VM-dispatched multi-arity functions and
+# lazy sequences must print the same under the interpreter, --aot and
+# --aot --native (docs/clojure-style.md).
+(defn mf ([] :zero) ([x] [:one x]) ([x y] [:two x y]) ([x y & r] [:many (length r)]))
+(var mf-var mf)
+(defn mfix ([x] x) ([x y] y))
+(var mfix-var mfix)
+(defn cnt ([n] (cnt n 0)) ([n acc] (if (= n 0) acc (cnt (dec n) (inc acc)))))
+(defn adder [k] (fn ([] k) ([x] (+ x k))))
+(defn sieve [s]
+  (lazy-seq
+    (let [p (first s)]
+      (cons p (sieve (filter (fn [x] (not= 0 (mod x p))) (rest s)))))))
+(defn fibs [a b] (lazy-seq (cons a (fibs b (+ a b)))))
+(defn main [& args]
+  (printf "%q" [(mf) (mf 1) (mf 1 2) (mf 1 2 3 4)])
+  (printf "%q" [(mf-var) (mf-var 1) (mf-var 1 2) (mf-var 1 2 3)])
+  (printf "%q" (map mf-var [1 2]))
+  (print (cnt 100000) " " ((adder 3)) " " ((adder 3) 4))
+  (printf "%q" (protect (mfix-var 1 2 3)))
+  (printf "%q" (take 10 (fibs 0 1)))
+  (printf "%q" (take 5 (filter even? (map inc (ints)))))
+  (print (get (sieve (ints 2)) 200))
+  (var deep (ints))
+  (for i 0 2000 (set deep (map inc deep)))
+  (print (get deep 0))
+  (printf "%q" (take 3 (drop 5 (mapcat (fn [x] [x x]) (ints))))))

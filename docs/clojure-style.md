@@ -1,7 +1,8 @@
 # Clojure-style forms in Bender
 
 AI-authored (agent-implemented). Direction and requirements came from the
-user; the code is in `src/clj/*.ben`, loaded into the
+user; the code is in `src/clj/*.ben`, `src/core/lazyseq*.c` and
+`src/core/fn_multi.c`, loaded into the
 core image at boot, so every name below is available with no import.
 
 The rule behind all of it: Clojure's look and API, Bender's semantics. Nothing
@@ -65,12 +66,21 @@ arity are an error at expansion time, and a clause with an empty body returns
 nil. Destructuring parameters and tail calls work in clauses. Single-arity
 `defn` and `fn` expand and compile exactly as before.
 
-Limits: `&opt`, `&named` and `^type` hints are not available in multi-arity
-clauses (use `& more`). The expansion is `fn/multi`, a reserved name; one
-function receives its arguments as a tuple and a `case` on the count selects
-the clause. That costs a tuple per call, so a multi-arity call is about three
-times a single-arity call (tens of nanoseconds); hot inner loops should call a
-single-arity function.
+Each clause is compiled as an ordinary closure. The function itself is a
+dispatcher holding a table of those closures indexed by argument count, plus
+the variadic clause for counts past the table (`src/core/fn_multi.c`). The VM
+routes a call on the dispatcher straight to the clause: one table load, an
+ordinary frame for the clause, and no allocation. This applies to every call
+path (calls, tail calls, `apply`, method calls, C callbacks, fiber and ev
+entry). A call whose callee is known when it is compiled, such as a top-level
+`defn` called from later code, calls the clause directly. Single-arity calls
+take exactly the path they took before. Stack traces show the clause's frame
+and line, and calls between clauses keep their tail-call behaviour.
+Multi-arity functions marshal and go into images like any function, and
+`(fn/multi? f)` tells them apart.
+
+Limits: `&opt` and `&named` are not available in multi-arity clauses; use
+`& more`. The expansion is `fn/multi`, a reserved name that cannot be rebound.
 
 ## Definitions and binding forms
 
@@ -107,16 +117,98 @@ single-arity function.
 | `conj` | `conj` | tuple gives a tuple with the items **appended**; array gives a new array with them pushed (the original is untouched); struct and table accept `[k v]` pairs or dictionaries; nil gives a tuple |
 | `into` | `into` | two arguments only; same families as `conj`; a dictionary source gives `[k v]` pairs when the target is not a dictionary |
 | `mapv`, `filterv` | same | return tuples |
-| `vec` | `vec` | tuple of any iterable |
+| `vec` | `vec` | tuple of any iterable; realizes lazy sequences |
 | `str` | `str` | `nil` contributes nothing |
 | `some?` | `some?` | |
-| `rest` | `rest` | tuple stays a tuple, array gives an array, bytes give a string, other iterables go through `drop`; `(rest nil)` is `[]` |
+| `rest` | `rest` | tuple stays a tuple, array gives an array, bytes give a string, lazy gives lazy, other iterables go through `drop`; `(rest nil)` is `[]` |
 | `second` | `second` | |
 | `sort-by` | `sort-by` | now also takes a tuple and returns a new sorted tuple; on arrays it still sorts in place |
 | `distinct` | `distinct` | already worked on tuples |
 
 Bender has no list type, so `conj` always appends (Clojure appends to vectors
 too, but prepends to lists).
+
+## Lazy sequences
+
+`core/lazy-seq` is an abstract type. It is **iterable** through Bender's `next`/`in`
+protocol, so everything that walks an iterable accepts one: `each`, `loop :in`,
+`reduce`, `take`, `take-while`, `find`, `all`, `count`, `first`, `(s 3)`, and so on.
+It is **cached**: each element is computed once, on first demand, and kept, so a
+seq can be walked any number of times. It never holds more than it has realized.
+
+| Clojure | Bender |
+|---|---|
+| `(lazy-seq (cons x (f ...)))` | same; the body returns any iterable (or nil), and runs once, when first needed |
+| `cons` | `(cons x coll)` gives a lazy seq |
+| `iterate` | `(iterate f x)` |
+| `repeatedly` | `(repeatedly f)` endless, `(repeatedly n f)` |
+| `(repeat x)` | **`(replicate x)`** / `(replicate n x)`: `repeat` already exists as the run-a-body-n-times macro |
+| `cycle` | `(cycle coll)` |
+| `(range)` | **`(ints)`**, `(ints start)`, `(ints start step)`: `(range)` is still an arity error and `range` is unchanged |
+| `doall`, `dorun`, `realized?` | same; `realized?` is true once the end has been reached |
+
+These existing functions keep a lazy seq lazy. Given a lazy seq as the
+sequence argument they return a lazy seq. For every other argument they work
+exactly as before (eager, with an array result). The functions are `map`
+(including several collections), `filter`, `keep`, `mapcat`, `drop`,
+`drop-while` and `drop-until`. The test is `(lazy-seq? x)`, which compiles to a
+single VM instruction (`lazyp`), so the eager path costs nothing measurable.
+Each cursor advances only after the mapped function or predicate succeeds, so
+an error never costs an element. `take`, `take-while` and `take-until` return
+arrays, so they are the usual way to turn an endless sequence into a finite
+one:
+
+```
+(take 5 (filter even? (map inc (ints))))      # @[2 4 6 8 10]
+(defn fibs [a b] (lazy-seq (cons a (fibs b (+ a b)))))
+(take 8 (fibs 0 1))                           # @[0 1 1 2 3 5 8 13]
+```
+
+`(lazy-seq/new step)` is the primitive: `step` is called as `(step self)` for
+each new element. It returns the element, or `self` to end. `lazy-seq/realized`
+and `lazy-seq/done?` report progress, and `lazy-seq?` tests the type.
+
+### How steps run
+
+A step runs as an **ordinary call on the demanding fiber**. When the
+interpreter reads an element that is not realized yet (`next`, `get`, `in`,
+`first`, ...), it calls `lazy-seq/pull` in place of the read. That is a small
+built-in function that calls the needed steps and then answers the read. As a
+result:
+
+* the step sees the caller's dynamic bindings (`with-dyns`, `*out*`);
+* the GC runs normally while a step runs, so a sparse `filter` search uses
+  about as much memory as a plain loop;
+* a step can yield, sleep or be preempted by the `ev` scheduler like any other
+  code; inside a coroutine, the element is stored when the coroutine resumes;
+* a step that pulls from another lazy seq nests ordinary frames, not C frames,
+  so deep chains work (5000 nested `map`s, a lazy prime sieve past the
+  5000th prime);
+* errors raised by a step propagate with their stack to whoever demanded the
+  element. The seq keeps what it had computed and runs the step again on the
+  next demand.
+
+A read that arrives from C (a cfunction calling `bender_get`, or `apply` on
+`get`/`next`) calls `lazy-seq/pull` through `bender_call`. That costs one C
+level per such entry.
+
+A seq whose step is running is *busy*. A step that demands its own seq is an
+error, not a hang. While one fiber is suspended in a seq's step, demanding
+that seq from another fiber raises `lazy-seq is being realized by another
+fiber`. Once the owner finishes the step, or is unwound by an error, the seq
+is usable again.
+
+A lazy seq holds closures, so it cannot be marshaled or sent across processes.
+Realize it first (`vec`, `take`). Coroutines, generators and fibers are
+unchanged. A fiber is one-shot; a lazy seq can be walked again.
+
+The recursive idiom `(defn nat [n] (lazy-seq (cons n (nat (inc n)))))` is linear.
+When a `lazy-seq` body or the tail of a `cons` is itself a lazy seq, the outer
+seq adopts it (`lazy-seq/splice`) and keeps its own cache. It does not pull
+element by element through a nest of seqs. A step made with `lazy-seq/new` may
+return `(lazy-seq/splice self tail)` to do the same by hand. That call is only
+allowed inside the seq's own step. A seq defined as itself, such as
+`(def a (lazy-seq b)) (def b (lazy-seq a))`, raises `lazy-seq splice cycle`.
 
 ## What is deliberately different
 
@@ -130,11 +222,7 @@ too, but prepends to lists).
   iteration-protocol function, `update` mutates, `keep` is map-and-drop-nil,
   `every?` takes one collection, `count` takes a predicate. Clojure's
   versions are reached through the names above (`doseq`, `dotimes`, `adjust`,
-  `adjust-in`).
-* **No lazy sequences yet.** Clojure's lazy sequences (`lazy-seq`, `cons`,
-  `iterate`, endless ranges) are being finished separately and are not part of
-  this library yet; `map`, `filter` and the other sequence functions are
-  unchanged and eager.
+  `adjust-in`, `ints`, `replicate`).
 * **`deref` is a function**; `@` is the mutable-literal reader.
 * **No persistent structures.** Structs and tuples are the immutable values;
   `assoc` and friends copy. Cost is O(size) per call.

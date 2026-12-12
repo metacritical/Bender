@@ -28,6 +28,7 @@
 #include "gc.h"
 #include "util.h"
 #include "arena.h"
+#include "fn_multi.h"
 #endif
 
 #ifndef BENDER_WINDOWS
@@ -809,7 +810,8 @@ BenderFiber *bender_fiber_reset(BenderFiber *fiber, BenderFunction *callee, int3
         fiber->stacktop = newstacktop;
     }
     /* Don't panic on failure since we use this to implement bender_pcall */
-    if (bender_fiber_funcframe(fiber, callee)) { NV2_RESET_END(fiber, 0); return NULL; }
+    if (bender_fiber_funcframe(fiber, callee) &&
+            NULL == bender_multi_try_frame(fiber, callee)) { NV2_RESET_END(fiber, 0); return NULL; } /* AI-authored: fn_multi.c */
     NV2_RESET_END(fiber, 1); bender_fiber_frame(fiber)->flags |= BENDER_STACKFRAME_ENTRANCE;
 #ifdef BENDER_EV
     fiber->supervisor_channel = NULL;

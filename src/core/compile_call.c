@@ -38,6 +38,7 @@
 #include "state.h"
 #include "regalloc.h"
 #include "superops.h"
+#include "fn_multi.h"
 #endif
 
 /* Core `string` cfunction (defined in corelib.c): identified by pointer
@@ -268,6 +269,18 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
         retslot.flags = BENDER_SLOT_RETURNED;
         return retslot;
     }
+    if (fun.flags & BENDER_SLOT_CONSTANT && !has_spliced(slots) &&
+            bender_checktype(fun.constant, BENDER_FUNCTION) &&
+            bender_multi_def_p(bender_unwrap_function(fun.constant)->def)) {
+        /* AI-authored: a call to a known multi-arity function calls the
+         * clause for this argument count directly (fn_multi.c). With no
+         * such clause the call stays dynamic and raises at run time. */
+        Bender clause = bender_multi_lookup(bender_unwrap_function(fun.constant)->def,
+                                            bender_v_count(slots));
+        if (bender_checktype(clause, BENDER_FUNCTION) &&
+                !bender_multi_def_p(bender_unwrap_function(clause)->def))
+            fun = benderc_cslot(clause);
+    }
     if (fun.flags & BENDER_SLOT_CONSTANT && !has_spliced(slots)) {
         if (bender_checktype(fun.constant, BENDER_FUNCTION)) {
             BenderFunction *f = bender_unwrap_function(fun.constant);
@@ -369,6 +382,7 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
             switch (bender_type(fun.constant)) {
                 case BENDER_FUNCTION: {
                     BenderFunction *f = bender_unwrap_function(fun.constant);
+                    if (bender_multi_def_p(f->def)) break; /* AI-authored: checked at run time */
                     int32_t min = f->def->min_arity;
                     int32_t max = f->def->max_arity;
                     int structarg = f->def->flags & BENDER_FUNCDEF_FLAG_STRUCTARG;

@@ -85,6 +85,7 @@ typedef enum {
 #define BENDER_FUN_CMP 31
 #define BENDER_FUN_CANCEL 32
 #define BENDER_FUN_DIVIDE_FLOOR 33
+#define BENDER_FUN_LAZYSEQP 34 /* AI-authored: lazy-seq?, JOP_IS_LAZY_SEQ */
 
 /* Compiler typedefs */
 typedef struct BenderCompiler BenderCompiler;

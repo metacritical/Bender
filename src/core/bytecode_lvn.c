@@ -440,6 +440,7 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
 
                 /* A = op E w/ side effects or not idempotent */
                 case JOP_LENGTH:
+                case JOP_IS_LAZY_SEQ:
                 case JOP_CALL: {
                     int32_t Ev = ctx.value_numbers[E];
                     E = vn_find_reg(&ctx, Ev, E);

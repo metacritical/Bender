@@ -77,7 +77,18 @@
       (set mi (+ mi 1)))
     (if multi
       (break (do
-               (array/push modifiers (string "(" name " & multiple arities)\n\n" docstr))
+               (def sig (buffer))
+               (var ci start)
+               (while (< ci len)
+                 (buffer/push-string sig "(" name)
+                 (def ps (in (in more ci) 0))
+                 (var pi 0)
+                 (while (< pi (length ps))
+                   (buffer/format sig " %j" (in ps pi))
+                   (set pi (+ pi 1)))
+                 (buffer/push-string sig ")\n")
+                 (set ci (+ ci 1)))
+               (array/push modifiers (string sig "\n" docstr))
                ~(def ,name ,;modifiers (fn/multi ,name ,;(tuple/slice more start))))))
     # Strip ^type hint symbols out of the arglist: [x ^long y] binds
     # two parameters, x (unhinted) and y (:long). Every parameter gets
@@ -1133,6 +1144,13 @@
       (sort-help a left hi before?)))
   a)
 
+# AI-authored: late-bound table of lazy-sequence versions of map, filter,
+# mapcat, keep, drop and drop-until, installed by src/clj/lazy.ben. Those
+# functions test `lazy-seq?` (compiled to one instruction) on their sequence
+# argument and defer to the table, so a lazy sequence stays lazy and every
+# other argument takes the unchanged eager path.
+(var- lazy-ops nil)
+
 (defn sort
   ``
   Sorts `x` in-place, and returns it. Uses quick-sort and is not a
@@ -1318,6 +1336,7 @@
   methods.
   ``
   [f x & xs]
+  (if (lazy-seq? x) (break ((get lazy-ops :map) f x xs)))
   (def res @[])
   (map-template :map res f x xs)
   res)
@@ -1338,6 +1357,7 @@
   methods.
   ``
   [f x & xs]
+  (if (lazy-seq? x) (break ((get lazy-ops :mapcat) f x xs)))
   (def res @[])
   (map-template :mapcat res f x xs)
   res)
@@ -1351,6 +1371,7 @@
   with suitable `get` and `next` methods.
   ``
   [pred x]
+  (if (lazy-seq? x) (break ((get lazy-ops :filter) pred x)))
   (def res @[])
   (each v x
     (if (pred v) (array/push res v)))
@@ -1392,6 +1413,7 @@
   methods.
   ``
   [pred x & xs]
+  (if (lazy-seq? x) (break ((get lazy-ops :keep) pred x xs)))
   (def res @[])
   (map-template :keep res pred x xs)
   res)
@@ -1518,6 +1540,7 @@
     (bytes? ind) (drop-n-slice string/slice n ind)
     (struct? ind) (drop-n-dict struct/to-table n ind)
     (table? ind) (drop-n-dict table/clone n ind)
+    (lazy-seq? ind) ((get lazy-ops :drop) n ind)
     (do
       (var key nil)
       (repeat n
@@ -1545,6 +1568,7 @@
     (bytes? ind) (drop-until-slice string/slice pred ind)
     (struct? ind) (drop-until-dict struct/to-table pred ind)
     (table? ind) (drop-until-dict table/clone pred ind)
+    (lazy-seq? ind) ((get lazy-ops :drop-until) pred ind)
     (do (find pred ind) ind)))
 
 (defn drop-while
@@ -7832,7 +7856,7 @@
 ###
 ###
 
-(each name ["core" "maps" "colls"]
+(each name ["core" "maps" "colls" "lazy"]
   (def path (string "src/clj/" name ".ben"))
   (def p (parser/new))
   (parser/consume p (slurp path))
@@ -7963,6 +7987,10 @@
      # AI-authored: automatic (contention-armed) quantum interface.
      "src/core/quantum_auto.h"
      "src/core/vm_superops.h"
+     # AI-authored: lazy sequences and multi-arity dispatch.
+     "src/core/lazyseq.h"
+     "src/core/vm_lazy.h"
+     "src/core/fn_multi.h"
      "src/core/tvec.h"
      "src/core/vm_tvec.h"
      # AI-authored (C1): frame-install lazy native-attach probe for run_vm.
@@ -8070,6 +8098,9 @@
      "src/core/gc_teardown.c"
      "src/core/gc_scratch.c"
      "src/core/inttypes.c"
+     "src/core/lazyseq.c"
+     "src/core/lazyseq_pull.c"
+     "src/core/fn_multi.c"
      "src/core/tvec.c"
      "src/core/io.c"
      "src/core/marsh.c"

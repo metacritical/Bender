@@ -28,6 +28,7 @@
 #include "fiber.h"
 #include <bender.h>
 #include "gc_fast.h"
+#include "lazyseq.h"
 #endif
 
 #include <math.h>
@@ -189,6 +190,8 @@ BENDER_HOT Bender bender_next_impl(Bender ds, Bender key, int is_interpreter) {
             BenderAbstract abst = bender_unwrap_abstract(ds);
             const BenderAbstractType *at = bender_abstract_type(abst);
             if (NULL == at->next) break;
+            /* AI-authored: the interpreter realizes lazy seqs itself (vm_lazy.h). */
+            if (is_interpreter && at == &bender_lazyseq_type) return bender_lazyseq_next_vm(abst, key);
             return at->next(abst, key);
         }
         case BENDER_FIBER: {

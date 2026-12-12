@@ -1,0 +1,250 @@
+# AI-authored Clojure-style lazy sequences. The core/lazy-seq type is in
+# src/core/lazyseq.c; this file builds the constructors and the lazy
+# versions of map, filter, mapcat, keep, drop and drop-until that boot.ben's
+# own map, filter, ... defer to when given a lazy seq. See docs/clojure-style.md.
+#
+# A step function is `(fn [self] ...)`: it returns the next element, or
+# `self` to end the sequence. Iteration state lives in the closure, and the
+# runtime calls the step only when an element not yet cached is demanded.
+
+(defn- lazy-seq-of
+  "A lazy sequence of the elements of `(thunk)`; what the `lazy-seq` macro expands to."
+  [thunk]
+  (var src nil)
+  (var k nil)
+  (var started false)
+  (lazy-seq/new
+    (fn [self]
+      (unless started
+        (set started true)
+        (set src (thunk))
+        # a body that returns another lazy seq (the cons idiom) is adopted
+        # whole, so recursive definitions do not nest one level per element
+        (when (lazy-seq? src) (break (lazy-seq/splice self src))))
+      (def nk (if (nil? src) nil (next src k)))
+      (if (nil? nk)
+        self
+        (do (set k nk) (in src nk))))))
+
+(defmacro lazy-seq
+  ``
+  `(lazy-seq body...)` is a lazy, cached sequence of the elements of the
+  value `body` evaluates to (any iterable, or nil for the empty sequence).
+  The body does not run until an element is first demanded, and runs once.
+  Typical use is a recursive definition:
+
+      (defn nat [n] (lazy-seq (cons n (nat (inc n)))))
+  ``
+  [& body]
+  ~(,lazy-seq-of (fn [] ,;body)))
+
+(defn cons
+  ``
+  A lazy sequence of `x` followed by the elements of `coll` (an iterable, or
+  nil). `coll` is not touched until the elements after `x` are demanded.
+  ``
+  [x coll]
+  (var first-done false)
+  (var k nil)
+  (lazy-seq/new
+    (fn [self]
+      (cond
+        (not first-done) (do (set first-done true) x)
+        (lazy-seq? coll) (lazy-seq/splice self coll)
+        (let [nk (if (nil? coll) nil (next coll k))]
+          (if (nil? nk) self (do (set k nk) (in coll nk))))))))
+
+(defn iterate
+  "A lazy, endless sequence of `x`, `(f x)`, `(f (f x))`, ... Each `f` call happens once."
+  [f x]
+  (var cur x)
+  (var first-done false)
+  (lazy-seq/new
+    (fn [self]
+      (if first-done
+        (set cur (f cur))
+        (do (set first-done true) cur)))))
+
+(defn repeatedly
+  ``
+  `(repeatedly f)` is a lazy, endless sequence of calls to `f`;
+  `(repeatedly n f)` is `n` calls. Each call happens once, when demanded.
+  ``
+  [a &opt b]
+  (def f (if (nil? b) a b))
+  (var left (if (nil? b) nil a))
+  (lazy-seq/new
+    (fn [self]
+      (cond
+        (nil? left) (f)
+        (> left 0) (do (-- left) (f))
+        self))))
+
+(defn replicate
+  ``
+  `(replicate x)` is a lazy, endless sequence of `x`; `(replicate n x)` is
+  `n` copies. (Bender's `repeat` is the existing run-a-body-n-times macro.)
+  ``
+  [a &opt b]
+  (def x (if (nil? b) a b))
+  (var left (if (nil? b) nil a))
+  (lazy-seq/new
+    (fn [self]
+      (cond
+        (nil? left) x
+        (> left 0) (do (-- left) x)
+        self))))
+
+(defn cycle
+  "A lazy sequence repeating the elements of `coll` forever (empty if `coll` is)."
+  [coll]
+  (def cache @[])
+  (var k nil)
+  (var pulling true)
+  (var i 0)
+  (lazy-seq/new
+    (fn [self]
+      (var out self)
+      (when pulling
+        (def nk (next coll k))
+        (if (nil? nk)
+          (set pulling false)
+          (do (set k nk)
+            (set out (in coll nk))
+            (array/push cache out))))
+      (unless (or pulling (empty? cache))
+        (set out (in cache (% i (length cache))))
+        (++ i))
+      out)))
+
+(defn ints
+  ``
+  A lazy, endless sequence of numbers: `(ints)` is 0, 1, 2, ...; `(ints start)`
+  and `(ints start step)` choose the first value and the increment. This is
+  the endless counterpart of `range`, whose meaning is unchanged.
+  ``
+  [&opt start step]
+  (def by (or step 1))
+  (iterate (fn [x] (+ x by)) (or start 0)))
+
+(defn doall
+  "Realize every element of `s` (never call on an endless sequence). Returns `s`."
+  [s]
+  (each _ s nil)
+  s)
+
+(defn dorun
+  "Realize every element of `s` for its effects. Returns nil."
+  [s]
+  (each _ s nil)
+  nil)
+
+(defn realized?
+  "True if lazy sequence `s` has been realized to its end."
+  [s]
+  (lazy-seq/done? s))
+
+# ---- lazy versions of the sequence functions -------------------------------
+
+(defn- lseq-map [f x xs]
+  (def colls [x ;xs])
+  (def n (length colls))
+  (def ks (array/new-filled n))
+  (def nks (array/new-filled n))
+  (def vals (array/new-filled n))
+  (lazy-seq/new
+    (fn [self]
+      # cursors advance only after f succeeds, so an error loses no element
+      (var ended false)
+      (forv i 0 n
+        (unless ended
+          (def c (in colls i))
+          (def nk (next c (in ks i)))
+          (if (nil? nk)
+            (set ended true)
+            (do (put nks i nk) (put vals i (in c nk))))))
+      (if ended
+        self
+        (let [r (f ;vals)]
+          (forv i 0 n (put ks i (in nks i)))
+          r)))))
+
+(defn- lseq-filter [pred x]
+  (var k nil)
+  (lazy-seq/new
+    (fn step [self]
+      (def nk (next x k))
+      (if (nil? nk)
+        self
+        (do
+          (def v (in x nk))
+          (def ok (pred v))
+          (set k nk)
+          (if ok v (step self)))))))
+
+(defn- lseq-keep [pred x xs]
+  (def mapped (lseq-map pred x xs))
+  (var k nil)
+  (lazy-seq/new
+    (fn step [self]
+      (def nk (next mapped k))
+      (if (nil? nk)
+        self
+        (do
+          (set k nk)
+          (def v (in mapped nk))
+          (if v v (step self)))))))
+
+(defn- lseq-mapcat [f x xs]
+  (def mapped (lseq-map f x xs))
+  (var k nil)
+  (var inner nil)
+  (var ik nil)
+  (lazy-seq/new
+    (fn step [self]
+      (if inner
+        (let [nk (next inner ik)]
+          (if (nil? nk)
+            (do (set inner nil) (step self))
+            (do (set ik nk) (in inner nk))))
+        (let [nk (next mapped k)]
+          (if (nil? nk)
+            self
+            (do (set k nk) (set inner (in mapped nk)) (set ik nil) (step self))))))))
+
+(defn- lseq-drop [n x]
+  (var k nil)
+  (var skipped false)
+  (var finished false)
+  (var left n)
+  (lazy-seq/new
+    (fn [self]
+      (unless skipped
+        (while (and (> left 0) (not finished))
+          (def nk (next x k))
+          (set k nk)
+          (when (nil? nk) (set finished true))
+          (-- left))
+        (set skipped true))
+      (def nk (if finished nil (next x k)))
+      (if (nil? nk)
+        self
+        (do (set k nk) (in x nk))))))
+
+(defn- lseq-drop-until [pred x]
+  (var k nil)
+  (var skipped false)
+  (lazy-seq/new
+    (fn [self]
+      (var nk (next x k))
+      (unless skipped
+        (while (and (not (nil? nk)) (not (pred (in x nk))))
+          (set nk (next x nk)))
+        (set skipped true))
+      (if (nil? nk)
+        self
+        (do (set k nk) (in x nk))))))
+
+(set lazy-ops
+     @{:map lseq-map :filter lseq-filter :keep lseq-keep :mapcat lseq-mapcat
+       :drop lseq-drop :drop-until lseq-drop-until})
