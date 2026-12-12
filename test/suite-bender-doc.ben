@@ -24,10 +24,12 @@
 
 (defn html-files [dir] (filter |(string/has-suffix? ".html" $) (files-under dir)))
 
-(defn ids-of [html] (peg/match ~(any (+ (* (thru "id=\"") (<- (to "\""))) 1)) html))
+# Values of every `attr` (e.g. `href="`) in `html`. Linear: after the last match
+# the rest of the page is consumed in one step.
+(defn attr-values [html attr]
+  (peg/match ~(any (+ (* (to ,attr) ,attr (<- (to "\""))) (some 1))) html))
 
-(def hrefs-peg
-  (peg/compile ~(any (+ (* (thru "href=\"") (<- (to "\""))) 1))))
+(defn ids-of [html] (attr-values html " id=\""))
 
 (defn check-links
   "Return a list of dangling-link descriptions for the site in `dir`."
@@ -37,8 +39,9 @@
   (def bad @[])
   (each f files
     (def page (string/slice f (+ 1 (length dir))))
-    (each href (peg/match ~(any (+ (* (thru "href=\"") (<- (to "\""))) 1)) (string (slurp f)))
-      (unless (or (string/has-prefix? "http" href) (string/has-prefix? "mailto:" href))
+    (def text (string (slurp f)))
+    (each href (array/concat (attr-values text " href=\"") (attr-values text " src=\""))
+      (unless (or (string/has-prefix? "http" href) (string/has-prefix? "mailto:" href) (string/has-prefix? "data:" href))
         (def [path frag] (string/split "#" href 0 2))
         (def target (string dir "/" (if (empty? path) page path)))
         (cond
@@ -221,5 +224,71 @@
 (def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))
 (assert (contains? (string (slurp (string src-site "/g-jit.html"))) "href=\"https://example.org/r/src/core/execmem.c\"")
         "guide links to repository files use --source-url")
+
+# --- theme, mascot and "bend it" panes (AI-authored) ------------------------------------------------
+
+(import ../tools/doc-mascot :as mascot)
+(import ../tools/doc-highlight :as hl)
+(import ../tools/doc-bend :as bend)
+(import ../tools/doc-assets :as assets)
+
+(assert (= (string/trim mascot/logo-svg) (string/trim (string (slurp "assets/bender.svg"))))
+        "the embedded logo is a verbatim copy of assets/bender.svg")
+(assert (= (string/trim (string (slurp (string core-dir "/bender.svg")))) (string/trim (string (slurp "assets/bender.svg"))))
+        "the site ships the original robot svg")
+(each k [:note :tip :warning]
+  (assert (contains? (mascot/face-uri k) "data:image/svg+xml,%3Csvg") (string "face " k " is a data URI")))
+(assert (contains? (string (slurp (string core-dir "/index.html"))) "rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,")
+        "favicon is an inlined data URI")
+(assert (os/stat (string core-dir "/404.html")) "404 page")
+(let [home (string (slurp (string core-dir "/index.html")))
+      comp (string (slurp (string core-dir "/g-compiler.html")))]
+  (assert (contains? home "class=\"hero\"") "home hero")
+  (assert (contains? home "class=\"feature\"") "home feature rows")
+  (assert (contains? comp "data-pane=\"c\"") "compiler guide has Result/C panes")
+  (assert (contains? comp "class=\"toc\"") "guide nav nests numbered headings")
+  (assert (contains? comp "class=\"pager\"") "guide has previous/next links")
+  (assert (not (contains? comp "<!--")) "author comments are not rendered")
+  (assert (contains? comp "nr2_level") "real generated C appears in the compiler guide"))
+(let [page (string (slurp (string core-dir "/m-core.html")))]
+  (assert (contains? page "class=\"syntax\"") "entries have a syntax box")
+  (assert (contains? page "class=\"seealso\"") "entries list related names"))
+
+# the C excerpts in the guide come from the real compiler output
+(let [text (string (slurp "docs/compiler.md"))]
+  (each needle ["nxsum_ += nxi_;" "bender_record_native_get(" "__builtin_isless(s0, 2.0)"]
+    (assert (contains? text needle) (string "compiler.md excerpt: " needle))))
+
+(let [pane (bend/from-fence ["(+ 1 2)" "--- result" "3" "--- c" "int x = 1 + 2;"])]
+  (assert (contains? pane "class=\"bend-tabs\"") "two right panes get a toggle")
+  (assert (contains? pane "<span class=\"tok-type\">int</span>") "C is highlighted"))
+(assert (not (contains? (bend/from-fence ["(+ 1 2)" "--- result" "3"]) "bend-tabs")) "one pane has no toggle")
+(assert (contains? (hl/highlight-c "/* c */ int x = 1; // y") "tok-com") "C comments")
+(assert (deep= (md/headings "# T\n\n## A\n\n```\n## no\n```\n### B") @[[2 "A" "a"] [3 "B" "b"]]) "headings skip fences")
+
+# Syntax and text colours meet WCAG AA (4.5:1) against their backgrounds in both themes.
+(defn- channel [c] (let [v (/ c 255)] (if (<= v 0.03928) (/ v 12.92) (math/pow (/ (+ v 0.055) 1.055) 2.4))))
+(defn- luminance [hex]
+  (let [n (scan-number (string "0x" (string/slice hex 1)))]
+    (+ (* 0.2126 (channel (band (brshift n 16) 255))) (* 0.7152 (channel (band (brshift n 8) 255))) (* 0.0722 (channel (band n 255))))))
+(defn- ratio [a b] (let [la (luminance a) lb (luminance b)] (/ (+ (max la lb) 0.05) (+ (min la lb) 0.05))))
+(def theme-css (string/slice assets/css 0 (string/find "*{box-sizing" assets/css)))
+(def themes (string/split ":root[data-theme=light]" theme-css))
+(each [name css] [["dark" (themes 0)] ["light" (themes 1)]]
+  (def flat (peg/match ~(any (+ (* "--" (<- (some (+ (range "az" "09") "-"))) ":" (<- (* "#" (some (range "09" "af"))))) 1)) css))
+  (def vars @{})
+  (loop [i :range [0 (length flat) 2]] (put vars (flat i) (flat (+ i 1))))
+  (each tok ["t-com" "t-str" "t-num" "t-kwd" "t-special" "t-kw" "t-sym" "t-paren" "t-type" "t-pre"]
+    (assert (>= (ratio (vars tok) (vars "code-bg")) 4.5) (string name " " tok " contrast on code-bg")))
+  (each tok ["t-kwd" "t-sym" "t-str"]
+    (assert (>= (ratio (vars tok) (vars "res-bg")) 4.5) (string name " " tok " contrast on res-bg")))
+  (each [fg bg] [["fg" "bg"] ["muted" "bg"] ["muted" "bg2"] ["accent" "bg"] ["accent" "card"] ["accent-fg" "accent-bg"] ["muted" "card"]]
+    (assert (>= (ratio (vars fg) (vars bg)) 4.5) (string name " " fg " on " bg))))
+
+# No external requests: nothing loads from a network URL.
+(each f (html-files core-dir)
+  (def t (string (slurp f)))
+  (assert (not (or (contains? t " src=\"http") (contains? t "rel=\"stylesheet\" href=\"http") (contains? t "@import"))) (string f " is self-contained")))
+(assert (not (contains? assets/css "url(http")) "css has no remote urls")
 
 (end-suite)

@@ -1,0 +1,104 @@
+# doc-chrome.ben -- page shell for `bender doc` sites (AI-authored): the
+# document head, header (logo, search, theme toggle, menu button), the chapter
+# navigation with the current guide's numbered headings, and previous/next
+# links. Pure functions returning strings.
+
+(import ./doc-markdown :as md)
+(import ./doc-assets :as assets)
+(import ./doc-mascot :as mascot)
+
+(defn module-href [m] (string "m-" (m :id) ".html"))
+(defn guide-href [g] (if (= (g :id) "index") "index.html" (string "g-" (g :id) ".html")))
+
+# --- chapter navigation -----------------------------------------------------
+
+(def- own-number (peg/compile ~(* (some (range "09")) "." (some " ") (<- (any 1)))))
+
+(defn- toc-html
+  "Nested, numbered list of the h2/h3 headings of a guide (see md/headings)."
+  [hs]
+  (def numbered? (not (some |(peg/match own-number ($ 1)) (filter |(= ($ 0) 2) hs))))
+  (var n 0)
+  (var m 0)
+  (def lis
+    (map (fn [[lvl text id]]
+           (def lbl (string/join [(if numbered?
+                                      (do (if (= lvl 2) (do (++ n) (set m 0)) (++ m))
+                                        (string "<span class=\"n\">" (if (= lvl 2) n (string n "." m)) "</span>"))
+                                      "")
+                                    (md/escape text)] ""))
+           [lvl (string "<a href=\"#" id "\">" lbl "</a>")])
+         hs))
+  # level-3 entries nest under the preceding level-2 entry
+  (def out @"")
+  (var open-sub false)
+  (each [lvl a] lis
+    (if (= lvl 2)
+      (do (when open-sub (buffer/push out "</ol>") (set open-sub false))
+          (buffer/push out "</li><li>" a))
+      (do (unless open-sub (buffer/push out "<ol class=\"toc\">") (set open-sub true))
+          (buffer/push out "<li>" a "</li>"))))
+  (when open-sub (buffer/push out "</ol>"))
+  (if (empty? lis) "" (string "<ol class=\"toc\">" (string/slice (string out) 5) "</li></ol>")))
+
+(defn sidebar
+  "The navigation column. `current` is the href of the page; `toc` is the
+  md/headings of the current guide (or nil)."
+  [site current toc]
+  (def link (fn [href lbl]
+              (string "<li><a" (if (= href current) " class=\"cur\"" "") " href=\"" href "\">" (md/escape lbl) "</a>"
+                      (if (and toc (= href current)) (toc-html toc) "") "</li>")))
+  (def section (fn [head xs] (if (empty? xs) "" (string "<h4>" head "</h4><ul>" (string/join xs "") "</ul>"))))
+  (def mods-of (fn [origin] (->> (site :modules) (filter |(= ($ :origin) origin)) (map |(link (module-href $) ($ :title))))))
+  (def guides-of (fn [sec] (->> (site :guides) (filter |(not= ($ :id) "index")) (filter |(= ($ :section) sec))
+                                (map |(link (guide-href $) ($ :title))))))
+  (string (section "Guides" (guides-of "Guides"))
+          (section "Internals" (guides-of "Internals"))
+          (section "Core API" (mods-of :core))
+          (section "Bundled modules" (mods-of :bundled))
+          (section "Modules" (mods-of :project))
+          (section "Index" [(link "names.html" "All names")])))
+
+(defn pager
+  "Previous/next links for guide `g` within its section, or an empty string."
+  [site g]
+  (def peers (filter |(and (not= ($ :id) "index") (= ($ :section) (g :section))) (site :guides)))
+  (def i (index-of g peers))
+  (def link (fn [cls text other]
+              (string "<a class=\"" cls "\" href=\"" (guide-href other) "\"><small>" text "</small>" (md/escape (other :title)) "</a>")))
+  (if (nil? i)
+    ""
+    (string "<nav class=\"pager\" aria-label=\"Previous and next chapter\">"
+            (if (pos? i) (link "prev" "&larr; Previous" (peers (- i 1))) "")
+            (if (< (+ i 1) (length peers)) (link "next" "Next &rarr;" (peers (+ i 1))) "")
+            "</nav>")))
+
+# --- the shell ----------------------------------------------------------------
+
+(defn- version-tag [site]
+  (def t (site :title))
+  (if (string/has-prefix? "Bender " t) (string/slice t 7) t))
+
+(defn page
+  "Wrap `body` in the shared layout. `opts`: :kind (guide, module, home, lost,
+  names; becomes a body class) and :toc (md/headings of the current guide)."
+  [site current title body &opt opts]
+  (def o (or opts {}))
+  (def kind (get o :kind "names"))
+  (string "<!doctype html>\n<html lang=\"en\" data-theme=\"dark\"><head><meta charset=\"utf-8\">"
+          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+          "<meta name=\"theme-color\" content=\"#0a1a24\">"
+          "<title>" (md/escape title) " - " (md/escape (site :title)) "</title>"
+          "<link rel=\"icon\" type=\"image/svg+xml\" href=\"" mascot/favicon-uri "\">"
+          "<link rel=\"stylesheet\" href=\"style.css\">"
+          "<script>" assets/head-js "</script>"
+          "<script defer src=\"search-index.js\"></script><script defer src=\"search.js\"></script></head>\n"
+          "<body class=\"kind-" kind "\"><header class=\"top\">"
+          "<button id=\"menu\" class=\"tbtn\" type=\"button\" aria-label=\"Menu\" aria-expanded=\"false\" aria-controls=\"side\">&#9776;</button>"
+          "<a class=\"brand\" href=\"index.html\"><img src=\"bender.svg\" alt=\"\" width=\"34\" height=\"34\"><span>Bender</span><small>"
+          (md/escape (version-tag site)) "</small></a>"
+          "<div class=\"search\"><input id=\"q\" type=\"search\" placeholder=\"Search the API\" autocomplete=\"off\" aria-label=\"Search\">"
+          "<kbd title=\"Press / to search\">/</kbd><ul id=\"results\" hidden></ul></div>"
+          "<button id=\"theme\" class=\"tbtn\" type=\"button\" aria-label=\"Switch between dark and light theme\" title=\"Switch theme\"></button></header>\n"
+          "<div class=\"layout\"><nav class=\"side\" id=\"side\" aria-label=\"Documentation\">" (sidebar site current (o :toc)) "</nav>\n"
+          "<main" (if (= kind "guide") " class=\"prose\"" "") ">\n" body "\n</main></div></body></html>\n"))

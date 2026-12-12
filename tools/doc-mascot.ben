@@ -1,0 +1,90 @@
+# doc-mascot.ben -- the Bender robot for `bender doc` sites (AI-authored).
+#
+# `logo-svg` is a verbatim copy of assets/bender.svg (the original robot head;
+# test/suite-bender-doc.ben compares the two when run from the repository
+# root). The small callout faces are derived from the same shapes: the same
+# steel head, dark visor, cyan eyes and yellow antenna light, with only the
+# eyes and brows changed (neutral for NOTE, raised brows for TIP, a squint for
+# WARNING). No other character features are added.
+
+(def logo-svg
+  ```
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9aa3ab"/>
+      <stop offset="0.5" stop-color="#6e757c"/>
+      <stop offset="1" stop-color="#4a4f54"/>
+    </linearGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#20242a"/>
+      <stop offset="1" stop-color="#0c0e11"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="184" height="184" rx="28" fill="#14161c"/>
+  <!-- antenna -->
+  <line x1="100" y1="34" x2="100" y2="58" stroke="#9aa3ab" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="100" cy="28" r="8" fill="#ffd23f"/>
+  <!-- head -->
+  <rect x="48" y="58" width="104" height="96" rx="20" fill="url(#steel)"/>
+  <!-- visor -->
+  <rect x="58" y="72" width="84" height="30" rx="12" fill="url(#visor)"/>
+  <circle cx="82" cy="87" r="8" fill="#7df9ff"/>
+  <circle cx="118" cy="87" r="8" fill="#7df9ff"/>
+  <circle cx="82" cy="87" r="3" fill="#0c0e11"/>
+  <circle cx="118" cy="87" r="3" fill="#0c0e11"/>
+  <!-- grill mouth -->
+  <g stroke="#2b2f34" stroke-width="4" stroke-linecap="round">
+    <line x1="72" y1="116" x2="72" y2="140"/>
+    <line x1="86" y1="116" x2="86" y2="140"/>
+    <line x1="100" y1="116" x2="100" y2="140"/>
+    <line x1="114" y1="116" x2="114" y2="140"/>
+    <line x1="128" y1="116" x2="128" y2="140"/>
+  </g>
+  <!-- neck -->
+  <rect x="86" y="154" width="28" height="14" fill="#4a4f54"/>
+</svg>
+```)
+
+(defn data-uri
+  "A data: URI for the SVG text `svg`, safe inside url(\"...\") and href=\"...\"."
+  [svg]
+  (def flat (peg/replace-all ~(some (set "\r\n")) " " (string/trim svg)))
+  (string "data:image/svg+xml,"
+          (->> flat
+               (string/replace-all "%" "%25")
+               (string/replace-all "<" "%3C")
+               (string/replace-all ">" "%3E")
+               (string/replace-all "#" "%23")
+               (string/replace-all "\"" "%22"))))
+
+(def favicon-uri (data-uri logo-svg))
+
+# --- small derived faces ----------------------------------------------------
+
+(defn- eyes [kind]
+  (case kind
+    :tip (string "<circle cx='82' cy='89' r='9' fill='#7df9ff'/><circle cx='118' cy='89' r='9' fill='#7df9ff'/>"
+                 "<circle cx='82' cy='89' r='3' fill='#0c0e11'/><circle cx='118' cy='89' r='3' fill='#0c0e11'/>"
+                 "<path d='M70 77 Q82 69 94 75 M106 75 Q118 69 130 77' stroke='#7df9ff' stroke-width='4' fill='none' stroke-linecap='round'/>")
+    :warning (string "<rect x='70' y='85' width='24' height='6' rx='3' fill='#7df9ff'/><rect x='106' y='85' width='24' height='6' rx='3' fill='#7df9ff'/>"
+                     "<path d='M68 76 L94 82 M132 76 L106 82' stroke='#7df9ff' stroke-width='4' fill='none' stroke-linecap='round'/>")
+    (string "<circle cx='82' cy='87' r='8' fill='#7df9ff'/><circle cx='118' cy='87' r='8' fill='#7df9ff'/>"
+            "<circle cx='82' cy='87' r='3' fill='#0c0e11'/><circle cx='118' cy='87' r='3' fill='#0c0e11'/>")))
+
+(defn face-svg
+  "Inline SVG text of the robot head with the face `kind` (:note, :tip or :warning)."
+  [kind]
+  (string "<svg xmlns='http://www.w3.org/2000/svg' viewBox='40 14 120 156'>"
+          "<line x1='100' y1='34' x2='100' y2='58' stroke='#9aa3ab' stroke-width='5' stroke-linecap='round'/>"
+          "<circle cx='100' cy='28' r='8' fill='" (if (= kind :warning) "#ff9b3f" "#ffd23f") "'/>"
+          "<rect x='48' y='58' width='104' height='96' rx='20' fill='#7b848c'/>"
+          "<rect x='58' y='72' width='84' height='30' rx='12' fill='#12151a'/>"
+          (eyes kind)
+          "<g stroke='#2b2f34' stroke-width='4' stroke-linecap='round'>"
+          "<line x1='72' y1='116' x2='72' y2='140'/><line x1='86' y1='116' x2='86' y2='140'/>"
+          "<line x1='100' y1='116' x2='100' y2='140'/><line x1='114' y1='116' x2='114' y2='140'/>"
+          "<line x1='128' y1='116' x2='128' y2='140'/></g>"
+          "<rect x='86' y='154' width='28' height='14' fill='#4a4f54'/></svg>"))
+
+(defn face-uri [kind] (data-uri (face-svg kind)))

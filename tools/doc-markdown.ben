@@ -10,6 +10,7 @@
 #   :indent-code  treat 4-space indented runs as code (docstring examples)
 
 (import ./doc-highlight :as hl)
+(import ./doc-bend :as bend)
 
 (defn escape
   "HTML-escape `s`."
@@ -136,11 +137,19 @@
         (cond
           (blank? l) (go more acc)
 
+          # HTML comments are notes for the doc's authors and never rendered.
+          (string/has-prefix? "<!--" (string/trim l))
+          (let [body (take-while |(not (string/find "-->" $)) ls)
+                skip (+ 1 (length body))]
+            (go (drop (if (string/find "-->" l) 1 skip) ls) acc))
+
           (peg/match fence-open l)
           (let [[lang] (peg/match fence-open l)
                 body (take-while (comp not fence-close?) more)]
             (go (drop (+ 1 (length body)) more)
-                (array/push acc (code-html (string/trim lang) body))))
+                (array/push acc (if (= (string/trim lang) "bend")
+                                  (bend/from-fence body)
+                                  (code-html (string/trim lang) body)))))
 
           (peg/match heading l)
           (let [[hashes text] (peg/match heading l)
@@ -202,6 +211,20 @@
   (-> (string/split "\n" (string/replace-all "\r" "" text))
       ((fn [ls] (blocks (inline-renderer opts) opts ls)))
       (string/join "\n")))
+
+(defn headings
+  "[level text id] for every level-2 and level-3 heading of `text`, skipping fenced code."
+  [text]
+  (def out @[])
+  (var in-fence false)
+  (each l (string/split "\n" (string/replace-all "\r" "" text))
+    (cond
+      (peg/match fence-open l) (set in-fence (not in-fence))
+      in-fence nil
+      (when-let [[h t] (peg/match heading l)]
+        (when (or (= h "##") (= h "###"))
+          (array/push out [(length h) (string/replace-all "`" "" t) (slug t)])))))
+  out)
 
 (defn title
   "The text of the first level-1 heading of `text`, or nil."

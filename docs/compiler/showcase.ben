@@ -1,0 +1,33 @@
+# The three functions shown on the "From Bender to C" page (docs/compiler.md).
+# AI-authored. To regenerate the C excerpts:
+#
+#   build/bender --aot docs/compiler/showcase.ben --native -S -o /tmp/showcase
+#
+# The C for the loop and the record read is in /tmp/showcase-native/native.c
+# (generated frame executors); the C for `fib` is the generated
+# native-recursion executor in the same file.
+
+(defn sum-to [n]
+  (var acc 0)
+  (var i 0)
+  (while (< i n)
+    (set acc (+ acc i))
+    (set i (+ i 1)))
+  acc)
+
+(defn fib [n]
+  (if (< n 2)
+    n
+    (+ (fib (- n 1)) (fib (- n 2)))))
+
+(defrecord Point [x :f64 y :f64])
+
+(defn sum-x [p n]
+  (var acc 0)
+  (var i 0)
+  (while (< i n)
+    (set acc (+ acc (p :x)))
+    (set i (+ i 1)))
+  acc)
+
+(print (sum-to 100) " " (fib 20) " " (sum-x (Point 1.5 2) 10))

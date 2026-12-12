@@ -1,0 +1,70 @@
+# doc-theme.ben -- palette, base typography, header, code and callout styles
+# for `bender doc` sites (AI-authored). Dark is the default theme: deep navy
+# surfaces, a red accent and near-white text, with the robot's steel grey,
+# antenna yellow and eye cyan as secondary colours. The light theme is the same
+# palette inverted; syntax colours are tuned for WCAG AA contrast in both
+# (checked by test/suite-bender-doc.ben). No web fonts: system stacks only.
+# Layouts live in doc-theme-pages.ben.
+
+(import ./doc-mascot :as mascot)
+
+(def- palette
+  ```
+:root{color-scheme:dark;--bg:#0a1a24;--bg2:#0e2230;--card:#12293a;--line:#26475a;--fg:#f4f7f9;--muted:#a9bcc8;--accent:#ff5c50;--accent-bg:#d92d20;--accent-fg:#ffffff;--yellow:#ffd23f;--cyan:#7df9ff;--steel:#9aa3ab;--code-bg:#07141c;--res-bg:#0d2230;--shadow:0 10px 30px rgba(0,0,0,.45);--t-com:#8ca4b3;--t-str:#a5e89a;--t-num:#ffd23f;--t-kwd:#7df9ff;--t-special:#ff8a80;--t-kw:#ffb86b;--t-sym:#e8eef2;--t-paren:#8ca4b3;--t-type:#7df9ff;--t-pre:#d2a8ff}
+:root[data-theme=light]{color-scheme:light;--bg:#f7f9fb;--bg2:#eaf0f4;--card:#ffffff;--line:#cfdbe3;--fg:#0b1a24;--muted:#465b69;--accent:#c4231a;--accent-bg:#c4231a;--accent-fg:#ffffff;--yellow:#7a5800;--cyan:#006879;--steel:#5d6770;--code-bg:#f0f4f7;--res-bg:#e5ecf1;--shadow:0 8px 24px rgba(10,26,36,.12);--t-com:#566b79;--t-str:#17702f;--t-num:#8a5400;--t-kwd:#00667a;--t-special:#b3221a;--t-kw:#9a3b00;--t-sym:#13242f;--t-paren:#566b79;--t-type:#00667a;--t-pre:#6f3fb3}
+```)
+
+(def- base
+  ```
+*{box-sizing:border-box}
+html{scroll-padding-top:4.5rem;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+code,pre,kbd,.sig{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:4px}
+pre{font-size:.86rem;line-height:1.55;background:var(--code-bg);padding:.85rem 1rem;border-radius:8px;overflow-x:auto;margin:.7rem 0;border:1px solid var(--line)}
+pre code{background:none;padding:0;font-size:inherit;color:var(--t-sym)}
+h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
+h1{font-size:2.1rem;margin:.4rem 0 1rem}
+h2{font-size:1.5rem;margin:2.4rem 0 .8rem;padding-bottom:.35rem;border-bottom:1px solid var(--line)}
+h3{font-size:1.2rem;margin:1.8rem 0 .6rem}
+hr{border:0;border-top:1px solid var(--line);margin:2rem 0}
+table{border-collapse:collapse;margin:1rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:.4rem .75rem;text-align:left}th{background:var(--bg2)}
+blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:4px solid var(--steel);color:var(--muted)}
+.muted{color:var(--muted)}
+.tok-com{color:var(--t-com);font-style:italic}.tok-str{color:var(--t-str)}.tok-num{color:var(--t-num)}
+.tok-kwd{color:var(--t-kwd)}.tok-special{color:var(--t-special);font-weight:600}.tok-kw{color:var(--t-kw);font-weight:600}
+.tok-sym{color:var(--t-sym)}.tok-paren{color:var(--t-paren)}.tok-type{color:var(--t-type)}.tok-pre{color:var(--t-pre)}
+.top{position:sticky;top:0;z-index:20;display:flex;gap:.9rem;align-items:center;padding:.55rem 1.1rem;background:var(--bg);border-bottom:2px solid var(--accent-bg)}
+.brand{display:flex;align-items:center;gap:.55rem;color:var(--fg);font-weight:800;font-size:1.25rem;letter-spacing:-.02em;white-space:nowrap}
+.brand:hover{text-decoration:none}.brand img{width:34px;height:34px;border-radius:8px;display:block}
+.brand small{font-weight:500;font-size:.8rem;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-left:.1rem}
+.search{position:relative;flex:1;max-width:30rem;margin-left:auto}
+#q{width:100%;padding:.5rem 2.4rem .5rem .85rem;border:1px solid var(--line);border-radius:8px;background:var(--bg2);color:var(--fg);font:inherit;font-size:.92rem}
+#q::placeholder{color:var(--muted)}#q:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px rgba(255,92,80,.25)}
+.search kbd{position:absolute;right:.55rem;top:50%;transform:translateY(-50%);font-size:.75rem;color:var(--muted);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 .4rem;background:var(--card);pointer-events:none}
+#results{position:absolute;top:calc(100% + .4rem);left:0;right:0;min-width:min(30rem,92vw);max-height:70vh;overflow:auto;margin:0;padding:.35rem;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+#results li a{display:flex;align-items:center;gap:.6rem;padding:.4rem .55rem;border-radius:6px;color:var(--fg)}
+#results li a:hover,#results li a.sel{background:var(--bg2);text-decoration:none;box-shadow:inset 3px 0 0 var(--accent)}
+#results code{background:none;padding:0;font-size:.9rem}
+#results .k{font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 .45rem}
+#results .m{margin-left:auto;color:var(--muted);font-size:.78rem}
+.tbtn{border:1px solid var(--line);background:var(--bg2);color:var(--fg);border-radius:8px;padding:.42rem .65rem;cursor:pointer;font:inherit;font-size:.9rem;line-height:1}
+.tbtn:hover{border-color:var(--accent)}#menu{display:none}
+#theme::before{content:"\263E"}:root[data-theme=light] #theme::before{content:"\2600"}
+.callout{position:relative;margin:1.4rem 0;padding:.9rem 1rem .9rem 4.3rem;border-radius:10px;border:1px solid var(--line);border-left:5px solid var(--steel);background:var(--bg2);min-height:4.2rem;padding-top:1.7rem}
+.callout>:first-child{margin-top:0}.callout>:last-child{margin-bottom:0}
+.callout::before{content:"";position:absolute;left:.9rem;top:.8rem;width:2.4rem;height:3.1rem;background-repeat:no-repeat;background-size:contain;background-position:center}
+.callout::after{position:absolute;left:4.3rem;top:.5rem;font-size:.66rem;font-weight:700;letter-spacing:.1em;color:var(--muted)}
+.callout.note{border-left-color:var(--cyan)}.callout.note::after{content:"NOTE"}
+.callout.tip{border-left-color:var(--yellow)}.callout.tip::after{content:"TIP"}
+.callout.warning{border-left-color:var(--accent);background:var(--bg2)}.callout.warning::after{content:"WARNING";color:var(--accent)}
+```)
+
+(def css
+  (string palette base
+          ".callout.note::before{background-image:url(\"" (mascot/face-uri :note) "\")}\n"
+          ".callout.tip::before{background-image:url(\"" (mascot/face-uri :tip) "\")}\n"
+          ".callout.warning::before{background-image:url(\"" (mascot/face-uri :warning) "\")}\n"))

@@ -1,0 +1,97 @@
+# doc-bend.ben -- the "bend it" split pane for `bender doc` (AI-authored).
+#
+# Bender source sits on the left; on the right is what it bends into: its
+# result, and, where a page supplies it, the C code the native compiler emits.
+# With two right-hand panes a small script adds a Result/C toggle; without
+# scripts both panes are simply shown one under the other.
+#
+# In Markdown the pane is a fenced block with the language `bend`:
+#
+#   ```bend
+#   (defn twice [x] (* 2 x))
+#   --- caption
+#   Doubling a number
+#   --- result
+#   => 42
+#   --- c
+#   double r = a0 * 2.0;
+#   --- note
+#   Optional footnote under the pane.
+#   ```
+#
+# The first section is the Bender source. `result`, `c`, `caption` and `note`
+# sections are all optional. A `--- src-label NAME` / `--- c-label NAME`
+# section changes the pane titles (e.g. "C host program" for embedding), and
+# `--- src-lang c` highlights the left pane as C instead of Bender.
+
+(import ./doc-highlight :as hl)
+
+(defn- esc [s]
+  (->> (string s)
+       (string/replace-all "&" "&amp;")
+       (string/replace-all "<" "&lt;")
+       (string/replace-all ">" "&gt;")
+       (string/replace-all "\"" "&quot;")))
+
+(def- section-line (peg/compile ~(* "--- " (<- (some (+ (range "az") "-"))) (any " ") -1)))
+
+(defn parse-sections
+  "Split the body lines of a `bend` fence into {:src :result :c :caption :note ...}."
+  [lines]
+  (def out @{})
+  (var key :src)
+  (var acc @[])
+  (def commit (fn [] (put out key (string/trim (string/join acc "\n"))) (set acc @[])))
+  (each l lines
+    (if-let [[name] (peg/match section-line l)]
+      (do (commit) (set key (keyword name)))
+      (array/push acc l)))
+  (commit)
+  out)
+
+(defn- pre [cls html] (string "<pre class=\"" cls "\"><code>" html "</code></pre>"))
+
+(defn bend-html
+  "HTML for one split pane. `spec` keys: :src (Bender), :result, :c, :caption,
+  :note, :src-label, :c-label, :src-lang (\"c\" highlights the left side as C),
+  and :class (extra CSS classes)."
+  [spec]
+  (def src-html (pre "code" ((if (= (spec :src-lang) "c") hl/highlight-c hl/highlight) (spec :src))))
+  (def has-result (not (empty? (or (spec :result) ""))))
+  (def has-c (not (empty? (or (spec :c) ""))))
+  (def panes
+    (array/concat
+      (if has-result @[["result" "Result" (pre "result" (esc (spec :result)))]] @[])
+      (if has-c @[["c" (or (spec :c-label) "C") (pre "c" (hl/highlight-c (spec :c)))]] @[])))
+  (def multi (> (length panes) 1))
+  (def out-head
+    (if multi
+      (string "<div class=\"bend-label\"><span>Bends into</span><span class=\"bend-tabs\" role=\"tablist\">"
+              (string/join (map (fn [i [id lbl _]]
+                                  (string "<button type=\"button\" role=\"tab\" data-pane=\"" id "\""
+                                          (if (= i 0) " class=\"on\" aria-selected=\"true\"" " aria-selected=\"false\"") ">"
+                                          (esc lbl) "</button>"))
+                                (range (length panes)) panes) "")
+              "</span></div>")
+      (string "<div class=\"bend-label\"><span>" (if (empty? panes) "" (esc (get-in panes [0 1]))) "</span></div>")))
+  (string "<div class=\"bend " (or (spec :class) "") "\">"
+          (if (empty? (or (spec :caption) "")) "" (string "<div class=\"bend-cap\"># " (esc (spec :caption)) "</div>"))
+          "<div class=\"bend-src\"><div class=\"bend-label\"><span>" (esc (or (spec :src-label) "Bender")) "</span></div>" src-html "</div>"
+          "<div class=\"bend-gap\" aria-hidden=\"true\" title=\"bends into\"></div>"
+          "<div class=\"bend-out\">" out-head
+          (string/join (map (fn [i [id lbl html]]
+                              (string "<div class=\"bend-pane" (if (= i 0) " on" "") "\" data-pane=\"" id "\">"
+                                      (if multi (string "<div class=\"bend-pane-label\">" (esc lbl) "</div>") "")
+                                      html "</div>"))
+                            (range (length panes)) panes) "")
+          "</div>"
+          (if (empty? (or (spec :note) "")) "" (string "<p class=\"bend-note\">" (esc (spec :note)) "</p>"))
+          "</div>"))
+
+(defn from-fence
+  "The pane for the body `lines` of a fenced `bend` block."
+  [lines]
+  (def s (parse-sections lines))
+  (bend-html {:src (get s :src "") :result (s :result) :c (s :c) :caption (s :caption) :note (s :note)
+              :src-label (s :src-label) :c-label (s :c-label)
+              :src-lang (s :src-lang)}))

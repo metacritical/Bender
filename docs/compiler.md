@@ -1,0 +1,201 @@
+# From Bender to C
+
+Bender is a Lisp that compiles to C. That sentence is easy to say and easy to
+doubt, so this chapter shows it. Each example below is a small Clojure-style
+function on the left and, on the right, what it bends into: first the result
+you get when you run it, then (press the **C** button above the right-hand
+pane) the C code the native compiler really generates for it.
+
+<!-- AI-authored. Every C excerpt on this page comes from the real tool; none
+     is written by hand. Source: docs/compiler/showcase.ben. Command:
+       build/bender --aot docs/compiler/showcase.ben --native -S -o /tmp/showcase
+     which writes /tmp/showcase.c (the AOT image) and
+     /tmp/showcase-native/native.c (the generated native code). Lines marked
+     `/* ... */` in the excerpts replace whole lines of that file that were left
+     out for length; no line is edited. Generated on arm64 macOS. -->
+
+## How to read the panes
+
+The left pane is ordinary Bender. The right pane has a small toggle: **Result**
+is what the program prints, **C** is a piece of the C file the compiler wrote.
+Without JavaScript both are shown, one under the other.
+
+To make your own, build Bender and ask the AOT compiler to keep its C output:
+
+```sh
+build/bender --aot showcase.ben --native -S -o showcase
+```
+
+`--aot` compiles the script to an executable, `--native` adds the native tier,
+and `-S` stops after writing C source instead of invoking the C compiler.
+The generated native code lands in `showcase-native/native.c`.
+
+> NOTE: The C is large because it carries bookkeeping that keeps native code
+> and the bytecode VM interchangeable: a poll that lets other fibers run,
+> guards that fall back to the VM, and counters. The excerpts below keep the
+> lines that do the work and mark the rest with `/* ... */`.
+
+## A numeric loop
+
+A `while` loop that adds up the numbers below `n`.
+
+```bend
+(defn sum-to [n]
+  (var acc 0)
+  (var i 0)
+  (while (< i n)
+    (set acc (+ acc i))
+    (set i (+ i 1)))
+  acc)
+
+(sum-to 100)
+--- caption
+a loop with two counters
+--- result
+4950
+--- c
+double nxn_ = bender_unwrap_number(s[0]), nxsum_ = bender_unwrap_number(s[1]), nxi_ = bender_unwrap_number(s[2]);
+/* ... range guard: otherwise fall back to the VM ... */
+while (1) {
+  int nxcondition_ = nxi_ < nxn_;
+  /* ... */
+  NX_RETIRE(2); NX_RETIRE(3);
+  if (!nxcondition_) break;
+  nxsum_ += nxi_; NX_RETIRE(4);
+  /* ... */
+  nxi_ += 1.0; NX_RETIRE(5);
+  /* ... */
+  NX_TICK(); NX_TICK(); NX_TICK(); NX_EDGE();
+  if (bender_native_poll(1)) {
+    s[1] = bender_wrap_number(nxsum_); s[2] = bender_wrap_number(nxi_);
+    s[3] = bender_wrap_true(); NX_EXIT(6,BENDER_NATIVE_INTERRUPT);
+  }
+  /* ... */
+}
+--- c-label
+C (generated)
+--- note
+The three variables become C doubles and the loop is a C while. The poll lets the scheduler interrupt a long loop.
+```
+
+What you are looking at is a generated *frame executor*: C code that runs one
+function's bytecode with the numbers kept in C variables instead of boxed
+values. The statement `nxsum_ += nxi_;` is `(set acc (+ acc i))`, and
+`nxi_ += 1.0;` is `(set i (+ i 1))`. Before the loop starts the executor checks
+that its inputs are numbers in a range it can prove safe, and falls back to the
+VM otherwise, so a huge `n` still gives the right answer, just not at C speed.
+
+## A record field access
+
+`defrecord` gives a type with named fields in a fixed layout (see
+[Records](records.md)). Reading a field with `(p :x)` inside a loop stays in
+native code.
+
+```bend
+(defrecord Point [x :f64 y :f64])
+
+(defn sum-x [p n]
+  (var acc 0)
+  (var i 0)
+  (while (< i n)
+    (set acc (+ acc (p :x)))
+    (set i (+ i 1)))
+  acc)
+
+(sum-x (Point 1.5 2) 10)
+--- caption
+add a record's :x field ten times
+--- result
+15
+--- c
+  Bender nxargv_[1]; nxargv_[0] = d->constants[0];
+  int32_t nxargc_ = 1;
+  BenderCFunction nxfn_ = NULL;
+  switch (bender_type(nxcallee_)) {
+  /* ... function, cfunction, struct and table cases ... */
+  case BENDER_ABSTRACT: {
+    Bender nxrc_; if (nxargc_ == 1 && (bender_record_native_get(nxcallee_, nxargv_[0], &nxrc_))) {
+      if (bender_native_poll(1)) { NX_EXIT(4, BENDER_NATIVE_INTERRUPT); }
+      s[5] = nxrc_; f->stacktop = f->stackstart; goto L5; }
+    break; }
+--- c-label
+C (generated)
+--- note
+(p :x) is a call whose callee is the record, so the generated code switches on the callee's type. A record is an abstract object, and bender_record_native_get reads the field.
+```
+
+`d->constants[0]` is the keyword `:x`. If `p` turns out not to be a record, the
+`break` leaves the switch and the VM handles the call the ordinary way, so the
+code works for tables and structs too.
+
+> NOTE: Numeric record fields such as `:f64` are still boxed when they are
+> read: the records guide lists unboxed field access in native kernels as
+> planned work.
+
+## A self-recursive function
+
+The textbook definition of Fibonacci calls itself twice.
+
+```bend
+(defn fib [n]
+  (if (< n 2)
+    n
+    (+ (fib (- n 1)) (fib (- n 2)))))
+
+(fib 20)
+--- caption
+naive recursion
+--- result
+6765
+--- c
+static NrgRet nr2_level(NrgCtx *c, int k, double a0, NrgCount q) {
+    /* ... */
+    s0 = a0;
+ L0: __attribute__((unused));
+    b2 = __builtin_isless(s0, 2.0);
+    if (!b2) goto L4;
+    return (NrgRet){s0, q};
+ L4: __attribute__((unused));
+    s3 = s0 - 1.0;
+    /* self-call site 0 at pc 5 */
+    /* ... depth check and quantum poll ... */
+    { NrgRet r_ = nr2_level(c, k + 1, s3, q);
+      /* ... */
+      s4 = r_.r; q = r_.q; NRG_COUNT(NRG_EV_POP, 0); }
+ L6: __attribute__((unused));
+    s3 = s0 - 2.0;
+    /* self-call site 1 at pc 7 */
+    /* ... depth check and quantum poll ... */
+    { NrgRet r_ = nr2_level(c, k + 1, s3, q);
+      /* ... */
+      s5 = r_.r; q = r_.q; NRG_COUNT(NRG_EV_POP, 1); }
+ L8: __attribute__((unused));
+    s3 = s4 + s5;
+    return (NrgRet){s3, q};
+--- c-label
+C (generated)
+--- note
+The recursion is real C recursion: each level is a call to nr2_level, with the values kept in C doubles.
+```
+
+Compare the structure: `(< n 2)` is `__builtin_isless(s0, 2.0)`, the base case is
+the early `return`, and the two recursive calls are the two calls to
+`nr2_level`. The part this page elides is what makes it a Bender function and
+not just C: before each call there is a depth check and a poll, so deep
+recursion hands control back to the VM and fibers can still be preempted, and
+the call frames are written out only when control leaves the executor.
+
+> WARNING: This is native recursion, not a loop. A function that calls itself
+> in tail position, such as `(defn fact [n acc] (if (<= n 1) acc (fact (- n 1) (* acc n))))`,
+> is not turned into a jump by this build: its bytecode still ends in a `tcall`
+> through the function's own binding, and the native tier skips it. Check the
+> `native-skip` lines that `--aot --native` prints to see what was and was not
+> compiled.
+
+## Where to go next
+
+- [Getting started](getting-started.md) shows the whole path from source to
+  executable.
+- [Records](records.md) describes the object layout used above.
+- The native tier's internals are in `docs/internals/native-loop-executors.md`
+  and `docs/internals/native-recursive-executor-design.md`.

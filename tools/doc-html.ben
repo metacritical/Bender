@@ -6,11 +6,18 @@
 #   module {:id :title :doc :items :origin}   origin is :core, :bundled or :project
 #   guide  {:id :title :section :text}        Markdown source
 #   item   {:name :kind :sig :doc :file :line :module}   (see doc-extract)
+#
+# Page shell and navigation: doc-chrome.ben. Home and 404: doc-home.ben.
+# Styles and scripts: doc-assets.ben (doc-theme*.ben). Split panes: doc-bend.ben.
 
 (import ./doc-markdown :as md)
 (import ./doc-search :as search)
 (import ./doc-assets :as assets)
 (import ./doc-highlight :as hl)
+(import ./doc-bend :as bend)
+(import ./doc-chrome :as chrome)
+(import ./doc-home :as home)
+(import ./doc-mascot :as mascot)
 
 # --- names, ids and links ---------------------------------------------------
 
@@ -23,8 +30,8 @@
                       (string/format "_%02x" c))))
        (string/join)))
 
-(defn module-href [m] (string "m-" (m :id) ".html"))
-(defn guide-href [g] (if (= (g :id) "index") "index.html" (string "g-" (g :id) ".html")))
+(def module-href chrome/module-href)
+(def guide-href chrome/guide-href)
 (defn item-href [m item] (string (module-href m) "#" (item-id (item :name))))
 
 (defn name-index
@@ -58,87 +65,85 @@
       (when-let [href head]
         (string "<a class=\"xref\" href=\"" (md/escape href) "\"><code>" (md/escape code) "</code></a>")))))
 
-# --- page chrome ------------------------------------------------------------
-
-(defn- sidebar [site current]
-  (def link (fn [href lbl]
-              (string "<li><a" (if (= href current) " class=\"cur\"" "") " href=\"" href "\">" (md/escape lbl) "</a></li>")))
-  (def section (fn [head xs] (if (empty? xs) "" (string "<h4>" head "</h4><ul>" (string/join xs "") "</ul>"))))
-  (def mods-of (fn [origin] (->> (site :modules) (filter |(= ($ :origin) origin)) (map |(link (module-href $) ($ :title))))))
-  (def guides-of (fn [sec] (->> (site :guides) (filter |(= ($ :section) sec)) (map |(link (guide-href $) ($ :title))))))
-  (string (section "Guides" (guides-of "Guides"))
-          (section "Internals" (guides-of "Internals"))
-          (section "Core API" (mods-of :core))
-          (section "Bundled modules" (mods-of :bundled))
-          (section "Modules" (mods-of :project))
-          (section "Index" [(link "names.html" "All names")])))
-
-(defn- page
-  "Wrap `body` in the shared layout."
-  [site current title body]
-  (string "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
-          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-          "<title>" (md/escape title) " - " (md/escape (site :title)) "</title>"
-          "<link rel=\"stylesheet\" href=\"style.css\">"
-          "<script defer src=\"search-index.js\"></script><script defer src=\"search.js\"></script></head>\n"
-          "<body><header class=\"top\"><a class=\"brand\" href=\"index.html\">" (md/escape (site :title)) "</a>"
-          "<input id=\"q\" type=\"search\" placeholder=\"Search names ( / )\" autocomplete=\"off\" aria-lbl=\"Search\">"
-          "<button id=\"theme\" type=\"button\" aria-lbl=\"Toggle theme\">Theme</button></header>"
-          "<ul id=\"results\" hidden></ul>\n"
-          "<div class=\"layout\"><nav class=\"side\">" (sidebar site current) "</nav>\n<main>\n" body "\n</main></div></body></html>\n"))
+(defn- see-also
+  "Names mentioned in `code` spans of `doc` that are documented elsewhere (not `self`)."
+  [idx text self]
+  (def spans (or (peg/match ~(any (+ (* "`" (<- (some (if-not "`" 1))) "`") 1)) (or text "")) @[]))
+  (def ref-name
+    (fn [t]
+      (let [t (string/trim t)]
+        (if (get idx t)
+          t
+          (when-let [[h] (peg/match ~(* "(" (<- (some (if-not (set " )\n") 1)))) t)]
+            (when (get idx h) h))))))
+  (take 8 (filter |(not= $ self) (distinct (filter truthy? (map ref-name spans))))))
 
 # --- modules and items ------------------------------------------------------
 
-(defn- source-ref [site {:file file :line line}]
-  (when file
-    (let [lbl (if line (string file ":" line) file)
-          url (site :source-url)]
-      (string "<p class=\"src\">Source: "
-              (if url
-                (string "<a href=\"" (md/escape (string url file (if line (string "#L" line) ""))) "\">" (md/escape lbl) "</a>")
-                (string "<code>" (md/escape lbl) "</code>"))
-              "</p>"))))
+(defn- meta-row [site m item]
+  (def {:file file :line line} item)
+  (string "<p class=\"meta\"><span>Module <b><a href=\"" (module-href m) "\">" (md/escape (m :title)) "</a></b></span>"
+          (when file
+            (let [lbl (if line (string file ":" line) file)
+                  url (site :source-url)]
+              (string "<span>Source "
+                      (if url
+                        (string "<a href=\"" (md/escape (string url file (if line (string "#L" line) ""))) "\">" (md/escape lbl) "</a>")
+                        (string "<code>" (md/escape lbl) "</code>"))
+                      "</span>")))
+          "</p>"))
 
 # Runnable examples: `# => VALUE` is the result shown. Skipped examples
-# (`# => :skip`) show their code only.
+# (`# => :skip`) show their code only. A leading `# comment` line becomes the
+# caption of the pane.
+(defn- split-caption [code]
+  (def lines (string/split "\n" code))
+  (if (and (> (length lines) 1) (string/has-prefix? "#" (first lines)))
+    [(string/trim (string/triml (first lines) "#")) (string/join (drop 1 lines) "\n")]
+    [nil code]))
+
 (defn- example-html [ex]
-  (string "<div class=\"example\"><pre class=\"code\"><code class=\"lang-bender\">"
-          (hl/highlight (ex :code)) "</code></pre>"
-          (if (ex :skip) ""
-            (string "<pre class=\"result\"><code>" (md/escape (string "=> " (ex :expected))) "</code></pre>"))
-          "</div>"))
+  (def [caption code] (split-caption (ex :code)))
+  (bend/bend-html {:src code :caption caption :class (if (ex :skip) "example solo" "example")
+                   :result (unless (ex :skip) (string (ex :expected)))}))
 
 (defn- examples-html [exs]
   (if (empty? exs)
     ""
-    (string "<div class=\"examples\"><h4>Examples</h4>"
-            (string/join (map example-html exs) "") "</div>")))
+    (string "<div class=\"examples\"><h4>Examples</h4>" (string/join (map example-html exs) "") "</div>")))
 
-(defn- item-html [site render-doc item]
+(defn- item-html [site idx render-doc m item]
   (def id (item-id (item :name)))
-  (string "<section class=\"item\" id=\"" id "\"><h3><a class=\"anchor\" href=\"#" id "\">" (md/escape (item :name)) "</a>"
-          "<span class=\"kind k-" (item :kind) "\">" (item :kind) (if (item :private) " (private)" "") "</span></h3>"
-          (if (item :sig) (string "<div class=\"sig\">" (md/escape (item :sig)) "</div>") "")
+  (def refs (see-also idx (item :doc) (item :name)))
+  (string "<section class=\"entry\" id=\"" id "\"><div class=\"entry-head\"><h3><a class=\"anchor\" href=\"#" id "\">" (md/escape (item :name)) "</a></h3>"
+          "<span class=\"kind k-" (item :kind) "\">" (item :kind) (if (item :private) " (private)" "") "</span></div>"
+          "<div class=\"syntax\"><small>SYNTAX</small><pre><code class=\"sig\">" (hl/highlight (or (item :sig) (item :name))) "</code></pre></div>"
+          (meta-row site m item)
+          "<div class=\"entry-body\">"
           (if (empty? (or (item :doc) ""))
             "<p class=\"nodoc\">No documentation.</p>"
             (string "<div class=\"doc\">" (render-doc (item :doc)) "</div>"))
           (examples-html (or (item :examples) @[]))
-          (or (source-ref site item) "")
-          "</section>"))
+          (if (empty? refs) ""
+            (string "<p class=\"seealso\"><b>See also</b> "
+                    (string/join (map |(string "<a href=\"" (md/escape (idx $)) "\"><code>" (md/escape $) "</code></a>") refs) " ") "</p>"))
+          "</div></section>"))
 
-(defn- module-page [site render-doc m]
+(defn- module-page [site idx render-doc m]
   (def items (sort-by |($ :name) (m :items)))
   (def undocumented (count |(empty? (or ($ :doc) "")) items))
-  (page site (module-href m) (m :title)
-        (string "<h1>" (md/escape (m :title)) "</h1>\n"
-                (if (empty? (or (m :doc) "")) "" (string "<div class=\"doc\">" (render-doc (m :doc)) "</div>\n"))
-                (if (m :overview) (string "<div class=\"overview\">" (render-doc (m :overview) true) "</div>\n") "")
+  (chrome/page site (module-href m) (m :title)
+        (string "<p class=\"eyebrow\">" (case (m :origin) :core "Core API" :bundled "Bundled module" "Module") "</p>"
+                "<h1>" (md/escape (m :title)) "</h1>\n"
+                (if (empty? (or (m :doc) "")) "" (string "<div class=\"doc lead-doc\">" (render-doc (m :doc)) "</div>\n"))
+                (if (m :overview) (string "<div class=\"overview prose\">" (render-doc (m :overview) true) "</div>\n") "")
                 "<p class=\"muted\">" (length items) " names"
                 (if (pos? undocumented) (string ", " undocumented " without documentation") "") ".</p>\n"
                 "<h2>Names</h2><ul class=\"names\">"
                 (string/join (map |(string "<li><a href=\"#" (item-id ($ :name)) "\"><code>" (md/escape ($ :name)) "</code></a></li>") items))
                 "</ul>\n<h2>Reference</h2>\n"
-                (string/join (map |(item-html site render-doc $) items) "\n"))))
+                (string/join (map |(item-html site idx render-doc m $) items) "\n"))
+        {:kind "module"}))
 
 (defn- names-page [site]
   (def entries (->> (site :modules)
@@ -147,7 +152,7 @@
   (def letter (fn [[it _]] (string/ascii-upper (string/slice (it :name) 0 1))))
   (def groups (partition-by letter entries))
   (def lbl (fn [g] (let [l (letter (first g))] (if (peg/match ~(range "AZ") l) l "#"))))
-  (page site "names.html" "All names"
+  (chrome/page site "names.html" "All names"
         (string "<h1>All names</h1><p class=\"letters\">"
                 (string/join (map |(string "<a href=\"#L" (item-id (lbl $)) "\">" (lbl $) "</a>") groups))
                 "</p>"
@@ -158,17 +163,13 @@
                                                      (string "<li><a href=\"" (item-href m it) "\"><code>" (md/escape (it :name)) "</code></a> <span class=\"muted\">" (it :kind) "</span></li>"))
                                                    g))
                                  "</ul>"))
-                       groups)))))
+                       groups)))
+        {:kind "names"}))
 
-(defn- home-body [site render-doc]
-  (def intro (find |(= ($ :id) "index") (site :guides)))
-  (def row (fn [m] (string "<tr><td><a href=\"" (module-href m) "\">" (md/escape (m :title)) "</a></td><td>" (length (m :items)) "</td><td>"
-                           (md/escape (search/summary (m :doc))) "</td></tr>")))
-  (string (if intro (render-doc (intro :text) true) (string "<h1>" (md/escape (site :title)) "</h1>"))
-          "\n<h2>Modules</h2><table><thead><tr><th>Module</th><th>Names</th><th>About</th></tr></thead><tbody>"
-          (string/join (map row (site :modules)))
-          "</tbody></table>"
-          "<p><a href=\"names.html\">Browse all names alphabetically</a>.</p>"))
+(defn- guide-page [site render-doc g]
+  (chrome/page site (guide-href g) (g :title)
+               (string "<p class=\"eyebrow\">" (md/escape (g :section)) "</p>" (render-doc (g :text) true) (chrome/pager site g))
+               {:kind "guide" :toc (md/headings (g :text))}))
 
 # --- the whole site ---------------------------------------------------------
 
@@ -194,14 +195,16 @@
                         {:link (linker idx) :indent-code true}))))
   (def rows (mapcat (fn [m] (search/index-rows (filter |(not ($ :private)) (m :items)) |(item-href m $))) (site :modules)))
   (array/concat
-    @[["index.html" (page site "index.html" (site :title) (home-body site render-doc))]
+    @[["index.html" (home/home-page site render-doc)]
+      ["404.html" (home/lost-page site)]
       ["names.html" (names-page site)]
       ["style.css" assets/css]
       ["search.js" assets/js]
+      ["bender.svg" mascot/logo-svg]
       ["search-index.json" (search/index-json rows)]
       ["search-index.js" (search/index-js rows)]
       [".nojekyll" ""]]
-    (map |[(module-href $) (module-page site render-doc $)] (site :modules))
+    (map |[(module-href $) (module-page site idx render-doc $)] (site :modules))
     (->> (site :guides)
          (filter |(not= ($ :id) "index"))
-         (map |[(guide-href $) (page site (guide-href $) ($ :title) (render-doc ($ :text) true))]))))
+         (map |[(guide-href $) (guide-page site render-doc $)]))))

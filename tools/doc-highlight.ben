@@ -58,3 +58,40 @@
   "HTML for the Bender source `code`, with the tok-* spans described above."
   [code]
   (or (first (peg/match tokens (string code))) ""))
+
+# --- C (generated code shown next to Bender source) -------------------------
+# Classes: tok-com comments, tok-str strings and chars, tok-num numbers,
+# tok-kw C keywords, tok-type type names (stdint, Bender*, ...), tok-pre
+# preprocessor lines. Identifiers are left unwrapped.
+
+(def- c-keywords
+  {"if" true "else" true "while" true "for" true "do" true "return" true "break" true
+   "continue" true "goto" true "switch" true "case" true "default" true "static" true
+   "const" true "inline" true "sizeof" true "extern" true "struct" true "typedef" true})
+
+(def- c-types
+  {"int" true "double" true "float" true "void" true "char" true "long" true "short" true
+   "unsigned" true "signed" true "Bender" true})
+
+(defn- classify-c [w]
+  (cond
+    (get c-keywords w) (span "kw" w)
+    (or (get c-types w) (string/has-suffix? "_t" w) (string/has-prefix? "Bender" w)) (span "type" w)
+    (escape w)))
+
+(def- c-tokens
+  (peg/compile
+    ~{:block (cmt (<- (* "/*" (any (if-not "*/" 1)) (+ "*/" -1))) ,|(span "com" $))
+      :line (cmt (<- (* "//" (any (if-not "\n" 1)))) ,|(span "com" $))
+      :pre (cmt (<- (* "#" (any (if-not "\n" 1)))) ,|(span "pre" $))
+      :string (cmt (<- (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) "\"")) ,|(span "str" $))
+      :char (cmt (<- (* "'" (any (+ (* "\\" 1) (if-not (set "'\\") 1))) "'")) ,|(span "str" $))
+      :number (cmt (<- (* (range "09") (any (+ (range "09" "af" "AF") (set ".xX_"))))) ,|(span "num" $))
+      :word (cmt (<- (* (+ (range "az" "AZ") "_") (any (+ (range "az" "AZ" "09") "_")))) ,classify-c)
+      :one (cmt (<- 1) ,escape)
+      :main (% (any (+ :block :line :pre :string :char :number :word :one)))}))
+
+(defn highlight-c
+  "HTML for the C source `code`, with the tok-* spans described above."
+  [code]
+  (or (first (peg/match c-tokens (string code))) ""))
