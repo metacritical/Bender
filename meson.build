@@ -653,6 +653,7 @@ install_data(
   'tools/native-call-edge.ben',
   'tools/loop-executor-shift.ben',
   'tools/loop-executor-tvec.ben',
+  'tools/loop-executor-record.ben',
   'tools/native-main-select.ben',
   'tools/native-numeric-loop.ben',
   'tools/native-tuple-read.ben',

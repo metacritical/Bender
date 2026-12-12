@@ -127,3 +127,23 @@ Records live in the GC heap like arrays and tables. Records up to 512 bytes
 path. Every `:value` store into an existing record goes through the
 generational write barrier; numeric stores never do. Records are mutable, so
 messages between procs and lanes always copy them.
+
+## Performance
+
+Field reads and writes with a keyword written at the access site take a
+fast path in the interpreter: `(n :l)`, `(get n :l)`, `(in n :l)` and
+`(put n :l v)` (also `(set (n :l) v)`). The field is found through a small
+perfect hash built when the type is defined, then loaded or stored with the
+same conversion rules as everywhere else. Unknown fields, rejected numeric
+stores and 64-bit reads past 2^53 fall back to the ordinary path, so results
+and error messages are the same either way.
+
+In `--native` images, loops that read or write record fields stay in native
+code (`bender_record_native_get`/`put`, the same code as the interpreter's
+fast path). This is automatic for programs that define records; it needs no
+flag or hint. A loop that meets a non-record value at a field access returns
+to the interpreter for that access.
+
+Numeric fields are still boxed on every read: unboxed record slots in
+native numeric kernels are planned (records design, step 9).
+

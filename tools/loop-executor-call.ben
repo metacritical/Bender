@@ -19,6 +19,7 @@
 # program's gensyms (test-callgraph-golden).
 
 (import ./loop-executor-tvec :as tvec-lower)
+(import ./loop-executor-record :as record-lower)
 (import ./native-call-edge :as call-edge)
 
 # AI-authored (S4, part b): emit-time switch for direct calls of pure C
@@ -418,7 +419,9 @@
       (out "      goto L" (string (+ k 1)) ";")
       (out "    }")
       (out "    break; }")
-      (tvec-lower/callable out k a argv0)
+      (if (record-lower/enabled?)
+        (record-lower/callable out k a argv0 tvec-lower/enabled)
+        (tvec-lower/callable out k a argv0))
       (out "  default: break;")
       (out "  }")
       (out "  if (nxfn_) {")

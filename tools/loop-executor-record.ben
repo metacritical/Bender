@@ -1,0 +1,77 @@
+# AI-authored record field access in native loop executors (records step 8,
+# docs/internals/records-design.md section 10, tier N1). Every access calls
+# the runtime's bender_record_native_get / bender_record_native_put, which
+# are built from src/core/record_fast.h, the same text as the VM's GET/IN/
+# PUT and call-superinstruction probes, so the result is bit-exact with the
+# VM by construction. Status 0 (not a record, unknown field, a 64-bit field
+# past 2^53, a rejected numeric store, a heap :value store under a live
+# strict heap) changed nothing: the executor exits at the instruction's
+# original PC and the VM performs it, errors included.
+#
+# Automatic: on whenever the program being compiled references a record
+# type or record (callgraph sets :native-records from the function
+# constants), off otherwise, so programs without records get byte-identical
+# executors. Avoid gensym-producing macros (and, or, each, try, ...) in this
+# module even when unused: loading it must not advance the gensym counter
+# (callgraph golden identity), as in loop-executor-tvec.ben.
+
+# A unit thunk that runs defrecord holds the record/define cfunction as a
+# constant (callgraph compiles units without running them); images and
+# evaluated code may hold the type objects or records themselves.
+(defn- record-constant? [c]
+  (if (= c record/define) true
+    (if (= :core/record-type (type c)) true (record? c))))
+
+(defn program-uses-records?
+  "True when any function constant in defs (callgraph's id -> {:d disasm})
+  is record/define, a record type object or a record."
+  [defs]
+  (var found false)
+  (var i 0)
+  (while (if found false (< i (length defs)))
+    (def info (get defs i))
+    (def d (if info (get info :d) nil))
+    (def cs (if d (get d :constants) nil))
+    (var j 0)
+    (while (if cs (if found false (< j (length cs))) false)
+      (if (record-constant? (get cs j)) (set found true))
+      (set j (+ j 1)))
+    (set i (+ i 1)))
+  found)
+
+(defn enabled? [] (if (dyn :native-records) true false))
+
+(defn declarations [out]
+  (if (enabled?)
+    (out "extern int bender_record_native_get(Bender, Bender, Bender *);\nextern int bender_record_native_put(Bender, Bender, Bender);")))
+
+# `get`: one more arm before the boundary, after arrays, tuples, buffers and
+# pure-key tables (a record is none of them, so their order is unchanged).
+(defn get-arm [out a]
+  (if (enabled?)
+    (out "    else if (bender_record_native_get(nxds_, nxkey_, &nxout_)) s[" (string a) "] = nxout_;")))
+
+# `in` with a non-number key: a record field read, else the boundary.
+# `in` and `get` agree on a hit (the field value); a miss raises or returns
+# nil in the VM.
+(defn in-miss [k a c z]
+  (if (enabled?)
+    (string "{ Bender nxrv_; if (bender_record_native_get(s[" c "], s[" z "], &nxrv_)) { s[" a "] = nxrv_; goto L" (+ k 1) "; } NX_BOUNDARY(" k "); }")
+    (string "NX_BOUNDARY(" k "); ")))
+
+# `put`: a last term in the store chain. The PC is already committed, so
+# the barrier sees this instruction.
+(defn put-term [out]
+  (if (enabled?)
+    (out "      !bender_record_native_put(nxds_, nxkey_, nxval_) &&")))
+
+# Callable records, (n :field): the call ladder's abstract arm. With the
+# typed-vector lowering on too, one arm serves both (a C switch has one
+# BENDER_ABSTRACT case).
+(defn callable [out k a argv0 tvec-enabled]
+  (out "  case BENDER_ABSTRACT: {")
+  (out "    Bender nxrc_; if (nxargc_ == 1 && (bender_record_native_get(nxcallee_, " argv0 ", &nxrc_)"
+       (if tvec-enabled (string " || tv_inline_get(nxcallee_, " argv0 ", &nxrc_)") "") ")) {")
+  (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+  (out "      s[" (string a) "] = nxrc_; f->stacktop = f->stackstart; goto L" (string (+ k 1)) "; }")
+  (out "    break; }"))

@@ -1,0 +1,60 @@
+# AI-authored record native-executor fixture (records step 8). Field reads
+# and writes in executor loops call bender_record_native_get/put (built from
+# src/core/record_fast.h, the VM's probe text); every miss (non-record
+# receivers, unknown fields, rejected stores, 64-bit reads past 2^53) exits
+# to the VM at the original PC. test/suite-native-record.sh runs this file in
+# the VM and as a native image and requires identical output.
+(defrecord P [x :f64 y :s32 k :u8 w :u64 next])
+
+(defn rec-get-sum [v n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (get v :x)) (+= s (get v :y)) (++ i)) s)
+(defn rec-call-sum [v n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (v :x)) (+= s (v :k)) (++ i)) s)
+(defn rec-in-sum [v n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (in v :y)) (++ i)) s)
+(defn rec-put-loop [v n]
+  (var i 0)
+  (while (< i n) (put v :x (* 0.5 i)) (put v :k i) (++ i)) v)
+(defn rec-list-sum [node]
+  (var s 0) (var p node)
+  (while p (+= s (p :x)) (set p (p :next))) s)
+(defn rec-mixed-sum [items]
+  (var s 0) (var i 0)
+  (while (< i (length items)) (+= s (get (in items i) :x 0)) (++ i)) s)
+(defn rec-link-loop [nodes]
+  (var i 1)
+  (while (< i (length nodes)) (put (in nodes i) :next (in nodes (- i 1))) (++ i)) nodes)
+(defn rec-field-loop [v ks]
+  (var s 0) (var i 0)
+  (while (< i (length ks)) (def f (get v (in ks i))) (if (number? f) (+= s f)) (++ i)) s)
+
+(defn mk [i] (P (* 1.5 i) (- i) (% i 256) i nil))
+(def v (mk 3))
+(print "get-sum " (rec-get-sum v 1000))
+(print "call-sum " (rec-call-sum v 1000))
+(print "in-sum " (rec-in-sum v 1000))
+(rec-put-loop v 200)
+(print "put-loop " (v :x) " " (v :k))
+(print "put u8 range " (string/format "%q" (protect (rec-put-loop (mk 1) 300))))
+(def nodes (map mk (range 500)))
+(rec-link-loop nodes)
+(print "list-sum " (rec-list-sum (last nodes)))
+(print "mixed " (rec-mixed-sum @[(mk 1) @{:x 10} {:x 100} (mk 2) @[1] nil (tvec/new :f64 2) (mk 4)]))
+(print "fields " (rec-field-loop (mk 7) [:x :y :k :w :nope 'x 0 nil :next]))
+(def big (P 0 0 0 (int/u64 "9007199254740993") nil))
+(print "u64 big " (string/format "%q" (protect (rec-field-loop big [:x :w]))))
+(print "unknown put " (string/format "%q" (protect (rec-link-loop @[(mk 1) @{:next 1} (P 1 2 3 4 nil)]))))
+(print "non-record call " (string/format "%q" (protect (rec-call-sum @{:x 1 :k 2} 3))))
+(print "struct list " (string/format "%q" (protect (rec-list-sum {:x 1 :next {:x 2 :next nil}}))))
+
+# Executor ids 1-8 are the loops above, in order; the runner checks the
+# manifest and that each was entered.
+(when (get (curenv) 'executor-stats)
+  (def stats ((get (curenv) 'executor-stats) :value))
+  (for id 1 9
+    (def counts (stats id))
+    (print "image-executor " id " entries=" (counts 0) " vmexits=" (counts 4))
+    (assert (> (counts 0) 0) (string "record executor " id " never entered"))))

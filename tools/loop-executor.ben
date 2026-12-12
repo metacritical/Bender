@@ -11,6 +11,7 @@
 (import ./loop-executor-call :as call-ladder)
 (import ./loop-executor-shift :as shift-lower)
 (import ./loop-executor-tvec :as tvec-lower)
+(import ./loop-executor-record :as record-lower)
 (import ./native-numeric-loop :as numeric-loop)
 
 # Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
@@ -335,6 +336,7 @@ static inline int nx_checkint(Bender x) {
   # nx_int_rem: the executor's and its loop strips' exact `%` fast path.
   (if (exact-divide/uses-rem? (d :bytecode)) (out exact-divide/int-rem))
   (tvec-lower/declarations out)
+  (record-lower/declarations out)
   (when numeric-loop? (out "#include <float.h>"))
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
@@ -565,7 +567,7 @@ static inline int nx_checkint(Bender x) {
                        (string "bender_unwrap_number(s[" z "])")))
         (out "{ Bender nxds_ = s[" (string c) "];")
         (unless (= op 'inim)
-          (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { NX_BOUNDARY(" (string k) "); }"))
+          (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { " (record-lower/in-miss k a c z) "}"))
         # Range first: converting an out-of-range or NaN double to int32 is UB.
         (out "double nxk_ = " keyexpr ";")
         (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { NX_BOUNDARY(" (string k) "); }")
@@ -616,6 +618,7 @@ static inline int nx_checkint(Bender x) {
         (out "  } else {")
         (out "    Bender nxout_;")
         (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (string a) "] = nxout_;")
+        (record-lower/get-arm out a)
         (out "    else NX_BOUNDARY(" (string k) ");")
         (out "  } }"))
 
@@ -660,6 +663,7 @@ static inline int nx_checkint(Bender x) {
         (out "  bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
         (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
         (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+        (record-lower/put-term out)
         (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
         (out "    NX_BOUNDARY(" (string k) ");")
         (out "  } }"))
