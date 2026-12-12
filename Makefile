@@ -669,6 +669,23 @@ $(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_TARGET_OBJECTS) $(BE
 TEST_SCRIPTS=$(wildcard test/suite*.ben)
 EXAMPLE_SCRIPTS=$(wildcard examples/*.ben)
 
+# AI-authored: `make test` runs each suite/example as its own log-capturing
+# job. Suites that must not share the machine with other jobs (timing- or
+# CPU-sensitive) are listed in TEST_SERIAL_SUITES and run one at a time after
+# the parallel group. Override with TEST_SERIAL_SUITES=.
+# suite-pid-directory spawns 100000 procs and asserts the lane registries are
+# back to baseline; it failed (0 vs 1) when run beside other CPU-heavy jobs.
+TEST_SERIAL_SUITES ?= suite-pid-directory.ben
+TEST_SERIAL_SCRIPTS=$(addprefix test/,$(TEST_SERIAL_SUITES))
+TEST_PARALLEL_SCRIPTS=$(filter-out $(TEST_SERIAL_SCRIPTS),$(TEST_SCRIPTS))
+TEST_LOG_DIR=build/test-logs
+# The longest suites start first so they do not become the tail of the run
+# (ordering only; every suite still runs).
+TEST_SLOW_SUITES=suite-linalg.ben suite-gc-deep-compile-overflow.ben suite-callgraph.ben suite-lane-code-cache-cleanup.ben suite-lanes.ben suite-aot-multiseed.ben suite-native-loop-strip.ben suite-autopgo.ben
+TEST_SLOW_LOGS=$(filter $(patsubst test/%,$(TEST_LOG_DIR)/test/%.log,$(addprefix test/,$(TEST_SLOW_SUITES))),$(TEST_PARALLEL_LOGS))
+TEST_PARALLEL_LOGS=$(patsubst test/%,$(TEST_LOG_DIR)/test/%.log,$(TEST_PARALLEL_SCRIPTS))
+TEST_EXAMPLE_LOGS=$(patsubst examples/%,$(TEST_LOG_DIR)/examples/%.log,$(EXAMPLE_SCRIPTS))
+
 repl: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET)
 
@@ -1085,23 +1102,26 @@ test-arena-trim-accounting: $(BENDERCONF_HEADER)
 # pair with -DBENDER_ALLOC_COUNT so the work-counter mirror is always checked.
 .PHONY: test-gc-alloc-fast-parity
 test-gc-alloc-fast-parity: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	@# AI-authored: the four independent compiles run concurrently (same commands).
+	@rc=0; \
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
 		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
-		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity & p1=$$!; \
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
 		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
-		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity & p2=$$!; \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -Isrc/core $(LDFLAGS) \
+		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity-count & p3=$$!; \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
+		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity-count & p4=$$!; \
+	wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc
 	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-fast-parity > build/test-gc-alloc-fast-parity.out
 	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-slow-parity > build/test-gc-alloc-slow-parity.out
 	cmp build/test-gc-alloc-fast-parity.out build/test-gc-alloc-slow-parity.out
 	BENDER_LANES=0 BENDER_HEAP_VERIFY=1 $(RUN) ./build/test-gc-alloc-fast-parity > build/test-gc-alloc-fast-parity.verify.out
 	cmp build/test-gc-alloc-fast-parity.out build/test-gc-alloc-fast-parity.verify.out
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -Isrc/core $(LDFLAGS) \
-		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
-		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity-count
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
-		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
-		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity-count
 	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-fast-parity-count > build/test-gc-alloc-fast-parity-count.out
 	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-slow-parity-count > build/test-gc-alloc-slow-parity-count.out
 	cmp build/test-gc-alloc-fast-parity-count.out build/test-gc-alloc-slow-parity-count.out
@@ -1116,14 +1136,17 @@ SWEEP_PAGE_PARITY_SRC = -DSWEEP_PAGE_CACHE_AMALGAMATION='"$(abspath build/c/bend
 	test/c/test-gc-sweep-page-cache-parity.c
 .PHONY: test-gc-sweep-page-cache-parity
 test-gc-sweep-page-cache-parity: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	@# AI-authored: the four independent compiles run concurrently (same commands).
+	@rc=0; \
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
-		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-on
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-on & p1=$$!; \
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_SWEEP_PAGE_CACHE=0 -Isrc/core $(LDFLAGS) \
-		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-off
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-off & p2=$$!; \
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_SWEEP_PAGE_COUNT -Isrc/core $(LDFLAGS) \
-		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-on-count
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-on-count & p3=$$!; \
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_SWEEP_PAGE_COUNT -DBENDER_GC_SWEEP_PAGE_CACHE=0 -Isrc/core $(LDFLAGS) \
-		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-off-count
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-off-count & p4=$$!; \
+	wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc
 	for arena in 1 0; do \
 		for v in on off on-count off-count; do \
 			BENDER_LANES=0 BENDER_GC_ARENA=$$arena $(RUN) ./build/test-gc-sweep-page-cache-$$v \
@@ -1214,7 +1237,7 @@ test-gc-pause-report:
 	@$(PYTHON) test/test-gc-pause-report.py
 
 ifeq ($(findstring MINGW,$(UNAME)),)
-test: test-gc-pause-report
+test-parallel-group: test-gc-pause-report
 endif
 
 # AI-authored private C1 diagnostic contracts; no language API or lowering.
@@ -1363,10 +1386,42 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros test-aot-clj
-	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
-	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
+# AI-authored: `make test` runs its gates in parallel. `test` itself only picks
+# a job count (see below) and re-invokes make on `test-all`. The fixture
+# targets and one log-capturing job per suite/example form the parallel group;
+# suites that need exclusive CPU run afterwards, one at a time (the serial
+# group, TEST_SERIAL_SUITES). Everything `make test` ran before still runs.
+test-parallel-group: test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
+
+# (TEST_SERIAL_SUITES, TEST_*_LOGS: defined with TEST_SCRIPTS above.)
+# A log is never "up to date": every `make test` reruns every suite.
+.PHONY: test-force
+test-force:
+
+$(TEST_LOG_DIR)/test/%.log: test/% $(BENDER_TARGET) test-force
+	@sh test/run-logged.sh test/$* $@ $(RUN) ./$(BENDER_TARGET) test/$*
+
+$(TEST_LOG_DIR)/examples/%.log: examples/% $(BENDER_TARGET) test-force
+	@sh test/run-logged.sh examples/$* $@ $(RUN) ./$(BENDER_TARGET) -k examples/$*
+
+# The serial group waits (order-only) for the whole parallel group.
+.PHONY: test-serial-suites test-parallel-group test-all
+test-serial-suites: $(BENDER_TARGET) | test-parallel-group
+	@for f in $(TEST_SERIAL_SCRIPTS); do \
+	  sh test/run-logged.sh $$f $(TEST_LOG_DIR)/$$f.log $(RUN) ./$(BENDER_TARGET) $$f || exit 1; \
+	done
+
+test-all: test-parallel-group test-serial-suites
+
+# `make test` chooses its own parallelism: TEST_JOBS (default: the CPU count),
+# unless the caller already passed -j (then that wins). TEST_JOBS=1 is serial.
+TEST_JOBS ?= $(shell sh test/cpu-count.sh)
+test:
+	@case "$(MAKEFLAGS)" in \
+	  *jobserver*|*-j[0-9]*|*' -j '*|*' -j') $(MAKE) test-all ;; \
+	  *) if test '$(TEST_JOBS)' -gt 1; then $(MAKE) -j$(TEST_JOBS) test-all; else $(MAKE) test-all; fi ;; \
+	esac
 
 # AI-authored stage-C0 analysis-only suite. Keep this in the ordinary test
 # umbrella without selecting any production runtime path.
