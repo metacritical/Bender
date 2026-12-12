@@ -58,6 +58,18 @@ struct BenderRecordType {
     const uint16_t *ref_offsets; /* every :value offset, declaration order */
     uint32_t hash;            /* structural key hash */
     BenderRecordType *bucket_next;
+    /* Field lookup for the VM and native fast paths (record_fast.h), built
+     * at registration by bender_record_build_lookup. field_hashes[i] is
+     * bender_string_calchash of field i's name, the hash a keyword carries
+     * in its string head. lookup (when not NULL) is a perfect hash:
+     * lookup[(h >> lookup_shift) & lookup_mask] is 1 + the only field index
+     * whose hash lands there, or 0. A NULL field_hashes (out of memory)
+     * disables the fast paths for this type; a NULL lookup means a linear
+     * scan of field_hashes. */
+    const uint32_t *field_hashes;
+    const uint16_t *lookup;
+    uint32_t lookup_mask;
+    uint32_t lookup_shift;
 };
 
 /* ---- Registry (record_registry.c) ---- */
@@ -136,6 +148,23 @@ const BenderRecordType *bender_record_type_unwrap(Bender x);
 /* Field keywords (tuple) of a type object's descriptor. */
 Bender bender_record_type_fields(const BenderRecordType *desc);
 void bender_lib_record(BenderTable *env);
+
+/* ---- Fast paths (record_fast.c, record_fast.h) ---- */
+/* Fill field_hashes and the perfect-hash lookup of a new descriptor (under
+ * the registry lock, before publication). Out of memory leaves the fast
+ * paths off for that type; never fails otherwise. */
+void bender_record_build_lookup(BenderRecordType *d);
+/* VM probes at GET/IN/PUT and the one-argument call superinstructions:
+ * typed vectors first, then records. 1: done (*out set / stored, barrier
+ * run); 0: nothing happened, take the generic path. Never raise, allocate
+ * GC memory or call Bender code. */
+int bender_abstract_fast_get(Bender x, Bender key, Bender *out);
+int bender_abstract_fast_put(Bender x, Bender key, Bender value);
+/* Record only (callable records, `(n :field)`). */
+int bender_record_fast_call(Bender x, Bender key, Bender *out);
+/* Native N1 probes (tools/loop-executor-record.ben): the same functions. */
+BENDER_API int bender_record_native_get(Bender x, Bender key, Bender *out);
+BENDER_API int bender_record_native_put(Bender x, Bender key, Bender value);
 
 /* ---- Marshal (record_marshal.c) ---- */
 void bender_record_marshal(void *p, BenderMarshalContext *ctx);

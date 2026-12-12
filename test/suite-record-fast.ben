@@ -1,0 +1,109 @@
+# AI-authored: record VM fast paths (records step 7,
+# docs/internals/records-design.md section 9). Every access below is made
+# twice: at a probing VM site (JOP_GET, JOP_IN, JOP_PUT, CALL_K, CALL_1) and
+# through a var-held core function, which the compiler cannot turn into
+# those instructions, so it always takes the generic path. Results and
+# error messages must agree. test/record-fast-differential.sh compares a
+# whole transcript against a build with the probes compiled out.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var vget get)
+(var vin in)
+(var vput put)
+
+(defn outcome [f] (try [:ok (f)] ([e] [:error (string e)])))
+# Compared as text: NaN results must match too.
+(defn same [a b what]
+  (assert (= (string/format "%q" a) (string/format "%q" b)) (string/format "%s: %q vs %q" what a b)))
+
+(def probe-values
+  [0 1 -1 0.5 -2.5 127 128 255 256 -128 -129 65535 65536 -32769
+   4294967295 4294967296 -2147483649 9007199254740992 9007199254740993
+   1e300 -1e300 3.4028235677973366e38 math/inf (- math/inf) math/nan
+   (int/s64 "-9223372036854775808") (int/u64 "18446744073709551615")
+   (int/u64 "9007199254740993") nil true :k "s" @[1]])
+
+(each kind [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (def T (record/define (string "F" kind) ['pad :u8 'f kind 'tail :value] "suite-record-fast"))
+  (def a (T 0 0 nil))
+  (def b (T 0 0 nil))
+  (each v probe-values
+    (def pa (outcome (fn [] (put a :f v) nil)))
+    (def pb (outcome (fn [] (vput b :f v) nil)))
+    (same pa pb (string kind " put " (describe v)))
+    (def key :f)
+    (def ra [(outcome (fn [] (get a :f))) (outcome (fn [] (in a :f)))
+             (outcome (fn [] (a :f))) (outcome (fn [] (a key)))])
+    (def rb (outcome (fn [] (vget b :f))))
+    (def rib (outcome (fn [] (vin b :f))))
+    (same (ra 0) rb (string kind " get after " (describe v)))
+    (same (ra 1) rib (string kind " in after " (describe v)))
+    (same (ra 2) rb (string kind " call after " (describe v)))
+    (same (ra 3) rb (string kind " call1 after " (describe v)))))
+
+# NaN payloads load as the safe NaN through both paths.
+(defrecord D [x :f64])
+(def d (D math/nan))
+(assert (nan? (d :x)) "NaN field via call")
+(assert (nan? (get d :x)) "NaN field via get")
+
+# Unknown fields and keys of other types.
+(defrecord Node [l r])
+(def n (Node 1 2))
+(each key [:q :L 'l "l" 0 nil]
+  (def kk key)
+  (same (outcome (fn [] (get n kk))) (outcome (fn [] (vget n kk))) (string "get " (describe key)))
+  (same (outcome (fn [] (in n kk))) (outcome (fn [] (vin n kk))) (string "in " (describe key)))
+  (same (outcome (fn [] (n kk))) [:ok nil] (string "call " (describe key)))
+  (same (outcome (fn [] (put n kk 1))) (outcome (fn [] (vput n kk 1))) (string "put " (describe key))))
+(assert (nil? (n :q)) "unknown field call is nil")
+(assert (= 9 (n :q 9)) "unknown field call with default")
+(assert-error "record Node: unknown field :q" (put n :q 1))
+(assert-error "key :q not found" (in n :q))
+
+# :value stores through the fast path keep the write barrier: young values
+# stored into an old record survive collections.
+(def old (Node nil nil))
+(gccollect)
+(for i 0 200
+  (put old :l @[i (string "young" i)])
+  (set (old :r) @{:i i}))
+(gccollect)
+(assert (= "young199" ((old :l) 1)) "young array survives in an old record")
+(assert (= 199 ((old :r) :i)) "young table survives in an old record")
+
+# Other receivers at the same sites are unaffected.
+(defn rd [x] [(outcome (fn [] (get x :l))) (outcome (fn [] (x :l)))])
+(same (rd @{:l 1}) [[:ok 1] [:ok 1]] "table receiver")
+(same (rd {:l 2}) [[:ok 2] [:ok 2]] "struct receiver")
+(same ((rd (tvec/new :f64 2)) 0) [:ok nil] "tvec receiver, keyword key")
+(def tv (tvec/new :s32 3))
+(put tv 1 7)
+(assert (= 7 (get tv 1)) "tvec put/get still fast and correct")
+
+# Redefinition: identical definitions share the type, changed ones do not;
+# old instances keep their own fields.
+(def n1 (Node 1 2))
+(defrecord Node [l r])
+(assert (= (record/type n1) Node) "identical redefinition is the same type")
+(defrecord Node [l r w :f32])
+(def n2 (Node 3 4 1.5))
+(assert (not= (record/type n1) Node) "changed redefinition is a new type")
+(assert (nil? (get n1 :w)) "old instance has no new field")
+(assert (= 1.5 (n2 :w)) "new instance has the new field")
+(assert-error "record Node: unknown field :w" (put n1 :w 1))
+
+# A type with many fields (perfect hash or linear lookup).
+(def Many (record/define "Many" (seq [i :range [0 300]] (symbol "m" i)) "suite-record-fast"))
+(def m (Many ;(range 300)))
+(var ok true)
+(for i 0 300
+  (def key (keyword "m" i))
+  (if (not= i (m key)) (set ok false))
+  (put m key (- i))
+  (if (not= (- i) (get m key)) (set ok false)))
+(assert ok "every field of a 300-field record via the fast sites")
+
+(end-suite)

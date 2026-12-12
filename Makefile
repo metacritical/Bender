@@ -315,6 +315,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/gc_minor_reclaim.h \
 					src/core/record_layout.h \
 					src/core/record.h \
+					src/core/record_fast.h \
 					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
@@ -463,7 +464,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/record.c \
 				   src/core/gc_record.c \
 				   src/core/record_lib.c \
-				   src/core/record_marshal.c
+				   src/core/record_marshal.c \
+				   src/core/record_fast.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
@@ -609,6 +611,7 @@ build/bender-vm-core.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender
 
 build/bender.o: build/bender-core.o build/core/linalg_metal.o $(BENDER_ANE_OBJS)
 	$(HOSTCC) $(BUILD_CFLAGS) -nostdlib -r -Wl,-keep_private_externs -o $@ $^
+RECORD_SLOW_OBJS=build/core/linalg_metal.o $(BENDER_ANE_OBJS)
 
 build/bender-vm.o: build/bender-vm-core.o build/core/linalg_metal.o $(BENDER_ANE_OBJS)
 	$(HOSTCC) $(BUILD_CFLAGS) -nostdlib -r -Wl,-keep_private_externs -o $@ $^
@@ -1359,7 +1362,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
@@ -2537,6 +2540,25 @@ test-native-poll-v2: $(BENDER_STATIC_LIBRARY)
 test-tvec-nan: $(BENDER_TARGET)
 	$(CC) $(BUILD_CFLAGS) test/c/test-tvec-nan.c $(CLIBS) -o build/test-tvec-nan
 	$(RUN) ./build/test-tvec-nan
+
+# AI-authored (records step 7): the VM record fast paths against the
+# generic path. A private -DBENDER_TEST_RECORD_SLOW interpreter (every
+# record probe misses) must print exactly what build/bender prints for
+# test/record-fast-transcript.ben. It never replaces build/bender.
+.PHONY: test-record-fast
+ifeq ($(BENDER_NO_AMALG), 1)
+test-record-fast:
+	@echo "SKIP $@: needs the full amalgamation (not a modular pass)"
+else
+test-record-fast: $(BENDER_TARGET) build/c/bender.c build/shell.o $(RECORD_SLOW_OBJS)
+	@test -z '$(RUN)' || { echo 'test-record-fast does not support cross-RUN' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -DBENDER_TEST_RECORD_SLOW \
+		$(if $(filter build/bender-vm.o,$(BENDER_VM_CORE_OBJECT)),-DBENDER_NO_NATIVE_EXECUTORS) \
+		-c build/c/bender.c -o build/test-record-slow.o
+	$(HOSTCC) $(LDFLAGS) $(BUILD_CFLAGS) -o build/bender-record-slow build/test-record-slow.o \
+		$(RECORD_SLOW_OBJS) build/shell.o $(CLIBS)
+	sh test/record-fast-differential.sh ./$(BENDER_TARGET) ./build/bender-record-slow
+endif
 
 .PHONY: test-native-tvec
 test-native-tvec: $(NATIVE_TEST_RUNTIME)

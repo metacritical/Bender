@@ -198,6 +198,7 @@ static BenderRecordType *record_build(const char *module, size_t mlen, const cha
     d->nrefs = nrefs;
     d->ref_offsets = refs;
     d->hash = hash;
+    bender_record_build_lookup(d);
     free(lf);
     free(offs);
     return d;

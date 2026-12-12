@@ -1,0 +1,55 @@
+# AI-authored records micro benchmark: a Vec3 update loop (an undamped oscillator
+# integration step on three coordinates), as
+# (defrecord Vec3 [x :f64 y :f64 z :f64]), as tables, or as 3-slot arrays.
+#   bender bench/micro/records/vec3.ben record|table|array [iterations]
+# Prints the final position, identical across variants.
+(defrecord Vec3 [x :f64 y :f64 z :f64])
+
+(defn step-record [p v n]
+  (var i 0)
+  (while (< i n)
+    (put v :x (- (v :x) (* 0.001 (p :x))))
+    (put v :y (- (v :y) (* 0.001 (p :y))))
+    (put v :z (- (v :z) (* 0.001 (p :z))))
+    (put p :x (+ (p :x) (* 0.01 (v :x))))
+    (put p :y (+ (p :y) (* 0.01 (v :y))))
+    (put p :z (+ (p :z) (* 0.01 (v :z))))
+    (++ i))
+  p)
+
+(defn step-table [p v n]
+  (var i 0)
+  (while (< i n)
+    (put v :x (- (v :x) (* 0.001 (p :x))))
+    (put v :y (- (v :y) (* 0.001 (p :y))))
+    (put v :z (- (v :z) (* 0.001 (p :z))))
+    (put p :x (+ (p :x) (* 0.01 (v :x))))
+    (put p :y (+ (p :y) (* 0.01 (v :y))))
+    (put p :z (+ (p :z) (* 0.01 (v :z))))
+    (++ i))
+  p)
+
+(defn step-array [p v n]
+  (var i 0)
+  (while (< i n)
+    (put v 0 (- (v 0) (* 0.001 (p 0))))
+    (put v 1 (- (v 1) (* 0.001 (p 1))))
+    (put v 2 (- (v 2) (* 0.001 (p 2))))
+    (put p 0 (+ (p 0) (* 0.01 (v 0))))
+    (put p 1 (+ (p 1) (* 0.01 (v 1))))
+    (put p 2 (+ (p 2) (* 0.01 (v 2))))
+    (++ i))
+  p)
+
+(defn main [& argv]
+  # The interpreter passes the script path first; an image does not.
+  (def args (if (string/has-suffix? ".ben" (get argv 0 "")) argv [nil ;argv]))
+  (def mode (keyword (get args 1 "record")))
+  (def n (scan-number (get args 2 "3000000")))
+  (def xyz
+    (case mode
+      :record (let [p (step-record (Vec3 1 2 3) (Vec3 0.5 -0.5 0.25) n)] [(p :x) (p :y) (p :z)])
+      :table (let [p (step-table @{:x 1 :y 2 :z 3} @{:x 0.5 :y -0.5 :z 0.25} n)] [(p :x) (p :y) (p :z)])
+      :array (let [p (step-array @[1 2 3] @[0.5 -0.5 0.25] n)] [(p 0) (p 1) (p 2)])
+      (error (string "unknown mode " mode))))
+  (print mode " " (string/format "%.12g %.12g %.12g" ;xyz)))

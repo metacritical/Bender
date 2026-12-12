@@ -25,22 +25,13 @@
 #include <stdio.h>
 #include "tvec_layout.h"
 #include "num_kind.h"
+#include "record_fast.h"
 
 #define RECORD_HEADER(payload) ((void *)((char *)(payload) - sizeof(BenderGCObject)))
 
-/* The write barrier for a :value store into an existing record, after the
- * store. A record on the malloc-large path has no slab page, where
- * bender_gc_barrier stops after its strict-export check; its owner-0
- * cross-fiber edge is recorded by gc_record.c. Test hook (mutant build,
- * test-record-gc-mutant): BENDER_TEST_RECORD_NO_BARRIER drops both. */
-static void record_barrier(const BenderRecordType *d, void *payload, Bender v) {
-#ifdef BENDER_TEST_RECORD_NO_BARRIER
-    (void) d; (void) payload; (void) v;
-#else
-    bender_gc_barrier_value(RECORD_HEADER(payload), v);
-    if (d->slab_class < 0) bender_record_barrier_large(RECORD_HEADER(payload), v);
-#endif
-}
+/* The write barrier (bender_record_barrier) is record_fast.h's, shared with
+ * the VM and native fast paths. */
+#define record_barrier bender_record_barrier
 
 int bender_record_check(Bender x) {
     return bender_checktype(x, BENDER_ABSTRACT) &&

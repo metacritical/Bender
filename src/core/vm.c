@@ -3106,7 +3106,7 @@ vm_native_slow:
     }
 
     VM_OP(JOP_PUT)
-    vm_tvec_write(stack[A], stack[B], stack[C]);
+    vm_abstract_write(stack[A], stack[B], stack[C]);
     vm_commit();
     fiber->flags |= BENDER_FIBER_RESUME_NO_USEVAL;
     bender_put(stack[A], stack[B], stack[C]);
@@ -3125,7 +3125,7 @@ vm_native_slow:
 
     VM_OP(JOP_IN)
     vm_profile_receiver(stack[B]);
-    vm_tvec_read(stack[B], stack[C], stack[A]);
+    vm_abstract_read(stack[B], stack[C], stack[A]);
     vm_commit();
     {
         Bender a = bender_in(stack[B], stack[C]);
@@ -3153,7 +3153,7 @@ vm_native_slow:
 
     VM_OP(JOP_GET)
     vm_profile_receiver(stack[B]);
-    vm_tvec_read(stack[B], stack[C], stack[A]);
+    vm_abstract_read(stack[B], stack[C], stack[A]);
     vm_commit();
     {
         Bender a = bender_get(stack[B], stack[C]);

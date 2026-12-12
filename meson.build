@@ -268,6 +268,7 @@ core_src = [
   'src/core/gc_record.c',
   'src/core/record_lib.c',
   'src/core/record_marshal.c',
+  'src/core/record_fast.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',

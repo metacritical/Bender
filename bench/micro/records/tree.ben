@@ -1,0 +1,28 @@
+# AI-authored records micro benchmark: build and walk a binary tree of
+# 2^20 - 1 nodes, as (defrecord Node [l r]), as 2-slot arrays, or as tables.
+#   bender bench/micro/records/tree.ben record|array|table [depth]
+# Prints the node count (and checks it), so every variant does the same work.
+(defrecord Node [l r])
+
+(defn make-record [d] (if (= d 0) (Node nil nil) (Node (make-record (- d 1)) (make-record (- d 1)))))
+(defn walk-record [n] (if (nil? (n :l)) 1 (+ 1 (walk-record (n :l)) (walk-record (n :r)))))
+
+(defn make-array [d] (if (= d 0) @[nil nil] @[(make-array (- d 1)) (make-array (- d 1))]))
+(defn walk-array [n] (if (nil? (n 0)) 1 (+ 1 (walk-array (n 0)) (walk-array (n 1)))))
+
+(defn make-table [d] (if (= d 0) @{:l nil :r nil} @{:l (make-table (- d 1)) :r (make-table (- d 1))}))
+(defn walk-table [n] (if (nil? (n :l)) 1 (+ 1 (walk-table (n :l)) (walk-table (n :r)))))
+
+(defn main [& argv]
+  # The interpreter passes the script path first; an image does not.
+  (def args (if (string/has-suffix? ".ben" (get argv 0 "")) argv [nil ;argv]))
+  (def mode (keyword (get args 1 "record")))
+  (def depth (scan-number (get args 2 "19")))
+  (def count
+    (case mode
+      :record (walk-record (make-record depth))
+      :array (walk-array (make-array depth))
+      :table (walk-table (make-table depth))
+      (error (string "unknown mode " mode))))
+  (assert (= count (- (math/pow 2 (+ depth 1)) 1)) "node count")
+  (print mode " nodes " count))

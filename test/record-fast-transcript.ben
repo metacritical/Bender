@@ -1,0 +1,98 @@
+# AI-authored transcript for the record fast-path differential
+# (test/record-fast-differential.sh, make test-record-fast): every access
+# here goes through a VM site that has a record probe (JOP_GET, JOP_IN,
+# JOP_PUT, the CALL_K and CALL_1 superinstructions). The same program run by
+# a -DBENDER_TEST_RECORD_SLOW build, where every probe misses and the
+# generic path does the work, must print byte-identical output, errors
+# included. Addresses are never printed.
+
+(defn show [& xs] (print (string/join (map (fn [x] (string/format "%q" x)) xs) " ")))
+(defn err [f] (try (do (def v (f)) [:ok v]) ([e] [:error (string e)])))
+
+(def kinds [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64])
+(def probes
+  [0 1 -1 1.5 -0.5 127 128 255 256 -128 -129 32767 32768 65535 65536
+   2147483647 2147483648 4294967295 4294967296 -2147483648 -2147483649
+   9007199254740991 9007199254740992 9007199254740993 -9007199254740992
+   1e300 -1e300 3.4028234663852886e38 3.4028235677973366e38 1e-50
+   math/inf (- math/inf) math/nan
+   (int/s64 "9223372036854775807") (int/u64 "18446744073709551615") (int/s64 "-5")
+   (int/u64 "9007199254740993")
+   nil true :kw "str" @[1]])
+
+# One record type per kind, a :value field around it to vary offsets.
+(def types @{})
+(each k kinds
+  (put types k (record/define (string "K" k) ['a k 'pad :value 'b k] "record-fast")))
+
+(each k kinds
+  (def T (types k))
+  (def r (T 0 nil 0))
+  (each v probes
+    (def p (err (fn [] (put r :a v))))
+    (def q (err (fn [] (set (r :b) v))))
+    (def key :a)
+    (show k (string/format "%q" v)
+          (p 0) (if (= :error (p 0)) (p 1) "")
+          (q 0) (if (= :error (q 0)) (q 1) "")
+          (err (fn [] (get r :a)))
+          (err (fn [] (in r :a)))
+          (err (fn [] (r :a)))
+          (err (fn [] (r key)))
+          (err (fn [] (r :b))))))
+
+# :value fields: every value type, the barrier path.
+(defrecord Node [l r])
+(def n (Node nil nil))
+(each v [nil true false 0 -0.5 :k 'sym "s" @"buf" @[1 2] [1 2] @{:a 1} {:b 2}
+         (fn [] 1) print (int/s64 3) (Node 1 2)]
+  (put n :l v)
+  (set (n :r) v)
+  (show (type (get n :l)) (type (n :r)) (type (in n :l)) (= v (n :l)) (deep= v (get n :r))))
+
+# Unknown fields, wrong keys: nil for get and calls, errors for in and put.
+(each key [:zz :L 'l "l" 0 1 nil @[] :lr]
+  (def kk key)
+  (show (string/format "%q" key)
+        (err (fn [] (get n kk)))
+        (err (fn [] (n kk)))
+        (err (fn [] (in n kk)))
+        (err (fn [] (put n kk 1)))))
+(show (err (fn [] (n :zz))) (err (fn [] (get n :zz))) (err (fn [] (put n :zz 3))) (err (fn [] (in n :zz))))
+(show (err (fn [] (n :l 7))) (err (fn [] (n :zz 7))))
+
+# Wrong receivers at the same sites: tables, structs, arrays, tvecs,
+# other abstracts, records of another type.
+(defrecord Other [l q])
+(defn rd [x] [(err (fn [] (get x :l))) (err (fn [] (in x :l))) (err (fn [] (x :l)))])
+(defn wr [x] (err (fn [] (put x :l 5))))
+(each x [n (Other 1 2) @{:l 3} {:l 4} @[1 2] [1 2] (tvec/new :f64 2) (int/s64 1) "str" nil 3]
+  (show (type x) (rd x) (wr x)))
+
+# Redefinition: the same definition is the same type, a changed one is new;
+# old instances keep their fields and their probes.
+(def old (Node 1 2))
+(defrecord Node [l r])
+(show (= (record/type old) Node) (old :l) (get old :r))
+(def old2 (Node 3 4))
+(defrecord Node [l r extra :f64])
+(def nw (Node 5 6 7.5))
+(show (= (record/type old2) Node) (old2 :l) (get old2 :extra) (nw :extra) (get nw :r))
+(show (err (fn [] (put old2 :extra 1))) (err (fn [] (put nw :extra 2))) (nw :extra))
+
+# Many fields: the perfect-hash lookup, and a large (malloc) record.
+(def many (seq [i :range [0 200]] (symbol "f" i)))
+(def Big (record/define "Big" many "record-fast"))
+(def big (Big ;(range 200)))
+(var acc 0)
+(each i (range 200)
+  (def key (keyword "f" i))
+  (+= acc (big key))
+  (put big key (* 2 i))
+  (+= acc (get big key)))
+(show acc (big :f199) (get big :nope))
+(def Huge (record/define "Huge" (seq [i :range [0 1024]] (symbol "h" i)) "record-fast"))
+(def huge (Huge ;(range 1024)))
+(put huge :h1023 @[:young])
+(show (huge :h1023) (in huge :h0) (get huge :h512))
+(print "transcript done")
