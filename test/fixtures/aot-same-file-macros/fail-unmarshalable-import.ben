@@ -1,0 +1,5 @@
+# Fail-closed: an imported binding holds state that cannot be marshalled (a
+# file handle), so build-time mutation of it cannot be ruled out.
+(import ./lib/r)
+(defmacro m [] 1)
+(print (m))

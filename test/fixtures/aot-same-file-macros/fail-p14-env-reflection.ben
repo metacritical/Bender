@@ -1,0 +1,4 @@
+# Fail-closed (review probe p14): runtime env reflection looks for the macro.
+(defmacro twice [x] ~(+ ,x ,x))
+(def e (fiber/getenv (fiber/current)))
+(print (truthy? (and e (get e 'twice))))

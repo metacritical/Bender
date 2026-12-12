@@ -1,0 +1,2 @@
+# Helper module for fail-p13-import-after-macro.ben: a registry array.
+(def items @[])

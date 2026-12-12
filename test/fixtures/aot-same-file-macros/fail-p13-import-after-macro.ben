@@ -1,0 +1,8 @@
+# Fail-closed (review probe p13): an import placed after a macro definition
+# runs (at build time, up front) before the expansion it follows in the
+# interpreter; the interpreter prints 0 then 1.
+(import ./lib/reg)
+(defmacro n [] (length reg/items))
+(print (n))
+(import ./lib/regadd)
+(print (length reg/items))

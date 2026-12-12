@@ -1,0 +1,2 @@
+# Helper module for fail-p15-imported-eval.ben: runtime eval.
+(defn run [form] (eval form))

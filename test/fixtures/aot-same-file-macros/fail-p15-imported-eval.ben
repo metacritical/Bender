@@ -1,0 +1,5 @@
+# Fail-closed (review probe p15): a directly imported module evaluates code
+# that names the file's macro at runtime.
+(import ./lib/ev)
+(defmacro twice [x] ~(+ ,x ,x))
+(print (ev/run '(twice 3)))

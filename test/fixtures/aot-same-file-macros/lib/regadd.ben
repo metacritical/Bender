@@ -1,0 +1,4 @@
+# Helper module for fail-p13-import-after-macro.ben: loading it adds to the
+# registry.
+(import ./reg)
+(array/push reg/items 1)

@@ -25,8 +25,10 @@
 # a literal fn; (b) lazily, the latest earlier top-level definition of a
 # global that build-time code references, only if its initialiser is inert
 # (below); (c) literal top-level `(setdyn :k <literal>)`, mirrored after its
-# position. Macros themselves run at build time, so their I/O happens during
-# the build, and gensym names differ from an interpreter run.
+# position. Macros themselves run at build time, so their I/O, and any
+# mutation they make of core or global tables (module/cache, root-env, ...),
+# happens in the build process and is not in the image; gensym names differ
+# from an interpreter run.
 #
 # Whole-program rules (fail closed: the build stops with an "aot same-file
 # macros" error rather than emit an image that could differ):
@@ -41,7 +43,10 @@
 #      keyword in its env), and compile-time code may not change the compile
 #      env's dynamic bindings (only mirrored setdyns and compiler keys).
 #   3. No runtime form may name macex, macex1, eval, eval-string, compile,
-#      curenv or dofile: the image has no build environment.
+#      curenv, dofile, fiber/getenv, root-env, doc or all-bindings, and no
+#      directly imported module's source may name them: the image has no
+#      build environment. Reflection reached only through modules imported
+#      by those modules is out of scope (the existing one-thunk limitation).
 #   4. Imported bindings must marshal identically before and after the
 #      compile (unmarshalable counts as changed): no build-time mutation of
 #      module state (the --native build expands twice in one process).
@@ -50,8 +55,10 @@
 #      copy, the interpreter one shared object. With such state, a same-file
 #      macro may not run while compiling a dependency (it would run twice).
 #   6. A same-file macro may not be a runtime value; no `var :macro`, macro
-#      inside top-level upscope, redefinition of a core definer, or a later
-#      import/use binding a name the file already defined.
+#      inside top-level upscope, redefinition of a core definer, a later
+#      import/use binding a name the file already defined, or an import/use
+#      after the first same-file macro definition (imports load before the
+#      file) unless an earlier import already loaded that module.
 # Callgraph analysis compiles in the same way but skips these checks (only
 # the image build refuses).
 
@@ -67,7 +74,9 @@
 (def- compiler-keys {:macro-form true :macro-lints true :current-file true :missing-symbol true
                      :analysis-retained-hint-paths true :analysis-retained-profile-paths true})
 (def- meta-eval-syms {'macex true 'macex1 true 'eval true 'eval-string true
-                      'compile true 'curenv true 'dofile true})
+                      'compile true 'curenv true 'dofile true 'fiber/getenv true
+                      'root-env true 'doc true 'all-bindings true})
+(def- unmarshalable :aot-same-file-macros/unmarshalable)
 (def- import-heads {'import true 'use true})
 
 (defn- walk-any? [x pred]
@@ -404,8 +413,11 @@
   (def e (get env k))
   (def r (get e :ref))
   (def v (if (indexed? r) r (get e :value)))
-  # Unmarshalable state cannot be compared: a fresh gensym never matches.
-  (if (immutable? v 0) v (try (marshal v make-image-dict) ([_] (gensym)))))
+  (if (immutable? v 0) v (try (marshal v make-image-dict) ([_] unmarshalable))))
+
+(defn- module-file [s path]
+  (def found (try (with-dyns [:current-file (s :src)] (module/find path)) ([_] nil)))
+  (when (and (indexed? found) (string? (get found 0))) (get found 0)))
 
 (defn- finish-checks [s thunk imported imported-before kw-before kw-after]
   (defn refuse [msg] (error (string "aot same-file macros: " (s :src) ": " msg)))
@@ -424,13 +436,31 @@
   (eachp [k _] kw-before
     (when (and (nil? (get kw-after k)) (not (get compiler-keys k)))
       (refuse (string "compile-time code removed dynamic binding " (describe k)))))
-  # 3. Runtime meta-evaluation.
+  # 3. Runtime meta-evaluation and reflection, here or in a directly
+  # imported module; imports after the first macro definition.
   (when (walk-any? rt |(get meta-eval-syms $))
-    (refuse "runtime code uses macex/eval/compile/curenv/dofile; the AOT image has no build environment"))
+    (refuse "runtime code uses eval/macex/compile/curenv/env reflection; the AOT image has no build environment"))
+  (def first-macro (if (next (s :macro-pos)) (min ;(keys (s :macro-pos))) math/inf))
+  (def loaded @{})
+  (eachp [j f] (s :orig)
+    (when (and (get import-heads (head f)) (>= (length f) 2))
+      (def file (module-file s (string (f 1))))
+      (when (and (> j first-macro) (not (get loaded file)))
+        (fail s j "this import/use follows a same-file macro definition; AOT loads imports before the file"))
+      (when file
+        (put loaded file true)
+        (def mforms (try (parse-all (slurp file)) ([_] nil)))
+        (when (and (string/has-suffix? ".ben" file) (or (nil? mforms) (walk-any? mforms |(get meta-eval-syms $))))
+          (fail s j (string "imported module " file " uses eval/compile/env reflection; "
+                            "AOT cannot give it the file's macros"))))))
   # 4. Imported module state.
   (each k imported
-    (unless (deep= (get imported-before k) (imported-state (s :env) k))
-      (refuse (string "compile-time code changed (or cannot snapshot) imported binding " k))))
+    (def before (get imported-before k))
+    (when (= before unmarshalable)
+      (refuse (string "imported binding " k " holds state that cannot be marshalled, so "
+                      "build-time mutation of it cannot be ruled out")))
+    (unless (deep= before (imported-state (s :env) k))
+      (refuse (string "compile-time code changed imported binding " k))))
   # 5. Mutable dependency state.
   (eachp [sym dpos] (s :stateful)
     (when (walk-any? (runtime-sources s dpos) |(= $ sym))
