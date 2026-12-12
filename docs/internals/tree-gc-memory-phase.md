@@ -156,7 +156,7 @@ worktree. The unrelated packed-column experiment was not integrated.
 ### 6. Goose-style data layout (added 2026-12-11 at the user's direction)
 
 The user's "Goose mission" takes ideas from the Goose language
-([notes](../goose-programming-language.md)): pack a structure and its small
+([notes](../ideas-from-goose.md)): pack a structure and its small
 nested data into one contiguous block, use arena or region allocation in place
 of one heap block per node, and avoid pointer chasing. The other agent's
 default-off inline8 work (`array-inline8-integration.md`) came out of it.

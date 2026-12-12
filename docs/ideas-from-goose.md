@@ -1,4 +1,36 @@
-# 🪿 Goose: Technical Architecture, Memory Model & Compilation Algorithm
+# Ideas from Goose
+
+Bender borrows several memory-layout ideas from **Goose**, an experimental
+systems language by Wouter van Oortmerssen. This page explains what Bender
+took from it and where each idea stands in Bender. The second half
+summarises Goose itself as background. Goose is a separate language, not
+part of Bender, and its numbers below are Goose's own published figures,
+not Bender measurements.
+
+*(This preface and the status table are AI-authored. The background
+section below is the user's summary of Goose.)*
+
+## What Bender took from Goose
+
+| Idea | In Bender | Status |
+| :--- | :--- | :--- |
+| Pack small data inline instead of in separate heap blocks | Inline small arrays | Shipped |
+| C-layout rows instead of hash tables | `defrecord` ([records](records.md)) | Shipped (steps 1-8 of 10) |
+| Column-packed batches of rows | `defcolumns` | Measured; API approved, not built |
+| Return unused arena pages to the OS | Arena page return | Shipped |
+| Small, shrinkable stacks | Fiber stack windows and shrinking | Shipped |
+| Prove index ranges once instead of per access | Whole-nest native regions | Partial |
+| Remove short-lived objects entirely | Escape analysis | Planned |
+| Write results straight into their destination | Destination passing | Planned |
+| Scoped arenas, narrow index links, compact closure captures | — | Planned |
+
+Bender keeps its garbage collector and dynamic semantics. It applies these
+ideas where the compiler can prove them safe, and leaves programs unchanged
+where it can't.
+
+---
+
+## Background: how Goose works
 
 Systems programming languages traditionally rely on general-purpose heap allocators to manage dynamic data structures. While languages like C++ and Rust offer fine-grained memory control, dynamic per-node heap allocations introduce memory fragmentation, metadata overhead, and CPU cache invalidation penalties. **Goose 🪿** is an experimental systems programming language created by Wouter van Oortmerssen (author of Amiga E, Google FlatBuffers, and Lobster) that completely eliminates the general-purpose heap. By combining 64-bit virtual address space reservations with static data-stack assignment, Goose achieves execution speeds up to 3.54 times faster than idiomatic C++ while cutting peak memory consumption by up to 50%.
 

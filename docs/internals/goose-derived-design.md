@@ -16,7 +16,7 @@ Sources:
     stack budget), §9.7 (scratch);
   - `src/runtime/runtime_impl.h:566-721` (`gs_os_reserve`,
     `gs_reserve_region`, `gs_trim_memory`).
-- The user's summary, [goose-programming-language.md](../goose-programming-language.md).
+- The user's summary, [ideas-from-goose.md](../ideas-from-goose.md).
 - Lane design: [gmp-scheduler-design.md](gmp-scheduler-design.md) §3, §4, §11
   P3, §13, §14, §16 and the resolved decisions.
 
