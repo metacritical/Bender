@@ -1,0 +1,186 @@
+# doc-extract.ben -- collect documentation items for `bender doc` (AI-authored).
+#
+# Two sources, one item shape:
+#   {:name :kind :sig :doc :file :line :module :private}
+# - core-items: introspects the root environment, so C functions, boot.ben and
+#   the bundled linalg modules are all covered through their docstrings and
+#   :source-map entries.
+# - source-module: reads a .ben file the way rdoc reads Ruby: the leading
+#   comment block is the module doc, a comment block above a definition is its
+#   doc when it has no docstring, `def-`/`defn-`/... are private.
+
+# --- docstrings -------------------------------------------------------------
+
+(defn split-doc
+  "Split a docstring into [signature body]. The signature is the first line
+  when it is a parenthesised form like `(map f x & xs)`; otherwise nil."
+  [ds]
+  (if-not ds
+    [nil nil]
+    (let [[line rest] (string/split "\n" ds 0 2)
+          sig? (and (string/has-prefix? "(" line) (string/has-suffix? ")" (string/trimr line)))]
+      (if sig?
+        [(string/trimr line) (string/trim (or rest ""))]
+        [nil (string/trim ds)]))))
+
+(defn module-of
+  "The namespace prefix of `name` (`string/slice` -> \"string\"), else \"core\"."
+  [name]
+  (let [i (string/find "/" name)]
+    (if (and i (> i 0)) (string/slice name 0 i) "core")))
+
+# --- core environment -------------------------------------------------------
+
+(def special-forms
+  {"break" "Leave the enclosing `while` or `fn` early, optionally with a value."
+   "def" "Bind a name to a value in the current scope."
+   "do" "Evaluate the body forms in order and return the last value, in a new scope."
+   "fn" "Create a function: `(fn name? [params] body...)`."
+   "if" "Evaluate the condition and then exactly one of two branches."
+   "quasiquote" "Quote a form while allowing `unquote` and `splice` inside it."
+   "quote" "Return the next form unevaluated."
+   "set" "Assign a new value to a variable declared with `var`."
+   "splice" "Splice the elements of a sequence into the enclosing call or constructor."
+   "unquote" "Evaluate a form inside a `quasiquote`."
+   "upscope" "Like `do` but definitions leak into the enclosing scope."
+   "var" "Declare a mutable binding."
+   "while" "Loop while the condition is truthy."})
+
+(defn- file-of
+  "Normalise source-map file names (boot.ben lives in src/boot)."
+  [path]
+  (if (= path "boot.ben") "src/boot/boot.ben" path))
+
+(defn- kind-of [{:macro macro :dyn dynamic :ref ref :value v}]
+  (cond macro :macro
+        dynamic :dynamic
+        ref :var
+        (= (type v) :cfunction) :cfunction
+        (= (type v) :function) :function
+        :constant))
+
+(defn- env-item [[sym entry]]
+  (let [name (string sym)
+        [sig body] (split-doc (entry :doc))
+        [file line] (or (entry :source-map) [nil nil])]
+    {:name name :kind (kind-of entry) :sig sig :doc body
+     :file (and file (file-of file)) :line line :module (module-of name)}))
+
+(defn core-items
+  "All public, symbol-named bindings of the root environment, plus the special
+  forms, sorted by name."
+  []
+  (def env (table/getproto (fiber/getenv (fiber/current))))
+  (->> (pairs env)
+       (filter (fn [[k e]] (and (symbol? k) (not (e :private)))))
+       (map env-item)
+       (array/concat (seq [[n d] :pairs special-forms]
+                       {:name n :kind :special :sig (string "(" n " ...)") :doc d :module "core"}))
+       (sort-by |($ :name))))
+
+# --- source files -----------------------------------------------------------
+
+(def- def-heads
+  {'def [:constant false] 'def- [:constant true]
+   'var [:var false] 'var- [:var true]
+   'defn [:function false] 'defn- [:function true]
+   'defmacro [:macro false] 'defmacro- [:macro true]
+   'varfn [:function false] 'varfn- [:function true]
+   'defmulti [:function false]})
+
+(defn- comment-text
+  "The text of a `# ...` line, or nil when it is not a comment."
+  [l]
+  (when-let [[t] (peg/match ~(* (any " ") (some "#") (? " ") (<- (any 1))) l)] t))
+
+(defn- unlines [ls] (string/join ls "\n"))
+
+(defn- comment-block
+  "Contiguous comment lines ending just above 1-based line `line`."
+  [lines line]
+  (->> (reverse (take (- line 1) lines))
+       (map comment-text)
+       (take-while truthy?)
+       reverse
+       unlines
+       string/trim))
+
+(defn- leading-comment
+  "The comment block at the top of a file (after a shebang), before any form."
+  [lines]
+  (->> lines
+       (drop-while |(or (empty? (string/trim $)) (string/has-prefix? "#!" $)))
+       (map comment-text)
+       (take-while truthy?)
+       unlines
+       string/trim))
+
+(defn- arglists
+  "Signature text from the parameter vectors in a definition form."
+  [name more]
+  (def vec? |(and (tuple? $) (= (tuple/type $) :brackets)))
+  (def show |(string "(" name (string/join (map |(string " " $) $) "") ")"))
+  (->> more
+       (map |(cond (vec? $) [$] (and (tuple? $) (vec? (first $))) [(first $)]))
+       (filter truthy?)
+       (map first)
+       (map show)
+       unlines))
+
+(defn- form-item
+  "An item for a top-level definition form, or nil for anything else."
+  [lines file form]
+  (when-let [[head name & more] (and (tuple? form) (> (length form) 1) form)
+             [kind private] (def-heads head)
+             _ (symbol? name)]
+    (def line (get (tuple/sourcemap form) 0))
+    (def docstring (when (and (string? (first more)) (> (length more) 1)) (first more)))
+    (def arity-forms (if docstring (drop 1 more) more))
+    (def value-form (last arity-forms))
+    (def sig (arglists name arity-forms))
+    (def fn-value? (and (tuple? value-form) (index-of (first value-form) ['fn 'short-fn])))
+    {:name (string name)
+     :kind (if (and (= kind :constant) fn-value?) :function kind)
+     :sig (if (empty? sig) nil sig)
+     :doc (let [d (or docstring (comment-block lines line))] (unless (empty? d) (string/trim d)))
+     :file file :line line :private private}))
+
+(defn source-module
+  "Extract a module record {:id :title :doc :items} from the .ben file at
+  `path`. `file` is the display path. Private items are kept (flagged)."
+  [path file]
+  (def text (string (slurp path)))
+  (def lines (string/split "\n" text))
+  (def forms (parse-all text))
+  (def [first-form] forms)
+  (def modoc (if (string? first-form) first-form (leading-comment lines)))
+  {:id (string/replace-all "/" "-" (string/replace ".ben" "" file))
+   :title file :doc (string/trim modoc) :file file
+   :items (->> forms (map |(form-item lines file $)) (filter truthy?))})
+
+(defn- ben-files
+  "All .ben files under `path` (a file or a directory), sorted."
+  [path]
+  (case (os/stat path :mode)
+    :file (if (string/has-suffix? ".ben" path) [path] [])
+    :directory (->> (os/dir path)
+                    sort
+                    (filter |(not (string/has-prefix? "." $)))
+                    (mapcat |(ben-files (string path "/" $))))
+    []))
+
+(defn- display-path
+  "`file` relative to the directory `root` it was found under (a file argument
+  keeps the path as given)."
+  [root file]
+  (if (= :directory (os/stat root :mode))
+    (string/slice file (min (length file) (+ 1 (length root))))
+    (string/triml file "./")))
+
+(defn source-modules
+  "Module records for every .ben file reachable from `paths`."
+  [paths]
+  (->> paths
+       (map |(string/trimr $ "/"))
+       (mapcat (fn [root] (map |(source-module $ (display-path root $)) (ben-files root))))
+       (filter |(or (not (empty? ($ :doc))) (not (empty? ($ :items)))))))

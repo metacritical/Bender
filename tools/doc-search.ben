@@ -1,0 +1,50 @@
+# doc-search.ben -- the client-side search index for `bender doc` (AI-authored).
+#
+# The index is a JSON array of [name, kind, module, href, summary] rows. It is
+# written twice: search-index.json (for tools and tests) and search-index.js
+# (`window.BENDER_DOC_INDEX = ...`), which loads under file:// where fetch()
+# of a local JSON file is blocked by browsers.
+
+(defn json-string
+  "Encode `s` as a JSON string literal (also safe inside a <script>)."
+  [s]
+  (def esc
+    (fn [c]
+      (case c
+        34 "\\\"" 92 "\\\\" 10 "\\n" 13 "\\r" 9 "\\t" 60 "\\u003c" 62 "\\u003e" 38 "\\u0026"
+        (if (< c 32) (string/format "\\u%04x" c) (string/from-bytes c)))))
+  (string "\"" (string/join (map esc (string s)) "") "\""))
+
+(defn json
+  "Encode a Bender value as JSON: strings, numbers, booleans, nil, arrays and
+  tuples, and structs/tables with keyword or string keys."
+  [x]
+  (cond
+    (nil? x) "null"
+    (boolean? x) (string x)
+    (number? x) (string x)
+    (or (string? x) (keyword? x) (symbol? x)) (json-string x)
+    (indexed? x) (string "[" (string/join (map json x) ",") "]")
+    (dictionary? x) (string "{" (string/join (map (fn [[k v]] (string (json-string k) ":" (json v))) (sort-by first (pairs x))) ",") "}")
+    (json-string x)))
+
+(defn summary
+  "A one-line plain-text summary: the first sentence of `text`, markup removed."
+  [text]
+  (let [flat (->> (string (or text ""))
+                  (string/replace-all "`" "")
+                  (string/replace-all "\n" " "))
+        t (string/trim (or (first (peg/match ~(* (<- (any (if-not ". " 1))) (any 1)) flat)) ""))]
+    (if (> (length t) 140) (string (string/slice t 0 137) "...") t)))
+
+(defn index-rows
+  "Search rows for `items`; `href-of` maps an item to its page URL."
+  [items href-of]
+  (map (fn [it] [(it :name) (string (it :kind)) (it :module) (href-of it) (summary (it :doc))]) items))
+
+(defn index-json [rows] (json rows))
+
+(defn index-js
+  "The same rows as a script that defines window.BENDER_DOC_INDEX."
+  [rows]
+  (string "window.BENDER_DOC_INDEX=" (json rows) ";\n"))

@@ -7483,12 +7483,32 @@
     (os/exit code))
   math/inf)
 
+# AI-authored: `bender doc [paths...] [-o dir]` runs tools/bender-doc.ben, the
+# rdoc-style documentation generator, found the same way the AOT tools are.
+(defn- doc-run [subargs]
+  (def tooldir (aot-tools-dir))
+  (def path (and tooldir (string tooldir "/bender-doc.ben")))
+  (unless (and path (os/stat path))
+    (eprint "bender doc: cannot locate tools/bender-doc.ben (set BENDER_TOOLS)")
+    (os/exit 2))
+  (def env (make-env))
+  (def argv (tuple path ;subargs))
+  (put env *args* argv)
+  (dofile path :exit true :env env)
+  (run-main env argv)
+  math/inf)
+
 (defn cli-main
   `Entrance for the Bender CLI tool. Call this function with the command line
   arguments as an array or tuple of strings to invoke the CLI interface.`
   [args]
 
   (setdyn *args* args)
+
+  # `bender doc ...` (a bare first word, unless a file named doc exists).
+  (when (and (> (length args) 0) (= "doc" (in args 0)) (not (os/stat "doc")))
+    (doc-run (array/slice args 1))
+    (os/exit 0))
 
   (var should-repl nil)
   (var no-file true)
@@ -7551,7 +7571,9 @@
                 --update-all (-U)       : Reinstall all installed bundles
                 --prune (-P)            : Uninstall all bundles that are orphaned
                 --list (-L)             : List all installed bundles
-                --aot args...           : Build an AOT executable (plain VM image or --native hybrid)
+                doc [paths...] [-o dir] : Generate an HTML documentation site (also --doc);
+                                          no paths documents Bender itself (--all, --source-url U)
+               --aot args...           : Build an AOT executable (plain VM image or --native hybrid)
                                           --aot app.ben [-o app] [-c] [-S] [-E args...]
                                           [--native] [--externs F] [--include F] [-x F]
                                           [--ldflags S] [--pgo ARGS] [--pgo-stdin F]
@@ -7664,6 +7686,12 @@
                (set no-file false)
                (set should-repl false)
                (aot-compile (array/slice args (+ i 1)))
+               math/inf)
+      "-doc" (fn [i &]
+               (set no-file false)
+               (set should-repl false)
+               (doc-run (array/slice args (+ i 1)))
+               (os/exit 0)
                math/inf)
       "-profile-aggregate"
       (fn [i &]

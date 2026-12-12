@@ -1,0 +1,221 @@
+# Tests for `bender doc` (AI-authored): extraction, markdown, cross-links,
+# private hiding, the search index, and link integrity of generated sites.
+# Run from the repository root (the Makefile does).
+
+(import ./helper :prefix "" :exit true)
+(import ../tools/doc-extract :as ex)
+(import ../tools/doc-markdown :as md)
+(import ../tools/bender-doc :as bd)
+(import ../tools/doc-html :as html)
+(start-suite)
+
+(def fixture "test/fixtures/bender-doc")
+
+# --- helpers ------------------------------------------------------------------
+
+(defn contains? [s sub] (not (nil? (string/find sub s))))
+
+(defn find-item [items name] (find |(= ($ :name) name) items))
+
+(defn files-under [dir]
+  (mapcat (fn [f] (let [p (string dir "/" f)]
+                    (if (= :directory (os/stat p :mode)) (files-under p) [p])))
+          (os/dir dir)))
+
+(defn html-files [dir] (filter |(string/has-suffix? ".html" $) (files-under dir)))
+
+(defn ids-of [html] (peg/match ~(any (+ (* (thru "id=\"") (<- (to "\""))) 1)) html))
+
+(def hrefs-peg
+  (peg/compile ~(any (+ (* (thru "href=\"") (<- (to "\""))) 1))))
+
+(defn check-links
+  "Return a list of dangling-link descriptions for the site in `dir`."
+  [dir]
+  (def files (html-files dir))
+  (def ids (tabseq [f :in files] f (tabseq [id :in (ids-of (string (slurp f)))] id true)))
+  (def bad @[])
+  (each f files
+    (def page (string/slice f (+ 1 (length dir))))
+    (each href (peg/match ~(any (+ (* (thru "href=\"") (<- (to "\""))) 1)) (string (slurp f)))
+      (unless (or (string/has-prefix? "http" href) (string/has-prefix? "mailto:" href))
+        (def [path frag] (string/split "#" href 0 2))
+        (def target (string dir "/" (if (empty? path) page path)))
+        (cond
+          (not (os/stat target)) (array/push bad (string page " -> " href " (no file)"))
+          (and frag (not (empty? frag)) (string/has-suffix? ".html" target)
+               (not (get-in ids [target frag])))
+          (array/push bad (string page " -> " href " (no id)"))))))
+  bad)
+
+(defn gen-site [dir & args]
+  (bd/main nil ;args "-o" dir "-q")
+  dir)
+
+# --- docstring and name utilities ----------------------------------------------
+
+(let [[sig body] (ex/split-doc "(map f x & xs)\n\nMap f over x.")]
+  (assert (= sig "(map f x & xs)") "split-doc signature")
+  (assert (= body "Map f over x.") "split-doc body"))
+(assert (deep= (ex/split-doc "Plain text, no signature.") [nil "Plain text, no signature."]) "split-doc without signature")
+(assert (= "string" (ex/module-of "string/slice")) "module-of prefix")
+(assert (= "core" (ex/module-of "map")) "module-of core")
+(assert (= "core" (ex/module-of "/")) "module-of slash")
+
+# --- source extraction (the rdoc model) -----------------------------------------
+
+(def shapes (ex/source-module (string fixture "/shapes.ben") "shapes.ben"))
+(def sitems (shapes :items))
+
+(assert (contains? (shapes :doc) "area and perimeter helpers") "module doc from leading comment block")
+(assert (= 7 (length sitems)) "all definitions found")
+(let [a (find-item sitems "area")]
+  (assert (= (a :kind) :function) "defn kind")
+  (assert (= (a :sig) "(area shape)") "defn signature")
+  (assert (contains? (a :doc) "Area of a shape") "docstring captured")
+  (assert (= 5 (a :line)) "source line"))
+(let [s (find-item sitems "scale")]
+  (assert (= (s :doc) "Scale a length by `k`.\nThe second comment line continues the doc.")
+          "comment block above a definition is its doc"))
+(assert (= (get (find-item sitems "twice") :kind) :macro) "defmacro kind")
+(assert (= (get (find-item sitems "unit") :kind) :constant) "def kind")
+(assert (= (get (find-item sitems "unit") :doc) "The unit length.") "def docstring")
+(assert (get (find-item sitems "secret-helper") :private) "defn- is private")
+(assert (get (find-item sitems "hidden-constant") :private) "def- is private")
+(assert (not (get (find-item sitems "area") :private)) "defn is public")
+(assert (= (get (find-item sitems "perimeter-of-rect") :sig) "(perimeter-of-rect w)\n(perimeter-of-rect w h)")
+        "multi-arity signatures")
+
+(def util (ex/source-module (string fixture "/sub/util.ben") "sub/util.ben"))
+(assert (contains? (util :doc) "string module docstring") "module docstring form")
+(assert (= 2 (length (ex/source-modules [fixture]))) "directory walk finds both files")
+(assert (= 0 (length (ex/source-modules [(string fixture "/nope")]))) "missing path yields nothing")
+
+# --- core environment extraction --------------------------------------------------
+
+(def core (ex/core-items))
+(let [m (find-item core "map")]
+  (assert (= (m :kind) :function) "map is a function")
+  (assert (= (m :sig) "(map f x & xs)") "map signature from docstring")
+  (assert (= (m :file) "src/boot/boot.ben") "boot.ben path normalised")
+  (assert (pos? (m :line)) "map has a source line"))
+(let [m (find-item core "string/slice")]
+  (assert (= (m :kind) :cfunction) "C function kind")
+  (assert (= (m :file) "src/core/string.c") "C function source file")
+  (assert (= (m :module) "string") "namespace module"))
+(assert (= :macro (get (find-item core "defn") :kind)) "macro kind")
+(assert (= :special (get (find-item core "if") :kind)) "special form kind")
+(assert (find-item core "linalg/matmul") "bundled module bindings are included")
+(assert (all |(not (string/find "\n" ($ :name))) core) "names are single-line")
+
+# --- markdown -------------------------------------------------------------------------
+
+(defn r [text &opt opts] (md/render text (or opts {:emphasis true})))
+
+(assert (= (r "# Title") "<h1 id=\"title\">Title</h1>") "heading with slug id")
+(assert (contains? (r "### Deep one") "<h3 id=\"deep-one\">") "level-3 heading")
+(assert (= (r "one\ntwo\n\nthree") "<p>one\ntwo</p>\n<p>three</p>") "paragraphs")
+(assert (contains? (r "- a\n- b") "<ul>\n<li>a</li>\n<li>b</li>\n</ul>") "bullet list")
+(assert (contains? (r "1. a\n2. b") "<ol>\n<li>a</li>\n<li>b</li>\n</ol>") "numbered list")
+(assert (contains? (r "- a\n  - b\n- c") "<li>a\n<ul>\n<li>b</li>\n</ul></li>") "nested list")
+(assert (contains? (r "```bender\n(+ 1 <2)\n```") "<pre><code class=\"lang-bender\">(+ 1 &lt;2)</code></pre>")
+        "fenced code is escaped")
+(assert (= (r "use `a<b`") "<p>use <code>a&lt;b</code></p>") "inline code escaped")
+(assert (= (r "see [x](y.html)") "<p>see <a href=\"y.html\">x</a></p>") "link")
+(assert (= (r "a **b** and *c*") "<p>a <strong>b</strong> and <em>c</em></p>") "strong and emphasis")
+(assert (= (r "*syspath*" {}) "<p>*syspath*</p>") "emphasis off for docstrings")
+(assert (contains? (r "| a | b |\n|---|---|\n| 1 | 2 |")
+                   "<thead><tr><th>a</th><th>b</th></tr></thead>\n<tbody>\n<tr><td>1</td><td>2</td></tr>")
+        "table")
+(assert (contains? (r "> quoted") "<blockquote>\n<p>quoted</p>\n</blockquote>") "block quote")
+(assert (= (r "---") "<hr>") "horizontal rule")
+(assert (not (contains? (r "<script>alert(1)</script>") "<script>")) "raw html is escaped")
+(assert (contains? (r "para\n\n    indented code" {:indent-code true}) "<pre><code>indented code</code></pre>")
+        "indented code for docstrings")
+(assert (= (r "see `x`" {:link (fn [c] (when (= c "x") "<a href=\"#x\">x</a>"))}) "<p>see <a href=\"#x\">x</a></p>")
+        "code span link hook")
+(assert (= (md/title "intro\n# The Title\nx") "The Title") "title extraction")
+
+# --- a project site -----------------------------------------------------------------------
+
+(def out (scratch-dir (string (or (os/getenv "TMPDIR") "/tmp") "/bender-doc-test")))
+(gen-site (string out "/proj") fixture)
+(def proj (string out "/proj"))
+
+(each f ["index.html" "names.html" "style.css" "search.js" "search-index.json" "search-index.js"
+         "m-shapes.html" "m-sub-util.html"]
+  (assert (os/stat (string proj "/" f)) (string "generated " f)))
+(def shapes-html (string (slurp (string proj "/m-shapes.html"))))
+(assert (contains? shapes-html "id=\"area\"") "public item rendered with an id")
+(assert (not (contains? shapes-html "secret-helper")) "private function hidden")
+(assert (not (contains? shapes-html "hidden-constant")) "private constant hidden")
+(assert (contains? shapes-html "class=\"xref\" href=\"m-shapes.html#scale\"") "cross-link from a docstring")
+(assert (contains? shapes-html "<code>shapes.ben:5</code>") "view-source line reference")
+(assert (contains? (string (slurp (string proj "/m-sub-util.html"))) "&lt;angle&gt; &amp; ampersand") "docstring escaped")
+(assert (empty? (check-links proj)) (string "no dangling links: " (string/join (check-links proj) "; ")))
+
+(def with-src (gen-site (string out "/src") fixture "--source-url" "https://example.org/blob/main/"))
+(assert (contains? (string (slurp (string with-src "/m-shapes.html")))
+                   "href=\"https://example.org/blob/main/shapes.ben#L5\"") "--source-url links to the line")
+
+(def with-all (gen-site (string out "/all") fixture "--all"))
+(def all-html (string (slurp (string with-all "/m-shapes.html"))))
+(assert (contains? all-html "id=\"secret-helper\"") "--all shows private functions")
+(assert (contains? all-html "(private)") "--all flags private items")
+(assert (empty? (check-links with-all)) "no dangling links with --all")
+
+# --- search index ------------------------------------------------------------------------------
+
+(def json-grammar
+  (peg/compile
+    ~{:ws (any (set " \t\r\n"))
+      :esc (* "\\" (+ (set "\"\\/bfnrt") (* "u" (4 (+ (range "09") (range "af") (range "AF"))))))
+      :str (* "\"" (<- (any (+ :esc (if-not (+ "\"" "\\" (range "\x00\x1f")) 1)))) "\"")
+      :arr (group (* "[" :ws (? (* :val (any (* "," :val)))) "]"))
+      :val (* :ws (+ :str :arr) :ws)
+      :main (* :val -1)}))
+
+(def index-text (string (slurp (string proj "/search-index.json"))))
+(def parsed (peg/match json-grammar index-text))
+(assert parsed "search-index.json is valid JSON")
+(def rows (first parsed))
+(assert (= 6 (length rows)) "one row per public item (5 in shapes + clamp)")
+(assert (all |(and (= 5 (length $)) (all string? $)) rows) "rows are [name kind module href summary]")
+(assert (find |(and (= ($ 0) "area") (= ($ 1) "function") (= ($ 3) "m-shapes.html#area")) rows) "area row")
+(assert (not (find |(= ($ 0) "secret-helper") rows)) "private items are not searchable")
+(assert (= (string/slice (string (slurp (string proj "/search-index.js"))) 0 26) "window.BENDER_DOC_INDEX=[[") "js wrapper")
+(assert (not (contains? index-text "<")) "index is safe to embed in a script tag")
+
+# --- the core site ---------------------------------------------------------------------------------
+
+(def core-dir (gen-site (string out "/core")))
+(assert (empty? (check-links core-dir)) (string "core site has no dangling links: " (string/join (take 5 (check-links core-dir)) "; ")))
+(def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
+(assert (> (length core-rows) 900) "core search index is populated")
+(assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
+(def string-page (string (slurp (string core-dir "/m-string.html"))))
+(assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
+(assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
+(assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-getting-started.html\"")
+        "guide .md links are rewritten")
+(let [map-page (string (slurp (string core-dir "/m-core.html")))]
+  (assert (contains? map-page "class=\"xref\"") "docstring names cross-link"))
+
+# both at once: project docstrings link into the core API
+(def both (gen-site (string out "/both") fixture "--core"))
+(assert (contains? (string (slurp (string both "/m-sub-util.html"))) "m-core.html#map") "project docs link to core names")
+(assert (empty? (check-links both)) "no dangling links in the combined site")
+
+# --- the CLI ---------------------------------------------------------------------------------------
+
+(assert (= "src/core/a.c" (html/repo-path "docs/../src/./core/a.c")) "repo-path resolves . and ..")
+(each form [["doc"] ["--doc"]]
+  (def cli-out (string out "/cli-" (first form)))
+  (def code (os/execute ["./build/bender" ;form fixture "-o" cli-out "-q"] :p))
+  (assert (= 0 code) (string "bender " (first form) " exits 0"))
+  (assert (os/stat (string cli-out "/m-shapes.html")) (string "bender " (first form) " writes the site")))
+(def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))
+(assert (contains? (string (slurp (string src-site "/g-jit.html"))) "href=\"https://example.org/r/src/core/execmem.c\"")
+        "guide links to repository files use --source-url")
+
+(end-suite)

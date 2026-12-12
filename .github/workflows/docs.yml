@@ -1,0 +1,56 @@
+# AI-authored: builds the `bender doc` site and publishes it to GitHub Pages.
+#
+# INERT BY DESIGN: the only trigger is workflow_dispatch, so nothing runs (and
+# nothing is published) until a maintainer starts it by hand or adds a `push`
+# trigger below. Pages must also be enabled for the repository with the
+# "GitHub Actions" source (Settings > Pages) before the deploy job can succeed.
+#
+# To publish on every push to master, replace the `on:` block with:
+#   on:
+#     push:
+#       branches: [ master ]
+#     workflow_dispatch:
+name: Docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; do not cancel a deploy that is in flight.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the documentation site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+      - name: Build Bender
+        run: make -j"$(nproc)"
+      - name: Generate the site
+        # The generator is plain Bender code with no platform-specific calls.
+        run: make docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/${{ github.repository }}/blob/${{ github.sha }}/"
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

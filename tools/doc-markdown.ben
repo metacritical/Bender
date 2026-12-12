@@ -1,0 +1,197 @@
+# doc-markdown.ben -- a small Markdown renderer for `bender doc` (AI-authored).
+#
+# Blocks: headings, paragraphs, bullet/numbered lists (nested), fenced and
+# indented code, block quotes, tables, rules.  Inline: `code`, [text](url),
+# **strong**, *emphasis*.  Everything is HTML-escaped.  The renderer is
+# configured by an options struct:
+#   :link      (fn [code-text]) -> html or nil, used to cross-link `code` spans
+#   :rewrite   (fn [url]) -> url or nil (nil renders the text without a link)
+#   :emphasis  enable *em* / **strong** (off for docstrings: `*syspath*` etc.)
+#   :indent-code  treat 4-space indented runs as code (docstring examples)
+
+(defn escape
+  "HTML-escape `s`."
+  [s]
+  (->> (string s)
+       (string/replace-all "&" "&amp;")
+       (string/replace-all "<" "&lt;")
+       (string/replace-all ">" "&gt;")
+       (string/replace-all "\"" "&quot;")))
+
+(defn slug
+  "A URL- and id-safe lowercase slug of heading text."
+  [s]
+  (->> (string/ascii-lower (string s))
+       (peg/replace-all ~(some (if-not (+ (range "az" "09") "-") 1)) "-")
+       (string/trim)
+       ((fn [x] (let [t (string/trim x "-")] (if (empty? t) "section" t))))))
+
+# --- inline -----------------------------------------------------------------
+
+(defn inline-renderer
+  "Build a function that renders one run of inline Markdown to HTML."
+  [&opt opts]
+  (def {:link link :rewrite rewrite :emphasis emph} (or opts {}))
+  (def rw (or rewrite identity))
+  (var render nil)
+  (def wrap (fn [tag] (fn [t] (string "<" tag ">" (render t) "</" tag ">"))))
+  (def code (fn [c] (or (and link (link c)) (string "<code>" (escape c) "</code>"))))
+  (def anchor (fn [t u] (if-let [href (rw u)]
+                          (string "<a href=\"" (escape href) "\">" (render t) "</a>")
+                          (render t))))
+  (def grammar
+    ~{:code (cmt (* "`" (<- (some (if-not "`" 1))) "`") ,code)
+      :link (cmt (* "[" (<- (some (if-not "]" 1))) "](" (<- (some (if-not ")" 1))) ")") ,anchor)
+      :strong (cmt (* "**" (<- (some (if-not "**" 1))) "**") ,(wrap "strong"))
+      :em (cmt (* "*" (<- (some (if-not (set "*\n") 1))) "*") ,(wrap "em"))
+      :styled ,(if emph ~(+ :strong :em) ~(not 0))
+      :plain (cmt (<- (some (if-not (set "`[*") 1))) ,escape)
+      :one (cmt (<- 1) ,escape)
+      :main (% (any (+ :code :link :styled :plain :one)))})
+  (def peg (peg/compile grammar))
+  (set render (fn [s] (or (first (peg/match peg s)) "")))
+  render)
+
+# --- line classification ----------------------------------------------------
+
+(defn- blank? [l] (empty? (string/trim l)))
+(defn- indent [l] (- (length l) (length (string/triml l))))
+
+(def- fence-open (peg/compile ~(* (any " ") (+ "```" "~~~") (any (set "`~")) (<- (any 1)))))
+(def- heading (peg/compile ~(* (<- (between 1 6 "#")) (some " ") (<- (some 1)))))
+(def- rule (peg/compile ~(* (+ "---" "***" "___") (any (set "-*_ ")) -1)))
+(def- bullet (peg/compile ~(* (any " ") (set "-*+") " " (<- (any 1)))))
+(def- numbered (peg/compile ~(* (any " ") (some (range "09")) (set ".)") " " (<- (any 1)))))
+(def- quote-line (peg/compile ~(* (any " ") ">" (? " ") (<- (any 1)))))
+(def- table-sep
+  (peg/compile ~(* (any " ") (? "|") (some (* (any " ") (any ":") (some "-") (any ":") (any " ") (? "|"))) -1)))
+
+(defn- fence-close? [l] (string/has-prefix? "```" (string/triml l)))
+(defn- item-text [l] (or (first (peg/match bullet l)) (first (peg/match numbered l))))
+(defn- block-start? [l]
+  (or (peg/match fence-open l) (peg/match heading l) (peg/match rule l)
+      (item-text l) (peg/match quote-line l)))
+(defn- pipe-row? [l] (and (not (blank? l)) (string/find "|" l)))
+
+(defn- split-row
+  "Cells of a table row, without the outer pipes."
+  [l]
+  (->> (string/split "|" (string/trim l))
+       (map string/trim)
+       ((fn [cs] (if (and (first cs) (empty? (first cs))) (drop 1 cs) cs)))
+       ((fn [cs] (if (and (last cs) (empty? (last cs))) (take (- (length cs) 1) cs) cs)))))
+
+(defn- dedent
+  "Strip the indentation common to the non-blank lines."
+  [ls]
+  (def n (->> ls (filter (comp not blank?)) (map indent) (reduce min 1000)))
+  (map |(if (blank? $) "" (string/slice $ (min n (length $)))) ls))
+
+# --- blocks -----------------------------------------------------------------
+
+(defn- code-html [lang lines]
+  (string "<pre><code" (if (empty? lang) "" (string " class=\"lang-" (escape lang) "\""))
+          ">" (escape (string/join lines "\n")) "</code></pre>"))
+
+(defn- item-end
+  "Index of the first line (after the marker line 0) outside a list item."
+  [ls base]
+  (def n (length ls))
+  (defn step [i]
+    (if (>= i n)
+      n
+      (let [l (ls i)]
+        (cond
+          (blank? l) (let [nxt (find (comp not blank?) (drop (+ i 1) ls))]
+                       (if (and nxt (> (indent nxt) base)) (step (+ i 1)) i))
+          (or (> (indent l) base) (not (or (item-text l) (block-start? l)))) (step (+ i 1))
+          i))))
+  (step 1))
+
+(defn- list-items
+  "Split lines starting at a marker into [items rest]; each item is its lines."
+  [lines ordered?]
+  (def same? (fn [l] (and (item-text l) (= ordered? (not (nil? (peg/match numbered l)))))))
+  (defn collect [ls items]
+    (if (and (not (empty? ls)) (same? (first ls)))
+      (let [e (item-end ls (indent (first ls)))]
+        (collect (drop e ls)
+                 (array/push items [(item-text (first ls)) ;(dedent (tuple/slice ls 1 e))])))
+      [items ls]))
+  (collect lines @[]))
+
+(defn- blocks
+  "Render `lines` to an array of HTML block strings."
+  [inl opts lines]
+  (def again (fn [xs] (blocks inl opts xs)))
+  (defn go [ls acc]
+    (if (empty? ls)
+      acc
+      (let [l (first ls) more (drop 1 ls)]
+        (cond
+          (blank? l) (go more acc)
+
+          (peg/match fence-open l)
+          (let [[lang] (peg/match fence-open l)
+                body (take-while (comp not fence-close?) more)]
+            (go (drop (+ 1 (length body)) more)
+                (array/push acc (code-html (string/trim lang) body))))
+
+          (peg/match heading l)
+          (let [[hashes text] (peg/match heading l)
+                tag (string "h" (length hashes))]
+            (go more (array/push acc (string "<" tag " id=\"" (slug text) "\">" (inl text) "</" tag ">"))))
+
+          (peg/match rule l) (go more (array/push acc "<hr>"))
+
+          (item-text l)
+          (let [ordered? (not (nil? (peg/match numbered l)))
+                [items rest] (list-items ls ordered?)
+                tag (if ordered? "ol" "ul")
+                li (fn [item]
+                     (let [bs (again item)
+                           nested? (fn [b] (or (string/has-prefix? "<ul" b) (string/has-prefix? "<ol" b)))
+                           tight? (and (string/has-prefix? "<p>" (first bs)) (all nested? (drop 1 bs)))]
+                       (string "<li>"
+                               (string/join (if tight? [(string/slice (first bs) 3 -5) ;(drop 1 bs)] bs) "\n")
+                               "</li>")))]
+            (go rest (array/push acc (string "<" tag ">\n" (string/join (map li items) "\n") "\n</" tag ">"))))
+
+          (peg/match quote-line l)
+          (let [qs (take-while |(peg/match quote-line $) ls)]
+            (go (drop (length qs) ls)
+                (array/push acc (string "<blockquote>\n"
+                                        (string/join (again (map |(first (peg/match quote-line $)) qs)) "\n")
+                                        "\n</blockquote>"))))
+
+          (and (pipe-row? l) (first more) (peg/match table-sep (first more)))
+          (let [rows (take-while pipe-row? (drop 1 more))
+                cells (fn [tag r] (string "<tr>" (string/join (map |(string "<" tag ">" (inl $) "</" tag ">") (split-row r)) "") "</tr>"))]
+            (go (drop (+ 1 (length rows)) more)
+                (array/push acc (string "<table>\n<thead>" (cells "th" l) "</thead>\n<tbody>\n"
+                                        (string/join (map |(cells "td" $) rows) "\n") "\n</tbody>\n</table>"))))
+
+          (and (opts :indent-code) (>= (indent l) 4))
+          (let [run (take-while |(or (blank? $) (>= (indent $) 4)) ls)
+                body (dedent (reverse (drop-while blank? (reverse run))))]
+            (go (drop (length run) ls) (array/push acc (code-html "" body))))
+
+          (let [para (take-while |(and (not (blank? $)) (not (block-start? $))) ls)
+                run (if (empty? para) [l] para)]
+            (go (drop (length run) ls)
+                (array/push acc (string "<p>" (inl (string/join (map string/trim run) "\n")) "</p>"))))))))
+  (go lines @[]))
+
+(defn render
+  "Render Markdown `text` to HTML. See the header for the options."
+  [text &opt options]
+  (def opts (or options {}))
+  (-> (string/split "\n" (string/replace-all "\r" "" text))
+      ((fn [ls] (blocks (inline-renderer opts) opts ls)))
+      (string/join "\n")))
+
+(defn title
+  "The text of the first level-1 heading of `text`, or nil."
+  [text]
+  (some |(when-let [[h t] (peg/match heading $)] (when (= h "#") t))
+        (string/split "\n" text)))

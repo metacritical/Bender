@@ -1,0 +1,6 @@
+"A string module docstring for the util file: see `map` and `unit`."
+
+(defn clamp
+  "Clamp `x` between `lo` and `hi` with <angle> & ampersand."
+  [x lo hi]
+  (max lo (min hi x)))

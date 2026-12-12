@@ -81,6 +81,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/bender-doc.ben tools/doc-extract.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
@@ -2300,7 +2301,20 @@ endif
 ##### Documentation #####
 #########################
 
-docs: build/doc.html
+# AI-authored: `make docs` builds the static HTML documentation site (core API
+# from the live environment plus docs/*.md) with `bender doc` into $(DOCS_OUT).
+# `make docs DOCS_FLAGS='--internals --source-url URL'` passes options through;
+# `build/doc.html` is the older single-page dump from tools/gendoc.ben.
+DOCS_OUT?=build/site
+DOCS_FLAGS?=
+.PHONY: docs docs-legacy test-bender-doc
+docs: $(BENDER_TARGET)
+	$(RUN) ./$(BENDER_TARGET) doc -o $(DOCS_OUT) $(DOCS_FLAGS)
+
+docs-legacy: build/doc.html
+
+test-bender-doc: $(BENDER_TARGET)
+	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 
 build/doc.html: $(BENDER_TARGET) tools/gendoc.ben
 	$(RUN) $(BENDER_TARGET) tools/gendoc.ben > build/doc.html

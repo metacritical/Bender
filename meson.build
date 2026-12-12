@@ -593,6 +593,12 @@ install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
 install_data(
+  'tools/bender-doc.ben',
+  'tools/doc-extract.ben',
+  'tools/doc-markdown.ben',
+  'tools/doc-html.ben',
+  'tools/doc-search.ben',
+  'tools/doc-assets.ben',
   'tools/bytecode-private-call-verify.ben',
   'tools/callgraph-cli.ben',
   'tools/callgraph-dce.ben',

@@ -1,0 +1,174 @@
+# bender-doc.ben -- `bender doc`, an rdoc-style documentation generator (AI-authored).
+#
+#   bender doc [paths...] [-o outdir] [options]
+#
+# With no paths it documents Bender itself: every public binding of the core
+# environment (C functions, boot.ben, bundled modules such as linalg) and the
+# Markdown guides in docs/. With paths (.ben files or directories) it documents
+# user code the way rdoc documents Ruby: the leading comment block is the
+# module doc, public definitions are listed with their docstring or comment,
+# and `defn-`/`def-` items are hidden unless --all is given.
+#
+# Options:
+#   -o, --out DIR      output directory (default: doc-site)
+#   --all              also document private (defn-/def-) items
+#   --title TEXT       site title
+#   --source-url URL   link "view source" refs to URL<file>#L<line>
+#   --docs DIR         guide directory for the core site (default: docs)
+#   --internals        also publish docs/internals/*.md as an Internals section
+#   --core             include the core API even when paths are given
+#   --report           print documentation coverage after generating
+#   -q, --quiet        no progress output
+
+(import ./doc-extract :as ex)
+(import ./doc-markdown :as md)
+(import ./doc-html :as html)
+
+(def- blurbs
+  {"core" "Special forms, macros and functions available everywhere without a prefix."
+   "array" "Functions for mutable arrays."
+   "buffer" "Functions for mutable byte buffers."
+   "bundle" "Installing, listing and removing bundles."
+   "debug" "Debugging, stack inspection and profiling."
+   "ev" "The event loop: asynchronous tasks, channels, streams and timers."
+   "ffi" "Calling C libraries from Bender."
+   "fiber" "Creating and inspecting fibers (coroutines)."
+   "file" "Buffered file handles."
+   "linalg" "Tensor and linear-algebra library bundled with the core image."
+   "math" "Numeric functions and constants."
+   "module" "Module loading, caching and search paths."
+   "net" "TCP and UDP networking."
+   "os" "Operating-system services: processes, files, time and environment."
+   "parser" "The incremental parser API."
+   "peg" "Parsing expression grammars."
+   "string" "Functions for immutable byte strings."
+   "struct" "Functions for immutable structs."
+   "table" "Functions for mutable tables."
+   "tuple" "Functions for immutable tuples."})
+
+# --- command line -----------------------------------------------------------
+
+(defn parse-args
+  "Turn argv strings into an options table."
+  [args]
+  (defn go [as o]
+    (if (empty? as)
+      o
+      (let [[a & more] as
+            flag (fn [k] (go more (put o k true)))
+            value (fn [k] (go (drop 1 more) (put o k (first more))))]
+        (case a
+          "-o" (value :out) "--out" (value :out)
+          "--title" (value :title) "--source-url" (value :source-url) "--docs" (value :docs)
+          "--all" (flag :all) "--internals" (flag :internals) "--core" (flag :core)
+          "--report" (flag :report) "-q" (flag :quiet) "--quiet" (flag :quiet)
+          (go more (update o :paths |(array/push $ a)))))))
+  (go args @{:paths @[] :out "doc-site"}))
+
+# --- model building ---------------------------------------------------------
+
+(defn- core-modules
+  "Group core items by namespace prefix into module records."
+  [items]
+  (->> items
+       (group-by |($ :module))
+       pairs
+       (sort-by |(let [[k _] $] [(if (= k "core") 0 1) k]))
+       (map (fn [[id its]]
+              {:id id :title id :doc (get blurbs id (string "Functions in the `" id "/` namespace."))
+               :items its
+               :origin (if (> (* 2 (count |(string/has-prefix? "src/linalg/" (or ($ :file) "")) its)) (length its))
+                         :bundled :core)}))))
+
+(defn- project-modules [paths all?]
+  (map (fn [m] (put (merge m {:origin :project})
+                    :items (->> (m :items) (filter |(or all? (not ($ :private))))
+                                (map |(put (merge $ {}) :module (m :title)))
+                                (sort-by |($ :name)))))
+       (ex/source-modules paths)))
+
+(defn- md-files [dir]
+  (if (= :directory (os/stat dir :mode))
+    (->> (os/dir dir) sort (filter |(string/has-suffix? ".md" $)) (map |(string dir "/" $)))
+    []))
+
+(defn- guides-in
+  "Guide records for the Markdown files of `dir`, in section `section`."
+  [dir section id-prefix]
+  (map (fn [path]
+         (let [base (string/ascii-lower (string/slice (last (string/split "/" path)) 0 -4))
+               text (string (slurp path))]
+           {:id (string id-prefix base) :section section :text text
+            :title (string/replace-all "`" "" (or (md/title text) base))}))
+       (md-files dir)))
+
+(defn build-site
+  "The documentation model for the options table `o`."
+  [o]
+  (def paths (o :paths))
+  (def core? (or (empty? paths) (o :core)))
+  (def docs (get o :docs "docs"))
+  (def guides (if core?
+                (array/concat (guides-in docs "Guides" "")
+                              (if (o :internals) (guides-in (string docs "/internals") "Internals" "internals-") []))
+                []))
+  {:title (get o :title (if core? (string "Bender " bender/version) "Documentation"))
+   :source-url (o :source-url)
+   :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 2) ($ :title)] guides)
+   :modules (array/concat @[] (if core? (core-modules (ex/core-items)) [])
+                          (project-modules paths (o :all)))})
+
+# --- output -----------------------------------------------------------------
+
+(defn- mkdir-p [dir]
+  (reduce (fn [acc part]
+            (def p (if acc (string acc "/" part) (if (string/has-prefix? "/" dir) (string "/" part) part)))
+            (unless (empty? part) (unless (os/stat p) (os/mkdir p)))
+            p)
+          nil (string/split "/" dir)))
+
+(defn write-site
+  "Write every page of `site` under `out`; returns the file count."
+  [site out]
+  (mkdir-p out)
+  (def pages (html/site-pages site))
+  (each [name content] pages (spit (string out "/" name) content))
+  (length pages))
+
+(defn coverage
+  "{:total :documented :missing [item...]} over the public items of `site`."
+  [site]
+  (def items (->> (site :modules) (mapcat |($ :items)) (filter |(not ($ :private)))))
+  (def missing (filter |(empty? (or ($ :doc) "")) items))
+  {:total (length items) :documented (- (length items) (length missing)) :missing missing})
+
+(defn- print-report [site]
+  (def {:total total :documented documented :missing missing} (coverage site))
+  (def items (->> (site :modules) (mapcat |($ :items)) (filter |(not ($ :private)))))
+  (def callable? |(index-of ($ :kind) [:function :cfunction :macro]))
+  (def thin (filter |(and (not (empty? (or ($ :doc) ""))) (< (length ($ :doc)) 40)) items))
+  (print "names: " total ", documented: " documented ", missing docstrings: " (length missing))
+  (print "callables without a (signature) line: " (count |(and (callable? $) (nil? ($ :sig))) items)
+         ", without source location: " (count |(nil? ($ :file)) items)
+         ", docs shorter than 40 chars: " (length thin))
+  (unless (empty? missing)
+    (print "undocumented by module:")
+    (each [m n] (->> missing (map |($ :module)) frequencies pairs (sort-by |(- (last $))) (take 12))
+      (print "  " m ": " n))
+    (print "first undocumented core names:")
+    (each it (->> missing (filter |(= ($ :module) "core")) (take 25))
+      (print "  " (it :name) " (" (it :kind) ")")))
+  (print "thinnest docs (first 25): " (string/join (map |($ :name) (take 25 thin)) " ")))
+
+(defn main
+  "Entry point: see the header comment for usage."
+  [_ & args]
+  (def o (parse-args args))
+  (def t0 (os/clock))
+  (def site (build-site o))
+  (def n (write-site site (o :out)))
+  (unless (o :quiet)
+    (print "bender doc: " (length (site :modules)) " modules, " (length (site :guides)) " guides, "
+           (length (mapcat |($ :items) (site :modules))) " names -> " (o :out) "/index.html ("
+           n " files, " (string/format "%.2f" (- (os/clock) t0)) "s)"))
+  (when (o :report) (print-report site)))

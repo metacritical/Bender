@@ -1,0 +1,100 @@
+# doc-assets.ben -- static CSS and JS shipped with every `bender doc` site
+# (AI-authored). No external fonts, CDNs or network requests: the site works
+# from file:// and from GitHub Pages.
+
+(def css
+  ```
+:root{--bg:#fdfdfc;--fg:#1d2127;--muted:#5d6672;--line:#dfe3e8;--card:#f4f6f8;--accent:#0b5fd1;--code:#eef1f4;--ok:#1f7a45}
+:root[data-theme=dark]{--bg:#14171b;--fg:#dde2e8;--muted:#98a2ae;--line:#2b3138;--card:#1b2026;--accent:#6aa6ff;--code:#1f252c;--ok:#5fcf8f}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14171b;--fg:#dde2e8;--muted:#98a2ae;--line:#2b3138;--card:#1b2026;--accent:#6aa6ff;--code:#1f252c;--ok:#5fcf8f}}
+*{box-sizing:border-box}
+html{scroll-padding-top:4.5rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code,pre,.sig{font:0.9em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{background:var(--code);padding:.1em .3em;border-radius:4px}
+pre{background:var(--code);padding:.8rem 1rem;border-radius:6px;overflow-x:auto;margin:.6rem 0}
+pre code{background:none;padding:0}
+.top{position:sticky;top:0;z-index:5;display:flex;gap:1rem;align-items:center;padding:.6rem 1rem;background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;color:var(--fg);white-space:nowrap}
+#q{flex:1;max-width:28rem;padding:.4rem .7rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+#theme{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:.35rem .6rem;cursor:pointer}
+#results{position:absolute;top:3.2rem;left:6rem;right:6rem;max-width:34rem;max-height:70vh;overflow:auto;margin:0;padding:.3rem;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+#results li a{display:flex;gap:.6rem;padding:.3rem .5rem;border-radius:5px;color:var(--fg)}
+#results li a:hover,#results li a.sel{background:var(--card);text-decoration:none}
+#results .m{margin-left:auto;color:var(--muted);font-size:.8em}
+.layout{display:flex;align-items:flex-start;max-width:78rem;margin:0 auto}
+.side{flex:0 0 15rem;position:sticky;top:3.6rem;max-height:calc(100vh - 3.6rem);overflow:auto;padding:1rem;font-size:.92em}
+.side h4{margin:1rem 0 .3rem;font-size:.75em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.side ul{list-style:none;margin:0;padding:0}.side li a{display:block;padding:.12rem .4rem;border-radius:4px}
+.side li a.cur{background:var(--card);font-weight:600}
+main{flex:1;min-width:0;padding:1rem 1.5rem 4rem}
+h1{margin:.4rem 0 .8rem}h2{margin-top:2rem;border-bottom:1px solid var(--line);padding-bottom:.25rem}
+.item{margin:1.2rem 0;padding:.8rem 1rem;background:var(--card);border:1px solid var(--line);border-radius:8px}
+.item:target{outline:2px solid var(--accent)}
+.item h3{margin:0;font-size:1.1rem}.item h3 .anchor{color:var(--fg)}
+.kind{margin-left:.5rem;padding:.05em .5em;font-size:.7rem;border-radius:99px;border:1px solid var(--line);color:var(--muted);vertical-align:middle}
+.k-macro,.k-special{color:var(--accent)}.k-cfunction{color:var(--ok)}
+.sig{margin:.4rem 0;white-space:pre-wrap;color:var(--muted)}
+.nodoc{color:var(--muted);font-style:italic}
+.src{margin:.4rem 0 0;font-size:.8rem;color:var(--muted)}
+.names{columns:14rem;list-style:none;padding:0}.names li{break-inside:avoid;padding:.1rem 0}
+.letters a{margin-right:.6rem;font-weight:600}
+table{border-collapse:collapse;margin:1rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:.35rem .7rem;text-align:left}th{background:var(--card)}
+blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:4px solid var(--line);color:var(--muted)}
+.muted{color:var(--muted)}
+@media (max-width:760px){.layout{flex-direction:column}.side{position:static;flex:none;max-height:none;width:100%;border-bottom:1px solid var(--line)}#results{left:.5rem;right:.5rem}main{padding:1rem}}
+```)
+
+(def js
+  ```
+(function () {
+  var root = document.documentElement, q = document.getElementById('q'),
+      box = document.getElementById('results'), sel = -1, hits = [];
+  var saved = null; try { saved = localStorage.getItem('bender-doc-theme'); } catch (e) {}
+  if (saved) root.setAttribute('data-theme', saved);
+  document.getElementById('theme').onclick = function () {
+    var dark = getComputedStyle(root).getPropertyValue('--bg').trim() === '#14171b';
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('bender-doc-theme', next); } catch (e) {}
+  };
+  function rank(e, t) {
+    var n = e[0].toLowerCase();
+    return n === t ? 0 : n.indexOf(t) === 0 ? 1 : n.indexOf(t) > 0 ? 2 : (e[4] || '').toLowerCase().indexOf(t) >= 0 ? 3 : 9;
+  }
+  function show() {
+    var t = q.value.trim().toLowerCase();
+    box.innerHTML = ''; sel = -1;
+    if (!t || !window.BENDER_DOC_INDEX) { box.hidden = true; return; }
+    hits = window.BENDER_DOC_INDEX.map(function (e) { return [rank(e, t), e]; })
+      .filter(function (p) { return p[0] < 9; })
+      .sort(function (a, b) { return a[0] - b[0] || a[1][0].localeCompare(b[1][0]); })
+      .slice(0, 40).map(function (p) { return p[1]; });
+    hits.forEach(function (e) {
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = e[3]; a.innerHTML = '<code></code><span class="m"></span>';
+      a.firstChild.textContent = e[0]; a.lastChild.textContent = e[1] + ' · ' + e[2];
+      li.appendChild(a); box.appendChild(li);
+    });
+    box.hidden = !hits.length;
+  }
+  function move(d) {
+    var as = box.querySelectorAll('a'); if (!as.length) return;
+    if (sel >= 0) as[sel].className = '';
+    sel = (sel + d + as.length) % as.length; as[sel].className = 'sel'; as[sel].scrollIntoView({block: 'nearest'});
+  }
+  q.addEventListener('input', show);
+  q.addEventListener('keydown', function (ev) {
+    if (ev.key === 'ArrowDown') { move(1); ev.preventDefault(); }
+    else if (ev.key === 'ArrowUp') { move(-1); ev.preventDefault(); }
+    else if (ev.key === 'Enter' && hits.length) { location.href = hits[Math.max(sel, 0)][3]; }
+    else if (ev.key === 'Escape') { q.value = ''; show(); }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === '/' && document.activeElement !== q) { q.focus(); ev.preventDefault(); }
+  });
+  document.addEventListener('click', function (ev) { if (ev.target !== q) box.hidden = true; });
+})();
+```)
