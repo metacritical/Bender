@@ -76,6 +76,20 @@
 #error "BENDER_HOT_ENTRY_PHASE must be a multiple of 4 in [0, 4096)"
 #endif
 
+/* BENDER_HOT_LINE: start a hot function on a 64-byte cache line. The hot
+ * functions emitted before run_vm in the hot section float with the sizes
+ * of the hot functions between them and run_vm, so a size change in, say,
+ * bender_in or bender_put moved bender_fiber_funcframe's offset within its
+ * cache line (20 -> 56) and cost native binarytrees/merkletrees 3-5% with
+ * identical code (records step 3 gate, docs/internals/code-layout.md).
+ * Pinning the line offset removes that dependence for the function that
+ * carries it. Use it only on measured-sensitive hot functions. */
+#if !defined(BENDER_NO_HOT_TEXT) && defined(__GNUC__)
+#define BENDER_HOT_LINE __attribute__((aligned(64)))
+#else
+#define BENDER_HOT_LINE
+#endif
+
 #ifdef BENDER_HOT_SECTION
 #define BENDER_HOT __attribute__((section(BENDER_HOT_SECTION)))
 #if (BENDER_HOT_ENTRY_PHASE) == 0

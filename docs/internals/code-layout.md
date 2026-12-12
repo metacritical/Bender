@@ -112,6 +112,20 @@ CIs. Pick the phase that is best overall with no cell credibly slower, and
 gate the change against master with a phase-0 build of the same source as
 the layout control.
 
+**Cache-line pins** (`BENDER_HOT_LINE` in `src/core/layout.h`). The hot
+functions emitted *before* `run_vm` sit at `run_vm` minus the sizes of the
+hot functions between them, so a size change in one of those moves them.
+The records step 3 gate (2026-12-12, AI-authored measurement) caught one:
+`bender_get`, `bender_in`, `bender_put`, `bender_next_impl` and
+`bender_lengthv` grew and `bender_native_array_put_fast` shrank, a net
+-100 bytes, which moved `bender_fiber_funcframe` from offset 20 to 56 in
+its cache line. Its code was byte-identical, but its samples in native
+binarytrees rose from 97 to 155, and native binarytrees and merkletrees
+were 3.3% and 4.7% slower. With `BENDER_HOT_LINE` (64-byte alignment) on
+`bender_fiber_funcframe` the same build measured 0.995x and 1.006x against
+master. Add the pin only to a function whose sensitivity has been measured
+this way.
+
 ## Probe and gate
 
 - `-DBENDER_LAYOUT_PAD=N` inserts N bytes of dead text in front of `run_vm`

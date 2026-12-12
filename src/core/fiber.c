@@ -914,7 +914,7 @@ static Bender make_struct_n(const Bender *args, int32_t n) {
 }
 
 /* Push a stack frame to a fiber */
-BENDER_HOT int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) {
+BENDER_HOT BENDER_HOT_LINE int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) {
     BenderStackFrame *newframe;
 
     int32_t i;
