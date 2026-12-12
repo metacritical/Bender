@@ -222,7 +222,10 @@
         (if f (out (lsi/shadow (local d0 t) f) " = " (lsi/shadow (local (uses 0) t) f) ";")))
     ((ops :read) op)
     (do (def id ((cx :kw) (st (args 1))))
-        (lsa/emit-read out {:bytes (p :bytes)} pc
+        # AI-authored (whole-nest regions, step 2): the callee's range facts
+        # at pc, so a key with an integer fact is read through its int64
+        # shadow (tools/native-loop-strip-array.ben, index-guard).
+        (lsa/emit-read out {:bytes (p :bytes) :int-facts (an :int-facts)} pc
                        {:op (if (= op 'call1) 'in (if (= op 'calli) 'inim op)) :args [(args 0) id (args 2)]} local xb)
         (if (if (= op 'call1) true (= op 'calli)) (out "nxls_sp_++;")))
     (= op 'jmp) (out "goto " (lab (+ pc (args 0))) ";")

@@ -25,7 +25,7 @@ BENDER_NO_PROFILE=1 ./build/bender "test/$fx.ben" >"$root/$fx.interp" </dev/null
 grep -q '^quantum ' "$root/$fx.interp" || { echo "fixture printed no quantum line" >&2; exit 1; }
 BENDER_NO_PROFILE=1 BENDER_NATIVE_LOOP_STRIP_LOG=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -c -o "$root/$fx" >"$root/$fx.build.log" 2>&1
-loops="p-advance i-dot i-scale i-axpy i-roots d-search"
+loops="p-advance i-dot i-scale i-axpy i-roots d-search c-rot"
 for name in $loops; do
     grep -q "loop-strip $name [0-9]*\.\.[0-9]* admitted" "$root/$fx.build.log" ||
         { echo "$name: no admitted strip" >&2; exit 1; }

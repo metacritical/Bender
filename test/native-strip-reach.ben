@@ -75,6 +75,15 @@
         (++ k))))
   [hits last])
 
+# An inlined callee reads a table with an integer-fact key (sha256's lsr):
+# the key may be negative or past the end, the element non-integral.
+(def masks (array/new-filled 32 0))
+(for k 0 31 (put masks k (- (blshift 1 k) 1)))
+(defn m-lsr [x n] (band (brshift x n) (masks (- 32 n))))
+(defn c-rot [a out n s]
+  (for i 0 n (put out i (bxor (m-lsr (a i) s) (m-lsr (a i) 7))))
+  out)
+
 (defn guarded [lbl f]
   (def fb (fiber/new f :e))
   (def r (resume fb))
@@ -193,7 +202,23 @@
   (put a3 0 :x)
   (show "deep-poison" (guarded "deep-poison" (fn [] (d-search a3 m 100.0)))))
 
+(defn rot-runs []
+  (def a @[1 -1 0x7fffffff -0x80000000 12345 -0.0 99 7])
+  (each s [3 11 31 32 33 0 -1 40]
+    (def out (array/new-filled 8 nil))
+    (show (string "rot " s) (guarded (string "rot " s) (fn [] (c-rot a out 8 s))) out))
+  (def saved (masks 21))
+  (put masks 21 1.5)
+  (show "rot-frac" (guarded "rot-frac" (fn [] (c-rot a (array/new-filled 8 nil) 8 11))))
+  (put masks 21 nil)
+  (show "rot-nil" (guarded "rot-nil" (fn [] (c-rot a (array/new-filled 8 nil) 8 11))))
+  (put masks 21 saved)
+  (def b (array/slice a))
+  (put b 3 1.25)
+  (show "rot-arg" (guarded "rot-arg" (fn [] (c-rot b (array/new-filled 8 nil) 8 11)))))
+
 (defn all-runs []
+  (rot-runs)
   (advance-runs)
   (inner-runs)
   (deep-runs))
