@@ -1,0 +1,4 @@
+# Fail-closed: a macro whose value is computed by program code (here with
+# output) would run that code at build time instead of at runtime.
+(def m :macro (do (print "making m") (fn [] 1)))
+(print (m))

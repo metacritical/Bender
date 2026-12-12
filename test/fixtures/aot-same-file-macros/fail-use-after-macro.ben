@@ -1,0 +1,5 @@
+# Fail-closed (review probe p5): a later `use` rebinds a name the file
+# defined as a macro; AOT merges imports before the file.
+(defmacro foo [] "local")
+(use ./lib/x)
+(print (foo))

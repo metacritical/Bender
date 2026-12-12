@@ -1,0 +1,7 @@
+# Fail-closed (review probe p1): a macro needs a definition whose
+# initialiser calls code (here: imported mutable state). Running it at build
+# time and again at runtime would print "1 2 3" instead of "1 1 2".
+(import ./lib/ids)
+(def start (ids/next-id))
+(defmacro m [] start)
+(print (m) " " start " " (ids/next-id))

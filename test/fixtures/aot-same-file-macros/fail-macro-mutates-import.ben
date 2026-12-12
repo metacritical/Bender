@@ -1,0 +1,6 @@
+# Fail-closed: a macro mutates imported module state at expansion time;
+# the image would capture the end-of-build state (interpreter prints 1 then 2).
+(import ./lib/ids)
+(defmacro m [] (ids/next-id))
+(print (ids/next-id))
+(print (m))

@@ -8,6 +8,8 @@
 (defmacro registered-count [] (length registry))
 (setdyn :sfm-mode "fast")
 (defmacro mode [] (dyn :sfm-mode "unset"))
+# Read before any statement runs: every earlier form is inert.
+(def mode-value (mode))
 (defmacro swap-sum [a b]
   (with-syms [x y] ~(let [,x ,a ,y ,b] (+ ,y ,x))))
 (defmacro defsq [name] ~(defmacro ,name [v] ~(* ,v ,v)))
@@ -16,5 +18,5 @@
 (print (fresh-id))
 (pp (ids))
 (print (register :a) (register :b) (register :a) " " (registered-count))
-(print (mode))
+(print mode-value)
 (print (swap-sum 1 2) " " (sq 7))

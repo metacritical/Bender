@@ -1,0 +1,5 @@
+# Fail-closed (review probe p2): a macro needs a nondeterministic
+# initialiser; build-time and runtime copies would be different gensyms.
+(def sentinel (gensym))
+(defmacro sent? [x] ~(= ,x (quote ,sentinel)))
+(print (sent? sentinel))

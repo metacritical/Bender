@@ -1,0 +1,3 @@
+# Fail-closed (review probe p6): runtime macro expansion needs the build env.
+(defmacro twice [x] ~(+ ,x ,x))
+(pp (macex (quote (twice 3))))

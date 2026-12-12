@@ -506,11 +506,17 @@ lexically contain `defmacro`, `defmacro-` or `:macro`, the compiler pauses at
 each top-level form, in source order. There, the fix head-expands the form as
 the compiler would. It evaluates each top-level macro definition at build time
 and installs the macro for later forms only. It also evaluates, lazily, the
-earlier top-level definitions that the macro code references. No other program
-code runs at build time. Builds fail closed with an `aot same-file macros`
+earlier top-level definitions that the macro code references, but only when
+their initialisers are inert (functions, constants, quoted or literal data):
+no call runs at build time. Macro definitions must be literal fns. No other
+program code runs at build time; the macros themselves do, so their I/O happens
+during the build and gensym names differ from an interpreter run. Builds fail closed with an `aot same-file macros`
 error when the image could differ. For example, mutable build-time state
 might also be named by runtime code, a macro might be used as a runtime value,
 or a dynamic binding might be set by runtime code before an expansion reads
-it. The module header states the exact rule. Other files compile
+it. Further refusals: a definition with a computed initialiser that a macro
+needs, a macro that changes imported module state, a later import/use of a name
+that the file defined, and runtime macex/eval/compile/curenv in such files.
+An independent review supplied six probes; all are now refusal fixtures. The module header states the exact rule. Other files compile
 byte-identically. `make test-aot-same-file-macros` checks parity among the
 interpreter, plain AOT and `--native`, and checks the refusals.

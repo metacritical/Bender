@@ -237,7 +237,10 @@
   # and never registered. If that program does not compile, the fully
   # spliced stream is the fallback (the previous behaviour).
   (def program-forms @[])
-  (each form (if sfm-gated ((sfm/fn-of 'insert-markers) forms) forms)
+  # Gated units skip this pass: the same-file macro session compiles the
+  # raw forms in source order, and the analysis stream is rebuilt below from
+  # the session's own same-file expansions (sfm unit-forms).
+  (each form (if sfm-gated [] forms)
     (def res
       (if (and (tuple? form) (>= (length form) 1) (symbol? (form 0))
                (not (get noexpand-heads (string (form 0))))
@@ -254,20 +257,24 @@
       (do
         (array/push expanded res)
         (array/push program-forms res))))
-  (def expanded-marked expanded)
-  (def expanded (if sfm-gated (filter (fn [x] (not ((sfm/fn-of 'marker?) x))) expanded-marked)
-                  expanded-marked))
+  (def sfm-info @{})
+  (if sfm-gated
+    (do
+      (put sfm-info :thunk
+           ((sfm/fn-of 'compile-unit) forms
+             ((sfm/fn-of 'wrap-program) ((sfm/fn-of 'insert-markers) forms)) env f sfm-info))
+      ((sfm/fn-of 'unit-forms) (if (get sfm-info :forms) (get sfm-info :forms) forms)
+        env noexpand-heads expanded)))
   (put unit-forms f expanded)
   (put unit-envs f env)
   (defn compile-forms [fs]
-    (try (if sfm-gated
-           ((sfm/fn-of 'compile-unit) forms ((sfm/fn-of 'wrap-program) fs) env f)
-           (compile (tuple/slice @['do ;fs] 0) env f))
+    (try (compile (tuple/slice @['do ;fs] 0) env f)
       ([e] [:thrown e])))
-  (def first-res (compile-forms program-forms))
+  (def first-res (if sfm-gated (get sfm-info :thunk) (compile-forms program-forms)))
   (def res
     (if (= :function (type first-res)) first-res
-      (if (deep= program-forms expanded-marked) first-res (compile-forms expanded-marked))))
+      (if sfm-gated first-res
+        (if (deep= program-forms expanded) first-res (compile-forms expanded)))))
   (def thunk (if (and (indexed? res) (= :thrown (res 0))) nil res))
   (cond
     (nil? thunk)

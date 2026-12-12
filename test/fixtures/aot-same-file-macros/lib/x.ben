@@ -1,0 +1,2 @@
+# Helper module exporting a macro named foo.
+(defmacro foo [] "imported")

@@ -1,0 +1,5 @@
+# Fail-closed (review probe p4): a macro sets a dynamic binding while another
+# macro's definition is compiled at build time.
+(defmacro set-mode [] (setdyn :mode :fast) nil)
+(defmacro m [] (set-mode) (dyn :mode))
+(print (m))

@@ -1,0 +1,2 @@
+# Helper module: sets a dynamic binding when called.
+(defn configure [] (setdyn :mode :fast))
