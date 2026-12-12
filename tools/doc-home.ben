@@ -99,7 +99,7 @@
               (string "<h2>Bend it</h2><p class=\"muted\">Code on the left, what it bends into on the right: a result, or the C the compiler writes.</p>" (features site))
               "")
             "<h2>Modules</h2>" (module-grid site)
-            (if intro (string "<h2>About this site</h2><div class=\"prose\">" (render-doc (without-title (intro :text)) true) "</div>") "")
+            (if (and intro (not core?)) (string "<h2>About this site</h2><div class=\"prose\">" (render-doc (without-title (intro :text)) true) "</div>") "")
             "</div>")
     {:kind "home"}))
 
