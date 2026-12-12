@@ -195,7 +195,8 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
     # (no pending argument, push room). Charged only after every guard.
     # AI-authored (Phase 3h step 7; whole-nest regions step 1): nothing in a
     # strip pushes, pops or overflows the fiber stack, so its call condition
-    # is checked once at entry (and after an in-place quantum refill), and the
+    # is checked once at entry and stays invariant: an in-place quantum refill
+    # writes no fiber stack field (src/core/quantum_refill.c). The
     # poll was reserved at the last crossing (tools/native-loop-strip-nest.ben,
     # reach-mode?); a vectorized typed strip still checks its chunk here.
     (if (p :reach) nil (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";"))
