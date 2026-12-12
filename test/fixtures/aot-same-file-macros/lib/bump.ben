@@ -1,0 +1,3 @@
+# Helper module: a counter var bumped by a function.
+(var n 0)
+(defn bump [] (++ n))

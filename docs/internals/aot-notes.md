@@ -503,20 +503,27 @@ followed by `(printf "%j" (twice 3))` printed `6` from source but
 compiled the definition as a local function. The agent-implemented fix,
 `tools/aot-same-file-macros.ben`, keeps the one-thunk image. In files that
 lexically contain `defmacro`, `defmacro-` or `:macro`, the compiler pauses at
-each top-level form, in source order. There, the fix head-expands the form as
-the compiler would. It evaluates each top-level macro definition at build time
-and installs the macro for later forms only. It also evaluates, lazily, the
-earlier top-level definitions that the macro code references, but only when
-their initialisers are inert (functions, constants, quoted or literal data):
-no call runs at build time. Macro definitions must be literal fns. No other
-program code runs at build time; the macros themselves do, so their I/O happens
-during the build and gensym names differ from an interpreter run. Builds fail closed with an `aot same-file macros`
-error when the image could differ. For example, mutable build-time state
-might also be named by runtime code, a macro might be used as a runtime value,
-or a dynamic binding might be set by runtime code before an expansion reads
-it. Further refusals: a definition with a computed initialiser that a macro
-needs, a macro that changes imported module state, a later import/use of a name
-that the file defined, and runtime macex/eval/compile/curenv in such files.
-An independent review supplied six probes; all are now refusal fixtures. The module header states the exact rule. Other files compile
-byte-identically. `make test-aot-same-file-macros` checks parity among the
-interpreter, plain AOT and `--native`, and checks the refusals.
+each top-level form, in source order, and head-expands it as the compiler
+would. It evaluates each top-level macro definition (a literal fn) at build
+time and installs the macro for later forms only. It also evaluates, lazily,
+the earlier definitions the macro code references, but only those with inert
+initialisers (functions, constants, quoted or literal data). Other files
+compile byte-identically.
+
+After two rounds of independent review probes, the agent-implemented exactness
+rules are coarse whole-program rules, and the build fails closed with an
+`aot same-file macros` error otherwise:
+
+- Every top-level form before the last same-file macro activity must be inert.
+- Build-time evaluation may not leave dynamic bindings behind.
+- Runtime code may not name `macex`, `eval`, `compile`, `curenv` or `dofile`.
+- Imported bindings must marshal identically before and after the build.
+- Mutable build-time state may not be named by runtime code.
+- A macro may not be used as a value.
+- A later `import` or `use` may not rebind a name the file defined.
+
+Programs that interleave statements with macro definitions must move the
+statements after the last macro use (for example into `main`). The module
+header states the exact rules. `make test-aot-same-file-macros` checks parity
+among the interpreter, plain AOT and `--native`, and checks every refusal,
+including review probes p1-p12.

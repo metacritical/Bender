@@ -1,0 +1,6 @@
+# Fail-closed (review probe p11): a macro mutates imported state that also
+# holds an unmarshalable value, after runtime code read it.
+(import ./lib/r)
+(print (length (r/reg :items)))
+(defmacro add [] (array/push (r/reg :items) 1) nil)
+(add)

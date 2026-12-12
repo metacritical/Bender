@@ -1,0 +1,7 @@
+# Fail-closed (review probe p7): runtime code bumps an imported var, then a
+# definition a macro needs reads it.
+(import ./lib/bump)
+(bump/bump)
+(def start bump/n)
+(defmacro m [] start)
+(print (m) " " start)

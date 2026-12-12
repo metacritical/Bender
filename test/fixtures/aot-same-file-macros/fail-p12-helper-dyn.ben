@@ -1,0 +1,6 @@
+# Fail-closed (review probe p12): runtime code sets a dynamic binding, then
+# a macro reads it through an imported helper.
+(import ./lib/cfg)
+(cfg/configure)
+(defmacro m [] (cfg/mode))
+(print (m))

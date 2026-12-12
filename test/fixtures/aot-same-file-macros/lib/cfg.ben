@@ -1,2 +1,3 @@
-# Helper module: sets a dynamic binding when called.
+# Helper module: sets and reads a dynamic binding.
 (defn configure [] (setdyn :mode :fast))
+(defn mode [] (dyn :mode))

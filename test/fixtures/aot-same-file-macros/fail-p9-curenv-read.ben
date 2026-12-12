@@ -1,0 +1,6 @@
+# Fail-closed (review probe p9): runtime code sets a dynamic binding that a
+# macro then reads through curenv.
+(import ./lib/cfg)
+(cfg/configure)
+(defmacro m [] (get (curenv) :mode))
+(print (m))

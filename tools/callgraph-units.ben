@@ -257,7 +257,7 @@
       (do
         (array/push expanded res)
         (array/push program-forms res))))
-  (def sfm-info @{})
+  (def sfm-info @{:analysis true})
   (if sfm-gated
     (do
       (put sfm-info :thunk

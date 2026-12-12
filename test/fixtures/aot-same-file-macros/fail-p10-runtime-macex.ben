@@ -1,0 +1,5 @@
+# Fail-closed (review probe p10): runtime macro expansion of code held in a
+# definition (the macro name is not in the macex form itself).
+(defmacro twice [x] ~(+ ,x ,x))
+(def code '(twice 3))
+(pp (macex code))

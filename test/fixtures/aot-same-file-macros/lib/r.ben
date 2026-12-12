@@ -1,0 +1,2 @@
+# Helper module: a registry holding an unmarshalable file handle.
+(def reg @{:f (file/temp) :items @[]})
