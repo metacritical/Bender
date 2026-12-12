@@ -1746,13 +1746,24 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC
 test-gc-proc-minor-no-candidates: build/c/bender.c
 	BENDER_AOT_TEST_ROOT="$${TMPDIR:-/tmp}" CC="$(HOSTCC)" sh test/suite-gc-proc-minor-no-candidates.sh
 
-test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-inline-helpers test-native-int-ops test-native-strip-calls test-native-call-edges test-native-call-resume test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit test-native-record
+test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-entry-cost test-native-helper test-native-inline-helpers test-native-int-ops test-native-strip-calls test-native-call-edges test-native-call-resume test-native-divide test-native-cfun-contained test-native-tvec test-native-recursive-loops test-fast-exit test-native-record test-native-kernel-executor
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 $(RUN) ./$(BENDER_TARGET) test/suite-fast-exit-aot.ben
+
+# AI-authored gate: Tier-A kernels and frame executors in one image. mkimage's
+# kernel rewrites must keep the image thunk's slots, or every executor's
+# registration is refused at startup (test/suite-native-kernel-executor.sh).
+.PHONY: test-native-kernel-executor
+test-native-kernel-executor: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-kernel-executor requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-kernel-executor does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 sh test/suite-native-kernel-executor.sh
 
 # AI-authored exact captured-state integration and selection gate.
 .PHONY: test-native-captured-state

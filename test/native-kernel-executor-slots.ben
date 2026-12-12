@@ -1,0 +1,38 @@
+# AI-authored fixture for test/suite-native-kernel-executor.sh: Tier-A kernels
+# placed between frame-executor definitions -- a dispatch kernel with a boxed
+# fallback (`sq`), a plain numeric kernel (`fl`)
+# and, in the suite's --pgo build, a protected pure leaf (`half`, called only
+# from top level, the shape the protected bridge audit proves). The image
+# rewrites kernel defns; that rewrite must keep every top-level binding in
+# its original thunk slot, or the executors' upvalue words (MUL, K, step, sq, fl)
+# stop matching their descriptors and every registration is refused.
+(def MUL 1103515245)
+(defn step [seed]
+  (def lo (band seed 0xFFFF))
+  (def hi (brshift seed 16))
+  (def t (+ (* (% (* MUL hi) 32768) 65536) (* MUL lo) 12345))
+  (% t 2147483648))
+(defn sq [x] (* x x))
+(defn fl [x] (+ (* x 0.5) 1.25))
+(defn half {:hint {:params [:long :long] :returns :long}} [a b] (div a b))
+(print (half 7 2) " " (half 100 7))
+(def K 7)
+(defn drive [n]
+  (var acc 0) (var seed 7)
+  (for i 0 n
+    (set seed (step seed))
+    (+= acc (sq (% i K)))
+    (+= acc (% seed K))
+    (+= acc (fl (/ i 64))))
+  acc)
+(defn main [&]
+  (print (drive 200000))
+  (print (step 12345) " " (sq 9))
+  # Native images only: report every executor that was entered (stderr, so
+  # stdout stays comparable with the interpreter).
+  (when-let [b (get (curenv) 'executor-stats)]
+    (def stats (b :value))
+    (for id 0 64
+      (def e ((stats id) 0))
+      (when (> e 0) (eprint "executor-entered " id " " e)))))
+(os/exit (do (main) 0))

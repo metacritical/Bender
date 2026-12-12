@@ -129,9 +129,10 @@
 # --native names.txt (step 12 hybrid): names in the file were compiled to
 # native kernels (native.c, sibling of output). Strip their defn forms —
 # the boxed copies would overwrite the native wrappers at thunk-run — and
-# prepend a prelude that rebinds each name from the env, where the app's
+# rebind each name from the env IN PLACE of its defn (one binding for one,
+# preserving thunk slots; see the slot-identity rule below), where the app's
 # native_init registered the wrapper cfunctions pre-unmarshal. Same-unit
-# call sites then compile against the prelude bindings -> wrappers.
+# call sites then compile against those bindings -> wrappers.
 (when native-names-file
   (def nf (slurp native-names-file))
   (each l (string/split "\n" nf)
@@ -184,9 +185,10 @@
 
 # Phase 4 (type-generator plan): dispatch functions. Their defn is NOT
 # stripped -- the C dispatcher's default arm needs the boxed body at
-# runtime via bender_call. Instead the defn stays, renamed to
-# <name>%boxed, and a registration form immediately after it installs
-# the boxed fn as the wrapper's VM-owned original (native/dispatch-set-boxed,
+# runtime via bender_call. Instead the defn stays, evaluated inside the
+# name's in-place rebind (a scoped local, formerly a <name>%boxed binding),
+# and a registration call installs the boxed fn as the wrapper's VM-owned
+# original (native/dispatch-set-boxed,
 # registered by native_init pre-unmarshal -- hence the indirect
 # (curenv) resolution, same reason as the prelude rebinds below).
 (var executor-names @{})
@@ -267,16 +269,19 @@
 # The loop below now runs when EITHER set is non-empty. The two checks
 # are independent and the native one has strict priority: a name in
 # both sets MUST take the native path, because native stripping is
-# paired with a prelude rebind (and possibly a %boxed dispatch form)
+# paired with an in-place rebind (and possibly a boxed dispatch form)
 # that the unconditional DCE drop would leave dangling.
 (when (or (next native-names) (next dce-excluded-names) (next executor-names))
   # strip proven defn forms; keep everything else. Phase 4 exception:
-  # a dispatch function's defn is kept RENAMED to <name>%boxed and
-  # immediately followed by its boxed-registration form (must run
+  # a dispatch function's defn is kept inside its in-place rebind and
+  # registered as the boxed original there (must run
   # before any call site can reach the dispatcher; defn placement in
   # the original source is the earliest correct point).
   (def kept @[])
   (def registered-executors @{})
+  # Native names whose top-level defn was rewritten in place (or kept as an
+  # executor target); only the rest still need the prelude rebind below.
+  (def rebound-in-place @{})
   # Piece 1c bookkeeping: names actually dropped (with their slot in
   # `kept`) and names the residual-reference audit below put back.
   (def dce-dropped @[])
@@ -287,17 +292,35 @@
            (symbol? (get f 0))
            (or (= (string (get f 0)) "defn") (= (string (get f 0)) "defn-"))
            (symbol? (get f 1))))
+    # AI-authored slot-identity rule: every rewrite below replaces a top-level
+    # defn with exactly ONE top-level named binding at the same position.
+    # The image compiles as a single thunk, so top-level bindings are thunk
+    # slots and every retained closure addresses them as upvalue indices.
+    # Frame-executor descriptors (native-executors.txt) carry the exact
+    # bytecode words compiled from the ORIGINAL forms; an extra or missing
+    # binding shifts those indices and bender_native_register refuses every
+    # executor defined after it. Helper bindings live inside a `let`/`do`
+    # scope whose slots are released before the next top-level form.
     (cond
       (and top-defn? (get protected (get f 1)))
       (do
         (def nm (get f 1))
-        (array/push kept f)
+        (put rebound-in-place nm true)
+        # A constant-true `if` allocates its result slot BEFORE compiling the
+        # body (specials_control.c benderc_if), so the binding takes the
+        # defn's original slot and the boxed original lives in a released
+        # body temp: `clo T; ldc P; call1 R P T; movn nm R`, the copied
+        # bridge shape protected-sites proves below at every optimize level.
         (array/push kept (tuple 'def nm
-          (tuple (tuple 'quote (get protected-placeholders nm)) nm))))
+          (tuple 'if true
+            (tuple (tuple 'quote (get protected-placeholders nm)) (tuple 'let [] f))))))
       (and top-defn? (get executor-names (get f 1)))
       (do
         (array/push kept f)
         (put registered-executors (get f 1) true)
+        # A native name kept here as an executor target is bound by this
+        # defn; the old prelude rebind of it was dead (shadowed before use).
+        (put rebound-in-place (get f 1) true)
         (array/push kept
                     (tuple (tuple 'get (tuple 'get '(curenv) (tuple 'quote 'executor-register)) ':value)
                            (get executor-names (get f 1)) (get f 1))))
@@ -305,22 +328,30 @@
       (do
         (when (tuple? f)
           (def orig (get f 1))
-          (if (get dispatch-names orig)
-            (do
-              (def boxed-sym (symbol (string orig "%boxed")))
-              # AI-authored: bind the boxed function to <name>%boxed but
-              # keep its own name (a local defn inside an empty let), so
-              # frames, stack traces and error messages of the fallback
-              # read exactly as the interpreter's.
-              (array/push kept (tuple 'def boxed-sym (tuple 'let [] f)))
-              (array/push kept
-                          (tuple (tuple 'get
-                                        (tuple 'get '(curenv)
-                                               (tuple 'quote 'dispatch-set-boxed))
-                                        ':value)
-                                 (tuple 'quote (keyword orig))
-                                 boxed-sym)))
-            nil)))
+          (put rebound-in-place orig true)
+          # AI-authored: rebind the name to the native wrapper (registered
+          # in the env by native_init before the thunk runs) IN PLACE of
+          # the stripped defn, not in a prelude: a prelude binding would
+          # occupy thunk slot 0 and shift every later binding's upvalue
+          # index (see the slot-identity rule above).
+          (def wrapper (tuple 'get (tuple 'get '(curenv) (tuple 'quote orig)) ':value))
+          (array/push kept
+            (tuple 'def orig
+              (if (get dispatch-names orig)
+                # Bind the boxed function inside an empty let so it keeps
+                # its own name (frames, stack traces and error messages of
+                # the fallback read exactly as the interpreter's), register
+                # it as the dispatcher's VM-owned original, then bind the
+                # wrapper. The let's slot is released with its scope.
+                (tuple 'do
+                       (tuple (tuple 'get
+                                     (tuple 'get '(curenv)
+                                            (tuple 'quote 'dispatch-set-boxed))
+                                     ':value)
+                              (tuple 'quote (keyword orig))
+                              (tuple 'let [] f))
+                       wrapper)
+                wrapper)))))
 
       # B7.2 Part B, Piece 1c: the second, independent check. Unlike the
       # native case above there is no replacement of any kind -- the form
@@ -426,8 +457,10 @@
   # registered by native_init before the thunk runs). NOTE: unwrap with
   # (get ... :value), NEVER (:value ...) -- the latter is method-invoke
   # and would CALL the wrapper with garbage instead of resolving it.
+  # AI-authored: only names with no top-level defn in this file reach the
+  # prelude now; entry-file kernels are rebound in place (slot identity).
   (each nm (keys native-names)
-    (unless (get protected nm)
+    (unless (or (get protected nm) (get rebound-in-place nm))
       (array/insert forms 0
                   (tuple 'def nm
                          (tuple 'get (tuple 'get '(curenv) (tuple 'quote nm))
@@ -635,7 +668,12 @@
                              (= 'movn ((ins (+ pc 2)) 0))
                              (= ((ins (+ pc 1)) 1) ((ins (+ pc 2)) 2))))
             (def binding-slot (if call-shape ((ins (if copied (+ pc 2) (+ pc 1))) 1) nil))
-            (def binding-pc (+ pc 2))
+            # AI-authored: the slot-preserving rewrite above,
+            # `(def nm (if true (P (let [] f))))`, emits `ldc r P;
+            # call1 A r x; movn named A` -- the `if` result copy -- and the
+            # def names that copy's target in place, so the binding is born
+            # at the instruction right after the movn (pc + 3).
+            (def binding-pc (if (and fused copied) (+ pc 3) (+ pc 2)))
             (unless (and call-shape
                          (or copied
                              (find (fn [m] (and (= (m 0) binding-pc) (= (m 2) binding-slot)
