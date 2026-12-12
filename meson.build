@@ -161,6 +161,7 @@ core_headers = [
   'src/core/gc_minor_reclaim.h',
   'src/core/record_layout.h',
   'src/core/record.h',
+  'src/core/record_fast.h',
   'src/core/array_cells.h',
   'src/core/gc_alloc_fast.h',
   'src/core/compile_internal.h',
