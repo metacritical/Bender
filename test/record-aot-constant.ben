@@ -1,0 +1,17 @@
+# AI-authored record image constants: import executes at image build time,
+# and the image re-interns the record types when it loads.
+(import ./record-aot-data :prefix "")
+(defn main [& args]
+  (assert (Node? tree))
+  (assert (= (tree :l) (tree :r)) "shared identity survives the image")
+  (assert (= shared (tree :l)))
+  (assert (= cyc (cyc :l)) "a cycle survives the image")
+  (assert (= Node (record/type tree)))
+  (assert (= Node (record/define "Node" '[l r] module)) "the image re-interned the build-time type")
+  (assert (Node? (Node 2 3)) "the loaded type constructs")
+  (assert (string/find "18446744073709551615" (string/format "%q" nums)))
+  (assert (= (- math/inf) (/ 1 (nums :b))) "f32 -0 survives")
+  (assert (= -128 (nums :c)))
+  (put tree :r 5)
+  (assert (= 5 (tree :r)))
+  (print "record AOT constant ok"))

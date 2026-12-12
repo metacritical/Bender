@@ -1,0 +1,10 @@
+# AI-authored record image constants (test/suite-record-marshal.ben): this
+# module runs at image build time; its values are marshalled into the image.
+(defrecord Node [l r])
+(defrecord Num [a :u64 b :f32 c :s8])
+(def module (dyn *current-file*))
+(def shared (Node 1 nil))
+(def tree (Node shared shared))
+(def cyc (Node nil nil))
+(put cyc :l cyc)
+(def nums (Num (int/u64 "18446744073709551615") (/ -1 math/inf) -128))

@@ -462,7 +462,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/record_registry.c \
 				   src/core/record.c \
 				   src/core/gc_record.c \
-				   src/core/record_lib.c
+				   src/core/record_lib.c \
+				   src/core/record_marshal.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \

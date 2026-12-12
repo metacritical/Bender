@@ -92,6 +92,25 @@ Type objects are canonical within a VM, so they compare with `=`. A process
 supports up to 65,535 record types; a record has at most 1,024 fields and a
 payload of at most 65,528 bytes.
 
+## Serialization and transfer
+
+`marshal`/`unmarshal` copy records, including constants in AOT images.
+Thread channels, `ev/thread` arguments and cross-lane messages likewise copy:
+mutating the received record never mutates the sender's. Repeated references
+to one record within a serialized object keep their identity, and cycles
+survive.
+
+A record travels as an abstract named `core/record`: version byte 0, its type
+object, then each field in declaration order (`:value` fields as marshalled
+values, numeric fields as raw little-endian bytes, so NaN payloads and all
+integer bits survive). The type object (`core/record-type`) travels by its
+structural key (module, name, field names and kinds) and is interned again
+when it is read, so an image or a message from another lane yields this VM's
+canonical type object. Decoding validates the key as untrusted input (field
+names, kinds, duplicates, limits) and raises on truncated or invalid data.
+As with other values, very deep nesting (a chain of a few thousand records)
+exceeds the marshal recursion limit.
+
 ## Memory and garbage collection
 
 Records live in the GC heap like arrays and tables. Records up to 512 bytes

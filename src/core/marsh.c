@@ -30,6 +30,7 @@
 #include "util.h"
 #include "proc.h"
 #include "marsh_decode.h"
+#include "record.h"
 #endif
 
 /* Per-lane code cache hand-off (see proc.h). Defined here so every build
@@ -518,7 +519,10 @@ static void marshal_one_abstract(MarshalState *st, Bender x, int flags) {
     const BenderAbstractType *at = bender_abstract_type(abstract);
     if (at->marshal) {
         pushbyte(st, LB_ABSTRACT);
-        marshal_one(st, bender_csymbolv(at->name), flags + 1);
+        /* AI-authored: every record type travels under the reserved name
+         * "core/record" (record_marshal.c); its type rides in the payload. */
+        marshal_one(st, bender_csymbolv(bender_abstract_is_record(abstract)
+                                        ? bender_record_wire_type.name : at->name), flags + 1);
         BenderMarshalContext context = {st, NULL, flags + 1, NULL, at};
         at->marshal(abstract, &context);
     } else {

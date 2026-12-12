@@ -263,7 +263,7 @@ void bender_record_init_atype(BenderRecordType *d) {
     d->atype.name = d->name;
     d->atype.get = record_get;
     d->atype.put = record_put;
-    d->atype.marshal = NULL; /* step 6 */
+    d->atype.marshal = bender_record_marshal;
     d->atype.tostring = record_tostring;
     d->atype.next = record_next;
     d->atype.call = record_call;
@@ -274,7 +274,9 @@ void bender_record_init_atype(BenderRecordType *d) {
 
 const BenderAbstractType bender_record_wire_type = {
     "core/record",
-    BENDER_ATEND_NAME
+    NULL, NULL, NULL, NULL, NULL,
+    bender_record_unmarshal,
+    BENDER_ATEND_UNMARSHAL
 };
 
 /* ---- type objects (core/record-type, canonical per VM) ---- */
@@ -316,8 +318,8 @@ const BenderAbstractType bender_record_type_type = {
     record_type_gcmark,
     NULL,
     NULL,
-    NULL,
-    NULL,
+    bender_record_type_marshal,
+    bender_record_type_unmarshal,
     record_type_tostring,
     NULL,
     NULL,

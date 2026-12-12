@@ -130,4 +130,8 @@ void bender_lib_record(BenderTable *env) {
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);
+    /* Marshal: records travel under "core/record" (marsh.c), type objects
+     * under "core/record-type" (record_marshal.c). */
+    bender_register_abstract_type(&bender_record_wire_type);
+    bender_register_abstract_type(&bender_record_type_type);
 }
