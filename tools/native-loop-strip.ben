@@ -115,7 +115,7 @@
 
 # The JOP_CALL condition of a call1/calli container read (no pending
 # argument, room for one push, no native-stack overflow).
-(def- stack-ok "!(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack)")
+(def- stack-bad "(f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop >= f->maxstack)")
 
 (defn- local [slot type] (string (if (= type :num) "nxls_d" "nxls_b") slot "_"))
 (def- int-cmp {"isless" "<" "isgreater" ">" "islessequal" "<=" "isgreaterequal" ">=" "==" "==" "!=" "!="})
@@ -256,7 +256,7 @@
     (if fmas (fmas pc) false)
     (do (array/push (p :cold) pc)
         (out "if (f->stack_overflowed || f->stacktop != f->stackstart || f->stackstart + 3 > f->maxstack) goto " (xb-label p pc) ";")
-        (if (p :inner) nil (out "if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " (xb-label p pc) ";"))
+        (if (p :reach) nil (out "if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " (xb-label p pc) ";"))
         (out "nxls_done_++;")
         (out "nxls_fm_ = fma(" (local (uses 0) :num) ", " (local (uses 1) :num) ", " (local (uses 2) :num) ");"))
     (if fmas (if (= op 'ldc) (fmas (- pc 1)) false) false) nil
@@ -404,6 +404,13 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 (defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
 
 (defn- emit-entry [out p]
+  # AI-authored (whole-nest regions, step 1): nothing in a strip pushes, pops
+  # or overflows the fiber stack, and an in-place quantum refill
+  # (src/core/quantum_refill.c) writes no stack field and is declined with a
+  # pending overflow, so the call condition of the call1/calli reads holds at
+  # every read when it holds at entry; else the boxed code runs the loop (a
+  # refusal). Checked first: it needs nothing else.
+  (if (p :calls) (out "if " stack-bad " NXLS_RETURN(-1);"))
   (out "uint64_t nxls_fpcr_;")
   (out "__asm__ volatile(\"mrs %0, fpcr\" : \"=r\"(nxls_fpcr_));")
   (out "if (nxls_fpcr_ != 0) NXLS_RETURN(-1);")
@@ -465,8 +472,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "if (!nxls_vp_) NXLS_RETURN(-1);")
   (out "const BenderNativePollView nxls_view_ = *nxls_vp_;")
   (out "int nxls_it_ = 0, nxls_last_;")
-  (out "int32_t nxls_cap_, nxls_done_;")
-  (if (p :calls) (out "int nxls_sk_ = " stack-ok "; (void)nxls_sk_;")))
+  (out "int32_t nxls_cap_, nxls_done_;"))
 
 (defn- emit-macros [out p tag]
   (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
@@ -489,7 +495,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   # (K) first consumes the charged polls and reserves a new chunk in place:
   # no poll is performed (a reservation only reads the poll state, as at the
   # chunk's top). The quantum's last chunk is never re-reserved.
-  (if (p :inner)
+  (if (p :reach)
     (out "#define NXLS_RECHUNK(K) (!nxls_last_ && (bender_native_view_consume(&nxls_view_, nxls_done_), nxls_done_ = 0, nxls_rechunk_(&nxls_view_, &nxls_cap_, &nxls_last_, " (p :cap) ") && (K) <= nxls_cap_ - nxls_last_))"))
   (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
   (out "#define NXLS_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)")
@@ -510,7 +516,6 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) NXLS_RETURN(" r ");")
   (out "    NXLS_ENTRY(); NXLS_EDGE(); NXLS_TICK();")
   (out "  } while (bender_native_view_poll(&nxls_view_));")
-  (if (p :calls) (out "  nxls_sk_ = " stack-ok ";"))
   (out "#else")
   (out "  NXLS_RETURN(" r ");")
   (out "#endif"))
@@ -527,7 +532,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "if (!bender_native_view_room(&nxls_view_, nxls_cap_ - nxls_last_)) NXLS_RETURN(" (string fail) ");")
   # A nest's body polls are reserved at the crossings: the first iteration's
   # must fit the new chunk (else the boxed code runs it).
-  (if (p :inner)
+  (if (p :reach)
     (out "if (nxls_cap_ - nxls_last_ < " (string ((p :reach) header)) ") NXLS_RETURN(" (string fail) ");"))
   (out "nxls_done_ = 0;"))
 
@@ -587,7 +592,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (if (p :resume) nil (put p :resume @{}))
   (put p :cold @[])
   (put p :cold-back @[])
-  (if (p :inner) (put p :reach (nest/reach p)))
+  (if (nest/reach-mode? p) (put p :reach (nest/reach p)))
   # Forward targets inside the region need C labels.
   (def targets @{})
   (var pc h)
@@ -614,7 +619,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (put p :cap (string (if (p :vector)
                         (if fq ((typed-fn "native-loop-strip-vector.ben" 'chunk-of) (p :vector))
                           (typed-fn "native-loop-strip-vector.ben" 'chunk))
-                        (if (p :inner) (* chunk (+ 1 ((p :reach) :total)))
+                        (if (p :reach) (* chunk (+ 1 ((p :reach) :total)))
                           (if fq (* chunk fq)
                             (if (p :site-polls) (* chunk (+ 1 (p :site-polls))) chunk))))))
   (emit-macros out p tag)
@@ -667,7 +672,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       # With math/fma sites only, a chunk continues while a whole further
       # iteration fits; else the crossing is polled for real and a new chunk
       # starts (a site never exits for lack of reservation mid-chunk).
-      (if (p :inner)
+      (if (p :reach)
         (emit-crossing out p l h iter)
         (out "if (nxls_done_" (if (if fq (not (p :call1)) false) (string " + " fq) "")
              " < nxls_cap_ - nxls_last_) { nxls_done_++; NXLS_RETIRE(" (string l) "); goto " iter "; }"))
@@ -693,7 +698,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (emit-back-cold out p (((p :cold-back) bi) 0) (((p :cold-back) bi) 1))
     (++ bi))
   (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_ENTRY\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE\n#undef NXLS_BYTES")
-  (if (p :inner) (out "#undef NXLS_RECHUNK"))
+  (if (p :reach) (out "#undef NXLS_RECHUNK"))
   (if (empty? (p :receivers)) nil (out "#undef NXLS_ARRAY_PUT\n#undef NXLS_DIRECT_PUT"))
   (out "}"))
 
@@ -732,7 +737,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out lsi/conv-helpers)
   (var nests false)
   (set i 0)
-  (while (< i (length hs)) (if ((plans (hs i)) :inner) (set nests true)) (++ i))
+  (while (< i (length hs)) (if (nest/reach-mode? (plans (hs i))) (set nests true)) (++ i))
   (if nests (out rechunk-helper))
   (var sites false)
   (set i 0)

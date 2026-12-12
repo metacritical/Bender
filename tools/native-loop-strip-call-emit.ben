@@ -317,8 +317,9 @@
       (def t (if (= kind :fn) ((s :an) :ret) (if (= kind :not) :bool :num)))
       (def args (map (fn [x] (local x ((s :ptypes) (index-of x (s :args))))) (s :args)))
       (out "/* AI-authored (Phase 3h step 5) inlined call, pcs " (string start) ".." (string pc) " */")
-      # A nest reserved this site's polls at its last crossing.
-      (if (p :inner) nil
+      # A nest (any strip in reach mode) reserved this site's polls at its
+      # last crossing.
+      (if (p :reach) nil
         (out "if (nxls_done_ > nxls_cap_ - nxls_last_ - " (string (s :maxp)) ") goto " (xb start) ";"))
       (out "{ int32_t nxls_sp_ = 1;")
       (emit-call out cx p s args (local ((row :defs) 0) t) (xb start) (string "i" pc "_")

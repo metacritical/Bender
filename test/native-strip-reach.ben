@@ -1,0 +1,248 @@
+# AI-authored fixture for test/suite-native-strip-reach.sh (whole-nest regions,
+# step 1): every loop strip with body polls reserves them at its latch
+# crossings (tools/native-loop-strip-nest.ben, reach-mode?) and checks the
+# read call condition once at entry. Every line printed must equal the
+# interpreter's: IEEE results as raw bits (division by zero, NaN payloads and
+# signs, -0.0, sqrt of negatives), the message and frames (name@pc) of errors
+# raised at every position of a poisoned or missing element, aliasing of read
+# and written arrays, early exits from deep nests, and the interleaving of ev
+# tasks, one of which mutates the arrays the other's loops read, at every
+# poll each loop charges.
+
+(defn nan-bits [hi lo]
+  (def b (buffer (marshal math/nan)))
+  (put b 8 hi) (put b 7 0xf8) (put b 1 lo)
+  (unmarshal b))
+(defn bits [x]
+  (def b (marshal x))
+  (if (= 9 (length b))
+    (string/format "%02x%02x%02x%02x%02x%02x%02x%02x" (b 8) (b 7) (b 6) (b 5) (b 4) (b 3) (b 2) (b 1))
+    (string/format "%q" x)))
+
+(def q1 (nan-bits 0x7f 0x11))
+(def q2 (nan-bits 0xff 0x22))
+
+# A pair nest (nbody's advance): division and sqrt, seven array parameters,
+# three of them written and read again in the same iteration.
+(defn p-advance [dt xs ys zs vxs vys vzs ms n]
+  (for i 0 n
+    (for j (+ i 1) n
+      (def dx (- (xs i) (xs j)))
+      (def dy (- (ys i) (ys j)))
+      (def dz (- (zs i) (zs j)))
+      (def dsq (+ (* dx dx) (* dy dy) (* dz dz)))
+      (def mag (/ dt (* dsq (math/sqrt dsq))))
+      (put vxs i (- (vxs i) (* dx (ms j) mag)))
+      (put vys i (- (vys i) (* dy (ms j) mag)))
+      (put vzs i (- (vzs i) (* dz (ms j) mag)))
+      (put vxs j (+ (vxs j) (* dx (ms i) mag)))
+      (put vys j (+ (vys j) (* dy (ms i) mag)))
+      (put vzs j (+ (vzs j) (* dz (ms i) mag)))))
+  (for i 0 n
+    (put xs i (+ (xs i) (* dt (vxs i))))
+    (put ys i (+ (ys i) (* dt (vys i))))
+    (put zs i (+ (zs i) (* dt (vzs i)))))
+  xs)
+
+# Innermost strips with reads: a dot product, an in-place scale (the read and
+# written array are the same), a two-array update that may alias.
+(defn i-dot [a b n]
+  (var s 0.0)
+  (for i 0 n (+= s (* (a i) (b i))))
+  s)
+(defn i-scale [a d n]
+  (for i 0 n (put a i (/ (a i) d)))
+  a)
+(defn i-axpy [y x k n]
+  (for i 0 n (put y i (+ (y i) (* k (x i)))))
+  y)
+(defn i-roots [a out n]
+  (for i 0 n (put out i (math/sqrt (a i))))
+  out)
+
+# A three-level nest with early exits on NaN and on a bound.
+(defn d-search [a n lim]
+  (var hits 0)
+  (var last -1)
+  (for i 0 n
+    (for j 0 n
+      (var k 0)
+      (while (< k n)
+        (def x (/ (a (+ (* (+ (* i n) j) n) k)) (- k 1)))
+        (if (not= x x) (break))
+        (if (> x lim) (do (set last x) (break)))
+        (++ hits)
+        (++ k))))
+  [hits last])
+
+(defn guarded [lbl f]
+  (def fb (fiber/new f :e))
+  (def r (resume fb))
+  (if (= (fiber/status fb) :error)
+    (do
+      (def where @[])
+      (each fr (debug/stack fb) (array/push where (string (fr :name) "@" (fr :pc))))
+      (print lbl " error " (string/join where ",") ": "
+             (peg/replace-all ~(* "0x" :h+) "0xADDR" (string r)))
+      nil)
+    r))
+
+(defn show [lbl r & arrs]
+  (prin lbl " " (if (indexed? r) (string/join (map bits r) ",") (bits r)))
+  (each a arrs (each x a (prin " " (bits x))))
+  (print))
+
+(def specials [0.0 -0.0 1.5 -2.25 math/inf (- math/inf) q1 q2 1e-300 -7])
+
+(defn bodies []
+  @[@[0.0 4.84 8.34 12.89 15.37]
+    @[0.0 -1.16 4.12 -15.11 -25.91]
+    @[0.0 -0.10 -0.40 -0.22 0.17]
+    @[0.0 0.60 -1.01 1.08 0.97]
+    @[0.0 2.81 1.82 0.86 0.59]
+    @[0.0 -0.02 0.008 -0.01 -0.03]
+    @[39.47 0.037 0.011 0.0017 0.002]])
+
+(defn advance-runs []
+  (def b (bodies))
+  (for s 0 50 (p-advance 0.01 ;b 5))
+  (show "adv" 0 ;b)
+  # Coincident bodies (division by zero), special values in every position.
+  (each v specials
+    (for k 0 5
+      (def c (bodies))
+      (put (c 0) k v)
+      (put (c 6) (% (+ k 2) 5) v)
+      (p-advance 0.01 ;c 5)
+      (show (string "adv-special " (bits v) " " k) 0 ;c)))
+  (def z (bodies))
+  (put (z 0) 1 0.0) (put (z 1) 1 0.0) (put (z 2) 1 0.0)
+  (p-advance 0.01 ;z 5)
+  (show "adv-coincident" 0 ;z)
+  # Aliasing: written velocity arrays are the read position arrays, or the same array.
+  (def c (bodies))
+  (p-advance 0.01 (c 0) (c 1) (c 2) (c 0) (c 1) (c 2) (c 6) 5)
+  (show "adv-alias-pos" 0 ;c)
+  (def c2 (bodies))
+  (p-advance 0.01 (c2 0) (c2 0) (c2 0) (c2 3) (c2 3) (c2 3) (c2 3) 5)
+  (show "adv-alias-one" 0 ;c2)
+  # Poisoned elements and short arrays raise at their own PC.
+  (for slot 0 7
+    (for k 0 5
+      (def c3 (bodies))
+      (put (c3 slot) k :bad)
+      (show (string "adv-poison " slot " " k)
+            (guarded (string "adv-poison " slot " " k) (fn [] (p-advance 0.01 ;c3 5))) ;c3)))
+  (for slot 0 7
+    (def c4 (bodies))
+    (array/pop (c4 slot))
+    (show (string "adv-short " slot)
+          (guarded (string "adv-short " slot) (fn [] (p-advance 0.01 ;c4 5))) ;c4))
+  (def c5 (bodies))
+  (show "adv-tuple" (guarded "adv-tuple" (fn [] (p-advance 0.01 (tuple ;(c5 0)) ;(slice c5 1) 5))) ;c5))
+
+(defn inner-runs []
+  (def n 3000)
+  (def a (array/new-filled n 0))
+  (def b (array/new-filled n 0))
+  (for i 0 n (put a i (* 0.5 (- i 1500))) (put b i (/ 1.0 (+ 1 (% i 7)))))
+  (show "dot" (i-dot a b n))
+  (show "dot-self" (i-dot a a n))
+  (def s (array/slice a))
+  (i-scale s 0.0 n)
+  (show "scale0" (i-dot s b 40) (array/slice s 1495 1505))
+  (def s2 (array/slice a))
+  (i-scale s2 -0.0 n)
+  (show "scale-0" 0 (array/slice s2 1495 1505))
+  (def y (array/slice b))
+  (i-axpy y y 2.0 n)
+  (show "axpy-alias" (i-dot y b n))
+  (def r (array/new-filled 20 0))
+  (i-roots @[4 -4 0 -0.0 q1 q2 math/inf (- math/inf) 2 1e-310 -1e-310 9 16 25 36 49 64 81 100 -1] r 20)
+  (show "roots" 0 r)
+  (each v specials
+    (def a2 (array/new-filled 12 1.5))
+    (put a2 5 v)
+    (show (string "dot-special " (bits v)) (i-dot a2 a2 12)))
+  (for k 0 12
+    (each bad [nil :x "s"]
+      (def a3 (array/new-filled 12 2.0))
+      (put a3 k bad)
+      (show (string "dot-poison " k " " (bits bad))
+            (guarded (string "dot-poison " k) (fn [] (i-dot a3 b 12))))
+      (def a4 (array/new-filled 12 2.0))
+      (put a4 k bad)
+      (show (string "scale-poison " k " " (bits bad))
+            (guarded (string "scale-poison " k) (fn [] (i-scale a4 3.0 12))) a4)))
+  (show "dot-short" (guarded "dot-short" (fn [] (i-dot @[1 2 3] @[1 2] 3))))
+  (show "scale-short" (guarded "scale-short" (fn [] (i-scale @[1 2 3] 2 5))))
+  (show "dot-tuple" (i-dot [1 2 3] [4 5 6] 3)))
+
+(defn deep-runs []
+  (def m 4)
+  (def a (array/new-filled (* m m m) 1.0))
+  (for z 0 (* m m m) (put a z (* 1.5 (% (* z 5) 9))))
+  (show "deep" (d-search a m 7.0))
+  (show "deep-lim" (d-search a m 100.0))
+  (each v [q1 -0.0 math/inf 0.0]
+    (for k [0 5 21 63]
+      (def a2 (array/slice a))
+      (put a2 k v)
+      (show (string "deep " (bits v) " " k) (d-search a2 m 7.0))))
+  (def a3 (array/slice a))
+  (put a3 0 :x)
+  (show "deep-poison" (guarded "deep-poison" (fn [] (d-search a3 m 100.0)))))
+
+(defn all-runs []
+  (advance-runs)
+  (inner-runs)
+  (deep-runs))
+
+# --- quantum: task :a runs the strips over arrays that task :b mutates
+# (values, a poisoned element it later repairs, a shrink and regrow) whenever
+# it runs; the results and the interleaving depend on every poll.
+(def qlog @[])
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (def shared (array/new-filled 2000 1.25))
+  (def bs (bodies))
+  (ev/go (fn []
+    (var acc 0)
+    (var errs 0)
+    (for j 0 60
+      (note :a)
+      (def r (protect (i-dot shared shared 2000)))
+      (if (r 0) (+= acc (r 1)) (++ errs))
+      (def r2 (protect (i-scale shared 1.0 2000)))
+      (if (r2 0) nil (++ errs))
+      (p-advance 0.01 ;bs 5)
+      (+= acc ((bs 0) 1)))
+    (ev/give done [:a (bits acc) errs])))
+  (ev/go (fn []
+    (for i 0 40000
+      (note :b)
+      (def k (% i 2000))
+      (case (% i 7)
+        0 (put shared k (* 0.5 i))
+        1 (put shared k nil)
+        2 (put shared (% (+ k 1999) 2000) 1.25)
+        3 (put (bs 3) (% i 5) (* 0.001 (% i 11)))
+        4 (do (array/pop shared) (array/push shared -0.0))
+        nil))
+    (ev/give done [:b 40000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(defn main [&]
+  (all-runs)
+  (for i 0 3 (gccollect))
+  (all-runs)
+  (print "quantum " (string/format "%q" (quantum-run))))
+
+(os/exit (do (main) 0))

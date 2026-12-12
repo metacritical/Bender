@@ -92,6 +92,21 @@
         (while (< i (length ks)) (put out (ks i) (((cx :sites) (ks i)) :maxp)) (++ i))))
   out)
 
+# AI-authored (whole-nest regions, step 1): every strip with body polls
+# (call1/calli reads, math/fma or inlined call sites) reserves them at its
+# latch crossings as a nest does, not one check per poll site. A crossing
+# continues only if its own poll and the most body polls of the next
+# iteration (reach of the header) fit the chunk, else it re-reserves in place
+# (NXLS_RECHUNK) or polls for real with the frame published; the reservation
+# at the top refuses (-1, the boxed header) a chunk smaller than that reach.
+# So a body poll never meets a spent chunk and needs no exit of its own. A
+# vectorized typed kernel (tools/native-loop-strip-vector.ben) keeps its own
+# batch accounting.
+(defn reach-mode?
+  "True when strip plan p reserves its body polls at its crossings."
+  [p]
+  (if (p :inner) true (if (p :calls) (not (p :vector)) false)))
+
 (defn reach
   "pc -> the most polls charged on a forward path from pc before the next
   latch crossing (inner or outer) or exit, and :total, every charged poll of
