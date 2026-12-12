@@ -146,13 +146,10 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
         }
     }
     BenderSlabPage *page = bender_slab_page_for(obj);
-    if (NULL == page) {
-        /* AI-authored: a record on the malloc-large path is the one
-         * mutable large container (gc_record.c). */
-        if (bender_gc_type((BenderGCObject *) obj) == BENDER_MEMORY_RECORD)
-            bender_record_barrier_large(obj, value);
-        return;
-    }
+    /* (A record on the malloc-large path also stops here; record.c then
+     * records its owner-0 edge, gc_record.c. obj is not always a GC
+     * header, ev.c passes thread-handle payloads, so it is not inspected.) */
+    if (NULL == page) return;
     if (page->age >= BENDER_SLAB_OLD_AGE) page->dirty = 1;
     /* Cross-fiber edge below; same-owner stores skip it. A SHARED container
      * (owner 0: mixed, unowned or shy page) is not skipped any more: no

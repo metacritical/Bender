@@ -74,7 +74,7 @@ void *bender_record_type_unmarshal(BenderMarshalContext *ctx) {
         kinds[i] = bender_unmarshal_byte(ctx);
     }
     const char *err = NULL;
-    const BenderRecordType *d = bender_record_intern(module, mlen, name, nlen, n,
+    const BenderRecordType *d = bender_record_intern_wire(module, mlen, name, nlen, n,
                                                      names, lens, kinds, &err);
     for (int32_t i = 0; i < n; i++) bender_sfree((void *) names[i]);
     bender_sfree(names);

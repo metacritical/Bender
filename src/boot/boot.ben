@@ -3170,15 +3170,19 @@
             ret))
       (= tx :core/tvec) (not (tvec/equal? x y))
       (= tx :buffer) (not= 0 (- (length x) (length y)) (memcmp x y))
-      # AI-authored: records (defrecord) compare field by field when both
-      # have the same record type; numeric fields compare as numbers.
+      # AI-authored: records (defrecord) of the same type compare numeric
+      # fields natively (exact 64-bit integers, floats as numbers) and
+      # :value fields with deep-not=. Record type names cannot shadow the
+      # built-in types above (record_registry.c).
       (record? x)
-      (or (not= (record/type x) (record/type y))
+      (or (not (record/numeric= x y))
           (do
             (var ret false)
-            (each k (record/fields x)
-              (if (deep-not= (get x k) (get y k))
-                (break (set ret true))))
+            (def kinds (record/kinds x))
+            (eachp [i k] (record/fields x)
+              (when (= :value (kinds i))
+                (if (deep-not= (get x k) (get y k))
+                  (break (set ret true)))))
             ret))
       (not= x y))))
 

@@ -28,6 +28,10 @@
 #define BENDER_RECORD_MAX_NAME 1024
 #define BENDER_RECORD_MAX_MODULE 4096
 #define BENDER_RECORD_MAX_TYPES 65535u
+/* Untrusted marshal data may create at most this many new types per
+ * process, and never the last BENDER_RECORD_RESERVED_TYPES ids. */
+#define BENDER_RECORD_MAX_WIRE_TYPES 16384u
+#define BENDER_RECORD_RESERVED_TYPES 4096u
 /* Payloads up to this size are marked through the refmap word bitmap
  * (bit i: a :value at payload offset 8*i); larger ones through
  * ref_offsets. :value fields are always 8-byte aligned. */
@@ -61,7 +65,9 @@ struct BenderRecordType {
 /* Lock-free id -> descriptor lookup: 256 chunks of 256 entries. A chunk is
  * allocated under the registry lock before any of its ids is published;
  * ids reach other threads only through marshal, which re-interns under
- * the lock. */
+ * the lock. These plain reads rely on that lock-ordered handoff (no
+ * atomics, records-design.md section 12): any future path that shares raw
+ * ids or descriptors between threads must use release/acquire. */
 extern BenderRecordType **bender_record_chunks[256];
 
 static BENDER_HDR_INLINE const BenderRecordType *bender_record_type_by_id(uint32_t id) {
@@ -85,6 +91,13 @@ static BENDER_HDR_INLINE const BenderRecordType *bender_record_desc(const void *
  * NULL and sets *err to a static message. Never panics, never allocates
  * GC memory. */
 const BenderRecordType *bender_record_intern(const char *module, size_t module_len,
+        const char *name, size_t name_len, int32_t nfields,
+        const char *const *field_names, const size_t *field_lens,
+        const uint8_t *kinds, const char **err);
+
+/* As bender_record_intern, for keys read from marshal data: new types are
+ * bounded (BENDER_RECORD_MAX_WIRE_TYPES, BENDER_RECORD_RESERVED_TYPES). */
+const BenderRecordType *bender_record_intern_wire(const char *module, size_t module_len,
         const char *name, size_t name_len, int32_t nfields,
         const char *const *field_names, const size_t *field_lens,
         const uint8_t *kinds, const char **err);

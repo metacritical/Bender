@@ -14,6 +14,7 @@
 #include "gc_internal.h"
 #include "state.h"
 #include "record.h"
+#include "gc_nursery.h"
 #endif
 
 #include <string.h>
@@ -62,6 +63,9 @@ void bender_mark_record(void *payload) {
     bender_gc_mark(h);
     const BenderRecordType *d = bender_record_desc(payload);
     if (NULL == d || 0 == d->nrefs) return;
+    /* The nursery oracle attributes these edges to this record (as for
+     * abstract gcmark hooks); no-ops unless BENDER_NURSERY_COUNT. */
+    BN_PUSH(payload, 0);
     if (d->size <= BENDER_RECORD_REFMAP_BYTES) {
         uint64_t map = d->refmap;
         while (map) {
@@ -73,6 +77,7 @@ void bender_mark_record(void *payload) {
         for (int32_t i = 0; i < d->nrefs; i++)
             bender_mark(bender_record_slot(payload, d->ref_offsets[i]));
     }
+    BN_POP();
 }
 
 void bender_record_each_ref(const void *payload, BenderRecordRefFn fn, void *ctx) {
@@ -82,8 +87,9 @@ void bender_record_each_ref(const void *payload, BenderRecordRefFn fn, void *ctx
         fn(ctx, bender_record_slot(payload, d->ref_offsets[i]));
 }
 
-/* bender_gc_barrier found no slab page for the container: a record larger
- * than the biggest slab class lives on the malloc-large path. Large
+/* Called by record.c after bender_gc_barrier for a record larger than the
+ * biggest slab class: it lives on the malloc-large path, has no slab page,
+ * and the barrier stops there. Large
  * objects count as old and shared (owner 0): their own edges are traced
  * from the full root set, but a young value owned by one fiber can still
  * be freed by that fiber's scoped minor while another holder keeps the

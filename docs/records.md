@@ -57,8 +57,10 @@ followed by a kind keyword:
 - `keys`, `values`, `pairs`, `eachp`, `length` and `next` iterate the field
   names in declaration order.
 - `=`, `hash` and table keys use identity, like arrays and tables. `deep=`
-  compares two records of the same type field by field (numeric fields as
-  numbers: NaN fields are unequal, signed zeros are equal).
+  compares two records of the same type field by field: integer fields by
+  exact value (64-bit fields too), float fields as numbers (NaN fields are
+  unequal, signed zeros are equal), `:value` fields with `deep=`.
+  `(record/numeric= x y)` is the numeric half of that comparison.
 - `(type n)` is `:Node`. `record?` is true for any record; `abstract?` is also
   true, because records are abstract values.
 - `(record/type n)` returns the type object (`Node`); `(record/fields x)` and
@@ -88,7 +90,11 @@ kinds. Consequences:
 - Two modules that each define a `Point` get two distinct types, even with the
   same fields. Both still report `(type p)` as `:Point`.
 
-Type objects are canonical within a VM, so they compare with `=`. A process
+Type objects are canonical within a VM, so they compare with `=`. They
+belong to the VM, not to the fiber that first asked for one, so strict
+(isolated) procs can define, use and marshal record types freely.
+Names that would impersonate a built-in type are refused: the core value
+type names (`array`, `table`, `number`, ...) and anything under `core/`. A process
 supports up to 65,535 record types; a record has at most 1,024 fields and a
 payload of at most 65,528 bytes.
 
@@ -108,6 +114,9 @@ structural key (module, name, field names and kinds) and is interned again
 when it is read, so an image or a message from another lane yields this VM's
 canonical type object. Decoding validates the key as untrusted input (field
 names, kinds, duplicates, limits) and raises on truncated or invalid data.
+Marshal data can create at most 16,384 new record types per process, and
+never the last 4,096 ids, so hostile input cannot stop `defrecord` from
+working.
 As with other values, very deep nesting (a chain of a few thousand records)
 exceeds the marshal recursion limit.
 

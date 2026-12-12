@@ -198,5 +198,90 @@
 # (As for arrays and tables, the barrier runs after the store, so the refused
 # value is already in the record when the panic is raised.)
 
+# 5. Strict procs and the per-VM canonical type object (review regression,
+# recs-adv/strict9, strict12, strict13): the type object, its fields tuple
+# and the VM's record_types table are host births, so a strict proc may
+# define, construct, reflect and marshal records whichever fiber asked
+# first, and the main fiber may bind a type a strict proc defined first.
+(def strict9-code ``
+(defrecord P [a])
+(def ch (ev/thread-chan 4))
+(def mode (get (dyn :args) 1))
+(def p (proc/spawn-isolated
+         (fn []
+           (def junk (seq [i :range [0 5000]] @[i]))
+           (ev/give ch "before")
+           (case mode
+             "define" (record/define "NewInStrict" '[q])
+             "construct" (P 1)
+             "type-of-known" (record/type (P 1))
+             "marshal-known" (marshal (P 1))
+             "marshal-new" (marshal ((record/define "NewInStrict2" '[q]) 1))
+             "fields-new" (record/fields (record/define "NewInStrict3" '[q r]))
+             nil)
+           (ev/give ch (string "after " (length junk))))))
+(def first (ev/with-deadline 5 (ev/take ch)))
+(def second (protect (ev/with-deadline 5 (ev/take ch))))
+(def T (record/define "NewInStrict" '[q]))
+(print (string/format "%j" {:first first :second (if (second 0) (second 1) (string (second 1)))
+                            :main-binds (string/format "%q" (record/fields T))}))
+(os/exit 0)
+``)
+(def strict9-script (string tmp-iso "/strict9.ben"))
+(spit strict9-script strict9-code)
+(defn run-script [script args env]
+  (def out-file (string script "-" (string/join args "-") ".out"))
+  (def f (file/open out-file :w))
+  (def proc (os/spawn [(dyn *executable*) script ;args] :ep (merge child-env env {:out f :err f})))
+  (def waited (protect (ev/with-deadline 60 (os/proc-wait proc))))
+  (unless (waited 0) (protect (os/proc-kill proc)))
+  (file/close f)
+  [waited (string/trim (slurp out-file))])
+(each arena ["0" "1"]
+  (each mode ["define" "construct" "type-of-known" "marshal-known" "marshal-new" "fields-new"]
+    (def [waited text] (run-script strict9-script [mode] {"BENDER_GC_ARENA" arena}))
+    (def lbl (string "strict proc " mode " arena=" arena))
+    (assert (and (waited 0) (= 0 (waited 1))) (string lbl ": child exits cleanly: " text))
+    (def parsed (protect (parse (last (string/split "\n" text)))))
+    (def r (if (and (parsed 0) (dictionary? (parsed 1))) (parsed 1) @{}))
+    (assert (= "after 5000" (r :second)) (string lbl ": the strict proc finishes: " text))
+    (assert (= "(:q)" (r :main-binds)) (string lbl ": main binds the type afterwards: " text))))
+
+(def first-in-strict-code ``
+(def ch (ev/thread-chan 4))
+(def p (proc/spawn-isolated
+         (fn []
+           (def junk (seq [i :range [0 5000]] @[i]))
+           (def T (record/define "FirstInStrict" '[a b]))
+           (def x (T @[1] @{:a 2}))
+           (ev/give ch (string "defined " (length junk) " " (x :a))))))
+(print "strict: " (ev/with-deadline 5 (ev/take ch)))
+(ev/sleep 0.2)
+(repeat 20 (def junk (seq [i :range [0 5000]] @[i :x (string i)])) (gccollect))
+(for i 0 3
+  (def p2 (proc/spawn-isolated (fn [] (def junk (seq [i :range [0 5000]] @[i])) (ev/give ch (length junk)))))
+  (ev/take ch))
+(defrecord Q [a b])
+(repeat 20 (def junk (seq [i :range [0 5000]] @[i :x (Q i i)])) (gccollect))
+(def T2 (record/define "FirstInStrict" '[a b]))
+(printf "fields: %q" (record/fields T2))
+(def x (T2 3 4))
+(printf "constructed: %q %q" x (Q 1 2))
+(print "same type: " (= T2 (record/type x)))
+(repeat 3 (gccollect))
+(print "ok")
+(os/exit 0)
+``)
+(def first-script (string tmp-iso "/first-in-strict.ben"))
+(spit first-script first-in-strict-code)
+(each arena ["0" "1"]
+  (def [waited text] (run-script first-script [] {"BENDER_GC_ARENA" arena}))
+  (def lbl (string "type defined first in a strict proc, arena=" arena))
+  (assert (and (waited 0) (= 0 (waited 1))) (string lbl ": child exits cleanly: " text))
+  (assert (string/find "strict: defined 5000 <array" text) (string lbl ": the strict proc used it: " text))
+  (assert (string/find "fields: (:a :b)" text) (string lbl ": main binds its fields: " text))
+  (assert (string/find "same type: true" text) (string lbl ": one canonical type: " text))
+  (assert (string/has-suffix? "ok" text) (string lbl ": main finishes: " text)))
+
 (os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

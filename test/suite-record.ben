@@ -163,6 +163,17 @@
 (let [Other (record/define "Node" '[l r] "elsewhere.ben")]
   (assert (not (deep= (Node 1 2) (Other 1 2))) "same name in another module is another type"))
 (assert (not (deep= (Vec3 math/nan 0 0) (Vec3 math/nan 0 0))) "NaN fields compare unequal")
+(let [U (record/define "Wide" ['u :u64 's :s64 'v :value])
+      big (int/u64 "18446744073709551615")
+      low (int/s64 "-9223372036854775808")]
+  (assert (deep= (U big low @[1]) (U big low @[1])) "deep= with 64-bit fields beyond 2^53")
+  (assert (not (deep= (U big low 1) (U (int/u64 "18446744073709551614") low 1))) "deep= sees a 64-bit difference")
+  (assert (not (deep= (U 1 2 @[1]) (U 1 2 @[2]))) "deep= still compares :value fields")
+  (assert (record/numeric= (U big low 1) (U big low 2)) "record/numeric= ignores :value fields")
+  (assert (not (record/numeric= (U 1 2 3) (Vec3 1 2 3))) "record/numeric= needs one type"))
+# Record names cannot impersonate built-in types (type, deep= dispatch).
+(each bad ["core/tvec" "core/anything" "array" "table" "tuple" "struct" "buffer" "number"]
+  (assert-error (string "reserved type name " bad) (record/define bad '[a])))
 (assert (deep= (Vec3 neg0 0 0) (Vec3 0 0 0)) "signed zeros compare equal")
 (assert (= (hash a) (hash a)) "stable hash")
 (let [t @{a :a b :b}]

@@ -212,10 +212,31 @@ fail:
 /* Instance hooks live in record.c. */
 void bender_record_init_atype(BenderRecordType *d);
 
-const BenderRecordType *bender_record_intern(const char *module, size_t mlen,
+/* Type names that would impersonate a built-in type to `type`, and so to
+ * code that dispatches on it (deep=, printing): the core value types and
+ * the reserved core/ namespace of built-in abstract types. */
+static int record_name_reserved(const char *name, size_t n) {
+    static const char *const builtin[] = {
+        "number", "nil", "boolean", "fiber", "string", "symbol", "keyword", "array",
+        "tuple", "table", "struct", "buffer", "function", "cfunction", "abstract", "pointer"
+    };
+    if (n >= 5 && !memcmp(name, "core/", 5)) return 1;
+    for (size_t i = 0; i < sizeof(builtin) / sizeof(*builtin); i++) {
+        if (strlen(builtin[i]) == n && !memcmp(builtin[i], name, n)) return 1;
+    }
+    return 0;
+}
+
+/* Types first interned from marshal data (untrusted) are bounded so that
+ * hostile input cannot exhaust the process's id space: at most
+ * BENDER_RECORD_MAX_WIRE_TYPES of them, and never the last
+ * BENDER_RECORD_RESERVED_TYPES ids, which stay for record/define. */
+static uint32_t record_wire_count;
+
+static const BenderRecordType *record_intern_impl(const char *module, size_t mlen,
         const char *name, size_t nlen, int32_t n,
         const char *const *fnames, const size_t *flens,
-        const uint8_t *kinds, const char **err) {
+        const uint8_t *kinds, int wire, const char **err) {
     *err = NULL;
     if (mlen > BENDER_RECORD_MAX_MODULE || (mlen && memchr(module, 0, mlen))) {
         *err = "record: invalid module name";
@@ -223,6 +244,10 @@ const BenderRecordType *bender_record_intern(const char *module, size_t mlen,
     }
     if (!record_name_ok(name, nlen, BENDER_RECORD_MAX_NAME)) {
         *err = "record: invalid type name";
+        return NULL;
+    }
+    if (record_name_reserved(name, nlen)) {
+        *err = "record: type name is reserved for a built-in type";
         return NULL;
     }
     if (n < 0 || n > BENDER_RECORD_MAX_FIELDS) {
@@ -257,6 +282,9 @@ const BenderRecordType *bender_record_intern(const char *module, size_t mlen,
     if (!found) {
         if (record_next_id > BENDER_RECORD_MAX_TYPES) {
             *err = "record: too many record types in this process";
+        } else if (wire && (record_wire_count >= BENDER_RECORD_MAX_WIRE_TYPES ||
+                            record_next_id > BENDER_RECORD_MAX_TYPES - BENDER_RECORD_RESERVED_TYPES)) {
+            *err = "record: too many record types created from marshal data";
         } else {
             uint32_t id = record_next_id;
             BenderRecordType **chunk = bender_record_chunks[id >> 8];
@@ -273,12 +301,33 @@ const BenderRecordType *bender_record_intern(const char *module, size_t mlen,
                 bender_record_init_atype(d);
                 d->bucket_next = record_buckets[hash % RECORD_BUCKETS];
                 record_buckets[hash % RECORD_BUCKETS] = d;
-                chunk[id & 0xFF] = d; /* published last, under the lock */
+                /* Published last, under the lock. Readers do not lock
+                 * (record.h): an id reaches another thread only through
+                 * marshal, which re-interns under this lock, so the lock
+                 * orders the publication before any use there. Any future
+                 * path that shares raw ids or descriptor pointers between
+                 * threads must publish with release and read with acquire. */
+                chunk[id & 0xFF] = d;
                 record_next_id++;
+                if (wire) record_wire_count++;
                 found = d;
             }
         }
     }
     record_registry_drop();
     return found;
+}
+
+const BenderRecordType *bender_record_intern(const char *module, size_t mlen,
+        const char *name, size_t nlen, int32_t n,
+        const char *const *fnames, const size_t *flens,
+        const uint8_t *kinds, const char **err) {
+    return record_intern_impl(module, mlen, name, nlen, n, fnames, flens, kinds, 0, err);
+}
+
+const BenderRecordType *bender_record_intern_wire(const char *module, size_t mlen,
+        const char *name, size_t nlen, int32_t n,
+        const char *const *fnames, const size_t *flens,
+        const uint8_t *kinds, const char **err) {
+    return record_intern_impl(module, mlen, name, nlen, n, fnames, flens, kinds, 1, err);
 }

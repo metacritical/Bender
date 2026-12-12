@@ -86,6 +86,32 @@
     (when ok (++ survived))))
 (assert (pos? survived) "the byte-flip fuzz ran (decodes that stay valid are fine)")
 
+# Untrusted data cannot exhaust the record type id space: types first made
+# from marshal data are capped per process (BENDER_RECORD_MAX_WIRE_TYPES),
+# and record/define keeps working afterwards. Run in a child process.
+(def wire-dir (scratch-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/record-wire-" (os/getpid))))
+(def wire-script (string wire-dir "/wire.ben"))
+(spit wire-script ``
+(def template (marshal (record/define "Wzzzzzz" '[a])))
+(var made 0)
+(var err nil)
+(for i 0 20000
+  (def r (protect (unmarshal (string/replace "zzzzzz" (string/format "%06d" i) template))))
+  (if (r 0) (++ made) (do (set err (r 1)) (break))))
+(defrecord After [x])
+(print (string/format "%j" {:made made :err (string err) :after (After? (After 1))}))
+``)
+(let [out (string wire-dir "/wire.out")
+      f (file/open out :w)
+      status (os/execute [(dyn *executable*) wire-script] :ep {:out f})]
+  (file/close f)
+  (def text (string/trim (slurp out)))
+  (assert (= 0 status) (string "wire-cap child exits cleanly: " text))
+  (def r (let [p (protect (parse text))] (if (and (p 0) (dictionary? (p 1))) (p 1) @{})))
+  (assert (= 16384 (r :made)) (string "marshal data creates at most 16384 new types: " text))
+  (assert (and (r :err) (string/find "marshal data" (r :err))) (string "then refuses with a clear error: " text))
+  (assert (= true (r :after)) (string "defrecord still works afterwards: " text)))
+
 # Thread channels, threads and lanes copy
 (def ch (ev/thread-chan 1))
 (def orig (Node 17 @[1]))

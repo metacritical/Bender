@@ -26,14 +26,21 @@
 #include "tvec_layout.h"
 #include "num_kind.h"
 
-/* Test hook (test/c/test-record-gc.c, mutant build): drop the barrier. */
-#ifdef BENDER_TEST_RECORD_NO_BARRIER
-#define RECORD_BARRIER(obj, v) ((void) (obj), (void) (v))
-#else
-#define RECORD_BARRIER(obj, v) bender_gc_barrier_value((obj), (v))
-#endif
-
 #define RECORD_HEADER(payload) ((void *)((char *)(payload) - sizeof(BenderGCObject)))
+
+/* The write barrier for a :value store into an existing record, after the
+ * store. A record on the malloc-large path has no slab page, where
+ * bender_gc_barrier stops after its strict-export check; its owner-0
+ * cross-fiber edge is recorded by gc_record.c. Test hook (mutant build,
+ * test-record-gc-mutant): BENDER_TEST_RECORD_NO_BARRIER drops both. */
+static void record_barrier(const BenderRecordType *d, void *payload, Bender v) {
+#ifdef BENDER_TEST_RECORD_NO_BARRIER
+    (void) d; (void) payload; (void) v;
+#else
+    bender_gc_barrier_value(RECORD_HEADER(payload), v);
+    if (d->slab_class < 0) bender_record_barrier_large(RECORD_HEADER(payload), v);
+#endif
+}
 
 int bender_record_check(Bender x) {
     return bender_checktype(x, BENDER_ABSTRACT) &&
@@ -104,6 +111,18 @@ Bender bender_record_new(const BenderRecordType *d, int32_t argc, const Bender *
         if (d->kinds[i] == BENDER_RECORD_KIND_VALUE) memcpy(slot, &argv[i], sizeof(Bender));
         else (void) num_kind_store(d->kinds[i], slot, 0, argv[i]);
     }
+    /* Except a large record: it counts as old and shared from birth, so
+     * its young owned values need the owner-0 record (gc_record.c) under
+     * narrow scoped marking (BENDER_GC_SCOPED_FULLROOTS=0). */
+#ifndef BENDER_TEST_RECORD_NO_BARRIER
+    if (d->slab_class < 0) {
+        for (int32_t i = 0; i < d->nrefs; i++) {
+            Bender v;
+            memcpy(&v, (char *) payload + d->ref_offsets[i], sizeof(Bender));
+            bender_record_barrier_large(RECORD_HEADER(payload), v);
+        }
+    }
+#endif
     return bender_wrap_abstract(payload);
 }
 
@@ -136,7 +155,7 @@ void bender_record_store(const BenderRecordType *d, void *payload, int32_t i, Be
     char *slot = (char *) payload + d->offsets[i];
     if (d->kinds[i] == BENDER_RECORD_KIND_VALUE) {
         memcpy(slot, &v, sizeof(Bender));
-        RECORD_BARRIER(RECORD_HEADER(payload), v);
+        record_barrier(d, payload, v);
         return;
     }
     int status = num_kind_store(d->kinds[i], slot, 0, v);
@@ -328,14 +347,37 @@ const BenderAbstractType bender_record_type_type = {
     BENDER_ATEND_CALL
 };
 
+/* The canonical type object belongs to the VM, not to whichever fiber
+ * asks first: that may be a strict (isolated-heap) process, whose objects
+ * must never reach the shared record_types table, and must not become
+ * what every other fiber binds. So the table, the type object and its
+ * fields tuple are host births (no running fiber, no attribution
+ * override: owner 0, global heap lists, no isolated bit), exactly as
+ * marsh_native_original.c builds VM-level objects. Nothing here can
+ * panic short of out-of-memory, and allocation never collects, so
+ * detaching the running fiber cannot hide its stack from a collector.
+ * A strict process only reads the shared type object (an import). */
+static Bender record_type_value_host(const BenderRecordType *d, Bender key);
 Bender bender_record_type_value(const BenderRecordType *d) {
+    Bender key = bender_wrap_number((double) d->id);
+    if (NULL != bender_vm.record_types) {
+        Bender found = bender_table_get(bender_vm.record_types, key);
+        if (!bender_checktype(found, BENDER_NIL)) return found;
+    }
+    BenderFiber *fiber = bender_vm.fiber;
+    BenderFiber *ctx = bender_vm.gc_alloc_ctx;
+    bender_vm.fiber = NULL;
+    bender_vm.gc_alloc_ctx = NULL;
+    Bender value = record_type_value_host(d, key);
+    bender_vm.fiber = fiber;
+    bender_vm.gc_alloc_ctx = ctx;
+    return value;
+}
+static Bender record_type_value_host(const BenderRecordType *d, Bender key) {
     if (NULL == bender_vm.record_types) {
         bender_vm.record_types = bender_table(4);
         bender_gcroot(bender_wrap_table(bender_vm.record_types));
     }
-    Bender key = bender_wrap_number((double) d->id);
-    Bender found = bender_table_get(bender_vm.record_types, key);
-    if (!bender_checktype(found, BENDER_NIL)) return found;
     Bender *kw = bender_tuple_begin(d->nfields);
     for (int32_t i = 0; i < d->nfields; i++)
         kw[i] = bender_keywordv((const uint8_t *) d->field_names[i], (int32_t) d->field_lens[i]);

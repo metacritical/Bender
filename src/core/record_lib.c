@@ -120,6 +120,48 @@ BENDER_CORE_FN(cfun_record_kinds,
     return bender_wrap_tuple(bender_tuple_end(t));
 }
 
+BENDER_CORE_FN(cfun_record_numeric_eq,
+               "(record/numeric= x y)",
+               "Check that records x and y have the same record type and equal numeric "
+               "fields: integer fields by exact value (64-bit fields too, beyond 2^53), "
+               "float fields as numbers (NaN is unequal, signed zeros are equal). "
+               ":value fields are not compared. `deep=` uses this.") {
+    bender_fixarity(argc, 2);
+    if (!bender_record_check(argv[0]) || !bender_record_check(argv[1])) return bender_wrap_false();
+    const void *a = bender_unwrap_abstract(argv[0]);
+    const void *b = bender_unwrap_abstract(argv[1]);
+    const BenderRecordType *d = bender_record_desc(a);
+    if (d != bender_record_desc(b)) return bender_wrap_false();
+    for (int32_t i = 0; i < d->nfields; i++) {
+        const char *pa = (const char *) a + d->offsets[i];
+        const char *pb = (const char *) b + d->offsets[i];
+        switch (d->kinds[i]) {
+            case BENDER_RECORD_KIND_VALUE:
+                break;
+            case 8: { /* f32 */
+                float x, y;
+                memcpy(&x, pa, 4);
+                memcpy(&y, pb, 4);
+                if (!(x == y)) return bender_wrap_false();
+                break;
+            }
+            case 9: { /* f64 */
+                double x, y;
+                memcpy(&x, pa, 8);
+                memcpy(&y, pb, 8);
+                if (!(x == y)) return bender_wrap_false();
+                break;
+            }
+            default: { /* integers: equal values have equal bytes */
+                static const uint8_t sizes[8] = {1, 1, 2, 2, 4, 4, 8, 8};
+                if (memcmp(pa, pb, sizes[d->kinds[i]])) return bender_wrap_false();
+                break;
+            }
+        }
+    }
+    return bender_wrap_true();
+}
+
 void bender_lib_record(BenderTable *env) {
     BenderRegExt cfuns[] = {
         BENDER_CORE_REG("record/define", cfun_record_define),
@@ -127,6 +169,7 @@ void bender_lib_record(BenderTable *env) {
         BENDER_CORE_REG("record/type", cfun_record_type),
         BENDER_CORE_REG("record/fields", cfun_record_fields),
         BENDER_CORE_REG("record/kinds", cfun_record_kinds),
+        BENDER_CORE_REG("record/numeric=", cfun_record_numeric_eq),
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);
