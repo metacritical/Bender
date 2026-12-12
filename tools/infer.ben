@@ -508,6 +508,22 @@
     # before ANY branch/terminator is dominated-by-entry on every path
     # to a later use (rule 2); anything later never becomes a shape.
     (var entry-end (length code))
+    # AI-authored (self tail jumps): a self tail call compiles to moves
+    # into the parameter slots plus a backward jump, no longer a tcall
+    # call site. In a function with a back edge, every value written into
+    # a parameter slot is bound into that parameter's type exactly as the
+    # tcall's pushed argument was (bind-arg, sticky conflicts), and the
+    # fixpoint rescans with the joined entry types (return type included).
+    (def param-loop
+      (and (not (get pfixed id)) (> (length parr) 0)
+           (some (fn [ins]
+                   (def jop (bc-compat/canonical-op (ins 0)))
+                   (cond
+                     (= jop 'jmp) (<= (ins 1) 0)
+                     (get {'jmpif true 'jmpno true 'jmpni true 'jmpnn true} jop)
+                     (<= (ins 2) 0)
+                     false))
+                 code)))
     (var epc 0)
     (each eins code
       (def eop (eins 0))
@@ -819,6 +835,16 @@
         (if (= op 'call)
           (put st (ins 1) (pta :type))
           (set rtype (type-join rtype (pta :type)))))
+      (when param-loop
+        (var p 0)
+        (while (< p (length parr))
+          (def wt (get st p :unknown))
+          (when (not= wt (parr p))
+            (def nn (bind-arg id p (parr p) wt))
+            (when (not= nn (parr p))
+              (put parr p nn)
+              (put box :changed true)))
+          (++ p)))
       (++ pc))
     # export per-scan shape state (recomputed every fixpoint round; the
     # final round's values -- computed at the stabilized pts -- are what

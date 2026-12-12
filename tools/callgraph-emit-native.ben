@@ -43,6 +43,31 @@
     (when (= 0 (length pt))
       (refuse "zero-arity: no ABI inputs (a thunk's inputs live in its captured env)"))
     (when (d :vararg) (refuse "vararg: no fixed frame shape to lower"))
+    # AI-authored (self tail jumps): a self tail call is now parameter
+    # moves plus a backward jump. The kernel lowering keeps parameters in
+    # read-only C arguments and never labels pc 0, so a loop that writes a
+    # parameter slot cannot be lowered; keep it boxed, as the hybrid
+    # native library keeps every loop (callgraph-native-lib.ben).
+    (let [code (or (d :bytecode) @[])
+          back (some (fn [ins]
+                       (def op (ins 0))
+                       (or (and (= op 'jmp) (<= (ins 1) 0))
+                           (and (get {'jmpif true 'jmpno true 'jmpni true 'jmpnn true} op)
+                                (<= (ins 2) 0))))
+                     code)
+          pw (some (fn [ins]
+                     (def op (ins 0))
+                     (def w (cond
+                              (= op 'movf) (ins 2)
+                              (get {'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true
+                                    'push true 'push2 true 'push3 true 'pusha true
+                                    'ret true 'retn true 'put true 'puti true 'err true
+                                    'tcall true 'tcall1 true 'setu true 'tchck true 'noop true} op) nil
+                              (get ins 1)))
+                     (and (number? w) (< w (length pt))))
+                   code)]
+      (when (and back pw)
+        (refuse "loop writes a parameter slot (self tail jump; loops stay boxed)")))
     # Provably dead code is never a kernel candidate. Gated on
     # dce-dead-ids, which is non-empty ONLY under a :safe
     # dce-reachable verdict -- never on bare static reachability,

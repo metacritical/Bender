@@ -42,7 +42,19 @@
  *     iteration is always emitted earlier (a tail call cannot sit inside a
  *     loop body), so a closure that could see this frame's slots forces the
  *     ordinary tail call, which detaches the environment as before.
- * Everything else keeps JOP_TAILCALL. */
+ * Everything else keeps JOP_TAILCALL.
+ *
+ * Visible changes compared with the tail call:
+ *   - a frame entered by an ordinary call no longer shows "(tail call)" in
+ *     stack traces after it loops (no tail call ever replaced it);
+ *   - a self-recursive fn whose `ldself` becomes dead can now be inlined
+ *     at :optimize 2 (function_can_inline rejects only `ldself`);
+ *   - run-time call profiles count the entry into the loop once, not one
+ *     call per iteration.
+ * The callgraph tools see a loop instead of a self call site:
+ * tools/infer.ben binds every value written into a parameter slot of a
+ * looping function into that parameter's type (as it bound the tcall's
+ * arguments), and callgraph-emit-native keeps such loops boxed. */
 
 #ifndef BENDER_AMALG
 #include "features.h"
@@ -112,8 +124,12 @@ static int selftail_decode(uint32_t ins, int32_t *out, int32_t *rd, int *nrd) {
             rd[0] = e;
             *nrd = 1;
             return 1;
-        /* A = constant */
+        /* A = constant. ldn/ldt/ldf are JINT_S: A is 24 bits wide, so a
+         * far destination is not the 8-bit A decoded above. */
         case JOP_LOAD_NIL: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE:
+            if ((ins >> 8) > 0xFF) return 0;
+            *nrd = 0;
+            return 1;
         case JOP_LOAD_INTEGER: case JOP_LOAD_CONSTANT: case JOP_LOAD_UPVALUE:
             *nrd = 0;
             return 1;
@@ -140,7 +156,11 @@ static int selftail_is_jump(uint32_t ins, int32_t pc, int32_t *target) {
  * `p` directly, so no move is needed. The writer W must be the last write
  * of t in a straight-line run after the loop header: no jump into (W, end],
  * every instruction after W whitelisted, none of them reading or writing p
- * or reading t. The caller guarantees no other argument reads p. */
+ * or reading t. The caller guarantees no other argument reads p.
+ * Observable difference: p now changes at W, before the rest of the
+ * argument window runs. If a later instruction in that window raises an
+ * error (a type error in arithmetic, say), debug/stack and the debugger
+ * show p already holding its next-iteration value, not the old one. */
 static int selftail_retarget(BenderCompiler *c, BenderScope *fs, int32_t t, int32_t p) {
     int32_t end = bender_v_count(c->buffer);
     int32_t lo = fs->selftail_header;

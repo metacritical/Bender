@@ -1,0 +1,36 @@
+# Self tail jump infer regression fixture (agent-generated review probe app2).
+(defn halve [a n] (if (= n 0) a (halve (/ a 2) (- n 1))))
+(defn addf [n acc] (if (= n 0) acc (addf (- n 1) (+ acc 0.25))))
+(defn tonil [n acc] (if (nil? n) acc (tonil (if (> n 0) (- n 1) nil) (+ acc 1))))
+
+(defn user1 [x] (+ (halve x 3) 1))
+(defn user2 [x] (* 2 (addf x 0)))
+(defn user3 [x] (if (> (halve x 1) 2) 1 0))
+(defn user4 [x y] (+ x (halve y 2) (addf 3 x)))
+(defn loopsum [i acc] (if (= i 0) acc (loopsum (- i 1) (+ acc (halve i 2)))))
+(defn whilesum [n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (halve i 2)) (++ i))
+  s)
+(defn whilesum2 [n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (addf 2 i)) (++ i))
+  s)
+(defn intdiv [x] (div (halve x 1) 1))
+(defn bandu [x] (band (math/floor (halve x 1)) 3))
+(defn tn [x] (tonil x 0))
+
+(defn main [& args]
+  (print (user1 5))
+  (print (user2 3))
+  (print (user3 5))
+  (print (user4 1 5))
+  (print (loopsum 100 0))
+  (print (whilesum 100))
+  (print (whilesum2 100))
+  (print (intdiv 7))
+  (print (bandu 7))
+  (print (tn 4))
+  (var acc 0)
+  (for i 0 1000 (+= acc (user1 i)) (+= acc (user2 i)))
+  (print acc))

@@ -1,0 +1,45 @@
+# AI-authored regression: callgraph type inference over self tail jumps.
+# A self tail call compiles to parameter moves plus a backward jump
+# (src/core/compile_selftail.c), so tools/infer.ben no longer sees it as a
+# tcall call site. Every value written into a parameter slot of a looping
+# function must still widen that parameter's type, or a kernel is emitted
+# with an unsound type (a double param typed long, a fractional return
+# typed long, and the wrong type spreading into callees). The expected
+# lines are the inferred types of the same programs compiled with proper
+# tail calls (master e748ebead, before self tail jumps).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-selftail-infer-" (os/getpid)))
+(os/mkdir tmp-iso)
+
+(defn- types-of [fixture]
+  (def out (string tmp-iso "/" fixture ".txt"))
+  (assert (= 0 (os/execute ["/bin/sh" "-c"
+    (string "./build/bender tools/callgraph.ben test/fixtures/self-tail-infer/" fixture ".ben > " out " 2>&1")] :p))
+    (string "callgraph runs on " fixture))
+  (filter |(or (string/has-prefix? "ptypes " $) (string/has-prefix? "ret " $))
+          (string/split "\n" (slurp out))))
+
+(def expected
+  {"app4" ["ret 1 long" "ret 2 long" "ret 3 long" "ret 4 long"
+           "ptypes 1 number long long" "ptypes 2 number long long"
+           "ptypes 3 number long" "ptypes 4 long"]
+   "app2" ["ret 1 number" "ret 2 number" "ret 3 long" "ret 4 number" "ret 5 number"
+           "ret 6 long" "ret 7 number" "ret 8 number" "ret 9 number" "ret 10 number"
+           "ret 11 number" "ret 12 long" "ret 13 long"
+           "ptypes 1 number long" "ptypes 2 long number" "ptypes 4 long" "ptypes 5 long"
+           "ptypes 6 long" "ptypes 7 long long" "ptypes 8 long number" "ptypes 9 long"
+           "ptypes 10 long" "ptypes 11 long" "ptypes 12 long" "ptypes 13 long"]
+   "app6" ["ret 1 number" "ret 2 number" "ret 3 number" "ret 4 number" "ret 5 long"
+           "ret 6 number" "ret 7 number" "ret 8 long"
+           "ptypes 1 number long" "ptypes 2 long number" "ptypes 3 number"
+           "ptypes 4 number long" "ptypes 5 double" "ptypes 6 long" "ptypes 7 long"
+           "ptypes 8 long"]})
+
+(each fixture ["app4" "app2" "app6"]
+  (def got (types-of fixture))
+  (assert (deep= (tuple ;got) (tuple ;(expected fixture)))
+          (string fixture " types match proper-tail-call inference: " (string/join got ", "))))
+
+(end-suite)
