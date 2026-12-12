@@ -77,11 +77,15 @@ for p in $PHASES; do
   for kind in $kinds; do
     t=$OUT/tree-$kind; d=$A/$kind; mk=""; [ $kind = exec ] && mk="NATIVE_EXECUTORS=1"
     mkdir -p "$d/build" "$d/src"
-    (cd "$t" && rm -f build/bender.o build/bender build/libbender.a build/bender.h \
-      && make $mk CFLAGS="$BASE_CFLAGS -DBENDER_HOT_ENTRY_PHASE=$p" build/bender build/libbender.a build/bender.h) \
+    # Remove every core object: CFLAGS changes do not trigger a rebuild, and
+    # the CLI links build/bender-vm.o (default NATIVE_EXECUTORS mode) while
+    # build/bender.o on Darwin is a relink of build/bender-core.o.
+    (cd "$t" && rm -f build/bender.o build/bender-core.o build/bender-vm.o build/bender-vm-core.o \
+      build/bender build/libbender.a build/libbender-vm.a build/bender.h \
+      && make $mk CFLAGS="$BASE_CFLAGS -DBENDER_HOT_ENTRY_PHASE=$p" build/bender build/libbender.a build/libbender-vm.a build/bender.h) \
       > "$OUT/logs/arm-p$p-$kind.log" 2>&1 || { echo "p$p $kind build failed" >&2; exit 1; }
     check_phase "$t/build/bender" "$p" || exit 1
-    cp "$t/build/bender" "$t/build/libbender.a" "$t/build/bender.h" "$d/build/"
+    cp "$t/build/bender" "$t/build/libbender.a" "$t/build/libbender-vm.a" "$t/build/bender.h" "$d/build/"
     cp -R "$t/tools" "$d/tools"; cp -R "$t/src/include" "$t/src/conf" "$d/src/"
   done
   mkdir -p "$A/img" "$A/cache" "$A/aot"
