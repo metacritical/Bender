@@ -276,8 +276,24 @@ BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *
         fprintf(stderr, "stack-pool(%s): live windows disagree with fiber census\n", where);
         abort();
     }
+    /* Cold windows hold nothing resident; the hot list's length and resident
+     * bytes match its counters and stay within the hot bounds. */
     for (BenderStackWindow *w = ss->stack_windows.free; w; w = w->next_free)
-        if (w->magic != BENDER_STACK_WINDOW_MAGIC || w->live || w->usable || w->owner != ss) abort();
+        if (w->magic != BENDER_STACK_WINDOW_MAGIC || w->live || w->usable ||
+                w->owner != ss || w->dirty) abort();
+    size_t hot_n = 0, hot_bytes = 0;
+    for (BenderStackWindow *w = ss->stack_windows.hot; w; w = w->next_free) {
+        if (w->magic != BENDER_STACK_WINDOW_MAGIC || w->live || w->usable ||
+                w->owner != ss || !w->dirty || w->dirty > BENDER_STACK_WINDOW_BYTES) abort();
+        hot_n++;
+        hot_bytes += w->dirty;
+    }
+    if (hot_n != ss->stack_windows.hot_free || hot_bytes != ss->stack_windows.hot_bytes ||
+            hot_n > BENDER_STACK_WINDOW_HOT_MAX ||
+            hot_bytes > BENDER_STACK_WINDOW_HOT_BUDGET) {
+        fprintf(stderr, "stack-pool(%s): hot window list disagrees with its counters\n", where);
+        abort();
+    }
 #else
     (void) windows;
 #endif

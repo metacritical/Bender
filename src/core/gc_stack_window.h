@@ -37,8 +37,10 @@
  * its pages given back. Windows are carved from 64 MiB chunks reserved on
  * demand, so there is never one mapping per fiber. A stack beyond 1 MiB, or
  * a VM whose window reservation failed, uses malloc as before. Released
- * windows keep their pages until they have sat free through a whole major
- * collection, so a window reused soon after release costs no syscall.
+ * windows go on a hot list, keeping their resident pages within a bounded
+ * budget, until they have sat free through a whole major collection; a
+ * window reused soon after release costs no syscall and no page faults.
+ * Allocation prefers hot windows; trimmed ones wait on a cold list.
  *
  * Compiled out (plain malloc for large stacks) on 32-bit targets and iOS, and
  * with -DBENDER_NO_STACK_WINDOWS. BENDER_LANE_PAGES=0 also disables it. */
@@ -66,11 +68,11 @@
 /* Shares offset 0 with BenderStackPoolPage.magic (BENDER_POOL_MAGIC), so an
  * allocation handle names its tier by its first word. */
 #define BENDER_STACK_WINDOW_MAGIC 0x53574E44u
-/* A released window keeps at most this many bytes resident for reuse. */
-#define BENDER_STACK_WINDOW_HOT_BYTES ((size_t) 64 << 10)
-/* At most this many released windows keep a resident head (the rest are
- * trimmed to nothing at release). */
-#define BENDER_STACK_WINDOW_HOT_MAX 64
+/* Released windows keep their resident pages on the hot list while the
+ * list stays within both bounds; a release past them is trimmed to nothing
+ * and goes on the cold list. The budget is per VM. */
+#define BENDER_STACK_WINDOW_HOT_BUDGET ((size_t) 16 << 20)
+#define BENDER_STACK_WINDOW_HOT_MAX 256
 
 typedef struct BenderStackWindow {
     uint32_t magic;
@@ -92,13 +94,14 @@ typedef struct BenderStackWindowChunk {
 
 typedef struct BenderStackWindows {
     BenderStackWindowChunk *chunks;
-    BenderStackWindow *free;
+    BenderStackWindow *free;        /* cold: released, nothing resident */
+    BenderStackWindow *hot;         /* released, pages resident, newest first */
     size_t nchunks, live, os_page, min_bytes;
     size_t epoch;                   /* majors seen (bender_stack_windows_trim_free) */
     int refused;                    /* a reservation failed: stop trying */
     /* Cumulative counters (debug/arena-stats). */
     size_t allocs, grows_in_place, trims, trimmed_bytes;
-    size_t hot_free;                /* released windows with resident pages */
+    size_t hot_free, hot_bytes;     /* hot list length and resident bytes */
 } BenderStackWindows;
 
 #ifndef BENDER_NO_STACK_WINDOWS
@@ -125,7 +128,7 @@ void bender_stack_windows_destroy(BenderStackWindows *ws);
 size_t bender_stack_window_min(BenderStackWindows *ws);
 static inline int bender_stack_window_fits(BenderStackWindows *ws, size_t bytes) {
     return bytes <= BENDER_STACK_WINDOW_BYTES && bytes >= bender_stack_window_min(ws) &&
-        (NULL != ws->free ||
+        (NULL != ws->hot || NULL != ws->free ||
             (!ws->refused && ws->nchunks < BENDER_STACK_WINDOW_MAX_CHUNKS));
 }
 #endif /* BENDER_NO_STACK_WINDOWS */

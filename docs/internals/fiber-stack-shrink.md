@@ -41,11 +41,16 @@ work; the design came from that document. Base: master `31703a613`.
    `malloc` blocks and are left alone. macOS keeps a freed 16 MiB block
    resident even after `malloc_zone_pressure_relief`, so shrinking one and
    regrowing raised peak footprint by 5.5 MiB in a reviewer's test.
-3. **Release.** A freed window keeps up to 64 KiB resident for quick reuse,
-   for at most 64 freed windows at a time, and gives the rest back at once.
-   A major gives a head back only once its window has sat free through a
-   whole major collection, so spawn/exit churn costs no `madvise`.
-   `MADV_FREE_REUSE` is issued only for pages actually trimmed before.
+3. **Release.** A freed window goes on a per-VM hot list and keeps its
+   resident pages, as long as the list stays within 16 MiB and 256 windows.
+   A release past those bounds gives everything back at once and goes on a
+   cold list. Allocation takes the newest hot window first, so churn reuses
+   resident pages with no syscall and no page faults (like malloc's caches
+   below the window minimum). A major walks only the hot list and trims the
+   windows that have sat free through a whole major, moving them to the cold
+   list. `MADV_FREE_REUSE` is issued only for pages actually trimmed before.
+   HEAP_VERIFY checks that the hot list matches its counters and bounds and
+   that cold windows hold nothing resident.
 
 OS methods match the slab arena (`arena.c`). On POSIX, a chunk is one
 `PROT_READ|PROT_WRITE`, `MAP_NORESERVE` mapping and pages become resident on

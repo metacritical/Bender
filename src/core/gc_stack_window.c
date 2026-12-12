@@ -222,13 +222,21 @@ int bender_stack_window_resize(BenderStackWindows *ws, BenderStackWindow *w, siz
 
 BenderStackWindow *bender_stack_window_alloc(BenderStackWindows *ws, void *owner, size_t bytes) {
     if (bytes > BENDER_STACK_WINDOW_BYTES) return NULL;
-    if (NULL == ws->free && !bender_sw_add_chunk(ws, owner)) return NULL;
-    BenderStackWindow *w = ws->free;
+    /* Hot first: its pages are still resident (no REUSE, no faults). */
+    BenderStackWindow **list = NULL != ws->hot ? &ws->hot : &ws->free;
+    if (NULL == *list) {
+        if (!bender_sw_add_chunk(ws, owner)) return NULL;
+        list = &ws->free;
+    }
+    BenderStackWindow *w = *list;
     if (w->owner != owner || w->live || w->usable) abort();
-    int was_hot = 0 != w->dirty;
+    size_t was_dirty = w->dirty;
     if (!bender_stack_window_resize(ws, w, bytes)) return NULL;
-    if (was_hot) ws->hot_free--;
-    ws->free = w->next_free;
+    if (list == &ws->hot) {
+        ws->hot_free--;
+        ws->hot_bytes -= was_dirty;
+    }
+    *list = w->next_free;
     w->next_free = NULL;
     w->live = 1;
     ws->live++;
@@ -238,31 +246,49 @@ BenderStackWindow *bender_stack_window_alloc(BenderStackWindows *ws, void *owner
 
 void bender_stack_window_free(BenderStackWindows *ws, BenderStackWindow *w) {
     if (w->magic != BENDER_STACK_WINDOW_MAGIC || !w->live) abort();
-    /* Keep a small resident head for a quick reuse (for a bounded number of
-     * windows); the rest goes back now and the head goes once the window
-     * has sat free through a whole major (bender_stack_windows_trim_free).
-     * On Windows the head stays committed, so reuse never touches a
-     * decommitted page: dirty is exactly the committed prefix. */
-    bender_sw_release_above(ws, w, ws->hot_free < BENDER_STACK_WINDOW_HOT_MAX ?
-                            BENDER_STACK_WINDOW_HOT_BYTES : 0);
-    if (w->dirty) ws->hot_free++;
+    /* Within the hot budget, keep every resident page for a quick reuse
+     * (malloc's caches do the same for the stacks below the window minimum);
+     * the pages go once the window has sat free through a whole major
+     * (bender_stack_windows_trim_free). Past the budget, give everything
+     * back now. On Windows a hot window stays committed, so reuse never
+     * touches a decommitted page: dirty is exactly the committed prefix. */
+    int hot = ws->hot_free < BENDER_STACK_WINDOW_HOT_MAX &&
+              ws->hot_bytes + w->dirty <= BENDER_STACK_WINDOW_HOT_BUDGET;
+    if (!hot) bender_sw_release_above(ws, w, 0);
+    if (0 == w->dirty) hot = 0;
     w->freed_epoch = ws->epoch;
     BENDER_SW_POISON(w->base, w->usable);
     w->usable = 0;
     w->live = 0;
-    w->next_free = ws->free;
-    ws->free = w;
+    if (hot) {
+        w->next_free = ws->hot;
+        ws->hot = w;
+        ws->hot_free++;
+        ws->hot_bytes += w->dirty;
+    } else {
+        w->next_free = ws->free;
+        ws->free = w;
+    }
     ws->live--;
 }
 
 void bender_stack_windows_trim_free(BenderStackWindows *ws) {
     ws->epoch++;
-    if (0 == ws->hot_free) return;
-    for (BenderStackWindow *w = ws->free; NULL != w && ws->hot_free; w = w->next_free) {
-        /* Released before the previous major: idle for a whole cycle. */
-        if (w->dirty && w->freed_epoch + 1 < ws->epoch) {
-            bender_sw_release_above(ws, w, 0);
+    /* Only the hot list (at most BENDER_STACK_WINDOW_HOT_MAX entries) is
+     * walked. A window released before the previous major has been idle for
+     * a whole cycle: trim it and move it to the cold list. */
+    BenderStackWindow **link = &ws->hot;
+    while (NULL != *link) {
+        BenderStackWindow *w = *link;
+        if (w->freed_epoch + 1 < ws->epoch) {
+            *link = w->next_free;
             ws->hot_free--;
+            ws->hot_bytes -= w->dirty;
+            bender_sw_release_above(ws, w, 0);
+            w->next_free = ws->free;
+            ws->free = w;
+        } else {
+            link = &w->next_free;
         }
     }
 }
@@ -277,6 +303,8 @@ void bender_stack_windows_destroy(BenderStackWindows *ws) {
         free(c);
     }
     ws->free = NULL;
+    ws->hot = NULL;
+    ws->hot_free = ws->hot_bytes = 0;
     ws->nchunks = 0;
 }
 

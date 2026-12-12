@@ -104,3 +104,28 @@ The probe after the revision: 100K, D=0 gives 1,803 B/proc (peak 181.1 MB).
 100K, D=300 gives 1,848 B/proc (peak 526.2 MB). 1M, D=0 gives 1,693 B/proc
 (peak RSS 1,698.8 MB). `wave-fiber.ben 1000000` peaked at 1,904.5 MB RSS and
 1,922.3 MB footprint, against 1,901.7–1,926.3 MB and 1,923.2 MB on master.
+
+## Second revision: hot and cold window lists
+
+The re-review of `7e24bc0b6` found three problems. First, windows trimmed at
+release sat on top of hot ones on the single LIFO free list, so allocation
+took cold windows first. Second, the major trim walked the whole free list.
+Third, a released window kept only a 64 KiB head, so churn with large stacks
+refaulted its pages. Released windows now go on a hot list. Within 16 MiB
+and 256 windows per VM, each keeps every resident page, and allocation takes
+hot windows first. A major walks only the hot list and moves windows idle
+through a whole major to a cold list, trimmed. HEAP_VERIFY checks the hot
+list against its counters and bounds.
+
+The re-reviewer's `churn.ben`, against master `ffc13d302`
+(`/private/tmp/bender-panel-1211`). Five alternating runs; script time in
+seconds:
+
+| config | master time | branch time | master peak footprint | branch peak footprint |
+|---|---:|---:|---:|---:|
+| K=50 D=3000 | 0.525–0.534 | 0.509–0.514 | 33.1–33.3 MiB | 31.4–31.5 MiB |
+| K=200 D=600 | 0.499–0.518 | 0.500–0.524 | 34.1–46.8 MiB | 32.2–32.5 MiB |
+
+`spawn.ben`, `spawn2.ben` and `mem.ben` are unchanged against master (within
+run-to-run noise). The park probe is unchanged too: 1,804 B/proc at D=0 and
+1,848 B/proc at D=300 for 100K processes.
