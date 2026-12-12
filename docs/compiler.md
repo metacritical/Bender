@@ -185,10 +185,13 @@ not just C: before each call there is a depth check and a poll, so deep
 recursion hands control back to the VM and fibers can still be preempted, and
 the call frames are written out only when control leaves the executor.
 
-> WARNING: This is native recursion, not a loop. A function that calls itself
-> in tail position, such as `(defn fact [n acc] (if (<= n 1) acc (fact (- n 1) (* acc n))))`,
-> is not turned into a jump by this build: its bytecode still ends in a `tcall`
-> through the function's own binding, and the native tier skips it. Check the
+> NOTE: This is native recursion, not a loop, because neither call is in tail
+> position. A function that calls itself in tail position, such as
+> `(defn fact [n acc] (if (<= n 1) acc (fact (- n 1) (* acc n))))`, is
+> compiled differently: the self call becomes parameter moves plus a jump back
+> to the top, so it runs as a loop at the speed of a `while`, in the VM and in
+> native code, with no stack growth. There is no `recur` to write. If a closure
+> captures the function's frame, the call stays a real tail call. Check the
 > `native-skip` lines that `--aot --native` prints to see what was and was not
 > compiled.
 
