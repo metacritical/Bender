@@ -187,6 +187,30 @@ This session took the work over on 2026-12-11.
     value of another type is stored.
   - Evaluate after the compact-arrays timing round, with the same proof and
     adoption rule.
+  - **Assessment (2026-12-12, AI-authored, read-only design review):** no new
+    array storage flavour and no automatic promotion to tvecs or records.
+    - On the 64-bit NaN-boxed build a number element already *is* its IEEE
+      bits (`bender_nanbox_from_double`, `src/core/wrap.c`), so an all-number
+      array is already a packed `double[]`. What packing would add is only
+      the proof that every element is a number, which today costs one
+      predicted branch per read in native strips.
+    - The memory-heavy programs (binarytrees, merkletrees, lru, json-serde)
+      use mixed nodes, which records (item 2, merged) already shrink. The
+      homogeneous numeric arrays across the suites total about 5 KB, so
+      there is no memory to gain.
+    - Estimated time gain is about 1-5% per numeric program, inside the
+      layout noise in [code-layout.md](code-layout.md). Earlier tvec ports
+      of nbody, spectral-norm and nsieve were 2-3x slower outside admitted
+      regions.
+    - Kept open, gated: a compiler-only number proof at native-region entry
+      (scan small receivers once, then read without per-element checks),
+      built only if an upper-bound measurement (strips with the checks
+      removed, test-only) shows at least 5% on two programs beyond the
+      layout-probe spread. Whole-nest native regions with division and sqrt
+      are the larger lever for nbody and spectral-norm, and come first.
+    - inline8 stays a supported, default-off feature (user decision); narrow
+      element storage for 8/16-bit targets is served by tvec `:u8`/`:u16`,
+      buffers and record numeric fields.
 
 ### Considered and set aside
 
