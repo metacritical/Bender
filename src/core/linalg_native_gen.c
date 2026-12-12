@@ -2549,7 +2549,7 @@ static const BenderNativeConstant lanx_13_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_13_mask[] = {0xf1800046001c7e01,0x007000000380f180,0x02301f1800001c00,0x01800000000c0446,0x000000000000ff80,0x001c000000000000,0x0000000000000000,0x0000000000000000};
+static const uint64_t lanx_13_mask[] = {0xf18003c6001c7e01,0x007000000387f187,0x1e30ff1800001c00,0x01800e00000c3c46,0x000000000000ff80,0x001c000000000000,0x0000000000000000,0x0000000000000000};
 static BenderNativeStep lanx_13(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -31905,7 +31905,7 @@ static const BenderNativeConstant lanx_23_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_23_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0x01c7fffffffc7c7f};
+static const uint64_t lanx_23_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0x0fffffffffffffff};
 static BenderNativeStep lanx_23(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -33960,7 +33960,7 @@ static const BenderNativeConstant lanx_24_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_24_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xfffff8ffc7ffffff,0x1c718e3fffffffff,0x63fffe3f8ffe38c7,0x0000000000000000};
+static const uint64_t lanx_24_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0x7fffffffffffffff,0x0000000000000000};
 static BenderNativeStep lanx_24(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -38609,7 +38609,7 @@ static const uint32_t lanx_25_words[] = {66347,16974883,1246238,197915,1579,8428
 static const BenderNativeConstant lanx_25_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_25_mask[] = {0x0000000000063fff};
+static const uint64_t lanx_25_mask[] = {0x000000000007ffff};
 static BenderNativeStep lanx_25(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -39167,7 +39167,7 @@ static const BenderNativeConstant lanx_26_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_26_mask[] = {0x00000000078f8fc7};
+static const uint64_t lanx_26_mask[] = {0x000000003fffffff};
 static BenderNativeStep lanx_26(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -40090,7 +40090,7 @@ static const BenderNativeConstant lanx_27_constants[] = {
 {BENDER_NUMBER,65536.000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_27_mask[] = {0xffc7fe3c7c71ffc7,0x000000000000ff1f};
+static const uint64_t lanx_27_mask[] = {0xfffffffc7c7fffff,0x000000000007ffff};
 static BenderNativeStep lanx_27(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -41707,7 +41707,7 @@ static const BenderNativeConstant lanx_28_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_28_mask[] = {0xffc7fe3c7c71ffc7,0x000000000000ff1f};
+static const uint64_t lanx_28_mask[] = {0xfffffffc7c7fffff,0x000000000007ffff};
 static BenderNativeStep lanx_28(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -43305,7 +43305,7 @@ static const BenderNativeConstant lanx_29_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_29_mask[] = {0x000011c78e31fc71};
+static const uint64_t lanx_29_mask[] = {0x000011ffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -45379,7 +45379,7 @@ static const BenderNativeConstant lanx_38_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_38_mask[] = {0x0000000000c7fe01};
+static const uint64_t lanx_38_mask[] = {0x0000000000c7ffc1};
 static BenderNativeStep lanx_38(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -49540,7 +49540,7 @@ static const BenderNativeConstant lanx_44_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_44_mask[] = {0x1fffe3f8f881f801,0xf1fff8f1fff8c7ff,0xff1e23ffffc787ff,0x0c70ffe3fe388fff,0xfc43e31c44447807,0x01e3ff8e23e0f810};
+static const uint64_t lanx_44_mask[] = {0xffffe3f8f881f801,0xfffff8fffff8ffff,0xff1e3fffffc78fff,0x0c70fffffff8ffff,0xffc3e3ffc7c47807,0x01ffffffffe0f8f0};
 static BenderNativeStep lanx_44(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -71807,7 +71807,7 @@ static const BenderNativeConstant lanx_74_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_74_mask[] = {0xffffff8000038001,0x0000000000ffffff};
+static const uint64_t lanx_74_mask[] = {0xffffff800003f001,0x0000000000ffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -79574,7 +79574,7 @@ static const BenderNativeConstant lanx_86_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_86_mask[] = {0x000000c78ff1fe23};
+static const uint64_t lanx_86_mask[] = {0x000000fffffffe23};
 static BenderNativeStep lanx_86(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -80639,7 +80639,7 @@ static const BenderNativeConstant lanx_87_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_87_mask[] = {0x0000000000207fc7};
+static const uint64_t lanx_87_mask[] = {0x00000000003c7fc7};
 static BenderNativeStep lanx_87(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -83514,7 +83514,7 @@ static const BenderNativeConstant lanx_99_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_99_mask[] = {0x3e3c7f1ff18fc7f8,0x0000000000000000};
+static const uint64_t lanx_99_mask[] = {0x3ffffffff18fc7ff,0x0000000000000000};
 static BenderNativeStep lanx_99(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -101985,7 +101985,7 @@ static const BenderNativeConstant lanx_110_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_110_mask[] = {0xfc7ff8ffffffc7f1,0xfc7f8fffff8ff1ff,0x00000000000c7f8f};
+static const uint64_t lanx_110_mask[] = {0xffffffffffffc7f1,0xffffffffffffffff,0x00000000000fffff};
 static BenderNativeStep lanx_110(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -104284,7 +104284,7 @@ static const BenderNativeConstant lanx_111_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_111_mask[] = {0x000c7ffe3fffff8f};
+static const uint64_t lanx_111_mask[] = {0x000fffffffffff8f};
 static BenderNativeStep lanx_111(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -106810,7 +106810,7 @@ static const BenderNativeConstant lanx_113_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_113_mask[] = {0x0063fc7ff1ff18fc};
+static const uint64_t lanx_113_mask[] = {0x007ffffff1ff18fc};
 static BenderNativeStep lanx_113(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -109198,7 +109198,7 @@ static const BenderNativeConstant lanx_117_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_117_mask[] = {0x01ffffe3ffe3f1ff};
+static const uint64_t lanx_117_mask[] = {0x01ffffffffe3f1ff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -111860,7 +111860,7 @@ static const BenderNativeConstant lanx_124_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_124_mask[] = {0x0008802000001ff1,0x0000000000000003};
+static const uint64_t lanx_124_mask[] = {0x000881e000001ff1,0x0000000000000003};
 static BenderNativeStep lanx_124(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -114113,7 +114113,7 @@ static const BenderNativeConstant lanx_136_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_136_mask[] = {0x0000000000000001};
+static const uint64_t lanx_136_mask[] = {0x000000000000f801};
 static BenderNativeStep lanx_136(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -117111,7 +117111,7 @@ static const BenderNativeConstant lanx_141_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_141_mask[] = {0xfffc7007f8fff001,0x00000000018f8fff};
+static const uint64_t lanx_141_mask[] = {0xfffff007f8fff001,0x0000000001ffffff};
 static BenderNativeStep lanx_141(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -128217,7 +128217,7 @@ static const BenderNativeConstant lanx_152_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_152_mask[] = {0xfffc7e07f8800001,0x00000000007fffff};
+static const uint64_t lanx_152_mask[] = {0xffffffc7f8800001,0x00000000007fffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -136398,7 +136398,7 @@ static const BenderNativeConstant lanx_160_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_160_mask[] = {0xfffff8e3c7e3fff1,0x000000000000003f};
+static const uint64_t lanx_160_mask[] = {0xffffffe3c7fffff1,0x000000000000003f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -140786,7 +140786,7 @@ static const BenderNativeConstant lanx_163_constants[] = {
 {BENDER_NUMBER,-0.50000000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_163_mask[] = {0xfc47f11fffffffff,0xffc7fff1e3c7ffff,0x000000001ffffff8};
+static const uint64_t lanx_163_mask[] = {0xfc7ff1ffffffffff,0xffffffffe3c7ffff,0x000000001fffffff};
 static BenderNativeStep lanx_163(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -147283,7 +147283,7 @@ static const BenderNativeConstant lanx_220_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_220_mask[] = {0x3e3fffe3f0000000,0x0000000000000000};
+static const uint64_t lanx_220_mask[] = {0x3e3ffffff0000000,0x0000000000000000};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -158627,7 +158627,7 @@ static const BenderNativeConstant lanx_229_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_229_mask[] = {0x0001ffffc4700003};
+static const uint64_t lanx_229_mask[] = {0x0001ffffc470001f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -165740,7 +165740,7 @@ static const BenderNativeConstant lanx_233_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_233_mask[] = {0x430fffff04000001,0x00000000000001fc};
+static const uint64_t lanx_233_mask[] = {0xc30fffff04000001,0x00000000000001ff};
 static BenderNativeStep lanx_233(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -167983,7 +167983,7 @@ static const BenderNativeConstant lanx_240_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_240_mask[] = {0x00000fffff100001};
+static const uint64_t lanx_240_mask[] = {0x00000ffffff00001};
 static BenderNativeStep lanx_240(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
