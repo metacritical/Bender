@@ -1,0 +1,7 @@
+# Fail-closed: a macro reads a dynamic binding that runtime code sets with
+# a computed value before the expansion; only literal top-level setdyn is
+# reproduced at build time.
+(defn pick [] (if (> (length (dyn :args)) 99) :many :few))
+(setdyn :sfm-pick (pick))
+(defmacro picked [] (dyn :sfm-pick))
+(print (picked))

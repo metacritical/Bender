@@ -1,0 +1,19 @@
+# Ordering: a macro redefined later (each use sees the definition before
+# it), a macro name later rebound as a function (calls after that are
+# calls), a user macro shadowing a core macro from its definition on, and a
+# macro tag inside an inner scope (ignored, as in the interpreter).
+(defmacro v [] 1)
+(defn first-v [] (v))
+(defmacro v [] 2)
+(defn second-v [] (v))
+(print (first-v) (second-v) (v))
+(defmacro m [] :macro-m)
+(print (m))
+(defn m [] :fn-m)
+(print (m))
+(defn core-when [] (when true :core))
+(defmacro when [c & body] ~(if ,c :user-when :user-else))
+(print (core-when) " " (when true :x))
+(defn inner [] (defmacro hidden [] 1) 2)
+(print (inner))
+(defn main [& args] (print "main " (v) " " (m)))

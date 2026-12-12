@@ -1,0 +1,5 @@
+# A function that uses a macro defined after it: the interpreter rejects
+# the function (unknown symbol), so the AOT build must fail too.
+(defn early [x] (later x))
+(defmacro later [x] ~(+ ,x 1))
+(print (early 1))

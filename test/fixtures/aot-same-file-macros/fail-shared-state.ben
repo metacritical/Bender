@@ -1,0 +1,8 @@
+# Fail-closed: a var that a macro mutates at expansion time is also read by
+# runtime code. The interpreter prints 2 (the compile-time increments are
+# visible at runtime); an AOT image cannot share that state, so the build
+# must refuse.
+(var n 0)
+(defmacro bump [] (++ n))
+(print (bump) (bump))
+(print n)

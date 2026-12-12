@@ -493,3 +493,24 @@ manual intervention after a one-time workload:
 - **Locked-down targets.** `-DBENDER_NO_PGO` (iOS: no JIT/dynamic
   codegen) compiles the binary-side mechanism out entirely; explicit
   profiling APIs keep working.
+
+## 14. Same-file macros in AOT images (2026-12-12, AI-authored)
+
+Before this change, a file that defined a macro and used it later built an
+image that printed the unexpanded form: `(defmacro twice [x] ~(+ ,x ,x))`
+followed by `(printf "%j" (twice 3))` printed `6` from source but
+`(+ 3 3)` from plain and `--native` images. The whole-file `(do ...)` thunk
+compiled the definition as a local function. The agent-implemented fix,
+`tools/aot-same-file-macros.ben`, keeps the one-thunk image. In files that
+lexically contain `defmacro`, `defmacro-` or `:macro`, the compiler pauses at
+each top-level form, in source order. There, the fix head-expands the form as
+the compiler would. It evaluates each top-level macro definition at build time
+and installs the macro for later forms only. It also evaluates, lazily, the
+earlier top-level definitions that the macro code references. No other program
+code runs at build time. Builds fail closed with an `aot same-file macros`
+error when the image could differ. For example, mutable build-time state
+might also be named by runtime code, a macro might be used as a runtime value,
+or a dynamic binding might be set by runtime code before an expansion reads
+it. The module header states the exact rule. Other files compile
+byte-identically. `make test-aot-same-file-macros` checks parity among the
+interpreter, plain AOT and `--native`, and checks the refusals.

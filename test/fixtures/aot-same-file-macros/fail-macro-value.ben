@@ -1,0 +1,4 @@
+# Fail-closed: a same-file macro used as a runtime value (the interpreter
+# gives the macro function itself).
+(defmacro twice [x] ~(+ ,x ,x))
+(print (twice 2) " " (type twice))

@@ -1,0 +1,9 @@
+# Same-file macros mixed with imported ones: an imported macro used inside
+# a same-file macro's expansion and body, and an imported macro-defining
+# macro in a file that also defines a macro.
+(import ./lib/definer :as d)
+(defmacro plus2 [x] ~(d/add1 (d/add1 ,x)))
+(d/defsq sq)
+(defmacro sq-plus2 [x] (d/add1 (+ 1 (* x x))))
+(defn f [n] (+ (plus2 n) (sq n)))
+(print (f 5) " " (sq-plus2 3))

@@ -619,6 +619,8 @@ install_data(
   'tools/native-captured-state-production.ben',
   'tools/native-private-call.ben',
   'tools/native-pure-leaf.ben',
+  'tools/aot-same-file-macros.ben',
+  'tools/aot-same-file-macros-gate.ben',
   'tools/native-spec.ben',
   'tools/profile-divergence.ben',
   'tools/profile-merge.ben',

@@ -9,6 +9,9 @@
 #
 # Model: the whole file compiles as ONE implicit (do ...) thunk, so
 # cross-form references resolve Naturally with no build-time execution.
+# Exception (AI-authored): a file that defines its own macros evaluates those
+# definitions, and only the earlier definitions they need, at build time
+# (tools/aot-same-file-macros.ben states the exact rule).
 # Globals referenced by the program bake in as constants (compile.c
 # benderc_resolve); cfunctions resolve through a name registry against the
 # runtime core (resolve_core). Known spike limitations (documented):
@@ -21,6 +24,7 @@
 # :args[0] is this script's path;
 # SRC OUT [--native names.txt] [--dce-excluded dce-excluded.txt]
 (import ./native-pure-leaf :as pure-leaf)
+(import ./aot-same-file-macros-gate :as sfm)
 (def rawargs (tuple/slice (dyn :args) 1))
 (var args @[])
 (var native-names @{})
@@ -125,6 +129,15 @@
   (try (parse-all src)
     ([err] (eprint srcpath ": parse error: " err) (os/exit 1))))
 (preimport-unit-imports env srcpath forms)
+
+# AI-authored: same-file macros (tools/aot-same-file-macros.ben). Files that
+# can define a macro get position markers now, before any pass below strips,
+# renames or inserts forms; every other file compiles exactly as before.
+(def sfm-orig-forms forms)
+(def sfm-gated (sfm/needed? forms))
+(when sfm-gated (set forms ((sfm/fn-of 'insert-markers) forms)))
+(defn compile-program [prog cenv]
+  (sfm/compile-program sfm-gated sfm-orig-forms prog cenv srcpath))
 
 # --native names.txt (step 12 hybrid): names in the file were compiled to
 # native kernels (native.c, sibling of output). Strip their defn forms —
@@ -617,7 +630,8 @@
 (def forms2
   (if has-main (array/push (array ;forms) '(setdyn :aot-main main)) forms))
 
-# One thunk for the whole file: correct cross-form refs, zero build-time run.
+# One thunk for the whole file: correct cross-form refs, zero build-time run
+# (same-file macro definitions aside: see tools/aot-same-file-macros.ben).
 #
 # (2026-10: a per-form-chunks variant was tried and reverted — see
 # docs/internals/proc-lanes.md round 21. Top-level defs write into the
@@ -626,9 +640,10 @@
 # build-time value (nil). The interpreter only works per-form because
 # run-context compiles each form AFTER the previous one ran. The one
 # do-form keeps cross-form refs as frame locals — marshal-safe.)
-(def program (tuple/slice @['do ;forms2] 0))
+(def program
+  (if sfm-gated ((sfm/fn-of 'wrap-program) forms2) (tuple/slice @['do ;forms2] 0)))
 (def thunk
-  (try (compile program env srcpath)
+  (try (compile-program program env)
     ([err] (eprint srcpath ": compile error: " err) (os/exit 1))))
 (when (not= (type thunk) :function)
   (eprint srcpath ": compile error: " (get thunk :error))
@@ -706,7 +721,7 @@
     (def audit-env (make-env))
     (put audit-env :optimize opt)
     (preimport-unit-imports audit-env srcpath (parse-all src))
-    (protected-sites (compile program audit-env srcpath))))
+    (protected-sites (compile-program program audit-env))))
 
 (def rreg @{})
 (eachp [k v] snap (put rreg v k))

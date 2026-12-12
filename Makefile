@@ -39,7 +39,7 @@ BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
 # Tool files `bender --aot` needs at run time (see aot-tools-dir in
 # src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
-# ./native-pure-leaf (callgraph-executors also loads ./native-inline.ben by
+# ./native-pure-leaf, and both import ./aot-same-file-macros-gate (which loads ./aot-same-file-macros) (callgraph-executors also loads ./native-inline.ben by
 # name when the S1-a inliner is enabled); callgraph is split into tools/callgraph-*.ben modules it
 # imports from its own directory, and it slurps work-profile-template.c from its own
 # directory; profile-merge.ben and profile-divergence.ben are spawned by boot.ben
@@ -84,7 +84,7 @@ BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
-	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
+	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
@@ -1363,7 +1363,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach
+test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1792,6 +1792,15 @@ test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	 CC='$(HOSTCC)' sh test/suite-native-array-artifact.sh
 
 include test/native-pc0-entry.mk
+
+# AI-authored gate for same-file macros in AOT images: interpreter, plain
+# --aot and --native output parity, and fail-closed refusals
+# (tools/aot-same-file-macros.ben, test/fixtures/aot-same-file-macros).
+.PHONY: test-aot-same-file-macros
+test-aot-same-file-macros: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' || { echo 'test-aot-same-file-macros does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-same-file-macros.sh
 
 # AI-authored gate for the --native regression fixes: region-entry cost
 # model, unit-thunk slot analysis and native/interpreter output parity.

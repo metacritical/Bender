@@ -1,0 +1,9 @@
+# Fail-closed: a stateful macro is expanded inside a helper that another
+# macro calls at expansion time. The helper is compiled once at build time
+# (for the macro) and once into the image, so the stateful macro would run
+# twice where the interpreter runs it once.
+(var n 0)
+(defmacro next-n [] (++ n))
+(defn helper [] (next-n))
+(defmacro m [] (helper))
+(print (m) (helper))

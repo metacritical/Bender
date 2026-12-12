@@ -1,0 +1,10 @@
+# Fail-closed: a macro quotes a build-time mutable object into the code.
+# The interpreter shares that live object (prints 1 then 2); an image would
+# capture its end-of-build state, so the build must refuse.
+(def registry @[])
+(defmacro reg [x] (array/push registry x) nil)
+(defmacro dump [] ~(quote ,registry))
+(reg 1)
+(print (length (dump)))
+(reg 2)
+(print (length (dump)))

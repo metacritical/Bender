@@ -1,0 +1,74 @@
+# tools/aot-same-file-macros-gate.ben -- AI-authored. The cheap gate in
+# front of tools/aot-same-file-macros.ben, imported by tools/mkimage.ben and
+# tools/callgraph-units.ben.
+#
+# Every file that `bender --aot` builds passes through here, so this module
+# is written without gensym-consuming macros (and/or/each/short-fn/let/...)
+# and loads the real module only for files it gates: compiling that module
+# advances the process-wide gensym counter, which would rename gensyms in the
+# output of every other build (images and callgraph reports must stay
+# byte-identical for files without same-file macros).
+
+(defn needed?
+  `True when parsed top-level forms lexically contain defmacro, defmacro- or
+  the keyword :macro, i.e. the file can define a macro of its own.`
+  [x]
+  (if (= x 'defmacro) true
+    (if (= x 'defmacro-) true
+      (if (= x :macro) true
+        (if (indexed? x)
+          (do (var i 0) (var hit false)
+            (while (if hit false (< i (length x)))
+              (if (needed? (in x i)) (set hit true))
+              (set i (+ i 1)))
+            hit)
+          (if (dictionary? x)
+            (do (var k (next x nil)) (var hit false)
+              (while (if hit false (not= nil k))
+                (if (needed? k) (set hit true))
+                (if (needed? (in x k)) (set hit true))
+                (set k (next x k)))
+              hit)
+            false))))))
+
+(defn lint-hit?
+  `True when compile lints include "macro tag is ignored" (the trigger for
+  the module's fail-closed check-lints).`
+  [lints]
+  (var hit false)
+  (var i 0)
+  (while (< i (length lints))
+    (def l (in lints i))
+    (if (indexed? l)
+      (if (string/find "macro tag is ignored" (string (in l 3))) (set hit true)))
+    (set i (+ i 1)))
+  hit)
+
+(defn- module-path [here]
+  (def p (os/realpath here))
+  (def cuts (array/concat @[-1] (string/find-all "/" p) (string/find-all "\\" p)))
+  (string (string/slice p 0 (+ 1 (max ;cuts))) "aot-same-file-macros.ben"))
+
+(def- path (module-path (dyn :current-file)))
+(var- loaded nil)
+
+(defn fn-of
+  `A public function of tools/aot-same-file-macros.ben, loading it on first use.`
+  [name]
+  (if loaded nil (set loaded (dofile path)))
+  (get (get loaded name) :value))
+
+(defn compile-program
+  `Compile the one-thunk program for tools/mkimage.ben: the same-file macro
+  session when gated, else plain compile plus the fail-closed lint net.
+  Returns the thunk or a struct with :error, like compile.`
+  [gated orig prog cenv src]
+  (if gated
+    ((fn-of 'compile-unit) orig prog cenv src)
+    (do
+      (def lints @[])
+      (def t (compile prog cenv src lints))
+      (var err nil)
+      (if (function? t)
+        (if (lint-hit? lints) (set err ((fn-of 'check-lints) orig lints src))))
+      (if err {:error err} t))))

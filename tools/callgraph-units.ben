@@ -7,6 +7,7 @@
 (import ./callgraph-state :prefix "")
 (import ./callgraph-registry :prefix "")
 (import ./callgraph-profile-identity :prefix "")
+(import ./aot-same-file-macros-gate :as sfm)
 
 # Pass 1 (registration): compile the whole file as ONE (do ...) thunk,
 # mkimage-style, then register every def up front. Macros execute at
@@ -202,7 +203,12 @@
       (def bindings (or (get unit-function-bindings f)
                         (do (def b @{}) (put unit-function-bindings f b) b)))
       (put bindings v (if (nil? (get bindings v)) (string name) :ambiguous))))
-  (each form forms
+  # AI-authored: files that can define a macro compile through the
+  # same-file macro session (tools/aot-same-file-macros.ben), exactly as
+  # mkimage.ben compiles them; the up-front defmacro install below is the
+  # pre-existing path for every other file.
+  (def sfm-gated (sfm/needed? forms))
+  (each form (if sfm-gated [] forms)
     (when (and (tuple? form) (>= (length form) 1)
                (symbol? (form 0)) (= (string (form 0)) "defmacro"))
       (def mt (try (compile form env f) ([_] nil)))
@@ -231,7 +237,7 @@
   # and never registered. If that program does not compile, the fully
   # spliced stream is the fallback (the previous behaviour).
   (def program-forms @[])
-  (each form forms
+  (each form (if sfm-gated ((sfm/fn-of 'insert-markers) forms) forms)
     (def res
       (if (and (tuple? form) (>= (length form) 1) (symbol? (form 0))
                (not (get noexpand-heads (string (form 0))))
@@ -248,15 +254,20 @@
       (do
         (array/push expanded res)
         (array/push program-forms res))))
+  (def expanded-marked expanded)
+  (def expanded (if sfm-gated (filter (fn [x] (not ((sfm/fn-of 'marker?) x))) expanded-marked)
+                  expanded-marked))
   (put unit-forms f expanded)
   (put unit-envs f env)
   (defn compile-forms [fs]
-    (try (compile (tuple/slice @['do ;fs] 0) env f)
+    (try (if sfm-gated
+           ((sfm/fn-of 'compile-unit) forms ((sfm/fn-of 'wrap-program) fs) env f)
+           (compile (tuple/slice @['do ;fs] 0) env f))
       ([e] [:thrown e])))
   (def first-res (compile-forms program-forms))
   (def res
     (if (= :function (type first-res)) first-res
-      (if (deep= program-forms expanded) first-res (compile-forms expanded))))
+      (if (deep= program-forms expanded-marked) first-res (compile-forms expanded-marked))))
   (def thunk (if (and (indexed? res) (= :thrown (res 0))) nil res))
   (cond
     (nil? thunk)

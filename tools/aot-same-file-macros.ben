@@ -1,0 +1,571 @@
+# tools/aot-same-file-macros.ben -- AI-authored. Same-file macros for the
+# whole-file AOT compile (tools/mkimage.ben and tools/callgraph-units.ben).
+#
+# Problem. The interpreter loads a file form by form: compile form, run
+# form, next form. A top-level `defmacro` therefore exists as a macro in the
+# module env before the next form compiles. The AOT tools compile the whole
+# file as ONE (do ...) thunk and run nothing at build time, so a top-level
+# macro definition became a local function and later uses compiled as calls
+# (`(twice 3)` printed `(+ 3 3)`).
+#
+# Gate (tools/aot-same-file-macros-gate.ben, which loads this module on
+# demand). Only files that lexically contain `defmacro`, `defmacro-` or the
+# keyword `:macro` take this path; every other file compiles exactly as
+# before (byte-identical). `check-lints` is a fail-closed net for the other
+# files: a top-level macro definition produced by an imported macro is
+# refused instead of being compiled as a local.
+#
+# Rule (what runs at build time). The single-thunk compile is kept. Each
+# original top-level form k is preceded by a marker (position k) and every
+# form is wrapped, so the compiler, while it compiles form k in source
+# order, first lets this module:
+#   1. head-expand form k exactly as the compiler would (same macros, same
+#      order, each invoked once, :macro-form set, sourcemap preserved);
+#   2. if the expansion is a top-level macro definition (`def` with :macro,
+#      which is what defmacro/defmacro-/(def m :macro ...) become), evaluate
+#      THAT definition at build time and install the macro in the compile env
+#      for positions > k (never earlier: a use before the definition fails
+#      to compile, as in the interpreter). The definition form is removed
+#      from the runtime thunk (a runtime value use of the macro is refused).
+#   3. A top-level non-macro definition of a name that is a macro at that
+#      point (same-file or core) ends macro expansion of that name after
+#      form k, as the interpreter's module binding does.
+# Build-time evaluation runs exactly: (a) every top-level macro definition,
+# in source order; (b) lazily, the latest earlier top-level definition of
+# each free global symbol that a build-time compile references
+# ("dependency definitions", resolved through :missing-symbol, recursively,
+# each evaluated at most once); (c) top-level `(setdyn :key <literal>)`
+# forms, mirrored into the compile env after their position. No other
+# program code (statements, later definitions, main) runs at build time.
+#
+# Exactness checks (fail closed: the build stops with an "aot same-file
+# macros" error instead of emitting an image that could differ):
+#   - a dependency definition that holds mutable state (a var, or a def whose
+#     value is not deeply immutable and not a literal fn) must not be named
+#     by any runtime code (non-macro top-level forms and the same-file macro
+#     expansions compiled into the image): the build-time and runtime copies
+#     would diverge;
+#   - with any such state, a macro with a non-literal definition, or dynamic
+#     bindings written at build time, a same-file macro must not be expanded
+#     while compiling a dependency definition (it would expand twice);
+#   - a same-file macro used as a runtime value, a `var :macro`, a macro
+#     definition inside a top-level upscope, a redefinition of a core
+#     definer (def/defn/defmacro/...) are refused;
+#   - dynamic bindings: build-time reads of :args/:executable are refused; a
+#     key read at build time must not be both named and possibly written
+#     (setdyn/curenv/fiber env) by runtime code other than mirrored literal
+#     setdyns; a key written at build time must not be named by runtime code;
+#     any other change to the compile env's dynamic bindings is refused.
+# Known limitation: a macro that inspects (curenv) for program bindings sees
+# the build env, as with imported macros today.
+
+(def- marker-sym '__aot_sfm_at)
+(def- form-sym '__aot_sfm_form)
+(def- block-sym '__aot_sfm_block)
+
+(def- specials {'break true 'def true 'do true 'fn true 'if true
+                'quasiquote true 'quote true 'set true 'splice true
+                'unquote true 'upscope true 'var true 'while true})
+# Syntactic top-level definers whose names are visible without expansion.
+(def- definers {'def :def 'def- :def 'defn :def 'defn- :def
+                'var :var 'var- :var 'varfn :var
+                'defmacro :macro 'defmacro- :macro})
+(def- writer-syms {'setdyn true 'curenv true 'fiber/setenv true 'fiber/getenv true})
+(def- compiler-keys {:macro-form true :macro-lints true :current-file true
+                     :analysis-retained-hint-paths true
+                     :analysis-retained-profile-paths true})
+
+(defn- walk-any? [x pred]
+  (cond
+    (pred x) true
+    (or (tuple? x) (array? x))
+    (do (var hit false)
+      (each y x (when (walk-any? y pred) (set hit true) (break)))
+      hit)
+    (or (struct? x) (table? x))
+    (do (var hit false)
+      (eachp [k v] x
+        (when (or (walk-any? k pred) (walk-any? v pred)) (set hit true) (break)))
+      hit)
+    false))
+
+(defn- head [x]
+  (when (and (tuple? x) (> (length x) 0)) (get x 0)))
+
+(defn- smap [x]
+  (when (tuple? x)
+    (def m (tuple/sourcemap x))
+    (when (and m (>= (get m 0) 0)) m)))
+
+(defn- with-map [x m]
+  (if (and m (tuple? x))
+    (tuple/setmap (if (= :brackets (tuple/type x)) (tuple/brackets ;x) (tuple ;x))
+                  (get m 0) (get m 1))
+    x))
+
+(defn- macro-fn [env sym]
+  (when (symbol? sym)
+    (def e (get env sym))
+    (when (and (dictionary? e) (get e :macro))
+      (def r (get e :ref))
+      (def v (if (indexed? r) (get r 0) (get e :value)))
+      (when (function? v) v))))
+
+(defn- pattern-syms [p acc]
+  (cond
+    (= p '&) nil
+    (symbol? p) (array/push acc p)
+    (indexed? p) (each x p (pattern-syms x acc))
+    (dictionary? p) (eachp [_ v] p (pattern-syms v acc)))
+  acc)
+
+(defn- meta-macro? [metas]
+  (truthy? (find (fn [a] (or (= a :macro) (and (dictionary? a) (get a :macro)))) metas)))
+
+(defn- fn-literal? [v] (= 'fn (head v)))
+
+# (def|var name meta... value) after head expansion.
+(defn- def-form? [x]
+  (and (tuple? x) (= :parens (tuple/type x)) (>= (length x) 3)
+       (or (= 'def (x 0)) (= 'var (x 0)))))
+
+(defn- syntactic-def
+  `[kind names value-literal-fn? macro?] for a syntactic top-level definer.`
+  [f]
+  (def kind (get definers (head f)))
+  (when (and kind (= :parens (tuple/type f)) (>= (length f) 2))
+    (def name (f 1))
+    (if (or (= (f 0) 'def) (= (f 0) 'def-) (= (f 0) 'var) (= (f 0) 'var-))
+      (when (>= (length f) 3)
+        [kind (pattern-syms name @[]) (fn-literal? (last f))
+         (meta-macro? (tuple/slice f 2 -2))])
+      (when (symbol? name)
+        (def metas (take-until |(or (tuple? $) (array? $)) (tuple/slice f 2)))
+        [kind @[name] (not= kind :var) (or (= kind :macro) (meta-macro? metas))]))))
+
+(defn- immutable? [v depth]
+  (if (> depth 64) false
+    (case (type v)
+      :nil true :boolean true :number true :string true :symbol true
+      :keyword true :cfunction true
+      :tuple (all |(immutable? $ (+ depth 1)) v)
+      :struct (do (var ok true)
+                (eachp [k x] v
+                  (unless (and (immutable? k (+ depth 1)) (immutable? x (+ depth 1)))
+                    (set ok false)))
+                ok)
+      false)))
+
+(defn- new-session [orig src env]
+  @{:orig orig :src src :env env :pos -1
+    :versions @{} :orig-entries @{} :defs @{} :cache @{} :stateful @{}
+    :macro-pos @{} :runtime @[] :expansions @[] :wrappers @{} :pending @[]
+    :build-depth 0 :dep-depth 0 :dep-macro-uses 0 :impure-macros @[]
+    :dyn-reads @{} :dyn-writes @{} :mirrored @{} :mirrored-forms @[]
+    :stateful-entries @[] :impure-fns @[]})
+
+(defn- where [s pos]
+  (def f (get (s :orig) pos))
+  (def m (smap f))
+  (if m (string (s :src) ":" (m 0) ":" (m 1)) (string (s :src))))
+
+(defn- fail [s pos msg]
+  (error (string "aot same-file macros: " (where s pos) ": " msg)))
+
+(defn- set-state-at [s p]
+  (def E (s :env))
+  (eachp [sym vs] (s :versions)
+    (var best nil)
+    (each v vs (when (< (v 0) p) (set best v)))
+    (put E sym (cond (nil? best) (get (s :orig-entries) sym)
+                     (= (best 1) :shadow) @{:value nil :aot-same-file-shadow true}
+                     (best 1)))))
+
+(defn- add-version [s sym pos v]
+  (unless (get (s :versions) sym)
+    (put (s :orig-entries) sym (table/rawget (s :env) sym))
+    (put (s :versions) sym @[]))
+  (array/push ((s :versions) sym) [pos v]))
+
+(defn- record-def [s sym pos form]
+  (def ds (or (get (s :defs) sym) (do (def a @[]) (put (s :defs) sym a) a)))
+  (array/push ds [pos form]))
+
+(defn- shadow-if-macro [s sym pos]
+  (when (macro-fn (s :env) sym) (add-version s sym pos :shadow)))
+
+(defn- latest-def [s sym p]
+  (var best nil)
+  (each d (or (get (s :defs) sym) []) (when (< (d 0) p) (set best d)))
+  (when best
+    # A later macro version (installed in the env) takes precedence.
+    (var newer false)
+    (each v (or (get (s :versions) sym) [])
+      (when (and (< (v 0) p) (> (v 0) (best 0)) (not= (v 1) :shadow)) (set newer true)))
+    (unless newer best)))
+
+(defn- run-pending [s]
+  (def ps (s :pending))
+  (when (next ps)
+    (def todo (array/slice ps))
+    (array/clear ps)
+    (each t todo (t))))
+
+(var- build-eval nil)
+
+(defn- note-dependency [s dpos form bindings]
+  (def sd (syntactic-def form))
+  (def kind (cond sd (sd 0) (= 'var (head form)) :var :def))
+  (def literal-fn (if sd (sd 2) (fn-literal? (last form))))
+  (eachp [sym e] bindings
+    (def stateful
+      (or (= kind :var) (get e :ref)
+          (not (or (and literal-fn (function? (get e :value)))
+                   (immutable? (get e :value) 0)))))
+    (when stateful
+      (put (s :stateful) sym dpos)
+      (array/push (s :stateful-entries) e))))
+
+(defn- resolve-dependency [s p sym]
+  (def d (latest-def s sym p))
+  (when d
+    (def key [(d 0) (d 1)])
+    (var b (get (s :cache) key))
+    (unless b
+      (set b (build-eval s (d 0) (d 1) :dep))
+      (put (s :cache) key b)
+      (note-dependency s (d 0) (d 1) b))
+    (get b sym)))
+
+(defn- pre-resolve [s p form F]
+  (def seen @{})
+  (def pre @{})
+  (walk-any? form
+    (fn [x]
+      (when (and (symbol? x) (not (get seen x)))
+        (put seen x true)
+        (when (and (not (get specials x)) (get (s :env) x) (latest-def s x p))
+          (def e (resolve-dependency s p x))
+          (when e (put F x e) (put pre x true))))
+      false))
+  pre)
+
+(set build-eval
+  (fn build-eval [s pos form kind]
+    (def E (s :env))
+    (def saved (s :pos))
+    (set-state-at s pos)
+    (def F (table/setproto @{} E))
+    (put F :missing-symbol (fn [sym] (resolve-dependency s pos sym)))
+    (put F 'dyn @{:value (fn recording-dyn [k &opt d]
+                           (put (s :dyn-reads) k true) (dyn k d))})
+    (put F 'setdyn @{:value (fn recording-setdyn [k v]
+                              (put (s :dyn-writes) k true) (setdyn k v))})
+    (def pre (pre-resolve s pos form F))
+    (put s :build-depth (+ 1 (s :build-depth)))
+    (when (= kind :dep) (put s :dep-depth (+ 1 (s :dep-depth))))
+    (def thunk (try (compile form F (s :src)) ([e] {:error e})))
+    (put s :build-depth (- (s :build-depth) 1))
+    (when (= kind :dep) (put s :dep-depth (- (s :dep-depth) 1)))
+    (unless (function? thunk)
+      (fail s pos (string "cannot compile this "
+                          (if (= kind :macro) "macro definition" "definition needed by a macro")
+                          " at build time: " (get thunk :error))))
+    (def fib (fiber/new thunk :e))
+    (fiber/setenv fib E)
+    (def r (resume fib))
+    (unless (= :dead (fiber/status fib))
+      (fail s pos (string "evaluating this "
+                          (if (= kind :macro) "macro definition" "definition needed by a macro")
+                          " at build time failed: " r)))
+    (set-state-at s saved)
+    (def out @{})
+    (eachp [k v] F
+      (when (and (symbol? k) (not= k 'dyn) (not= k 'setdyn) (dictionary? v)
+                 (not (get pre k)))
+        (put out k v)))
+    out))
+
+(defn- make-recorder [s real]
+  (def w (fn [& args]
+           (when (and (> (s :build-depth) 0) (> (s :dep-depth) 0))
+             (put s :dep-macro-uses (+ 1 (s :dep-macro-uses))))
+           (def out (real ;args))
+           (when (= 0 (s :build-depth)) (array/push (s :expansions) out))
+           out))
+  (put (s :wrappers) w true)
+  w)
+
+(defn- head-expand [s f]
+  (def E (s :env))
+  (var x f)
+  (var last-map (smap f))
+  (var n 0)
+  (while true
+    (def m (and (tuple? x) (> (length x) 0) (= :parens (tuple/type x))
+                (symbol? (x 0)) (not (get specials (x 0))) (macro-fn E (x 0))))
+    (unless m (break))
+    (++ n)
+    (when (> n 200) (error "recursed too deeply in macro expansion"))
+    (put E :macro-form x)
+    (set x (m ;(tuple/slice x 1)))
+    (when-let [mm (smap x)] (set last-map mm)))
+  (if (or (not (tuple? x)) (smap x) (= last-map (smap f))) x (with-map x last-map)))
+
+(defn- install-macro [s pos x nested]
+  (def name (x 1))
+  (when nested (fail s pos "a macro defined inside a top-level upscope is not supported by AOT"))
+  (unless (symbol? name) (fail s pos "macro definition must bind a symbol"))
+  (when (= 'var (x 0)) (fail s pos (string "dynamic (var :macro) macro " name " is not supported by AOT")))
+  (def b (build-eval s pos x :macro))
+  (def e (get b name))
+  (def real (and e (get e :value)))
+  (unless (function? real) (fail s pos (string "macro " name " is not a function at build time")))
+  (unless (fn-literal? (last x))
+    (array/push (s :impure-macros) name)
+    (array/push (s :impure-fns) real))
+  (add-version s name pos @{:macro true :value (make-recorder s real)})
+  (put (s :macro-pos) pos true))
+
+(defn- literal? [v]
+  (or (number? v) (string? v) (keyword? v) (boolean? v) (nil? v)
+      (and (= 'quote (head v)) (= 2 (length v)))))
+
+# Runtime code scanned by the exactness checks: the original forms (see
+# runtime-sources) plus head expansions. Unexpanded forms that are not
+# original are AOT-generated (native prelude, registrations) and skipped.
+(defn- note-runtime [s pos f x]
+  (when (not= f x) (array/push (s :runtime) [pos x])))
+
+(defn- form-macro [s nested]
+  (fn [f]
+    (run-pending s)
+    (def pos (s :pos))
+    (set-state-at s pos)
+    (def x (head-expand s f))
+    (cond
+      (and (def-form? x) (meta-macro? (tuple/slice x 2 -2)))
+      (do (install-macro s pos x nested) nil)
+
+      (def-form? x)
+      (do
+        # Syntactic top-level definers were recorded up front (they may be
+        # stripped by native passes); record macro-generated and upscope
+        # definitions here.
+        (when (or nested (not (or (get definers (head f)) (get specials (head f)))))
+          (each sym (pattern-syms (x 1) @[])
+            (record-def s sym pos x)
+            (shadow-if-macro s sym pos)))
+        (note-runtime s pos f x)
+        x)
+
+      (= 'upscope (head x))
+      (with-map (tuple 'upscope ;(map |(tuple block-sym $) (tuple/slice x 1))) (smap x))
+
+      (and (= 'setdyn (head x)) (= 3 (length x)) (keyword? (x 1)) (literal? (x 2))
+           (= setdyn (get (get (s :env) 'setdyn) :value)) (nil? (get (s :defs) 'setdyn)))
+      (do
+        (def k (x 1))
+        (def v (if (= 'quote (head (x 2))) ((x 2) 1) (x 2)))
+        (array/push (s :pending) (fn [] (put (s :mirrored) k true) (put (s :env) k v)))
+        (array/push (s :mirrored-forms) x)
+        (note-runtime s pos f x)
+        x)
+
+      (do (note-runtime s pos f x) x))))
+
+(defn- marker-macro [s]
+  (fn [k]
+    (run-pending s)
+    (put s :pos k)
+    (set-state-at s k)
+    (def f (get (s :orig) k))
+    (when-let [sd (syntactic-def f)]
+      (unless (sd 3)
+        (each sym (sd 1) (shadow-if-macro s sym k))))
+    nil))
+
+(defn insert-markers
+  `Interleave position markers with the original top-level forms. Run before
+  any pass that strips, renames or inserts forms, so every later form keeps
+  the source position of the original it came from.`
+  [forms]
+  (def out @[])
+  (eachp [k f] forms
+    (array/push out (tuple marker-sym k))
+    (array/push out f))
+  out)
+
+(defn marker? [f] (= marker-sym (head f)))
+
+(defn wrap-program
+  `The (do ...) program: markers stay, every other form is wrapped.`
+  [forms]
+  (tuple/slice
+    @['do ;(map (fn [f] (if (marker? f) f
+                          (with-map (tuple form-sym f) (smap f))))
+                forms)]
+    0))
+
+(defn- mentions? [x pred] (walk-any? x pred))
+
+(defn- runtime-sources [s skip-pos]
+  (def out @[])
+  (eachp [k f] (s :orig)
+    (unless (or (get (s :macro-pos) k) (= k skip-pos)) (array/push out f)))
+  (each [pos x] (s :runtime) (unless (= pos skip-pos) (array/push out x)))
+  (each x (s :expansions) (array/push out x))
+  out)
+
+(defn- function-constants [f acc seen]
+  (defn walk [d]
+    (each c (or (d :constants) [])
+      (when (function? c) (array/push acc c)))
+    (each sub (or (d :defs) []) (walk sub)))
+  (walk (disasm f))
+  acc)
+
+(def- mutable-types {:array true :table true :buffer true :fiber true})
+
+# Every value reachable through containers (not into function closures).
+(defn- each-reachable [x seen visit]
+  (case (type x)
+    :tuple (each y x (each-reachable y seen visit))
+    :struct (eachp [k v] x (each-reachable k seen visit) (each-reachable v seen visit))
+    (unless (get seen x)
+      (when (or (get mutable-types (type x)) (function? x))
+        (put seen x true))
+      (visit x)
+      (case (type x)
+        :array (each y x (each-reachable y seen visit))
+        :table (eachp [k v] x (each-reachable k seen visit) (each-reachable v seen visit))
+        nil))))
+
+(defn- all-constants [thunk]
+  (def out @[])
+  (defn walk [d]
+    (each c (or (d :constants) []) (array/push out c))
+    (each sub (or (d :defs) []) (walk sub)))
+  (walk (disasm thunk))
+  out)
+
+# Build-time objects whose state the image would capture at the END of the
+# build, where the interpreter shares one live object: mutable state of
+# stateful dependencies, impure macro functions, and mutable objects inside
+# same-file macro expansions (quoted into code as constants).
+(defn- shared-state-constant? [s thunk]
+  (def forbidden @{})
+  (def note (fn [x] (when (or (get mutable-types (type x)) (function? x)) (put forbidden x true))))
+  (each e (s :stateful-entries)
+    (when (get e :ref) (put forbidden (get e :ref) true))
+    (each-reachable (get e :value) @{} note))
+  (each f (s :impure-fns) (put forbidden f true))
+  (each x (s :expansions)
+    (each-reachable x @{} (fn [y] (when (get mutable-types (type y)) (put forbidden y true)))))
+  (var hit false)
+  (each c (all-constants thunk)
+    (each-reachable c @{} (fn [y] (when (get forbidden y) (set hit true)))))
+  hit)
+
+(defn- finish-checks [s thunk kw-before kw-after]
+  (def src (s :src))
+  (defn refuse [msg] (error (string "aot same-file macros: " src ": " msg)))
+  # Same-file macros as runtime values.
+  (each c (function-constants thunk @[] @{})
+    (when (get (s :wrappers) c)
+      (refuse "a same-file macro is used as a runtime value; the AOT image cannot reproduce it")))
+  # Mutable build-time state shared with runtime code.
+  (when (shared-state-constant? s thunk)
+    (refuse (string "a same-file macro expansion embeds build-time mutable state as a "
+                    "constant; the image would capture its end-of-build value")))
+  (eachp [sym dpos] (s :stateful)
+    (when (mentions? (runtime-sources s dpos) |(= $ sym))
+      (fail s dpos (string "`" sym "` holds mutable state evaluated at build time for macro "
+                           "expansion and is also named by runtime code; the build-time and "
+                           "runtime copies would diverge"))))
+  (when (and (> (s :dep-macro-uses) 0)
+             (or (next (s :stateful)) (next (s :impure-macros)) (next (s :dyn-writes))))
+    (refuse (string "a same-file macro is expanded while compiling a definition that a macro "
+                    "needs at build time, and the program has build-time state; it would "
+                    "expand twice")))
+  # Dynamic bindings.
+  (def rt (runtime-sources s nil))
+  (def mirrored-forms (s :mirrored-forms))
+  (def rt-nonmirror (filter (fn [x] (not (find |(= $ x) mirrored-forms))) rt))
+  (def rt-writes (mentions? rt-nonmirror |(get writer-syms $)))
+  (each k (keys (s :dyn-reads))
+    (when (or (= k :args) (= k :executable))
+      (refuse (string "a macro reads (dyn " (describe k) ") at build time; its runtime value is unknown")))
+    (when (and (not (get compiler-keys k)) rt-writes (mentions? rt-nonmirror |(= $ k)))
+      (refuse (string "a macro reads (dyn " (describe k) ") at build time and runtime code may set it"))))
+  (each k (keys (s :dyn-writes))
+    (when (and (not (get compiler-keys k)) (mentions? rt |(= $ k)))
+      (refuse (string "a macro sets (dyn " (describe k) ") at build time and runtime code names it"))))
+  (eachp [k v] kw-after
+    (unless (or (get compiler-keys k) (get (s :mirrored) k) (get (s :dyn-writes) k)
+                (= v (get kw-before k)))
+      (refuse (string "compile-time code changed dynamic binding " (describe k)))))
+  (eachp [k v] kw-before
+    (when (and (nil? (get kw-after k)) (not (get compiler-keys k)))
+      (refuse (string "compile-time code removed dynamic binding " (describe k))))))
+
+(defn- own-keywords [env]
+  (def out @{})
+  (eachp [k v] env (when (keyword? k) (put out k v)))
+  out)
+
+(defn compile-unit
+  `Compile the wrapped program (from wrap-program over insert-markers forms)
+  in env with a fresh build-time session over the ORIGINAL parsed forms.
+  Returns the thunk, or a struct with :error like compile.`
+  [orig program env src]
+  (def s (new-session orig src env))
+  # Core definers must keep their meaning for the syntactic scan below.
+  (each f orig
+    (when-let [sd (syntactic-def f)]
+      (each sym (sd 1)
+        (when (get definers sym)
+          (break (put s :redefined-definer sym))))))
+  (when (s :redefined-definer)
+    (break {:error (string "aot same-file macros: redefining " (s :redefined-definer)
+                           " at top level is not supported by AOT")}))
+  (eachp [k f] orig
+    (when-let [sd (syntactic-def f)]
+      (unless (sd 3) (each sym (sd 1) (record-def s sym k f)))))
+  (def saved @{})
+  (each sym [marker-sym form-sym block-sym] (put saved sym (table/rawget env sym)))
+  (def prev-cf (table/rawget env :current-file))
+  (put env marker-sym @{:macro true :value (marker-macro s)})
+  (put env form-sym @{:macro true :value (form-macro s false)})
+  (put env block-sym @{:macro true :value (form-macro s true)})
+  (put env :current-file src)
+  (def kw-before (own-keywords env))
+  (def thunk (try (compile program env src) ([e] {:error e})))
+  (run-pending s)
+  (def kw-after (own-keywords env))
+  (set-state-at s math/-inf)
+  (eachp [sym v] saved (put env sym v))
+  (eachp [k _] (s :mirrored) (put env k (get kw-before k)))
+  (put env :current-file prev-cf)
+  (if (function? thunk)
+    (try (do (finish-checks s thunk kw-before kw-after) thunk)
+      ([e] {:error e}))
+    thunk))
+
+(defn check-lints
+  `Fail-closed net for files outside the gate: a "macro tag is ignored" lint
+  at a top-level form's own position means a top-level macro definition
+  (made by an imported macro) compiled as a local. Returns an error string
+  or nil.`
+  [forms lints src]
+  (def tops @{})
+  (each f forms (when-let [m (smap f)] (put tops [(m 0) (m 1)] true)))
+  (var msg nil)
+  (each l lints
+    (when (and (indexed? l) (= 4 (length l))
+               (string/find "macro tag is ignored" (string (l 3)))
+               (get tops [(l 1) (l 2)]))
+      (set msg (string "aot same-file macros: " src ":" (l 1) ":" (l 2)
+                       ": a top-level macro definition produced by a macro is not "
+                       "supported by AOT; write defmacro directly in this file"))))
+  msg)

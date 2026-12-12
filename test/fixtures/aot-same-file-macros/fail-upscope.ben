@@ -1,0 +1,4 @@
+# Fail-closed: a macro defined inside a top-level upscope (a module-level
+# macro in the interpreter) is refused rather than compiled as a local.
+(upscope (defmacro one [] 1))
+(print (one))

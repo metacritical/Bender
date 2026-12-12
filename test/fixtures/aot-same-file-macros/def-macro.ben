@@ -1,0 +1,9 @@
+# (def name :macro ...), defmacro-, a struct :macro tag, and a macro that
+# expands into other same-file macros.
+(def inc2 :macro (fn [x] ~(+ ,x 2)))
+(defmacro- dbl [x] ~(* 2 ,x))
+(def tagged {:macro true} (fn [x] ~(- ,x)))
+(defmacro both [x] ~(dbl (inc2 ,x)))
+(defmacro chain [x] ~(tagged (both ,x)))
+(defn f [n] (chain n))
+(print (inc2 1) " " (dbl 5) " " (both 3) " " (f 4))

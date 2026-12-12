@@ -1,0 +1,5 @@
+# Fail-closed: a top-level macro definition produced by an imported macro
+# in a file with no macro definition of its own.
+(import ./lib/definer :as d)
+(d/defsq sq)
+(print (sq 3))

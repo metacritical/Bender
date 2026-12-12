@@ -1,0 +1,20 @@
+# Compile-time state: a counter var and a registry table only macros touch,
+# a literal top-level setdyn read by a macro, gensym-using macros, and a
+# macro-defining macro.
+(var next-id 0)
+(def registry @{})
+(defmacro fresh-id [] (++ next-id))
+(defmacro register [name] (put registry name (length registry)) (registry name))
+(defmacro registered-count [] (length registry))
+(setdyn :sfm-mode "fast")
+(defmacro mode [] (dyn :sfm-mode "unset"))
+(defmacro swap-sum [a b]
+  (with-syms [x y] ~(let [,x ,a ,y ,b] (+ ,y ,x))))
+(defmacro defsq [name] ~(defmacro ,name [v] ~(* ,v ,v)))
+(defsq sq)
+(defn ids [] [(fresh-id) (fresh-id)])
+(print (fresh-id))
+(pp (ids))
+(print (register :a) (register :b) (register :a) " " (registered-count))
+(print (mode))
+(print (swap-sum 1 2) " " (sq 7))

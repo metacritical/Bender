@@ -1,0 +1,20 @@
+# A macro that calls helper functions (and a constant) defined earlier in
+# the file at expansion time, a helper that calls another helper, and the
+# same helpers used again at runtime.
+(def scale 10)
+(defn- square [x] (* x x))
+(defn sq-scaled [x] (* scale (square x)))
+(defmacro const-sq [x] (sq-scaled x))
+(defmacro sum-of [& xs] (+ ;(map sq-scaled xs)))
+(defn kernel [n]
+  (var acc 0)
+  (for i 0 n (+= acc (+ i (const-sq 3))))
+  acc)
+(print (const-sq 4))
+(print (sum-of 1 2 3))
+(print (kernel 100))
+(print (sq-scaled 5))
+(defmacro twice-of [x] ~(* 2 ,x))
+(defn h2 [x] (twice-of x))
+(defmacro use-h2 [x] (h2 x))
+(print (use-h2 21) " " (h2 4))

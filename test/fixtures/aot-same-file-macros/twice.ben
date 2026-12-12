@@ -1,0 +1,2 @@
+(defmacro twice [x] ~(+ ,x ,x))
+(printf "%j" (twice 3))

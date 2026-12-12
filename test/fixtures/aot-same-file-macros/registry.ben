@@ -1,0 +1,13 @@
+# Compile-time registry: macros fill a table at expansion time and later
+# expansions read it; an expansion that returns the mutable array itself
+# compiles to a constructor of its elements at that point, as in the
+# interpreter (prints 1 then 2).
+(def registry @[])
+(def names @{})
+(defmacro reg [x] (array/push registry x) (put names x (length registry)) nil)
+(defmacro snapshot [] registry)
+(defmacro index-of-name [x] (get names x))
+(reg :a)
+(print (length (snapshot)))
+(reg :b)
+(print (length (snapshot)) " " (index-of-name :a) " " (index-of-name :b))

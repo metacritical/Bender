@@ -127,3 +127,8 @@ for same-file macros.
 For a minimal AOT reproduction without the import, use a file containing
 `(defmacro twice [x] ~(+ ,x ,x))` and `(printf "%j" (twice 3))`: the source
 prints `6`, while the plain AOT image prints the unevaluated tuple.
+That reproduction now prints `6` from source, plain AOT and `--native`
+images: AOT builds evaluate same-file macro definitions at build time
+(agent-implemented `tools/aot-same-file-macros.ben`, gated by
+`make test-aot-same-file-macros`). The receipts above predate that change
+and still use the imported macro.
