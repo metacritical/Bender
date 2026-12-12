@@ -1,0 +1,195 @@
+# AI-authored suite: self tail calls compile to parameter moves plus a
+# backward jump (src/core/compile_selftail.c). Covers results versus the
+# proper-tail-call semantics, constant stack at depth 1e7, parallel
+# assignment, argument order, every fallback (captured frames, variadic,
+# optional, keyed, destructured, shadowed or rebound names), error stack
+# traces, mutual recursion and preemption of a spinning loop.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn- ops [f] (map first (get (disasm f) :bytecode)))
+(defn- has-op? [f op] (truthy? (find |(= $ op) (ops f))))
+(defn- jumps? [f] (and (not (has-op? f 'tcall)) (has-op? f 'jmp)))
+(defn- tail-calls? [f] (has-op? f 'tcall))
+
+# Run thunk in a fiber whose stack cannot hold more than a few frames: a
+# loop that grew the stack would fail with a stack overflow.
+(defn- small-stack [thunk]
+  (def fb (fiber/new thunk :e))
+  (fiber/setmaxstack fb 512)
+  (def v (resume fb))
+  (if (= (fiber/status fb) :dead) v [:failed v]))
+
+# Basic shape and result
+(defn count-down [n acc] (if (= n 0) acc (count-down (- n 1) (+ acc 1))))
+(assert (jumps? count-down) "self tail call compiles to a jump")
+(assert (= 10 (count-down 10 0)) "count-down result")
+(assert (= 0 (count-down 0 0)) "count-down base case")
+(assert (= 10000000 (small-stack |(count-down 10000000 0))) "1e7 self tail calls in a small stack")
+
+(def N 10000000)
+(defn while-count [n] (var i n) (var acc 0) (while (> i 0) (++ acc) (-- i)) acc)
+(assert (= (while-count N) (count-down N 0)) "same result as the while loop")
+
+# Arguments that read the parameters after a direct write
+(defn sum-to [n acc] (if (= n 0) acc (sum-to (- n 1) (+ acc n))))
+(assert (jumps? sum-to) "sum-to jumps")
+(assert (= 5050 (sum-to 100 0)) "argument reads the old parameter")
+
+# Parallel assignment: swaps, rotations and duplicated arguments
+(defn swap-k [a b k] (if (= k 0) [a b] (swap-k b a (- k 1))))
+(assert (jumps? swap-k) "swap jumps")
+(assert (deep= [2 1] (swap-k 1 2 1)) "one swap")
+(assert (deep= [1 2] (swap-k 1 2 2)) "two swaps")
+(assert (deep= [2 1] (swap-k 1 2 10001)) "odd swaps")
+(defn rot [a b c k] (if (= k 0) [a b c] (rot b c a (- k 1))))
+(assert (deep= [:b :c :a] (rot :a :b :c 1)) "rotate once")
+(assert (deep= [:c :a :b] (rot :a :b :c 2)) "rotate twice")
+(assert (deep= [:a :b :c] (rot :a :b :c 3)) "rotate thrice")
+(defn dup [a b k] (if (= k 0) [a b] (dup b b (- k 1))))
+(assert (deep= [2 2] (dup 1 2 1)) "duplicated parameter argument")
+(defn dup2 [a b k] (if (= k 0) [a b] (let [x (+ a b)] (dup2 x x (- k 1)))))
+(assert (deep= [3 3] (dup2 1 2 1)) "duplicated local argument")
+(assert (deep= [12 12] (dup2 1 2 3)) "duplicated local argument, repeated")
+(defn fib-iter [a b n] (if (= n 0) a (fib-iter b (+ a b) (- n 1))))
+(assert (= 832040 (fib-iter 0 1 30)) "fib by tail iteration")
+(defn consts [a b k] (if (= k 0) [a b] (consts :x 7 (- k 1))))
+(assert (deep= [:x 7] (consts 1 2 3)) "constant arguments")
+(def outer-val 41)
+(defn uses-upvalue [a k] (if (= k 0) a (uses-upvalue (+ outer-val 1) (- k 1))))
+(assert (= 42 (uses-upvalue 0 2)) "argument from a module binding")
+
+# Argument evaluation order is left to right
+(def log @[])
+(defn ordered [n] (if (= n 0) :done (ordered (do (array/push log [:arg n]) (- n 1)))))
+(defn ordered2 [a b n]
+  (if (= n 0) [a b]
+    (ordered2 (do (array/push log [:a n]) b) (do (array/push log [:b n]) a) (- n 1))))
+(ordered 2)
+(ordered2 1 2 2)
+(assert (deep= @[[:arg 2] [:arg 1] [:a 2] [:b 2] [:a 1] [:b 1]] log) "argument side effects in order")
+
+# Self tail calls inside let, do, cond, case and when
+(defn classify [n acc]
+  (cond
+    (= n 0) acc
+    (even? n) (let [m (- n 1)] (classify m (+ acc 2)))
+    (do (def m (- n 1)) (classify m (+ acc 1)))))
+(assert (jumps? classify) "nested tail positions jump")
+(assert (= 15 (classify 10 0)) "nested tail positions result")
+
+# Non-tail self calls are ordinary calls
+(defn fib [n] (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+(assert (= 6765 (fib 20)) "non-tail recursion")
+(assert (not (or (has-op? fib 'tcall) (has-op? fib 'jmp))) "non-tail self call stays a call")
+(defn half-tail [n acc] (if (= n 0) acc (half-tail (- n 1) (+ acc (fib 3)))))
+(assert (jumps? half-tail) "tail call beside a non-tail call jumps")
+(assert (= 20 (half-tail 10 0)) "tail call beside a non-tail call")
+
+# Closures capturing parameters fall back to a real tail call, so each
+# closure keeps its own iteration's value.
+(defn collect [n acc] (if (= n 0) acc (collect (- n 1) (array/push acc (fn [] n)))))
+(assert (tail-calls? collect) "captured parameter falls back")
+(assert (deep= @[3 2 1] (map |($) (collect 3 @[]))) "closures see per-iteration values")
+(defn collect-local [n acc]
+  (if (= n 0) acc
+    (let [m (* n 10)] (collect-local (- n 1) (array/push acc (fn [] m))))))
+(assert (tail-calls? collect-local) "captured local falls back")
+(assert (deep= @[30 20 10] (map |($) (collect-local 3 @[]))) "closures see per-iteration locals")
+(assert (= 100000 (length (small-stack |(collect 100000 @[])))) "fallback keeps constant stack")
+# A closure created only on the exit path cannot see a later iteration.
+(defn exit-closure [n] (if (> n 0) (exit-closure (- n 1)) (fn [] n)))
+(assert (jumps? exit-closure) "closure after the last jump does not force fallback")
+(assert (= 0 ((exit-closure 5))) "exit closure value")
+# A closure that captures nothing does not block the jump.
+(defn plain-closure [n acc] (if (= n 0) acc (plain-closure (- n 1) (array/push acc (fn [] :k)))))
+(assert (jumps? plain-closure) "closure without captures still jumps")
+(assert (= 4 (length (plain-closure 4 @[]))) "closure without captures result")
+# A closure in the body that calls the function by name captures the self slot.
+(defn self-capture [n acc] (if (= n 0) acc (self-capture (- n 1) (array/push acc (fn [] (self-capture 0 :inner))))))
+(assert (tail-calls? self-capture) "captured self falls back")
+(assert (= :inner ((first (self-capture 2 @[])))) "captured self still callable")
+
+# Variadic, optional, keyed, named and destructured parameters fall back
+(defn var-rest [n & rest] (if (= n 0) rest (var-rest (- n 1) ;rest)))
+(assert (tail-calls? var-rest) "variadic falls back")
+(assert (deep= [1 2] (var-rest 3 1 2)) "variadic result")
+(defn var-extra [n &] (if (= n 0) :done (var-extra (- n 1) :ignored)))
+(assert (tail-calls? var-extra) "ignored rest falls back")
+(assert (= :done (var-extra 3)) "ignored rest result")
+(defn opt-arg [n &opt acc] (default acc 0) (if (= n 0) acc (opt-arg (- n 1) (+ acc 1))))
+(assert (tail-calls? opt-arg) "optional falls back")
+(assert (= 5 (opt-arg 5)) "optional result")
+(defn keyed [n &keys {:acc acc}] (if (= n 0) acc (keyed (- n 1) :acc (+ (or acc 0) 1))))
+(assert (tail-calls? keyed) "&keys falls back")
+(assert (= 4 (keyed 4)) "&keys result")
+(defn named [n &named acc] (if (= n 0) acc (named (- n 1) :acc (+ (or acc 0) 1))))
+(assert (tail-calls? named) "&named falls back")
+(assert (= 4 (named 4)) "&named result")
+(defn destr [[n acc]] (if (= n 0) acc (destr [(- n 1) (+ acc 1)])))
+(assert (tail-calls? destr) "destructured parameter falls back")
+(assert (= 6 (destr [6 0])) "destructured result")
+(defn spliced [a b] (if (= a 0) b (spliced ;[(- a 1) (+ b 1)])))
+(assert (tail-calls? spliced) "spliced call falls back")
+(assert (= 3 (spliced 3 0)) "spliced result")
+(assert-error "wrong arity still errors" ((identity count-down) 1))
+
+# Shadowed and rebound names: only the fn's own binding is a self call
+(defn let-shadow [n] (let [let-shadow (fn [x] [:shadow x])] (if (= n 0) 0 (let-shadow (- n 1)))))
+(assert (tail-calls? let-shadow) "let shadow is not a self call")
+(assert (deep= [:shadow 4] (let-shadow 5)) "let shadow result")
+(def param-shadow (fn param-shadow [param-shadow n] (if (= n 0) :base (param-shadow n))))
+(assert (not (jumps? param-shadow)) "parameter shadowing the name is not a self call")
+(assert (deep= [:p 3] (param-shadow (fn [x] [:p x]) 3)) "parameter shadow result")
+(defn var-shadow [n] (var var-shadow (fn [x] [:var x])) (if (= n 0) 0 (var-shadow (- n 1))))
+(assert (deep= [:var 2] (var-shadow 3)) "var shadow result")
+(defn old-def [n] (if (= n 0) :old (old-def (- n 1))))
+(def old-ref old-def)
+(defn old-def :shadow [_] :new)
+(assert (= :old (old-ref 3)) "redefinition does not change the body's self binding")
+(assert (= :new (old-def 3)) "redefinition binds the new function")
+(var via-var nil)
+(set via-var (fn [n] (if (= n 0) :done (via-var (- n 1)))))
+(assert (tail-calls? via-var) "call through a var is not a self call")
+(assert (= :done (via-var 5)) "call through a var result")
+(assert (table? (compile '(defn set-self [n] (set set-self nil) (set-self n)))) "set on the self name is a compile error")
+(varfn vf-loop [n acc] (if (= n 0) acc (vf-loop (- n 1) (+ acc 1))))
+(assert (jumps? vf-loop) "varfn self call jumps")
+(assert (= 7 (vf-loop 7 0)) "varfn result")
+(defn upvalue-self [n] (if (= n 0) :done ((fn [] (upvalue-self (- n 1))))))
+(assert (= :done (upvalue-self 3)) "self called from an inner fn")
+(def anon-named (fn loop-name [n acc] (if (= n 0) acc (loop-name (- n 1) (* acc 2)))))
+(assert (jumps? anon-named) "named fn literal jumps")
+(assert (= 1024 (anon-named 10 1)) "named fn literal result")
+
+# Errors: the trace shows one frame for the looping function, as with a tail call
+(defn boom [n] (if (> n 0) (boom (- n 1)) (error "boom")))
+(defn boom-caller [] (def r (boom 5)) r)
+(def fb (fiber/new boom-caller :e))
+(def err (resume fb))
+(assert (= "boom" err) "error value")
+(def frames (debug/stack fb))
+(assert (= 1 (count |(= "boom" ($ :name)) frames)) "one boom frame")
+(assert (truthy? (find |(= "boom-caller" ($ :name)) frames)) "caller frame kept")
+(defn boom-type [n acc] (if (= n 0) (+ acc :x) (boom-type (- n 1) acc)))
+(assert-error "type error inside the loop" (boom-type 3 0))
+
+# Mutual recursion keeps proper tail calls and constant stack
+(varfn od? [_] nil)
+(defn ev? [n] (if (= n 0) true (od? (- n 1))))
+(varfn od? [n] (if (= n 0) false (ev? (- n 1))))
+(assert (tail-calls? ev?) "mutual recursion uses tail calls")
+(assert (= true (small-stack |(ev? 1000000))) "mutual recursion constant stack")
+(assert (= false (ev? 7)) "mutual recursion result")
+
+# A spinning self tail loop stays interruptible (backward jump polls)
+(defn spin [n] (if (< n 0) n (spin (+ n 1))))
+(assert (jumps? spin) "spin jumps")
+(def super (ev/thread-chan 10))
+(defn spin-worker []
+  (ev/deadline 0.1 nil (fiber/current) true)
+  (spin 0))
+(ev/thread spin-worker nil :n super)
+(assert (deep= '(:error "deadline expired" nil) (ev/take super)) "spinning loop is interrupted")
+
+(end-suite)

@@ -260,6 +260,14 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
         benderc_freeslots(c, slots);
         return retslot;
     }
+    /* AI-authored: a tail call of the enclosing named fn becomes parameter
+     * moves plus a backward jump (compile_selftail.c). */
+    if (benderc_selftail_try(opts, slots, fun)) {
+        benderc_freeslots(c, slots);
+        retslot = benderc_cslot(bender_wrap_nil());
+        retslot.flags = BENDER_SLOT_RETURNED;
+        return retslot;
+    }
     if (fun.flags & BENDER_SLOT_CONSTANT && !has_spliced(slots)) {
         if (bender_checktype(fun.constant, BENDER_FUNCTION)) {
             BenderFunction *f = bender_unwrap_function(fun.constant);

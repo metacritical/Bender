@@ -188,6 +188,12 @@ struct BenderScope {
 
     int32_t bytecode_start;
     int flags;
+
+    /* AI-authored self tail jumps (compile_selftail.c): the fn's self slot
+     * (-1 when not eligible), its fixed arity and the loop header pc. */
+    int32_t selftail_slot;
+    int32_t selftail_arity;
+    int32_t selftail_header;
 };
 
 /* Compilation state */

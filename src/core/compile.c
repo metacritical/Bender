@@ -165,6 +165,9 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
     scope.bytecode_start = bender_v_count(c->buffer);
     scope.flags = flags;
     scope.parent = c->scope;
+    scope.selftail_slot = -1;
+    scope.selftail_arity = 0;
+    scope.selftail_header = 0;
     benderc_regalloc_init(&scope.ua);
     /* Inherit slots */
     if ((!(flags & BENDER_SCOPE_FUNCTION)) && c->scope) {

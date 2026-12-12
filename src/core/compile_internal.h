@@ -130,4 +130,11 @@ BENDERC_PRIVATE int macroexpand1(BenderCompiler *c, Bender x, Bender *out, const
 /* Call compilation (compile_call.c), used by benderc_value. */
 BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot fun, const Bender *form);
 
+/* AI-authored self tail calls as jumps (compile_selftail.c). fn calls
+ * begin right after binding its self slot when every parameter is a plain
+ * symbol; benderc_call tries the jump before emitting a tail call and
+ * returns 1 when it emitted one. */
+BENDERC_PRIVATE void benderc_selftail_begin(BenderCompiler *c, BenderSlot self, int32_t arity);
+BENDERC_PRIVATE int benderc_selftail_try(BenderFopts opts, BenderSlot *slots, BenderSlot fun);
+
 #endif

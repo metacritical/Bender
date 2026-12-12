@@ -92,6 +92,7 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
     int seenamp = 0;
     int seenopt = 0;
     int namedargs = 0;
+    int plain_params = 1;
 
     /* Begin function */
     c->scope->flags |= BENDER_SCOPE_CLOSURE;
@@ -209,6 +210,7 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
                 benderc_nameslot(c, sym, benderc_farslot(c), 0);
             }
         } else {
+            plain_params = 0;
             bender_v_push(destructed_params, benderc_farslot(c));
         }
     }
@@ -258,6 +260,11 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
             /* We should figure out a better way to avoid `(def x 1) (def x :shadow (fn x [...] ...))` triggering a
              * shadow lint for the last x */
             benderc_nameslot(c, sym, slot, BENDER_DEFFLAG_NO_UNUSED | BENDER_DEFFLAG_NO_SHADOWCHECK);
+            /* AI-authored: fixed plain-symbol parameters allow self tail
+             * calls to compile as jumps (compile_selftail.c). */
+            if (!vararg && !allow_extra && !seenopt && !namedargs &&
+                    arity == paramcount && plain_params)
+                benderc_selftail_begin(c, slot, arity);
         }
     }
 
