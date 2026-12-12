@@ -1,0 +1,231 @@
+# Examples for the core sequence, collection and function forms (AI-authored).
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: map
+# price each order line in cents
+(map |(* $ 10) [1 2 3])
+# => @[10 20 30]
+
+# example: map
+# read one field from each user record
+(map |($ :name) [{:name "ada" :role :admin} {:name "bob" :role :editor}])
+# => @["ada" "bob"]
+
+# example: filter
+# keep the even numbers
+(filter even? [1 2 3 4 5 6])
+# => @[2 4 6]
+
+# example: filter
+# keep the orders that cost more than 100
+(filter |(> ($ :total) 100) [{:id 1 :total 40} {:id 2 :total 250}])
+# => @[{:total 250 :id 2}]
+
+# example: reduce
+# total the prices of an order
+(def order-items [{:sku "A1" :price 250} {:sku "B2" :price 1200} {:sku "C3" :price 99}])
+(reduce + 0 (map |($ :price) order-items))
+# => 1549
+
+# example: reduce
+# find the longest word in a sentence
+(reduce (fn [best word] (if (> (length word) (length best)) word best))
+        "" (string/split " " "the quick brown fox"))
+# => "quick"
+
+# example: keep
+# look up the scores of the people who have one
+(keep |(get {:ada 36 :grace 85} $) [:ada :alan :grace])
+# => @[36 85]
+
+# example: find
+# the first user whose score is above 80
+(find |(> ($ :score) 80) [{:name "ada" :score 72} {:name "grace" :score 91}])
+# => {:name "grace" :score 91}
+
+# example: some
+# the first doubled value over ten
+(some |(when (> $ 10) (* $ 2)) [3 8 12 20])
+# => 24
+
+# example: every?
+# are all the names prefixed?
+(every? (map |(string/has-prefix? "user-" $) ["user-1" "user-2"]))
+# => true
+
+# example: take
+# the first three weekdays
+(take 3 ["mon" "tue" "wed" "thu"])
+# => ["mon" "tue" "wed"]
+
+# example: drop
+# skip the header row
+(drop 1 ["name,score" "ada,91" "grace,88"])
+# => ["ada,91" "grace,88"]
+
+# example: take-while
+# keep the readings until the first one that is too high
+(take-while |(< $ 4) [1 2 3 4 1])
+# => [1 2 3]
+
+# example: sort
+# sort an array of numbers
+(sort @[3 1 2])
+# => @[1 2 3]
+
+# example: sort-by
+# youngest first
+(sort-by |($ :age) [{:name "Grace" :age 85} {:name "Ada" :age 36}])
+# => [{:age 36 :name "Ada"} {:age 85 :name "Grace"}]
+
+# example: group-by
+# group users by role
+(def users [{:name "ada" :role :admin} {:name "bob" :role :editor} {:name "eve" :role :admin}])
+(group-by |($ :role) users)
+# => @{:editor @[{:name "bob" :role :editor}] :admin @[{:name "ada" :role :admin} {:name "eve" :role :admin}]}
+
+# example: frequencies
+# count the words in a sentence
+(frequencies (string/split " " "the cat and the hat and the bat"))
+# => @{"and" 2 "cat" 1 "the" 3 "hat" 1 "bat" 1}
+
+# example: partition
+# pairs of readings; the short last group is kept
+(partition 2 [1 2 3 4 5])
+# => @[[1 2] [3 4] [5]]
+
+# example: interpose
+# separate the colours with commas
+(interpose ", " ["red" "green" "blue"])
+# => @["red" ", " "green" ", " "blue"]
+
+# example: distinct
+# unique tags, in first-seen order
+(distinct [:a :b :a :c :b])
+# => @[:a :b :c]
+
+# example: reverse
+# newest first
+(reverse ["first" "second" "third"])
+# => @["third" "second" "first"]
+
+# example: flatten
+# one flat list from nested groups
+(flatten [1 [2 [3 4]] [5]])
+# => @[1 2 3 4 5]
+
+# example: range
+# the indexes 0 to 4
+(range 5)
+# => @[0 1 2 3 4]
+
+# example: range
+# the numbers from 1 up to 5
+(range 1 6)
+# => @[1 2 3 4 5]
+
+# example: first
+# the first record in a list
+(first [{:id 7} {:id 8}])
+# => {:id 7}
+
+# example: last
+# the latest status
+(last ["draft" "review" "published"])
+# => "published"
+
+# example: get
+# a missing key gives the default
+(get {:name "Ada"} :email "none on file")
+# => "none on file"
+
+# example: get-in
+# read a value at a path
+(get-in {:user {:address {:city "London"}}} [:user :address :city])
+# => "London"
+
+# example: put
+# change a table in place: put mutates
+(def config @{:retries 3})
+(put config :timeout 30)
+(config :timeout)
+# => 30
+
+# example: merge
+# layer overrides over defaults
+(def defaults {:port 80 :debug false})
+(def overrides {:debug true})
+(merge defaults overrides)
+# => @{:port 80 :debug true}
+
+# example: keys
+# the keys of a map, sorted for a stable order
+(sort (keys {:a 1 :b 2}))
+# => @[:a :b]
+
+# example: values
+# the values of a map, sorted
+(sort (values {:a 1 :b 2}))
+# => @[1 2]
+
+# example: pairs
+# key and value pairs, sorted by key
+(sort-by first (pairs {:b 2 :a 1}))
+# => @[[:a 1] [:b 2]]
+
+# example: length
+# the number of bytes in a string
+(length "hello")
+# => 5
+
+# example: empty?
+# drop the blank lines
+(filterv |(not (empty? $)) ["" "ada" "" "grace"])
+# => ["ada" "grace"]
+
+# example: apply
+# call a function with the items of a list
+(apply max [4 9 2])
+# => 9
+
+# example: partial
+# a function with its first argument fixed
+(def add-tax (partial * 1.2))
+(add-tax 100)
+# => 120
+
+# example: comp
+# compose two functions, applied right to left
+(def shout (comp string/ascii-upper string/trim))
+(shout "  hello  ")
+# => "HELLO"
+
+# example: juxt
+# apply several functions to the same value
+((juxt first last) [1 2 3])
+# => [1 3]
+
+# example: identity
+# keep only the truthy values
+(filterv identity [1 nil 2 false 3])
+# => [1 2 3]
+
+# example: max
+# the largest of several numbers
+(max 3 17 4)
+# => 17
+
+# example: min
+# the smallest of several numbers
+(min 3 17 4)
+# => 3
+
+# example: sum
+# add up a list of prices
+(sum [1.5 2.5 3])
+# => 7
+
+# example: mean
+# the average score
+(mean [2 4 9])
+# => 5

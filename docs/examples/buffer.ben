@@ -1,0 +1,45 @@
+# Examples for the buffer/ functions (AI-authored). Buffers are mutable byte strings.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: buffer/new
+# build one line from pieces, without joining many strings
+(def log-line (buffer/new 16))
+(buffer/push-string log-line "ready" " ")
+(buffer/push-string log-line "3 jobs")
+(string log-line)
+# => "ready 3 jobs"
+
+# example: buffer/push-string
+# write a CSV report into a buffer
+(def out @"")
+(buffer/push-string out "name,score\n")
+(buffer/push-string out "ada,91\n")
+(string out)
+# => "name,score\nada,91\n"
+
+# example: buffer/push-byte
+# append two byte values
+(def bytes-buf (buffer/new 4))
+(buffer/push-byte bytes-buf 66)
+(buffer/push-byte bytes-buf 97)
+(string bytes-buf)
+# => "Ba"
+
+# example: buffer/popn
+# drop the last five bytes
+(def tokens @"alpha beta")
+(buffer/popn tokens 5)
+(string tokens)
+# => "alpha"
+
+# example: buffer/slice
+# copy the first word out
+(string (buffer/slice @"bender lisp" 0 6))
+# => "bender"
+
+# example: buffer/clear
+# empty a scratch buffer for reuse
+(def scratch @"temporary")
+(buffer/clear scratch)
+(length scratch)
+# => 0

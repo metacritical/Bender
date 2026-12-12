@@ -599,6 +599,8 @@ install_data(
   'tools/doc-html.ben',
   'tools/doc-search.ben',
   'tools/doc-assets.ben',
+  'tools/doc-examples.ben',
+  'tools/doc-highlight.ben',
   'tools/bytecode-private-call-verify.ben',
   'tools/callgraph-cli.ben',
   'tools/callgraph-dce.ben',

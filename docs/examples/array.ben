@@ -1,0 +1,60 @@
+# Examples for the array/ functions (AI-authored). Arrays are mutable; most functions
+# here change their first argument in place.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: array/new
+# an array with room for three items, then one pushed
+(def scores (array/new 3))
+(array/push scores 90)
+scores
+# => @[90]
+
+# example: array/push
+# collect order ids as they arrive
+(def queue @[])
+(array/push queue "order-1")
+(array/push queue "order-2")
+queue
+# => @["order-1" "order-2"]
+
+# example: array/pop
+# take the last item off a stack
+(def stack @[1 2 3])
+(array/pop stack)
+# => 3
+
+# example: array/insert
+# put a name in the middle
+(def names @["ada" "alan"])
+(array/insert names 1 "grace")
+names
+# => @["ada" "grace" "alan"]
+
+# example: array/remove
+# drop the item at index 1
+(def names @["ada" "grace" "alan"])
+(array/remove names 1)
+names
+# => @["ada" "alan"]
+
+# example: array/slice
+# copy a range out, leaving the original alone
+(array/slice @[10 20 30 40 50] 1 3)
+# => @[20 30]
+
+# example: array/concat
+# join arrays onto the first one
+(array/concat @[1 2] @[3] @[4 5])
+# => @[1 2 3 4 5]
+
+# example: array/clear
+# empty the array in place
+(def buf @[1 2 3])
+(array/clear buf)
+buf
+# => @[]
+
+# example: array/fill
+# set every slot to the same value
+(array/fill @[0 0 0 0] 7)
+# => @[7 7 7 7]

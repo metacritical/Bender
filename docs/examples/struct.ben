@@ -1,0 +1,23 @@
+# Examples for the struct/ functions (AI-authored). Structs are immutable maps.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: struct/with-proto
+# a struct whose missing keys fall back to a prototype
+(def base (struct/with-proto {:kind :animal} :legs 4))
+(get base :legs)
+# => 4
+
+# example: struct/getproto
+# read the prototype back
+(struct/getproto (struct/with-proto {:kind :animal} :legs 4))
+# => {:kind :animal}
+
+# example: struct/to-table
+# a mutable copy of an immutable struct
+(struct/to-table {:name "Ada"})
+# => @{:name "Ada"}
+
+# example: struct/rawget
+# rawget skips the prototype: the key is not in the struct itself
+(struct/rawget (struct/with-proto {:kind :animal} :legs 4) :kind)
+# => nil

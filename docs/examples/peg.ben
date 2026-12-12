@@ -1,0 +1,34 @@
+# Examples for the peg/ parsing expression grammars (AI-authored).
+# Patterns are written with ~(...) quasiquote; captures are wrapped in (<- ...).
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: peg/match
+# split a date into its year and month
+(peg/match ~(* (<- (some (range "09"))) "-" (<- (some (range "09")))) "2026-12")
+# => @["2026" "12"]
+
+# example: peg/find
+# where does the first number start?
+(peg/find ~(some (range "09")) "order 2041 shipped")
+# => 6
+
+# example: peg/find-all
+# every position where the word appears
+(peg/find-all ~"ada" "ada and ada")
+# => @[0 8]
+
+# example: peg/replace-all
+# mask every number in a string
+(peg/replace-all ~(some (range "09")) "#" "room 12, floor 3")
+# => @"room #, floor #"
+
+# example: peg/replace
+# mask only the first number
+(peg/replace ~(some (range "09")) "#" "room 12, floor 3")
+# => @"room #, floor 3"
+
+# example: peg/compile
+# compile a pattern once and reuse it on each line
+(def email-user (peg/compile ~(* (<- (some (if-not "@" 1))) "@")))
+(peg/match email-user "ada@example.com")
+# => @["ada"]

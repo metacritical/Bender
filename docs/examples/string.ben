@@ -1,0 +1,97 @@
+# Examples for the string/ functions (AI-authored). Bender strings are byte strings.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: string/split
+# parse a CSV line into fields
+(string/split "," "ada,36,london")
+# => @["ada" "36" "london"]
+
+# example: string/split
+# split a sentence on spaces
+(string/split " " "the quick brown fox")
+# => @["the" "quick" "brown" "fox"]
+
+# example: string/join
+# join names into one line
+(string/join ["ada" "grace" "alan"] ", ")
+# => "ada, grace, alan"
+
+# example: string/trim
+# clean up user input
+(string/trim "  Ada Lovelace \n")
+# => "Ada Lovelace"
+
+# example: string/triml
+# trim only the left side
+(string/triml "   left only  ")
+# => "left only  "
+
+# example: string/trimr
+# trim only the right side
+(string/trimr "  right only  ")
+# => "  right only"
+
+# example: string/replace
+# change the first dash only
+(string/replace "-" "_" "order-id-2041")
+# => "order_id-2041"
+
+# example: string/replace-all
+# change every match
+(string/replace-all "a" "o" "banana bandana")
+# => "bonono bondono"
+
+# example: string/find
+# where is the @ in an address?
+(string/find "@" "ada@example.com")
+# => 3
+
+# example: string/format
+# a padded line for a report
+(string/format "%-8s|%5.2f" "total" 12.5)
+# => "total   |12.50"
+
+# example: string/format
+# an integer in a fixed width
+(string/format "%04d" 42)
+# => "0042"
+
+# example: string/has-prefix?
+# keep the keys that start with user-
+(filterv |(string/has-prefix? "user-" $) ["user-ada" "admin-root" "user-bob"])
+# => ["user-ada" "user-bob"]
+
+# example: string/has-suffix?
+# keep the Bender source files
+(filterv |(string/has-suffix? ".ben" $) ["main.ben" "notes.md" "lib.ben"])
+# => ["main.ben" "lib.ben"]
+
+# example: string/ascii-upper
+# shout a version string
+(string/ascii-upper "bender 0.9")
+# => "BENDER 0.9"
+
+# example: string/ascii-lower
+# normalise a title for comparison
+(string/ascii-lower "Hello World")
+# => "hello world"
+
+# example: string/slice
+# the year part of an ISO date
+(string/slice "2026-12-13" 0 4)
+# => "2026"
+
+# example: string/reverse
+# a palindrome check, the simple way
+(= "level" (string/reverse "level"))
+# => true
+
+# example: string/repeat
+# a rule under a heading
+(string/repeat "=-" 4)
+# => "=-=-=-=-"
+
+# example: string/from-bytes
+# build a string from byte values
+(string/from-bytes 98 101 110 100 101 114)
+# => "bender"

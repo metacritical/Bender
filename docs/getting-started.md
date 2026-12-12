@@ -46,6 +46,171 @@ Save this as `hello.ben`:
 
 Then run `bender hello.ben`. It prints `Hello, world!` and `55`.
 
+## 1. Starting out
+
+Bender is a calculator until you give it something to remember, so start
+there. Type an expression, press enter, and the REPL prints the value. Every
+form is an expression, including the arithmetic.
+
+```bender
+repl:1:> (+ 1 2 3)
+6
+repl:2:> (* 6 7)
+42
+repl:3:> (string "Hello, " "Bender" "!")
+"Hello, Bender!"
+```
+
+Strings are byte strings, so `length` counts bytes. Calls always put the
+function first: `(+ 1 2)` is a call, not an infix sum.
+
+> NOTE: `(:k m)` is a method call in Bender, not a lookup. Chapter 6 shows the
+> lookup forms.
+
+## 2. Data
+
+Bender has four collection types you will use every day. Tuples and structs are
+immutable, and arrays and tables are mutable. Keywords are the names that keys
+are usually written with.
+
+- Tuples, written `[1 2 3]`, are immutable sequences.
+- Arrays, written `@[1 2 3]`, are mutable sequences.
+- Structs, written `{:name "Ada"}`, are immutable maps.
+- Tables, written `@{:name "Ada"}`, are mutable maps.
+- Keywords such as `:admin` name a value and evaluate to themselves.
+
+```bender
+repl:1:> [1 2 3]
+[1 2 3]
+repl:2:> (conj [1 2] 3)
+[1 2 3]
+repl:3:> (let [xs @[1 2]] (array/push xs 3) xs)
+@[1 2 3]
+repl:4:> {:name "Ada" :role :admin}
+{:name "Ada" :role :admin}
+```
+
+The first two lines show something important: `conj` on a tuple returns a new
+tuple and leaves the old one as it was. Mutable values change only when you ask
+them to, with a function whose name says so.
+
+> WARNING: a table or array you pass into a function can be changed there. When
+> you want a copy, build one (`table/clone`, `array/slice`) or use the immutable
+> forms (`assoc`, `adjust`) on structs.
+
+## 3. Functions and destructuring
+
+A function is `defn` with a name, an optional docstring and a parameter
+vector. Parameters can be destructured, so a function can take the shape of its
+argument apart on the way in.
+
+```bender
+repl:1:> (defn greeting
+  "Greet someone, politely by default."
+  ([name] (greeting name "hello"))
+  ([name word] (string word ", " name "!")))
+repl:2:> (greeting "Ada")
+"hello, Ada!"
+repl:3:> (defn describe [{:name name :role role}] (string name " is " role))
+repl:4:> (describe {:name "Ada" :role "admin"})
+"Ada is admin"
+repl:5:> (let [[first-item & more] [10 20 30]] more)
+[20 30]
+```
+
+A function with several arities is one `defn`, not several. Calls are routed on
+the number of arguments, so `(greeting "Ada")` and `(greeting "Ada" "hi")` reach
+different clauses.
+
+## 4. Sequences and threading
+
+The sequence functions take a function and a collection. `map` and `filter`
+return arrays, and `reduce` folds a collection into one value. Threading macros
+let you read a pipeline from top to bottom instead of inside out.
+
+```bender
+repl:1:> (map |(* $ 10) [1 2 3])
+@[10 20 30]
+repl:2:> (filter even? [1 2 3 4 5 6])
+@[2 4 6]
+repl:3:> (reduce + 0 [1 2 3 4])
+10
+repl:4:> (->> [1 2 3 4 5 6] (filter even?) (map |(* $ $)) (reduce + 0))
+56
+repl:5:> (-> {:name "Ada"} (assoc :role :admin) (get :role))
+:admin
+```
+
+`->` puts each result in the first argument of the next form. `->>` puts it in
+the last, which is the right place for `map`, `filter` and `reduce`. The
+`|(...)` form is a short anonymous function, and `$` is its argument.
+
+## 5. Recursion without recur
+
+Bender has no `recur`. A function that calls itself in tail position is a real
+tail call, and the compiler turns it into a loop, so you write the recursion
+and the stack stays flat.
+
+```bender
+repl:1:> (defn countdown [n]
+  (if (= n 0)
+    :liftoff
+    (countdown (- n 1))))
+repl:2:> (countdown 100000)
+:liftoff
+```
+
+Think of the function's last call as the loop's next step. Accumulators carry
+the state from one step to the next, as in `(defn total [xs acc] ...)`.
+
+## 6. Maps the Clojure way
+
+Look up a key with `get` or by calling the map: `(get m :k)` and `(m :k)` are
+the same lookup. `assoc` and `dissoc` return new maps. `adjust` takes a function
+and returns a new map with that key changed, and `adjust-in` does the same at a
+path.
+
+```bender
+repl:1:> (def user {:name "Ada" :visits 2})
+repl:2:> (assoc user :role :admin)
+{:name "Ada" :role :admin :visits 2}
+repl:3:> (adjust user :visits inc)
+{:name "Ada" :visits 3}
+repl:4:> (user :visits)
+2
+repl:5:> (adjust-in {:stats {:views 9}} [:stats :views] inc)
+{:stats {:views 10}}
+```
+
+`user` still has two visits after the `adjust`, because the original is never
+changed.
+
+> NOTE: `update` and `update-in` are different in Bender. They mutate the table
+> they are given. Use them for counters you own, and `adjust` for values you
+> share.
+
+## 7. Fibers and the event loop
+
+A fiber is a coroutine. It runs until it calls `yield`, gives a value to the
+caller, and waits to be resumed. The event loop, `ev/`, runs tasks that wait on
+each other through channels.
+
+```bender
+repl:1:> (def counter (fiber/new (fn [] (yield 1) (yield 2) :done)))
+repl:2:> [(resume counter) (resume counter) (resume counter)]
+[1 2 :done]
+repl:3:> (def inbox (ev/chan 2))
+repl:4:> (ev/go (fn [] (ev/give inbox "ping")))
+repl:5:> (ev/take inbox)
+"ping"
+```
+
+`ev/go` starts a task. `ev/take` waits until a value arrives, which is why the
+task was started before the take.
+
+> TIP: when a result depends on timing, read from channels in a fixed order
+> rather than printing from each task.
+
 ## Compile it
 
 `--aot` compiles a script into a standalone executable:

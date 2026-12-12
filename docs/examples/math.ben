@@ -1,0 +1,67 @@
+# Examples for the math/ functions and constants (AI-authored).
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: math/pi
+# pi to two decimals, as an integer for a stable check
+(math/floor (* 100 math/pi))
+# => 314
+
+# example: math/sqrt
+# the side of a square with area 144
+(math/sqrt 144)
+# => 12
+
+# example: math/pow
+# powers of two: a kilobyte in bytes
+(math/pow 2 10)
+# => 1024
+
+# example: math/floor
+# round a price down to whole units
+(map math/floor [2.7 -2.7 3])
+# => @[2 -3 3]
+
+# example: math/ceil
+# round a page count up
+(math/ceil 4.1)
+# => 5
+
+# example: math/round
+# round half away from zero
+(map math/round [2.5 2.4 -1.6])
+# => @[3 2 -2]
+
+# example: math/abs
+# the size of a change, ignoring the sign
+(map math/abs [-3 0 4.5])
+# => @[3 0 4.5]
+
+# example: math/log
+# the natural log of e is 1
+(math/log math/e)
+# => 1
+
+# example: math/exp
+# e to the power of zero
+(math/exp 0)
+# => 1
+
+# example: math/hypot
+# the length of the hypotenuse of a 3-4 triangle
+(math/hypot 3 4)
+# => 5
+
+# example: math/sin
+# the sine of zero
+(math/sin 0)
+# => 0
+
+# example: math/inf
+# infinity is bigger than any finite number
+(< 1e308 math/inf)
+# => true
+
+# example: math/nan
+# NaN is the only value not equal to itself
+(= math/nan math/nan)
+# => false

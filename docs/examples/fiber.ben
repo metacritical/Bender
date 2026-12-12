@@ -1,0 +1,28 @@
+# Examples for the fiber/ functions (AI-authored). A fiber is a coroutine: it runs
+# until it yields, and resuming it continues from that point.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: fiber/new
+# a generator that yields twice, then finishes
+(def counter (fiber/new (fn [] (yield 1) (yield 2) :done)))
+[(resume counter) (resume counter) (resume counter)]
+# => [1 2 :done]
+
+# example: fiber/status
+# a paused fiber reports :pending
+(def step (fiber/new (fn [] (yield :paused) :finished)))
+(resume step)
+(fiber/status step)
+# => :pending
+
+# example: fiber/can-resume?
+# a fiber that returned cannot run again
+(def job (fiber/new (fn [] :only-once)))
+(resume job)
+(fiber/can-resume? job)
+# => false
+
+# example: fiber/current
+# the running code is inside a fiber
+(fiber? (fiber/current))
+# => true

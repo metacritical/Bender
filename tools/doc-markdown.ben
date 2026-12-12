@@ -9,6 +9,8 @@
 #   :emphasis  enable *em* / **strong** (off for docstrings: `*syspath*` etc.)
 #   :indent-code  treat 4-space indented runs as code (docstring examples)
 
+(import ./doc-highlight :as hl)
+
 (defn escape
   "HTML-escape `s`."
   [s]
@@ -63,6 +65,7 @@
 (def- bullet (peg/compile ~(* (any " ") (set "-*+") " " (<- (any 1)))))
 (def- numbered (peg/compile ~(* (any " ") (some (range "09")) (set ".)") " " (<- (any 1)))))
 (def- quote-line (peg/compile ~(* (any " ") ">" (? " ") (<- (any 1)))))
+(def- callout-start (peg/compile ~(* (<- (+ "NOTE" "TIP" "WARNING")) ":" (<- (any 1)))))
 (def- table-sep
   (peg/compile ~(* (any " ") (? "|") (some (* (any " ") (any ":") (some "-") (any ":") (any " ") (? "|"))) -1)))
 
@@ -89,9 +92,11 @@
 
 # --- blocks -----------------------------------------------------------------
 
+# Bender code (fenced `bender`, or indented docstring code) is highlighted.
 (defn- code-html [lang lines]
+  (def code (string/join lines "\n"))
   (string "<pre><code" (if (empty? lang) "" (string " class=\"lang-" (escape lang) "\""))
-          ">" (escape (string/join lines "\n")) "</code></pre>"))
+          ">" (if (or (empty? lang) (= lang "bender")) (hl/highlight code) (escape code)) "</code></pre>"))
 
 (defn- item-end
   "Index of the first line (after the marker line 0) outside a list item."
@@ -158,11 +163,19 @@
             (go rest (array/push acc (string "<" tag ">\n" (string/join (map li items) "\n") "\n</" tag ">"))))
 
           (peg/match quote-line l)
-          (let [qs (take-while |(peg/match quote-line $) ls)]
+          (let [qs (take-while |(peg/match quote-line $) ls)
+                texts (map |(first (peg/match quote-line $)) qs)
+                [kind rest-line] (or (peg/match callout-start (first texts)) [])]
             (go (drop (length qs) ls)
-                (array/push acc (string "<blockquote>\n"
-                                        (string/join (again (map |(first (peg/match quote-line $)) qs)) "\n")
-                                        "\n</blockquote>"))))
+                (array/push acc
+                  (if kind
+                    # `> NOTE: text` renders as a callout box (NOTE, TIP or WARNING).
+                    (string "<aside class=\"callout " (string/ascii-lower kind) "\">\n"
+                            (string/join (again [(string/trim rest-line) ;(drop 1 texts)]) "\n")
+                            "\n</aside>")
+                    (string "<blockquote>\n"
+                            (string/join (again texts) "\n")
+                            "\n</blockquote>")))))
 
           (and (pipe-row? l) (first more) (peg/match table-sep (first more)))
           (let [rows (take-while pipe-row? (drop 1 more))

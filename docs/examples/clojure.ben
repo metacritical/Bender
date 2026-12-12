@@ -1,0 +1,220 @@
+# Examples for the Clojure-style forms (AI-authored). See docs/clojure-style.md.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: defn
+# greet with a default word, or with one of your own
+(defn greeting
+  ([name] (greeting name "hello"))
+  ([name word] (string word ", " name "!")))
+(greeting "Ada")
+# => "hello, Ada!"
+
+# example: defn
+# the same function with its second arity
+(greeting "Ada" "welcome")
+# => "welcome, Ada!"
+
+# example: fn
+# an anonymous function with two parameters
+((fn [x y] (+ x y)) 2 3)
+# => 5
+
+# example: declare
+# call a function before its definition appears
+(declare greet)
+(defn shout [name] (string/ascii-upper (greet name)))
+(defn greet [name] (string "hello, " name))
+(shout "ada")
+# => "HELLO, ADA"
+
+# example: letfn
+# two local functions that call each other
+(letfn [(evens [xs] (filterv even? xs))
+        (double-all [xs] (mapv |(* 2 $) xs))]
+  (double-all (evens [1 2 3 4 5 6])))
+# => [4 8 12]
+
+# example: doseq
+# collect the upper-cased names of the users that have one
+(def shouted @[])
+(doseq [user [{:name "ada"} {:name "grace"}]
+        :when (user :name)]
+  (array/push shouted (string/ascii-upper (user :name))))
+shouted
+# => @["ADA" "GRACE"]
+
+# example: dotimes
+# build three labels, numbered from zero
+(def rows @[])
+(dotimes [i 3]
+  (array/push rows (string "row-" i)))
+rows
+# => @["row-0" "row-1" "row-2"]
+
+# example: when-some
+# zero is a value, so the body still runs
+(when-some [qty (get {:qty 0} :qty)]
+  (* qty 10))
+# => 0
+
+# example: if-some
+# fall back when the owner is missing
+(if-some [owner (get {:owner nil} :owner)]
+  (string "owned by " owner)
+  "unowned")
+# => "unowned"
+
+# example: cond->
+# add a role for admins and a nickname when there is none
+(def admin? true)
+(def nick nil)
+(cond-> {:name "Ada"}
+  admin? (assoc :role :admin)
+  (nil? nick) (assoc :nick "ada"))
+# => {:name "Ada" :nick "ada" :role :admin}
+
+# example: cond->>
+# keep only the names longer than three letters, after upper-casing
+(def words ["ada" "grace" "alan"])
+(cond->> words
+  true (mapv string/ascii-upper)
+  true (filterv |(> (length $) 3)))
+# => ["GRACE" "ALAN"]
+
+# example: some->
+# follow a chain of lookups and stop at the first nil
+(some-> {:user {:email "ada@example.com"}}
+        (get :user)
+        (get :email)
+        string/ascii-upper)
+# => "ADA@EXAMPLE.COM"
+
+# example: some->>
+# a missing link gives nil instead of an error
+(some->> {:user {}}
+         (get :user)
+         (get :email)
+         string/ascii-upper)
+# => nil
+
+# example: some?
+# keep the values that are not nil (false is a value)
+(filterv some? [1 nil false 2])
+# => [1 false 2]
+
+# example: ->
+# read a pipeline top to bottom: the value goes in first
+(-> {:name "Ada"}
+    (assoc :role :admin)
+    (get :role))
+# => :admin
+
+# example: ->>
+# the value goes in last, which suits map, filter and reduce
+(->> "  Ada Lovelace  "
+     string/trim
+     (string/split " "))
+# => @["Ada" "Lovelace"]
+
+# example: ->>
+# total the even squares
+(->> [1 2 3 4 5 6]
+     (filter even?)
+     (map |(* $ $))
+     (reduce + 0))
+# => 56
+
+# example: conj
+# add to the end of a tuple; the original stays the same
+(conj [1 2] 3)
+# => [1 2 3]
+
+# example: conj
+# add a key and value pair to a struct
+(conj {:a 1} [:b 2])
+# => {:b 2 :a 1}
+
+# example: into
+# pour the pairs into a map
+(into {:a 1} [[:b 2] [:c 3]])
+# => {:b 2 :c 3 :a 1}
+
+# example: vec
+# turn any sequence into a tuple
+(vec (filter odd? [1 2 3 4 5]))
+# => [1 3 5]
+
+# example: mapv
+# upper-case every name, returning a tuple
+(mapv string/ascii-upper ["ada" "grace"])
+# => ["ADA" "GRACE"]
+
+# example: filterv
+# keep the names longer than three letters
+(filterv |(> (length $) 3) ["ada" "grace" "alan"])
+# => ["grace" "alan"]
+
+# example: str
+# join values into one string; nil contributes nothing
+(str "order #" 42 " total " nil "!")
+# => "order #42 total !"
+
+# example: rest
+# everything after the first item
+(rest [1 2 3])
+# => [2 3]
+
+# example: second
+# the second item of a pair
+(second ["Ada" "Lovelace"])
+# => "Lovelace"
+
+# example: assoc
+# add a role to a user; the original map is unchanged
+(assoc {:name "Ada"} :role :admin)
+# => {:name "Ada" :role :admin}
+
+# example: assoc
+# change two keys at once
+(assoc {:name "Ada" :role :guest} :role :admin :active true)
+# => {:name "Ada" :role :admin :active true}
+
+# example: dissoc
+# drop a key
+(dissoc {:a 1 :b 2} :a)
+# => {:b 2}
+
+# example: assoc-in
+# set a value deep inside nested maps
+(assoc-in {:db {:port 80}} [:db :host] "localhost")
+# => {:db {:host "localhost" :port 80}}
+
+# example: adjust
+# count one more hit, returning a new map
+(adjust {:hits 1} :hits inc)
+# => {:hits 2}
+
+# example: adjust-in
+# bump a counter at a path
+(adjust-in {:stats {:views 9}} [:stats :views] inc)
+# => {:stats {:views 10}}
+
+# example: select-keys
+# keep only the fields a response should show
+(select-keys {:id 1 :name "Ada" :password "x"} [:id :name])
+# => {:id 1 :name "Ada"}
+
+# example: zipmap
+# pair two lists into a map
+(zipmap [:a :b] [1 2])
+# => {:b 2 :a 1}
+
+# example: reduce-kv
+# total the values of a map
+(reduce-kv (fn [acc k v] (+ acc v)) 0 {:apples 3 :pears 4})
+# => 7
+
+# example: hash-map
+# build a map from alternating keys and values
+(hash-map :a 1 :b 2)
+# => {:b 2 :a 1}

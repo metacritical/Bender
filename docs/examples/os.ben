@@ -1,0 +1,31 @@
+# Examples for the os/ functions (AI-authored). Only side-effect-free calls are
+# shown: no processes, no files, no network. os/time and os/clock vary per run, so
+# their examples check a property of the value (a number, a date table) instead.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: os/time
+# the current time is after 2023 (seconds since the epoch)
+(def now (os/time))
+(and (number? now) (> now 1700000000))
+# => true
+
+# example: os/clock
+# CPU time used so far is a number
+(def t0 (os/clock))
+(number? (os/clock))
+# => true
+
+# example: os/date
+# break epoch zero into a table of fields
+(struct? (os/date 0 true))
+# => true
+
+# example: os/getenv
+# read a variable, with a fallback when it is unset
+(os/getenv "BENDER_DOC_EXAMPLE_UNSET_VARIABLE" "fallback")
+# => "fallback"
+
+# example: os/arch
+# the architecture name is a keyword
+(keyword? (os/arch))
+# => true

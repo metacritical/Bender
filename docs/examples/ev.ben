@@ -1,0 +1,46 @@
+# Examples for the ev/ event loop (AI-authored). Channels pass values between
+# tasks; the examples keep the output deterministic by reading in a fixed order.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: ev/chan
+# a channel that buffers two messages
+(def inbox (ev/chan 10))
+(ev/give inbox "ada")
+(ev/give inbox "grace")
+[(ev/take inbox) (ev/take inbox)]
+# => ["ada" "grace"]
+
+# example: ev/give
+# send one message and receive it
+(def pipe (ev/chan 1))
+(ev/give pipe :ping)
+(ev/take pipe)
+# => :ping
+
+# example: ev/take
+# wait for a result that a task sends later
+(def results (ev/chan 3))
+(ev/go (fn [] (ev/give results 42)))
+(ev/take results)
+# => 42
+
+# example: ev/go
+# three tasks each send a square; read them in sorted order
+(def squares (ev/chan 3))
+(each n [1 2 3]
+  (ev/go (fn [] (ev/give squares (* n n)))))
+(sort @[(ev/take squares) (ev/take squares) (ev/take squares)])
+# => @[1 4 9]
+
+# example: ev/sleep
+# pause the current task briefly
+(ev/sleep 0.01)
+(ev/sleep 0.01)
+:awake
+# => :awake
+
+# example: ev/try-take
+# an empty channel gives nil instead of waiting
+(def mailbox (ev/chan 1))
+(ev/try-take mailbox)
+# => nil

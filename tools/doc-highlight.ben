@@ -1,0 +1,60 @@
+# doc-highlight.ben -- syntax highlighting for Bender code in `bender doc` (AI-authored).
+#
+# `highlight` turns a source string into HTML with semantic spans, done at
+# generation time so the site needs no JavaScript. Classes:
+#   tok-com      comments (# to end of line)
+#   tok-str      string literals
+#   tok-num      numbers
+#   tok-kwd      :keywords
+#   tok-special  special forms (def, fn, if, do, set, while, ...)
+#   tok-kw       core macros (defn, let, when, cond, ->, ...)
+#   tok-sym      other symbols
+#   tok-paren    brackets and braces
+# Everything else is HTML-escaped and left unwrapped.
+
+(defn- escape [s]
+  (->> (string s)
+       (string/replace-all "&" "&amp;")
+       (string/replace-all "<" "&lt;")
+       (string/replace-all ">" "&gt;")
+       (string/replace-all "\"" "&quot;")))
+
+(def- special-forms
+  {"def" true "var" true "fn" true "if" true "do" true "quote" true
+   "quasiquote" true "unquote" true "splice" true "set" true "while" true
+   "break" true "upscope" true})
+
+(def- macros
+  {"defn" true "defn-" true "defmacro" true "defmacro-" true "def-" true "var-" true
+   "let" true "when" true "unless" true "cond" true "case" true "if-let" true
+   "when-let" true "if-some" true "when-some" true "if-not" true "and" true "or" true
+   "->" true "->>" true "cond->" true "cond->>" true "some->" true "some->>" true
+   "doseq" true "dotimes" true "letfn" true "for" true "loop" true "each" true
+   "import" true "defmulti" true "assert" true "seq" true})
+
+(defn- span [cls text]
+  (string "<span class=\"tok-" cls "\">" (escape text) "</span>"))
+
+(defn- classify
+  "The span for one bare word: keyword, number, special form, macro or symbol."
+  [w]
+  (cond
+    (string/has-prefix? ":" w) (span "kwd" w)
+    (scan-number w) (span "num" w)
+    (get special-forms w) (span "special" w)
+    (get macros w) (span "kw" w)
+    (span "sym" w)))
+
+(def- tokens
+  (peg/compile
+    ~{:comment (cmt (<- (* "#" (any (if-not "\n" 1)))) ,|(span "com" $))
+      :string (cmt (<- (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) "\"")) ,|(span "str" $))
+      :paren (cmt (<- (set "()[]{}")) ,|(span "paren" $))
+      :word (cmt (<- (some (if-not (set " \t\r\n()[]{}\"';,#`") 1))) ,classify)
+      :one (cmt (<- 1) ,escape)
+      :main (% (any (+ :comment :string :paren :word :one)))}))
+
+(defn highlight
+  "HTML for the Bender source `code`, with the tok-* spans described above."
+  [code]
+  (or (first (peg/match tokens (string code))) ""))

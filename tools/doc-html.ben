@@ -10,6 +10,7 @@
 (import ./doc-markdown :as md)
 (import ./doc-search :as search)
 (import ./doc-assets :as assets)
+(import ./doc-highlight :as hl)
 
 # --- names, ids and links ---------------------------------------------------
 
@@ -98,6 +99,21 @@
                 (string "<code>" (md/escape lbl) "</code>"))
               "</p>"))))
 
+# Runnable examples: `# => VALUE` is the result shown. Skipped examples
+# (`# => :skip`) show their code only.
+(defn- example-html [ex]
+  (string "<div class=\"example\"><pre class=\"code\"><code class=\"lang-bender\">"
+          (hl/highlight (ex :code)) "</code></pre>"
+          (if (ex :skip) ""
+            (string "<pre class=\"result\"><code>" (md/escape (string "=> " (ex :expected))) "</code></pre>"))
+          "</div>"))
+
+(defn- examples-html [exs]
+  (if (empty? exs)
+    ""
+    (string "<div class=\"examples\"><h4>Examples</h4>"
+            (string/join (map example-html exs) "") "</div>")))
+
 (defn- item-html [site render-doc item]
   (def id (item-id (item :name)))
   (string "<section class=\"item\" id=\"" id "\"><h3><a class=\"anchor\" href=\"#" id "\">" (md/escape (item :name)) "</a>"
@@ -106,6 +122,7 @@
           (if (empty? (or (item :doc) ""))
             "<p class=\"nodoc\">No documentation.</p>"
             (string "<div class=\"doc\">" (render-doc (item :doc)) "</div>"))
+          (examples-html (or (item :examples) @[]))
           (or (source-ref site item) "")
           "</section>"))
 
@@ -115,6 +132,7 @@
   (page site (module-href m) (m :title)
         (string "<h1>" (md/escape (m :title)) "</h1>\n"
                 (if (empty? (or (m :doc) "")) "" (string "<div class=\"doc\">" (render-doc (m :doc)) "</div>\n"))
+                (if (m :overview) (string "<div class=\"overview\">" (render-doc (m :overview) true) "</div>\n") "")
                 "<p class=\"muted\">" (length items) " names"
                 (if (pos? undocumented) (string ", " undocumented " without documentation") "") ".</p>\n"
                 "<h2>Names</h2><ul class=\"names\">"

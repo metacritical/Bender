@@ -1,0 +1,70 @@
+# doc-examples.ben -- runnable examples for `bender doc` (AI-authored).
+#
+# An example file docs/examples/<group>.ben holds one or more blocks:
+#
+#   # example: assoc
+#   (assoc {:name "Ada"} :role :admin)
+#   # => {:name "Ada" :role :admin}
+#
+# `# example: NAME` names the documented binding. The lines after it up to the
+# next marker are the code; the last expression is the result. Optional setup
+# `def`s may come first. `# => VALUE` is the expected result, written as Bender
+# data. Other `#` lines are comments and stay in the shown code.
+#
+# The site shows each block under its binding; test/suite-doc-examples.ben
+# evaluates every block and compares the result with `deep=`.
+
+(def- marker (peg/compile ~(* "# example:" (any " ") (<- (some (if-not (set " \t\r") 1))))))
+(def- expected-line (peg/compile ~(* "# =>" (any " ") (<- (any 1)))))
+
+(defn- example-name [line]
+  (when-let [[name] (peg/match marker (string/trim line))] name))
+
+(defn- expected-text [line]
+  (when-let [[text] (peg/match expected-line (string/trim line))] (string/trim text)))
+
+(defn- trim-blank-lines [ls]
+  (->> ls (drop-while |(empty? (string/trim $))) reverse
+       (drop-while |(empty? (string/trim $))) reverse))
+
+(defn- block-record [file block]
+  (def lines (block :lines))
+  (def expected (first (filter truthy? (map expected-text lines))))
+  (def code (string/join (trim-blank-lines (filter |(not (expected-text $)) lines)) "\n"))
+  {:name (block :name) :file file :line (block :line) :code code
+   :expected expected :skip (= expected ":skip")})
+
+(defn parse-examples
+  "The examples in the text of one example file: [{:name :file :line :code :expected :skip} ...].
+  `:expected` is the text after `# =>`; `:skip` is true for `# => :skip`."
+  [file text]
+  (def blocks
+    (reduce (fn [acc [i l]]
+              (let [name (example-name l)]
+                (cond
+                  name (do (array/push acc @{:name name :line (+ i 1) :lines @[]}) acc)
+                  (empty? acc) acc
+                  (do (array/push ((last acc) :lines) l) acc))))
+            @[] (pairs (string/split "\n" text))))
+  (map |(block-record file $) blocks))
+
+(defn- example-files
+  "Sorted .ben files directly inside `dir` (none when it is missing)."
+  [dir]
+  (if (= :directory (os/stat dir :mode))
+    (->> (os/dir dir) sort (filter |(string/has-suffix? ".ben" $)) (map |(string dir "/" $)))
+    []))
+
+(defn load-examples
+  "Table binding name -> array of its examples, from every .ben file in `dir`."
+  [dir]
+  (def index @{})
+  (each path (example-files dir)
+    (each ex (parse-examples path (string (slurp path)))
+      (put index (ex :name) (array/push (get index (ex :name) @[]) ex))))
+  index)
+
+(defn examples-for
+  "The examples of one binding name in `index`, as an array (empty when none)."
+  [index name]
+  (get index name @[]))

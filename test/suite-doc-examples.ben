@@ -1,0 +1,54 @@
+# Tests for the runnable examples behind `bender doc` (AI-authored).
+# Every block in docs/examples/*.ben is evaluated, in file order, in one shared
+# environment (the same way a REPL session would run them, so `declare` and
+# setup `def`s work). Each `# => VALUE` is parsed as Bender data and compared
+# with deep=. `# => :skip` runs the example without comparing its value.
+# Run from the repository root (the Makefile does).
+
+(import ./helper :prefix "" :exit true)
+(import ../tools/doc-examples :as dx)
+(import ../tools/doc-extract :as ex)
+(start-suite)
+
+(def dx-dir "docs/examples")
+
+# Every name a core example may document: core items plus the special forms.
+(def dx-known
+  (tabseq [it :in (ex/core-items)] (it :name) true))
+
+(def dx-files
+  (->> (os/dir dx-dir) sort (filter |(string/has-suffix? ".ben" $)) (map |(string dx-dir "/" $))))
+
+(def dx-failures @[])
+
+(defn dx-fail [msg] (array/push dx-failures msg))
+
+(defn dx-check-one
+  "Evaluate one example and record a failure when its value differs from `# =>`."
+  [e]
+  (def where (string (e :file) ":" (e :line) " example " (e :name)))
+  (unless (dx-known (e :name))
+    (dx-fail (string where ": no binding named " (e :name))))
+  (def [ok actual] (protect (eval-string (e :code))))
+  (def [parsed-ok expected] (if (empty? (e :expected)) [false nil] (protect (parse (e :expected)))))
+  (cond
+    (not ok) (dx-fail (string where ": evaluation raised " actual))
+    (e :skip) nil
+    (empty? (e :expected)) (dx-fail (string where ": no `# =>` line"))
+    (not parsed-ok) (dx-fail (string where ": expected text does not parse: " (e :expected)))
+    (not (deep= expected actual))
+    (dx-fail (string where ": expected " (string/format "%q" expected)
+                     " but got " (string/format "%q" actual)))
+    nil))
+
+(var dx-count 0)
+(each path dx-files
+  (each ex (dx/parse-examples path (string (slurp path)))
+    (set dx-count (+ dx-count 1))
+    (dx-check-one ex)))
+
+(assert (> dx-count 100) (string "expected over 100 examples, found " dx-count))
+(assert (empty? dx-failures)
+        (string (length dx-failures) " example(s) failed:\n  " (string/join dx-failures "\n  ")))
+
+(end-suite)

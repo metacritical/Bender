@@ -23,6 +23,7 @@
 (import ./doc-extract :as ex)
 (import ./doc-markdown :as md)
 (import ./doc-html :as html)
+(import ./doc-examples :as dx)
 
 (def- blurbs
   {"core" "Special forms, macros and functions available everywhere without a prefix."
@@ -102,6 +103,17 @@
             :title (string/replace-all "`" "" (or (md/title text) base))}))
        (md-files dir)))
 
+(defn- overview-of
+  "The module overview from docs/modules/<id>.md, or nil when there is none."
+  [docs id]
+  (let [path (string docs "/modules/" id ".md")]
+    (when (os/stat path) (string (slurp path)))))
+
+(defn- with-examples
+  "Module `m` with each item given the examples of its name from `index`."
+  [index m]
+  (assoc m :items (map |(assoc $ :examples (dx/examples-for index ($ :name))) (m :items))))
+
 (defn build-site
   "The documentation model for the options table `o`."
   [o]
@@ -112,11 +124,16 @@
                 (array/concat (guides-in docs "Guides" "")
                               (if (o :internals) (guides-in (string docs "/internals") "Internals" "internals-") []))
                 []))
+  (def examples (if core? (dx/load-examples (string docs "/examples")) @{}))
+  (def core-mods
+    (if core?
+      (map |(with-examples examples (assoc $ :overview (overview-of docs ($ :id))))
+           (core-modules (ex/core-items)))
+      []))
   {:title (get o :title (if core? (string "Bender " bender/version) "Documentation"))
    :source-url (o :source-url)
    :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 2) ($ :title)] guides)
-   :modules (array/concat @[] (if core? (core-modules (ex/core-items)) [])
-                          (project-modules paths (o :all)))})
+   :modules (array/concat @[] core-mods (project-modules paths (o :all)))})
 
 # --- output -----------------------------------------------------------------
 

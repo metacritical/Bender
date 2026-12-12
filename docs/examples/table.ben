@@ -1,0 +1,64 @@
+# Examples for the table/ functions (AI-authored). Tables are mutable maps.
+# Each block: `# example: NAME`, the code, then `# => VALUE` (the expected result).
+
+# example: table/new
+# a table with room for eight keys, then one added
+(def cache (table/new 8))
+(put cache :hits 0)
+cache
+# => @{:hits 0}
+
+# example: table/clone
+# a copy you can change without touching the original
+(def original @{:a 1})
+(def copy (table/clone original))
+(put copy :a 99)
+[(original :a) (copy :a)]
+# => [1 99]
+
+# example: table/to-struct
+# freeze a table into an immutable struct
+(table/to-struct @{:name "Ada" :role :admin})
+# => {:name "Ada" :role :admin}
+
+# example: table/getproto
+# read the prototype a table inherits from
+(table/getproto (table/setproto @{:name "rex"} @{:kind :animal}))
+# => @{:kind :animal}
+
+# example: table/setproto
+# a dog inherits legs from its animal prototype
+(def animal @{:legs 4})
+(def dog (table/setproto @{:name "rex"} animal))
+[(dog :name) (dog :legs)]
+# => ["rex" 4]
+
+# example: table/rawget
+# rawget looks only at the table itself, not its prototype
+(def child (table/setproto @{:a 1} @{:b 2}))
+[(table/rawget child :b) (child :b)]
+# => [nil 2]
+
+# example: update
+# count one more apple in place (update mutates)
+(def stock @{:apples 3})
+(update stock :apples dec)
+(stock :apples)
+# => 2
+
+# example: update-in
+# bump a counter at a path in place
+(def warehouse @{:stock @{:apples 3}})
+(update-in warehouse [:stock :apples] inc)
+(warehouse :stock)
+# => @{:apples 4}
+
+# example: adjust
+# the same change as a copy: the original keeps its value
+(adjust @{:apples 3} :apples dec)
+# => @{:apples 2}
+
+# example: adjust-in
+# a copy with a nested counter changed
+(adjust-in @{:stock @{:apples 3}} [:stock :apples] inc)
+# => @{:stock @{:apples 4}}
