@@ -84,6 +84,34 @@
   (for i 0 n (put out i (bxor (m-lsr (a i) s) (m-lsr (a i) 7))))
   out)
 
+# Literal loop bounds (step 3): index ranges proven once at entry, the
+# checked twin for short receivers; a literal start counting down; a bound
+# an enclosing loop rewrites.
+(defn b-lit [a b]
+  (for i 0 6 (put b i (+ (* 2 (a i)) (b i))))
+  b)
+(defn b-pairs [xs vs]
+  (for i 0 4
+    (for j (+ i 1) 4
+      (def dx (- (xs i) (xs j)))
+      (put vs i (- (vs i) (/ dx (* dx dx))))
+      (put vs j (+ (vs j) (/ dx (* dx dx))))))
+  vs)
+(defn b-down [a]
+  (var acc 0)
+  (var i 6)
+  (while (> i 0)
+    (-- i)
+    (+= acc (* i (a i))))
+  acc)
+(defn b-grow [a]
+  (var acc 0)
+  (var n 2)
+  (for k 0 3
+    (for i 0 n (+= acc (a i)))
+    (set n (+ n 2)))
+  acc)
+
 (defn guarded [lbl f]
   (def fb (fiber/new f :e))
   (def r (resume fb))
@@ -217,7 +245,27 @@
   (put b 3 1.25)
   (show "rot-arg" (guarded "rot-arg" (fn [] (c-rot b (array/new-filled 8 nil) 8 11)))))
 
+(defn lit-runs []
+  (each n [8 6 5 0]
+    (def a (array/new-filled n 1.5))
+    (def b (array/new-filled n -0.0))
+    (show (string "lit " n) (guarded (string "lit " n) (fn [] (b-lit a b))) b)
+    (def c (array/new-filled (max n 1) 1))
+    (show (string "lit-short-b " n) (guarded (string "lit-short-b " n) (fn [] (b-lit @[1 2 3 4 5 6 7] c))) c))
+  (show "lit-tuple" (guarded "lit-tuple" (fn [] (b-lit [1 2 3 4 5 6] (array/new-filled 6 0)))))
+  (show "lit-alias" (let [a @[1 2 3 4 5 6]] (b-lit a a)))
+  (each xs [@[1 2.5 4 8] @[1 1 1 1] @[0 -0.0 q1 math/inf] @[1 2 3]]
+    (def vs (array/new-filled 4 0.25))
+    (show (string "pairs " (length xs)) (guarded "pairs" (fn [] (b-pairs xs vs))) vs))
+  (show "pairs-short-vs" (guarded "pairs-short-vs" (fn [] (b-pairs @[1 2 3 4] @[0 0 0]))))
+  (show "down" (b-down @[1 2 3 4 5 6]))
+  (show "down-short" (guarded "down-short" (fn [] (b-down @[1 2 3]))))
+  (show "down-poison" (guarded "down-poison" (fn [] (b-down @[1 2 :x 4 5 6]))))
+  (show "grow" (b-grow @[1 2 3 4 5 6]))
+  (show "grow-short" (guarded "grow-short" (fn [] (b-grow @[1 2 3 4 5])))))
+
 (defn all-runs []
+  (lit-runs)
   (rot-runs)
   (advance-runs)
   (inner-runs)

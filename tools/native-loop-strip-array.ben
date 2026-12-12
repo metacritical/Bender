@@ -36,6 +36,8 @@
 # charged: they are pure, so the swap is unobservable, and an exit after a
 # failed guard leaves the poll to the boxed op.
 
+(import ./native-loop-strip-bounds :as bounds)
+
 (defn- elems [slot] (string "nxls_e" slot "_"))
 (defn- ref-local [slot] (string "nxls_r" slot "_"))
 (defn- cfg-member? [xs x] (not (nil? (find (fn [y] (= x y)) xs))))
@@ -145,14 +147,19 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
 }
 #endif``)
 
-(defn- index-guard [out key-local recv xb &opt known]
+(defn- index-guard [out key-local recv xb &opt known free]
   # Exact bender_checkint + range (nxls_key_ above). AI-authored (Phase 3h
   # step 8): a key with an integer fact (tools/native-loop-strip-range.ben)
   # is its int64 shadow (a negative one fails the unsigned compare, as
-  # nxls_key_'s -1 does; -0.0 is 0 in both).
+  # nxls_key_'s -1 does; -0.0 is 0 in both). AI-authored (whole-nest regions
+  # step 3): `free`, the range was proven at entry
+  # (tools/native-loop-strip-bounds.ben).
   (out "  int64_t nxls_kv_ = " (if known (string key-local "l") (string "nxls_key_(" key-local ")")) ";")
-  (out "  if ((uint64_t)nxls_kv_ >= (uint64_t)" (cnt recv) ") goto " xb ";")
+  (if free nil (out "  if ((uint64_t)nxls_kv_ >= (uint64_t)" (cnt recv) ") goto " xb ";"))
   (out "  int32_t nxls_ix_ = (int32_t)nxls_kv_;"))
+
+(defn- imm-guard [out p pc idx recv xb]
+  (if (bounds/free? p pc recv) nil (out "  if (" idx " >= " (cnt recv) ") goto " xb ";")))
 
 (defn- known? [p pc slot]
   (def kf (p :int-facts))
@@ -167,9 +174,10 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (def recv (args 1))
   (out "{")
   (def ix (if (if (= op 'inim) true (if (= op 'geti) true (= op 'calli)))
-            (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+            (do (imm-guard out p pc (string (args 2)) recv xb)
                 (string (args 2)))
-            (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2))) "nxls_ix_")))
+            (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2)) (bounds/free? p pc recv))
+                "nxls_ix_")))
   # A byte element is an integer number (bender_wrap_integer of the byte).
   (out "  double nxls_rv_;")
   (if (p :bytes)
@@ -215,9 +223,10 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (def dst (args 0))
   (out "{")
   (def ix (if (if (= op 'inim) true (if (= op 'geti) true (= op 'calli)))
-            (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+            (do (imm-guard out p pc (string (args 2)) recv xb)
                 (string (args 2)))
-            (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2))) "nxls_ix_")))
+            (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2)) (bounds/free? p pc recv))
+                "nxls_ix_")))
   # A byte element is a number, never a container.
   (if (p :bytes) (out "  if (" (byte? recv) ") goto " xb ";"))
   (out "  Bender nxls_el_ = " (elems recv) "[" ix "];")
@@ -254,8 +263,9 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
     (do
       (out "if (" (byte? recv) ") {")
       (def ix (if (= 'put (row :op))
-                (do (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1))) "nxls_ix_")
-                (do (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+                (do (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)) (bounds/free? p pc recv))
+                    "nxls_ix_")
+                (do (imm-guard out p pc (string (args 2)) recv xb)
                     (string (args 2)))))
       (out "  if (!(__builtin_isgreaterequal(" val ", -2147483648.0) && __builtin_islessequal(" val ", 2147483647.0))) goto " xb ";")
       (out "  if ((double)(int32_t)" val " != " val ") goto " xb ";")
@@ -268,8 +278,8 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   # 0 where that helper takes its barrier path or under the commit probe.
   (out "if (NXLS_DIRECT_PUT) {")
   (if (= 'put (row :op))
-    (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)))
-    (out "  if (" (string (args 2)) " >= " (cnt recv) ") goto " xb ";"))
+    (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)) (bounds/free? p pc recv))
+    (imm-guard out p pc (string (args 2)) recv xb))
   (out "  ((Bender *)" (elems recv) ")[" (if (= 'put (row :op)) "nxls_ix_" (string (args 2))) "] = bender_wrap_number(" val ");")
   (out "} else {")
   (if (= 'put (row :op))

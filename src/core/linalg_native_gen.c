@@ -43887,7 +43887,7 @@ if (!lanxls_inrange_(lanxls_d3_, -2147483648.0, 2147483647.0, 0, &lanxls_d3_l)) 
 lanxls_nx_29_39_spec_probe_[1]++;
 #endif
 return lanxls_nx_29_39_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_inrange_(lanxls_d8_, 0.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_29_39_spec_probe_[1]++;
 #endif
@@ -72704,7 +72704,7 @@ if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) 
 lanxls_nx_74_43_spec_probe_[1]++;
 #endif
 return lanxls_nx_74_43_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, -2147483648.0, 2147483647.0, 0, &lanxls_d13_l)) {
+if (!lanxls_inrange_(lanxls_d13_, 0.0, 2147483647.0, 0, &lanxls_d13_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_74_43_spec_probe_[1]++;
 #endif
@@ -139771,7 +139771,7 @@ if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) 
 lanxls_nx_162_2_spec_probe_[1]++;
 #endif
 return lanxls_nx_162_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_inrange_(lanxls_d8_, 0.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_162_2_spec_probe_[1]++;
 #endif
@@ -148558,7 +148558,7 @@ double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
 double lanxls_d9_ = bender_unwrap_number(s[9]);
 int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d23_, -2147483648.0, 2147483647.0, 0, &lanxls_d23_l)) {
+if (!lanxls_inrange_(lanxls_d23_, 0.0, 2147483647.0, 0, &lanxls_d23_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_220_37_spec_probe_[1]++;
 #endif
@@ -152587,7 +152587,7 @@ double lanxls_d15_ = 0.0;
 int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
 double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d10_, -2147483648.0, 2147483647.0, 0, &lanxls_d10_l)) {
+if (!lanxls_inrange_(lanxls_d10_, 0.0, 2147483647.0, 0, &lanxls_d10_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_223_61_spec_probe_[1]++;
 #endif
@@ -159908,7 +159908,7 @@ if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) 
 lanxls_nx_229_22_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_22_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d11_, -2147483648.0, 2147483647.0, 0, &lanxls_d11_l)) {
+if (!lanxls_inrange_(lanxls_d11_, 0.0, 2147483647.0, 0, &lanxls_d11_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_22_spec_probe_[1]++;
 #endif
@@ -161177,7 +161177,7 @@ if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) 
 lanxls_nx_229_27_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_27_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d15_, -2147483648.0, 2147483647.0, 0, &lanxls_d15_l)) {
+if (!lanxls_inrange_(lanxls_d15_, 0.0, 2147483647.0, 0, &lanxls_d15_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_27_spec_probe_[1]++;
 #endif

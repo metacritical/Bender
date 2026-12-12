@@ -52,6 +52,8 @@
 # AI-authored (Phase 3h step 7): inner loops of whole loop nests.
 (import ./native-loop-strip-nest :as nest)
 (import ./native-loop-strip-recv :as recv)
+# AI-authored (whole-nest regions, step 3): header guesses, entry-proven ranges.
+(import ./native-loop-strip-bounds :as bounds)
 
 (defn plan [d eligible skip] (lsp/plan d eligible skip))
 
@@ -466,6 +468,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (out (p :spec-counter) "[1]++;")
       (out "#endif")
       (out (p :generic-call) "}")))
+  (bounds/entry out p)
   # AI-authored (Phase 3h): the executor invocation's borrowed poll view
   # (bender-native-inline.h), shared with the executor's own polls.
   (out "const BenderNativePollView *nxls_vp_ = bender_native_poll_cache_view(nxls_pc_);")
@@ -604,11 +607,12 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (++ pc))
   # The generic twin of a speculative strip says so (and is not counted as
   # a strip of its own by the suites).
-  (out (if (p :generic) "/* Generic twin of the speculative loop strip" "/* General unboxed loop strip")
+  (out (if (p :generic) "/* Generic twin of the speculative loop strip"
+         (if (p :checked) "/* Checked twin of the speculative loop strip" "/* General unboxed loop strip"))
        " at an original bytecode loop header (pcs "
        (string h) ".." (string l) "). */")
   (out "static __attribute__((noinline)) NXLS_STRICT_FP int32_t " (fname p tag) (if (p :bytes) "_b" "")
-       (if (p :generic) "_g" "")
+       (if (p :generic) "_g" "") (if (p :checked) "_c" "")
        "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_"
        (if (p :calls) ", BenderFiber *f" "") ", BenderNativePollCache *nxls_pc_) {")
   (out "#pragma STDC FP_CONTRACT OFF")
@@ -775,7 +779,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
           (if (lsp/compare-imm-ops (row :op)) (put compared ((row :uses) 0) true)))
         (eachp [slot g] (p :guards)
           (if (if (= g :num) (if (written slot) true (compared slot)) false)
-            (put hc slot [-2147483648 2147483647 false])))
+            (put hc slot (bounds/candidate p slot (written slot)))))
         (put p :hcands hc)
         (put p :spec flag)
         (def spec (lsi/facts p))
@@ -804,7 +808,15 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
               (put p :hcands hc)
               (put p :int-facts (lsi/facts p))
               (put p :hcands nil)
+              # A variant with entry-proven ranges falls back to its checked twin.
+              (def bp (bounds/plan p (fn [pc] (lsc/emits? p pc))))
+              (if bp
+                (do (put p :checked true) (emit-function out p tag) (put p :checked nil)
+                    (put p :checked-call (string "return " f "_c(s, d, nxls_counts_" (if (p :calls) ", f" "") ", nxls_pc_);"))
+                    (put p :bounds bp)))
               (emit-function out p tag)
+              (put p :bounds nil)
+              (put p :checked-call nil)
               (put p :spec nil)
               (put p :spec-counter nil))
           (emit-function out p tag))))

@@ -25,7 +25,7 @@ BENDER_NO_PROFILE=1 ./build/bender "test/$fx.ben" >"$root/$fx.interp" </dev/null
 grep -q '^quantum ' "$root/$fx.interp" || { echo "fixture printed no quantum line" >&2; exit 1; }
 BENDER_NO_PROFILE=1 BENDER_NATIVE_LOOP_STRIP_LOG=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -c -o "$root/$fx" >"$root/$fx.build.log" 2>&1
-loops="p-advance i-dot i-scale i-axpy i-roots d-search c-rot"
+loops="p-advance i-dot i-scale i-axpy i-roots d-search c-rot b-lit b-pairs b-down b-grow"
 for name in $loops; do
     grep -q "loop-strip $name [0-9]*\.\.[0-9]* admitted" "$root/$fx.build.log" ||
         { echo "$name: no admitted strip" >&2; exit 1; }
@@ -36,6 +36,10 @@ nc="$root/$fx-native/native.c"
 grep -q 'nxls_sk_' "$nc" && { echo "generated code still checks the call condition per read" >&2; exit 1; }
 grep -q 'if (nxls_done_ >= nxls_cap_ - nxls_last_) goto' "$nc" &&
     { echo "generated code still checks the chunk per read" >&2; exit 1; }
+# Step 3: literal-bound strips prove their index ranges at entry and fall
+# back to a checked twin.
+grep -q '_ <= 5) return nxls_nx_[0-9]*_[0-9]*_c(s, d, nxls_counts_' "$nc" ||
+    { echo "generated code lacks an entry-proven index range" >&2; exit 1; }
 BENDER_NO_PROFILE=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -o "$root/$fx" >"$root/$fx.link.log" 2>&1
 run() {

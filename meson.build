@@ -667,6 +667,7 @@ install_data(
   'tools/native-loop-strip-call.ben',
   'tools/native-loop-strip-call-emit.ben',
   'tools/native-loop-strip-nest.ben',
+  'tools/native-loop-strip-bounds.ben',
   'tools/native-loop-strip-recv.ben',
   'tools/native-format-fusion.ben',
   'tools/native-tvec-bounds.ben',

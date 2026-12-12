@@ -1,0 +1,183 @@
+# AI-authored (whole-nest regions, step 3): index range checks proven once at
+# entry for the speculative variant of a general unboxed loop strip
+# (tools/native-loop-strip.ben; range facts tools/native-loop-strip-range.ben).
+#
+# Header candidates. A speculative strip guesses integer facts for its
+# loop-carried and compared numeric slots at H, guards them at entry (else
+# the generic twin runs) and keeps only what every latch re-establishes. The
+# guess was the int32 range. A slot whose every definition that can reach H
+# from outside the region (before H; after L too inside an enclosing loop) is
+# an integer `ldi` (a `for` start or a literal bound loaded before the loop)
+# now guesses from those immediates: [min, max] when the region never writes
+# the slot, [min, INT32_MAX] when it does. The guess changes
+# only which facts are tried; the entry guard and the latch fixpoint are as
+# before, so a wrong guess costs speed, never exactness.
+#
+# Entry-proven index checks. In the speculative variant, a read or write of a
+# fixed receiver (an ARRAY/TUPLE/BUFFER/STRING slot the region never
+# rewrites, so its count is the entry count) whose key has a fact [lo, hi]
+# with lo >= 0 (or whose immediate index is k) needs `key < count` only if
+# hi (k) can reach the count. `plan` collects, per receiver, the largest
+# such hi; the variant tests `count > hi` once at entry for each, and on any
+# failure runs the checked twin (<name>_c: the same speculative strip with
+# every per-access range check), so a short receiver costs one compare, not
+# a refusal. Inside, those accesses index without a range check: the fact
+# holds at the access and the count cannot change while the strip runs (no
+# Bender code runs inside it, its writes are in range, nothing grows or
+# shrinks a receiver). Element type checks, polls and every other guard are
+# unchanged.
+#
+# Written without gensym-producing macros: loaded for every strip.
+
+(def- i32-lo -2147483648)
+(def- i32-hi 2147483647)
+(def- hi-max 1048576)
+(def- reads {'call1 :slot 'calli :imm 'in :slot 'get :slot 'inim :imm 'geti :imm})
+(def- writes {'put :slot 'puti :imm})
+
+(defn- defines? [row slot]
+  (def ds (row :defs))
+  (var hit false)
+  (var i 0)
+  (if ds (while (< i (length ds)) (if (= (ds i) slot) (set hit true)) (++ i)))
+  hit)
+
+(defn- linear-ldi
+  "The immediate of the `ldi` that defines slot on the straight-line code
+  falling into H (no other edge enters it from outside the region), or nil."
+  [rows h l slot]
+  (def side @{})
+  (var q 0)
+  (while (< q (length rows))
+    (def row (rows q))
+    (def succ (if row (row :successors) nil))
+    (var i 0)
+    (if succ
+      (while (< i (length succ))
+        (def t (succ i))
+        (if (not= t (+ q 1))
+          (if (if (= t h) (<= h q l) false) nil (put side t true)))
+        (++ i)))
+    (++ q))
+  (var res nil)
+  (var go (nil? (side h)))
+  (var pc (- h 1))
+  (while (if go (>= pc 0) false)
+    (def row (rows pc))
+    (def succ (if row (row :successors) nil))
+    (var falls false)
+    (var i 0)
+    (if succ (while (< i (length succ)) (if (= (succ i) (+ pc 1)) (set falls true)) (++ i)))
+    (if (if row falls false)
+      (if (defines? row slot)
+        (do (set go false)
+            (def c (if (= 'ldi (row :op)) ((row :args) 1) nil))
+            (if (if (number? c) (if (= c (math/floor c)) (<= i32-lo c i32-hi) false) false) (set res c)))
+        (if (side pc) (set go false) (-- pc)))
+      (set go false)))
+  res)
+
+(defn- outside-ldi
+  "[lo hi] of the `ldi` immediates when they are every definition of slot
+  that can reach H from outside the region, or nil."
+  [rows h l slot]
+  # Definitions after L reach H only through an enclosing loop.
+  (var outer false)
+  (var pc (+ l 1))
+  (while (< pc (length rows))
+    (def row (rows pc))
+    (def succ (if row (row :successors) nil))
+    (var i 0)
+    (if succ (while (< i (length succ)) (if (<= (succ i) h) (set outer true)) (++ i)))
+    (++ pc))
+  (var lo nil)
+  (var hi nil)
+  (var ok true)
+  (set pc 0)
+  (while (< pc (length rows))
+    (def row (rows pc))
+    (if (if row (if (if (< pc h) true (if outer (> pc l) false)) (defines? row slot) false) false)
+      (do
+        (def c (if (= 'ldi (row :op)) ((row :args) 1) nil))
+        (if (if (number? c) (if (= c (math/floor c)) (<= i32-lo c i32-hi) false) false)
+          (do (set lo (if lo (min lo c) c)) (set hi (if hi (max hi c) c)))
+          (set ok false))))
+    (++ pc))
+  (if (if ok lo false) [lo hi] nil))
+
+(defn candidate
+  "Speculated header fact of the guarded numeric slot `slot` of strip plan p
+  (`written`: the region writes it)."
+  [p slot written]
+  (def rows (p :rows))
+  (def c (linear-ldi rows (p :H) (p :L) slot))
+  (def r (if c [c c] (outside-ldi rows (p :H) (p :L) slot)))
+  (if r
+    [(r 0) (if written i32-hi (r 1)) false]
+    [i32-lo i32-hi false]))
+
+(defn- fixed? [p r]
+  (def kind ((p :receivers) r))
+  (if (if (= kind :arr) true (= kind :seq))
+    (if (p :dyn) (nil? ((p :dyn) r)) true)
+    false))
+
+(defn- key-hi
+  "The largest index an access at pc with key operand k (slot or immediate)
+  may use, when it is proven non-negative, else nil."
+  [p pc kind k]
+  (if (= kind :imm)
+    (if (if (number? k) (>= k 0) false) k nil)
+    (do (def fs ((p :int-facts) pc))
+        (def f (if fs (fs k) nil))
+        (if (if f (>= (f 0) 0) false) (f 1) nil))))
+
+(defn- access
+  "[receiver kind key] of the read or write at pc, or nil."
+  [p pc]
+  (def row ((p :rows) pc))
+  (def op (row :op))
+  (def args (row :args))
+  (cond
+    (reads op) [(args 1) (reads op) (args 2)]
+    (writes op) [(args 0) (writes op) (if (= 'put op) (args 1) (args 2))]
+    nil))
+
+(defn plan
+  "Receiver slot -> the largest proven index of its accesses in [H, L]
+  (fixed receivers, keys proven in [0, hi] with hi < 2^20), or nil. `skip?`
+  is true at PCs another emitter lowers (inlined call sites, handle reads)."
+  [p skip?]
+  (def out @{})
+  (var pc (p :H))
+  (while (<= pc (p :L))
+    (def a (if (skip? pc) nil (access p pc)))
+    (if (if a (fixed? p (a 0)) false)
+      (do (def hi (key-hi p pc (a 1) (a 2)))
+          (if (if hi (< hi hi-max) false)
+            (if (if (nil? (out (a 0))) true (> hi (out (a 0)))) (put out (a 0) hi)))))
+    (++ pc))
+  (if (empty? out) nil out))
+
+(defn free?
+  "True when the access at pc of receiver r needs no range check: the
+  variant proved count > (p :bounds) r at entry and the key's hi is within."
+  [p pc r]
+  (def b (p :bounds))
+  (def bound (if b (b r) nil))
+  (if bound
+    (do (def a (access p pc))
+        (def hi (if a (if (= (a 0) r) (key-hi p pc (a 1) (a 2)) nil) nil))
+        (if hi (<= hi bound) false))
+    false))
+
+(defn entry
+  "The variant's entry tests (after the receivers' counts are set)."
+  [out p]
+  (def b (p :bounds))
+  (if b
+    (do (def rs (sort (keys b)))
+        (var i 0)
+        (while (< i (length rs))
+          (out "if (nxls_n" (string (rs i)) "_ <= " (string (b (rs i))) ") " (p :checked-call))
+          (++ i)))))
