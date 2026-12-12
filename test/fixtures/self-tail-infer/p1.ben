@@ -1,0 +1,7 @@
+# Self tail jump infer regression fixture (agent-generated review probe p1: tail call in a non-final branch).
+(defn f [x n] (if (> n 0) (f 7 (- n 1)) x))
+(defn user [i] (+ (f 1.5 i) 0.25))
+(defn main [& args]
+  (print (f 1.5 0))
+  (print (user 0))
+  (print (user 1)))

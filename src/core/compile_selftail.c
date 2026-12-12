@@ -53,8 +53,11 @@
  *     call per iteration.
  * The callgraph tools see a loop instead of a self call site:
  * tools/infer.ben binds every value written into a parameter slot of a
- * looping function into that parameter's type (as it bound the tcall's
- * arguments), and callgraph-emit-native keeps such loops boxed. */
+ * self-tail-looping function into that parameter's type, with the same
+ * bind-arg rule it applied to the tcall's arguments, and resets parameter
+ * slots to their entry types after each unconditional terminator (it is a
+ * single forward pass, and the moves must not reach the next branch);
+ * callgraph-emit-native keeps such loops boxed. */
 
 #ifndef BENDER_AMALG
 #include "features.h"

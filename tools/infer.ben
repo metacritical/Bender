@@ -509,21 +509,32 @@
     # to a later use (rule 2); anything later never becomes a shape.
     (var entry-end (length code))
     # AI-authored (self tail jumps): a self tail call compiles to moves
-    # into the parameter slots plus a backward jump, no longer a tcall
-    # call site. In a function with a back edge, every value written into
-    # a parameter slot is bound into that parameter's type exactly as the
-    # tcall's pushed argument was (bind-arg, sticky conflicts), and the
+    # into the parameter slots plus a backward jump to the loop header (pc
+    # 0, or 1 after the function's ldself), no longer a tcall call site.
+    # In such a function every value written into a parameter slot is
+    # bound into that parameter's type with bind-arg (the rule the tcall's
+    # pushed arguments went through, sticky conflicts included), and the
     # fixpoint rescans with the joined entry types (return type included).
+    # The moves sit right before the jump, so after every unconditional
+    # terminator each parameter slot is reset to its (joined) entry type:
+    # the next instruction in pc order is not reached from the moves, and
+    # a forward pass must not carry their types into the next branch.
+    # Only plain-symbol parameters get self tail jumps; a destructured
+    # parameter's freed slot (which a temporary may reuse) always sits
+    # behind destructuring code, so no back edge reaches pc 0 or 1 there.
     (def param-loop
       (and (not (get pfixed id)) (> (length parr) 0)
-           (some (fn [ins]
-                   (def jop (bc-compat/canonical-op (ins 0)))
-                   (cond
-                     (= jop 'jmp) (<= (ins 1) 0)
-                     (get {'jmpif true 'jmpno true 'jmpni true 'jmpnn true} jop)
-                     (<= (ins 2) 0)
-                     false))
-                 code)))
+           (do (var found false)
+               (var bpc 0)
+               (each ins code
+                 (def jop (bc-compat/canonical-op (ins 0)))
+                 (def off (cond
+                            (= jop 'jmp) (ins 1)
+                            (get {'jmpif true 'jmpno true 'jmpni true 'jmpnn true} jop) (ins 2)
+                            nil))
+                 (when (and off (<= off 0) (<= (+ bpc off) 1)) (set found true))
+                 (++ bpc))
+               found)))
     (var epc 0)
     (each eins code
       (def eop (eins 0))
@@ -844,7 +855,12 @@
             (when (not= nn (parr p))
               (put parr p nn)
               (put box :changed true)))
-          (++ p)))
+          (++ p))
+        (when (get {'jmp true 'ret true 'retn true 'err true 'tcall true} op)
+          (var q 0)
+          (while (< q (length parr))
+            (put st q (parr q))
+            (++ q))))
       (++ pc))
     # export per-scan shape state (recomputed every fixpoint round; the
     # final round's values -- computed at the stabilized pts -- are what

@@ -35,9 +35,18 @@
            "ret 6 number" "ret 7 number" "ret 8 long"
            "ptypes 1 number long" "ptypes 2 long number" "ptypes 3 number"
            "ptypes 4 number long" "ptypes 5 double" "ptypes 6 long" "ptypes 7 long"
-           "ptypes 8 long"]})
+           "ptypes 8 long"]
+   # A self tail call in a non-final branch: the parameter moves before its
+   # jmp must not leak into the next branch of the forward pass (second
+   # review). Expected: master 92cfce288, proper tail calls.
+   "p1" ["ret 1 number" "ret 2 number" "ptypes 1 number long" "ptypes 2 long"]
+   "p2" ["ret 1 number" "ret 2 number" "ret 3 long" "ret 4 number" "ret 5 long"
+         "ret 7 long" "ptypes 1 number long" "ptypes 2 number" "ptypes 3 number"
+         "ptypes 4 long" "ptypes 5 long"]
+   "p4" ["ret 1 number" "ret 2 number" "ret 3 number"
+         "ptypes 1 number number long" "ptypes 2 number" "ptypes 3 long"]})
 
-(each fixture ["app4" "app2" "app6"]
+(each fixture ["app4" "app2" "app6" "p1" "p2" "p4"]
   (def got (types-of fixture))
   (assert (deep= (tuple ;got) (tuple ;(expected fixture)))
           (string fixture " types match proper-tail-call inference: " (string/join got ", "))))
