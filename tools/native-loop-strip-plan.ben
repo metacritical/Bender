@@ -300,6 +300,16 @@
           (if (= :slot (write-ops op)) (need st (args 2) :num)))
       (if (= op 'jmpif) true (= op 'jmpno)) (need st (args 0) :bool)
       (= op 'jmp) nil
+      # AI-authored (self tail jumps): a return inside the region, the base
+      # case of a self tail loop, `(if done acc (f ...))`. The strip leaves
+      # before it, publishing the state before the ret (a cold exit, like a
+      # guard failure), and the boxed code performs the return. Its operand
+      # must hold a plain value or the untouched entry value.
+      (= op 'ret)
+      (do (def cur (st (args 0)))
+          (check (if (nil? cur) true (get {:num true :bool true :jnum true :jbool true} cur))
+                 :ret-operand)
+          (set result nil))
       (error (keyword "op-" op)))
     (put optypes pc (map (fn [u] (st u)) (row :uses)))
     (each s (row :defs) (put st s result))

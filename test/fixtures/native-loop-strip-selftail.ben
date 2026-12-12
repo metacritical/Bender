@@ -1,0 +1,77 @@
+# AI-authored differential workload: self tail loops under the general
+# unboxed loop strip. A self tail call compiles to parameter moves plus a
+# backward jump (src/core/compile_selftail.c); its base case is a `ret`
+# inside the loop region, which the strip leaves through a cold exit before
+# the ret (tools/native-loop-strip-plan.ben). Doubles print as raw IEEE
+# bits; the strip image, the no-strip image and the interpreter must print
+# byte-identical output, including the quantum-park run-length log.
+
+(defn bits [x]
+  (def b @"")
+  (buffer/push-float64 b :le x)
+  (string/join (map |(string/format "%02x" $) (reverse b)) ""))
+
+(defn show [x]
+  (cond
+    (number? x) (string "n" (bits x))
+    (indexed? x) (string "[" (string/join (map show x) " ") "]")
+    (string/format "%q" x)))
+
+(defn line [& xs] (print (string/join (map show xs) " ")))
+
+(defn outcome [f & args]
+  (try (f ;args) ([e] [:error (string e)])))
+
+(def nan (/ 0 0))
+(def inf (/ 1 0))
+
+# Returns a parameter written every iteration.
+(defn count-down [n acc] (if (= n 0) acc (count-down (- n 1) (+ acc 1))))
+# Returns an untouched entry value of any type.
+(defn keep [x n] (if (= n 0) x (keep x (- n 1))))
+# Returns booleans from two exits.
+(defn findb [i n] (if (>= i n) false (if (= (% i 7) 6) true (findb (+ i 1) n))))
+# Sign and NaN propagation through the loop-carried parameter.
+(defn negz [x n] (if (= n 0) x (negz (* x -1) (- n 1))))
+(defn nanf [x n] (if (= n 0) x (nanf (- x x) (- n 1))))
+(defn halve [a n] (if (= n 0) a (halve (/ a 2) (- n 1))))
+# Parallel assignment of three parameters.
+(defn fib-iter [a b n] (if (= n 0) a (fib-iter b (+ a b) (- n 1))))
+# Returns a value computed in the exit block.
+(defn ret-tmp [i acc] (if (= i 0) (* acc 2) (ret-tmp (- i 1) (+ acc 0.5))))
+(defn spin [n acc] (if (<= n 0) acc (spin (- n 1) (+ acc (* n 0.5)))))
+
+(line :count (count-down 0 0) (count-down 1 0) (count-down 100000 0))
+(line :keep (keep "s" 1000) (keep 1.5 1000) (keep nil 3) (keep :k 0))
+(line :findb (findb 0 1000) (findb 0 3) (findb 7 7))
+(line :negz (negz -0.0 3) (negz 0 4) (negz 2 5) (negz nan 3) (negz inf 1))
+(line :nanf (nanf inf 2) (nanf 3 2) (nanf nan 1))
+(line :halve (halve 1 30) (halve 7 3) (halve -0.0 2))
+(line :fib (fib-iter 0 1 70) (fib-iter 0.5 -1 40))
+(line :ret-tmp (ret-tmp 1000 0) (ret-tmp 0 3))
+(line :fallback-str (outcome count-down "x" 0))
+(line :fallback-nil (outcome halve nil 2))
+(line :fallback-acc (outcome count-down 3 :k))
+
+# Quantum parks inside self tail loops: the run-length log depends on every
+# back-edge poll, so it must be identical with and without the strip.
+(ev/timeslice true)
+(def log @[])
+(defn note [id]
+  (if (= (get (last log) 0) id)
+    (put (last log) 1 (+ 1 ((last log) 1)))
+    (array/push log @[id 1])))
+(def done (ev/chan 4))
+(ev/go (fn []
+  (var acc 0)
+  (for j 0 40
+    (note :a)
+    (+= acc (spin (+ 500 (* j 37)) 0))
+    (+= acc (count-down (+ 300 j) 0)))
+  (ev/give done [:a acc])))
+(ev/go (fn []
+  (for i 0 20000 (note :b))
+  (ev/give done [:b 20000])))
+(def finished @[(ev/take done) (ev/take done)])
+(line :quantum finished (length log) log)
+(ev/timeslice true)

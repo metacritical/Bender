@@ -196,5 +196,37 @@
   (assert (= 3 (length (filter |(string/has-prefix? "loop-strip-probe " $) (string/split "\n" seon))))
           "every strict-FP strip is compiled in and reports its probe"))
 
+# --- self tail loops: a ret inside the region ------------------------------
+# AI-authored. A self tail call is parameter moves plus a backward jump; its
+# base case returns from inside the loop region, which the strip leaves
+# before the ret (test/fixtures/native-loop-strip-selftail.ben).
+(def selftail-fixture "test/fixtures/native-loop-strip-selftail.ben")
+(def ton (build "selftail-on" "1" selftail-fixture))
+(def toff (build "selftail-off" "0" selftail-fixture))
+(each name ["count-down" "keep" "findb" "negz" "nanf" "halve" "fib-iter" "ret-tmp" "spin"]
+  (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (ton :log))
+          (string "planner admits the self tail loop in " name)))
+(def [tcon toon teon] (sh-run [(ton :bin)] run-env "selftail-on-run"))
+(def [tcoff tooff teoff] (sh-run [(toff :bin)] run-env "selftail-off-run"))
+(def [tcvm tovm tevm] (sh-run ["./build/bender" selftail-fixture] run-env "selftail-vm-run"))
+(assert (= 0 tcon) (string "self tail strip image runs\n" teon))
+(assert (= 0 tcoff) (string "self tail no-strip image runs\n" teoff))
+(assert (= 0 tcvm) (string "self tail interpreter runs\n" tevm))
+(assert (string/find ":quantum" tovm) "self tail workload reached its quantum section")
+(assert (= toon tooff) (string "self tail: strip and no-strip print identical bits" (first-diff toon tooff)))
+(assert (= toon tovm) (string "self tail: strip and interpreter print identical bits" (first-diff toon tovm)))
+(def tprobes (filter |(string/has-prefix? "loop-strip-probe " $) (string/split "\n" teon)))
+(when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
+  (assert (>= (length tprobes) 9) (string "self tail strips report probes " (length tprobes))))
+(when (and executors-live (not (empty? tprobes)))
+  (def ttot @{:refused 0 :exits 0 :interrupts 0})
+  (each l tprobes
+    (each k [:refused :exits :interrupts]
+      (def m (peg/match ~(* (thru ,(string k "=")) (number :d+)) l))
+      (put ttot k (+ (ttot k) (first m)))))
+  (assert (> (ttot :exits) 10) (string "self tail strips ran and left through the ret " (ttot :exits)))
+  (assert (> (ttot :refused) 0) "wrong-typed self tail entries fell back to the boxed code")
+  (assert (> (ttot :interrupts) 0) "quantum expiry inside a self tail strip interrupted at the latch"))
+
 (os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)

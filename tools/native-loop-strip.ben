@@ -352,7 +352,14 @@
 (defn- emit-op [out p pc row]
   # AI-authored (Phase 3h step 5): a PC inside an inlined call site before
   # its call emits nothing; the call emits the site and retires its PCs.
-  (if (lsc/inside? p pc) nil (emit-op-1 out p pc row)))
+  (cond
+    (lsc/inside? p pc) nil
+    # AI-authored (self tail jumps): a ret inside the region exits before
+    # it (tools/native-loop-strip-plan.ben); the boxed code returns.
+    (= (row :op) 'ret)
+    (do (array/push (p :cold) pc)
+        (out "goto " (xb-label p pc) ";"))
+    (emit-op-1 out p pc row)))
 
 # AI-authored: GCC and clang alike (both are GCC-compatible on the aarch64
 # targets this strip supports). The strip used to require __clang__ only for
