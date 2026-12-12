@@ -54,6 +54,31 @@
                 (array/push modifiers ith)))
             (if (< i len) (recur (+ i 1)))))))
     (def start (fstart 0))
+    # AI-authored multi-arity: `(defn f ([x] ...) ([x y] ...))`. A clause is
+    # a parenthesized form led by a bracketed parameter vector, and EVERY
+    # form from the parameter position on must be one (at least two of them),
+    # the same rule the fn special applies. Hand the clauses to `fn/multi`
+    # (src/clj/core.ben); single-arity defn never reaches this branch and
+    # expands exactly as before. The usual bracketed parameter vector fails
+    # the first test, so the clause scan never runs for it.
+    (var multi (if start
+                 (if (> (- len start) 1) (= :parens (tuple/type (in more start))) false)
+                 false))
+    (var mi start)
+    (while (if multi (< mi len) false)
+      (def cl (in more mi))
+      (if (if (= :tuple (type cl))
+            (if (= :parens (tuple/type cl))
+              (if (> (length cl) 0)
+                (if (= :tuple (type (in cl 0)))
+                  (= :brackets (tuple/type (in cl 0)))))))
+        nil
+        (set multi false))
+      (set mi (+ mi 1)))
+    (if multi
+      (break (do
+               (array/push modifiers (string "(" name " & multiple arities)\n\n" docstr))
+               ~(def ,name ,;modifiers (fn/multi ,name ,;(tuple/slice more start))))))
     # Strip ^type hint symbols out of the arglist: [x ^long y] binds
     # two parameters, x (unhinted) and y (:long). Every parameter gets
     # a positional hint entry, `:number` when unmarked.
@@ -107,7 +132,9 @@
     (array/push modifiers (string buf ")\n\n" docstr))
     (if (dyn :debug) (array/push modifiers {:source-form (dyn :macro-form)}))
     # Build return value
-    ~(def ,name ,;modifiers (fn ,name ,(tuple ;pargs) ,;(tuple/slice more (+ start 1))))))
+    # (bracketed so the fn special never mistakes a destructured first
+    # parameter for a multi-arity clause)
+    ~(def ,name ,;modifiers (fn ,name ,(tuple/brackets ;pargs) ,;(tuple/slice more (+ start 1))))))
 
 (defn defmacro :macro :flycheck
   "Define a macro."
@@ -1122,13 +1149,17 @@
 (defn sort-by
   ``
   Sorts `x` in-place by calling a function `f` on each element and
-  comparing the results with `<`.
+  comparing the results with `<`. A tuple cannot be sorted in place, so
+  a new sorted tuple is returned for one.
 
   `x` can be a buffer, array, or abstract type with suitable `get`,
   `put`, and `length` methods.
   ``
   [f x]
-  (sort x (fn :sort-by-comp [i j] (< (f i) (f j)))))
+  (if (tuple? x)
+    (let [sorted (sort-by f (array/slice x))]
+      (if (= :brackets (tuple/type x)) (tuple/brackets ;sorted) (tuple/slice sorted)))
+    (sort x (fn :sort-by-comp [i j] (< (f i) (f j))))))
 
 (defn sorted
   ``
@@ -7764,6 +7795,24 @@
     (def thunk (compile (parser/produce p) (curenv) path))
     (if (function? thunk) (thunk)
       (errorf "linalg boot: %s: %v" path (get thunk :error)))))
+
+###
+###
+### Clojure-style library (AI-authored): src/clj/*.ben, compiled into the
+### core image like linalg above, so every name is available by default.
+### See docs/clojure-style.md.
+###
+###
+
+(each name ["core" "maps" "colls"]
+  (def path (string "src/clj/" name ".ben"))
+  (def p (parser/new))
+  (parser/consume p (slurp path))
+  (parser/eof p)
+  (while (parser/has-more p)
+    (def thunk (compile (parser/produce p) (curenv) path))
+    (if (function? thunk) (thunk)
+      (errorf "clj boot: %s: %v" path (get thunk :error)))))
 
 ###
 ###

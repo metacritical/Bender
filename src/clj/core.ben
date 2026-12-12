@@ -1,0 +1,173 @@
+# AI-authored Clojure-style library: control macros. Loaded into the core
+# image by src/boot/boot.ben; see docs/clojure-style.md.
+
+(defmacro fn/multi
+  ``
+  Build a multi-arity function from clauses `([params] body...)`. `name` is
+  the function's name, a keyword, or nil. This is what
+  `(defn f ([x] ...) ([x y] ...))` and `(fn ([x] ...) ([x y] ...))` expand to
+  (under this reserved name, so a user binding cannot capture it); single-arity
+  `fn` and `defn` never use it.
+
+  The result is one function taking its arguments as a tuple, with each
+  clause's parameters destructured from that tuple in a `case` on the
+  argument count. No clause is a separate closure, and nothing is applied, so
+  a call costs one tuple and a few index reads. A fixed clause wins on an
+  exact count; otherwise the variadic clause (`& more`) with the largest fixed
+  prefix that the count satisfies. A count no clause accepts raises an arity
+  error naming the function and the counts it takes. Two clauses of the same
+  arity are rejected at expansion time. `&opt`, `&named` and type hints are
+  not available in multi-arity clauses; use `& more`.
+  ``
+  [name & clauses]
+  (def args (gensym))
+  (def n (gensym))
+  (def fixed @{})
+  (def variadic @[])
+  (def counts @[])
+  (each clause clauses
+    (def params (get clause 0))
+    (var min 0)
+    (var open false)
+    (each p params
+      (if (and (symbol? p) (= (get (string p) 0) 38))
+        (if (= p '&)
+          (set open true)
+          (errorf "multi-arity clause %v: only & is supported, not %v" params p))
+        (unless open (++ min))))
+    (def body (if (> (length clause) 1) (tuple/slice clause 1) [nil]))
+    (def branch
+      (if (empty? params)
+        ~(do ,;body)
+        ~(do (def ,(tuple/brackets ;params) ,args) ,;body)))
+    (if open
+      (do
+        (each v variadic
+          (when (= (get v 0) min) (errorf "%v: duplicate variadic arity %d+" name min)))
+        (array/push variadic [min branch])
+        (array/push counts (string min "+")))
+      (do
+        (when (get fixed min) (errorf "%v: duplicate arity %d" name min))
+        (put fixed min branch)
+        (array/push counts (string min)))))
+  (sort variadic (fn [a b] (> (get a 0) (get b 0))))
+  (def fallback
+    ~(cond
+       ,;(mapcat (fn [[min branch]] [~(,>= ,n ,min) branch]) variadic)
+       (,error (,string/format "arity mismatch in %s: got %d arguments, takes %s"
+                               ,(string (or name "fn")) ,n ,(string/join counts " or ")))))
+  ~(fn ,;(if name [name] []) [& ,args]
+     (do
+       (def ,n (,length ,args))
+       (case ,n
+         ,;(mapcat (fn [k] [k (get fixed k)]) (sort (keys fixed)))
+         ,fallback))))
+
+# ---- definitions and binding forms -----------------------------------------
+
+(defmacro declare
+  ``
+  Forward-declare names as vars bound to nil, so earlier code can refer to
+  them. The first top-level `def` or `defn` of the same name in the same
+  environment fills the declared var (keeping its own metadata) rather than
+  making a new binding, so `(declare f) (defn g [] (f)) (defn f [] 1)` makes
+  `(g)` return 1. Later definitions, local definitions inside function
+  bodies, and definitions in other modules make ordinary new bindings. A name
+  this environment already defines is left alone, as in Clojure.
+  ``
+  [& names]
+  (def env (curenv))
+  ~(upscope ,;(map (fn [n] ~(var ,n :declared nil))
+                   (filter (fn [n] (nil? (table/rawget env n))) names))))
+
+(defmacro letfn
+  ``
+  `(letfn [(f [x] ...) (g [y] ...)] body...)` binds mutually recursive local
+  functions. Each spec is a `fn` form without the `fn` (so a spec may also be
+  multi-arity).
+  ``
+  [specs & body]
+  ~(do
+     ,;(map (fn [s] ~(var ,(get s 0) nil)) specs)
+     ,;(map (fn [s] ~(set ,(get s 0) (fn ,;s))) specs)
+     ,;body))
+
+(defn- entries
+  "The elements `doseq` walks: key/value pairs for a dictionary, else `coll` itself."
+  [coll]
+  (if (dictionary? coll) (pairs coll) coll))
+
+(defmacro doseq
+  ``
+  `(doseq [x coll, y other :when test :while test :let [a 1]] body...)` runs
+  `body` for each combination, nesting left to right, and returns nil.
+  Dictionaries yield `[k v]` pairs. It is `loop ... :in` with Clojure's
+  binding-vector shape; `:when`, `:while` and `:let` work as in `loop`.
+  ``
+  [bindings & body]
+  (def head @[])
+  (var i 0)
+  (while (< i (length bindings))
+    (def b (get bindings i))
+    (if (keyword? b)
+      (array/push head b (get bindings (+ i 1)))
+      (array/push head b :in ~(,entries ,(get bindings (+ i 1)))))
+    (+= i 2))
+  ~(loop ,(tuple/brackets ;head) ,;body))
+
+(defmacro dotimes
+  "`(dotimes [i n] body...)` runs `body` with `i` bound to 0 up to n-1. Returns nil."
+  [[i n] & body]
+  ~(for ,i 0 ,n ,;body))
+
+(defmacro if-some
+  "Like `if-let`, but the test is `(not (nil? v))`, so false and 0 count as present."
+  [[binding expr] then &opt else]
+  (def g (gensym))
+  ~(do
+     (def ,g ,expr)
+     (if (,nil? ,g) ,else (do (def ,binding ,g) ,then))))
+
+(defmacro when-some
+  "Like `when-let`, but the test is `(not (nil? v))`, so false and 0 count as present."
+  [[binding expr] & body]
+  (def g (gensym))
+  ~(do
+     (def ,g ,expr)
+     (if (,nil? ,g) nil (do (def ,binding ,g) ,;body))))
+
+# ---- conditional threading -------------------------------------------------
+
+(defn- thread-steps [g steps thread guard]
+  (def out @[])
+  (var i 0)
+  (while (< i (length steps))
+    (if guard
+      (array/push out ~(if (,not (,nil? ,g)) (set ,g (,thread ,g ,(get steps i)))))
+      (array/push out ~(if ,(get steps i) (set ,g (,thread ,g ,(get steps (+ i 1)))))))
+    (+= i (if guard 1 2)))
+  out)
+
+(defmacro cond->
+  "Thread `expr` through each `form` (as `->`) whose `test` is truthy: `(cond-> x test form ...)`."
+  [expr & clauses]
+  (def g (gensym))
+  ~(do (var ,g ,expr) ,;(thread-steps g clauses '-> false) ,g))
+
+(defmacro cond->>
+  "Like `cond->`, threading as `->>`."
+  [expr & clauses]
+  (def g (gensym))
+  ~(do (var ,g ,expr) ,;(thread-steps g clauses '->> false) ,g))
+
+(defmacro some->
+  "Thread `expr` through the forms as `->`, stopping and returning nil at the first nil."
+  [expr & forms]
+  (def g (gensym))
+  ~(do (var ,g ,expr) ,;(thread-steps g forms '-> true) ,g))
+
+(defmacro some->>
+  "Like `some->`, threading as `->>`."
+  [expr & forms]
+  (def g (gensym))
+  ~(do (var ,g ,expr) ,;(thread-steps g forms '->> true) ,g))

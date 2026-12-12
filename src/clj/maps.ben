@@ -1,0 +1,110 @@
+# AI-authored Clojure-style map functions. None of them mutates its argument.
+#
+# The rule for every function here (and for `conj` and `into` in colls.ben):
+# the first argument is never changed and a new collection of the same family
+# comes back. Struct -> struct, table -> a new table (a copy, proto kept),
+# tuple -> tuple, array -> a new array. As everywhere in Bender, associating
+# a nil value removes the key. See docs/clojure-style.md.
+
+(defn- thawed
+  "A fresh mutable copy of `m`; nil becomes an empty table."
+  [m]
+  (cond
+    (nil? m) @{}
+    (struct? m) (struct/to-table m)
+    (table? m) (table/clone m)
+    (tuple? m) (array/slice m)
+    (array? m) (array/slice m)
+    (buffer? m) (buffer/slice m)
+    (errorf "expected a collection, got %v" m)))
+
+(defn- refrozen
+  "Return copy `c` in the same family as the original `m`."
+  [m c]
+  (cond
+    (or (nil? m) (struct? m)) (table/to-struct c)
+    (tuple? m) (tuple/slice c)
+    c))
+
+(defn- put*
+  "Like `put`, but index `(length c)` of an array or buffer appends."
+  [c k v]
+  (if (and (or (array? c) (buffer? c)) (= k (length c)))
+    (if (array? c) (array/push c v) (buffer/push-byte c v))
+    (put c k v)))
+
+(defn assoc
+  ``
+  Returns a copy of `m` with `k` mapped to `v` (and any further key/value
+  pairs). `m` is never modified: a struct gives a struct, a table a new table,
+  a tuple a tuple, an array a new array (an index may equal the length, to
+  append). A nil `m` gives a struct. Associating nil removes the key.
+  ``
+  [m k v & kvs]
+  (when (odd? (length kvs)) (error "assoc expects key/value pairs"))
+  (def c (thawed m))
+  (put* c k v)
+  (forv i 0 (length kvs)
+    (when (even? i) (put* c (in kvs i) (in kvs (+ i 1)))))
+  (refrozen m c))
+
+(defn dissoc
+  "Returns a copy of dictionary `m` without the keys `ks`. `m` is never modified."
+  [m & ks]
+  (unless (or (nil? m) (dictionary? m)) (errorf "dissoc expects a dictionary, got %v" m))
+  (def c (thawed m))
+  (each k ks (put c k nil))
+  (refrozen m c))
+
+(defn- assoc-in*
+  [m ks i v]
+  (def k (in ks i))
+  (if (= i (- (length ks) 1))
+    (assoc m k v)
+    (assoc m k (assoc-in* (get m k) ks (+ i 1) v))))
+
+(defn assoc-in
+  "Returns a copy of `m` with the nested key path `ks` set to `v`. Missing levels are created as structs."
+  [m ks v]
+  (when (empty? ks) (error "assoc-in expects at least one key"))
+  (assoc-in* m ks 0 v))
+
+(defn adjust
+  ``
+  The non-mutating counterpart of `update`: returns a copy of `m` with the
+  value at `k` replaced by `(f old & args)`. (Bender's `update` changes its
+  argument in place and keeps that meaning.)
+  ``
+  [m k f & args]
+  (assoc m k (f (get m k) ;args)))
+
+(defn adjust-in
+  "The non-mutating counterpart of `update-in`: returns a copy of `m` with the value at path `ks` replaced by `(f old & args)`."
+  [m ks f & args]
+  (assoc-in m ks (f (get-in m ks) ;args)))
+
+(defn select-keys
+  "A dictionary of the entries of `m` whose keys are in `ks`: a struct for a struct, a new table for a table."
+  [m ks]
+  (def out @{})
+  (each k ks
+    (def v (get m k))
+    (unless (nil? v) (put out k v)))
+  (if (struct? m) (table/to-struct out) out))
+
+(defn zipmap
+  "A struct mapping each of `ks` to the value at the same position in `vs`; the shorter one decides the size."
+  [ks vs]
+  (table/to-struct (zipcoll ks vs)))
+
+(defn reduce-kv
+  "Reduce `m` with `(f acc k v)` starting at `init`. For an indexed value k is the index."
+  [f init m]
+  (var acc init)
+  (eachp [k v] m (set acc (f acc k v)))
+  acc)
+
+(defn hash-map
+  "A struct of the given alternating keys and values: `(hash-map :a 1 :b 2)`."
+  [& kvs]
+  (struct ;kvs))

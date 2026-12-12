@@ -189,11 +189,19 @@ BENDERC_PRIVATE int destructure(BenderCompiler *c,
              * value falls through to a normal key binding. */
             const BenderKV *orkvs = NULL;
             int32_t orlen = 0, orcap = 0;
+            /* Clojure-style `:as`: with a sequential `:keys` entry present
+             * `:as sym` binds the whole value. Without `:keys`, `:as`
+             * keeps its legacy meaning (bind `(get m :as)`), which the
+             * `import*` calling convention depends on. */
+            int has_keys_entry = 0;
             {
                 int32_t oi;
                 for (oi = 0; oi < cap; oi++) {
-                    if (bender_checktype(kvs[oi].key, BENDER_KEYWORD)) {
-                    }
+                    if (bender_checktype(kvs[oi].key, BENDER_KEYWORD) &&
+                            !bender_cstrcmp(bender_unwrap_keyword(kvs[oi].key), "keys") &&
+                            (bender_checktype(kvs[oi].value, BENDER_TUPLE) ||
+                             bender_checktype(kvs[oi].value, BENDER_ARRAY)))
+                        has_keys_entry = 1;
                     if (bender_checktype(kvs[oi].key, BENDER_KEYWORD) &&
                             !bender_cstrcmp(bender_unwrap_keyword(kvs[oi].key), "or") &&
                             (bender_checktype(kvs[oi].value, BENDER_TABLE) ||
@@ -274,13 +282,16 @@ BENDERC_PRIVATE int destructure(BenderCompiler *c,
                     }
                     continue;
                 }
-                /* NOTE: no `:as` whole-binding: `{:as sym}` keeps its
-                 * legacy meaning (bind `(get m :as)`), which the
-                 * `import*` calling convention depends on
-                 * (`(def {:as as :prefix prefix ...} kargs)`). A
-                 * Clojure-style whole-binding would silently redefine
-                 * every such use — caught by suite-array via broken
-                 * imports. */
+                if (has_keys_entry && bender_checktype(kvs[i].key, BENDER_KEYWORD) &&
+                        !bender_cstrcmp(bender_unwrap_keyword(kvs[i].key), "as")) {
+                    BenderSlot whole = benderc_farslot(c);
+                    benderc_copy(c, whole, right);
+                    c->recursion_guard--;
+                    if (destructure(c, kvs[i].value, whole, leaf, attr))
+                        benderc_freeslot(c, whole);
+                    c->recursion_guard++;
+                    continue;
+                }
                 {
                     BenderSlot nextright = benderc_farslot(c);
                     BenderSlot k = benderc_value(benderc_fopts_default(c), kvs[i].key);

@@ -1,0 +1,106 @@
+# AI-authored Clojure-style collection functions. None mutates its argument;
+# see the rule at the top of maps.ben.
+#
+# conj: a tuple gives a tuple with the items appended; an array gives a NEW
+# array with them pushed (the original is untouched); a struct or table takes
+# `[k v]` pairs or whole dictionaries and gives a struct or a new table; nil
+# gives a tuple. `into` is `conj` of every element of the source in one pass.
+
+(defn- add-all
+  "Add every item of `xs` to mutable copy `c` (a dictionary or an array)."
+  [c xs]
+  (if (dictionary? c)
+    (each x xs
+      (if (dictionary? x)
+        (eachp [k v] x (put c k v))
+        (if (and (indexed? x) (= (length x) 2))
+          (put c (in x 0) (in x 1))
+          (errorf "cannot add %v to a dictionary (use a [k v] pair or a dictionary)" x))))
+    (each x xs (array/push c x)))
+  c)
+
+(defn conj
+  ``
+  Returns `coll` with the items `xs` added, leaving `coll` itself alone.
+  A tuple gives a tuple with the items appended (so vectors append, as in
+  Clojure; Bender has no list type). An array gives a new array. A struct
+  or table takes `[k v]` pairs or dictionaries and gives a struct or a new
+  table. nil gives a tuple.
+  ``
+  [coll & xs]
+  (cond
+    (nil? coll) (tuple/slice xs)
+    (tuple? coll) (tuple/slice (add-all (array/slice coll) xs))
+    (array? coll) (add-all (array/slice coll) xs)
+    (struct? coll) (table/to-struct (add-all (struct/to-table coll) xs))
+    (table? coll) (add-all (table/clone coll) xs)
+    (errorf "conj does not support %v" coll)))
+
+(defn into
+  ``
+  Returns `to` with every element of `from` added, in the manner of `conj`
+  and without modifying `to`. A dictionary `from` contributes its `[k v]`
+  pairs when `to` is not a dictionary.
+  ``
+  [to from]
+  (def items (if (and (dictionary? from) (not (dictionary? to))) (pairs from) from))
+  (def xs (if (dictionary? items) @[items] items))
+  (cond
+    (nil? to) (tuple/slice (add-all @[] xs))
+    (tuple? to) (tuple/slice (add-all (array/slice to) xs))
+    (array? to) (add-all (array/slice to) xs)
+    (struct? to) (table/to-struct (add-all (struct/to-table to) xs))
+    (table? to) (add-all (table/clone to) xs)
+    (errorf "into does not support %v" to)))
+
+(defn vec
+  "A tuple of the elements of `coll` (key/value pairs for a dictionary; any iterable works)."
+  [coll]
+  (cond
+    (nil? coll) []
+    (tuple? coll) coll
+    (dictionary? coll) (tuple/slice (pairs coll))
+    (indexed? coll) (tuple/slice coll)
+    (do (def out @[]) (each x coll (array/push out x)) (tuple/slice out))))
+
+(defn mapv
+  "`map`, but the result is a tuple."
+  [f x & xs]
+  (vec (map f x ;xs)))
+
+(defn filterv
+  "`filter`, but the result is a tuple."
+  [pred x]
+  (vec (filter pred x)))
+
+(defn str
+  "Concatenate the string forms of the arguments; nil contributes nothing, as in Clojure."
+  [& xs]
+  (def buf @"")
+  (each x xs
+    (unless (nil? x) (buffer/push buf (if (bytes? x) x (string x)))))
+  (string buf))
+
+(defn some?
+  "True if `x` is not nil (so false and 0 count as something)."
+  [x]
+  (not (nil? x)))
+
+(defn rest
+  ``
+  Everything after the first element of `coll`: a tuple stays a tuple, an
+  array gives a new array, bytes give a string, anything else gives `(drop 1 coll)`,
+  nil gives an empty tuple.
+  ``
+  [coll]
+  (cond
+    (nil? coll) []
+    (tuple? coll) (if (> (length coll) 1) (tuple/slice coll 1) [])
+    (array? coll) (if (> (length coll) 1) (array/slice coll 1) @[])
+    (bytes? coll) (if (> (length coll) 1) (string/slice coll 1) "")
+    (drop 1 coll)))
+
+(defn second
+  "The second element of `coll`, or nil."
+  [coll]
+  (get coll 1))

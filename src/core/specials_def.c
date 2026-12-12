@@ -369,6 +369,39 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     return ret;
 }
 
+/* AI-authored: the entry made by `(declare sym)` (src/clj/core.ben), if a
+ * top-level def of `sym` should fill it. Only the current environment's OWN
+ * entry counts (no prototype lookup), and only when `:declared` is the
+ * entry's own key: an imported binding is a fresh table whose prototype is
+ * the exporter's entry, so a module can never fill another module's var.
+ * Macros never fill. */
+static BenderTable *declared_entry(BenderCompiler *c, const uint8_t *sym, BenderTable *tab) {
+    Bender e = bender_table_rawget(c->env, bender_wrap_symbol(sym));
+    if (!bender_checktype(e, BENDER_TABLE)) return NULL;
+    BenderTable *entry = bender_unwrap_table(e);
+    if (!bender_truthy(bender_table_rawget(entry, bender_ckeywordv("declared")))) return NULL;
+    Bender ref = bender_table_rawget(entry, bender_ckeywordv("ref"));
+    if (!bender_checktype(ref, BENDER_ARRAY) || bender_unwrap_array(ref)->count < 1) return NULL;
+    if (tab && bender_truthy(bender_table_get_keyword(tab, "macro"))) return NULL;
+    return entry;
+}
+
+/* AI-authored: fill a declared var in place. The def's metadata (:private,
+ * :doc, hints, ...) joins the entry, `:declared` is cleared so only the
+ * first def fills, and the value is stored through the var's ref cell, which
+ * is what code compiled after the `declare` reads. */
+static int fill_declared(BenderCompiler *c, const uint8_t *sym, BenderSlot s,
+                         BenderTable *tab, BenderTable *entry) {
+    BenderArray *ref = bender_unwrap_array(bender_table_rawget(entry, bender_ckeywordv("ref")));
+    if (tab) bender_table_merge_table(entry, tab);
+    bender_table_remove(entry, bender_ckeywordv("declared"));
+    bender_table_put(entry, bender_ckeywordv("ref"), bender_wrap_array(ref));
+    bender_table_put(entry, bender_ckeywordv("source-map"),
+                    bender_wrap_tuple(benderc_make_sourcemap(c)));
+    benderc_emit_ssu(c, JOP_PUT_INDEX, benderc_cslot(bender_wrap_array(ref)), s, 0, 0);
+    return namelocal(c, sym, 0, s, BENDER_DEFFLAG_NO_SHADOWCHECK);
+}
+
 BENDERC_PRIVATE int defleaf(
     BenderCompiler *c,
     const uint8_t *sym,
@@ -377,6 +410,8 @@ BENDERC_PRIVATE int defleaf(
     BenderTable *entry = NULL;
     int is_redef = 0;
     if (c->scope->flags & BENDER_SCOPE_TOP) {
+        BenderTable *declared = declared_entry(c, sym, tab);
+        if (declared) return fill_declared(c, sym, s, tab, declared);
         entry = bender_table_clone(tab);
         bender_table_put(entry, bender_ckeywordv("source-map"),
                         bender_wrap_tuple(benderc_make_sourcemap(c)));

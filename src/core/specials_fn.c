@@ -47,6 +47,42 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
     const Bender *params;
     const char *errmsg = NULL;
 
+    /* AI-authored multi-arity: `(fn [name] ([a] ...) ([a b] ...))` has a
+     * parenthesized clause where the parameter vector would be, whose first
+     * element is a bracketed parameter vector. Rewrite it to a call of the
+     * `fn/multi` macro (src/clj/core.ben), which builds the arity dispatcher
+     * out of ordinary single-arity fns. Checked before any scope is opened,
+     * so ordinary fn forms compile exactly as before. */
+    if (argn >= 1) {
+        int32_t at = (bender_checktype(argv[0], BENDER_SYMBOL) || bender_checktype(argv[0], BENDER_KEYWORD)) ? 1 : 0;
+        if (at < argn && bender_checktype(argv[at], BENDER_TUPLE)) {
+            const Bender *clause = bender_unwrap_tuple(argv[at]);
+            int multi = argn - at >= 2; /* a lone `([a b] ...)` is a parameter list */
+            /* Every form from the parameter position on must be a
+             * parenthesized clause led by a bracketed vector; macros
+             * (defn) build ordinary parameter lists as bracket tuples, so
+             * a destructuring first parameter is never misread. */
+            for (int32_t j = at; multi && j < argn; j++) {
+                const Bender *cl;
+                if (!bender_checktype(argv[j], BENDER_TUPLE)) { multi = 0; break; }
+                cl = bender_unwrap_tuple(argv[j]);
+                multi = bender_tuple_length(cl) >= 1 &&
+                        !(bender_tuple_flag(cl) & BENDER_TUPLE_FLAG_BRACKETCTOR) &&
+                        bender_checktype(cl[0], BENDER_TUPLE) &&
+                        (bender_tuple_flag(bender_unwrap_tuple(cl[0])) & BENDER_TUPLE_FLAG_BRACKETCTOR);
+            }
+            (void) clause;
+            if (multi) {
+                Bender *form = bender_tuple_begin(2 + argn - at);
+                form[0] = bender_csymbolv("fn/multi");
+                form[1] = at ? argv[0] : bender_wrap_nil();
+                for (int32_t j = at; j < argn; j++)
+                    form[2 + j - at] = argv[j];
+                return benderc_value(opts, bender_wrap_tuple(bender_tuple_end(form)));
+            }
+        }
+    }
+
     /* Function flags */
     int vararg = 0;
     int structarg = 0;
