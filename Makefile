@@ -1364,7 +1364,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
-test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros
+test: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros test-aot-clj
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1802,6 +1802,14 @@ test-aot-same-file-macros: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-aot-same-file-macros does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-same-file-macros.sh
+
+# AI-authored AOT parity gate for the Clojure-style library: interpreter,
+# --aot and --aot --native print the same (test/fixtures/aot-clj).
+.PHONY: test-aot-clj
+test-aot-clj: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' || { echo 'test-aot-clj does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-clj.sh
 
 # AI-authored gate for the --native regression fixes: region-entry cost
 # model, unit-thunk slot analysis and native/interpreter output parity.

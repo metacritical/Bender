@@ -121,6 +121,7 @@ void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint3
     sp.sym2 = sym;
     sp.slot = s;
     sp.keep = 0;
+    sp.declared = (flags & BENDER_DEFFLAG_DECLARED) ? 1 : 0;
     if (flags & BENDER_DEFFLAG_NO_UNUSED) {
         sp.referenced = 1;
     } else {

@@ -291,6 +291,26 @@
 (assert (= (df-keep) :orig) "declare after defn keeps the value")
 (assert (= (df-keep-ref) :orig) "earlier references keep working")
 
+# declare inside one scope (a function body; an AOT image compiles the whole
+# file as one such scope, see test/fixtures/aot-clj) fills the same way
+(defn df-scoped []
+  (declare sodd?)
+  (defn seven? [n] (if (= n 0) true (sodd? (dec n))))
+  (defn sodd? [n] (if (= n 0) false (seven? (dec n))))
+  [(seven? 10) (sodd? 7)])
+(assert (deep= (df-scoped) [true true]) "declare and defn in one function scope")
+(defn df-scoped-keep []
+  (def v :first)
+  (declare v)
+  v)
+(assert (= (df-scoped-keep) :first) "declare after a local def keeps its value")
+(defn df-scoped-inner []
+  (declare w)
+  (defn read-w [] w)
+  (do (def w :inner))
+  (read-w))
+(assert (nil? (df-scoped-inner)) "a def in an inner scope does not fill")
+
 # defn multi-arity detection: every form must be a clause (>= 2 of them)
 (defn old-parens ([a b] c) (+ a b c))
 (assert (= (old-parens [1 2] 3) 6) "(defn f ([a b] c) body) is still a parenthesized parameter list")

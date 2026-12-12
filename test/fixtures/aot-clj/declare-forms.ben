@@ -1,0 +1,25 @@
+# AI-authored AOT parity fixture for the Clojure-style forms
+# (docs/clojure-style.md): declare forward references, multi-arity defn,
+# :as destructuring and the map/collection functions must print the same
+# under the interpreter, --aot and --aot --native.
+(declare odd2?)
+(defn even2? [n] (if (= n 0) true (odd2? (dec n))))
+(defn odd2? [n] (if (= n 0) false (even2? (dec n))))
+(declare later)
+(def use-later (fn [] (later 4)))
+(def later (fn [x] (* x 10)))
+(defn kept [] :orig)
+(declare kept)
+(declare once)
+(defn once-user [] (once))
+(defn once [] 1)
+(defn once [] 2)
+(defn area ([w] (area w w)) ([w h] (* w h)))
+(defn main [& args]
+  (let [{:keys [a b] :as m} {:a 1 :b 2}]
+    (print (even2? 10) " " (odd2? 7) " " (area 3) " " (area 2 5) " " a b " " (length m)))
+  (print (use-later) " " (kept) " " (once-user) " " (once))
+  (print (string/format "%q" (-> {:x 1} (assoc :y 2) (adjust :x inc) (dissoc :y))))
+  (print (str "n=" (reduce-kv (fn [acc k v] (+ acc v)) 0 {:p 3 :q 4})))
+  (doseq [x [1 2] :when (odd? x)] (print "odd " x))
+  (print (cond-> 1 true inc false dec) " " (some-> {:a {:b 5}} (get :a) (get :b))))

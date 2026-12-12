@@ -258,11 +258,32 @@ static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, Bend
     return !isUnnamedRegister;
 }
 
+/* AI-authored (`declare`, src/clj/core.ben): the binding of `sym` made in
+ * the CURRENT scope (the latest one), or NULL. Inner scopes and enclosing
+ * scopes never count: a def inside a function body does not fill a declare
+ * made outside it. */
+static SymPair *same_scope_binding(BenderCompiler *c, const uint8_t *sym) {
+    for (int32_t i = bender_v_count(c->scope->syms) - 1; i >= 0; i--) {
+        if (c->scope->syms[i].sym == sym) return c->scope->syms + i;
+    }
+    return NULL;
+}
+
+static int is_declare(BenderTable *reftab) {
+    return reftab && reftab->count && bender_truthy(bender_table_get_keyword(reftab, "declared"));
+}
+
 static int varleaf(
     BenderCompiler *c,
     const uint8_t *sym,
     BenderSlot s,
     BenderTable *reftab) {
+    /* AI-authored: `declare` of a name this scope already binds (its own
+     * environment entry at top level) leaves the binding alone. */
+    if (is_declare(reftab) && ((c->scope->flags & BENDER_SCOPE_TOP)
+                               ? bender_checktype(bender_table_rawget(c->env, bender_wrap_symbol(sym)), BENDER_TABLE)
+                               : NULL != same_scope_binding(c, sym)))
+        return 1;
     if (c->scope->flags & BENDER_SCOPE_TOP) {
         /* Global var, generate var */
         BenderSlot refslot;
@@ -293,6 +314,7 @@ static int varleaf(
         uint32_t def_flags = 0;
         if (no_unused) def_flags |= BENDER_DEFFLAG_NO_UNUSED;
         if (no_shadow) def_flags |= BENDER_DEFFLAG_NO_SHADOWCHECK;
+        if (is_declare(reftab)) def_flags |= BENDER_DEFFLAG_DECLARED;
         return namelocal(c, sym, BENDER_SLOT_MUTABLE, s, def_flags);
     }
 }
@@ -412,6 +434,20 @@ BENDERC_PRIVATE int defleaf(
     if (c->scope->flags & BENDER_SCOPE_TOP) {
         BenderTable *declared = declared_entry(c, sym, tab);
         if (declared) return fill_declared(c, sym, s, tab, declared);
+    } else {
+        /* AI-authored: a local `declare` in this same scope -- a whole file
+         * compiled as one thunk (AOT, mkimage) makes every top-level
+         * binding a local of that thunk -- is filled the same way, by
+         * storing into the declared var's slot. */
+        SymPair *pair = same_scope_binding(c, sym);
+        if (pair && pair->declared && !(tab && bender_truthy(bender_table_get_keyword(tab, "macro")))) {
+            BenderSlot dest = pair->slot;
+            pair->declared = 0;
+            benderc_copy(c, dest, s);
+            return 1;
+        }
+    }
+    if (c->scope->flags & BENDER_SCOPE_TOP) {
         entry = bender_table_clone(tab);
         bender_table_put(entry, bender_ckeywordv("source-map"),
                         bender_wrap_tuple(benderc_make_sourcemap(c)));

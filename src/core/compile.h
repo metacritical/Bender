@@ -148,6 +148,7 @@ typedef struct SymPair {
     int referenced; /* Has this value been used */
     uint32_t birth_pc;
     uint32_t death_pc;
+    int declared; /* AI-authored: a var made by `declare`, not yet filled */
 } SymPair;
 
 typedef struct BenderEnvRef {
@@ -297,6 +298,8 @@ const BenderSpecial *benderc_special(const uint8_t *name);
 
 #define BENDER_DEFFLAG_NO_SHADOWCHECK 1
 #define BENDER_DEFFLAG_NO_UNUSED 2
+/* AI-authored: the binding is a `declare`d var a later def may fill. */
+#define BENDER_DEFFLAG_DECLARED 4
 
 void benderc_freeslot(BenderCompiler *c, BenderSlot s);
 void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint32_t flags);

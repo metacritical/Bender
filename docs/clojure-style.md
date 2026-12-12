@@ -76,7 +76,7 @@ single-arity function.
 
 | Clojure | Bender | Notes |
 |---|---|---|
-| `declare` | `declare` | makes vars bound to nil, marked as declared. The first top-level `def`/`defn` of that name in the same environment fills the var (plain or multi-arity, keeping its `:private`, docstring and hints), so `(declare f) (defn g [] (f)) (defn f [] 1) (g)` is 1. After that one fill the name behaves like any other: a later `defn` makes a fresh binding, as all Bender redefinitions do. A local `defn` inside a function body, and a definition in a module that imported the name, never fill it. Declaring a name the environment already defines leaves its value alone. |
+| `declare` | `declare` | makes vars bound to nil, marked as declared. The first `def`/`defn` of that name in the same scope fills the var (plain or multi-arity; at top level it keeps its `:private`, docstring and hints). The same scope means the same environment at top level, or the same body when `declare` is used inside a function or a whole file is compiled as one unit by `--aot`. so `(declare f) (defn g [] (f)) (defn f [] 1) (g)` is 1. After that one fill the name behaves like any other: a later `defn` makes a fresh binding, as all Bender redefinitions do. A local `defn` inside a function body, and a definition in a module that imported the name, never fill it. Declaring a name the environment already defines leaves its value alone. |
 | `letfn` | `letfn` | `(letfn [(f [x] ...) (g [y] ...)] body)`, mutually recursive; specs may be multi-arity |
 | `doseq` | `doseq` | `(doseq [x coll y other :when t :while t :let [a 1]] body)`; dictionaries yield `[k v]`; returns nil |
 | `dotimes` | `dotimes` | `(dotimes [i n] body)` |

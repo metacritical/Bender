@@ -76,9 +76,9 @@
   this environment already defines is left alone, as in Clojure.
   ``
   [& names]
-  (def env (curenv))
-  ~(upscope ,;(map (fn [n] ~(var ,n :declared nil))
-                   (filter (fn [n] (nil? (table/rawget env n))) names))))
+  # The compiler (specials_def.c) does the rest: it skips a name the scope
+  # already binds and lets the first def in the same scope fill the var.
+  ~(upscope ,;(map (fn [n] ~(var ,n :declared nil)) names)))
 
 (defmacro letfn
   ``
