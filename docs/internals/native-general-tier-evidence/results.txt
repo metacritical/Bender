@@ -1,0 +1,52 @@
+AI-authored probe evidence for docs/internals/native-general-tier-design.md, Step 1.
+Agent-generated scratch probe; not production code. Date 2026-12-13, base 94732d1e2,
+Apple M2 Pro, macOS; machine shared with other agents (load average 4-10), so
+instruction counts are the primary metric and wall/user times are indicative only.
+
+What the probe is
+  lf.c embeds build/libbender.a and registers lf/check, which runs
+  (item-check (bottom-up-tree d)) of binarytrees with the light-frame ABI, written
+  the way the generator would emit it: a real VM frame pushed inline per call
+  (header, arg, nil fill, caller pc committed), write-through of tagged values to
+  frame slots, s re-derived from f->data after every call, a cached poll per call
+  edge, an inline vm_gc_due_at test after every call/allocation with an in-place
+  bender_native_maybe_collect, the inline barrier on put, tag and bounds guards, a
+  depth cap, the VM pointer held in a context (no TLS per call), and the leaf's
+  tail call to array/new-filled lowered to a direct bender_array_n call.
+  Guard failures panic (the real tier exits to the VM). A tripped poll calls
+  bender_quantum_refill_vm and otherwise refills the budget in place when
+  auto_suspend is clear (the uncontested case); the real tier unwinds instead.
+  Two variants: -DLF_TAGGED (Bender params/returns, tag checks and boxing at every
+  boundary: the Step 1 generic copy) and default (double depth parameter and double
+  item-check return: the S3 typed-copy shape).
+  vm.ben is bench/micro/extended/binarytrees/bender/binarytrees.ben with n fixed
+  at 16; lf.ben replaces the per-iteration and stretch (item-check (bottom-up-tree d))
+  with (lf/check d). The long-lived tree is still built and checked by the VM in
+  both. Outputs are byte-identical (diff vm.out lf.out).
+
+Build (from a scratch dir; nanbox_inline.h = the BENDER_NATIVE_INLINE_NANBOX block
+copied from any generated native.c, plus a closing #endif):
+  cc -O2 -std=gnu99 [-DLF_TAGGED] -I. -Isrc/include -Isrc/conf -Isrc/core -o lf lf.c \
+     build/libbender.a -lm -lpthread -ldl -framework Metal -framework Foundation \
+     -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph \
+     -framework IOSurface
+Run: /usr/bin/time -l ./lf vm.ben ; /usr/bin/time -l ./lf lf.ben
+
+Results (/usr/bin/time -l, three runs each)
+  arm                                instructions retired        cycles elapsed       user s
+  VM (embedded, vm.ben)              27.437-27.445 G             5.44-5.50 G          1.60-1.62
+  AOT native binary, N=16 (ref)      27.95 G                     5.60 G               1.65
+  light frames, tagged (-DLF_TAGGED) 16.03-16.05 G  (-41.5%)     3.13-3.24 G (-42%)   0.90-0.95
+  light frames, typed copy           14.93-14.95 G  (-45.5%)     2.94-3.02 G (-45%)   0.86-0.88
+  Typed copy before inlining the nanbox helpers (public out-of-line API): 15.10 G.
+  Poll trips in the light-frame arm: 147,204 per run, all uncontested.
+
+Sampling (macOS sample, 2 s over the typed arm, 220 main-thread samples, top of stack):
+  lf_but 46, lf_ic 24, bender_nanbox_from_bits 25 (runtime-internal calls),
+  bender_array_inline_new 19, bender_sweep_list 14, bender_slab_page_for 11,
+  bender_mark 10, _tlv_get_addr 9, bender_gc_barrier 8, ... => roughly 40%
+  native bodies, 20% allocation, 25% GC, the rest runtime helpers.
+
+For comparison, the independent review's Step-1-as-first-written probe (edge-call
+protocol, /private/tmp/ngen-review/) measured 36-37 G instructions against
+29-30 G for its baseline.
