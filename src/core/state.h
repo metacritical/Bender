@@ -215,6 +215,16 @@ struct BenderVM {
      * bender_init. One binary can then run both halves of an A/B with a
      * provably identical executor set, and it is an emergency disable. */
     int native_continuation;
+    /* AI-authored (general native tier, Step 1): the per-VM "light calls
+     * allowed" word read by generated light-frame call sites
+     * (bender-native-frame.h). Non-zero only while the continuation switch
+     * and the native gate are on, no profile table exists, no function is
+     * traced, no breakpoint was ever written and native activation v2 is off.
+     * Maintained by bender_native_calls_refresh() (native_frame.c) at every
+     * writer of those inputs and at each native frame entry. */
+    uint32_t native_calls_ok;
+    uint32_t native_traced;       /* traced functions (trace/untrace pairs) */
+    uint32_t native_code_mutated; /* sticky: a breakpoint bit was written */
     int native_main_cfun; /* direct allowlisted CFUNCTION opt-in, init once */
     uint64_t native_reason_counts[BENDER_NATIVE_REASON_COUNT];
     int native_main_region; /* explicit init-time opt-in, never per-call getenv */

@@ -35,6 +35,7 @@
 #include "fn_multi.h"
 #include "vm_site_profile.h"
 #include "native_return.h"
+#include "native_frame.h"
 #include "native_registry_internal.h"
 #include "vm_native_attach.h"
 #include "vm_op_labels.h"
@@ -498,7 +499,12 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
                           BENDER_FUNCDEF_FLAG_NEEDSENV |
                           BENDER_FUNCDEF_FLAG_STRUCTARG |
                           BENDER_FUNCDEF_FLAG_NAMEDARGS)) goto refuse;
-        if (!allow_capture && def->environments_length != 0) goto refuse;
+        /* AI-authored (general native tier): a light-frame descriptor
+         * (frame_contract 1) re-validates every upvalue read itself (ldu
+         * guards the closure instance and its env at each load), so a closure
+         * callee needs no capture route. */
+        if (!allow_capture && def->environments_length != 0 &&
+                !(NULL != def->native_code && def->native_code->frame_contract == 1u)) goto refuse;
         /* funcframe's arity gate, pre-checked so it cannot fail after we
          * commit. `&opt` parameters give min_arity < max_arity with no
          * VARARG flag and omitted optionals are nil-filled by funcframe,
@@ -560,7 +566,9 @@ refuse:
 BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32_t argc,
                                       uint32_t *callpc, uint32_t **out_npc) {
     if (bender_checktype(callee,BENDER_FUNCTION) &&
-            bender_unwrap_function(callee)->def->environments_length != 0) {
+            bender_unwrap_function(callee)->def->environments_length != 0 &&
+            !(NULL != bender_unwrap_function(callee)->def->native_code &&
+              bender_unwrap_function(callee)->def->native_code->frame_contract == 1u)) {
         bender_vm.native_continuation_refusals++;
         return 0;
     }
@@ -1871,6 +1879,7 @@ void bender_native_leaf_observe(BenderCFunction key, int32_t argc,
 void bender_profile_start(void) {
     bender_profile_flush();
     bender_vm.profile_table = bender_table(0);
+    bender_native_calls_refresh(); /* AI-authored: light calls step aside while profiling */
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
 }
 
@@ -1929,6 +1938,7 @@ Bender bender_profile_stop(void) {
         }
     }
     bender_vm.profile_table = NULL;
+    bender_native_calls_refresh();
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
     bender_profile_maybe_stats();
     return NULL == pt ? bender_wrap_nil() : bender_wrap_table(pt);
@@ -4147,6 +4157,9 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
+    bender_vm.native_traced = 0;
+    bender_vm.native_code_mutated = 0;
+    bender_native_calls_refresh();
     /* AI-authored (Phase 3h step 6) kill switch for direct call edges
      * (native_call_edge.c); they then chain through the trampoline. */
 #ifdef BENDER_NATIVE_EXECUTORS
@@ -4686,6 +4699,7 @@ static void bender_deinit_impl(int for_exit) {
                 }
             }
             bender_vm.profile_table = NULL;
+            bender_native_calls_refresh();
         }
     }
     /* AI-authored: the launcher reserved an exclusive <key>.jdn.*.pending

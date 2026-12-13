@@ -1,0 +1,26 @@
+/* AI-authored (general native tier, Step 1): internal interface of the
+ * light-frame runtime (native_frame.c). The generated-code side is
+ * src/include/bender-native-frame.h. */
+#ifndef BENDER_NATIVE_FRAME_INTERNAL_H_defined
+#define BENDER_NATIVE_FRAME_INTERNAL_H_defined
+
+#ifndef BENDER_AMALG
+#include "features.h"
+#include <bender.h>
+#endif
+
+/* Recompute bender_vm.native_calls_ok from its inputs (see state.h). Call
+ * after every write of: profile_table, the traced-function count, the
+ * code-mutated bit, the native gate or continuation switch. Cheap: a few
+ * loads. */
+void bender_native_calls_refresh(void);
+
+/* A function gained (+1) or lost (-1) its TRACE flag. */
+void bender_native_calls_traced(int delta);
+
+/* A breakpoint bit was written into a definition: light calls stay off for
+ * the rest of the process, because a light call skips the descriptor
+ * re-validation that notices modified bytecode. */
+void bender_native_calls_code_mutated(void);
+
+#endif

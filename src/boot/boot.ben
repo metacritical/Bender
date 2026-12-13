@@ -7995,6 +7995,7 @@
      "src/core/vm_tvec.h"
      # AI-authored (C1): frame-install lazy native-attach probe for run_vm.
      "src/core/vm_native_attach.h"
+     "src/core/native_frame.h"
      # AI-authored (P3h): opcode handler list (op_lookup and the slow-path switch).
      "src/core/vm_op_labels.h"
      # AI-authored: sru/sruim :>>> dispatch with the :>> fallback (vm.c-private).
@@ -8044,6 +8045,7 @@
      "src/core/native_binding_v2.inc"
      "src/core/native_return.c"
      "src/core/native_call_edge.c"
+     "src/core/native_frame.c"
       "src/core/native_poll_view.c"
       "src/core/native_poll_v2.c"
       "src/core/native_activation_v2.c"
