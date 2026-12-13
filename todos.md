@@ -17,12 +17,12 @@ Current state:
 - The panel builds with `--no-auto-pgo`.
 
 Tasks:
-- [~] A1. Ordinary runs record reusable profiles. After two runs of unchanged sources, the third build uses PGO automatically. No `--pgo` flag and no high run-count threshold.
-- [~] A2. Key the cache by a content hash of every source, plus the compiler/tools version and the target triple.
+- [x] A1. Ordinary runs record reusable profiles (merged `8ce584543`). After two runs of unchanged sources, the third build uses PGO automatically. No `--pgo` flag and no high run-count threshold.
+- [x] A2. Key the cache by a content hash of every source, plus the compiler/tools version and the target triple.
   - A changed source means re-profiling.
   - A compiler upgrade recompiles from the same observations.
   - A change to the profile format means re-profiling.
-- [ ] A3. The JIT reads and updates the same profile data.
+- [~] A3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
 - [ ] A4. The profile drives code generation: speculation types (B3), unboxing, inlining, and clang `-fprofile-use` (B5).
 - [ ] A5. Add a PGO column to the panel: run, run, then measure the third build, next to the cold column.
 
