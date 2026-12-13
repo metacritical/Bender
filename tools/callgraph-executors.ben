@@ -12,6 +12,7 @@
 (import ./loop-executor-call :as call-ladder)
 (import ./loop-executor-record :as record-lower)
 (import ./callgraph-typed-arrays :as typed-arrays)
+(import ./native-gen :as native-gen)
 
 # AI-authored: mutable captured-state plan loads only on explicit opt-in.
 (def- captured-source-file (dyn :current-file))
@@ -522,6 +523,39 @@
              (string (if prev-deferred2 (prev-deferred2 linked) "")
                      (s4c-deferred s4c-kernels linked)))))
     nil)
+  # AI-authored (general native tier, Step 1; tools/native-gen*.ben): the
+  # light-frame tier, selected after every other plan so it never competes
+  # for a definition that already has a descriptor. No profile counts.
+  (def light-taken @{})
+  (each id executors (put light-taken id true))
+  (each id (keys (or claimed {})) (put light-taken id true))
+  (each id (range (length defs))
+    (def lnm (string (or (((get defs id) :d) :name) "")))
+    (when (get ffi-alias-names lnm) (put light-taken id true))
+    (when (get native-direct-names lnm) (put light-taken id true)))
+  (def light-roots @{})
+  (each id executors (put light-roots id true))
+  (def light-plan (native-gen/select {:defs defs :call-map call-map :taken light-taken
+                                      :roots light-roots
+                                      :primitive? loop-executor/primitive-constant?}))
+  (def light-set @{})
+  (each id (light-plan :ids)
+    (def ld ((get defs id) :d))
+    (array/push executors id)
+    (put light-set id true)
+    (put executor-keys id (native-gen/key-of loop-executor/primitive-constant? ld))
+    (print "native-executor " id " " (ld :name) " light"))
+  (each line (light-plan :lines) (print line))
+  (when (not= "0" (os/getenv "BENDER_NATIVE_CONT_STATIC"))
+    (eachp [id pcs] (native-gen/static-conts light-plan light-roots call-map)
+      (def ckey (get executor-keys id))
+      (def merged (or (get cont-by-key ckey) @{}))
+      (each pc (sort (keys pcs))
+        (unless (get merged pc)
+          (put merged pc true)
+          (array/push continuation-lines (string "native-continuation " id " " pc " static"))))
+      (put cont-by-key ckey merged)))
+  (buffer/push-string cout (native-gen/emit-section light-plan defs loop-executor/primitive-constant?))
   (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
                                        array-region-module))
   # AI-authored (records step 8): record field access lowering is on for
@@ -535,6 +569,7 @@
                         (if (((format-fusion 'has-site?) :value) (info :d)) true false)
                         false))
     (buffer/push-string cout
+      (if (get light-set id) ""
       (if (get captured-plans id)
         (((captured-env 'emit) :value) id)
       (if (get private-plans id)
@@ -560,7 +595,7 @@
                               (if profile-index
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))))))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil))))))))))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors

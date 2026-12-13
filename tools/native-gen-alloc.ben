@@ -1,0 +1,49 @@
+# tools/native-gen-alloc.ben -- AI-authored (general native tier, Step 1).
+# Direct allocation: mkarr / mktup of the pushed values and the guarded
+# array/new-filled constructor call the runtime constructors the VM itself
+# calls (bender_array_n, bender_tuple_n, bender_array), so allocation
+# accounting is the VM's. No inline bump allocation: that arrives with the GC
+# track (design section 6.10). Each allocating op stores its result in the
+# frame slot first and then runs the VM's GC check (nf_gate) in place.
+
+(defn- s [x] (string x))
+
+# mkarr D / mktup D: the values pushed since the frame's stackstart.
+(defn emit-make [out k a op]
+  (out "{ int32_t nxn_ = f->stacktop - f->stackstart; Bender *nxm_ = f->data + f->stackstart;")
+  # The default-off fixed inline8 array layout allocates 8-element arrays in
+  # the VM only; leave that case to it.
+  (if (= op 'mkarr) (out "  if (nxn_ == 8) NX_BOUNDARY(" (s k) ");") nil)
+  (out "  s[" (s a) "] = " (if (= op 'mkarr)
+                          "bender_wrap_array(bender_array_n(nxm_, nxn_))"
+                          "bender_wrap_tuple(bender_tuple_n(nxm_, nxn_))") ";")
+  (out "  f->stacktop = f->stackstart; }")
+  (out "nf_gate(cx); s = f->data + f->frame;"))
+
+# (array/new-filled 2 x) through `call` (args pushed) when the callee slot
+# holds the core cfunction: poll like JOP_CALL, build with the cfunction's own
+# constructor, GC check. A callee, count or argument count outside the guard
+# exits before any effect and the VM calls the real function. `tail` returns
+# the array from the (light) frame instead of storing it.
+(defn emit-ctor [out k a c tail]
+  (out "{ Bender nxcv_ = s[" (s c) "];")
+  (out "  if (!bender_checktype(nxcv_, BENDER_CFUNCTION) || bender_unwrap_cfunction(nxcv_) != cx->cf_new_filled ||")
+  (out "      f->stack_overflowed || f->stacktop > f->maxstack || f->stacktop - f->stackstart != 2) NX_BOUNDARY(" (s k) ");")
+  (out "  Bender *nxav_ = f->data + f->stackstart;")
+  (out "  if (!bender_checktype(nxav_[0], BENDER_NUMBER)) NX_BOUNDARY(" (s k) ");")
+  (out "  double nxnd_ = bender_unwrap_number(nxav_[0]);")
+  (out "  if (!(nxnd_ >= 0.0 && nxnd_ <= 4096.0 && nxnd_ == (double)(int32_t)nxnd_)) NX_BOUNDARY(" (s k) ");")
+  (out "  if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+  (out "  { int32_t nxcount_ = (int32_t)nxnd_; Bender nxfill_ = nxav_[1];")
+  (out "    BenderArray *nxarr_ = bender_array(nxcount_);")
+  (out "    for (int32_t nxi_ = 0; nxi_ < nxcount_; nxi_++) nxarr_->data[nxi_] = nxfill_;")
+  (out "    nxarr_->count = nxcount_;")
+  (if tail
+    (do
+      (out "    f->stacktop = f->stackstart;")
+      (out "    NF_RET_VALUE(bender_wrap_array(nxarr_)); } }"))
+    (do
+      (out "    s = f->data + f->frame;")
+      (out "    s[" (s a) "] = bender_wrap_array(nxarr_);")
+      (out "    f->stacktop = f->stackstart; } }")
+      (out "nf_gate(cx); s = f->data + f->frame;"))))

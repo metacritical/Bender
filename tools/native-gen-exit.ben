@@ -1,0 +1,61 @@
+# tools/native-gen-exit.ben -- AI-authored (general native tier, Step 1).
+# The C macro environment shared by the two instantiations of a light-frame
+# body, and the text of the exits. Step 1 has no register promotion, so an
+# exit stub is only: commit the innermost frame's PC, set the unwind status,
+# leave. (The full stubs that box C locals arrive with Step 2.)
+#
+# One body text is emitted twice from the same generator:
+#   :iep  Bender nf_N(NfCtx *cx, BenderFuncDef *d)
+#         the internal entry, called by a light call site that already pushed
+#         the callee frame; returns the result in a register and leaves the
+#         frame for its caller to pop. An exit commits the frame and returns
+#         nil with cx->status set.
+#   :xep  BenderNativeStep nx_N(BenderFiber *f, BenderFuncDef *d, uint32_t **pc)
+#         the VM entry (the descriptor's executor): enterable at any PC,
+#         because every tagged value lives in its frame slot. A ret leaves to
+#         the VM at the unexecuted return so the existing return machinery
+#         (trampoline ret_pop, JOP_RETURN) completes it.
+# Both name the definition `d`, the fiber `f` and the slot base `s`; the body
+# text refers to the variant only through the macros defined here.
+
+# `leave`: what an unwound exit does next in each variant.
+(defn prologue [variant]
+  (def leave
+    (if (= variant :iep)
+      "return bender_wrap_nil()"
+      "do { *pc = cx->exitpc; return cx->status == NF_UNWIND_INTERRUPT ? BENDER_NATIVE_INTERRUPT : BENDER_NATIVE_VM; } while (0)"))
+  (string
+    "#define NF_LEAVE() " leave "\n"
+    "#define NF_EXIT(K, WHY) do { nf_exit(cx, d->bytecode + (K), (WHY)); NF_LEAVE(); } while (0)\n"
+    "#define NF_UNWOUND() NF_LEAVE()\n"
+    (if (= variant :iep)
+      (string "#define NF_RET(K, SLOT) return s[SLOT]\n"
+              "#define NF_RETN(K) return bender_wrap_nil()\n"
+              "#define NF_RET_VALUE(V) return (V)\n")
+      (string "#define NF_RET(K, SLOT) do { *pc = d->bytecode + (K); return BENDER_NATIVE_VM; } while (0)\n"
+              "#define NF_RETN(K) NF_RET(K, 0)\n"))
+    "#define NX_EXIT(K, R) NF_EXIT((K), ((R) == BENDER_NATIVE_INTERRUPT ? NF_UNWIND_INTERRUPT : NF_UNWIND_VM))\n"
+    "#define NX_BOUNDARY(K) NF_EXIT((K), NF_UNWIND_VM)\n"
+    "#define NX_TICK() ((void)0)\n"
+    "#define NX_FALLBACK() ((void)0)\n"
+    "#define NX_RETIRE(K) ((void)0)\n"
+    "#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) NX_BOUNDARY(K); } while (0)\n"
+    "#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) NX_BOUNDARY(K); { double nxd_ = bender_unwrap_number(s[S]); "
+    "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) NX_BOUNDARY(K); } } while (0)\n"
+    "#define NX_UINT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) NX_BOUNDARY(K); { double nxd_ = bender_unwrap_number(s[S]); "
+    "if (!(nxd_ >= 0.0 && nxd_ <= 4294967295.0 && nxd_ == (double)(uint32_t)nxd_)) NX_BOUNDARY(K); } } while (0)\n"
+    "#define NX_ARRAY_PUT bender_native_array_put_inline\n"
+    "#define NX_BUFFER_PUT bender_native_buffer_put_inline\n"
+    "#define NX_TABLE_PUT bender_native_table_put_fast\n"
+    "#define NX_COMMIT_NONE\n"))
+
+(def epilogue
+  (string
+    "#undef NF_LEAVE\n#undef NF_EXIT\n#undef NF_UNWOUND\n#undef NF_RET\n#undef NF_RETN\n#undef NF_RET_VALUE\n"
+    "#undef NX_EXIT\n#undef NX_BOUNDARY\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_RETIRE\n"
+    "#undef NX_NUM\n#undef NX_INT32\n#undef NX_UINT32\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n"
+    "#undef NX_TABLE_PUT\n#undef NX_COMMIT_NONE\n"))
+
+# A guarded exit before the effects of the instruction at PC k.
+(defn exit-vm [k] (string "NF_EXIT(" k ", NF_UNWIND_VM)"))
+(defn exit-interrupt [k] (string "NF_EXIT(" k ", NF_UNWIND_INTERRUPT)"))

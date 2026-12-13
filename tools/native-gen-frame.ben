@@ -1,0 +1,150 @@
+# tools/native-gen-frame.ben -- AI-authored (general native tier, Step 1).
+# Call sites of a light-frame body: the inline light call (self through lds,
+# or a constant callee behind a descriptor identity guard), the tail call
+# lowering, container reads and the guarded array/new-filled constructor; the
+# return ops; and the two function shells (internal entry and VM entry) plus
+# the descriptor. Design: docs/internals/native-general-tier-design.md 2.4.
+# (No gensym-producing macros: see native-gen-select.ben.)
+
+(import ./native-gen-self :as gen-self)
+(import ./native-gen-alloc :as gen-alloc)
+(import ./native-gen-ops :as gen-ops)
+(import ./native-gen-exit :as gen-exit)
+(import ./bytecode-compat :as bc)
+(import ./loop-executor-plan :as lp)
+
+(defn- s [x] (string x))
+
+(defn- unwind-code [k] (string "(nr_ == 2 ? NF_UNWIND_INTERRUPT : NF_UNWIND_VM)"))
+
+# The callee object, its definition and the identity proof. `site`: the
+# classification; `ctx`: {:self-id :defs :rep}. Returns the callee's
+# [rep-id definition] for a light callee.
+(defn- callee-target [site ctx]
+  (def tid (if (= (site :kind) :self) (ctx :self-id) (get (ctx :rep) (site :target))))
+  [tid ((get (ctx :defs) tid) :d)])
+
+(defn- emit-callee [out k c site ctx]
+  (def [tid td] (callee-target site ctx))
+  (if (= (site :kind) :self)
+    (do
+      (out "BenderFunction *nfn_ = " gen-self/self-function ";")
+      (out "BenderFuncDef *ndef_ = d;"))
+    (do
+      (out "Bender nxcv_ = s[" (s c) "];")
+      (out "if (!bender_checktype(nxcv_, BENDER_FUNCTION)) NX_BOUNDARY(" (s k) ");")
+      (out "BenderFunction *nfn_ = bender_unwrap_function(nxcv_);")
+      (out "BenderFuncDef *ndef_ = nfn_->def;")
+      (out "if (ndef_->native_code != nf_code_" (s tid) "()) NX_BOUNDARY(" (s k) ");")))
+  [tid td])
+
+# A non-tail light call: the callee's frame is pushed, its internal entry runs,
+# the caller pops, stores the result and runs the VM's GC check. Every pointer
+# into the value stack is re-derived afterwards.
+(defn- emit-light-call [out k ins site ctx]
+  (def op (bc/canonical-op (ins 0)))
+  (def a (get ins 1))
+  (def c (get ins 2))
+  (out "{")
+  (def [tid td] (emit-callee out k c site ctx))
+  (def arity (td :arity))
+  (def slots (td :slotcount))
+  (cond
+    (= op 'call1)
+    (if (= arity 1)
+      (out "int nr_ = nf_call_enter1(cx, nfn_, " (s slots) ", d->bytecode + " (s k) ", s[" (s (get ins 3)) "]);")
+      (out "int nr_ = 1;"))
+    (do
+      (out "if (f->stacktop - f->stackstart != " (s arity) ") NX_BOUNDARY(" (s k) ");")
+      (out "int nr_ = nf_call_enter(cx, nfn_, " (s arity) ", " (s slots) ", d->bytecode + " (s k) ");")))
+  (out "if (nr_) NF_EXIT(" (s k) ", " (unwind-code k) ");")
+  (out "{ Bender nrv_ = nf_" (s tid) "(cx, ndef_);")
+  (out "  if (NF_UNLIKELY(cx->status)) NF_UNWOUND();")
+  # No GC check here: every allocation in a light body is followed by its own
+  # check (nf_gate), so nothing can have become due inside the callee without
+  # having been collected there. Collection timing may differ from the VM's
+  # (design 2.3); allocation accounting does not.
+  (out "  nf_pop(cx); s = f->data + f->frame; s[" (s a) "] = nrv_; } }"))
+
+# tcall to a known light callee (internal entry only): the frame is replaced
+# in place and flagged TAILCALL, the callee's body runs as a C tail position,
+# and the hop counts against NF_DEPTH_MAX.
+(defn- emit-light-tail [out k ins site ctx]
+  (def c (get ins 1))
+  (out "{")
+  (def [tid td] (emit-callee out k c site ctx))
+  (out "if (f->stacktop - f->stackstart != " (s (td :arity)) ") NX_BOUNDARY(" (s k) ");")
+  (out "int nr_ = nf_tail_enter(cx, nfn_, " (s (td :arity)) ", " (s (td :slotcount)) ", d->bytecode + " (s k) ");")
+  (out "if (nr_) NF_EXIT(" (s k) ", " (unwind-code k) ");")
+  (out "{ Bender nrv_ = nf_" (s tid) "(cx, ndef_);")
+  (out "  if (NF_UNLIKELY(cx->status)) NF_UNWOUND();")
+  (out "  cx->depth--; NF_RET_VALUE(nrv_); } }"))
+
+# Container as callee: (container i) / (container :key), exactly bender_in
+# through the pure fast path; anything else (a function value, a method hook,
+# an out-of-range read the VM must report) exits before any effect.
+(defn- emit-container [out k ins]
+  (def op (bc/canonical-op (ins 0)))
+  (def a (get ins 1))
+  (def c (get ins 2))
+  (def z (get ins 3))
+  (def arg (case op
+             'calli (string "bender_wrap_integer(" z ")")
+             'callk (string "d->constants[" z "]")
+             (string "s[" z "]")))
+  (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_; Bender nxarg_[1];")
+  (out "if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) NX_BOUNDARY(" (s k) ");")
+  (out "nxarg_[0] = " arg ";")
+  (when (= op 'calli)
+    (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && (uint32_t)(" (s z) ") < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[" (s z) "];")
+    (out "else"))
+  (when (= op 'call1)
+    (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && bender_checkint(nxarg_[0]) && (uint32_t)bender_unwrap_integer(nxarg_[0]) < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[bender_unwrap_integer(nxarg_[0])];")
+    (out "else"))
+  (out "if (!bender_native_container_call_fast(nxcv_, 1, nxarg_, &nxco_)) NX_BOUNDARY(" (s k) ");")
+  (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+  (out "s[" (s a) "] = nxco_; }"))
+
+(defn- emit-tail-container [out k ins]
+  (def c (get ins 1))
+  (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_;")
+  (out "if (f->stack_overflowed || f->stacktop > f->maxstack || !bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) NX_BOUNDARY(" (s k) ");")
+  (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+  (out "f->stacktop = f->stackstart; NF_RET_VALUE(nxco_); }"))
+
+# One call-like instruction. `variant`: :iep or :xep. In the VM-entry body a
+# tail call leaves to the VM at the tcall (the frame it would replace belongs
+# to the VM, and returns go through ret_pop), everything else is shared.
+(defn emit-call-op [out k ins site variant ctx]
+  (def op (bc/canonical-op (ins 0)))
+  (def kind (site :kind))
+  (def tail (site :tail))
+  (cond
+    (if tail (= variant :xep) false) (out "NX_BOUNDARY(" (s k) ");")
+    (= kind :container) (if tail (emit-tail-container out k ins) (emit-container out k ins))
+    (= kind :ctor) (gen-alloc/emit-ctor out k (get ins 1) (if tail (get ins 1) (get ins 2)) tail)
+    tail (emit-light-tail out k ins site ctx)
+    (emit-light-call out k ins site ctx)))
+
+# Every instruction of the body. Labels exist at every PC: the VM entry
+# switches on the resume PC.
+(defn emit-body [out d variant ctx]
+  (def code (d :bytecode))
+  (def calls (get (ctx :info) :calls))
+  (var k 0)
+  (while (< k (length code))
+    (def ins (code k))
+    (def op (bc/canonical-op (ins 0)))
+    (out "L" (s k) ":;")
+    (cond
+      (= op 'lds) (gen-self/emit-lds out (get ins 1))
+      (= op 'ret) (out "NF_RET(" (s k) ", " (s (get ins 1)) ");")
+      (= op 'retn) (out "NF_RETN(" (s k) ");")
+      (= op 'mkarr) (gen-alloc/emit-make out k (get ins 1) 'mkarr)
+      (= op 'mktup) (gen-alloc/emit-make out k (get ins 1) 'mktup)
+      (get calls k) (emit-call-op out k ins (get calls k) variant ctx)
+      (if (gen-ops/emit-op out d k ins) nil
+        (out "NX_BOUNDARY(" (s k) "); /* unsupported op */")))
+    (++ k))
+  # Control must not fall off the end of the body.
+  (out "NX_BOUNDARY(" (s (- (length code) 1)) ");"))

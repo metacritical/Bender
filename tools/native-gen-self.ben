@@ -1,0 +1,16 @@
+# tools/native-gen-self.ben -- AI-authored (general native tier, Step 1).
+# lds admission: `lds D` is the VM's JOP_LOAD_SELF, the function object of the
+# running frame (vm.c: stack[D] = bender_wrap_function(func)). In a light-frame
+# body the frame header's func field is that object, whichever closure value
+# the caller used to reach it, so the lowering is one load and a store, and
+# the closure identity (the same BenderFunction, not just its definition) is
+# preserved. The registry admits the word for descriptors with
+# frame_contract 1 (src/core/native_registry.c).
+
+(defn emit-lds [out a]
+  (out "s[" (string a) "] = bender_wrap_function(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func);"))
+
+# The function object of the running frame as a C expression (the callee of a
+# self call: its slot, proven by tools/native-gen-select.ben to hold exactly
+# this value, is never read).
+(def self-function "((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func")

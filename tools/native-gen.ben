@@ -1,0 +1,136 @@
+# tools/native-gen.ben -- AI-authored (general native tier, Step 1): the
+# top-level emitter of the light-frame tier. For each selected definition it
+# produces the descriptor, the internal entry (IEP) and the VM entry (the
+# descriptor's executor), from one body generator
+# (tools/native-gen-frame.ben) instantiated twice.
+#
+# Drivers: tools/callgraph-executors.ben (selection + hook). Selection is
+# tools/native-gen-select.ben. (No gensym-producing macros.)
+
+(import ./native-gen-select :as gen-select)
+(import ./native-gen-frame :as gen-frame)
+(import ./native-gen-ops :as gen-ops)
+(import ./native-gen-exit :as gen-exit)
+(import ./loop-executor-plan :as lp)
+
+(defn- s [x] (string x))
+
+(def preamble
+  (string
+    "#include <bender-native-frame.h>\n"
+    "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n"
+    "#pragma STDC FP_CONTRACT OFF\n"
+    "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif\n"))
+
+(def postamble
+  "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif\n")
+
+# Forward declarations of every internal entry and descriptor accessor, so
+# bodies can call each other regardless of emission order.
+(defn prototypes [ids]
+  (def b @"")
+  (each id ids
+    (buffer/push-string b "static Bender nf_" (s id) "(NfCtx *cx, BenderFuncDef *d);\n"
+                        "static const BenderNativeCode *nf_code_" (s id) "(void);\n"))
+  (string b))
+
+(defn- mask-words [n]
+  # Every PC is an entry: tagged values always live in their slots.
+  (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
+  (def words @[])
+  (for w 0 nwords
+    (def bits (min 64 (- n (* w 64))))
+    (array/push words (if (= bits 64) "0xFFFFFFFFFFFFFFFFull"
+                        (string "((1ull<<" bits ")-1ull)"))))
+  words)
+
+# Structural descriptor key of a definition (callgraph-executors uses the same).
+(defn key-of [primitive? d]
+  [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
+   (map (fn [x] (if (primitive? x) (tuple (type x) x) :opaque)) (or (d :constants) []))
+   (d :bytecode-words)])
+
+# Select the light-frame set. `o`: {:defs :call-map :taken (id -> true: ids
+# that already have a descriptor or must not get one) :roots (id -> true: loop
+# executors whose native code calls light callees) :primitive? fn}.
+(defn select [o]
+  (gen-select/plan {:defs (o :defs) :call-map (o :call-map) :taken (o :taken)
+                    :roots (o :roots)
+                    :key-of (fn [d] (key-of (o :primitive?) d))}))
+
+# For each root executor, the call PCs whose static target is a light function:
+# the executors' continuation (direct edge) attempts there, as
+# BENDER_NATIVE_CONT_STATIC does for executor-to-executor calls.
+(defn static-conts [plan roots call-map]
+  (def out @{})
+  (each id (sort (keys roots))
+    (def cmap (get call-map id))
+    (when cmap
+      (def pcs @{})
+      (eachp [pc tid] cmap
+        (when (number? tid)
+          (when (get (plan :rep) tid) (put pcs pc true))))
+      (unless (empty? pcs) (put out id pcs))))
+  out)
+
+# `ctx`: {:defs defs :rep rep :primitive? fn}
+(defn emit-light [id d info ctx]
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (def tag (string "nx_" id))
+  (def code (d :bytecode))
+  (def n (length code))
+  (def ictx {:self-id id :defs (ctx :defs) :rep (ctx :rep) :info info})
+  (out (gen-ops/helpers code))
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {")
+  (each x (or (d :constants) [])
+    (if ((ctx :primitive?) x)
+      (out "{" (case (type x) :number "BENDER_NUMBER" :boolean "BENDER_BOOLEAN" "BENDER_NIL")
+           "," (if (number? x) (string/format "%#.17g" x) (if x "1" "0")) "},")
+      (out "{((BenderType)BENDER_NATIVE_OPAQUE),0},")))
+  (out "{BENDER_NIL,0}};")
+  (out "static const uint64_t " tag "_mask[] = {" (string/join (mask-words n) ",") "};")
+  # --- internal entry --------------------------------------------------------
+  (out "static Bender nf_" (s id) "(NfCtx *cx, BenderFuncDef *d) {")
+  (out "BenderFiber *f = cx->f; Bender *s = f->data + f->frame; (void) d; (void) s;")
+  (out (gen-exit/prologue :iep))
+  (gen-frame/emit-body out d :iep ictx)
+  (out gen-exit/epilogue)
+  (out "}")
+  # --- VM entry (the descriptor's executor) ---------------------------------
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "NfCtx nfctx_; NfCtx *cx = &nfctx_; Bender *s;")
+  (out tag "_entries++;")
+  (out "if (!bender_native_frame_enter(cx, f, BENDER_NATIVE_FRAME_VERSION, (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
+  (out "s = f->data + f->frame;")
+  (out (gen-exit/prologue :xep))
+  (out "switch (*pc - d->bytecode) {")
+  (each k (range n) (out "case " (s k) ": goto L" (s k) ";"))
+  (out "default: return BENDER_NATIVE_VM; }")
+  (gen-frame/emit-body out d :xep ictx)
+  (out gen-exit/epilogue)
+  (out "}")
+  (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants," tag "_mask,"
+       (string/join (map string [n (d :slotcount) (d :arity) (d :min-arity) (d :max-arity) (d :flags)
+                                 (length (or (d :constants) []))]) ",") ","
+       (s (length (mask-words n))) ","
+       (if (some |(if (get lp/shifts ($ 0)) true (get lp/bitwise-im ($ 0))) code) "2" "0")
+       ",NULL,1};")
+  (out "static const BenderNativeCode *nf_code_" (s id) "(void) { return &" tag "_code; }")
+  (string b))
+
+# The whole light-frame section of native.c.
+(defn emit-section [plan defs primitive?]
+  (def b @"")
+  (def ids (plan :ids))
+  (when (not (empty? ids))
+    (buffer/push-string b preamble)
+    (buffer/push-string b (prototypes ids))
+    (def ctx {:defs defs :rep (plan :rep) :primitive? primitive?})
+    (each id ids
+      (buffer/push-string b (emit-light id ((get defs id) :d) (get (plan :info) id) ctx)))
+    (buffer/push-string b postamble))
+  (string b))
