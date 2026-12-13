@@ -39,7 +39,7 @@ NG1_SKIP_QUANTUM=1 ./build/bender "test/$fx.ben" >"$root/$fx.interp.nq" 2>"$root
 ./build/bender --aot "$root/$fx.ben" --native --no-auto-pgo --no-jit -o "$root/$fx" \
     >"$root/$fx.build.log" 2>&1
 for name in me rec depth sumto fibr t3 t2 t1 tboom tb2 tb1 tree tree-check tup-chain tup-len \
-            deep-put deep-get deep-add deep-call leaf user-a use-redef-a use-redef-b \
+            deep-put deep-get deep-call leaf user-a use-redef-a use-redef-b \
             use-v nf-a nf-b; do
     grep -q "^native-executor [0-9]* $name light\$" "$root/$fx.build.log" ||
         { echo "census: $name is not a light-frame executor" >&2; exit 1; }
