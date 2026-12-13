@@ -1,0 +1,98 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of nbody.ben (task I1).
+# Same physics and output.  Bodies are immutable `Body` records (unboxed :f64
+# fields); `advance` is a pure function from the old body tuple to a new one:
+# each body's new velocity is a `reduce` over the other bodies (the
+# contributions arrive in the same order as the pairwise loop of the original,
+# so results match), then positions are updated with `mapv`.  No `var`/`set`/`for`.
+# Usage: bender nbody-idiomatic.ben N
+
+(def PI 3.141592653589793)
+(def SOLAR-MASS (* 4.0 PI PI))
+(def DAYS-PER-YEAR 365.24)
+(def DT 0.01)
+
+(defrecord Body [x :f64 y :f64 z :f64 vx :f64 vy :f64 vz :f64 mass :f64])
+
+(def initial-bodies
+  [(Body 0.0 0.0 0.0 0.0 0.0 0.0 SOLAR-MASS)
+   (Body 4.8414314424647209 -1.16032004402742839 -0.103622044471123109
+         (* 1.66007664274403694e-3 DAYS-PER-YEAR)
+         (* 7.69901118419740425e-3 DAYS-PER-YEAR)
+         (* -6.90460016972063023e-5 DAYS-PER-YEAR)
+         (* 9.54791938424326609e-4 SOLAR-MASS))
+   (Body 8.34336671824457987 4.12479856412430479 -0.403523417114321381
+         (* -2.76742510726862411e-3 DAYS-PER-YEAR)
+         (* 4.99852801234917238e-3 DAYS-PER-YEAR)
+         (* 2.30417297573763929e-5 DAYS-PER-YEAR)
+         (* 2.85885980666130812e-4 SOLAR-MASS))
+   (Body 12.894369562139131 -15.1111514016986312 -0.223307578892655734
+         (* 2.96460137564761618e-3 DAYS-PER-YEAR)
+         (* 2.37847173959480950e-3 DAYS-PER-YEAR)
+         (* -2.96589568540237556e-5 DAYS-PER-YEAR)
+         (* 4.36624404335156298e-5 SOLAR-MASS))
+   (Body 15.3796971148509165 -25.9193146099879641 0.179258772950371181
+         (* 2.68067772490389322e-3 DAYS-PER-YEAR)
+         (* 1.62824170038242295e-3 DAYS-PER-YEAR)
+         (* -9.51592254519715870e-5 DAYS-PER-YEAR)
+         (* 5.15138902046611451e-5 SOLAR-MASS))])
+
+(defn offset-momentum [bodies]
+  (let [px (reduce (fn [s b] (+ s (* (b :vx) (b :mass)))) 0.0 bodies)
+        py (reduce (fn [s b] (+ s (* (b :vy) (b :mass)))) 0.0 bodies)
+        pz (reduce (fn [s b] (+ s (* (b :vz) (b :mass)))) 0.0 bodies)
+        {:keys [x y z mass]} (first bodies)]
+    (into [(Body x y z
+                 (- (/ px SOLAR-MASS)) (- (/ py SOLAR-MASS)) (- (/ pz SOLAR-MASS))
+                 mass)]
+          (rest bodies))))
+
+# Velocity of `bi` after the pull of `bj` over time dt.
+(defn pull [dt {:keys [x y z vx vy vz mass] :as bi} bj]
+  (let [dx (- x (bj :x))
+        dy (- y (bj :y))
+        dz (- z (bj :z))
+        dsq (+ (* dx dx) (* dy dy) (* dz dz))
+        mag (/ dt (* dsq (math/sqrt dsq)))
+        bm (bj :mass)]
+    (Body x y z
+          (- vx (* dx bm mag))
+          (- vy (* dy bm mag))
+          (- vz (* dz bm mag))
+          mass)))
+
+(defn move [dt {:keys [x y z vx vy vz mass]}]
+  (Body (+ x (* dt vx)) (+ y (* dt vy)) (+ z (* dt vz)) vx vy vz mass))
+
+(defn advance [dt bodies]
+  (let [n (length bodies)]
+    (->> (range n)
+         (mapv (fn [i]
+                 (reduce (fn [b j] (if (= i j) b (pull dt b (bodies j))))
+                         (bodies i)
+                         (range n))))
+         (mapv (fn [b] (move dt b))))))
+
+(defn energy [bodies]
+  (let [n (length bodies)]
+    (reduce
+      (fn [e i]
+        (let [{:keys [x y z vx vy vz mass]} (bodies i)]
+          (reduce (fn [e j]
+                    (let [bj (bodies j)
+                          dx (- x (bj :x))
+                          dy (- y (bj :y))
+                          dz (- z (bj :z))]
+                      (- e (/ (* mass (bj :mass))
+                              (math/sqrt (+ (* dx dx) (* dy dy) (* dz dz)))))))
+                  (+ e (* 0.5 mass (+ (* vx vx) (* vy vy) (* vz vz))))
+                  (range (inc i) n))))
+      0.0
+      (range n))))
+
+(defn main [& _]
+  (let [n (scan-number (get (dyn :args) 1 "1000"))
+        bodies (offset-momentum initial-bodies)]
+    (print (string/format "%.9f" (energy bodies)))
+    (print (string/format "%.9f" (energy (reduce (fn [bs _] (advance DT bs)) bodies (range n)))))))
+
+(os/exit (do (main) 0))

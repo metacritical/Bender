@@ -1,0 +1,57 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of merkletrees.ben (task I1).
+# Same algorithm and output (build perfect trees, compute node hashes, check),
+# but immutable: `cal-hash` returns a new tree with the hashes filled in instead
+# of mutating nodes.  `defrecord` node, destructuring, `reduce`, `doseq`.
+# Usage: bender merkletrees-idiomatic.ben N
+
+(defrecord MNode [hash value left right])
+
+(defn make-tree [depth]
+  (if (pos? depth)
+    (let [d (dec depth)]
+      (MNode nil nil (make-tree d) (make-tree d)))
+    (MNode nil 1 nil nil)))
+
+# Returns the tree with every node's :hash filled in (leaf hash = value,
+# inner hash = sum of the children's hashes).  Records have no `assoc`, so the
+# updated node is built with the constructor.
+(defn cal-hash [{:keys [hash value left right] :as node}]
+  (cond
+    hash node
+    value (MNode value value left right)
+    :else (let [l (cal-hash left)
+                r (cal-hash right)]
+            (MNode (+ (l :hash) (r :hash)) value l r))))
+
+(defn get-hash [node] (or (node :hash) -1))
+
+(defn check [{:keys [hash value left right]}]
+  (cond
+    (nil? hash) false
+    value true
+    :else (and (check left) (check right))))
+
+(defn hash-sum [depth iterations]
+  (reduce (fn [sum _] (+ sum (get-hash (cal-hash (make-tree depth)))))
+          0
+          (range iterations)))
+
+(defn main [& _]
+  (let [n (scan-number (get (dyn :args) 1 "10"))
+        min-depth 4
+        max-depth (max (+ min-depth 2) n)
+        stretch-depth (inc max-depth)
+        stretch (cal-hash (make-tree stretch-depth))
+        long-lived (cal-hash (make-tree max-depth))]
+    (print (string "stretch tree of depth " stretch-depth
+                   "\t root hash: " (get-hash stretch)
+                   " check: " (check stretch)))
+    (doseq [d (range min-depth (inc max-depth) 2)]
+      (let [iterations (blshift 1 (+ (- max-depth d) min-depth))]
+        (print (string iterations "\t trees of depth " d
+                       "\t root hash sum: " (hash-sum d iterations)))))
+    (print (string "long lived tree of depth " max-depth
+                   "\t root hash: " (get-hash long-lived)
+                   " check: " (check long-lived)))))
+
+(os/exit (do (main) 0))
