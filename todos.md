@@ -103,8 +103,12 @@ Using the facts (AOT and JIT alike):
 
 ## Order of work
 
-1. Goose table: #7, #8, G1 Steps 2–5 with #13, G2, G3, #2 step 10, #3 `defcolumns`; then #11, #9, #12 and #10 with their minimal local analyses.
-2. B1 Step 1 is already implemented: finish its gates and merge it (it also unblocks Goose #2 step 9).
-3. Cluster 2: S1–S3 with P4 (speculation + deopt), then P3, P5–P7, then S4–S9, P8, P9.
-4. Cluster 3: B2, B8, B6, B4, B7 alongside, consuming cluster 2's facts.
-5. Measurement items as needed; E last.
+Dependency order (2026-12-14):
+1. Merge B1 Step 1 (already implemented; it unblocks Goose #2 step 9 and makes later Goose measurements reflect native code, not the VM).
+2. G3 inliner guard early, so every following runtime change is checked for `run_vm` inliner flips.
+3. Goose, running in parallel where independent: #2 step 10 (running) → #7 and #8 (design running, then implement) → G1 Steps 2–5 with #13 → G2 → #3 `defcolumns`.
+4. Goose #2 step 9 (needs B1).
+5. Goose items with local analyses: #11 (local escape), #12 (local dead captures), #10 (local ranges); #9 builds the shared deopt mechanism that P4 reuses.
+6. Cluster 2: S1–S3 with P4, then P3, P5–P7, then S4–S9, P8, P9.
+7. Cluster 3: B2, B8, B6, B4, B7 alongside, consuming cluster 2's facts.
+8. Measurement items as needed; E last.
