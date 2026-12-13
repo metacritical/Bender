@@ -295,6 +295,9 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         page->bump = 0;
         page->live = 0;
         page->cursor = 0;
+        /* AI-authored (Step 1a): reserved young-page fields start clear. */
+        page->kind = 0; page->visit = 0; page->owner_prev = NULL;
+        page->marked = 0; page->mark_cycle = 0; page->recount = 0;
         /* Step 1: claiming fiber's owner id (0 when host-allocated).
          * A HYBRID page (shy_cur) is multi-owner by construction, so it is
          * stamped shared rather than with whichever fiber claimed it first:

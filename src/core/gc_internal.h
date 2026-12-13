@@ -118,7 +118,7 @@
  * is the right default. Do not reintroduce an ordered structure here without
  * re-measuring that game. */
 #define BENDER_SLAB_PAGE_SIZE 4096
-#define BENDER_SLAB_PAGE_MASK (~(uintptr_t)0xFFF)
+#define BENDER_SLAB_PAGE_MASK (~(uintptr_t)(BENDER_SLAB_PAGE_SIZE - 1))
 #define BENDER_SLAB_MAGIC 0x4A534C41u
 #define BENDER_SLAB_OLD_AGE 2
 
@@ -149,7 +149,6 @@ typedef struct BenderSlabPage {
     uint32_t magic;
     int32_t class_index;
     int32_t age;
-    int32_t dirty;
     int32_t bump;
     /* Step 1 (process heaps): owner id of the claiming fiber (first-
      * claimer wins; recycled slots keep it). 0 means shared/host
@@ -158,27 +157,56 @@ typedef struct BenderSlabPage {
      * shared — per-fiber cur pages (slice 1.2) make young pages
      * pure-owned. Read-only until then. */
     uint32_t owner;
-    /* Step 1.2: set when a recycled slot is reused across owners. Mixed
-     * pages read as shared (owner 0) everywhere: accounting lumps them
-     * with shared, the barrier records their edges. Hot loops reusing
-     * their own slots keep pages pure. */
-    int32_t mixed;
-    /* P3.3: set when the claiming fiber is strict (spawn-isolated).
-     * Recycled slots inherit it with the page (keeps header bits and
-     * page owners in agreement — sweep filters by owner, the barrier
-     * by header bit). */
-    int32_t isolated;
     /* G1b: occupied slots (bump handouts + freelist pops - releases). A
      * page with live == 0 holds only free slots; with the arena on, a major
      * hands it back (bender_slab_trim_pages). Exact because every
      * whole-object free goes through bender_gc_release (gc.h). Recounted
      * against the heap lists under BENDER_HEAP_VERIFY. */
     int32_t live;
+    /* Step 1.2: set when a recycled slot is reused across owners. Mixed
+     * pages read as shared (owner 0) everywhere: accounting lumps them
+     * with shared, the barrier records their edges. Hot loops reusing
+     * their own slots keep pages pure. */
+    uint8_t mixed;
+    /* P3.3: set when the claiming fiber is strict (spawn-isolated).
+     * Recycled slots inherit it with the page (keeps header bits and
+     * page owners in agreement — sweep filters by owner, the barrier
+     * by header bit). */
+    uint8_t isolated;
     /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur or a fiber's
      * nursery_cur) points here. A cursor page is never freed: the next bump
      * would hand out a slot on a recycled or trimmed page. */
-    int32_t cursor;
+    uint8_t cursor;
+    /* Barrier / census: set when an old page was stored into. */
+    uint8_t dirty;
+    /* AI-authored (G1/G2 nursery Step 1a): the header is 64 bytes. The four
+     * flag fields above are bytes; the fields below are reserved for young
+     * pages (docs/internals/gc-nursery-design.md section 4.1) and inert until
+     * then. kind and visit: page kind and resource-owner flag. owner_prev:
+     * previous young page of the same owner and class. marked/mark_cycle:
+     * marks this collection, valid when mark_cycle equals
+     * bender_vm.gc_visit_cycle. recount: BENDER_HEAP_VERIFY scratch (a byte
+     * is too tight for any later reuse of `dirty`). */
+    uint8_t kind;
+    uint8_t visit;
+    uint8_t spare0[2];
+    struct BenderSlabPage *owner_prev;
+    uint32_t marked;
+    uint32_t mark_cycle;
+    uint32_t recount;
+    uint32_t spare1;
 } BenderSlabPage;
+
+/* The header is 64 bytes and every class keeps the slot capacity it had with
+ * the 48-byte header (126 84 63 42 31 21 15 10 7). Sizes are asserted on
+ * 64-bit targets; smaller-pointer targets keep the same slot offset. */
+#define BENDER_SLAB_HEADER_BYTES 64
+#if UINTPTR_MAX > 0xFFFFFFFFu
+_Static_assert(sizeof(BenderSlabPage) == BENDER_SLAB_HEADER_BYTES,
+    "BenderSlabPage must be 64 bytes");
+#endif
+_Static_assert(sizeof(BenderSlabPage) <= BENDER_SLAB_HEADER_BYTES,
+    "BenderSlabPage exceeds the reserved header");
 
 #ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
 /* The experiment is limited to actual 64-bit ABIs whose value alignment fits
@@ -195,12 +223,20 @@ typedef char BenderInline8SlabStrideAligned[
     32 % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
 #endif
 
-#define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
-#define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))
+#define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - BENDER_SLAB_HEADER_BYTES)
+#define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + BENDER_SLAB_HEADER_BYTES))
 
 /* Allocate some memory that is tracked for garbage collection */
 static const size_t bender_slab_classes[BENDER_SLAB_NCLASSES] =
     {32, 48, 64, 96, 128, 192, 256, 384, 512};
+
+/* AI-authored (Step 1a): the slots-per-page table is pinned. */
+_Static_assert(BENDER_SLAB_USABLE / 32 == 126 && BENDER_SLAB_USABLE / 48 == 84 &&
+               BENDER_SLAB_USABLE / 64 == 63 && BENDER_SLAB_USABLE / 96 == 42 &&
+               BENDER_SLAB_USABLE / 128 == 31 && BENDER_SLAB_USABLE / 192 == 21 &&
+               BENDER_SLAB_USABLE / 256 == 15 && BENDER_SLAB_USABLE / 384 == 10 &&
+               BENDER_SLAB_USABLE / 512 == 7,
+    "slab class capacities changed");
 
 /* Fiber nursery cursors pair with the class table above. */
 _Static_assert(BENDER_SLAB_NCLASSES == 9,

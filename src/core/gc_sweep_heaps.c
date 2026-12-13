@@ -261,7 +261,7 @@ BENDERGC_PRIVATE int bender_heap_verify_on(void) {
 BENDERGC_PRIVATE void bender_slab_count_list(BenderGCObject *cur) {
     for (; NULL != cur; cur = cur->data.next) {
         BenderSlabPage *p = bender_slab_page_for(cur);
-        if (NULL != p) p->dirty++;
+        if (NULL != p) p->recount++;
     }
 }
 
@@ -288,7 +288,7 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
     int k;
     if (NULL == ss) return;
     for (k = 0; k < BENDER_SLAB_NCLASSES; k++)
-        for (BenderSlabPage *p = ss->pages[k]; NULL != p; p = p->next) p->dirty = 0;
+        for (BenderSlabPage *p = ss->pages[k]; NULL != p; p = p->next) p->recount = 0;
     bender_slab_count_list((BenderGCObject *) bender_vm.blocks);
     bender_slab_count_list((BenderGCObject *) bender_vm.string_blocks);
     bender_slab_count_list((BenderGCObject *) bender_vm.weak_blocks);
@@ -324,12 +324,12 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
     }
     for (k = 0; k < BENDER_SLAB_NCLASSES; k++) {
         for (BenderSlabPage *p = ss->pages[k]; NULL != p; p = p->next) {
-            if (p->dirty != p->live) {
+            if ((int32_t) p->recount != p->live) {
                 fprintf(stderr, "slab-live(%s): page %p class %d live %d, listed %d\n",
-                        where, (void *) p, k, (int) p->live, (int) p->dirty);
+                        where, (void *) p, k, (int) p->live, (int) p->recount);
                 abort();
             }
-            p->dirty = 0;
+            p->recount = 0;
             if (p->cursor) flagged++;
         }
     }
