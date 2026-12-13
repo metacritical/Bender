@@ -146,6 +146,9 @@ Bender, running 200,000 RNG draws... boxed.
 *This section and the measurements behind it are AI-authored, run by AI
 agents under the project owner's direction.*
 
+A fresh full panel on a quiet machine is pending; the 7 December figures below
+remain the reference.
+
 ### Microbenchmarks
 
 Eight classic microbenchmarks (recursion, parsing, a user-defined function,
@@ -385,6 +388,72 @@ build improved 24–32% per effect (e.g. wipe 50.3 → 36.8 ms, scattered
 
 <br>
 
+## Clojure-style Bender
+
+*AI-authored (agent-implemented) under the project owner's direction.* Bender
+reads like Clojure where that costs nothing: `defn` with multiple arities,
+destructuring with `:keys`/`:as`, `->`/`->>`, `map`/`filter`/`reduce`,
+`declare`, and `adjust`/`adjust-in` as the immutable update (Bender's `update`
+keeps mutating tables, so the Clojure behaviour has a different name). Lookup
+works both as `(m :k)` and `(get m :k)`. Nothing that existed changed meaning;
+see [Clojure-style forms](docs/clojure-style.md) for the full table.
+
+```clojure
+(declare total)
+
+(defn greet
+  ([] (greet "world"))
+  ([name] (string "hello, " name))
+  ([name & more] (string (greet name) " and " (string/join more ", "))))
+
+(defn summarize [{:keys [name scores] :as person}]
+  (let [[best & rest] (sort-by - scores)]
+    (assoc person :best best :others (length rest) :total (total scores))))
+
+(defn total [xs] (reduce + 0 xs))
+
+(def people [{:name "ada" :scores [3 9 4]} {:name "bob" :scores [7 2]}])
+
+(print (greet))
+(print (greet "ada" "bob" "cy"))
+(pp (map summarize people))
+(pp (->> (range 10) (filter odd?) (map |(* $ $)) (reduce + 0)))
+(pp (-> {:a {:b 1}} (adjust-in [:a :b] + 41) (get :a)))
+(def m {:k 1})
+(pp [(m :k) (get m :k) (adjust m :k inc) m])
+```
+
+Output:
+
+```
+hello, world
+hello, ada and bob, cy
+@[{:best 9 :name "ada" :others 2 :scores (3 9 4) :total 16} {:best 7 :name "bob" :others 1 :scores (7 2) :total 9}]
+165
+{:b 42}
+(1 1 {:k 2} {:k 1})
+```
+
+## Self tail calls compile to loops
+
+*AI-authored (agent-implemented).* There is no `recur`. A function that calls
+itself in tail position is compiled to parameter moves plus a jump, so it runs
+at `while`-loop speed in the VM and in native AOT code, and it stays
+preemptible like any loop:
+
+```clojure
+(defn sum-to [n]
+  ((fn go [i acc] (if (> i n) acc (go (+ i 1) (+ acc i)))) 1 0))
+(print (sum-to 100))   # 5050
+```
+
+Measured: a native AOT 1e8-iteration self-recursive loop went from 1.65 s to
+0.086 s, and the VM at 1e7 iterations from 0.137 s to 0.050 s. If a closure
+captures the function's frame the compiler falls back to a real tail call, so
+the meaning never changes. The rewrite only applies to plain symbol
+parameters and an exact-arity call; details are in the header of
+`src/core/compile_selftail.c`.
+
 ## Examples
 
 See the examples directory for all provided example programs. The snippets are
@@ -393,45 +462,38 @@ Bender; GitHub uses Clojure syntax highlighting for them.
 ### Game of Life
 
 ```clojure
-# John Conway's Game of Life
+# John Conway's Game of Life, in Clojure style
 
-(def- window
-  (seq [x :range [-1 2]
-         y :range [-1 2]
-         :when (not (and (zero? x) (zero? y)))]
-       [x y]))
+(def window
+  (seq [x :range [-1 2] y :range [-1 2] :when (not (and (zero? x) (zero? y)))] [x y]))
 
-(defn- neighbors
-  [[x y]]
-  (map (fn [[x1 y1]] [(+ x x1) (+ y y1)]) window))
+(defn neighbors [[x y]]
+  (map (fn [[dx dy]] [(+ x dx) (+ y dy)]) window))
 
 (defn tick
   "Get the next state in the Game Of Life."
   [state]
-  (def cell-set (frequencies state))
-  (def neighbor-set (frequencies (mapcat neighbors state)))
-  (seq [coord :keys neighbor-set
-         :let [count (get neighbor-set coord)]
-         :when (or (= count 3) (and (get cell-set coord) (= count 2)))]
-      coord))
+  (let [alive (frequencies state)
+        counts (frequencies (mapcat neighbors state))]
+    (->> (pairs counts)
+         (filter (fn [[cell n]] (or (= n 3) (and (alive cell) (= n 2)))))
+         (map first))))
 
 (defn draw
   "Draw cells in the game of life from (x1, y1) to (x2, y2)"
   [state x1 y1 x2 y2]
-  (def cellset @{})
-  (each cell state (put cellset cell true))
-  (loop [x :range [x1 (+ 1 x2)]
-         :after (print)
-         y :range [y1 (+ 1 y2)]]
-    (file/write stdout (if (get cellset [x y]) "X " ". ")))
-  (print))
+  (let [alive (frequencies state)]
+    (doseq [y (range y1 (inc y2))]
+      (print (string/join (map (fn [x] (if (alive [x y]) "X " ". ")) (range x1 (inc x2))) "")))
+    (print)))
 
-# Print the first 20 generations of a glider
-(var *state* '[(0 0) (-1 0) (1 0) (1 1) (0 2)])
-(for i 0 20
-  (print "generation " i)
-  (draw *state* -7 -7 7 7)
-  (set *state* (tick *state*)))
+# Print the first 3 generations of a glider
+((fn gen [state i]
+   (when (< i 3)
+     (print "generation " i)
+     (draw state -3 -3 3 3)
+     (gen (tick state) (inc i))))
+ [[0 0] [-1 0] [1 0] [1 1] [0 2]] 0)
 ```
 
 ### TCP Echo Server
@@ -440,18 +502,17 @@ Bender; GitHub uses Clojure syntax highlighting for them.
 # A simple TCP echo server using the built-in socket networking and event loop.
 
 (defn handler
-  "Simple handler for connections."
+  "Echo everything a client sends back to it."
   [stream]
   (defer (:close stream)
-    (def id (gensym))
-    (def b @"")
-    (print "Connection " id "!")
-    (while (:read stream 1024 b)
-      (printf " %v -> %v" id b)
-      (:write stream b)
-      (buffer/clear b))
-    (printf "Done %v!" id)
-    (ev/sleep 0.5)))
+    (let [id (gensym) b @""]
+      (print "Connection " id "!")
+      (while (:read stream 1024 b)
+        (printf " %v -> %v" id b)
+        (:write stream b)
+        (buffer/clear b))
+      (printf "Done %v!" id)
+      (ev/sleep 0.5))))
 
 (net/server "127.0.0.1" "8000" handler)
 ```
@@ -529,6 +590,9 @@ To get a list of all bindings in the default
 environment, use the `(all-bindings)` function. You
 can also use the `(doc)` macro with no arguments if you are in the REPL
 to show bound symbols.
+
+A self-documenting `bender doc` generator (RDoc-style, with a Clojure-style
+example for each function) is coming; it is not published yet.
 
 ## Source
 
@@ -668,6 +732,10 @@ ninja -C build install
 Bender can be hacked on with pretty much any environment you like, but an
 environment that understands Meson out of the box will likely yield the easiest
 setup.
+
+`make test` runs the test suites in parallel, using all cores by default. Set
+`TEST_JOBS=N` to choose the job count; `TEST_JOBS=1` runs serially (passing an
+explicit `-j` to `make` also wins).
 
 ## Installation
 
