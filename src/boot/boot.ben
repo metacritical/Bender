@@ -7215,7 +7215,11 @@
       (unless (= 0 (os/execute ["strip" (if (= (os/which) :macos) "-x" "--strip-debug") path] :p))
         (aot-die (string "could not strip size build " path) 1))
       (eprint "bender --aot: -Oz binary " path " " (os/stat path :size) " bytes")))
-  (def release-flags (if release ["-DBENDER_NO_PGO"] []))
+  # AI-authored: --no-auto-pgo opts the binary out of auto-PGO entirely, so it
+  # must not profile its runs either (profiling disables the native call fast
+  # paths: +69% instructions on binarytrees). BENDER_AUTO_PGO=1 still forces.
+  (def release-flags (cond release ["-DBENDER_NO_PGO"]
+                           no-auto-pgo ["-DBENDER_AOT_TRAINED=1"] []))
   # Native telemetry is off by default: the per-operation work counters cost
   # about 13% on the eight-workload suite and 28% on buffer-fill loops.
   # --pgo and --pgo-auto need the counters to collect evidence, so they force
@@ -7259,7 +7263,7 @@
           # (oracle-identical, unlike -ffast-math).
           (def target (if size-opt (string out ".size-tmp") out))
           (aot-run-cc [cc optflag ;(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
-                       "-fno-math-errno" "-fno-trapping-math"
+                       "-fno-math-errno" "-fno-trapping-math" ;release-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
                        cfile (aot-vm-runtime root) ;jit-link ;metal-link ;ane-link

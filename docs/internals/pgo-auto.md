@@ -139,6 +139,13 @@ access to it. A design that reuses the same records:
   from the evidence and quarantines it if it still cannot reproduce.
 * Three non-qualifying runs of the same sources stop profiling
   (`<key>.jdn.small-<tag>-<n>` markers).
+* A binary built with `--no-auto-pgo` is compiled with
+  `-DBENDER_AOT_TRAINED=1` (as is a gated binary), so its unforced runs never
+  start the profiler and cost the same as `BENDER_NO_PROFILE=1`. Profiling
+  costs roughly +69% instructions on binarytrees (+89% merkletrees, +82% lru):
+  every call looks up a profile entry and records argument types, and every
+  branch and receiver read updates edge/type tables. `BENDER_AUTO_PGO=1`
+  still forces collection.
 * Evidence carries a hash of the main source path; apps sharing an output
   basename keep each other's evidence. The v3 manifest is still one per
   basename, so such apps retrain from evidence after the other one is built.
