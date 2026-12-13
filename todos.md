@@ -76,7 +76,7 @@ Tasks:
 - [ ] #8 Narrow index links
 - [ ] #13 Top-pointer caching (with the native bump allocator)
 - GC track, chosen by the owner on 2026-12-13 to run alongside B:
-  - [ ] G1 Nursery pages + bump allocation: young objects allocated by pointer increment, reclaimed in bulk at minor collections. Includes #13.
+  - [~] G1 Nursery pages + bump allocation (design rev 2 reviewed and merged `473fb2dc0`; Step 1 implementation in progress): young objects allocated by pointer increment, reclaimed in bulk at minor collections. Includes #13.
   - [ ] G2 Minor-time reclamation + finalizer timing: free dead young objects during minor collections. Part of G1's minor collector, or straight after it.
 - [ ] #12 Compact closure captures (S6)
 - [~] #10 Bounds-check elimination: whole-nest loops done; general BCE not done (S4)
