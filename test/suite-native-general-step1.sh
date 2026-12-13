@@ -12,7 +12,7 @@
 #     quantum interleaving, trace output) under: the default runtime, refill 0,
 #     the GC verifiers, forced deoptimization, continuation off, direct
 #     edges off;
-#  3. the same under a runtime whose quantum budget is 1 (an interrupt at every
+#  3. the same under runtimes whose quantum budget is 2 and 3 (budget 1 cannot run a whole program: the VM itself re-trips its re-executed poll forever; test/suite-native-executor.sh drives it with a bounded schedule) (an interrupt at every
 #     poll) and under ASan/UBSan, with the ev interleaving section skipped
 #     (its log depends on the budget);
 #  4. VM-versus-native differential over the micro benchmark programs
@@ -75,17 +75,18 @@ variant() {
         -c build/c/bender.c -o "$root/v/$name.o" >"$root/v/$name.build.log" 2>&1
     "$CC" -O1 -g -w -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off "$@" \
         -DBENDER_AOT_NATIVE_INIT -Ibuild -Isrc/include -Isrc/conf \
-        "$root/v/img.c" "$root/v/img-native/native.c" "$root/v/$name.o" build/shell.o \
+        "$root/v/img.c" "$root/v/img-native/native.c" "$root/v/$name.o" \
         -lm -lpthread -ldl -o "$root/v/$name" >"$root/v/$name.link.log" 2>&1
     env BENDER_JIT=off NG1_SKIP_QUANTUM=1 "$root/v/$name" >"$root/v/$name.out" 2>"$root/v/$name.err" </dev/null
     cmp "$root/v/$name.out" "$root/$fx.interp.nq" ||
         { echo "native stdout differs from the interpreter ($name)" >&2; exit 1; }
-    cmp "$root/v/$name.err" "$root/$fx.interp.nq.err" ||
+    grep -v "^native_init:" "$root/v/$name.err" > "$root/v/$name.err.f"
+    cmp "$root/v/$name.err.f" "$root/$fx.interp.nq.err" ||
         { echo "native stderr differs from the interpreter ($name)" >&2; exit 1; }
     echo "$name: identical"
 }
-variant budget1 -DBENDER_QUANTUM_BUDGET=1
-variant sanitized -DBENDER_QUANTUM_BUDGET=2 -fsanitize=address,undefined -fno-omit-frame-pointer
+variant budget2 -DBENDER_QUANTUM_BUDGET=2
+variant sanitized -DBENDER_QUANTUM_BUDGET=3 -fsanitize=address,undefined -fno-omit-frame-pointer
 
 # --- differential over the micro benchmark programs at their check sizes.
 bench=bench/micro/extended

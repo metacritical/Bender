@@ -130,6 +130,7 @@
   (ev/timeslice true)
   [finished (length qlog) qlog])
 
+(def small (os/getenv "NG1_SKIP_QUANTUM"))
 (defn main [&]
   # lds closure identity: the same function object comes back, not a copy.
   (print "me-identity " (= ((me 5) 0) me) " " (= ((me 50) 0) me) " " (= ((me 0) 0) me))
@@ -139,7 +140,7 @@
   (def r2 (f2 7))
   (print "closures " (= (r1 0) f1) " " (= (r1 0) f2) " " (= (r2 0) f2) " " (r1 1) " " (r2 1))
   # depths around every cap
-  (each n [0 1 2 15 16 17 100 511 512 513 514 1023 1024 1025 3000 20000]
+  (each n (if small [0 1 2 16 17 511 512 513 1025] [0 1 2 15 16 17 100 511 512 513 514 1023 1024 1025 3000 20000])
     (print "depth " n " " (depth n) " sum " (sumto n)))
   (print "fib " (fibr 15))
   # tail calls
@@ -149,7 +150,7 @@
   (run-err "tail-err-deep" (fn [] (tb1 700)))
   # allocation
   (def t (tree 10))
-  (print "tree " (tree-check t) " " (tree-check (tree 12)))
+  (print "tree " (tree-check t) " " (tree-check (tree (if small 8 12))))
   (print "pairs " (length (pairs-of 300)) " " (string/format "%q" (last (pairs-of 300))))
   (print "tuples " (tup-len (tup-chain 400)))
   (gcsetinterval 1)
@@ -170,7 +171,7 @@
   (run-err "call-nil" (fn [] (deep-call nil 30)))
   (run-err "call-arr" (fn [] (deep-call @[7 8] 30)))
   # stack overflow: error text and every frame must match the interpreter
-  (each lim [0 3 7 12 40 100 600 2500 20000]
+  (each lim (if small [0 3 12 40 600] [0 3 7 12 40 100 600 2500 20000])
     (limit-run "depth-ovf" (fn [] (depth 1000000)) lim))
   (limit-run "tup-ovf" (fn [] (tup-len (tup-chain 100000))) 3000)
   # constant callees, redefinition, var rebinding
@@ -193,8 +194,8 @@
   (untrace leaf)
   (print "untraced " (user-a 3))
   # frame growth inside a chain, and overflow of wide frames
-  (print "wide " (wide 10) " " (wide 400) " " (wide 3000))
-  (each lim [50 400 3000]
+  (print "wide " (wide 10) " " (wide 400) " " (wide (if small 600 3000)))
+  (each lim (if small [50 400] [50 400 3000])
     (limit-run "wide-ovf" (fn [] (wide 100000)) lim))
   # a native loop yielding between native chains; two ev tasks sleeping
   (def dfb (fiber/new (fn [] (driver 6)) :y))

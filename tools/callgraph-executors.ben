@@ -545,7 +545,10 @@
     (put light-set id true)
     (put executor-keys id (native-gen/key-of loop-executor/primitive-constant? ld))
     (print "native-executor " id " " (ld :name) " light"))
-  (each line (light-plan :lines) (print line))
+  # (Skip reasons only when the tier selected something: a program without
+  # light-frame executors keeps its census output unchanged.)
+  (when (not (empty? (light-plan :ids)))
+    (each line (light-plan :lines) (print line)))
   (when (not= "0" (os/getenv "BENDER_NATIVE_CONT_STATIC"))
     (eachp [id pcs] (native-gen/static-conts light-plan light-roots call-map)
       (def ckey (get executor-keys id))
