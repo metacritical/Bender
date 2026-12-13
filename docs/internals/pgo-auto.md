@@ -24,7 +24,7 @@ Tests: `test/suite-pgo-auto.ben`.
    platform cannot capture stdin (Windows). Such runs are kept as evidence
    that exists but are dropped by the next build with the reason printed
    (`auto-PGO dropping ...: not replayable: stdin-not-replayable`).
-   Runs below `BENDER_AUTO_PGO_MIN_CALLS` (10000 calls) write nothing.
+   A run is recorded when it made at least `BENDER_AUTO_PGO_MIN_CALLS` (10000) calls OR ran at least `BENDER_AUTO_PGO_MIN_MS` (50) ms, so native-loop programs with few calls are covered while trivial runs write nothing.
 3. A later `--native` build (without `--no-auto-pgo`, `-c/-S/-E`, `--release`,
    `--upx`) looks for a published cache. If none applies it groups the
    matching evidence by workload (argv + stdin). With 2 or more recorded runs

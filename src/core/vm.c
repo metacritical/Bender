@@ -4425,6 +4425,16 @@ static BENDER_THREAD_LOCAL uint64_t bender_auto_workload_out;
  * BENDER_AOT_SRC_HASH). Recorded with the run so a later build only reuses
  * evidence observed against byte-identical sources. */
 static BENDER_THREAD_LOCAL char *bender_auto_workload_src_hash;
+/* AI-authored: monotonic ms when the launcher armed this run. A run is worth
+ * recording if it made enough calls OR ran long enough: native loops make few
+ * calls but still carry type evidence (BENDER_AUTO_PGO_MIN_MS, default 50). */
+static BENDER_THREAD_LOCAL int64_t bender_auto_workload_start_ms;
+
+static int64_t bender_auto_now_ms(void) {
+    struct timespec ts;
+    if (0 != bender_gettime(&ts, BENDER_TIME_MONOTONIC)) return 0;
+    return (int64_t) ts.tv_sec * 1000 + (int64_t) (ts.tv_nsec / 1000000);
+}
 
 void bender_profile_auto_source_hash(const char *tag) {
     free(bender_auto_workload_src_hash);
@@ -4455,6 +4465,7 @@ void bender_profile_auto_workload(int argc, char **argv, unsigned long image_byt
         bender_auto_workload_argv[bender_auto_workload_argc++] = copy;
     }
     bender_auto_workload_image = image_bytes;
+    bender_auto_workload_start_ms = bender_auto_now_ms();
     bender_auto_workload_armed = 1;
 }
 
@@ -4666,7 +4677,12 @@ static void bender_deinit_impl(int for_exit) {
                 const char *minenv = getenv("BENDER_AUTO_PGO_MIN_CALLS");
                 long mincalls = (NULL == minenv || '\0' == *minenv)
                     ? 10000L : strtol(minenv, NULL, 10);
-                if (bender_profile_total_calls() < mincalls)
+                const char *msenv = getenv("BENDER_AUTO_PGO_MIN_MS");
+                long minms = (NULL == msenv || '\0' == *msenv)
+                    ? 50L : strtol(msenv, NULL, 10);
+                int64_t elapsed = bender_auto_workload_armed
+                    ? bender_auto_now_ms() - bender_auto_workload_start_ms : 0;
+                if (bender_profile_total_calls() < mincalls && elapsed < minms)
                     dump = 0;
             }
             if (dump) {
