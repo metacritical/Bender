@@ -1,0 +1,116 @@
+# Automatic PGO (todos.md A1, A2) and the JIT design note (A3)
+
+AI-authored. Implementation: `src/boot/boot.ben` (`aot-sources-tag`,
+`aot-source-identity`, `aot-pgo-stamp`, `aot-auto-groups`, `aot-auto-evict`,
+`aot-cache-gc`, the "automatic training" block in `aot-compile`),
+`tools/mkimage.ben` (evidence slots in the binary launcher) and
+`src/core/vm.c` (`bender_profile_auto_source_hash`, the `.workload` record).
+Tests: `test/suite-pgo-auto.ben`.
+
+## What happens with no flags
+
+1. `bender --aot app.ben --native` hashes every source, include and extra C
+   file (FNV-1a 64 over the bytes, memoized) and compiles the tag of that hash
+   into the binary as `-DBENDER_AOT_SRC_HASH`.
+2. Ordinary runs of the binary record evidence. The first run writes the base
+   profile `<key>.jdn`; later runs write one of three fixed slots
+   `<key>.jdn.run-<tag>-<n>.jdn`. When the slots are full the launcher only
+   probes four paths and does not profile, so the cost is bounded: at most
+   four profiled runs per distinct source content. Each profile gets a
+   `<profile>.workload` record: argv, stdin bytes (regular file up to 1 MiB),
+   a `:replayable` verdict with a reason, the source tag, and an FNV hash and
+   byte count of the observed stdout. A run is not replayable when stdin is a
+   pipe or terminal, is larger than 1 MiB, argv has whitespace or quotes, or the
+   platform cannot capture stdin (Windows). Such runs are kept as evidence
+   that exists but are dropped by the next build with the reason printed
+   (`auto-PGO dropping ...: not replayable: stdin-not-replayable`).
+   Runs below `BENDER_AUTO_PGO_MIN_CALLS` (10000 calls) write nothing.
+3. A later `--native` build (without `--no-auto-pgo`, `-c/-S/-E`, `--release`,
+   `--upx`) looks for a published cache. If none applies it groups the
+   matching evidence by workload (argv + stdin). With 2 or more recorded runs
+   it runs the `--pgo-auto` pipeline in soft mode: merge per workload,
+   regenerate the oracle by running the interpreter on the current sources with
+   the replayed argv/stdin, build the seeded binary, run it on every workload
+   and compare stdout byte for byte with the oracle, then publish a v3 cache
+   and install. Any failure prints the reason and falls back to the
+   unoptimized build; evidence whose run does not reproduce (non-deterministic
+   output) is quarantined, never trusted. The oracle stays interpreter-based;
+   the recorded stdout hash is provenance only.
+4. Builds after that take the existing v3 path ("verifying N cached
+   workloads"), which replays the stored oracles through the same gate.
+
+## Cache identity (A2)
+
+* Sources are identified by `[realpath "fnv64:<hash of bytes>"]`. mtime is not
+  consulted for freshness (`aot-cache-fresh?` was removed). `touch` keeps the
+  cache; a one-byte edit invalidates it. Evidence recorded against other
+  content is deleted, so it cannot occupy slots. Path moves do not matter for
+  the tag.
+* The v3 manifest records `:schema` (profile and workload-record format,
+  `aot-pgo-schema`) and `:stamp {:schema :compiler :target}`. The compiler
+  stamp is `bender/version` plus the executable size; the target is
+  `os/arch` + `os/which`.
+  * Same schema, different compiler or target stamp: the stored oracles
+    belong to another compiler, so the manifest is not applied directly. Its
+    raw per-workload profiles re-enter as groups and the build regenerates
+    oracles, re-runs the gate and republishes under the new stamp. The
+    observations are reused, only the verification is redone.
+  * Different schema: the manifest (and its records) is discarded.
+    Bump `aot-pgo-schema` whenever the profile or workload record format
+    changes.
+* Imported modules that are not named as `--include` files are not hashed
+  (the AOT driver does not track them). Pass them with `--include` if they
+  affect output.
+
+## Bounds
+
+* Per key: 3 slots plus the base. Orphaned `.pending` reservations older than
+  an hour are removed.
+* `<key>.rev-*` generations not referenced by the current manifest are removed
+  after each publication.
+* The cache directory is capped at 64 MiB: the oldest files of other keys are
+  evicted first (mtime orders eviction only).
+
+## Not done
+
+* Explicit `--pgo`, `--release` and `--upx` still need a published v3 cache;
+  `--release` does not auto-train.
+* Forced collection (`BENDER_AUTO_PGO=1`) keeps unique per-pid sidecars and
+  is unbounded by design (diagnostic).
+* The interpreter oracle runs once per workload at the training build. For
+  long-running programs that is the dominant cost of that single build.
+
+## A3: how the JIT can consume the same data (design only, not implemented)
+
+Today the profile is a table of per-function rows (calls, parameter and
+return types, loop counts). It is produced by the VM collector and consumed
+at build time by `tools/callgraph.ben`. The JIT (`bender_auto_jit_*`) has no
+access to it. A design that reuses the same records:
+
+1. Read side: at binary start the launcher already knows `<key>` and the
+   cache directory. If a v3 manifest matches `BENDER_AOT_SRC_HASH`
+   (checked with the same tag, schema and stamp) the launcher mmaps its
+   aggregate profile once and hands the JIT a read-only table keyed by
+   function identity (`file:line:name` or the bytecode hash the JIT already
+   computes). The JIT uses it to (a) skip the warm-up counter and compile hot
+   functions at first call, (b) pick specialization types for params and
+   returns (feeds B3), and (c) lay out cold paths out of line. A mismatching
+   tag means the program changed, so the JIT ignores the file and uses its
+   own counters; correctness never depends on the profile because guards plus
+   deopt remain the safety net.
+2. Write side: the JIT already counts calls and sees types at runtime. At
+   exit it can merge those counters into the same slot file the interpreter
+   collector writes (same schema, same `.workload`), so JIT-run programs
+   contribute evidence for the next AOT build. Because the evidence slots are
+   fixed and bounded, this needs no new retention policy.
+3. Versioning: observations are valid across compiler versions (that is the
+   point of the stamp), so the JIT must treat the profile as hints only and
+   re-derive anything compiler-specific (native entry addresses, tier
+   decisions) itself. A schema bump discards the file for AOT and JIT alike.
+4. Concurrency: the JIT must read only published (`.jdn`, not `.pending`)
+   files; publication is by link/rename, so a reader never sees a partial
+   profile, which matches the existing launcher contract.
+5. Open questions for the owner: whether JIT-side merge happens at exit or in
+   a background lane (overhead budget), and whether the workload record
+   should also carry a coarse "phase" histogram so the JIT can distinguish
+   startup-only from steady-state code.

@@ -1,0 +1,184 @@
+# AI-authored suite for automatic PGO (todos.md A1/A2): ordinary runs of an
+# AOT native binary record replayable evidence, and after two runs of
+# unchanged sources the next --native build trains from them with no flags.
+# Evidence is bound to source CONTENT (hash), the cache carries a schema and
+# compiler/target stamp, and the existing byte-for-byte parity gate guards
+# every install. Uses a private XDG_CACHE_HOME so the user's cache is never
+# touched.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-pgoauto-suite-" (os/getpid))))
+(defn path [name] (string root "/" name))
+(def tmpcache (path "cache"))
+(os/mkdir tmpcache)
+(os/setenv "XDG_CACHE_HOME" tmpcache)
+(os/setenv "BENDER_NO_PROFILE" nil)
+(os/setenv "BENDER_AUTO_PGO" nil)
+(os/setenv "BENDER_AUTO_PGO_MIN_CALLS" nil)
+(def env (os/environ))
+# The floor keeps trivial scripts from being profiled; the fixtures are tiny.
+(def run-env (merge @{} env {"BENDER_AUTO_PGO_MIN_CALLS" "0"}))
+(def quiet-env (merge @{} env {"BENDER_NO_PROFILE" "1"}))
+(defn cache [name] (string tmpcache "/bender/pgo/" name))
+(defn text [name] (string (slurp name)))
+
+(defn build [source name opts logname]
+  (def log (file/open (path logname) :w))
+  (def status (os/execute ["./build/bender" "--aot" (path source) "--native"
+                          ;opts "-o" (path name)] :ep (merge @{} quiet-env {:out log :err log})))
+  (file/close log)
+  status)
+
+(defn run [name &opt stdin-path]
+  (def log (file/open (path (string name ".run.log")) :w))
+  (def e (merge @{} run-env {:out log :err log}))
+  (var inf nil)
+  (when stdin-path (set inf (file/open stdin-path :r)) (put e :in inf))
+  (def status (os/execute [(path name)] :ep e))
+  (file/close log)
+  (when inf (file/close inf))
+  status)
+
+(defn capture [argv &opt stdin-path]
+  (def e (merge @{} quiet-env {:out :pipe}))
+  (var inf nil)
+  (when stdin-path (set inf (file/open stdin-path :r)) (put e :in inf))
+  (def p (os/spawn argv :ep e))
+  (def out (:read (p :out) :all))
+  (assert (= 0 (os/proc-wait p)) "captured process succeeds")
+  (when inf (file/close inf))
+  (string out))
+
+(defn log-of [name] (text (path name)))
+(defn has [name needle] (not (nil? (string/find needle (log-of name)))))
+(defn evidence [key]
+  (filter (fn [n] (and (string/has-prefix? (string key ".jdn.run-") n) (string/has-suffix? ".jdn" n)))
+          (or (os/dir (cache "")) @[])))
+(defn set-meta [key f]
+  (def m (parse (slurp (cache (string key ".meta")))))
+  (spit (cache (string key ".meta")) (string/format "%j" (f (merge @{} m)))))
+
+(def demo-src
+  (string "(defn half {:hint {:params [:long :long] :returns :long}} [a b] (div a b))\n"
+          "(var s 0)\n"
+          "(for i 0 500 (set s (+ s (half (+ i 10) 3))))\n"
+          "(print s)\n"))
+(spit (path "demo.ben") demo-src)
+(def expect-out (capture ["./build/bender" (path "demo.ben")]))
+
+# --- two runs, then the third build applies PGO automatically -------------
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b1.log")) "first build")
+(assert (has "b1.log" "0 of 2 recorded runs") "first build says no evidence yet")
+(assert (= 0 (run "apa-demo")) "run 1")
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b2.log")) "second build")
+(assert (has "b2.log" "1 of 2 recorded runs") "one run is not enough")
+(assert (nil? (os/stat (cache "apa-demo.meta"))) "no cache published after one run")
+(assert (= 0 (run "apa-demo")) "run 2")
+(assert (= 2 (+ 1 (length (evidence "apa-demo")))) "second run recorded as a hash-named slot")
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b3.log")) "third build")
+(assert (has "b3.log" "training from them") "third build trains from recorded runs")
+(assert (has "b3.log" "parity ok") "parity gate passed")
+(assert (= expect-out (capture [(path "apa-demo")])) "PGO binary output matches the interpreter")
+(def meta1 (parse (slurp (cache "apa-demo.meta"))))
+(assert (= 3 (get meta1 :version)) "v3 manifest published")
+(assert (= 1 (get meta1 :schema)) "schema recorded")
+(assert (get-in meta1 [:stamp :compiler]) "compiler stamp recorded")
+(assert (get-in meta1 [:stamp :target]) "target stamp recorded")
+(assert (string/has-prefix? "fnv64:" (string (get ((get meta1 :sources) 0) 1)))
+        "sources bound by content hash, not by mtime")
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b4.log")) "fourth build")
+(assert (has "b4.log" "verifying 1 cached workloads") "later builds reuse the published cache")
+(assert (has "b4.log" "parity ok") "reuse stays gated")
+
+# touching the file (mtime only) must not invalidate; content decides
+(os/execute ["touch" (path "demo.ben")] :p)
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b5.log")) "build after touch")
+(assert (has "b5.log" "verifying 1 cached workloads") "mtime change alone keeps the cache")
+
+# --- compiler/target stamp change with the same schema reuses observations
+(set-meta "apa-demo" (fn [m] (put m :stamp {:schema 1 :compiler "ancient-compiler:0" :target "other-target"}) m))
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b6.log")) "build with foreign stamp")
+(assert (has "b6.log" "training from them") "observations reused under a new compiler stamp")
+(assert (has "b6.log" "parity ok") "re-derived build re-gated")
+(assert (not= "ancient-compiler:0" (get-in (parse (slurp (cache "apa-demo.meta"))) [:stamp :compiler]))
+        "manifest restamped with the current compiler")
+
+# --- profile schema change discards -----------------------------------------
+(each n (evidence "apa-demo") (os/rm (cache n)) (try (os/rm (cache (string n ".workload"))) ([_] nil)))
+(set-meta "apa-demo" (fn [m] (put m :schema 99) m))
+(assert (= 0 (build "demo.ben" "apa-demo" [] "b7.log")) "build with foreign schema")
+(assert (not (has "b7.log" "verifying")) "schema change: cache not reused")
+(assert (not (has "b7.log" "training from them")) "schema change: observations discarded")
+
+# --- source edit invalidates -------------------------------------------------
+(spit (path "edit.ben") "(var s 0)\n(for i 0 300 (set s (+ s i)))\n(print s)\n")
+(assert (= 0 (build "edit.ben" "apa-edit" [] "e1.log")) "edit: first build")
+(assert (= 0 (run "apa-edit")) "edit: run 1")
+(assert (= 0 (build "edit.ben" "apa-edit" [] "e2.log")) "edit: second build")
+(assert (= 0 (run "apa-edit")) "edit: run 2")
+(def before-edit (length (evidence "apa-edit")))
+(assert (> before-edit 0) "edit: evidence recorded")
+(spit (path "edit.ben") "(var s 0)\n(for i 0 301 (set s (+ s i)))\n(print s)\n")
+(assert (= 0 (build "edit.ben" "apa-edit" [] "e3.log")) "edit: build after source edit")
+(assert (not (has "e3.log" "training from them")) "edit: old evidence not applied to new source")
+(assert (has "e3.log" "stale: observed against different source content") "edit: reason reported")
+(assert (= 0 (length (evidence "apa-edit"))) "edit: stale evidence evicted")
+(assert (= (capture ["./build/bender" (path "edit.ben")]) (capture [(path "apa-edit")])) "edit: fallback binary correct")
+(assert (= 0 (run "apa-edit")) "edit: run on new sources")
+(assert (= 0 (build "edit.ben" "apa-edit" [] "e4.log")) "edit: next build")
+(assert (has "e4.log" "of 2 recorded runs") "edit: re-profiling restarted from zero")
+
+# --- stdin is captured and replayed; pipes are reported, not trusted --------
+(spit (path "in.txt") "alpha\nbeta\n")
+(spit (path "stdin.ben") "(var n 0)\n(for i 0 400 (++ n))\n(print (file/read stdin :all) n)\n")
+(assert (= 0 (build "stdin.ben" "apa-in" [] "s1.log")) "stdin: first build")
+(assert (= 0 (run "apa-in" (path "in.txt"))) "stdin: run 1")
+(assert (= 0 (run "apa-in" (path "in.txt"))) "stdin: run 2")
+(assert (= 0 (build "stdin.ben" "apa-in" [] "s2.log")) "stdin: third build")
+(assert (has "s2.log" "training from them") "stdin: replayable runs train")
+(assert (has "s2.log" "parity ok") "stdin: parity with replayed stdin")
+(def in-rec ((get (parse (slurp (cache "apa-in.meta"))) :workloads) 0))
+(assert (get in-rec :has-stdin) "stdin: presence recorded")
+(assert (= "alpha\nbeta\n" (get in-rec :stdin-bytes)) "stdin: bytes captured")
+(assert (= (capture ["./build/bender" (path "stdin.ben")] (path "in.txt"))
+           (capture [(path "apa-in")] (path "in.txt"))) "stdin: output identical")
+# a piped (non-regular) stdin is recorded as not replayable and said so
+(spit (path "pipe.ben") "(var n 0)\n(for i 0 400 (++ n))\n(print (file/read stdin :all) n)\n")
+(assert (= 0 (build "pipe.ben" "apa-pipe" [] "p1.log")) "pipe: first build")
+(each _ [1 2]
+  (def log (file/open (path "pipe.run.log") :w))
+  (def p (os/spawn [(path "apa-pipe")] :ep (merge @{} run-env {:in :pipe :out log :err log})))
+  (:write (p :in) "from a pipe\n")
+  (:close (p :in))
+  (assert (= 0 (os/proc-wait p)) "pipe: run")
+  (file/close log))
+(assert (= 0 (build "pipe.ben" "apa-pipe" [] "p2.log")) "pipe: build")
+(assert (has "p2.log" "not replayable") "pipe: reports the run is not gateable")
+(assert (not (has "p2.log" "training from them")) "pipe: never trained from unreplayable runs")
+(assert (nil? (os/stat (cache "apa-pipe.meta"))) "pipe: nothing published")
+
+# --- a run whose output differs (non-determinism) does not poison the cache -
+(spit (path "nd.ben") "(var n 0)\n(for i 0 400 (++ n))\n(print n \" \" (os/clock))\n")
+(assert (= 0 (build "nd.ben" "apa-nd" [] "n1.log")) "nd: first build")
+(assert (= 0 (run "apa-nd")) "nd: run 1")
+(assert (= 0 (run "apa-nd")) "nd: run 2")
+(assert (= 0 (build "nd.ben" "apa-nd" [] "n2.log")) "nd: build still succeeds")
+(assert (or (has "n2.log" "PARITY FAILED") (has "n2.log" "auto-PGO not applied"))
+        "nd: gate rejects non-reproducible output")
+(assert (nil? (os/stat (cache "apa-nd.meta"))) "nd: nothing published into the cache")
+(assert (os/stat (path "apa-nd")) "nd: unoptimized binary still installed")
+
+# --- --no-auto-pgo disables it ----------------------------------------------
+(assert (= 0 (build "edit.ben" "apa-off" [] "o1.log")) "off: first build")
+(assert (= 0 (run "apa-off")) "off: run 1")
+(assert (= 0 (run "apa-off")) "off: run 2")
+(assert (= 0 (build "edit.ben" "apa-off" ["--no-auto-pgo"] "o2.log")) "off: build with --no-auto-pgo")
+(assert (not (has "o2.log" "training from them")) "off: no training")
+(assert (not (has "o2.log" "parity ok")) "off: no gate")
+(assert (nil? (os/stat (cache "apa-off.meta"))) "off: nothing published")
+(assert (= 0 (build "edit.ben" "apa-off" [] "o3.log")) "off: plain build still trains afterwards")
+(assert (has "o3.log" "training from them") "off: evidence was preserved")
+
+(end-suite)

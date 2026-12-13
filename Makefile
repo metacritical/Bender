@@ -690,7 +690,7 @@ TEST_PARALLEL_SCRIPTS=$(filter-out $(TEST_SERIAL_SCRIPTS),$(TEST_SCRIPTS))
 TEST_LOG_DIR=build/test-logs
 # The longest suites start first so they do not become the tail of the run
 # (ordering only; every suite still runs).
-TEST_SLOW_SUITES=suite-linalg.ben suite-gc-deep-compile-overflow.ben suite-callgraph.ben suite-lane-code-cache-cleanup.ben suite-lanes.ben suite-aot-multiseed.ben suite-native-loop-strip.ben suite-autopgo.ben
+TEST_SLOW_SUITES=suite-linalg.ben suite-gc-deep-compile-overflow.ben suite-callgraph.ben suite-lane-code-cache-cleanup.ben suite-lanes.ben suite-aot-multiseed.ben suite-native-loop-strip.ben suite-autopgo.ben suite-pgo-auto.ben
 TEST_SLOW_LOGS=$(filter $(patsubst test/%,$(TEST_LOG_DIR)/test/%.log,$(addprefix test/,$(TEST_SLOW_SUITES))),$(TEST_PARALLEL_LOGS))
 TEST_PARALLEL_LOGS=$(patsubst test/%,$(TEST_LOG_DIR)/test/%.log,$(TEST_PARALLEL_SCRIPTS))
 TEST_EXAMPLE_LOGS=$(patsubst examples/%,$(TEST_LOG_DIR)/examples/%.log,$(EXAMPLE_SCRIPTS))

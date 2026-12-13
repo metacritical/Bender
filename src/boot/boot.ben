@@ -6499,6 +6499,12 @@
   (try (os/rmdir lock) ([_] nil))
   status)
 
+# Interpreter diagnostics (not gateable evidence) keep exact-byte identity;
+# --profile-aggregate compares against the same shape.
+(defn- development-source-identity [paths]
+  (try (map (fn [path] [(os/realpath path) (string (slurp path))]) paths)
+    ([_] nil)))
+
 (defn- aot-cache-key [out]
   # basename sanitized exactly like the binary's bender_aot_key:
   # [A-Za-z0-9._-] kept, rest '_', 63 chars max, never empty.
@@ -6515,25 +6521,49 @@
   (def cut (if (> (length clean) 63) (string/slice clean 0 63) clean))
   (if (empty? cut) "bender-app" cut))
 
-# Bind gateable evidence to the exact source bytes, not filesystem mtime:
-# two edits in one timestamp tick must never reuse old observations.
+# AI-authored (auto-PGO A2). Evidence is bound to the CONTENT of every source
+# and include file, never to mtime: two edits inside one timestamp tick, or a
+# `touch`, can neither poison nor invalidate a profile. The hash is FNV-1a 64
+# over the file bytes (deterministic across runs and platforms; the evidence
+# gate is the safety net, so a non-cryptographic hash is enough). Memoized by
+# content because every cache step re-derives the identity.
+(def- aot-pgo-schema 1) # profile + workload-record format; bump to discard evidence
+(def- aot-pgo-min-runs 2) # recorded runs of identical sources before auto-PGO applies
+(def- aot-fnv-memo @{})
+
+(defn- aot-fnv64 [s]
+  (or (get aot-fnv-memo s)
+      (do (var h (int/u64 "14695981039346656037"))
+        (def prime (int/u64 "1099511628211"))
+        (each b s (set h (* (bxor h b) prime)))
+        (def r (string h))
+        (put aot-fnv-memo s r)
+        r)))
+
 (defn- aot-source-identity [paths]
-  (try (do (def evidence (map (fn [path] [(os/realpath path) (string (slurp path))]) paths))
+  (try (do (def evidence (map (fn [path] [(os/realpath path)
+                                          (string "fnv64:" (aot-fnv64 (string (slurp path))))])
+                              paths))
            # `map` is eager; a missing or unreadable source rejects reuse.
            evidence)
     ([_] nil)))
 
-(defn- aot-cache-fresh? [prof paths]
-  # profile newer than every source (and existing at all)
-  (def pst (os/stat prof))
-  (when (nil? pst) (break false))
-  (def pt (get pst :modified 0))
-  (var ok true)
-  (each p paths
-    (def s (os/stat p))
-    # missing sources are someone else's error; ignore here
-    (when (and s (> (get s :modified 0) pt)) (set ok false)))
-  ok)
+# Short content tag shared with the binary (-DBENDER_AOT_SRC_HASH): names the
+# evidence slots and is stored in each recorded workload. Path-independent, so
+# moving a project directory keeps its evidence; nil when a source is unreadable.
+(defn- aot-sources-tag [paths]
+  (when-let [id (aot-source-identity paths)]
+    (def all (aot-fnv64 (string/join (map (fn [e] (e 1)) id) ",")))
+    (string/slice all (max 0 (- (length all) 12)))))
+
+# What the compiler contributes to a cached entry. Observations survive a
+# compiler/target change (the oracle is regenerated and the build re-gated);
+# a schema change discards them.
+(defn- aot-pgo-stamp []
+  {:schema aot-pgo-schema
+   :compiler (string bender/version ":"
+                     (or (try (os/stat (dyn *executable* "") :size) ([_] nil)) 0))
+   :target (string (os/arch) "-" (os/which))})
 
 (defn- aot-mkdir-p [dir]
   # best-effort recursive mkdir; never fails the build
@@ -6572,45 +6602,6 @@
                  (nil? (get rec :stdin-bytes))))
     (break nil))
   rec)
-
-# Group the base auto profile and its sidecars by workload identity, so each
-# workload is gated on its own evidence instead of one widened union. Returns
-# [groups rejected]; nothing is promoted silently and nothing is dropped
-# silently (every refusal carries a reason the caller prints).
-(defn- aot-auto-groups [cdir key sources]
-  (def groups @[])
-  (def rejected @[])
-  (def candidates [(string cdir "/" key ".jdn")
-                   ;(map (fn [name] (string cdir "/" name))
-                         (aot-cache-sidecars cdir key))])
-  (each path candidates
-    (cond
-      (not= :file (os/stat path :mode)) nil # base profile may not exist yet
-      (nil? (os/stat (string path ".workload")))
-      (array/push rejected [path "no workload record (binary predates provenance)"])
-      (not (aot-cache-fresh? path sources))
-      (array/push rejected [path "stale: sources are newer than this profile"])
-      (do
-        (def rec (aot-auto-workload path))
-        (cond
-          (nil? rec)
-          (array/push rejected [path "malformed workload record"])
-          (not (get rec :replayable))
-          (array/push rejected [path (string "not replayable: "
-                                             (or (get rec :reason) :unknown))])
-          (do
-            (def argv (map string (get rec :argv)))
-            (def hit (find (fn [g] (and (deep= (get g :argv) argv)
-                                        (= (get g :has-stdin) (get rec :has-stdin))
-                                        (= (get g :stdin-bytes) (get rec :stdin-bytes))))
-                           groups))
-            (if hit
-              (array/push (get hit :profiles) path)
-              (array/push groups @{:args (get rec :args) :argv argv
-                                   :has-stdin (get rec :has-stdin)
-                                   :stdin-bytes (get rec :stdin-bytes)
-                                   :profiles @[path]})))))))
-  [groups rejected])
 
 # Evidence that failed its own parity replay is moved aside, never reused and
 # never deleted (the failing observation stays available for inspection).
@@ -6681,6 +6672,16 @@
           :oracle nil}]
         nil)))
   (unless (and (indexed? records) (not (empty? records))) (break nil))
+  # AI-authored (A2): a different profile schema discards the entry. A
+  # different compiler/target stamp keeps the observations but is not
+  # directly applicable (its oracles came from another compiler): only the
+  # lenient load used to re-derive from raw evidence returns it.
+  (when (and (= 3 (get meta :version))
+             (not= (get meta :schema 1) aot-pgo-schema))
+    (break nil))
+  (when (and (= 3 (get meta :version)) (not allow-legacy)
+             (not (deep= (get meta :stamp) (aot-pgo-stamp))))
+    (break nil))
   (when (and (= 3 (get meta :version))
              (not (and (string? (get meta :aggregate))
                        (= :file (os/stat (get meta :aggregate) :mode)))))
@@ -6701,6 +6702,127 @@
       (set valid false)))
   (unless valid (break nil))
   records)
+
+# Group the base auto profile and its sidecars by workload identity, so each
+# workload is gated on its own evidence instead of one widened union. Returns
+# [groups rejected]; nothing is promoted silently and nothing is dropped
+# silently (every refusal carries a reason the caller prints).
+(defn- aot-auto-groups [cdir key sources]
+  (def groups @[])
+  (def rejected @[])
+  (def tag (aot-sources-tag sources))
+  (def candidates [(string cdir "/" key ".jdn")
+                   ;(map (fn [name] (string cdir "/" name))
+                         (aot-cache-sidecars cdir key))])
+  (each path candidates
+    (cond
+      (not= :file (os/stat path :mode)) nil # base profile may not exist yet
+      (nil? (os/stat (string path ".workload")))
+      (array/push rejected [path "no workload record (binary predates provenance)"])
+      (do
+        (def rec (aot-auto-workload path))
+        (cond
+          (nil? rec)
+          (array/push rejected [path "malformed workload record"])
+          # Content hash, not mtime: evidence is reusable iff the sources it
+          # was observed against are byte-identical to the ones building now.
+          (not (and tag (= tag (get rec :source-hash))))
+          (array/push rejected [path "stale: observed against different source content"])
+          (not (get rec :replayable))
+          (array/push rejected [path (string "not replayable: "
+                                             (or (get rec :reason) :unknown)
+                                             " (run not usable as PGO evidence)")])
+          (do
+            (def argv (map string (get rec :argv)))
+            (def hit (find (fn [g] (and (deep= (get g :argv) argv)
+                                        (= (get g :has-stdin) (get rec :has-stdin))
+                                        (= (get g :stdin-bytes) (get rec :stdin-bytes))))
+                           groups))
+            (if hit
+              (array/push (get hit :profiles) path)
+              (array/push groups @{:args (get rec :args) :argv argv
+                                   :has-stdin (get rec :has-stdin)
+                                   :stdin-bytes (get rec :stdin-bytes)
+                                   :profiles @[path]})))))))
+  # A published v3 cache from another compiler/target (same schema, same
+  # sources) keeps its observations: they re-enter as groups and the
+  # oracle is regenerated and the parity gate re-run under this compiler.
+  (def recs (try (aot-cache-load cdir key sources true) ([_] nil)))
+  (var rederive false)
+  (when (and recs (not (aot-cache-load cdir key sources)))
+    (each r recs
+      (def argv (aot-words (get r :args)))
+      (unless (find (fn [g] (and (deep= (get g :argv) argv)
+                                 (= (get g :has-stdin) (get r :has-stdin))
+                                 (= (get g :stdin-bytes) (get r :stdin-bytes))))
+                    groups)
+        (set rederive true)
+        (array/push groups @{:args (get r :args) :argv argv
+                             :has-stdin (get r :has-stdin)
+                             :stdin-bytes (get r :stdin-bytes)
+                             :profiles @[(get r :profile)]
+                             :rederived true}))))
+  [groups rejected rederive])
+
+# Housekeeping for rejected evidence: it can never become usable (the sources
+# or record format moved on), so it is deleted rather than kept to fill the
+# per-key slots. Recent .pending reservations belong to live runs and stay;
+# an hour-old one is a crashed run and would block its slot forever.
+(defn- aot-auto-evict [cdir key rejected]
+  (each [path _] rejected
+    (each suffix ["" ".workload"] (try (os/rm (string path suffix)) ([_] nil))))
+  (when (os/stat cdir)
+    (def now (os/time))
+    (each name (os/dir cdir)
+      (when (and (string/has-prefix? (string key ".jdn.run-") name)
+                 (string/has-suffix? ".pending" name))
+        (def m (os/stat (string cdir "/" name) :modified))
+        (when (and m (> (- now m) 3600))
+          (try (os/rm (string cdir "/" name)) ([_] nil)))))))
+
+# AI-authored (A1 cache bounds). Immutable `<key>.rev-*` generations are only
+# ever added; once a manifest switch publishes, every generation it does not
+# reference is garbage. Then the whole cache directory is capped by size:
+# oldest top-level files of OTHER keys go first (mtime orders eviction only,
+# it never decides freshness). Everything here is best-effort housekeeping.
+(def- aot-cache-max-bytes (* 64 1024 1024))
+
+(defn- aot-rm-tree [path]
+  (try (if (= :directory (os/stat path :mode))
+         (do (each n (os/dir path) (aot-rm-tree (string path "/" n)))
+             (os/rmdir path))
+         (os/rm path))
+    ([_] nil)))
+
+(defn- aot-cache-gc [cdir key referenced]
+  (try
+    (do (def prefix (string key ".rev-"))
+      # The newest few unreferenced generations stay: a concurrent build may
+      # still be replaying the snapshot it read before the switch.
+      (def stale @[])
+      (each name (os/dir cdir)
+        (when (string/has-prefix? prefix name)
+          (def dir (string cdir "/" name))
+          (unless (find (fn [p] (string/has-prefix? (string dir "/") p)) referenced)
+            (array/push stale [(or (os/stat dir :modified) 0) name dir]))))
+      (sort stale (fn [a b] (if (= (a 0) (b 0)) (> (a 1) (b 1)) (> (a 0) (b 0)))))
+      (when (> (length stale) 3)
+        (each [_ _ dir] (array/slice stale 3) (aot-rm-tree dir)))
+      (def files @[])
+      (var total 0)
+      (each name (os/dir cdir)
+        (def path (string cdir "/" name))
+        (when (= :file (os/stat path :mode))
+          (def sz (or (os/stat path :size) 0))
+          (+= total sz)
+          (unless (string/has-prefix? (string key ".") name)
+            (array/push files [(or (os/stat path :modified) 0) path sz]))))
+      (when (> total aot-cache-max-bytes)
+        (sort files (fn [a b] (< (a 0) (b 0))))
+        (each [_ path sz] files
+          (when (> total (* 3 (div aot-cache-max-bytes 4)))
+            (try (do (os/rm path) (-= total sz)) ([_] nil))))))
+    ([_] nil)))
 
 (defn- aot-cache-store [out ndir workload stdin sources captured-input prior-oracles previous-meta]
   # Publish immutable generation files before atomically switching the
@@ -6761,10 +6883,13 @@
         (aot-merge-profiles (map (fn [r] (get r :profile)) records) aggregate)
         (def metatmp (string meta ".tmp-" (os/getpid)))
         (spit metatmp (string/format "%j" {:version 3 :sources identity
+                                           :schema aot-pgo-schema :stamp (aot-pgo-stamp)
                                            :aggregate aggregate :workloads records}))
         (when (os/getenv "BENDER_PGO_FAIL_BEFORE_MANIFEST")
           (error "injected pre-manifest PGO cache failure"))
         (os/rename metatmp meta)
+        (aot-cache-gc cdir key [aggregate ;(map (fn [r] (string (get r :profile))) records)
+                                ;(map (fn [r] (string (get r :oracle))) records)])
         (eprint "bender --aot: cached PGO profiles for " (length records) " workloads")
         true))))
     ([e] (eprint "bender --aot: PGO cache publication failed: " e) false)))
@@ -7174,10 +7299,41 @@
       # workload (identity = argv + stdin), never flattened into one
       # anonymous union.
       (var auto-groups @[])
+      # AI-authored (A1): automatic training. With no flags, once the binary has
+      # recorded aot-pgo-min-runs replayable runs against byte-identical sources
+      # (or a published cache needs re-deriving after a compiler/target change)
+      # this build runs the --pgo-auto pipeline itself: merge, regenerate the
+      # oracle from the interpreter, build seeded, byte-compare, publish. It is
+      # soft: any failure prints why and falls back to the unoptimized build.
+      (var soft-auto false)
+      (var evidence-runs 0)
+      (when (and native (not pgo) (not pgo-auto) (not no-auto-pgo) (not release) (not pack-upx)
+                 (not only-c) (not print-c) (not run-mode))
+        (def cdir (aot-cache-dir))
+        (when (and cdir (os/stat cdir))
+          (def key (aot-cache-key out))
+          (def sources [src ;includes ;extrac])
+          (try
+            (aot-cache-transaction cdir key (fn []
+              (unless (aot-cache-load cdir key sources)
+                (def trio (aot-auto-groups cdir key sources))
+                (each [rpath why] (trio 1)
+                  (eprint "bender --aot: auto-PGO dropping " (last (string/split "/" rpath)) ": " why))
+                (aot-auto-evict cdir key (trio 1))
+                (each g (trio 0) (+= evidence-runs (length (get g :profiles))))
+                (when (or (>= evidence-runs aot-pgo-min-runs) (trio 2))
+                  (set soft-auto true)))))
+            ([_] nil))
+          (when soft-auto
+            (eprint "bender --aot: auto-PGO: " evidence-runs " recorded runs of identical sources; training from them")
+            (set pgo-auto true))))
+      (defn pa-die [msg]
+        (if soft-auto (error [:soft-auto msg]) (aot-die msg 1)))
+      (try (do
       (when pgo-auto
         (def cdir (aot-cache-dir))
         (unless (and cdir (os/stat cdir))
-          (aot-die "--pgo-auto found no PGO cache; run the training binary first" 1))
+          (pa-die "--pgo-auto found no PGO cache; run the training binary first"))
         (def key (aot-cache-key out))
         (def sources [src ;includes ;extrac])
         (var groups nil)
@@ -7189,15 +7345,15 @@
             (set groups (pair 0))
             (set rejected (pair 1))
             (set prior (aot-cache-load cdir key sources true))))
-          ([e] (aot-die (string "PGO cache busy or unreadable: " e) 1)))
+          ([e] (pa-die (string "PGO cache busy or unreadable: " e))))
         (each entry rejected
           (eprint "bender --aot: --pgo-auto skipping " (entry 0) ": " (entry 1)))
         (when (empty? groups)
-          (aot-die "--pgo-auto found no replayable auto-PGO evidence for this key" 1))
+          (pa-die "--pgo-auto found no replayable auto-PGO evidence for this key"))
         # A legacy v2 record in the cache would need its oracle regenerated
         # before republication; that promotion belongs to --pgo.
         (when (and prior (find (fn [r] (nil? (get r :oracle))) prior))
-          (aot-die "--pgo-auto cannot promote a legacy cache record; run --pgo once first" 1))
+          (pa-die "--pgo-auto cannot promote a legacy cache record; run --pgo once first"))
         (unless (os/stat ndir) (os/mkdir ndir))
         (var profile-count 0)
         (each g groups (+= profile-count (length (get g :profiles))))
@@ -7209,7 +7365,7 @@
           # per-workload merge, with the same accumulator --pgo uses
           (def merged (string ndir "/auto-profile-" gi ".jdn"))
           (try (aot-merge-profiles (get g :profiles) merged)
-            ([e] (aot-die (string "--pgo-auto profile merge failed: " e) 1)))
+            ([e] (pa-die (string "--pgo-auto profile merge failed: " e))))
           # The oracle is regenerated from the CURRENT sources: a recorded
           # output hash is provenance, not an authority.
           (def oracle (string ndir "/auto-oracle-" gi ".out"))
@@ -7228,8 +7384,8 @@
           (when oin (file/close oin))
           (unless (= 0 ocode)
             (aot-auto-quarantine (get g :profiles))
-            (aot-die (string "--pgo-auto oracle run failed with exit " ocode
-                             " for workload \"" (get g :args) "\"") 1))
+            (pa-die (string "--pgo-auto oracle run failed with exit " ocode
+                            " for workload \"" (get g :args) "\"")))
           (eprint "bender --aot: --pgo-auto workload " gi " runs=" (length (get g :profiles))
                   " argv=\"" (get g :args) "\"")
           (array/push auto-groups g)
@@ -7243,6 +7399,12 @@
         (set gate true)
         (set gate-workload (get (gate-records 0) :args))
         (set gate-stdin (get (gate-records 0) :stdin)))
+      )
+        ([e] (if (and soft-auto (tuple? e) (= :soft-auto (e 0)))
+               (do (eprint "bender --aot: auto-PGO not applied (" (e 1) "); building unoptimized")
+                 (set gate false) (set profile-args @[]) (set gate-records @[])
+                 (set auto-groups @[]) (set pgo-auto false) (set soft-auto false))
+               (error e))))
       # auto-PGO: no flags needed. A fresh cached profile (collected by
       # first binary runs or earlier --pgo builds, newer than sources,
       # with a recorded workload) applies automatically through the
@@ -7322,13 +7484,14 @@
           (cond merge-failed
                  (eprint "bender --aot: profile merge failed; building unoptimized")
                  (not workload-ok)
-                 (eprint "bender --aot: cached profile has no replayable workload; pass --pgo once")
+                 (eprint "bender --aot: cached profile has no replayable workload; auto-PGO has "
+                         evidence-runs " of " aot-pgo-min-runs
+                         " recorded runs of these sources (run the binary " aot-pgo-min-runs
+                         " times, or pass --pgo \"args\" once)")
                  (nil? (os/stat cprof))
                 (eprint "bender --aot: no cached PGO profile yet; the binary profiles its first run automatically")
                 (nil? (os/stat cwork))
                 (eprint "bender --aot: cached profile has no workload; pass --pgo \"args\" once to make it gateable")
-                (not (aot-cache-fresh? cprof [src ;includes ;extrac]))
-                (eprint "bender --aot: cached profile is stale (sources are newer); it refreshes on the next run, or pass --pgo \"args\" now")
                 (do (unless (os/stat ndir) (os/mkdir ndir))
                   (def aprof (string ndir "/profile.jdn"))
                   (spit aprof (slurp cprof))
@@ -7406,6 +7569,8 @@
           (def ccbase [cc optflag ;(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
                        "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags ;telemetry-flags
+                       ;(if-let [tag (aot-sources-tag [src ;includes ;extrac])]
+                          [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")] [])
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
                        cfile native-c ;extrac libbender ;jit-link ;metal-link ;ane-link
@@ -7445,7 +7610,7 @@
                   # is moved aside so no later build can reuse it.
                   (when pgo-auto
                     (aot-auto-quarantine (get (auto-groups idx) :profiles)))
-                  (if (and auto (not release))
+                  (if (and (or auto soft-auto) (not release))
                     (set gate-fallback true)
                     (aot-die "PGO workload parity failed; no binary installed" 1))))
               (unless gate-fallback
@@ -7478,7 +7643,9 @@
                                                    (if (get g :has-stdin)
                                                      (get g :stdin-bytes) nil)
                                                    @[] snapshot)
-                            (aot-die "PGO cache publication failed; no binary installed" 1)))
+                            (if soft-auto
+                              (eprint "bender --aot: auto-PGO cache not published; installing the verified binary anyway")
+                              (aot-die "PGO cache publication failed; no binary installed" 1))))
                         (eprint "bender --aot: --pgo-auto published " (length auto-groups)
                                 " gateable workloads"))
                       (os/rename candidate out)
@@ -7781,7 +7948,7 @@
                            (not (getenv-alias "BENDER_NO_PROFILE")))
                   (set dev-output (development-profile-path arg))
                   (when dev-output
-                    (set initial-source (aot-source-identity [arg]))
+                    (set initial-source (development-source-identity [arg]))
                     (unless initial-source (set dev-output nil)))
                   (when (and dev-output (os/stat dev-output))
                     (set dev-output nil)))
@@ -7796,7 +7963,7 @@
                   (try (do (def pending (string dev-output ".pending"))
                            (debug/profile-dump pending)
                            (if (and (> (or (os/stat pending :size) 0) 0)
-                                    (deep= initial-source (aot-source-identity [arg])))
+                                    (deep= initial-source (development-source-identity [arg])))
                              (do (spit (string dev-output ".meta")
                                        (string/format "%j" initial-source))
                                  (os/rename pending dev-output)
