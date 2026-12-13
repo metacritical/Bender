@@ -209,7 +209,7 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
 #endif
 }
 
-static inline void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_t size, size_t charge) {
+BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_t size, size_t charge) {
 #if BENDER_GC_ALLOC_FAST
 #if BENDER_NURSERY_PAGES
     if (bender_np_routing()) return NULL;
@@ -226,7 +226,7 @@ static inline void *bender_gcalloc_fast_charge(enum BenderMemoryType type, size_
 #endif
 }
 
-static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size) {
+BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size) {
     return bender_gcalloc_fast_charge(type, size, size);
 }
 
