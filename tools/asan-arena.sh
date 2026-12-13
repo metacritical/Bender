@@ -27,7 +27,7 @@ if ! BENDER_NO_PROFILE=1 make -j8 \
 fi
 if [ $# -gt 0 ]; then suites="$*"; else
 suites="suite-gc-arena suite-gc-stress suite-gc-minor suite-gc-slab-pages
-suite-gc-owner0-barrier suite-gc-queued-fiber-mark suite-gc-lazy-attach
+suite-gc-young suite-gc-young suite-gc-owner0-barrier suite-gc-queued-fiber-mark suite-gc-lazy-attach
 suite-gc-strict-slot-reuse suite-process-heaps suite-fiber-capture suite-marsh suite-lazy suite-proc
 suite-lanes suite-lane-stop-wake suite-ev"
 fi

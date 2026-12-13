@@ -34,6 +34,10 @@ exported symbol changed.
 | `src/core/gc_stats.c` | 165 | AI-authored, added after the split: collection counts and times per kind, the pause histogram, promoted bytes and the `gcstats` core function (header `gc_stats.h`) |
 | `src/core/gc_minor_reclaim.c` | 239 | AI-authored, added after the split: the weak-container registry and the minor weak clear, immediate release in minor sweeps, the minor page trim pacing, and promotion pacing (header `gc_minor_reclaim.h`); see [gc-promotion-policy.md](gc-promotion-policy.md) |
 | `src/core/gc_stack_shrink.c` | 137 | AI-authored, added after the split: the parked value-stack shrink at the end of each major; see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
+| `src/core/gc_young.h` | 120 | AI-authored (G1/G2 nursery Step 1): the private interface of the young-page modules: page kinds, the young-eligible type mask, the fixed 128-page reserve, the plain-fiber predicate, `bender_young_note_storage`. Listed after `gc_internal.h` in the amalgamation headers; see [gc-nursery-design.md](gc-nursery-design.md) |
+| `src/core/gc_young_pages.c` | 330 | AI-authored (Step 1): young-page claim and bump, the reserve, a dying fiber's hand-over to the orphan list, enumeration of every young object, the stamp pre-clear, the typed barrier entries (`bender_gc_barrier_array/_table/_record`) with the young fast exit, and the header-bit static asserts. Appended last in the amalgamation source list |
+| `src/core/gc_young_sweep.c` | 270 | AI-authored (Step 1): the young sweep (O(1) reset of a page with no marked object, promotion in place with stamps intact, cursor-aware chain walk) and the teardown walk. Appended last |
+| `src/core/gc_young_verify.c` | 140 | AI-authored (Step 1): `BENDER_HEAP_VERIFY` checks of young pages and the reset-page recheck. Appended last |
 | `src/core/gc_stack_window.c` | 311 | AI-authored, added after the split: 1 MiB value-stack windows, the large tier of `gc_stack.c` (header `gc_stack_window.h`); see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
 
 The later modules are appended at the very end of the amalgamation source
@@ -172,6 +176,39 @@ Scratch finalizers (`gc_roots.c:52`) and shutdown callbacks
 non-collection teardown paths, not additional normal collection dispatches.
 Threaded refcount-zero sweep posts a home teardown callback; the event loop
 executes it later rather than reentrantly inside collection.
+
+## Young pages (nursery Step 1, AI-authored)
+
+Agent-implemented from [gc-nursery-design.md](gc-nursery-design.md) rev 2. The
+page header grew from 48 to 64 bytes first (Step 1a, behaviour-preserving, its
+own commit). Plain fibers (no proc, not strict, past the 4 KiB shy threshold)
+bump young-eligible objects (array, tuple, struct, string, function, record)
+onto unlisted young pages; a free-list hole is still popped first, so the GC
+schedule and `block_count` are unchanged. Each collection that sweeps resolves
+the pages it owns before its list sweep: a page with no marked object resets in
+O(1), any other page is promoted in place with its stamps intact. A fiber minor
+sweeps its own chains, a global minor only the orphan chains, a major every
+census chain and the orphans (after the weak drop, before the globals sweep).
+`nursery_cur_listed[9]` (appended to `BenderFiber`, 72 bytes, temporary until
+Step 3) keeps the own-route listed cursor of the types that are not eligible.
+`gcstats` gains `:listed-blocks`, `:young-pages`, `:young-resets`,
+`:young-promoted` and `:young-orphans`; `:blocks` includes the young objects.
+
+Implementation notes and deviations from the design text:
+
+- `BenderSlabPage.recount` (a `uint32_t` in the header) is the BENDER_HEAP_VERIFY
+  recount word instead of a local counter.
+- The reserve cap (128 pages) applies to arena pages. A fallback page (arena
+  off, the Linux default) has a directory entry that cannot be removed, so it
+  stays in the reserve, which is bounded by the peak young page count.
+- A page that is mixed (pinned shared) or not owned by the sweeping fiber is
+  promoted with EVERY slot filed on the list (dead ones as unstamped floaters),
+  which is what the owner-filtered list sweep did for listed pages; only an
+  exact page frees its unstamped slots.
+- `bender_fiber_gc_retire_lists` has no caller in the tree today; the hand-over
+  is also done in `bender_fiber_drop_cursors`, which every dying fiber reaches.
+- The typed barrier entries tick `work_barrier_calls` on the young fast exit, so
+  the VM and the native tier (generic entry) keep identical counter totals.
 
 ## Observable differences
 

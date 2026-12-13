@@ -1,0 +1,235 @@
+/* AI-authored test for the G1/G2 nursery Step 1 young pages
+ * (docs/internals/gc-nursery-design.md, section 11). Built against the full
+ * amalgamation:
+ *   make test-gc-young-pages          (all scenarios, then every mutant)
+ *
+ * 1. Layout: the 64-byte page header, the class capacity table, and the
+ *    `(top - 1) & mask` identity at an empty, mid and full page for every
+ *    class (the one-word cursor of Step 2 relies on it).
+ * 2. Bookkeeping: bender_vm.block_count equals the listed objects plus the
+ *    unlisted young objects counted from page extents; reset, promotion and
+ *    reserve counters move; the reserve never exceeds its cap.
+ * 3. Survivors keep identity and content across many fiber minors, a global
+ *    minor and a major (arrays, tuples, structs, strings, functions, records
+ *    are young-eligible).
+ * 4. Orphans: an ev task that dies with live young objects hands its chains
+ *    over, and the next global minor promotes or resets them.
+ * 5. A forced weak-registry overflow leaves young pages untouched until the
+ *    major.
+ *
+ * Run with BENDER_HEAP_VERIFY=1 (the Makefile target does): the heap
+ * verifier recounts listed objects plus young extents against block_count,
+ * checks every young page and aborts on a stamped object on a reset page.
+ * The mutants (-DBENDER_YOUNG_TEST_*) each break one rule and must make this
+ * program fail. */
+#include YOUNG_PAGES_AMALGAMATION
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#define REQUIRE(expr) do { if (!(expr)) { \
+    fprintf(stderr, "young pages test failed at %d: %s\n", __LINE__, #expr); \
+    exit(1); \
+} } while (0)
+
+static void test_layout(void) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    REQUIRE(sizeof(BenderSlabPage) == 64);
+#endif
+    static const int cap[BENDER_SLAB_NCLASSES] = {126, 84, 63, 42, 31, 21, 15, 10, 7};
+    for (int cls = 0; cls < BENDER_SLAB_NCLASSES; cls++) {
+        size_t slot = bender_slab_classes[cls];
+        REQUIRE(BENDER_SLAB_USABLE / slot == (size_t) cap[cls]);
+        /* A page-aligned fake page: the identity the Step 2 cursor needs. */
+        uintptr_t base = (uintptr_t) 0x40000000u;
+        size_t extents[3] = {0, slot * (size_t) (cap[cls] / 2), slot * (size_t) cap[cls]};
+        for (int e = 0; e < 3; e++) {
+            uintptr_t top = base + BENDER_SLAB_HEADER_BYTES + extents[e];
+            uintptr_t off = (top - 1) & (BENDER_SLAB_PAGE_SIZE - 1);
+            REQUIRE(off >= BENDER_SLAB_HEADER_BYTES - 1 && off <= BENDER_SLAB_PAGE_SIZE - 1);
+            REQUIRE(((top - 1) & BENDER_SLAB_PAGE_MASK) == base);
+            REQUIRE(((top - 1) & BENDER_SLAB_PAGE_MASK) == (uintptr_t) (base) ||
+                    extents[e] == (size_t) cap[cls] * slot);
+        }
+    }
+    /* No flag of the page header can alias the header bits of an object. */
+    REQUIRE((BENDER_MEM_YOUNG & (BENDER_MEM_TYPEBITS | BENDER_MEM_EPOCH_MASK |
+                                 BENDER_MEM_DISABLED | BENDER_MEM_ISOLATED)) == 0);
+}
+
+static Bender cfun_stats(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    BenderKV *kv = bender_struct_begin(8);
+    bender_struct_put(kv, bender_ckeywordv("pages"), bender_wrap_number((double) ss->young_pages));
+    bender_struct_put(kv, bender_ckeywordv("resets"), bender_wrap_number((double) ss->young_resets));
+    bender_struct_put(kv, bender_ckeywordv("promoted"), bender_wrap_number((double) ss->young_promoted));
+    bender_struct_put(kv, bender_ckeywordv("orphans"), bender_wrap_number((double) ss->young_orphan_pages));
+    bender_struct_put(kv, bender_ckeywordv("reserve"), bender_wrap_number((double) ss->young_reserve_n));
+    bender_struct_put(kv, bender_ckeywordv("young-objects"), bender_wrap_number((double) bender_young_total()));
+    bender_struct_put(kv, bender_ckeywordv("blocks"), bender_wrap_number((double) bender_vm.block_count));
+    return bender_wrap_struct(bender_struct_end(kv));
+}
+
+static Bender cfun_fiber_minor(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    bender_collect_fiber_minor(bender_vm.fiber);
+    return bender_wrap_nil();
+}
+
+static Bender cfun_global_minor(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    bender_collect_minor();
+    return bender_wrap_nil();
+}
+
+static Bender cfun_retire(int32_t argc, Bender *argv) {
+    bender_fixarity(argc, 1);
+    bender_fiber_gc_retire_lists(bender_unwrap_fiber(argv[0]));
+    return bender_wrap_nil();
+}
+
+/* Forced stamp-log overflow: the next outermost partial collection falls back to
+ * bender_clear_all_reachable_bits, which must walk the young chains too. */
+static Bender cfun_force_overflow(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    bender_stamp_log_overflow = 1;
+    return bender_wrap_nil();
+}
+
+static Bender cfun_weak_lost(int32_t argc, Bender *argv) {
+    bender_fixarity(argc, 1);
+    bender_vm.gc_weak_lost = bender_unwrap_boolean(argv[0]) ? 1 : 0;
+    return bender_wrap_nil();
+}
+
+static void run(BenderTable *env, const char *name, const char *code) {
+    Bender out;
+    BenderSignal sig = bender_dostring(env, code, name, &out);
+    if (sig != BENDER_SIGNAL_OK) {
+        fprintf(stderr, "scenario %s raised an error\n", name);
+        exit(1);
+    }
+}
+
+/* Survivors across fiber minors, a global minor and a major. Every
+ * young-eligible type is built, a scattered fifth survives, and pointer-keyed
+ * table lookups must keep working through the promotion. */
+static const char *scenario_survivors =
+    "(defn build [n]\n"
+    "  (def keep @[])\n"
+    "  (for i 0 n\n"
+    "    (def a @[i (* i 2)])\n"
+    "    (def t (tuple i (+ i 1)))\n"
+    "    (def s (string \"s\" i))\n"
+    "    (def f (fn [] i))\n"
+    "    (when (= 0 (% i 5)) (array/push keep @[a t s f i])))\n"
+    "  keep)\n"
+    "(defn check [keep n tag]\n"
+    "  (assert (= (length keep) (/ n 5)) (string tag \": length\"))\n"
+    "  (for k 0 (length keep)\n"
+    "    (def i (* 5 k))\n"
+    "    (def e (keep k))\n"
+    "    (assert (= ((e 0) 0) i) (string tag \": array \" k))\n"
+    "    (assert (= ((e 0) 1) (* i 2)) (string tag \": array2 \" k))\n"
+    "    (assert (= ((e 1) 1) (+ i 1)) (string tag \": tuple \" k))\n"
+    "    (assert (= (e 2) (string \"s\" i)) (string tag \": string \" k))\n"
+    "    (assert (= ((e 3)) i) (string tag \": function \" k))\n"
+    "    (assert (= (e 4) i) (string tag \": int \" k))))\n"
+    "(def n 30000)\n"
+    "(def keep (build n))\n"
+    "(def idx @{})\n"
+    "(each e keep (put idx (e 0) (e 4)))\n"
+    "(test/fiber-minor)\n"
+    "(check keep n \"minor 1\")\n"
+    "(each e keep (assert (= (idx (e 0)) (e 4)) \"pointer-keyed lookup after promotion\"))\n"
+    "(for r 0 20\n"
+    "  (def junk (build 3000))\n"
+    "  (when (= 0 (% r 3)) (test/force-overflow))\n"
+    "  (test/fiber-minor)\n"
+    "  (check keep n (string \"round \" r)))\n"
+    "(test/global-minor)\n"
+    "(check keep n \"global minor\")\n"
+    "(each e keep (assert (= (idx (e 0)) (e 4)) \"pointer-keyed lookup after global minor\"))\n"
+    "(gccollect)\n"
+    "(check keep n \"major\")\n"
+    "(each e keep (assert (= (idx (e 0)) (e 4)) \"pointer-keyed lookup after major\"))\n"
+    "(def st (test/stats))\n"
+    "(assert (> (st :resets) 0) \"all-dead pages were reset\")\n"
+    "(assert (> (st :promoted) 0) \"partial pages were promoted\")\n"
+    "(assert (<= (st :reserve) 128) \"the reserve is capped\")\n"
+    "(assert (<= (st :young-objects) (st :blocks)) \"young objects are part of the block count\")\n";
+
+/* An ev task that dies with live young objects (orphans), a small task below
+ * the attach threshold, then a global minor and a major. */
+static const char *scenario_orphans =
+    "(def out @[])\n"
+    "(defn work [n]\n"
+    "  (def keep @[])\n"
+    "  (for i 0 n (def a @[i i]) (when (= 0 (% i 3)) (array/push keep a)))\n"
+    "  keep)\n"
+    "(defn task [n]\n"
+    "  (def f (fiber/new (fn [] (work n))))\n"
+    "  (def r (resume f))\n"
+    "  (test/retire f)\n"
+    "  r)\n"
+    "(array/push out (task 20000))\n"
+    "(array/push out (task 10))\n"
+    "(array/push out (task 5000))\n"
+    "(assert (> ((test/stats) :orphans) 0) \"retired fibers handed their chains over\")\n"
+    "(assert (= (length out) 3) \"tasks finished\")\n"
+    "(test/global-minor)\n"
+    "(test/global-minor)\n"
+    "(each keep out\n"
+    "  (for k 0 (length keep) (assert (= ((keep k) 0) (* 3 k)) \"orphan survivor intact\")))\n"
+    "(gccollect)\n"
+    "(each keep out\n"
+    "  (for k 0 (length keep) (assert (= ((keep k) 1) (* 3 k)) \"orphan survivor intact after major\")))\n"
+    "(assert (= 0 ((test/stats) :orphans)) \"orphans resolved\")\n";
+
+/* A forced weak overflow: minors leave young pages alone; the major resolves
+ * them and the survivors are intact. */
+static const char *scenario_weak_lost =
+    "(for i 0 400000 (def hole-eater @[i i]))\n"
+    "(def keep @[])\n"
+    "(for i 0 20000 (def a @[i i]) (when (= 0 (% i 4)) (array/push keep a)))\n"
+    "(def before (test/stats))\n"
+    "(test/weak-lost true)\n"
+    "(test/fiber-minor)\n"
+    "(test/global-minor)\n"
+    "(def during (test/stats))\n"
+    "(assert (> (before :pages) 0) \"young pages exist before the overflow\")\n"
+    "(assert (= (before :resets) (during :resets)) \"no reset while weak entries are lost\")\n"
+    "(assert (= (before :promoted) (during :promoted)) \"no promotion while weak entries are lost\")\n"
+    "(for k 0 (length keep) (assert (= ((keep k) 0) (* 4 k)) \"survivor intact (weak lost)\"))\n"
+    "(test/weak-lost false)\n"
+    "(gccollect)\n"
+    "(for k 0 (length keep) (assert (= ((keep k) 0) (* 4 k)) \"survivor intact after the major\"))\n"
+    "(def after ((test/stats) :resets))\n"
+    "(def after-p ((test/stats) :promoted))\n"
+    "(assert (> (+ after after-p) (+ (before :resets) (before :promoted))) \"the major resolved the pages\")\n";
+
+int main(void) {
+    test_layout();
+    REQUIRE(bender_init() == 0);
+    BenderTable *env = bender_core_env(NULL);
+    bender_gcroot(bender_wrap_table(env));
+    bender_def(env, "test/stats", bender_wrap_cfunction(cfun_stats), NULL);
+    bender_def(env, "test/fiber-minor", bender_wrap_cfunction(cfun_fiber_minor), NULL);
+    bender_def(env, "test/global-minor", bender_wrap_cfunction(cfun_global_minor), NULL);
+    bender_def(env, "test/weak-lost", bender_wrap_cfunction(cfun_weak_lost), NULL);
+    bender_def(env, "test/retire", bender_wrap_cfunction(cfun_retire), NULL);
+    bender_def(env, "test/force-overflow", bender_wrap_cfunction(cfun_force_overflow), NULL);
+    run(env, "survivors", scenario_survivors);
+    run(env, "orphans", scenario_orphans);
+    run(env, "weak-lost", scenario_weak_lost);
+    bender_gcunroot(bender_wrap_table(env));
+    bender_collect();
+    bender_deinit();
+    printf("young pages: ok\n");
+    return 0;
+}

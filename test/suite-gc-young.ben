@@ -1,0 +1,154 @@
+# Copyright (c) 2026 Calvin Rose
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+
+# AI-authored (G1/G2 nursery Step 1, docs/internals/gc-nursery-design.md
+# section 11): young pages. Objects born on a plain fiber's own pages are
+# unlisted until a collection decides each page: a page with no marked object
+# is reset, any other page is promoted in place. Everything below checks
+# observable behavior; test/c/test-gc-young-pages.c checks the bookkeeping and
+# the mutants. The Makefile also reruns this file with
+# BENDER_GC_STAMP_LOG=0, BENDER_GC_ARENA=0/1 and the heap and GC verifiers on.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn deltas [s0 s1 k] (- (s1 k) (s0 k)))
+
+# 1. All-dead pages are reset, and memory stays flat over a million dropped
+# trees: the heap grows by far less than the garbage allocated.
+(defn tree [d] (if (= d 0) @[0 0] @[(tree (- d 1)) (tree (- d 1))]))
+(defn count-tree [t] (if (= 0 (t 0)) 1 (+ 1 (count-tree (t 0)) (count-tree (t 1)))))
+(gccollect)
+(def s0 (gcstats))
+(var total 0)
+(for i 0 100000 (set total (+ total (count-tree (tree 3)))))
+(def s1 (gcstats))
+(assert (= total (* 100000 15)) "dropped trees were built correctly")
+(assert (> (s1 :young-resets) (s0 :young-resets)) "all-dead pages were reset")
+(assert (< (- (s1 :heap-bytes) (s0 :heap-bytes)) (* 64 1024 1024))
+        (string "heap stayed flat over 1.5M dropped nodes: " (- (s1 :heap-bytes) (s0 :heap-bytes))))
+(assert (<= (s1 :listed-blocks) (s1 :blocks)) ":blocks includes the young objects")
+
+# 2. Partial pages promote; survivors keep identity, content and pointer-keyed
+# table lookups across 50 minors, a global minor and a major.
+(def keep @[])
+(def idx @{})
+(for i 0 20000
+  (def a @[i (* 3 i)])
+  (def t (tuple i (+ i 1)))
+  (def s (string "k" i))
+  (when (= 0 (% i 4))
+    (array/push keep @[a t s i])
+    (put idx a i)))
+(defn check-keep [tag]
+  (for k 0 (length keep)
+    (def i (* 4 k))
+    (def e (keep k))
+    (assert (and (= ((e 0) 0) i) (= ((e 0) 1) (* 3 i)) (= ((e 1) 1) (+ i 1))
+                 (= (e 2) (string "k" i)) (= (e 3) i)) (string tag " " k))
+    (assert (= (idx (e 0)) i) (string tag " pointer-keyed lookup " k))))
+(for r 0 50
+  (for j 0 2000 (def junk @[j j]))
+  (when (= 0 (% r 10)) (check-keep (string "round " r))))
+(check-keep "after the rounds")
+(gccollect)
+(check-keep "after a major")
+(assert (> ((gcstats) :young-promoted) 0) "partial pages were promoted")
+
+# 3. A young object reachable only through another fiber's stack, and only
+# through an ev queue wakeup.
+(def holder (fiber/new (fn [] (def x @[:on-another-stack 1 2 3]) (yield x) (yield (x 0)))))
+(def got (resume holder))
+(for j 0 200000 (def junk @[j j]))
+(assert (= :on-another-stack (resume holder)) "young object kept alive by a parked fiber's stack")
+(def box @[nil])
+(ev/go (fn [] (ev/sleep 0.01) (put box 0 @[:via-queue 42])))
+(for j 0 200000 (def junk @[j j]))
+(ev/sleep 0.05)
+(for j 0 100000 (def junk @[j j]))
+(assert (= :via-queue ((box 0) 0)) "young object delivered through an ev wakeup")
+
+# 4. A weak table whose keys are young objects, dropped and kept, across
+# fiber minors, global minors and majors.
+(def wk (table/weak-keys 8))
+(def live-key @[:live])
+(put wk live-key :kept)
+(defn weak-churn []
+  (for i 0 3000 (def k @[:dead i]) (put wk k i))
+  (for j 0 300000 (def junk @[j j])))
+(weak-churn)
+(assert (= :kept (wk live-key)) "live weak key kept across minors")
+(assert (< (length wk) 3000) (string "dead weak keys were cleared at minors: " (length wk)))
+(gccollect)
+(assert (<= (length wk) 2) (string "dead weak keys dropped by the major: " (length wk)))
+(assert (= :kept (wk live-key)) "live weak key kept across the major")
+
+# 5. An inline array that spills while young, then dies: its backing must be
+# freed (the ASan arena run reports a leak otherwise); and an array born above
+# the inline maximum.
+(for i 0 50000
+  (def a @[1 2])
+  (for j 0 20 (array/push a j))
+  (def b (array/new 64))
+  (for j 0 40 (array/push b j))
+  (def c @[])
+  (array/push c 1))
+(def spill-keep @[])
+(for i 0 2000
+  (def a @[i i])
+  (for j 0 30 (array/push a j))
+  (def big (array/new 100))
+  (array/push big i)
+  (when (= 0 (% i 3)) (array/push spill-keep @[a big])))
+(gccollect)
+(for k 0 (length spill-keep)
+  (def i (* 3 k))
+  (def e (spill-keep k))
+  (assert (and (= 32 (length (e 0))) (= ((e 0) 0) i) (= ((e 0) 31) 29) (= ((e 1) 0) i))
+          (string "spilled array survived " k)))
+
+# 6. Fiber death with live young objects, then a major, including a fiber
+# below the attach threshold (it never earned its own pages).
+(def results @[])
+(defn work [n]
+  (def keep @[])
+  (for i 0 n (def a @[i i]) (when (= 0 (% i 3)) (array/push keep a)))
+  keep)
+(array/push results (resume (fiber/new (fn [] (work 30000)))))
+(array/push results (resume (fiber/new (fn [] (work 5)))))
+(array/push results (resume (fiber/new (fn [] (work 600)))))
+(gccollect)
+(each r results
+  (for k 0 (length r) (assert (= ((r k) 0) (* 3 k)) "survivor of a dead fiber intact")))
+(for j 0 100000 (def junk @[j j]))
+(gccollect)
+(each r results
+  (for k 0 (length r) (assert (= ((r k) 1) (* 3 k)) "survivor of a dead fiber intact after the next major")))
+
+# 7. Promoted survivors live through the very next list sweep, in a fiber
+# minor and in a major (the stamps are intact when the list sweep runs).
+(def twice @[])
+(for i 0 5000 (def a @[i]) (when (= 0 (% i 2)) (array/push twice a)))
+(for j 0 400000 (def junk @[j j]))
+(for k 0 (length twice) (assert (= ((twice k) 0) (* 2 k)) "survivor after the fiber minor"))
+(gccollect)
+(for k 0 (length twice) (assert (= ((twice k) 0) (* 2 k)) "survivor after the major"))
+
+(end-suite)

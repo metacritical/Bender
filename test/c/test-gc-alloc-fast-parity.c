@@ -296,7 +296,12 @@ int main(void) {
                                                    who[w]->gc_owner);
             if (bender_np_routing() && r) aged = r->alternate[0];
 #endif
-            assert(NULL != aged && aged->age >= BENDER_SLAB_OLD_AGE);
+            /* AI-authored (nursery Step 1): a plain fiber's own cursor is a young
+             * page, which never ages (a minor resolves it by reset or promotion
+             * and clears or empties the cursor); only the strict fiber's listed
+             * cursor page is aged old by the minors above. */
+            if (NULL == aged || BENDER_PAGE_YOUNG == aged->kind) assert(!w);
+            else assert(aged->age >= BENDER_SLAB_OLD_AGE);
             bender_vm.fiber = who[w];
             unsigned long long before = fast_hits;
             for (int i = 0; i < 200; i++) alloc_array0(w ? "aged-strict" : "aged-plain", i);

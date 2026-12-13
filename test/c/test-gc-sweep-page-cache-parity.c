@@ -271,13 +271,25 @@ int main(void) {
         check_contiguous("major-drain", q0, l0);
         /* Contiguous fiber arrays dying at a scoped minor: one filter query
          * each (they quarantine; the next major drains them). */
+        /* AI-authored (nursery Step 1): arrays born in free-list holes are
+         * listed and cost one filter query each, as before; arrays born on
+         * young pages are reset page by page and cost none, so the contiguous
+         * check applies only when no young page was reset by this minor. */
+        BenderSlabState *yss = (BenderSlabState *) bender_vm.slab_state;
+        size_t resets0 = yss->young_resets;
         bender_vm.fiber = a;
         for (int i = 0; i < 20000; i++) (void) bender_array(0);
         bender_vm.fiber = NULL;
         q0 = bender_gc_sweep_page_queries;
         l0 = bender_gc_sweep_page_lookups;
         bender_collect_fiber_minor(a);
-        check_contiguous("scoped-filter", q0, l0);
+        if (yss->young_resets > resets0) {
+            fprintf(stderr, "scoped-filter: young pages reset=%zu queries=%llu\n",
+                    yss->young_resets - resets0, (unsigned long long) (bender_gc_sweep_page_queries - q0));
+            assert(bender_gc_sweep_page_queries - q0 < 20000);
+        } else {
+            check_contiguous("scoped-filter", q0, l0);
+        }
         bender_collect();
         dump("count-major");
     }
