@@ -601,6 +601,7 @@ void bender_profile_task_call(BenderFunction *func, const Bender *argv, int32_t 
  * --pgo-auto build can replay and gate the run. All of it is inert unless
  * the launcher armed auto-PGO. */
 BENDER_API void bender_profile_auto_workload(int argc, char **argv, unsigned long image_bytes);
+BENDER_API void bender_profile_auto_source_hash(const char *tag);
 void bender_profile_note_stdin(void);
 void bender_profile_note_stdout(const void *bytes, size_t len);
 

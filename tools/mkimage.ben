@@ -795,6 +795,7 @@
 # this run's exact argv, so it hands it to the VM, which publishes a
 # companion <profile>.workload record next to the profile it writes.
 (buffer/push-string out "void bender_profile_auto_workload(int argc, char **argv, unsigned long image_bytes);\n")
+(buffer/push-string out "void bender_profile_auto_source_hash(const char *tag);\n")
 (buffer/push-string out "#ifndef BENDER_NO_PGO\n")
 (buffer/push-string out
   ```
@@ -817,6 +818,12 @@
   #include <fcntl.h>
   #define BENDER_AOT_MKDIR(d) mkdir(d, 0755)
   #define BENDER_AOT_PROBE(p) (access(p, F_OK) == 0)
+  #endif
+  #ifndef BENDER_AOT_SRC_HASH
+  #define BENDER_AOT_SRC_HASH "" /* untagged build: no evidence slots */
+  #endif
+  #ifndef BENDER_AOT_EVIDENCE_SLOTS
+  #define BENDER_AOT_EVIDENCE_SLOTS 3
   #endif
   static void bender_aot_mkdirp(char *d) {
       /* best-effort recursive mkdir; failures are non-fatal */
@@ -949,18 +956,43 @@
               bender_aot_key(base, sizeof(base), (argc > 0) ? argv[0] : NULL);
               snprintf(path, sizeof(path), "%s/%s.jdn", dir, base);
           }
-          if (path[0] != '\0' && (force || !BENDER_AOT_PROBE(path))) {
+          /* AI-authored (auto-PGO A1): after the base profile exists, an
+           * unforced run records into one of BENDER_AOT_EVIDENCE_SLOTS
+           * fixed slots named by the build's source-content tag, so a
+           * recorded run is reproducible evidence for exactly these
+           * sources and profiling stops (cost: a few access() probes) once
+           * the slots are full. The build evicts evidence whose tag no
+           * longer matches its sources. Forced runs keep unique sidecars. */
+          int slot = -1;
+          if (path[0] != '\0' && !force && BENDER_AOT_SRC_HASH[0] != '\0' && BENDER_AOT_PROBE(path)) {
+              char probe[4096];
+              int s;
+              for (s = 0; s < BENDER_AOT_EVIDENCE_SLOTS; s++) {
+                  snprintf(probe, sizeof(probe), "%s.run-%s-%d.jdn", path,
+                           BENDER_AOT_SRC_HASH, s);
+                  if (!BENDER_AOT_PROBE(probe)) { slot = s; break; }
+              }
+          }
+          if (path[0] != '\0' && (force || !BENDER_AOT_PROBE(path) || slot >= 0)) {
               bender_aot_mkdirp(dir);
               { /* Reserve a private destination for every collector. */
                    char sidecar[4096];
                    unsigned attempt;
                    for (attempt = 0; attempt < 64; attempt++) {
                        int fd;
-                       snprintf(sidecar, sizeof(sidecar), "%s.%s-%ld-%u.pending",
-                                path, BENDER_AOT_PROBE(path) ? "run" : "first",
-                                 (long) getpid(), attempt);
+                       if (slot >= 0) {
+                           snprintf(sidecar, sizeof(sidecar), "%s.run-%s-%d.pending",
+                                    path, BENDER_AOT_SRC_HASH, slot);
+                       } else {
+                           snprintf(sidecar, sizeof(sidecar), "%s.%s-%ld-%u.pending",
+                                    path, BENDER_AOT_PROBE(path) ? "run" : "first",
+                                    (long) getpid(), attempt);
+                       }
                        fd = open(sidecar, O_WRONLY | O_CREAT | O_EXCL, 0600);
-                       if (fd < 0) continue;
+                       if (fd < 0) {
+                           if (slot >= 0) attempt = 63; /* slot busy: skip recording */
+                           continue;
+                       }
                        close(fd);
                        snprintf(path, sizeof(path), "%s", sidecar);
                        break;
@@ -973,6 +1005,8 @@
                    /* Record what this run is, so a later --pgo-auto build
                     * can replay it through the same parity gate as --pgo. */
                    bender_profile_auto_workload(argc, argv, bender_aot_image_len);
+                   if (BENDER_AOT_SRC_HASH[0] != '\0')
+                       bender_profile_auto_source_hash(BENDER_AOT_SRC_HASH);
                }
           }
       }

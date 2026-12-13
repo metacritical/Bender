@@ -4421,6 +4421,20 @@ static BENDER_THREAD_LOCAL int bender_auto_workload_armed;
 static BENDER_THREAD_LOCAL int bender_auto_workload_stdin;
 static BENDER_THREAD_LOCAL uint64_t bender_auto_workload_hash;
 static BENDER_THREAD_LOCAL uint64_t bender_auto_workload_out;
+/* AI-authored: build-time source-content tag (see tools/mkimage.ben,
+ * BENDER_AOT_SRC_HASH). Recorded with the run so a later build only reuses
+ * evidence observed against byte-identical sources. */
+static BENDER_THREAD_LOCAL char *bender_auto_workload_src_hash;
+
+void bender_profile_auto_source_hash(const char *tag) {
+    free(bender_auto_workload_src_hash);
+    bender_auto_workload_src_hash = NULL;
+    if (NULL != tag && '\0' != *tag) {
+        size_t len = strlen(tag) + 1;
+        bender_auto_workload_src_hash = malloc(len);
+        if (bender_auto_workload_src_hash) memcpy(bender_auto_workload_src_hash, tag, len);
+    }
+}
 
 void bender_profile_auto_workload(int argc, char **argv, unsigned long image_bytes) {
     int i;
@@ -4467,6 +4481,8 @@ static void bender_auto_workload_free(void) {
     bender_auto_workload_argv = NULL;
     bender_auto_workload_argc = 0;
     bender_auto_workload_armed = 0;
+    free(bender_auto_workload_src_hash);
+    bender_auto_workload_src_hash = NULL;
 }
 
 /* Write the companion record for a just-published profile. Non-replayable
@@ -4550,6 +4566,10 @@ static void bender_auto_workload_write(const char *profile) {
                     bender_wrap_number((double) bender_auto_workload_image));
     bender_table_put(rec, bender_ckeywordv("stdout-bytes"),
                     bender_wrap_number((double) bender_auto_workload_out));
+    bender_table_put(rec, bender_ckeywordv("source-hash"),
+                    bender_auto_workload_src_hash
+                    ? bender_cstringv(bender_auto_workload_src_hash)
+                    : bender_wrap_nil());
     {   /* printable identity for the run's observed output */
         char hash[32];
         snprintf(hash, sizeof(hash), "%016llx",
