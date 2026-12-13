@@ -182,6 +182,7 @@ core_headers = [
   'src/core/vm_lazy.h',
   'src/core/fn_multi.h',
   'src/core/vm_native_attach.h',
+  'src/core/native_frame.h',
   'src/core/vm_op_labels.h',
   'src/core/vm_ushr.h',
   'src/core/fp_order.h',
@@ -283,6 +284,7 @@ core_src = [
   'src/core/native_activation_v2.c',
   'src/core/native_return.c',
   'src/core/native_call_edge.c',
+  'src/core/native_frame.c',
   'src/core/native_poll_view.c',
   'src/core/native_poll_v2.c',
   'src/core/native_known_call.c', 'src/core/native_cfun.c',
@@ -595,7 +597,7 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
-install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
+install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
 install_data(
@@ -676,6 +678,13 @@ install_data(
   'tools/native-helper-body.ben',
   'tools/loop-executor-call.ben',
   'tools/native-call-edge.ben',
+  'tools/native-gen.ben',
+  'tools/native-gen-select.ben',
+  'tools/native-gen-self.ben',
+  'tools/native-gen-alloc.ben',
+  'tools/native-gen-exit.ben',
+  'tools/native-gen-frame.ben',
+  'tools/native-gen-ops.ben',
   'tools/loop-executor-shift.ben',
   'tools/loop-executor-tvec.ben',
   'tools/loop-executor-record.ben',
@@ -748,7 +757,7 @@ install_data(
   'src/include/bender-native-v2.h', 'src/include/bender-native-private.h',
   'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h',
   'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h',
-  'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h',
+  'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h',
   install_dir : aot_install_build)
 subdir('aot-build')
 
