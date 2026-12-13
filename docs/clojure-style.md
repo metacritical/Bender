@@ -77,7 +77,18 @@ entry). A call whose callee is known when it is compiled, such as a top-level
 take exactly the path they took before. Stack traces show the clause's frame
 and line, and calls between clauses keep their tail-call behaviour.
 Multi-arity functions marshal and go into images like any function, and
-`(fn/multi? f)` tells them apart.
+`(fn/multi? f)` tells them apart. `(disasm f)` keeps the dispatcher's raw
+`:min-arity 1 :max-arity 0` (no argument count enters it directly). It also
+has `:multi-arity true` and `:takes`, for example `"1 or 2"`.
+
+Entry points that choose the argument count themselves start the 0-arity
+clause, or the 1-arity clause when there is no 0-arity one. Those entry
+points are `fiber/new`, `ev/go`, `ev/thread` and `proc/spawn`, where
+`proc/spawn` takes 0 arguments only. A function with neither clause raises
+the usual catchable "must accept 0 or 1 arguments" error. `trace` on a
+multi-arity function traces calls that reach it at run time. A call whose
+callee is known at compile time goes straight to the clause, so it is traced
+only if that clause is traced.
 
 Limits: `&opt` and `&named` are not available in multi-arity clauses; use
 `& more`. The expansion is `fn/multi`, a reserved name that cannot be rebound.
@@ -196,7 +207,17 @@ A seq whose step is running is *busy*. A step that demands its own seq is an
 error, not a hang. While one fiber is suspended in a seq's step, demanding
 that seq from another fiber raises `lazy-seq is being realized by another
 fiber`. Once the owner finishes the step, or is unwound by an error, the seq
-is usable again.
+is usable again. A coroutine can yield inside a step and then never be
+resumed. The seq would then stay busy for good, so `(lazy-seq/release seq)`
+abandons that step and lets the next demand run it again. If the old
+coroutine is resumed after all, its step's result is refused with an error.
+
+**Forcing elements.** A read whose value is never used, such as `(get s 5)` or
+`(in s 5)` on its own line, may be removed by the compiler. That was already
+true for every pure read, and it means such a line realizes nothing. Use the
+value, or force with `doall`/`dorun` (`(dorun (take 6 s))`). The read stays
+an ordinary pure read because keeping it for every value that might be lazy
+would cost every program.
 
 A lazy seq holds closures, so it cannot be marshaled or sent across processes.
 Realize it first (`vec`, `take`). Coroutines, generators and fibers are

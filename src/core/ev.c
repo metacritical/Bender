@@ -4822,8 +4822,8 @@ BENDER_CORE_FN(cfun_ev_go,
     BenderFiber *fiber;
     if (bender_checktype(argv[0], BENDER_FUNCTION)) {
         /* Create a fiber for the user */
-        BenderFunction *func = bender_unwrap_function(argv[0]);
-        if (func->def->min_arity > 1) {
+        BenderFunction *func = bender_multi_resolve_entry(bender_unwrap_function(argv[0]), 1); /* AI-authored */
+        if (NULL == func || func->def->min_arity > 1) {
             bender_panicf("task function must accept 0 or 1 arguments");
         }
         fiber = bender_fiber(func, 64, func->def->min_arity, &value);
@@ -4921,6 +4921,8 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
         if (!bender_checktype(fiberv, BENDER_FIBER)) {
             bender_assert(bender_checktype(fiberv, BENDER_FUNCTION), "expected function or fiber");
             BenderFunction *func = bender_unwrap_function(fiberv);
+            /* AI-authored: the caller checked that a multi-arity function has a 0/1 clause. */
+            if (NULL != bender_multi_resolve_entry(func, 1)) func = bender_multi_resolve_entry(func, 1);
             /* TODO - normal panics here do not seem to work correctly on Wine + Mingw. This needs to be investigated, and while it appears to be related to longjmp behavior
              * on the platform not working correctly, it is not obvious the issue is. That said, we probably should assert and hard-exit anyway if there is an issue there. */
             bender_assert(func->def->min_arity >= 0 && func->def->min_arity <= 1, "thread function must accept 0 or 1 arguments");
@@ -4996,8 +4998,8 @@ BENDER_CORE_FN(cfun_ev_thread,
     bender_arity(argc, 1, 4);
     Bender value = argc >= 2 ? argv[1] : bender_wrap_nil();
     if (bender_checktype(argv[0], BENDER_FUNCTION)) {
-        BenderFunction *func = bender_getfunction(argv, 0);
-        if (func->def->arity < 0 || func->def->min_arity > 1) {
+        BenderFunction *func = bender_multi_resolve_entry(bender_getfunction(argv, 0), 1); /* AI-authored */
+        if (NULL == func || func->def->arity < 0 || func->def->min_arity > 1) {
             bender_panic("function must take 0 or 1 arguments");
         }
     } else {
@@ -5342,6 +5344,8 @@ static BenderThreadCompletion *bender_thread_new_run(BenderThreadNewArgs *targs)
         if (!bender_checktype(fiberv, BENDER_FIBER)) {
             bender_assert(bender_checktype(fiberv, BENDER_FUNCTION), "expected function or fiber");
             BenderFunction *func = bender_unwrap_function(fiberv);
+            /* AI-authored: the caller checked that a multi-arity function has a 0/1 clause. */
+            if (NULL != bender_multi_resolve_entry(func, 1)) func = bender_multi_resolve_entry(func, 1);
             bender_assert(func->def->min_arity >= 0 && func->def->min_arity <= 1,
                 "thread function must accept 0 or 1 arguments");
             fiber = bender_fiber(func, 64, func->def->min_arity, &value);
@@ -5460,8 +5464,8 @@ BENDER_CORE_FN(cfun_thread_new,
     bender_arity(argc, 1, 3);
     Bender value = argc >= 2 ? argv[1] : bender_wrap_nil();
     if (bender_checktype(argv[0], BENDER_FUNCTION)) {
-        BenderFunction *func = bender_getfunction(argv, 0);
-        if (func->def->arity < 0 || func->def->min_arity > 1) {
+        BenderFunction *func = bender_multi_resolve_entry(bender_getfunction(argv, 0), 1); /* AI-authored */
+        if (NULL == func || func->def->arity < 0 || func->def->min_arity > 1) {
             bender_panic("function must take 0 or 1 arguments");
         }
     } else {
@@ -6470,8 +6474,7 @@ BENDER_CORE_FN(cfun_pool_dispatch,
     }
     if (bender_checktype(argv[1], BENDER_FUNCTION)) {
         BenderFunction *func = bender_unwrap_function(argv[1]);
-        if (nargs < func->def->min_arity ||
-                (func->def->max_arity >= 0 && nargs > func->def->max_arity)) {
+        if (!bender_function_accepts(func, nargs)) { /* AI-authored: multi-arity aware */
             bender_panic("pool function arity mismatch");
         }
     } else if (!bender_checktype(argv[1], BENDER_FIBER)) {

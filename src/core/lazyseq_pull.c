@@ -118,7 +118,9 @@ void bender_lazyseq_check_free(BenderLazySeq *t) {
     if (lazyseq_busy_live(t)) {
         if (t->owner == bender_vm.fiber)
             bender_panic("lazy-seq re-entered while it was being realized");
-        bender_panic("lazy-seq is being realized by another fiber");
+        bender_panic("lazy-seq is being realized by another fiber that is suspended in its step: "
+                     "resume that fiber to finish it, or call (lazy-seq/release seq) to abandon "
+                     "that step so the next demand runs it again");
     }
     t->busy = 0;
     t->owner = NULL;
@@ -177,4 +179,30 @@ void bender_lazyseq_realize_c(BenderLazySeq *ls, int32_t upto) {
     args[4] = bender_wrap_function(t->step);
     bender_lazyseq_begin(t, bender_vm.fiber, -1);
     (void) bender_call(bender_lazyseq_puller(), 5, args);
+}
+
+BENDER_CORE_FN(cfun_lazyseq_release,
+              "(lazy-seq/release seq)",
+              "Abandon a step of `seq` left suspended in another fiber (for example a "
+              "coroutine that yielded inside the step and was never resumed), so the "
+              "next demand runs the step again. If that fiber is resumed later, its "
+              "step's result is refused with an error. Returns true if a step was "
+              "abandoned. Raises if the step is running in the current fiber.") {
+    bender_fixarity(argc, 1);
+    BenderLazySeq *t = (BenderLazySeq *) bender_getabstract(argv, 0, &bender_lazyseq_type);
+    if (!t->busy) return bender_wrap_false();
+    if (lazyseq_busy_live(t) && t->owner == bender_vm.fiber)
+        bender_panic("lazy-seq/release: the step is running in this fiber");
+    t->busy = 0;
+    t->owner = NULL;
+    t->pending = NULL;
+    return bender_wrap_true();
+}
+
+void bender_lib_lazyseq_pull(BenderTable *env) {
+    BenderRegExt cfuns[] = {
+        BENDER_CORE_REG("lazy-seq/release", cfun_lazyseq_release),
+        BENDER_REG_END
+    };
+    bender_core_cfuns_ext(env, NULL, cfuns);
 }

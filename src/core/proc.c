@@ -3503,8 +3503,8 @@ BENDER_CORE_FN(cfun_proc_spawn,
               "[:proc-spawn-write pid ctl message] plan. The boot wrapper "
               "must complete that blocking write before returning pid.") {
     bender_arity(argc, 1, 2);
-    BenderFunction *func = bender_getfunction(argv, 0);
-    if (func->def->min_arity > 0) {
+    BenderFunction *func = bender_multi_resolve_entry(bender_getfunction(argv, 0), 0); /* AI-authored */
+    if (NULL == func || func->def->min_arity > 0) {
         bender_panic("proc thunk must accept 0 arguments");
     }
     int32_t cap = bender_optnat(argv, argc, 1, 16);
@@ -3521,8 +3521,8 @@ BENDER_CORE_FN(cfun_proc_spawn_isolated,
               "references of its own. Reads of shared state afterwards "
               "are still the body's discipline (barrier-checked in P3.3).") {
     bender_arity(argc, 1, 2);
-    BenderFunction *func = bender_getfunction(argv, 0);
-    if (func->def->min_arity > 0) {
+    BenderFunction *func = bender_multi_resolve_entry(bender_getfunction(argv, 0), 0); /* AI-authored */
+    if (NULL == func || func->def->min_arity > 0) {
         bender_panic("proc thunk must accept 0 arguments");
     }
     int32_t cap = bender_optnat(argv, argc, 1, 16);

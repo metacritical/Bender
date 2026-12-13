@@ -63,7 +63,7 @@
     'bandim true 'borim true 'bxorim true
     'lt true 'ltim true 'gt true 'gtim true 'lte true 'gte true
     'eq true 'eqim true 'neq true 'neqim true 'ltu true 'gtu true
-    'cmp true 'next true 'in true 'len true 'get true 'put true 'puti true
+    'cmp true 'next true 'in true 'len true 'lazyp true 'get true 'put true 'puti true
     'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true
     'call true 'tcall true 'ret true 'retn true 'err true 'res true
     'callk true 'calli true 'call1 true
@@ -83,7 +83,7 @@
     'bandim true 'borim true 'bxorim true
     'lt true 'ltim true 'gt true 'gtim true 'lte true 'gte true
     'eq true 'eqim true 'neq true 'neqim true 'ltu true 'gtu true
-    'cmp true 'next true 'in true 'len true 'get true
+    'cmp true 'next true 'in true 'len true 'lazyp true 'get true
     'call true 'tcall true 'callk true 'calli true 'call1 true
     'mkarr true 'mktup true 'mkbtp true 'mkbuf true 'mkstr true 'mkstu true
     'mktab true})

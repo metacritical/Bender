@@ -2848,6 +2848,10 @@ vm_native_slow:
                * bender_multi_frame raises the arity error. */
               if (bender_multi_def_p(callee_func->def)) {
                 Bender clause = bender_multi_entry(callee_func->def, fiber->stacktop - fiber->stackstart);
+                /* A traced dispatcher is traced here, as JOP_TAILCALL and
+                 * bender_call trace it before entering the clause. */
+                if (callee_func->gc.flags & BENDER_FUNCFLAG_TRACE)
+                    vm_do_trace(callee_func, fiber->stacktop - fiber->stackstart, fiber->data + fiber->stackstart);
                 if (bender_checktype(clause, BENDER_FUNCTION)) callee_func = bender_unwrap_function(clause);
               } else if ((NULL == bender_vm.profile_table) &&
                     !(callee_func->gc.flags & BENDER_FUNCFLAG_TRACE) &&

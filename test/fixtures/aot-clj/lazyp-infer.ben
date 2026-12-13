@@ -1,0 +1,37 @@
+# AI-authored AOT parity fixture (review probes a1/a4): `lazyp`, the
+# instruction `(lazy-seq? x)` compiles to, writes a boolean. The native
+# inference (tools/infer.ben and the tier-a tools) must type its destination
+# :bool, not keep a stale :long that makes callers native on a wrong type.
+(defn f [x]
+  (do (let [t 5] (if (= x :never) (print t))))
+  (lazy-seq? x))
+
+(defn g [x]
+  (var acc 0)
+  (for i 0 3 (set acc (+ acc i)))
+  (def r (f x))
+  r)
+
+(defn h [n]
+  (var acc 0)
+  (for i 0 n
+    (set acc (+ acc (if (g i) 1 0))))
+  acc)
+
+(defn h2 [n]
+  (var acc 0)
+  (for i 0 n (set acc (+ acc (f i))))
+  acc)
+
+(defn k [n]
+  (var acc 0)
+  (for i 0 n (if (= (f i) 5) (++ acc)))
+  acc)
+
+(defn main [& args]
+  (printf "f 1 => %q" (f 1))
+  (printf "g 1 => %q" (g 1))
+  (printf "h 10 => %q" (h 10))
+  (printf "g lazy => %q" (g (lazy-seq/new (fn [s] s))))
+  (printf "h2 => %q" (protect (h2 10)))
+  (printf "k => %q" (protect (k 10))))

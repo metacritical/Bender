@@ -1094,6 +1094,13 @@ Bender bender_disasm(BenderFuncDef *def) {
     for (int32_t i = 0; i < def->bytecode_length; i++)
         bender_array_push(words, bender_wrap_number(def->bytecode[i]));
     bender_table_put(ret, bender_ckeywordv("bytecode-words"), bender_wrap_array(words));
+    /* AI-authored: a multi-arity dispatcher (fn_multi.c) keeps its raw
+     * impossible arity range (min > max, so nothing treats it as directly
+     * callable); these keys say what it really takes. */
+    if (def->min_arity > def->max_arity && def->constants_length >= 2) {
+        bender_table_put(ret, bender_ckeywordv("multi-arity"), bender_wrap_true());
+        bender_table_put(ret, bender_ckeywordv("takes"), def->constants[def->constants_length - 1]);
+    }
     bender_table_put(ret, bender_ckeywordv("flags"), bender_wrap_integer(def->flags));
     bender_table_put(ret, bender_ckeywordv("source"), bender_disasm_source(def));
     bender_table_put(ret, bender_ckeywordv("vararg"), bender_disasm_vararg(def));

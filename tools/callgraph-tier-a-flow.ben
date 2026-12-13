@@ -136,6 +136,7 @@
             (= op 'ldn) (put st (ins 1) :nil)
             (or (= op 'ldt) (= op 'ldf)) (put st (ins 1) :bool)
             (= op 'len) (put st (ins 1) :long)
+            (= op 'lazyp) (put st (ins 1) :bool)
             (= op 'movn) (put st (ins 1) (get st (ins 2) :unknown))
             (= op 'movf) (put st (ins 2) (get st (ins 1) :unknown))
             (get infer/arith-im-ops op)

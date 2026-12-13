@@ -1005,7 +1005,7 @@ BENDER_CORE_FN(cfun_stream_accept_loop,
     BenderStream *stream = bender_getabstract(argv, 0, &bender_stream_type);
     bender_stream_flags(stream, BENDER_STREAM_ACCEPTABLE | BENDER_STREAM_SOCKET);
     BenderFunction *fun = bender_getfunction(argv, 1);
-    if (fun->def->min_arity < 1) bender_panic("handler function must take at least 1 argument");
+    if (!bender_function_accepts(fun, 1)) bender_panic("handler function must take at least 1 argument"); /* AI-authored: multi-arity aware */
     bender_sched_accept(stream, fun);
 }
 

@@ -1235,7 +1235,9 @@ BENDER_CORE_FN(cfun_fiber_new,
     bender_arity(argc, 1, 3);
     BenderFunction *func = bender_getfunction(argv, 0);
     BenderFiber *fiber;
-    if (func->def->min_arity > 1) {
+    /* AI-authored: a multi-arity function starts its 0- or 1-arity clause. */
+    func = bender_multi_resolve_entry(func, 1);
+    if (NULL == func || func->def->min_arity > 1) {
         bender_panicf("fiber function must accept 0 or 1 arguments");
     }
     fiber = bender_fiber(func, 64, func->def->min_arity, NULL);

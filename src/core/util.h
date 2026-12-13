@@ -378,6 +378,14 @@ void bender_lib_io(BenderTable *env);
 void bender_lib_math(BenderTable *env);
 void bender_lib_lazyseq(BenderTable *env);
 void bender_lib_fn_multi(BenderTable *env);
+/* AI-authored (fn_multi.c): for code that starts a function with a fixed
+ * argument count of its own choosing (fibers, tasks, threads, procs).
+ * bender_function_accepts: would a call with n arguments enter a body (a
+ * multi-arity dispatcher checks its clause table)? bender_multi_resolve_entry:
+ * a dispatcher's clause for the smallest argc in [0, maxargs] that has one,
+ * or NULL if none does; any other function is returned unchanged. */
+int bender_function_accepts(BenderFunction *f, int32_t n);
+BenderFunction *bender_multi_resolve_entry(BenderFunction *f, int32_t maxargs);
 void bender_lib_array(BenderTable *env);
 void bender_lib_tuple(BenderTable *env);
 void bender_lib_buffer(BenderTable *env);

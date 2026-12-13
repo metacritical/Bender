@@ -28,7 +28,7 @@
 (assert (deep= (map mf-var [1 2] [3 4]) @[[:two 1 3] [:two 2 4]]) "two-collection map callback")
 (assert (deep= (sort-by (fn [x] (mf-var x 0)) @[2 1]) @[1 2]) "inside a C-called comparator")
 (assert (= (resume (fiber/new (fn [] (mf-var)))) :zero) "inside a fiber")
-(assert (deep= (resume (fiber/new mf-var)) [:one nil]) "as a fiber function (one nil argument)")
+(assert (= (resume (fiber/new mf-var)) :zero) "as a fiber function (the 0-arity clause)")
 (def obj @{:m (fn ([self] :m1) ([self x] [:m2 x]))})
 (assert (and (= (:m obj) :m1) (deep= (:m obj 5) [:m2 5])) "method call")
 (assert (deep= (protect (mf-var 1)) [true [:one 1]]) "under protect")
@@ -55,9 +55,9 @@
 (defn boom ([] (boom 1)) ([x] (error "boom")))
 (def bf (fiber/new (fn [] (boom)) :e))
 (resume bf)
-(def trace @"")
-(with-dyns [*err* trace] (debug/stacktrace bf))
-(assert (string/find "in boom" (string trace)) "stack trace names the function")
+(def st-out @"")
+(with-dyns [*err* st-out] (debug/stacktrace bf))
+(assert (string/find "in boom" (string st-out)) "stack trace names the function")
 
 # closures: each clause captures its environment
 (defn adder [k] (fn ([] k) ([x] (+ x k)) ([x y] (+ x y k))))
@@ -81,6 +81,34 @@
 (assert-error "a clause of the wrong arity" (fn/multi-make 'bad "x" [(fn [a] a)] nil))
 (assert-error "a non-variadic overflow" (fn/multi-make 'bad "x" [] (fn [a] a)))
 (assert (= ((fn/multi-make 'ok "0" [(fn [] :ok)] nil)) :ok) "a valid table")
+
+# entry points that pick the argument count themselves start the 0-arity
+# clause, else the 1-arity clause, else raise a catchable error (review 1)
+(assert (= (resume (fiber/new (fn ([] :zero) ([x y] :two)))) :zero) "fiber/new without a 1 clause")
+(assert (= (resume (fiber/new (fn ([] :zero) ([x] :one)))) :zero) "fiber/new prefers the 0 clause")
+(assert (= (resume (fiber/new (fn ([x] [:one x]) ([x y] :two)))) [:one nil]) "fiber/new falls back to the 1 clause")
+(assert-error "fiber/new with neither" (fiber/new (fn ([x y] 2) ([x y z] 3))))
+(def ech (ev/chan 1))
+(ev/go (fn ([] (ev/give ech :task)) ([a b] :two)))
+(assert (= (ev/take ech) :task) "ev/go on a multi-arity fn")
+(assert-error "ev/go with neither" (ev/go (fn ([a b] 1) ([a b c] 2))))
+(assert-error "ev/thread with neither" (ev/thread (fn ([a b] 1) ([a b c] 2)) nil :n))
+(def tch (ev/thread-chan 1))
+(ev/thread (fn ([] (ev/give tch :thread)) ([a b] :two)) nil :n)
+(assert (= (ev/take tch) :thread) "ev/thread on a multi-arity fn")
+
+# tracing a dispatcher called at run time works on calls and tail calls
+# (review 5; trace output goes to stderr, so only the calls are checked here)
+(var traced-mf (fn ([] :z) ([x] x)))
+(trace traced-mf)
+(def traced-res [(traced-mf 1) ((fn [] (traced-mf 2)))])
+(untrace traced-mf)
+(assert (deep= traced-res [1 2]) "traced dispatcher still dispatches")
+
+# disasm says what a dispatcher takes (review 5)
+(def dmf (disasm mfix))
+(assert (get dmf :multi-arity) "disasm :multi-arity")
+(assert (= (get dmf :takes) "1 or 2") "disasm :takes")
 
 # fn/multi is reserved
 (assert-error "fn/multi cannot be rebound" (eval '(def fn/multi 1)))

@@ -249,4 +249,21 @@
 (eachp [k v] prof-table (++ prof-keys))
 (assert (> prof-keys 0) "eachp over a pointer-keyed table")
 
+# a step suspended in an abandoned coroutine: the error says how to recover,
+# and lazy-seq/release lets the next demand run the step again (review 4)
+(var abandon-runs 0)
+(def abandoned-seq (lazy-seq/new (fn [self] (++ abandon-runs) (if (= abandon-runs 1) (yield :x)) :v)))
+(var abandoner (coro (get abandoned-seq 0)))
+(resume abandoner)
+(def abandon-err (get (protect (get abandoned-seq 0)) 1))
+(assert (string/find "lazy-seq/release" abandon-err) "the busy error names the way out")
+(assert (= (lazy-seq/release abandoned-seq) true) "release abandons the suspended step")
+(assert (= (get abandoned-seq 0) :v) "the step runs again")
+(assert-error "the abandoned step's result is refused if it resumes" (resume abandoner))
+(assert (= (lazy-seq/release abandoned-seq) false) "release of an idle seq")
+
+# (lazy-seq/splice self self) is a cycle, not the end (review 5)
+(def self-spliced (lazy-seq/new (fn [self] (lazy-seq/splice self self))))
+(assert (string/find "cycle" (get (protect (get self-spliced 0)) 1)) "self splice is a cycle")
+
 (end-suite)

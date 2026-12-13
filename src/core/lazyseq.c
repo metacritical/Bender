@@ -93,6 +93,9 @@ void bender_lazyseq_store(BenderLazySeq *t, Bender out) {
     BenderLazySeq *pending = t->pending;
     t->pending = NULL;
     if (bender_checktype(out, BENDER_ABSTRACT)) {
+        /* AI-authored: (lazy-seq/splice self self) defines a seq as itself. */
+        if (pending == t && bender_unwrap_abstract(out) == (BenderAbstract) t)
+            bender_panic("lazy-seq splice cycle: the sequence is defined as itself");
         if (bender_unwrap_abstract(out) == (BenderAbstract) t) {
             lazyseq_finish(t);
             return;
@@ -310,6 +313,8 @@ BENDER_CORE_FN(cfun_lazyseq_done_p,
     return bender_wrap_boolean(lazyseq_arg(argv, 0)->done);
 }
 
+void bender_lib_lazyseq_pull(BenderTable *env);
+
 void bender_lib_lazyseq(BenderTable *env) {
     BenderRegExt cfuns[] = {
         BENDER_CORE_REG("lazy-seq/new", cfun_lazyseq_new),
@@ -319,4 +324,5 @@ void bender_lib_lazyseq(BenderTable *env) {
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);
+    bender_lib_lazyseq_pull(env);
 }

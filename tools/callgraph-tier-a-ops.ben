@@ -29,6 +29,7 @@
   # keyword load dead (a real miscompile, caught by probe).
   (cond
     (= op 'len) @[(ins 2)]
+    (= op 'lazyp) @[(ins 2)]
     (= op 'get) @[(ins 2) (ins 3)]
     # `in` shares get's layout; `inim` carries the index as an UNSIGNED
     # IMMEDIATE so only the container operand is a slot read.
@@ -191,7 +192,7 @@
     'bandim 1 'borim 1 'bxorim 1
     'lt 1 'ltim 1 'gt 1 'gtim 1 'lte 1 'gte 1
     'eq 1 'eqim 1 'neq 1 'neqim 1 'call 1 'movn 1 'movf 2
-    'len 1 'get 1 'in 1 'inim 1 'put 1 'puti 1})
+    'len 1 'lazyp 1 'get 1 'in 1 'inim 1 'put 1 'puti 1})
 (def emit-cmp-im @{'ltim true 'gtim true 'eqim true 'neqim true})
 (def emit-term-ops @{'ret true 'retn true 'err true})
 (def emit-cond-jumps @{'jmpif true 'jmpno true})

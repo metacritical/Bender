@@ -98,6 +98,25 @@ BenderFunction *bender_multi_try_frame(BenderFiber *fiber, BenderFunction *dispa
     return bender_unwrap_function(c);
 }
 
+int bender_function_accepts(BenderFunction *f, int32_t n) {
+    const BenderFuncDef *def = f->def;
+    if (bender_multi_def_p(def)) {
+        Bender c = bender_multi_lookup(def, n);
+        return bender_checktype(c, BENDER_FUNCTION) && !bender_multi_def_p(bender_unwrap_function(c)->def);
+    }
+    return n >= def->min_arity && n <= def->max_arity;
+}
+
+BenderFunction *bender_multi_resolve_entry(BenderFunction *f, int32_t maxargs) {
+    if (!bender_multi_def_p(f->def)) return f;
+    for (int32_t n = 0; n <= maxargs; n++) {
+        Bender c = bender_multi_lookup(f->def, n);
+        if (bender_checktype(c, BENDER_FUNCTION) && !bender_multi_def_p(bender_unwrap_function(c)->def))
+            return bender_unwrap_function(c);
+    }
+    return NULL;
+}
+
 static int accepts(const BenderFuncDef *def, int32_t argc) {
     return argc >= def->min_arity && argc <= def->max_arity;
 }
