@@ -75,6 +75,9 @@ Tasks:
 - [ ] #7 Scoped arenas
 - [ ] #8 Narrow index links
 - [ ] #13 Top-pointer caching (with the native bump allocator)
+- GC track, chosen by the owner on 2026-12-13 to run alongside B:
+  - [ ] G1 Nursery pages + bump allocation: young objects allocated by pointer increment, reclaimed in bulk at minor collections. Includes #13.
+  - [ ] G2 Minor-time reclamation + finalizer timing: free dead young objects during minor collections. Part of G1's minor collector, or straight after it.
 - [ ] #12 Compact closure captures (S6)
 - [~] #10 Bounds-check elimination: whole-nest loops done; general BCE not done (S4)
 - [~] #3 Packed columns: measured and merged; the `defcolumns` API is not built
@@ -99,6 +102,14 @@ Tasks:
   - upvalue frame PC off-by-one;
   - proc protect + ev/give;
   - gc-stats under verify arena 0.
+
+## Owner decisions (2026-12-13)
+
+- AOT build time and binary size are not a constraint. Parallelise builds and trim later, for example the three JIT variants.
+- Keep correctness under redefinition. `def` constants get an identity check at attach time; `var`/`:redef` bindings keep a per-call guard.
+- Native functions stay ordinary functions (`(type f)` is `:function`). The `%boxed` wrapper route is retired.
+- GC: nursery pages + bump allocation (G1) first, alongside B.
+- Merge a step if the overall result is net positive, even if one row is slightly slower.
 
 ## Order of work
 
