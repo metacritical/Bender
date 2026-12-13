@@ -1,5 +1,8 @@
 # G1/G2: nursery pages with bump allocation, and reclamation at minor collections
 
+**Revision 2** addresses the independent review of `a3ccea7a8`
+(section 14) and records the owner's answers (section 13).
+
 **AI-authored design note.** An agent wrote this document and ran the
 measurements and scratch prototypes behind it, at the direction of the
 coordinating agent. The owner chose the GC track (G1 first, G2 with or
@@ -69,12 +72,14 @@ step that claims it.
    pages are swept slot by slot. Finalizers of plain abstracts run at the end
    of the minor that proved them dead, after weak entries to them are
    cleared. Threaded abstracts keep major-time finalization (owner
-   decision Q1).
+   decision Q1, answered yes: section 13).
 6. **What it buys** [H]. The fiber-minor sweep and page trim, now about
    58% of fiber-minor time (sweep 44%, trim 14%), drop to roughly the
-   survivor count. The allocation fast path loses about 50 instructions per
-   object. Step 1 is estimated at 6–10% of binarytrees wall time with an
-   unchanged GC schedule. Peak memory falls only in Step 5, generational
+   live set. The list no longer holds every object allocated since the last
+   minor: dead young objects on reset pages are never listed. The allocation
+   fast path loses about 8–10 instructions per object in Step 1 and 20–30
+   more in Step 2. Step 1 is estimated at 5–7% of binarytrees wall time with
+   an unchanged GC schedule (re-derived after the review, section 14). Peak memory falls only in Step 5, generational
    marking with a small fixed nursery: 115 MiB toward 40–60 MiB.
 7. **Staged plan** (section 11). **Step 1:** unlisted young pages for
    no-finalizer types on plain fibers, with bulk reset and promotion in
@@ -85,6 +90,8 @@ step that claims it.
    generational marking (sticky old bit, remembered set, barrier fixes) and a
    small fixed nursery. **Step 6:** retire the `BENDER_NURSERY_PAGES`
    scaffold. An optional **Step 0** hoists TLS reads out of the marker.
+   The owner ordered Step 5 before Step 4. Section 14 records how each
+   finding of the independent review was handled.
 
 ---
 
@@ -231,8 +238,10 @@ the load average reached 21–34 during that run.
 - **Collections.** The plain-fiber trigger fires a *scoped fiber minor*
   (`bender_collect_fiber_minor`, gc_collect_scoped.c:231). In FULL mode, the
   default, it marks every root (`bender_mark_roots`) and sweeps only the
-  fiber's own lists. Global minors (gc_collect.c:81, 219) mark everything,
-  sweep every list and age pages. Majors sweep everything and reset ages
+  fiber's own lists. Global minors (gc_collect.c:81, 219) mark everything
+  but sweep **only the global lists**: `bender_sweep_heaps(0)` runs with
+  `walk_fibers = 0` (gc_sweep_heaps.c:167–174, 440), so fibers' own lists are
+  left to their own minors. Global minors also age pages. Majors sweep everything and reset ages
   (gc_trim.c `bender_slab_major_reset`). Promotion pacing turns a global
   minor into a major once promotions exceed the post-major live bytes
   (gc_minor_reclaim.c:218).
@@ -277,7 +286,7 @@ the load average reached 21–34 during that run.
   representation, header naming, pins, print stability. It would also change
   the native-tier contract.
 - **(c) is not taken now.** It is kept as a later option for old-page hole
-  reuse, triggered only by a fragmentation measurement (open question Q6).
+  reuse, triggered only by a fragmentation measurement (Q6; the owner chose hole reuse through the listed free-list pop instead).
   Step 5's sticky *old bit* on listed objects, which keeps the generational
   test in the header, is borrowed from it.
 
@@ -324,21 +333,27 @@ is exactly today's contract, and `bender_gcroot` still pins.
   the census (`ss->fibers`) chains plus `ss->young_orphans`. The orphan list
   holds chain heads handed over by dead fibers (section 6.7).
 - **Reserve.** `ss->young_reserve` is a stack of reset pages linked through
-  `next`, capped at max(64, nursery budget / 4 KiB) pages. Excess pages go
-  back to the arena (`bender_arena_page_put`), and majors keep returning arena
-  units to the OS as today.
+  `next`, with a **small fixed cap**: 128 pages (512 KiB) by default, tuned
+  within 64–256 by measurement (review finding 12). Excess pages are
+  poisoned and go back to the arena (`bender_arena_page_put`), and majors
+  keep returning arena units to the OS as today.
 
 **Page header: 48 B to 64 B.** It gains:
 
 - `owner_prev` (8 B);
 - `marked` (u32): marks this collection;
-- `mark_cycle` (u32): the collection id that `marked` belongs to;
+- `mark_cycle` (u32): the `gc_visit_cycle` value that `marked` belongs to;
 - `kind` (u8);
 - `visit` (u8): a resource-owning object was born here (G2);
 - six bytes spare.
 
 The existing `int32` flag fields `dirty`, `mixed`, `isolated` and `cursor`
-narrow to `int8`. That change is mechanical and behavior-preserving. Usable
+narrow to `uint8`. That change is mechanical and behavior-preserving. The
+HEAP_VERIFY recount that borrows `dirty` as a counter
+(gc_sweep_heaps.c:265, 292, 317) moves to a local counter, since a page can
+hold up to 126 objects and a byte would be too tight for any later reuse
+(review finding 13). The page mask is derived from `BENDER_SLAB_PAGE_SIZE`
+everywhere, never written as `0xFFF`. Usable
 bytes fall from 4,048 to 4,032, and **every class capacity stays the same**:
 126, 84, 63, 42, 31, 21, 15, 10 and 7 slots [D]. A static assert pins the
 header size at 64 B and the capacity table.
@@ -346,15 +361,36 @@ header size at 64 B and the capacity table.
 ### 4.2 Object header
 
 `BenderGCObject` (bender.h:1030) is unchanged: `int32 flags` plus a union of
-`next` and `refcount` (16 B on LP64). Bits 16–31 of `flags` are free
-(gc.h:41–55). Two are added:
+`next` and `refcount` (16 B on LP64).
 
-- **`BENDER_MEM_YOUNG` (bit 16).** Set at birth on a young page. It is cleared
-  when the object is listed at promotion. It lets the marker, the barrier
-  and the sweep find the page by mask alone, skipping the arena pool and
-  free-bitmap checks of `bender_slab_page_for`: a young object's page is
-  always a valid, committed slab page.
-- **`BENDER_MEM_OLD` (bit 17), Step 5 only.** The sticky old bit (section 7.2).
+**Bits 16–31 are not free** (review finding 2; the first revision of this
+note said they were). They carry:
+
+- record descriptor ids (record.c:56, `bender_record_id`, record.h:94);
+- array flags: `BENDER_ARRAY_FLAG_INLINE8` (0x10000) and
+  `BENDER_ARRAY_FLAG_INLINE` (0x20000);
+- `BENDER_BUFFER_FLAG_NO_REALLOC` and `BENDER_TABLE_FLAG_STACK`;
+- fiber signal and ev GC flags (fiber.h:49–63, vm.c:4078).
+
+**The bits used:**
+
+- **`BENDER_MEM_YOUNG` = bit 8 (0x100).** That is the old
+  `BENDER_MEM_REACHABLE` bit, unused since the epoch stamp replaced it:
+  `gc_internal.h` redefines `bender_gc_mark` and `bender_gc_reachable`, and
+  no code outside gc.h reads the constant. The plain macros at gc.h:42 and
+  57–58 are deleted with it.
+  - It is set at birth on a young page and cleared when the object is
+    listed at promotion.
+  - It lets the marker and the sweep find the page by mask alone, skipping
+    the arena pool and free-bitmap checks of `bender_slab_page_for`: a
+    young object's page is always a valid, committed slab page.
+- **Step 5 bits** (old and remembered). They are freed by narrowing the
+  epoch mask from 0xF800 to 0x7800 (frees bit 15; the epoch's values 1–15
+  already fit in four bits, gc.c:206) and the type mask from 0xFF to 0x1F (frees bits 5–7; there are
+  19 memory types). The exact assignment is fixed in Step 5's design review.
+- **Static asserts** check that each new GC bit is disjoint from the type
+  mask, the epoch mask, `DISABLED`, `ISOLATED` and **every per-type flag**
+  above. A future flag cannot then collide silently.
 
 `data.next` of an unlisted object is written as NULL at birth (one store).
 Diagnostic walkers therefore never follow garbage. The next link is not used
@@ -379,9 +415,15 @@ while the object is young.
   needs no type test. The VM's inline constructors (array, tuple, record) and
   the native emitter call the young fast path only for eligible types.
   Everything else goes through today's listed path.
-- **Spill.** When an inline array spills to `malloc`'d backing
-  (array.c growth path), the spill sets `page->visit` if the array is young,
-  so its backing is freed when it dies (section 6.4).
+- **Arrays with separate storage set `visit`.** Two cases:
+  - an inline array that spills to `malloc`'d backing (the array.c growth
+    path);
+  - an array **born** with separate storage, because its capacity exceeds
+    the inline maximum or it was created empty and grown. That covers
+    `bender_array_impl` and `bender_array_ensure` (review finding 11).
+  Either way `page->visit` is set while the array is young, so its backing
+  is freed when it dies (6.4). A test checks that a young dead array with
+  separate storage leaks nothing under ASan.
 
 ### 4.4 Which fibers get young pages
 
@@ -408,7 +450,8 @@ run from `page + 64`, and the page is derived as `(top - 1) & ~0xFFF`:
 - a full page may have top = page + 4096, the next page's base, which still
   maps back correctly.
 
-So no `limit` word is needed. The fast path's room test is:
+So no `limit` word is needed. The fast path's room test is below. In this
+note `0xFFF` abbreviates `BENDER_SLAB_PAGE_SIZE - 1`; the code derives it.
 
 ```c
 uintptr_t off = ((uintptr_t) top - 1) & 0xFFF;   /* 63 .. 4095 */
@@ -417,7 +460,8 @@ if (off + SLOT > 0xFFF) -> slow path              /* no room */
 
 NULL means no cursor: `(0 - 1) & 0xFFF` = 4095, so a NULL top always takes
 the slow path. That covers a fiber that never earned a cursor, the shy route
-and a just-reset cursor. `page->bump` is written back when a cursor leaves
+and a cursor detached by promotion. A cursor page that was reset stays the
+cursor, with top = slots start (the rule of 6.4). `page->bump` is written back when a cursor leaves
 its page and at collection entry (section 6.2). It is not maintained per
 allocation.
 
@@ -484,9 +528,27 @@ It never collects.
 - **Step 1 keeps per-object accounting exactly.** `gc_nursery_bytes`,
   `gc_total_bytes`, `gc_young_bytes`, `next_collection += charge` and
   `block_count++` stay in the fast path, and the inline-array credit
-  (array.c:93–115) is kept. Collections therefore happen at the same points
-  as on `master`, and Step 1's gain is measured with an identical schedule:
-  the `gcstats` counts must match exactly.
+  (array.c:93–115) is kept. Three more rules keep the schedule identical
+  (review finding 6):
+  - **(a) No `bender_gc_promoted` call for promotion in place before
+    Step 5.** Promoted pages stay age 0 in Steps 1–4, ordinary listed pages
+    as today. Counting them would add 3–5k live pages per minor and turn
+    global minors into majors, and the same bytes would be counted again
+    when a global minor ages the page to 2.
+  - **(b) Holes first.** An eligible birth pops a free-list hole first,
+    listed exactly as today, and bumps a young page only when the class
+    list is empty. That keeps today's hole reuse and its `gc_young_bytes`
+    accounting. (The bump-first probe, 1.3, showed that hole reuse is not
+    what makes the slow path slow.) Holes come only from listed objects and
+    the dead slots of promoted pages, never from reset young pages, so they
+    stay few on the tree rows.
+  - **(c) Totals include young objects.** `block_count` includes young
+    objects (incremented at birth, decremented by `extent / slot` at
+    reset), and so do the heap verifier's totals (6.7).
+
+  Collections then happen at the same points as on `master`, and Step 1's
+  gain is measured with an identical schedule: the `gcstats` collection
+  counts must match exactly.
 - **Step 2 charges per page.** At refill, the page's whole capacity is added
   to each counter once. This is a deliberate schedule change, quantized to
   4 KiB per class, with no effect on what is collected.
@@ -498,10 +560,12 @@ It never collects.
 - **Triggers.** The formula in `vm_gc_due_at` (vm_gc_gate_impl.h:27) is
   unchanged in Steps 1–4. Step 5 replaces the plain-fiber term with a fixed
   nursery budget.
-- **Promotion pacing extends to fiber minors.** Bytes promoted in place by a
-  fiber minor count in `bender_gc_promoted`. In Step 1 promoted pages stay
-  age 0, so nothing about majors changes. From Step 5, the next safepoint
-  collection runs as a major when `bender_gc_promotion_due()`.
+- **Promotion pacing.** It is unchanged in Steps 1–3; see (a) above. From
+  Step 5, when promoted objects become old (sticky bit), bytes promoted by
+  any minor count once, at the promotion that sets the old bit, and the
+  next safepoint collection runs as a major when
+  `bender_gc_promotion_due()`. Page aging and the old bit must then be
+  reconciled so that no byte is counted twice.
 
 ---
 
@@ -538,10 +602,17 @@ It never collects.
      barrier. That contract is unchanged.
 3. **The barrier contract.**
    - **G1, Steps 1–4.** Today's barrier is unchanged, with one fast exit
-     added: a store into a young container whose value is a young object of
-     the same owner returns before any page lookup. Both headers carry
-     `BENDER_MEM_YOUNG`, and owner equality is read from the two page headers
-     found by mask.
+     added in **typed entry points only**: a store into a young container
+     whose value is a young object of the same owner returns before any page
+     lookup. Both headers carry `BENDER_MEM_YOUNG`, and owner equality is read
+     from the two page headers found by mask.
+     - `bender_gc_barrier` may be passed a container that is not a GC header
+       at all (ev.c:5214, 5222 pass thread-handle payloads). So the fast
+       exit cannot live in the generic entry (review finding 9).
+     - It lives in new typed entries, `bender_gc_barrier_array/_table/_record`.
+       Their callers (`bender_putindex`, table put, record put, the native
+       put) know the container is a GC object. The generic entry keeps
+       today's `bender_slab_page_for` path.
    - **"No safepoint since birth" still licenses skipping the barrier.** The
      container is then necessarily young: no minor has run since its birth,
      so it is on a young page. Old-to-young recording is not needed for a
@@ -583,8 +654,9 @@ only `s` and `top`.
   theirs written back at fiber death (6.7). In Step 1, before the one-word
   cursor, `page->bump` is still advanced on every allocation, so the question
   does not arise.
-- **Bump `ss->mark_cycle`**, the 32-bit collection id used for page mark
-  counts.
+- **No new collection id.** Page mark counts are keyed by
+  `bender_vm.gc_visit_cycle`, which `bender_gc_epoch_next` already bumps once
+  per collection (6.3).
 
 ### 6.3 Roots and marking (G1: full trace, unchanged)
 
@@ -598,21 +670,38 @@ only `s` and `top`.
   - deferred-root drains.
 - **Native light frames are ordinary frames.** C locals hold only unboxed
   values or raw pointers whose tagged value is in a slot.
-- **The one change is in `bender_gc_stamp`** (gc_internal.h:441). On a
-  first mark of an object with `BENDER_MEM_YOUNG`:
+- **The one change is in `bender_gc_stamp`** (gc_internal.h:441). The page
+  count is taken **only on a real epoch change**, inside the stamp itself,
+  because several markers stamp without an already-marked test
+  (`bender_mark_string`, gc_mark.c:179) and deferred roots are re-marked.
+  Both would over-count if the count sat in the callers (review finding 3):
 
 ```c
-BenderSlabPage *pg = (BenderSlabPage *) ((uintptr_t) h & BENDER_SLAB_PAGE_MASK);
-if (pg->mark_cycle != ss_mark_cycle) { pg->mark_cycle = ss_mark_cycle; pg->marked = 0; }
-pg->marked++;
+int32_t old = h->flags & BENDER_MEM_EPOCH_MASK;
+h->flags = (h->flags & ~BENDER_MEM_EPOCH_MASK) | (epoch << BENDER_MEM_EPOCH_SHIFT);
+if ((h->flags & BENDER_MEM_YOUNG) && old != (h->flags & BENDER_MEM_EPOCH_MASK)) {
+    BenderSlabPage *pg = (BenderSlabPage *) ((uintptr_t) h & ~(uintptr_t) (BENDER_SLAB_PAGE_SIZE - 1));
+    if (pg->mark_cycle != bender_vm.gc_visit_cycle) { pg->mark_cycle = bender_vm.gc_visit_cycle; pg->marked = 0; }
+    pg->marked++;
+}
 ```
 
-  The count is exact for the current collection and never undercounts:
-  every path that keeps an object alive stamps it. Fibers are never young,
-  DISABLED-capable types are excluded, and pruned containers are never
-  young, so no other survivor route exists. Under `BENDER_HEAP_VERIFY` the
-  sweep re-checks every page it resets, slot by slot, and aborts on any
-  stamped object.
+  `mark_cycle` reuses `bender_vm.gc_visit_cycle`, which
+  `bender_gc_epoch_next` (gc.c:205–225) already bumps once at the start of
+  every collection. No new counter is needed.
+- **The count is a filter, not the verdict.**
+  - `marked == 0` licenses a reset: the count never undercounts, because
+    every path that keeps an object alive stamps it. Fibers are never young,
+    DISABLED-capable types are excluded, and pruned containers are never
+    young, so no other survivor route exists.
+  - `marked > 0` sends the page to the promotion walk, which decides each
+    slot from its header stamp and sets `page->live` from **its own count**,
+    never from `marked`.
+  - Under `BENDER_HEAP_VERIFY` the sweep re-checks every page it resets,
+    slot by slot, and aborts on any stamped object.
+  - **Cost budget.** The extra work is a test on every stamp and one
+    page-header update per first mark of a young object. It must stay
+    within 2% of marking time on binarytrees, measured in Step 1.
 - **The header verdict and the page count always agree.** A scoped minor
   marks objects on other owners' young pages too, but it does not sweep
   them. Its stamp log (gc.c:172–203, `bender_stamp_log_begin/end` around
@@ -621,11 +710,48 @@ pg->marked++;
   collection" for every young object, exactly as for listed ones, and a
   stale stamp can never make the weak pass keep an entry to an object whose
   page is then reset.
+- **The other stamp-clearing path must cover young objects** (review
+  finding 5). `bender_clear_all_reachable_bits` (gc_sweep_heaps.c:131–154)
+  walks only heap lists. It is the major pre-clear, the stamp-log overflow
+  fallback and the whole mechanism when `BENDER_GC_STAMP_LOG=0`. Step 1
+  extends it to walk the census fibers' young chains and the orphan chains,
+  every slot below each extent. Its cost stays O(heap), the same order as
+  the major it serves.
 
 ### 6.4 Sweeping young pages
 
-The fiber minor walks its own nine chains. A global minor, major or teardown
-walks every chain plus the orphans. For each young page:
+**Which collection walks which chains** (review finding 4):
+
+| Collection | Young chains swept |
+|---|---|
+| Fiber minor | the collecting fiber's own nine chains |
+| Global minor | **orphan chains only**. Today a global minor sweeps only the global lists (`bender_sweep_heaps(0)`, `walk_fibers = 0`, gc_sweep_heaps.c:167–174, 440), never fibers' lists; young pages keep that rule |
+| Major | every census fiber's chains, plus the orphans |
+| Per-proc collection | none in Steps 1–3 (proc fibers have no young pages until Step 4) |
+| Teardown | every census fiber's chains, plus the orphans |
+
+**Order inside a collection** (review finding 1).
+
+1. The minor weak pass, as today.
+2. **The young sweep, before any list sweep.** A survivor is pushed onto
+   its owner's `heap_lists[kind]` with its **stamp intact**.
+3. The list sweep, unchanged. It sees promoted survivors as stamped,
+   keeps them and zeroes their stamps, exactly as for any other listed
+   survivor.
+
+If the young sweep zeroed the stamps itself, or ran after the list sweep,
+`bender_sweep_list` would free the promoted survivors. It frees every
+unstamped object on a sweepable page (gc_sweep.c:302–317), age-0
+owner-pure pages are sweepable (gc_owner.c:108–116), and majors free every
+unstamped object.
+
+**In a major, young chains are swept before the globals sweep.** The globals
+sweep can free dead fibers (gc_sweep.c:141–166), and a fiber's cursor pages
+are the heads of its chains. The major's young sweep therefore runs first,
+over all census chains, and any fiber that dies later in the same major
+hands its (now resolved) chain heads to the orphans at deinit.
+
+For each young page:
 
 ```
 extent = page->bump (slots in [64, 64 + extent) are all allocated: bump-only)
@@ -638,21 +764,33 @@ elif live == 0 and page->visit:
     walk the slots; deinit each dead resource owner, or queue it for
     finalization (6.5); reset the page, or leave it pending until its queued
     finalizers have run
-else (live > 0):
+else (live > 0), or the page is mixed or not owned by the sweeping owner:
     promote in place: walk the slots; each stamped object loses
-    BENDER_MEM_YOUNG, its epoch is zeroed and it is pushed onto the owner's
-    heap_lists[kind] (exactly what bender_gcalloc would have filed); each dead
-    slot is deinit'd if needed and released with flags := NONE onto
+    BENDER_MEM_YOUNG and is pushed, STAMP INTACT, onto the owner's
+    heap_lists[kind] (exactly what bender_gcalloc would have filed); each
+    unstamped slot is deinit'd if needed and released with flags := NONE onto
     young_free (today's release path)
-    page->live = live; kind = LISTED; unlink from the chain; push onto ss->pages[cls]
-    a promoted cursor page detaches: young_top = NULL
-    bender_gc_promoted(live * slot)
+    page->live = the walk's own survivor count; kind = LISTED;
+    unlink from the chain; push onto ss->pages[cls]
+    a promoted cursor page detaches: young_top = NULL and page->cursor = 0
+    (no bender_gc_promoted call before Step 5; see 4.7)
 ```
 
-- **Order.** The minor weak pass (`bender_gc_minor_sweep_begin`) runs before
-  this sweep, as today. Weak entries to doomed young objects are cleared
-  while their headers are intact. `bender_weak_doomed` (gc_minor_reclaim.c)
-  answers "sweepable" for a young page of the swept owner.
+- **A scoped sweep never resets a mixed or foreign page** (review finding
+  10). Young pages are owner-pure by construction (bump-only, one owner,
+  never on a free list). If one is ever found with `mixed` set or with
+  another owner, the scoped sweep promotes it.
+- **Cursor pages, one rule** (review finding 13). A reset cursor page stays
+  the cursor, with `top` = slots start. A promoted cursor page detaches
+  (NULL `top`, `page->cursor = 0`). Section 4.5 follows this rule.
+- **The reset count** comes from the extent and the class stride:
+  `block_count -= extent / slot`.
+
+- **Weak order.** The minor weak pass (`bender_gc_minor_sweep_begin`) runs
+  before this sweep, as today. Weak entries to doomed young objects are
+  cleared while their headers are intact. `bender_weak_doomed`
+  (gc_minor_reclaim.c) answers "sweepable" for a young page of the swept
+  owner.
 - **The owner's listed objects** (earlier promoted survivors, shy-route
   objects) are swept by today's `bender_sweep_list`, unchanged. The list now
   holds roughly the live set rather than everything allocated since the last
@@ -715,7 +853,8 @@ else (live > 0):
   finalizer runs some time after unreachability. The native tier already
   lists finalizer timing as observable but unspecified. The N7a plan's
   rule "no nursery policy may silently advance finalizers" is why this is
-  an explicit owner question (Q1), not an implementation detail.
+  an explicit owner question (Q1). The owner answered yes, once Step 1 has
+  run green, with an opt-out property on the abstract type (section 13).
 
 ### 6.6 Weak tables
 
@@ -724,8 +863,12 @@ else (live > 0):
   reachability before the sweep. That works for unlisted objects because the
   sweep has not touched their headers yet.
 - **If the weak registry overflows** (`gc_weak_lost`), minors stop releasing
-  (today's fallback). With young pages, a young page then may not be reset:
-  it is promoted instead, so no weak entry can alias a reset slot.
+  (today's fallback). Promotion would not be safe either, because it frees
+  the page's dead slots, which a weak entry could then alias (review finding
+  8). So **minors leave young pages untouched** while `gc_weak_lost` is set:
+  no reset, no promotion, no stamp changes beyond the stamp log's. The next
+  major resolves them after its full weak-drop. The flag is an
+  out-of-memory fallback, so the cost of deferring is rarely paid.
 
 ### 6.7 Fiber death, orphans, majors, teardown
 
@@ -735,17 +878,26 @@ else (live > 0):
   2. push the nine chain heads onto `ss->young_orphans` (O(1) each, no page
      walk);
   3. clear `young_top`.
-  The next global minor or major sweeps the orphan chains: their surviving
-  objects are promoted and listed under owner 0 (shared), and dead pages go
-  to the reserve.
-- **Global minor and major.** Sweep every chain and the orphans. A major
-  resolves every young page (reset or promote), so after a major every live
-  object is listed, as today, and `bender_slab_major_reset` and the trim run
-  unchanged.
-- **Teardown** (`bender_clear_memory`). Walk every chain. Pages flagged
-  `visit` are walked for deinit and exit finalizers; all young pages then go
-  back to the arena. Dead young objects are never walked, so exit teardown
-  gets cheaper.
+  - The hand-over goes **before** the small-fiber early return in
+    `bender_fiber_gc_retire_lists` (gc_collect_scoped.c:216). Otherwise a
+    fiber under the attach threshold would strand its chains (review
+    finding 13).
+  - The next global minor or major sweeps the orphan chains. Their
+    survivors are promoted and listed under owner 0 (shared), and dead pages
+    go to the reserve.
+- **Majors.** Sweep every census chain and the orphans, before the globals
+  sweep (6.4). A major resolves every young page (reset or promote), so
+  after a major every live object is listed, as today, and
+  `bender_slab_major_reset` and the trim run unchanged.
+- **Teardown** (`bender_clear_memory`). Walk every census chain and the
+  orphans. Pages flagged `visit` are walked for deinit and exit finalizers;
+  all young pages then go back to the arena. Dead young objects are never
+  walked, so exit teardown gets cheaper.
+- **Arena off or full** (review finding 13). A young page from the fallback
+  allocator (`posix_memalign`/`_aligned_malloc`) gets a directory entry like
+  any fallback slab page, so `bender_slab_page_for` and the directory
+  verifier see it. `bender_slab_free_pages` frees young and reserve pages as
+  well as listed ones.
 - **Heap verification** (`BENDER_HEAP_VERIFY`).
   - `bender_slab_live_verify` recounts listed pages as today.
   - For young pages it checks:
@@ -756,6 +908,14 @@ else (live > 0):
     - no free-list slot lies on a young page;
     - the chains are acyclic and owner-pure.
   - It also checks that a reset page has no stamped slot.
+  - **Totals include young objects** (review finding 6c). The heap
+    verifier's object total adds the young objects counted from extents, as
+    the experiment's `BENDER_NP_UNLISTED_TOTAL` hook already does for its
+    unlisted pages.
+- **Other verifiers** (review finding 7). The `BENDER_GC_VERIFY` minor
+  verifier (gc_verify.c:102–219) and `BENDER_PROC_VERIFY` enumerate young
+  chains and orphans as well as heap lists. Otherwise they would neither
+  check young objects nor see young holders.
 
 ### 6.8 Promotion policy
 
@@ -785,10 +945,11 @@ else (live > 0):
 - **The barrier keeps its two current jobs:** strict-export enforcement and
   cross-owner xfb records, used by narrow mode and as a conservative extra
   root set.
-- **Added: the young fast exit** in 5.3. Today
+- **Added: the young fast exit** in 5.3, in the typed entries only. Today
   `bender_gc_barrier` does an arena membership test with two bitmap probes
   for the container on every store (gc_barrier.c:148, gc_slab.c:247–261).
-  For a young container the page is found by mask.
+  For a young container known to be a GC object, the page is found by
+  mask.
 - **Native inline stores** use `bender_gc_barrier_value`, inline for
   immediates, and the same out-of-line barrier. The birth-store skip is as in
   5.3.
@@ -806,7 +967,7 @@ else (live > 0):
   BENDER_MEM_OLD`; the container's header is in cache because it is being
   stored into. If the bit is set and the value is not old, the container is
   appended to a per-VM remembered log, deduplicated by a
-  `BENDER_MEM_REMEMBERED` bit (bit 18). Minors trace the logged objects'
+  `BENDER_MEM_REMEMBERED` bit (one of the Step 5 bits of 4.2). Minors trace the logged objects'
   children as roots and clear the bits. Majors drop the log.
 - **The always-scan set** covers holders whose stores bypass the barrier,
   from the minor-skip note's section 2.4:
@@ -822,7 +983,8 @@ else (live > 0):
 - **C extensions** that store into `BenderArray.data` or table storage
   directly. A public `bender_gc_write_barrier(void *container, Bender v)` is
   added to `bender.h`, together with a documented rule. This is owner
-  question Q4. Without approval, Step 5 stays off.
+  question Q4, answered yes, with an in-tree audit of raw stores before
+  Step 5.
 - **Verification.** The existing `BENDER_GC_VERIFY` minor verifier
   (gc_verify.c) checks that every young object reachable from all roots was
   marked. The minor-skip note's shadow remembered-set audit becomes a gate.
@@ -897,9 +1059,9 @@ Times are for binarytrees 16 unless stated. Baselines are those of 1.2:
 
 | # | Hypothesis | After step | How it is measured |
 |---|---|---|---|
-| H1 | Fiber-minor sweep plus trim (≈ 58% of 216 ms ≈ 125 ms) falls to ≤ 30 ms; marking is unchanged | 1 | `gcstats :fiber-minor-ms`, a sample split as in 1.2, **identical** collection counts |
-| H2 | Allocation instructions fall by about 0.5 G of 24.9 G (list link, `page->live`, the free-list test) in Step 1, and by another ≈ 0.5 G with the one-word cursor and per-page charging in Step 2 | 1, 2 | instructions retired, paired |
-| H3 | binarytrees −6 to −10% in Step 1 and −3 to −5% more in Step 2; merkletrees similar | 1, 2 | 7-round paired timing with the contamination guard |
+| H1 | Fiber-minor sweep plus trim (≈ 58% of 216 ms ≈ 125 ms) falls to 40–60 ms. Marking is unchanged, plus at most 2% for the page counts | 1 | `gcstats :fiber-minor-ms`, a sample split as in 1.2, **identical** collection counts |
+| H2 | Step 1 removes about 8–10 instructions per young allocation (the list link, `page->live`, the free-list test), ≈ 0.15 G of 24.9 G. Step 2 removes another 20–30 (four counter updates, the state and init checks, the isolated-bit test, the inline-array credit), ≈ 0.3–0.45 G | 1, 2 | instructions retired, paired |
+| H3 | binarytrees −5 to −7% in Step 1 (sweep and trim about −4 to −6%, allocation about −1%) and −2 to −4% more in Step 2; merkletrees similar | 1, 2 | 7-round paired timing with the contamination guard |
 | H4 | Peak RSS unchanged within ±5% in Steps 1–4; 40–60 MiB in Step 5 (live ≈ 22 MB, plus a 2–4 MiB nursery, plus promoted garbage paced by majors) | 1, 5 | `/usr/bin/time -l` peak RSS and `gcstats :max-rss` |
 | H5 | Step 5 marking falls from about 100 ms to ≤ 30 ms on binarytrees; minors become survivor-proportional | 5 | `gcstats`, sample |
 | H6 | lru and json-serde (tables) gain less: their dead tables still need individual deinit (Step 3 visit pages) | 3 | panel |
@@ -957,8 +1119,9 @@ variable is added.
 **Scope.**
 
 - Plain fibers on the own route (4.4).
-- Types ARRAY, TUPLE, STRUCT, STRING, FUNCTION and RECORD. A spilled array
-  sets `visit`.
+- Types ARRAY, TUPLE, STRUCT, STRING, FUNCTION and RECORD. An array with
+  separate storage (spilled, or born above the inline maximum) sets
+  `visit`.
 - Full-trace minors.
 - Per-object accounting unchanged (4.7), so **the GC schedule is
   identical**.
@@ -966,16 +1129,19 @@ variable is added.
 **Changes.**
 
 1. **Page header to 64 B** (4.1). Narrow `dirty`, `mixed`, `isolated` and
-   `cursor` to `int8`. Add `owner_prev`, `marked`, `mark_cycle`, `kind` and
+   `cursor` to `uint8`. Move the HEAP_VERIFY recount off `dirty`. Add `owner_prev`, `marked`, `mark_cycle`, `kind` and
    `visit`. Static-assert the header size and the capacity table. This can
    land first as its own behavior-preserving commit (Step 1a), proven by
    byte-identical outputs and identical `gcstats`.
-2. **Header bit** `BENDER_MEM_YOUNG` (gc.h), with a static assert on bit
-   ownership, including the array and buffer flag bits that share `flags`.
-3. **Birth.** The fast path (gc_alloc_fast.h:97–170) skips the list link,
-   `page->live++` and the free-list test for eligible types on a young
-   cursor. It writes `flags = type | BENDER_MEM_YOUNG` and
-   `data.next = NULL`, and keeps the counters. `nursery_cur` keeps its name
+2. **Header bit** `BENDER_MEM_YOUNG` = 0x100 (gc.h), replacing the unused
+   `BENDER_MEM_REACHABLE` and its plain macros. Static asserts against the
+   type mask, the epoch mask, `DISABLED`, `ISOLATED` and every per-type
+   flag (4.2).
+3. **Birth.** The free-list pop stays first for eligible types (holes
+   first, 4.7 (b)). Only when the class list is empty does the fast path
+   (gc_alloc_fast.h:97–170) bump the young cursor, skipping the list link
+   and `page->live++`. It writes `flags = type | BENDER_MEM_YOUNG` and
+   `data.next = NULL`, and keeps every counter. `nursery_cur` keeps its name
    and meaning in Step 1: it is still a page pointer, and page->bump is
    still advanced per allocation, which the one-word cursor replaces in
    Step 2.
@@ -999,23 +1165,35 @@ variable is added.
      is no fiber growth, but those objects wait for global collections,
      which risks lru's RSS. Keep it if lru's peak RSS and time stay within
      the gates.
-5. **Marking.** Add the page mark count in `bender_gc_stamp` (6.3), plus
-   `ss->mark_cycle`.
-6. **Sweep.** A new young sweep (6.4) runs:
+5. **Marking.** Add the page mark count inside `bender_gc_stamp`, only on a
+   real epoch change, keyed by `bender_vm.gc_visit_cycle` (6.3).
+   `bender_clear_all_reachable_bits` also walks young chains and orphans.
+6. **Sweep.** A new young sweep (6.4) runs **before** the list sweep in
+   every collection that sweeps, and promotes survivors with their stamp
+   intact:
    - in `bender_collect_fiber_minor`, after `bender_gc_minor_sweep_begin`
-     and before the owner list sweep;
-   - in `bender_collect_minor_body`;
-   - in the major sweep;
+     and before `bender_sweep_heaps_owned` (its own chains);
+   - in `bender_collect_minor_body` (orphan chains only);
+   - in the major, before `bender_sweep_heaps` (all census chains and
+     orphans);
    - in teardown.
-   Each is a one-line call at an existing site.
+   Each is a one-line call at an existing site. The sweep does nothing while
+   `gc_weak_lost` is set (6.6).
 7. **Death and orphans** (6.7), via `bender_fiber_drop_cursors` and the
-   retire path.
-8. **Verification** (6.7) under `BENDER_HEAP_VERIFY`, and the reset-page
-   recheck.
-9. **`gcstats`.** Add `:young-pages`, `:young-resets`, `:young-promoted`,
-   `:young-orphans`. `:blocks` keeps meaning *listed* objects (documented).
-   The stats live in `gc_stats.c`.
-10. **Incompatibility.** `#error` if `BENDER_NURSERY_PAGES` and young pages
+   retire path, with the hand-over placed before the small-fiber early
+   return.
+8. **Verification** (6.7). The HEAP_VERIFY young checks and totals, the
+   reset-page recheck, and young enumeration in the `BENDER_GC_VERIFY` minor
+   verifier and in `BENDER_PROC_VERIFY`.
+9. **`gcstats`** (owner answer to Q3). `:blocks` includes young objects,
+   as `block_count` does. Add `:listed-blocks`, `:young-pages`,
+   `:young-resets`, `:young-promoted` and `:young-orphans`. The stats live
+   in `gc_stats.c`.
+10. **Typed barrier entries** with the young fast exit (5.3):
+    `bender_gc_barrier_array`, `_table` and `_record`, called from
+    `bender_putindex`, table put and record put. The generic
+    `bender_gc_barrier` is unchanged.
+11. **Incompatibility.** `#error` if `BENDER_NURSERY_PAGES` and young pages
     are both compiled in.
 
 **New modules.** They sit beside the gc split modules, not inside them
@@ -1036,7 +1214,12 @@ variable is added.
 - `gc_alloc.c`: the refill branch;
 - `gc_collect_scoped.c`, `gc_collect.c`, `gc_sweep_heaps.c`,
   `gc_teardown.c`: call sites;
-- `array.c`: spill sets `visit`;
+- `array.c`: spill and non-inline birth (`bender_array_impl`,
+  `bender_array_ensure`) set `visit`;
+- `gc_sweep_heaps.c`: `bender_clear_all_reachable_bits`, verifier totals;
+- `gc_verify.c`, the proc verifier in `gc_collect_scoped.c`: young
+  enumeration;
+- `gc_barrier.c`, `value.c`, `table.c`, `record.c`: typed barrier entries;
 - `gc_stats.c`.
 
 **Build lists:** Makefile (`BENDER_CORE_SOURCES`, `BENDER_LOCAL_HEADERS`),
@@ -1056,7 +1239,16 @@ rows).
     fiber minors, global minors and majors;
   - an inline array that spills while young, then dies (the backing must be
     freed; ASan);
-  - fiber death with live young objects (orphans), then a major;
+  - fiber death with live young objects (orphans), then a major, including
+    a fiber below the attach threshold;
+  - **promoted survivors live through the very next list sweep**, in a
+    fiber minor and in a major (the regression for review finding 1);
+  - the same suite with `BENDER_GC_STAMP_LOG=0` and with a forced stamp-log
+    overflow (finding 5);
+  - an array born above the inline maximum, then dropped (no leak under
+    ASan; finding 11);
+  - a forced `gc_weak_lost` (test hook): young pages are untouched until
+    the major (finding 8);
   - `(gcsetinterval 1)` throughout.
 - `test/c/test-gc-young-pages.c`. Header layout and capacity asserts; the
   extent and `(top - 1) & mask` identity at empty, mid and full pages for
@@ -1067,7 +1259,12 @@ rows).
   - skip the mark count in the stamp;
   - drop the orphan hand-over;
   - promote without listing;
-  - leave `BENDER_MEM_YOUNG` set on a listed object.
+  - leave `BENDER_MEM_YOUNG` set on a listed object;
+  - zero survivors' stamps in the young sweep, or run it after the list
+    sweep;
+  - count marks outside the epoch-change test;
+  - skip young chains in `bender_clear_all_reachable_bits`;
+  - reset a mixed young page in a scoped sweep.
 - **Schedule parity.** On the whole panel, `gcstats` collection counts are
   identical to master, and every output is byte-identical.
 
@@ -1081,9 +1278,12 @@ rows).
    narrow mode, proc); HEAP_VERIFY's young checks.
 2. **An undercounted mark** would reset a live object.
    Mitigation: DISABLED types excluded; the HEAP_VERIFY recheck; the mutants.
-3. **Weak aliasing.** Mitigation: the existing ordering, plus no reset while
-   `gc_weak_lost`.
-4. **A layout shift** before `run_vm` moving whole-program time
+3. **Weak aliasing.** Mitigation: the existing ordering, plus no young sweep
+   at all while `gc_weak_lost`.
+4. **Sweep ordering.** A promoted survivor freed by the list sweep is a
+   use-after-free. Mitigation: the stamp-intact rule, its dedicated test and
+   its mutant.
+5. **A layout shift** before `run_vm` moving whole-program time
    (gc-module-map.md, "Build lists"). Mitigation: new modules appended at
    the end; `make test-layout`.
 
@@ -1098,6 +1298,11 @@ rows).
     the `native_init` check.
   - `bender_gcalloc_inline*` become wrappers over `bender_young_alloc`.
   - The inline-array credit is removed.
+  - In ASan arena builds the fast path unpoisons the slot it hands out
+    (`BENDER_SLAB_UNPOISON`, compiled out otherwise), as today's bump path
+    does (review finding 13).
+  - The young bump no longer waits for an empty free list: holes are left
+    to the listed routes (owner answer to Q6).
 - **Files.**
   - New: `src/core/gc_young_alloc.h` and `src/include/bender-native-alloc.h`.
   - Edited: `gc_alloc_fast.h` (shrinks), `array.c`, `bender.h` (the fiber
@@ -1110,8 +1315,9 @@ rows).
     fixture keeps `top` in a local across 10⁶ allocations and flushes at a
     forced safepoint.
   - The native ABI mismatch test (fail closed).
-  - Schedule changes are expected. Gate on RSS and time, not on
-    collection counts.
+  - Schedule changes are expected. The gate (owner answer to Q2) is the
+    **major count**: on the panel and on the 1M spawn and wave runs it must
+    not rise, and RSS and time must stay within the common gates.
 - **Risks.** The fiber layout change is visible to C code that reads
   `BenderFiber` fields (public struct). Accounting drift could move majors:
   measure the major count on the 1M spawn and wave panels
@@ -1140,8 +1346,14 @@ rows).
   - `test-gc-reentrant` extended to minor-time finalizers.
   - ASan on a finalizer reading its payload.
 - **Risks.** Extensions whose finalizers assume major-time context.
-  Mitigation: the owner decision (Q1); the documented rule; the same
+  Mitigation: the owner decision (Q1); the per-type opt-out (an abstract
+  type registered through `bender_abstract_finalize_at_major(type)`, a new
+  API call, so the public `BenderAbstractType` layout does not change, keeps
+  quarantine-until-major); the documented rule; the same
   `gc_active` guard.
+
+**Order (owner answer to Q9): Step 5 runs before Step 4.** The allocation
+rows need Steps 1, 2 and 5; procs follow.
 
 ### Step 4: proc and strict fibers
 
@@ -1218,33 +1430,48 @@ rows).
 
 ---
 
-## 13. Open questions for the owner
+## 13. Owner decisions (answered 2026-12-13, taking the reviewer's recommendations)
 
-1. **Q1. Finalizer timing (G2).** May finalizers of plain abstracts run at
-   the end of the full-trace minor that proved them dead, instead of at the
-   next major? Threaded abstracts stay major-only. Recommended: yes. If no,
-   Step 3 keeps resource-owning types visited but abstracts quarantined.
-2. **Q2. Accounting change in Step 2.** Charge whole pages at refill (real
-   slot bytes) instead of per-object requested sizes and the inline-array
-   credit? This changes when collections happen, not what they collect.
-3. **Q3. `gcstats :blocks`.** Should it keep meaning "listed objects", with
-   new `:young-*` keys, or count young objects as well?
-4. **Q4. Public write barrier.** Add `bender_gc_write_barrier` to `bender.h`,
-   with the documented rule that extensions storing into array or table
-   storage must call it, as the prerequisite for Step 5? Without it, Step 5
-   cannot be sound against third-party C code.
-5. **Q5. Nursery size in Step 5.** A fixed 2–4 MiB (lowest RSS,
-   cache-resident), or keep a live-scaled term?
-6. **Q6. Old-page hole reuse.** Leave holes on promoted pages to the listed
-   routes (this design), or later allow young allocation into recycled holes
-   (sticky-mark-bits option (c)) if k-nucleotide-like fragmentation shows up?
-7. **Q7.** Retire the `BENDER_NURSERY_PAGES` scaffold (about 1.5k lines and
-   about 15 C tests) once Step 1 has been the default for a cycle?
-8. **Q8.** Build the shared runtime with `-ftls-model=initial-exec` on
-   Linux? This is separate from the GC work and only affects
-   `libbender.so` users.
-9. **Q9. Order.** Step 4 (procs) before or after Step 5 (generational)? The
-   allocation rows need only Steps 1, 2 and 5.
+| Question | Answer | Where it lands |
+|---|---|---|
+| Q1. Plain-abstract finalizers at minors (G2) | **Yes**, after Step 1 has run green, with an opt-out property on the abstract type | Step 3; opt-out through `bender_abstract_finalize_at_major(type)`, so the struct layout does not change |
+| Q2. Per-page charging | **Yes, in Step 2**, gated on major counts | Step 2 tests |
+| Q3. `gcstats :blocks` | **Keep `:blocks` including young objects**; add `:listed-blocks` and `:young-*` keys | Step 1, change 9 |
+| Q4. Public write barrier | **Yes**: a public `bender_gc_write_barrier`, plus an in-tree audit of raw stores before Step 5 | Step 5 prerequisite |
+| Q5. Nursery size in Step 5 | **Fixed 2–4 MiB** | Step 5 |
+| Q6. Old-page hole reuse | **Through the listed free-list pop in Steps 1–4**; hole allocation in the sticky-mark-bits style is not planned | Step 1 (holes first), Step 2 (holes left to the listed routes) |
+| Q7. Retire the `BENDER_NURSERY_PAGES` scaffold | **Yes**, once Step 1 has been the default for a cycle | Step 6 |
+| Q8. `-ftls-model=initial-exec` for `libbender.so` | **Yes, low priority** | a separate build change |
+| Q9. Order of Steps 4 and 5 | **Step 5 before Step 4** | section 11 |
+
+No owner question is open. Questions that come up during implementation go
+to the coordinator.
+
+---
+
+## 14. Independent review: disposition
+
+An independent review of revision `a3ccea7a8` approved Step 1 with changes.
+This table records each finding and how this revision handles it.
+
+| # | Severity | Finding | Disposition | Where |
+|---|---|---|---|---|
+| 1 | Critical | The list sweep would free promoted survivors (unstamped objects on a sweepable page). Majors must also sweep young chains before fibers die | **Accepted.** The young sweep runs first and pushes survivors with their stamp intact; the list sweep zeroes the stamp. Majors sweep young chains before the globals sweep | 6.4, 6.7, Step 1 change 6, test and mutant |
+| 2 | Critical | Header bits 16–31 are in use (record ids; array, buffer, table and fiber flags) | **Accepted.** `BENDER_MEM_YOUNG` = 0x100, the unused `BENDER_MEM_REACHABLE`. Step 5's bits come from narrowing the epoch mask to 0x7800 and the type mask to 0x1F. Static asserts against every per-type flag | 4.2, Step 1 change 2 |
+| 3 | High | Page mark counts over-count (`bender_mark_string`, re-marked deferred roots) | **Accepted.** Count only on a real epoch change inside `bender_gc_stamp`. `page->live` comes from the promotion walk's own count. The cycle id is `gc_visit_cycle`, which `bender_gc_epoch_next` bumps | 6.3, 6.4 |
+| 4 | High | Global minors do not sweep fiber lists | **Accepted.** Global minors sweep orphan chains only; majors and teardown walk census chains. Section 2 corrected | 2, 6.4 table, 6.7 |
+| 5 | High | `bender_clear_all_reachable_bits` misses unlisted objects (major pre-clear, log overflow, `BENDER_GC_STAMP_LOG=0`) | **Accepted.** It now walks young chains and orphans, rather than young pages being turned off without the log | 6.3, Step 1 change 5, tests |
+| 6 | High | The schedule is not identical: promotion counting, hole reuse, verifier totals | **Accepted, all three.** (a) No `bender_gc_promoted` for promotion in place before Step 5. (b) Holes first in Step 1. (c) Young objects count in `block_count` and in the verifier totals | 4.7, 6.7, Step 1 change 3 |
+| 7 | High | The verifiers must walk young chains and orphans | **Accepted** | 6.7, Step 1 change 8 |
+| 8 | Medium | Weak-registry overflow: promotion frees dead slots, which entries could then alias | **Accepted.** Young pages are left untouched until a major | 6.6, test |
+| 9 | Medium | The barrier's container is not always a GC header (ev.c:5214, 5222) | **Accepted.** The fast exit lives in typed entry points | 5.3, 7.1, Step 1 change 10 |
+| 10 | Medium | A scoped sweep must never reset a mixed young page | **Accepted.** Mixed or foreign young pages are promoted | 6.4, mutant |
+| 11 | Medium | Arrays born above the inline maximum own separate storage from birth | **Accepted.** `visit` is set at birth in `bender_array_impl` and `bender_array_ensure` | 4.3, test |
+| 12 | Medium | The reserve cap was too large | **Accepted.** A fixed 128 pages, tuned within 64–256; the rest is poisoned and returned to the arena | 4.1 |
+| 13 | Low | Arena-off fallback pages and `slab_free_pages`; the `int8` `dirty` recount; marker cost budget; ASan unpoison in Step 2; inconsistent cursor rule after a reset; hand-over before the early return in the retire path; a promoted cursor must clear `page->cursor`; page mask from `BENDER_SLAB_PAGE_SIZE` | **Accepted, all.** Fallback pages get directory entries and are freed at teardown. The flags become `uint8`, with the recount moved to a local. Marker cost stays within 2% of marking time. The fast path unpoisons. One cursor rule: a reset keeps the cursor, a promotion detaches it. The hand-over is moved. `page->cursor = 0` on promotion. The mask is derived | 4.1, 4.5, 6.3, 6.4, 6.7, Step 2 |
+| — | Measured | H2 was overstated about 3×; the realistic Step 1 gain is about 5–7%, and only with 6a and 6b | **Accepted.** The summary and H1–H3 are re-derived. Step 1 removes 8–10 instructions per allocation (≈ 0.15 G). Sweep plus trim falls from 125 ms to 40–60 ms, not lower, because the list still holds roughly the live set plus objects born in holes. binarytrees: −5 to −7% in Step 1, then −2 to −4% more in Step 2 | 0, 10 |
+
+No finding was rejected.
 
 ---
 
