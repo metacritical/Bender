@@ -360,6 +360,17 @@ typedef struct {
     BenderFiber **fibers;
     size_t fibers_count;
     size_t fibers_cap;
+    /* AI-authored (G1/G2 nursery Step 1, gc_young.h): young-page state. The
+     * reserve is a stack of reset pages linked through `next`; orphans are the
+     * chain heads handed over by dead fibers, also linked through `next`.
+     * Counters feed gcstats. */
+    int young_on;
+    BenderSlabPage *young_reserve;
+    size_t young_reserve_n;
+    BenderSlabPage *young_orphans;
+    size_t young_pages, young_resets, young_promoted, young_orphan_pages;
+    size_t young_fallback_pages; /* young and reserve pages (not yet listed) with a directory entry */
+
 } BenderSlabState;
 
 /* G1a: is `p` inside this VM's handed-out arena pages? One subtraction and
@@ -474,12 +485,50 @@ void bender_gc_diag_printf(const char *format, ...);
 #endif
 BENDERGC_PRIVATE void bender_stamp_log_push(BenderGCObject *h);
 
+/* AI-authored (G1/G2 nursery Step 1): young pages. BENDER_GC_YOUNG=0 is the
+ * compile-time kill switch for differential testing only; it defaults off when
+ * the BENDER_NURSERY_PAGES experiment is compiled in (the two mechanisms are
+ * mutually exclusive). */
+#ifndef BENDER_GC_YOUNG
+#define BENDER_GC_YOUNG (!BENDER_NURSERY_PAGES)
+#endif
+#if BENDER_GC_YOUNG && BENDER_NURSERY_PAGES
+#error "young pages (BENDER_GC_YOUNG) and BENDER_NURSERY_PAGES are mutually exclusive"
+#endif
+
+/* The page mark count (design section 6.3), taken only on a real epoch
+ * change inside the stamp: several markers stamp without an already-marked
+ * test and deferred roots are re-marked, so a count in the callers would
+ * over-count. mark_cycle reuses gc_visit_cycle, which bender_gc_epoch_next
+ * bumps once per collection. */
+static inline void bender_young_note_mark(BenderGCObject *h) {
+    BenderSlabPage *pg = (BenderSlabPage *) ((uintptr_t) h & BENDER_SLAB_PAGE_MASK);
+    if (pg->mark_cycle != bender_vm.gc_visit_cycle) {
+        pg->mark_cycle = bender_vm.gc_visit_cycle;
+        pg->marked = 0;
+    }
+    pg->marked++;
+}
+
 static inline void bender_gc_stamp(BenderGCObject *h, int32_t epoch) {
 #if BENDER_NURSERY_COUNT
     if (((h->flags & BENDER_MEM_EPOCH_MASK) >> BENDER_MEM_EPOCH_SHIFT) != epoch)
         BN_STAMP(h);
 #endif
+#if BENDER_GC_YOUNG
+    int32_t was = h->flags;
+    int32_t now = (was & ~BENDER_MEM_EPOCH_MASK) | (epoch << BENDER_MEM_EPOCH_SHIFT);
+    h->flags = now;
+#if defined(BENDER_YOUNG_TEST_COUNT_ALWAYS)
+    /* Mutant: count outside the epoch-change test. */
+    if (was & BENDER_MEM_YOUNG) bender_young_note_mark(h);
+#elif !defined(BENDER_YOUNG_TEST_SKIP_MARK_COUNT)
+    if ((was & BENDER_MEM_YOUNG) && ((was ^ now) & BENDER_MEM_EPOCH_MASK))
+        bender_young_note_mark(h);
+#endif
+#else
     h->flags = (h->flags & ~BENDER_MEM_EPOCH_MASK) | (epoch << BENDER_MEM_EPOCH_SHIFT);
+#endif
     if (bender_stamp_log_depth) bender_stamp_log_push(h);
 }
 
@@ -600,6 +649,10 @@ BENDERGC_TLS_DECL(size_t, bender_gc_pin_flipped_pages, 0);
 
 /* gc_alloc.c */
 BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out);
+#if !BENDER_NURSERY_PAGES
+/* AI-authored (nursery Step 1): the birth type selects a young page. */
+BENDERGC_PRIVATE void *bender_slab_alloc_typed(int class_index, BenderSlabPage **page_out, int type);
+#endif
 BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f);
 BENDERGC_PRIVATE void bender_slab_free_pages(void);
 BENDERGC_PRIVATE void bender_slab_merge_free(void);

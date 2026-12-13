@@ -138,6 +138,8 @@ static void bender_array_impl(BenderArray *array, int32_t capacity) {
     array->count = 0;
     array->capacity = capacity;
     array->data = data;
+    /* AI-authored (nursery Step 1): separate storage from birth. */
+    if (NULL != data) bender_young_note_storage(array);
 }
 
 /* Creates a new array */
@@ -178,6 +180,7 @@ BenderArray *bender_array_n(const Bender *elements, int32_t n) {
     if (!array->data) {
         BENDER_OUT_OF_MEMORY;
     }
+    bender_young_note_storage(array); /* separate storage from birth */
     safe_memcpy(array->data, elements, sizeof(Bender) * n);
     return array;
 }
@@ -209,6 +212,7 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         array->data = newData;
         array->capacity = capacity;
         array->gc.flags &= ~BENDER_ARRAY_FLAGS_IN_OBJECT;
+        bender_young_note_storage(array); /* AI-authored (nursery Step 1): spilled */
         return;
     }
     newData = bender_array_cells_resize(old, (size_t) (array->capacity > 0 ? array->capacity : 0) * sizeof(Bender), (size_t) capacity * sizeof(Bender));
@@ -221,6 +225,7 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         (size_t) ((int64_t) capacity - array->capacity) * sizeof(Bender); BENDER_PRESSURE_CATEGORY((size_t) ((int64_t) capacity - array->capacity) * sizeof(Bender), BENDER_PRESSURE_ARRAY);
     array->data = newData;
     array->capacity = capacity;
+    bender_young_note_storage(array); /* AI-authored (nursery Step 1): storage attached */
 }
 
 /* Set the count of an array. Extend with nil if needed. */
@@ -247,7 +252,7 @@ void bender_array_push(BenderArray *array, Bender x) {
     array->data[array->count] = x;
     array->count = newcount;
     /* Generational barrier (Phase 2b-iii): old array, new edge. */
-    bender_gc_barrier(array, x);
+    bender_gc_barrier_array(array, x);
 }
 
 /* Pop a value from the top of the array */
@@ -320,7 +325,7 @@ BENDER_CORE_FN(cfun_array_fill,
     }
     /* Generational barrier (Phase 2b-iii): old array, new edge. One call
      * covers the bulk fill (same value everywhere). */
-    bender_gc_barrier(array, x);
+    bender_gc_barrier_array(array, x);
     return argv[0];
 }
 
@@ -361,7 +366,7 @@ BENDER_CORE_FN(cfun_array_push,
          * value semantics unaffected). Same discipline array/insert
          * already applies to its argv chunk. */
         for (int32_t i = 1; i < argc; i++)
-            bender_gc_barrier(array, argv[i]);
+            bender_gc_barrier_array(array, argv[i]);
         memcpy(array->data + array->count, argv + 1, (size_t)(argc - 1) * sizeof(Bender));
     }
     array->count = newcount;
@@ -489,7 +494,7 @@ BENDER_CORE_FN(cfun_array_insert,
     /* Generational barrier (Phase 2b-iii): the memmoved prefix keeps its
      * old edges, but the argv values are new -- cover each of them. */
     for (int32_t i = 2; i < argc; i++) {
-        bender_gc_barrier(array, argv[i]);
+        bender_gc_barrier_array(array, argv[i]);
     }
     return argv[0];
 }

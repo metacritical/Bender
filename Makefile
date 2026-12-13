@@ -300,6 +300,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/gc_slab_classes.h src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h src/core/gc_nursery_lifecycle.h \
 					src/core/gc_internal.h \
 					src/core/marsh_decode.h \
+					src/core/gc_young.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
 					src/core/bytecode_internal.h \
@@ -475,7 +476,10 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_record.c \
 				   src/core/record_lib.c \
 				   src/core/record_marshal.c \
-				   src/core/record_fast.c
+				   src/core/record_fast.c \
+				   src/core/gc_young_pages.c \
+				   src/core/gc_young_sweep.c \
+				   src/core/gc_young_verify.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
@@ -1017,6 +1021,34 @@ test-record-gc-mutant: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	else echo "record barrier mutant caught:"; tail -1 build/test-record-gc-mutant.out; fi
 endif
 
+# AI-authored (G1/G2 nursery Step 1): young pages. The scenarios run with the
+# heap verifier on, in both arena modes; each mutant breaks one rule of the
+# design (docs/internals/gc-nursery-design.md section 11) and must make the
+# same program fail.
+YOUNG_PAGES_MUTANTS=RESET_MARKED SKIP_MARK_COUNT DROP_HANDOVER PROMOTE_UNLISTED ZERO_STAMPS SWEEP_LATE KEEP_YOUNG_BIT
+.PHONY: test-gc-young-pages
+ifeq ($(BENDER_NO_AMALG),1)
+test-gc-young-pages:
+	@echo "SKIP $@: full-amalgamation fixture unsupported with BENDER_NO_AMALG=1 (not a modular pass)"
+else
+test-gc-young-pages: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	@mkdir -p build/gc-young-pages
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DYOUNG_PAGES_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-young-pages.c $(CLIBS) -o build/gc-young-pages/ok
+	@for arena in 0 1; do for log in 1 0; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_GC_STAMP_LOG=$$log BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/gc-young-pages/ok || exit 1; \
+	done; done
+	@for m in $(YOUNG_PAGES_MUTANTS); do \
+		$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) -DBENDER_YOUNG_TEST_$$m \
+			-DYOUNG_PAGES_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+			test/c/test-gc-young-pages.c $(CLIBS) -o build/gc-young-pages/mutant-$$m || exit 1; \
+		if BENDER_LANES=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/gc-young-pages/mutant-$$m > build/gc-young-pages/mutant-$$m.out 2>&1; then \
+			echo "FAIL: young pages mutant $$m escaped test-gc-young-pages"; exit 1; \
+		else echo "young pages mutant $$m caught"; fi; \
+	done
+endif
+
 # These internal fixtures require a full amalgamation (image-only output has
 # no internal definitions). Explicit unsupported skip is NOT modular coverage.
 ifeq ($(BENDER_NO_AMALG),1)
@@ -1400,7 +1432,7 @@ test-layout: $(BENDER_TARGET)
 # targets and one log-capturing job per suite/example form the parallel group;
 # suites that need exclusive CPU run afterwards, one at a time (the serial
 # group, TEST_SERIAL_SUITES). Everything `make test` ran before still runs.
-test-parallel-group: test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test-parallel-group: test-gc-young-pages test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
 
 # (TEST_SERIAL_SUITES, TEST_*_LOGS: defined with TEST_SCRIPTS above.)

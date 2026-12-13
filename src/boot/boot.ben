@@ -8229,6 +8229,8 @@
      "src/core/compile.h"
      # AI-authored module split: private interface of the gc.c modules.
      "src/core/gc_internal.h"
+     # AI-authored (nursery Step 1): young-page interface; needs gc_internal.h.
+     "src/core/gc_young.h"
      "src/core/marsh_decode.h"
      # AI-authored (C4): inline bump fast path; needs gc_internal.h.
      "src/core/gc_alloc_fast.h"
@@ -8461,7 +8463,12 @@
       "src/core/record_marshal.c"
       # AI-authored: record VM and native fast paths (records steps 7-8;
       # appended so no earlier code moves).
-      "src/core/record_fast.c"])
+      "src/core/record_fast.c"
+      # AI-authored (G1/G2 nursery Step 1): young pages (appended last so no
+      # earlier code moves; docs/internals/gc-nursery-design.md).
+      "src/core/gc_young_pages.c"
+      "src/core/gc_young_sweep.c"
+      "src/core/gc_young_verify.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

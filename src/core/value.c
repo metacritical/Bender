@@ -769,8 +769,8 @@ void bender_putindex(Bender ds, int32_t index, Bender value) {
             array->data[index] = value;
             /* Existing-slot immediate overwrites cannot create a GC edge.
              * Growth stays on the established full barrier path. */
-            if (overwrite) bender_gc_barrier_value(array, value);
-            else bender_gc_barrier(array, value);
+            if (overwrite) bender_gc_barrier_array_value(array, value);
+            else bender_gc_barrier_array(array, value);
             break;
         }
         case BENDER_BUFFER: {
@@ -822,8 +822,8 @@ BENDER_HOT void bender_put(Bender ds, Bender key, Bender value) {
             array->data[index] = value;
             /* Existing-slot immediate overwrites cannot create a GC edge.
              * Growth stays on the established full barrier path. */
-            if (overwrite) bender_gc_barrier_value(array, value);
-            else bender_gc_barrier(array, value);
+            if (overwrite) bender_gc_barrier_array_value(array, value);
+            else bender_gc_barrier_array(array, value);
             break;
         }
         case BENDER_BUFFER: {
@@ -914,7 +914,7 @@ static int native_array_put_fast_impl(Bender ds, Bender key, Bender value
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
     if (commit) commit(context);
 #endif
-    bender_gc_barrier_value(array, value);
+    bender_gc_barrier_array_value(array, value);
     return 1;
 }
 

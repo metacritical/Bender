@@ -32,7 +32,7 @@ static inline void bender_record_barrier(const BenderRecordType *d, void *payloa
 #ifdef BENDER_TEST_RECORD_NO_BARRIER
     (void) d; (void) payload; (void) v;
 #else
-    bender_gc_barrier_value(BENDER_RECORD_HEADER(payload), v);
+    bender_gc_barrier_record_value(BENDER_RECORD_HEADER(payload), v);
     if (d->slab_class < 0) bender_record_barrier_large(BENDER_RECORD_HEADER(payload), v);
 #endif
 }

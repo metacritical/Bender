@@ -36,6 +36,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -94,6 +95,7 @@ BENDER_HOT BENDERGC_PRIVATE BenderSlabState *bender_slab_state(void) {
         }
         memset(ss, 0, sizeof(BenderSlabState));
         bender_vm.slab_state = ss; BENDER_NP_INIT_SWITCH(ss);
+        bender_young_init(ss); /* AI-authored (nursery Step 1) */
         const char *lp = getenv("BENDER_LANE_PAGES");
         ss->lane_pages_on = !lp || strcmp(lp, "0");
         /* G1a: reserve this VM's arena at its first page claim (inside

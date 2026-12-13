@@ -36,6 +36,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -408,6 +409,10 @@ BENDERGC_PRIVATE void bender_quarantine_drain(void) {
 
 void bender_sweep(void) {
     bender_sweep_weak_drop();
+    /* AI-authored (nursery Step 1): resolve every young chain after the weak
+     * drop and before the globals sweep (which can free dead fibers and hand
+     * their chains over); survivors enter the lists with stamps intact. */
+    bender_young_sweep_major();
     bender_sweep_heaps(1);
 
 #ifdef BENDER_EV

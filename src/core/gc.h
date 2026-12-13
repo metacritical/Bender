@@ -39,7 +39,12 @@
 #define bender_gc_header(mem) ((BenderGCObject *)(mem))
 
 #define BENDER_MEM_TYPEBITS 0xFF
-#define BENDER_MEM_REACHABLE 0x100
+/* AI-authored (G1/G2 nursery Step 1): bit 8 marks an object born on a young
+ * (unlisted, bump-only) slab page. It was the plain REACHABLE bit, unused since
+ * the epoch stamp replaced it; it is set at birth on a young page and cleared
+ * when the object is listed at promotion. gc_young.h asserts it is disjoint
+ * from every other header bit. */
+#define BENDER_MEM_YOUNG 0x100
 #define BENDER_MEM_DISABLED 0x200
 /* P3.3 strict heaps: set when the owning fiber is strict (spawn-
  * isolated). Slab objects inherit their page's bit (claim-time, so
@@ -53,9 +58,6 @@
 
 #define BENDER_MEM_EPOCH_MASK 0xF800
 #define BENDER_MEM_EPOCH_SHIFT 11
-
-#define bender_gc_mark(m) (bender_gc_header(m)->flags |= BENDER_MEM_REACHABLE)
-#define bender_gc_reachable(m) (bender_gc_header(m)->flags & BENDER_MEM_REACHABLE)
 
 /* Memory types for the GC. Different from BenderType to include funcenv and funcdef. */
 enum BenderMemoryType {
@@ -121,6 +123,14 @@ void bender_sweep_weak_drop(void);
  * traversed. Call after every store of a Bender value into a heap table,
  * array, or equivalent long-lived container. */
 void bender_gc_barrier(void *obj, Bender value);
+
+/* AI-authored (Step 1): typed barrier entries. The container is known to be a
+ * GC object of that type, so a store of a young value of the same owner into
+ * a young container returns before any page lookup (gc_young_pages.c). The
+ * generic entry above is unchanged. */
+void bender_gc_barrier_array(BenderArray *array, Bender value);
+void bender_gc_barrier_table(BenderTable *table, Bender value);
+void bender_gc_barrier_record(void *header, Bender value);
 
 /* Release a GC object back to its backing store (Phase 2b-iii): either a
  * slab slot (returned to the class free list) or plain malloc (freed).

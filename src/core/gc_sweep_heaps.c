@@ -36,6 +36,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -144,6 +145,8 @@ BENDERGC_PRIVATE void bender_clear_all_reachable_bits(void) {
             }
         }
     }
+    /* AI-authored (nursery Step 1): unlisted young objects carry stamps too. */
+    bender_young_clear_stamps();
     BenderGCObject *globals[3];
     globals[0] = bender_vm.blocks;
     globals[1] = (BenderGCObject *) bender_vm.string_blocks;
@@ -236,6 +239,7 @@ BENDERGC_PRIVATE void bender_slab_dir_verify(const char *where) {
             }
         }
     }
+    listed += ss->young_fallback_pages; /* young and reserve pages are in the table too */
     if (listed != ss->dir_count) {
         fprintf(stderr, "slab-dir(%s): %zu pages listed, %zu table entries\n",
                 where, listed, ss->dir_count);
@@ -300,7 +304,12 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
         BenderFiber *f = ss->fibers[fi];
         for (k = 0; k < 3; k++) bender_slab_count_list((BenderGCObject *) f->heap_lists[k]);
         for (k = 0; k < BENDER_SLAB_NCLASSES; k++)
-            refs += bender_slab_cursor_ref(f->nursery_cur[k], where, "fiber");
+            {
+                BenderSlabPage *cp = f->nursery_cur[k];
+                if (NULL != cp && BENDER_PAGE_YOUNG == cp->kind) bender_young_verify_cursor(cp, where);
+                else refs += bender_slab_cursor_ref(cp, where, "fiber");
+                refs += bender_slab_cursor_ref(f->nursery_cur_listed[k], where, "fiber-listed");
+            }
     }
 #if BENDER_NURSERY_PAGES
     /* AI-authored: current[] aliases fiber roots; alternates are additional
@@ -376,6 +385,10 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
                     fprintf(stderr, "heap-verify(%s): cycle in globals kind %d\n", where, kind);
                     abort();
                 }
+                if (cur->flags & BENDER_MEM_YOUNG) {
+                    fprintf(stderr, "heap-verify(%s): young object on a global list\n", where);
+                    abort();
+                }
             }
             total += n;
             kindtot[kind] += n;
@@ -391,6 +404,10 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
                                 where, (void *) f, kind);
                         abort();
                     }
+                    if (cur->flags & BENDER_MEM_YOUNG) {
+                        fprintf(stderr, "heap-verify(%s): young object on a fiber list\n", where);
+                        abort();
+                    }
                     if (bender_gc_type(cur) == BENDER_MEMORY_FIBER) {
                         fprintf(stderr, "heap-verify(%s): fiber object in per-fiber list\n", where);
                         abort();
@@ -401,12 +418,16 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
             }
         }
     }
-    if (total + BENDER_NP_UNLISTED_TOTAL() != bender_vm.block_count) {
-        fprintf(stderr, "heap-verify(%s): listed %d != block_count %d (kinds %d %d %d)\n",
-                where, (int) total, (int) bender_vm.block_count,
+    /* AI-authored (nursery Step 1): young objects count in block_count and
+     * are counted here from their page extents. */
+    size_t young_total = bender_young_total();
+    if (total + young_total + BENDER_NP_UNLISTED_TOTAL() != bender_vm.block_count) {
+        fprintf(stderr, "heap-verify(%s): listed %d + young %d != block_count %d (kinds %d %d %d)\n",
+                where, (int) total, (int) young_total, (int) bender_vm.block_count,
                 (int) kindtot[0], (int) kindtot[1], (int) kindtot[2]);
         abort();
     }
+    bender_young_verify(where);
 }
 
 /* P3.5b deferred drain: after all lists are walked, splice parked

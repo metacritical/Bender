@@ -31,6 +31,8 @@
 #endif
 
 #define BENDER_TABLE_FLAG_STACK 0x10000
+/* AI-authored (nursery Step 1): the young bit must not alias a table flag. */
+_Static_assert((BENDER_MEM_YOUNG & BENDER_TABLE_FLAG_STACK) == 0, "YOUNG overlaps BENDER_TABLE_FLAG_STACK");
 
 static void *bender_memalloc_empty_local(int32_t count) {
     int32_t i;
@@ -364,8 +366,8 @@ static int native_table_put_fast_impl(Bender ds, Bender key, Bender value
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
         if (commit) commit(context);
 #endif
-        bender_gc_barrier(t, key);
-        bender_gc_barrier(t, value);
+        bender_gc_barrier_table(t, key);
+        bender_gc_barrier_table(t, value);
         return 1;
     }
 }
@@ -443,8 +445,8 @@ BENDER_HOT void bender_table_put(BenderTable *t, Bender key, Bender value) {
         if (NULL != bucket && !bender_checktype(bucket->key, BENDER_NIL)) {
             bucket->value = value;
             /* Generational barrier (Phase 2b-iii): old table, new edge. */
-            bender_gc_barrier(t, key);
-            bender_gc_barrier(t, value);
+            bender_gc_barrier_table(t, key);
+            bender_gc_barrier_table(t, value);
         } else {
             if (NULL == bucket || 2 * (t->count + t->deleted + 1) > t->capacity) {
                 bender_table_rehash(t, bender_table_grow_size(t));
@@ -460,8 +462,8 @@ BENDER_HOT void bender_table_put(BenderTable *t, Bender key, Bender value) {
             bucket->value = value;
             ++t->count;
             /* Generational barrier (Phase 2b-iii): old table, new edge. */
-            bender_gc_barrier(t, key);
-            bender_gc_barrier(t, value);
+            bender_gc_barrier_table(t, key);
+            bender_gc_barrier_table(t, value);
         }
     }
 }
@@ -512,8 +514,8 @@ static void bender_table_put_no_overwrite(BenderTable *t, Bender key, Bender val
     bucket->value = value;
     ++t->count;
     /* Generational barrier (Phase 2b-iii): old table, new edge. */
-    bender_gc_barrier(t, key);
-    bender_gc_barrier(t, value);
+    bender_gc_barrier_table(t, key);
+    bender_gc_barrier_table(t, value);
 }
 
 /* Clear a table */

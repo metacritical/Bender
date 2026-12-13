@@ -660,7 +660,7 @@ static BenderFiber *fiber_alloc(int32_t capacity) {
         /* Step 1.2: nursery starts empty (pages claimed on first bump). */
         int nci;
         for (nci = 0; nci < BENDER_SLAB_NCLASSES; nci++)
-            fiber->nursery_cur[nci] = NULL;
+            { fiber->nursery_cur[nci] = NULL; fiber->nursery_cur_listed[nci] = NULL; }
         fiber->gc_nursery_bytes = 0;
         /* bender_gcalloc does NOT zero, so every field the collector reads
          * must be set here. gc_minor_blocks scales this fiber's scoped-minor

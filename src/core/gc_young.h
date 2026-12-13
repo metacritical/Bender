@@ -1,0 +1,119 @@
+/*
+* Copyright (c) 2026 Calvin Rose
+*
+* Permission is hereby granted, free of charge, to any person obtaining a copy
+* of this software and associated documentation files (the "Software"), to
+* deal in the Software without restriction, including without limitation the
+* rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+* sell copies of the Software, and to permit persons to whom the Software is
+* furnished to do so, subject to the following conditions:
+*
+* The above copyright notice and this permission notice shall be included in
+* all copies or substantial portions of the Software.
+*
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+* IN THE SOFTWARE.
+*/
+
+/* AI-authored (G1/G2 nursery Step 1, docs/internals/gc-nursery-design.md,
+ * revision 2): private interface of the young-page modules
+ * (gc_young_pages.c, gc_young_sweep.c, gc_young_verify.c).
+ *
+ * A young page is an ordinary slab page (same magic, class table and
+ * bender_slab_page_for) whose objects are born UNLISTED: on no heap list, with
+ * BENDER_MEM_YOUNG set in the header and data.next NULL. They are
+ * bump-allocated only, one fiber and one class per page. At a collection a
+ * page with no marked object is reset in O(1); otherwise it is promoted in
+ * place: survivors are filed on the owner's heap lists with their epoch stamp
+ * intact, dead slots go back to the free lists. Objects never move.
+ *
+ * The chain of a fiber's young pages starts at its nursery_cur[cls] page and
+ * runs through BenderSlabPage.owner_prev. Pages handed over by a dead fiber
+ * hang on ss->young_orphans (linked through `next`); reset pages wait on
+ * ss->young_reserve (also through `next`).
+ *
+ * Listed after gc_internal.h in the amalgamation headers; the code is in the
+ * young modules at the very end of the amalgamation source list. */
+#ifndef BENDER_GC_YOUNG_H
+#define BENDER_GC_YOUNG_H
+
+#ifndef BENDER_AMALG
+#include "gc_internal.h"
+#endif
+
+/* BenderSlabPage.kind */
+#define BENDER_PAGE_LISTED 0
+#define BENDER_PAGE_YOUNG 1
+#define BENDER_PAGE_RESERVE 2
+
+/* Fixed reserve of reset pages (512 KiB). Excess arena pages go back to the
+ * arena. */
+#define BENDER_YOUNG_RESERVE_MAX 128
+
+/* Types that may be born young in Step 1: no resource, no finalizer, not
+ * interned, not weak. The mask is indexed by BenderMemoryType. */
+#define BENDER_YOUNG_TYPE_MASK \
+    ((1u << BENDER_MEMORY_ARRAY) | (1u << BENDER_MEMORY_TUPLE) | \
+     (1u << BENDER_MEMORY_STRUCT) | (1u << BENDER_MEMORY_STRING) | \
+     (1u << BENDER_MEMORY_FUNCTION) | (1u << BENDER_MEMORY_RECORD))
+
+static inline int bender_young_type_ok(int type) {
+    return type < 32 && ((BENDER_YOUNG_TYPE_MASK >> type) & 1u);
+}
+
+/* A plain fiber: not a proc, not strict. Its own-route cursor holds young
+ * pages (nursery_cur) and its listed cursor holds the pages of the types that
+ * are not young-eligible (nursery_cur_listed). Other fibers keep listed pages
+ * in nursery_cur, as before. */
+static inline int bender_young_fiber_plain(BenderSlabState *ss, BenderFiber *f) {
+#if BENDER_GC_YOUNG
+    return ss->young_on && NULL == f->proc && !f->heap_strict;
+#else
+    (void) ss; (void) f;
+    return 0;
+#endif
+}
+
+/* Mark a young array's page as owning separate storage (spilled or born with
+ * it), so the sweep visits it instead of resetting it blindly. No-op for a
+ * listed array. Called from array.c where the storage is attached. */
+static inline void bender_young_note_storage(void *obj) {
+#if BENDER_GC_YOUNG
+    BenderGCObject *h = (BenderGCObject *) obj;
+    if (h->flags & BENDER_MEM_YOUNG)
+        ((BenderSlabPage *) ((uintptr_t) h & BENDER_SLAB_PAGE_MASK))->visit = 1;
+#else
+    (void) obj;
+#endif
+}
+
+/* gc_young_pages.c */
+BENDERGC_PRIVATE void bender_young_init(BenderSlabState *ss);
+BENDERGC_PRIVATE void *bender_young_bump(BenderSlabState *ss, BenderFiber *req, int cls,
+                                         BenderSlabPage **page_out);
+BENDERGC_PRIVATE void bender_young_handover(BenderFiber *f);
+BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSlabPage *p);
+BENDERGC_PRIVATE void bender_young_free_all(BenderSlabState *ss);
+BENDERGC_PRIVATE void bender_young_clear_stamps(void);
+BENDERGC_PRIVATE size_t bender_young_total(void);
+BENDERGC_PRIVATE void bender_young_each(void (*fn)(BenderGCObject *, BenderSlabPage *, void *), void *ctx);
+
+/* gc_young_sweep.c */
+BENDERGC_PRIVATE void bender_young_sweep_fiber(BenderFiber *f);
+BENDERGC_PRIVATE void bender_young_sweep_orphans(void);
+BENDERGC_PRIVATE void bender_young_sweep_major(void);
+BENDERGC_PRIVATE void bender_young_teardown(void);
+
+/* gc_young_verify.c */
+BENDERGC_PRIVATE void bender_young_verify(const char *where);
+BENDERGC_PRIVATE void bender_young_verify_reset(BenderSlabPage *p, size_t extent);
+BENDERGC_PRIVATE void bender_young_verify_cursor(BenderSlabPage *p, const char *where);
+BENDERGC_PRIVATE void bender_young_proc_candidates(uint32_t owner, BenderGCObject **cands, size_t *n,
+                                                   size_t max);
+
+#endif

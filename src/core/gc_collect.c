@@ -35,6 +35,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -243,6 +244,9 @@ static void bender_collect_minor_body(void) {
     }
     BN_VERIFY(NULL, 0); BN_END();
     bender_gc_minor_sweep_begin(0);
+    /* AI-authored (nursery Step 1): orphan young chains only, before the
+     * global list sweep (live fibers chains wait for their own minors). */
+    bender_young_sweep_orphans();
     bender_sweep_heaps(0);
     bender_gc_minor_sweep_end();
     bender_stamp_log_end(stamp_seg);

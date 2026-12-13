@@ -1213,6 +1213,12 @@ struct BenderFiber {
      * scan on any mismatch, so a stale index can only ever cost time,
      * never drop a live fiber out of the GC root set. */
     size_t census_idx;
+    /* AI-authored (G1/G2 nursery Step 1): own-route listed cursors for the object
+     * types that are not young-eligible (tables, buffers, environments, ...).
+     * A plain fiber keeps young bump pages in nursery_cur; every other fiber
+     * keeps listed pages there and leaves this array unused. Temporary: Step 3
+     * deletes it. Appended last so no earlier field moves. */
+    struct BenderSlabPage *nursery_cur_listed[9];
 };
 #define BENDER_CENSUS_UNTRACKED ((size_t) -1)
 

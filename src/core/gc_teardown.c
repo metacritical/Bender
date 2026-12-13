@@ -36,6 +36,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -379,6 +380,10 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
         current = next;
     }
     bender_vm.weak_blocks = NULL;
+    /* AI-authored (nursery Step 1): free the separate storage of young arrays
+     * (the only resource a young object owns); dead young objects are never
+     * walked otherwise. Fibers freed above handed their chains to the orphans. */
+    bender_young_teardown();
     /* With no live objects left, drop the slab pages themselves (frees
      * directory + freelists with them; fresh pages on next use). */
     bender_slab_free_pages();

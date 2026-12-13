@@ -314,11 +314,7 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryTy
      * path otherwise. Either way the object joins a heap list below. */
     int slab_class = bender_slab_class_for(size);
     if (slab_class >= 0) {
-#if BENDER_NURSERY_PAGES
         mem = bender_slab_alloc_typed(slab_class, &slab_page, type);
-#else
-        mem = bender_slab_alloc(slab_class, &slab_page);
-#endif
     } else {
         mem = bender_malloc(size);
     }
@@ -373,6 +369,15 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryTy
      * and no maybe_collect runs mid-construction). Same free-set as
      * before: every sweep path walks globals + all fiber lists. */
     bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);
+#if BENDER_GC_YOUNG
+    if (NULL != slab_page && BENDER_PAGE_YOUNG == slab_page->kind) {
+        /* AI-authored (nursery Step 1): an unlisted young birth. */
+        mem->flags |= BENDER_MEM_YOUNG;
+        mem->data.next = NULL;
+        bender_vm.block_count++;
+        return (void *) mem;
+    }
+#endif
     {
         int kind;
         BenderGCObject **head;

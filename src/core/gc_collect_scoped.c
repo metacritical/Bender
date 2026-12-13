@@ -36,6 +36,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -207,6 +208,9 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
     /* Nursery to global young: O(1), for every death. */
     bender_vm.gc_young_bytes += f->gc_nursery_bytes;
     f->gc_nursery_bytes = 0;
+    /* AI-authored (nursery Step 1): hand the young chains over before the
+     * small-fiber early return below, or such a fiber would strand them. */
+    bender_young_handover(f);
     /* The splice walks each list to its tail, touching every block the fiber
      * still lists. For a small fiber (below the P3a attach threshold) that is
      * one cold-cache walk per death for almost nothing to reclaim: the 1M
@@ -422,6 +426,11 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * (a739009e), which this change does not touch. */
     BN_VERIFY(f, 1); BN_END();
     bender_gc_minor_sweep_begin(f->gc_owner);
+    /* AI-authored (nursery Step 1): the young sweep runs BEFORE the list
+     * sweep; its promoted survivors carry their stamps into it. */
+#ifndef BENDER_YOUNG_TEST_SWEEP_LATE
+    bender_young_sweep_fiber(f);
+#endif
     if (NULL != f->proc) {
         bender_sweep_proc_owned(f);
     } else {
@@ -429,6 +438,12 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     }
     bender_gc_minor_sweep_end();
     bender_stamp_log_end(stamp_seg);
+#ifdef BENDER_YOUNG_TEST_SWEEP_LATE
+    /* Mutant: the young sweep runs after the stamps are gone. */
+    bender_vm.gc_minor_release = 1;
+    bender_young_sweep_fiber(f);
+    bender_vm.gc_minor_release = 0;
+#endif
     if (BENDER_ROOT_TRACE_ON()) {
         static long cfmi = 0;
         if (++cfmi <= 12 || 0 == cfmi % 2000)
@@ -680,6 +695,8 @@ void bender_collect_process(BenderProcess *proc) {
             }
         }
         }
+        /* AI-authored (nursery Step 1): unlisted young objects too. */
+        bender_young_proc_candidates(f->gc_owner, cands, &ncand, BENDER_PROC_VERIFY_MAXCAND);
         bender_proc_verify(proc, cands, ncand);
     }
     /* P3.5b Slice B: strict process collections sweep O(own) (narrow

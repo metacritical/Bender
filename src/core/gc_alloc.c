@@ -36,6 +36,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -56,10 +57,13 @@ int bender_np_routing(void) {
 void *bender_slab_alloc_typed(int class_index, void *page_output, int type) {
     BenderSlabPage **page_out = page_output;
 #else
-BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out) {
+/* AI-authored (nursery Step 1): the birth type selects a young page for the
+ * eligible types of a plain fiber (gc_young.h). */
+BENDERGC_PRIVATE void *bender_slab_alloc_typed(int class_index, BenderSlabPage **page_out, int type) {
 #endif
     BenderSlabState *ss = bender_slab_state();
     size_t slot = bender_slab_classes[class_index];
+    (void) type;
     /* Step 1.2 requester: the running fiber (possibly NULL on host)
      * pays nursery bytes and owns bump pages; recycled slots keep
      * their page and mark it mixed on cross-owner reuse. P3.5c: a
@@ -215,6 +219,16 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         curp = &ss->shy_cur[class_index];
         shared_page = 1;
     } else if (NULL != req && !constructing) {
+#if BENDER_GC_YOUNG
+        /* AI-authored (nursery Step 1): a plain fiber's own route. A
+         * young-eligible birth bumps its young cursor (the free-list holes
+         * above came first); any other type keeps a listed own cursor. */
+        if (bender_young_fiber_plain(ss, req)) {
+            if (bender_young_type_ok(type))
+                return bender_young_bump(ss, req, class_index, page_out);
+            curp = &req->nursery_cur_listed[class_index];
+        } else
+#endif
         curp = &req->nursery_cur[class_index];
         shared_page = 0;
     } else {
@@ -395,11 +409,9 @@ np_page_ready:
     return out;
 }
 
-#if BENDER_NURSERY_PAGES
 BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out) {
     return bender_slab_alloc_typed(class_index, page_out, BENDER_MEMORY_FIBER);
 }
-#endif
 
 /* The one filing rule for a released whole GC object (AI-authored split, e1
  * in docs/internals/gc-sweep-drain-design.md). `page` must be
@@ -489,6 +501,17 @@ BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f) {
 #endif
     }
 #endif
+#if BENDER_GC_YOUNG
+    /* AI-authored (nursery Step 1): young chains become orphans; the young
+     * cursors are then cleared, so the loop below sees listed pages only. */
+    bender_young_handover(f);
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+        BenderSlabPage *p = f->nursery_cur_listed[i];
+        if (NULL == p) continue;
+        p->cursor = 0;
+        f->nursery_cur_listed[i] = NULL;
+    }
+#endif
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         BenderSlabPage *p = f->nursery_cur[i];
         if (NULL == p) continue;
@@ -502,6 +525,9 @@ BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f) {
 BENDERGC_PRIVATE void bender_slab_free_pages(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) return;
+#if BENDER_GC_YOUNG
+    bender_young_free_all(ss);
+#endif
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         BenderSlabPage *page = ss->pages[i];
         while (NULL != page) {

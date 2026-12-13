@@ -14,6 +14,7 @@
 #include "state.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "gc_stats.h"
 #include "util.h"
 #endif
@@ -118,7 +119,7 @@ BENDER_CORE_FN(bender_core_gcstats,
         {"fiber-minors", "fiber-minor-ms", "fiber-minor-max-ms"},
         {"proc-collects", "proc-collect-ms", "proc-collect-max-ms"},
     };
-    BenderKV *kv = bender_struct_begin(4 * 3 + 18);
+    BenderKV *kv = bender_struct_begin(4 * 3 + 18 + 6);
     for (int k = 0; k < BENDER_GCS_KINDS; k++) {
         bender_gcs_put(kv, names[k][0], (double) bender_gcs.count[k]);
         bender_gcs_put(kv, names[k][1], (double) bender_gcs.ns[k] / 1e6);
@@ -138,7 +139,15 @@ BENDER_CORE_FN(bender_core_gcstats,
     bender_gcs_put(kv, "heap-bytes", (double) pages * (double) BENDER_SLAB_PAGE_SIZE);
     bender_gcs_put(kv, "old-pages", (double) old_pages);
     bender_gcs_put(kv, "slab-live-bytes", (double) live_bytes);
+    /* AI-authored (nursery Step 1): :blocks includes the unlisted young
+     * objects (it is block_count); :listed-blocks is the heap-list count. */
+    size_t young_blocks = bender_young_total();
     bender_gcs_put(kv, "blocks", (double) bender_vm.block_count);
+    bender_gcs_put(kv, "listed-blocks", (double) (bender_vm.block_count - young_blocks));
+    bender_gcs_put(kv, "young-pages", (NULL != ss) ? (double) ss->young_pages : 0.0);
+    bender_gcs_put(kv, "young-resets", (NULL != ss) ? (double) ss->young_resets : 0.0);
+    bender_gcs_put(kv, "young-promoted", (NULL != ss) ? (double) ss->young_promoted : 0.0);
+    bender_gcs_put(kv, "young-orphans", (NULL != ss) ? (double) ss->young_orphan_pages : 0.0);
     bender_gcs_put(kv, "live-blocks", (double) bender_vm.gc_major_live_blocks);
     bender_gcs_put(kv, "allocated-since-major", (double) bender_vm.next_collection);
     Bender rss = bender_wrap_nil();

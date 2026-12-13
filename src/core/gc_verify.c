@@ -35,6 +35,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
+#include "gc_young.h"
 #include "proc.h"
 #include "util.h"
 #include "fiber.h"
@@ -99,6 +100,97 @@ static void bender_gc_verify_record_ref(void *ctx, Bender v) {
     if (!bender_gc_verify_young_marked("record-field", v)) *(int *) ctx = 1;
 }
 
+/* AI-authored (nursery Step 1): one holder's edges, shared by the listed pass and the
+ * young pass of bender_gc_verify_minor. */
+static void bender_gc_verify_holder(BenderGCObject *m, int check_old, int *badp) {
+    /* Only live holders matter: an unmarked holder's subgraph is
+     * garbage as a whole (its young referents are correctly
+     * unmarked too). Disabled objects are always kept+traversed,
+     * so their edges count as live. */
+    if (!(bender_gc_reachable(m) || (m->flags & BENDER_MEM_DISABLED)) &&
+            !(check_old && bender_slab_obj_old(m))) return;
+    int32_t type = m->flags & BENDER_MEM_TYPEBITS;
+    if (type == BENDER_MEMORY_TABLE || type == BENDER_MEMORY_TABLE_WEAKK ||
+            type == BENDER_MEMORY_TABLE_WEAKV || type == BENDER_MEMORY_TABLE_WEAKKV) {
+        BenderTable *t = (BenderTable *) m;
+        if (t->proto) {
+            if (!bender_gc_verify_young_marked("table-proto", bender_wrap_table(t->proto))) *badp = 1;
+        }
+        BenderKV *end = t->data + t->capacity;
+        /* Weak edges are not marking edges (bender_mark_table): a
+         * young weak referent may be unmarked and quarantined; the
+         * next major's weak-drop clears the entry before the
+         * quarantine drains. */
+        int weak_keys = (type == BENDER_MEMORY_TABLE_WEAKK || type == BENDER_MEMORY_TABLE_WEAKKV);
+        int weak_vals = (type == BENDER_MEMORY_TABLE_WEAKV || type == BENDER_MEMORY_TABLE_WEAKKV);
+        for (BenderKV *kv = t->data; kv < end; kv++) {
+            if (!weak_keys && !bender_gc_verify_young_marked("table-key", kv->key)) *badp = 1;
+            if (!weak_vals && !bender_gc_verify_young_marked("table-value", kv->value)) *badp = 1;
+        }
+    } else if (type == BENDER_MEMORY_RECORD) {
+        /* AI-authored: record :value fields (gc_record.c). */
+        int rbad = 0;
+        bender_record_each_ref((char *) m + sizeof(BenderGCObject),
+                               bender_gc_verify_record_ref, &rbad);
+        if (rbad) *badp = 1;
+    } else if (type == BENDER_MEMORY_ARRAY) {
+        BenderArray *a = (BenderArray *) m;
+        for (int32_t i = 0; i < a->count; i++) {
+            if (!bender_gc_verify_young_marked("array-elem", a->data[i])) *badp = 1;
+        }
+    } else if (type == BENDER_MEMORY_TUPLE) {
+        BenderTupleHead *th = (BenderTupleHead *) m;
+        for (int32_t i = 0; i < th->length; i++) {
+            if (!bender_gc_verify_young_marked("tuple-elem", th->data[i])) *badp = 1;
+        }
+    } else if (type == BENDER_MEMORY_STRUCT) {
+        BenderStructHead *sh = (BenderStructHead *) m;
+        for (int32_t i = 0; i < sh->length; i++) {
+            if (!bender_gc_verify_young_marked("struct-key", sh->data[i].key)) *badp = 1;
+            if (!bender_gc_verify_young_marked("struct-value", sh->data[i].value)) *badp = 1;
+        }
+    } else if (type == BENDER_MEMORY_FIBER) {
+        BenderFiber *f = (BenderFiber *) m;
+        if (f->data) {
+            for (int32_t i = f->stackstart; i < f->stacktop; i++) {
+                if (!bender_gc_verify_young_marked("fiber-slot", f->data[i])) *badp = 1;
+            }
+        }
+        if (f->env) {
+            if (!bender_gc_verify_young_marked("fiber-env", bender_wrap_table(f->env))) *badp = 1;
+        }
+        if (f->child) {
+            if (!bender_gc_verify_young_marked("fiber-child", bender_wrap_fiber(f->child))) *badp = 1;
+        }
+        if (!bender_gc_verify_young_marked("fiber-last", f->last_value)) *badp = 1;
+        if (!bender_gc_verify_young_marked("fiber-in", f->in_value)) *badp = 1;
+        if (!bender_gc_verify_young_marked("fiber-out", f->out_payload)) *badp = 1;
+    } else if (type == BENDER_MEMORY_FUNCTION) {
+        /* envs are raw pointers, always followed by mark_function
+         * (functions are never gated); env objects themselves are
+         * walked independently below. Nothing to check here. */
+    } else if (type == BENDER_MEMORY_FUNCDEF) {
+        BenderFuncDef *def = (BenderFuncDef *) m;
+        for (int32_t i = 0; i < def->constants_length; i++) {
+            if (!bender_gc_verify_young_marked("funcdef-const", def->constants[i])) *badp = 1;
+        }
+    } else if (type == BENDER_MEMORY_FUNCENV) {
+        BenderFuncEnv *env = (BenderFuncEnv *) m;
+        if (env->offset == 0 && env->as.values) {
+            for (int32_t i = 0; i < env->length; i++) {
+                if (!bender_gc_verify_young_marked("funcenv-value", env->as.values[i])) *badp = 1;
+            }
+        }
+    }
+}
+
+typedef struct { int check_old; int *bad; } BenderYoungVerifyCtx;
+static void bender_gc_verify_young_holder(BenderGCObject *m, BenderSlabPage *page, void *ctx) {
+    BenderYoungVerifyCtx *y = (BenderYoungVerifyCtx *) ctx;
+    (void) page;
+    bender_gc_verify_holder(m, y->check_old, y->bad);
+}
+
 BENDERGC_PRIVATE int bender_gc_verify_minor(void) {
     int bad = 0;
     /* NOTE: bender_vm.blocks etc. are void* in the struct; cast through.
@@ -132,88 +224,13 @@ BENDERGC_PRIVATE int bender_gc_verify_minor(void) {
         heads[2] = vf->heap_lists[2];
     }
     for (int h = 0; h < 3; h++) {
-        for (BenderGCObject *m = (BenderGCObject *) heads[h]; NULL != m; m = m->data.next) {
-            /* Only live holders matter: an unmarked holder's subgraph is
-             * garbage as a whole (its young referents are correctly
-             * unmarked too). Disabled objects are always kept+traversed,
-             * so their edges count as live. */
-            if (!(bender_gc_reachable(m) || (m->flags & BENDER_MEM_DISABLED)) &&
-                    !(check_old && bender_slab_obj_old(m))) continue;
-            int32_t type = m->flags & BENDER_MEM_TYPEBITS;
-            if (type == BENDER_MEMORY_TABLE || type == BENDER_MEMORY_TABLE_WEAKK ||
-                    type == BENDER_MEMORY_TABLE_WEAKV || type == BENDER_MEMORY_TABLE_WEAKKV) {
-                BenderTable *t = (BenderTable *) m;
-                if (t->proto) {
-                    if (!bender_gc_verify_young_marked("table-proto", bender_wrap_table(t->proto))) bad = 1;
-                }
-                BenderKV *end = t->data + t->capacity;
-                /* Weak edges are not marking edges (bender_mark_table): a
-                 * young weak referent may be unmarked and quarantined; the
-                 * next major's weak-drop clears the entry before the
-                 * quarantine drains. */
-                int weak_keys = (type == BENDER_MEMORY_TABLE_WEAKK || type == BENDER_MEMORY_TABLE_WEAKKV);
-                int weak_vals = (type == BENDER_MEMORY_TABLE_WEAKV || type == BENDER_MEMORY_TABLE_WEAKKV);
-                for (BenderKV *kv = t->data; kv < end; kv++) {
-                    if (!weak_keys && !bender_gc_verify_young_marked("table-key", kv->key)) bad = 1;
-                    if (!weak_vals && !bender_gc_verify_young_marked("table-value", kv->value)) bad = 1;
-                }
-            } else if (type == BENDER_MEMORY_RECORD) {
-                /* AI-authored: record :value fields (gc_record.c). */
-                int rbad = 0;
-                bender_record_each_ref((char *) m + sizeof(BenderGCObject),
-                                       bender_gc_verify_record_ref, &rbad);
-                if (rbad) bad = 1;
-            } else if (type == BENDER_MEMORY_ARRAY) {
-                BenderArray *a = (BenderArray *) m;
-                for (int32_t i = 0; i < a->count; i++) {
-                    if (!bender_gc_verify_young_marked("array-elem", a->data[i])) bad = 1;
-                }
-            } else if (type == BENDER_MEMORY_TUPLE) {
-                BenderTupleHead *th = (BenderTupleHead *) m;
-                for (int32_t i = 0; i < th->length; i++) {
-                    if (!bender_gc_verify_young_marked("tuple-elem", th->data[i])) bad = 1;
-                }
-            } else if (type == BENDER_MEMORY_STRUCT) {
-                BenderStructHead *sh = (BenderStructHead *) m;
-                for (int32_t i = 0; i < sh->length; i++) {
-                    if (!bender_gc_verify_young_marked("struct-key", sh->data[i].key)) bad = 1;
-                    if (!bender_gc_verify_young_marked("struct-value", sh->data[i].value)) bad = 1;
-                }
-            } else if (type == BENDER_MEMORY_FIBER) {
-                BenderFiber *f = (BenderFiber *) m;
-                if (f->data) {
-                    for (int32_t i = f->stackstart; i < f->stacktop; i++) {
-                        if (!bender_gc_verify_young_marked("fiber-slot", f->data[i])) bad = 1;
-                    }
-                }
-                if (f->env) {
-                    if (!bender_gc_verify_young_marked("fiber-env", bender_wrap_table(f->env))) bad = 1;
-                }
-                if (f->child) {
-                    if (!bender_gc_verify_young_marked("fiber-child", bender_wrap_fiber(f->child))) bad = 1;
-                }
-                if (!bender_gc_verify_young_marked("fiber-last", f->last_value)) bad = 1;
-                if (!bender_gc_verify_young_marked("fiber-in", f->in_value)) bad = 1;
-                if (!bender_gc_verify_young_marked("fiber-out", f->out_payload)) bad = 1;
-            } else if (type == BENDER_MEMORY_FUNCTION) {
-                /* envs are raw pointers, always followed by mark_function
-                 * (functions are never gated); env objects themselves are
-                 * walked independently below. Nothing to check here. */
-            } else if (type == BENDER_MEMORY_FUNCDEF) {
-                BenderFuncDef *def = (BenderFuncDef *) m;
-                for (int32_t i = 0; i < def->constants_length; i++) {
-                    if (!bender_gc_verify_young_marked("funcdef-const", def->constants[i])) bad = 1;
-                }
-            } else if (type == BENDER_MEMORY_FUNCENV) {
-                BenderFuncEnv *env = (BenderFuncEnv *) m;
-                if (env->offset == 0 && env->as.values) {
-                    for (int32_t i = 0; i < env->length; i++) {
-                        if (!bender_gc_verify_young_marked("funcenv-value", env->as.values[i])) bad = 1;
-                    }
-                }
-            }
-        }
+        for (BenderGCObject *m = (BenderGCObject *) heads[h]; NULL != m; m = m->data.next)
+            bender_gc_verify_holder(m, check_old, &bad);
     }
+    }
+    {
+        BenderYoungVerifyCtx yctx = { check_old, &bad };
+        bender_young_each(bender_gc_verify_young_holder, &yctx);
     }
     return bad;
 }

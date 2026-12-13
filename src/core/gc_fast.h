@@ -33,4 +33,24 @@ static inline void bender_gc_barrier_value(void *object, Bender value) {
 #endif
 }
 
+/* AI-authored (nursery Step 1): the same policy through the typed entries,
+ * which exit early for a young value stored into a young container of the
+ * same owner (gc_young_pages.c). The generic function stays for callers whose
+ * container is not known to be a GC object, and for native code. */
+static inline void bender_gc_barrier_array_value(BenderArray *array, Bender value) {
+#if BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+    bender_gc_barrier_array(array, value);
+#else
+    if (!bender_gc_value_immediate(value)) bender_gc_barrier_array(array, value);
+#endif
+}
+
+static inline void bender_gc_barrier_record_value(void *header, Bender value) {
+#if BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+    bender_gc_barrier_record(header, value);
+#else
+    if (!bender_gc_value_immediate(value)) bender_gc_barrier_record(header, value);
+#endif
+}
+
 #endif
