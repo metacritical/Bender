@@ -181,4 +181,152 @@
 (assert (= 0 (build "edit.ben" "apa-off" [] "o3.log")) "off: plain build still trains afterwards")
 (assert (has "o3.log" "training from them") "off: evidence was preserved")
 
+
+# =========================================================================
+# Review follow-ups: replayability, replay limits, cache hygiene.
+# =========================================================================
+(defn old-touch [p &opt link]
+  (os/execute ["touch" ;(if link ["-h"] []) "-t" "200001010000" p] :p))
+(defn cache-files [key] # everything in the cache that belongs to a key
+  (filter (fn [n] (string/has-prefix? key n)) (or (os/dir (cache "")) @[])))
+(def build-env-extra @{})
+(defn build-with [source name opts logname extra-env &opt stdin-mode]
+  (def log (file/open (path logname) :w))
+  (def e (merge @{} quiet-env extra-env {:out log :err log}))
+  (when stdin-mode (put e :in stdin-mode))
+  (def status (os/execute ["./build/bender" "--aot" (path source) "--native"
+                          ;opts "-o" (path name)] :ep e))
+  (file/close log)
+  status)
+
+# --- (1a) a run with side effects is recorded as not replayable -------------
+(spit (path "writer.ben")
+      (string "(var n 0)\n(for i 0 400 (++ n))\n(spit \"" (path "side.txt") "\" (string n))\n(print n)\n"))
+(assert (= 0 (build "writer.ben" "apa-writer" [] "w1.log")) "writer: first build")
+(assert (= 0 (run "apa-writer")) "writer: run 1")
+(assert (= 0 (run "apa-writer")) "writer: run 2")
+(assert (= 0 (build "writer.ben" "apa-writer" [] "w2.log")) "writer: build")
+(assert (has "w2.log" "not replayable: side-effect-file-write") "writer: recorded as not replayable, with the reason")
+(assert (not (has "w2.log" "training from them")) "writer: never auto-trains")
+(assert (nil? (os/stat (cache "apa-writer.meta"))) "writer: nothing published")
+(assert (> (length (cache-files "apa-writer.jdn")) 0) "writer: evidence kept so the binary stops profiling")
+
+# --- (1b) replays run under a wall-clock limit and are killed ----------------
+(spit (path "slow.ben") "(var n 0)\n(for i 0 400 (++ n))\n(os/sleep 2.5)\n(print n)\n")
+(assert (= 0 (build "slow.ben" "apa-slow" [] "sl1.log")) "slow: first build")
+(assert (= 0 (run "apa-slow")) "slow: run 1")
+(assert (= 0 (run "apa-slow")) "slow: run 2")
+# pretend the recorded runs were fast, so the 2.5 s sleep exceeds the limit
+(each n (filter (fn [n] (string/has-suffix? ".workload" n)) (cache-files "apa-slow.jdn"))
+  (def rec (parse (slurp (cache n))))
+  (spit (cache n) (string/format "%j" (merge @{} rec {:wall-ms 1}))))
+(def t0 (os/clock))
+(assert (= 0 (build-with "slow.ben" "apa-slow" [] "sl2.log" {"BENDER_AUTO_PGO_REPLAY_MIN_SEC" "1"}))
+        "slow: build falls back instead of hanging")
+(assert (< (- (os/clock) t0) 60) "slow: build returned promptly")
+(assert (has "sl2.log" "timed out") "slow: reason printed")
+(assert (os/stat (path "apa-slow")) "slow: unoptimized binary installed")
+(assert (nil? (os/stat (cache "apa-slow.meta"))) "slow: nothing published")
+
+# --- (1c) replay never reads the build's stdin ---------------------------------
+(spit (path "tty.ben")
+      "(var n 0)\n(for i 0 400 (++ n))\n(print (if (os/getenv \"APA_READ_STDIN\") (file/read stdin :all) \"none\") n)\n")
+(assert (= 0 (build "tty.ben" "apa-tty" [] "t1.log")) "tty: first build")
+(assert (= 0 (run "apa-tty")) "tty: run 1")
+(assert (= 0 (run "apa-tty")) "tty: run 2")
+(def hold (os/spawn ["./build/bender" "--aot" (path "tty.ben") "--native" "-o" (path "apa-tty")] :ep
+                    (merge @{} quiet-env {"APA_READ_STDIN" "1" :in :pipe
+                                          :out (file/open (path "t2.log") :w) :err (file/open (path "t2.log") :a)})))
+# stdin of the build is an open pipe nobody writes to: a replay that
+# inherited it would block forever
+(def hold-status (try (ev/with-deadline 120 (os/proc-wait hold)) ([_] (os/proc-kill hold true) :hung)))
+(assert (= 0 hold-status) "tty: build finished with an unwritten pipe as stdin")
+(assert (has "t2.log" "parity ok") "tty: replay used an empty stdin and passed the gate")
+
+# --- (2) symlinked generation directories are never followed ------------------
+(os/mkdir (path "sentinel"))
+(spit (path "sentinel/keep.txt") "do not delete")
+(assert (= 0 (build "demo.ben" "apa-sym" ["--pgo" ""] "sym1.log")) "sym: training")
+(each n [1 2 3 4]
+  (os/mkdir (cache (string "apa-sym.rev-" (+ 70000 n) "-0")))
+  (spit (cache (string "apa-sym.rev-" (+ 70000 n) "-0/x")) "x"))
+(os/link (path "sentinel") (cache "apa-sym.rev-1-0") true)
+(old-touch (cache "apa-sym.rev-1-0") true)
+(assert (= 0 (build "demo.ben" "apa-sym" ["--pgo" "again"] "sym2.log")) "sym: second publication triggers cleanup")
+(assert (os/stat (path "sentinel/keep.txt")) "sym: sentinel directory contents survive")
+(assert (nil? (os/lstat (cache "apa-sym.rev-1-0"))) "sym: the link itself was removed")
+
+# --- (3) orphans and stale reservations are cleaned for the current key ------
+(spit (cache "apa-demo.jdn.run-1234-0.jdn.workload") "{}")
+(old-touch (cache "apa-demo.jdn.run-1234-0.jdn.workload"))
+(spit (cache "apa-demo.jdn.run-99-0.pending") "")
+(old-touch (cache "apa-demo.jdn.run-99-0.pending"))
+
+(os/execute ["./build/bender" "--aot" (path "demo.ben") "--native" "-o" (path "apa-demo")] :ep
+            (merge @{} quiet-env {:out (file/open (path "orph2.log") :w) :err (file/open (path "orph2.log") :a)}))
+(assert (nil? (os/stat (cache "apa-demo.jdn.run-1234-0.jdn.workload"))) "orphan: workload without profile removed")
+(assert (nil? (os/stat (cache "apa-demo.jdn.run-99-0.pending"))) "orphan: stale reservation aged out within minutes")
+
+# --- (4) stale cache lock ----------------------------------------------------
+(spit (path "lk.ben") "(var n 0)\n(for i 0 400 (++ n))\n(print n)\n")
+(assert (= 0 (build "lk.ben" "apa-lk" [] "lk1.log")) "lock: first build")
+(assert (= 0 (run "apa-lk")) "lock: run 1")
+(assert (= 0 (run "apa-lk")) "lock: run 2")
+(os/mkdir (cache "apa-lk.lock"))
+(assert (= 0 (build "lk.ben" "apa-lk" [] "lk2.log")) "lock: build with a fresh lock")
+(assert (has "lk2.log" "auto-PGO skipped") "lock: skipping is reported")
+(assert (has "lk2.log" "busy") "lock: reason says the cache is busy")
+(old-touch (cache "apa-lk.lock"))
+(assert (= 0 (build "lk.ben" "apa-lk" [] "lk3.log")) "lock: build with a stale lock")
+(assert (has "lk3.log" "removing stale PGO cache lock") "lock: stale lock removed")
+(assert (has "lk3.log" "training from them") "lock: auto-training resumes")
+
+# --- (5) a cached oracle that no longer matches is re-derived ------------------
+(def lk-meta (parse (slurp (cache "apa-lk.meta"))))
+(def lk-oracle (get ((get lk-meta :workloads) 0) :oracle))
+(spit lk-oracle "stale oracle from before an imported module changed\n")
+(assert (= 0 (build "lk.ben" "apa-lk" [] "lk4.log")) "oracle: build with stale oracle")
+(assert (has "lk4.log" "retired the manifest") "oracle: manifest retired, not retried forever")
+(assert (= 0 (build "lk.ben" "apa-lk" [] "lk5.log")) "oracle: next build")
+(assert (has "lk5.log" "training from them") "oracle: re-derived from the recorded evidence")
+(assert (has "lk5.log" "parity ok") "oracle: fresh oracle passes the gate")
+
+# --- 50 ms rule, without lowering the call floor --------------------------------
+(def default-env (merge @{} env))
+(defn run-default [name]
+  (os/execute [(path name)] :ep (merge @{} default-env {:out (file/open (path (string name ".d.log")) :w)})))
+(spit (path "nap.ben") "(os/sleep 0.15)\n(print :done)\n")
+(assert (= 0 (build "nap.ben" "apa-nap" [] "nap1.log")) "nap: first build")
+(assert (= 0 (run-default "apa-nap")) "nap: run 1 (>50 ms, almost no calls)")
+(assert (= 0 (run-default "apa-nap")) "nap: run 2")
+(assert (= 0 (build "nap.ben" "apa-nap" [] "nap2.log")) "nap: build")
+(assert (has "nap2.log" "training from them") "nap: a slow run with few calls qualifies by elapsed time")
+(spit (path "quick.ben") "(print :hi)\n")
+(assert (= 0 (build "quick.ben" "apa-quick" [] "q1.log")) "quick: first build")
+(each _ [1 2 3 4 5] (run-default "apa-quick"))
+(assert (nil? (os/stat (cache "apa-quick.jdn"))) "quick: a trivial run writes no profile")
+(assert (= 3 (length (filter (fn [n] (string/find ".small-" n)) (cache-files "apa-quick")))) "quick: profiling stops after 3 non-qualifying runs")
+
+# --- slot cap and trained binaries -----------------------------------------------
+(assert (= 0 (build "demo.ben" "apa-cap" [] "cap1.log")) "cap: first build")
+(each _ [1 2 3 4 5 6 7] (run "apa-cap"))
+(assert (<= (length (evidence "apa-cap")) 3) "cap: at most 3 slot runs are ever recorded")
+(assert (= 0 (build "demo.ben" "apa-cap" [] "cap2.log")) "cap: training build")
+(assert (has "cap2.log" "parity ok") "cap: trained")
+(each n (cache-files "apa-cap.jdn") (os/rm (cache n)))
+(assert (= 0 (run "apa-cap")) "trained: run")
+(assert (= 0 (length (cache-files "apa-cap.jdn"))) "trained: the gated binary no longer profiles its runs")
+
+# --- two apps sharing an output name do not destroy each other's evidence ------
+(os/mkdir (path "other"))
+(spit (path "other/shared.ben") "(var n 0)\n(for i 0 400 (++ n))\n(print :other n)\n")
+(spit (path "shared.ben") "(var n 0)\n(for i 0 400 (++ n))\n(print :mine n)\n")
+(assert (= 0 (build "shared.ben" "apa-shared" [] "sh1.log")) "shared: first app")
+(assert (= 0 (run "apa-shared")) "shared: run")
+(assert (= 0 (run "apa-shared")) "shared: run")
+(def mine-before (length (evidence "apa-shared")))
+(assert (= 0 (build "other/shared.ben" "apa-shared" [] "sh2.log")) "shared: other app, same output name")
+(assert (= mine-before (length (evidence "apa-shared"))) "shared: the first app's evidence survives")
+(assert (not (has "sh2.log" "training from them")) "shared: other app does not train from it")
+
 (end-suite)

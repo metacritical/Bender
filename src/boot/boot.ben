@@ -6556,6 +6556,12 @@
     (def all (aot-fnv64 (string/join (map (fn [e] (e 1)) id) ",")))
     (string/slice all (max 0 (- (length all) 12)))))
 
+# Which program this evidence belongs to when two apps share an output
+# basename: a hash of the main source's real path.
+(defn- aot-path-tag [src]
+  (def all (aot-fnv64 (string "path:" (os/realpath src))))
+  (string/slice all (max 0 (- (length all) 12))))
+
 # What the compiler contributes to a cached entry. Observations survive a
 # compiler/target change (the oracle is regenerated and the build re-gated);
 # a schema change discards them.
@@ -6616,13 +6622,31 @@
 # An exclusive directory serializes cache profile/workload reads and writes
 # across build processes. Contention fails closed rather than reading a
 # partially published profile/metadata pair.
+# AI-authored: a build killed while holding the lock must not disable
+# auto-training forever. The holder writes `owner` (pid) into the lock
+# directory; a lock whose directory is older than aot-cache-lock-max-age
+# seconds is a dead holder's (transactions last milliseconds) and is removed.
+(def- aot-cache-lock-max-age 600)
+
+(defn- aot-lock-release [lock]
+  (try (os/rm (string lock "/owner")) ([_] nil))
+  (try (os/rmdir lock) ([_] nil)))
+
 (defn- aot-cache-transaction [cdir key action]
   (def lock (string cdir "/" key ".lock"))
   (unless (os/mkdir lock)
-    (error (string "PGO cache busy: " lock)))
+    (def born (os/lstat lock :modified))
+    (if (and born (> (- (os/time) born) aot-cache-lock-max-age))
+      (do (eprint "bender --aot: removing stale PGO cache lock " lock
+                  " (older than " aot-cache-lock-max-age " s; its holder is gone)")
+          (aot-lock-release lock)
+          (unless (os/mkdir lock) (error (string "PGO cache busy: " lock))))
+      (error (string "PGO cache busy: " lock " (held by another build; a lock older than "
+                     aot-cache-lock-max-age " s is treated as stale)"))))
+  (try (spit (string lock "/owner") (string (os/getpid))) ([_] nil))
   (def result (try (action)
-                ([e] (try (os/rmdir lock) ([_] nil)) (error e))))
-  (os/rmdir lock)
+                ([e] (aot-lock-release lock) (error e))))
+  (aot-lock-release lock)
   result)
 
 (defn- aot-merge-profiles [paths dest]
@@ -6707,10 +6731,11 @@
 # workload is gated on its own evidence instead of one widened union. Returns
 # [groups rejected]; nothing is promoted silently and nothing is dropped
 # silently (every refusal carries a reason the caller prints).
-(defn- aot-auto-groups [cdir key sources]
+(defn- aot-auto-groups [cdir key sources &opt src]
   (def groups @[])
   (def rejected @[])
   (def tag (aot-sources-tag sources))
+  (def ptag (and src (aot-path-tag src)))
   (def candidates [(string cdir "/" key ".jdn")
                    ;(map (fn [name] (string cdir "/" name))
                          (aot-cache-sidecars cdir key))])
@@ -6723,14 +6748,19 @@
         (def rec (aot-auto-workload path))
         (cond
           (nil? rec)
-          (array/push rejected [path "malformed workload record"])
+          (array/push rejected [path "malformed workload record" :evict])
+          # Another program that happens to share the output basename: not
+          # ours to use or to delete.
+          (and ptag (get rec :path-tag) (not= ptag (get rec :path-tag)))
+          (array/push rejected [path "belongs to another program with the same output name"])
           # Content hash, not mtime: evidence is reusable iff the sources it
           # was observed against are byte-identical to the ones building now.
           (not (and tag (= tag (get rec :source-hash))))
-          (array/push rejected [path "stale: observed against different source content"])
+          (array/push rejected [path "stale: observed against different source content" :evict])
+          # Kept (it keeps the run's slot full, so the binary stops profiling)
+          # but never counted toward training and never replayed.
           (not (get rec :replayable))
-          (array/push rejected [path (string "not replayable: "
-                                             (or (get rec :reason) :unknown)
+          (array/push rejected [path (string "not replayable: " (or (get rec :reason) :unknown)
                                              " (run not usable as PGO evidence)")])
           (do
             (def argv (map string (get rec :argv)))
@@ -6738,11 +6768,14 @@
                                         (= (get g :has-stdin) (get rec :has-stdin))
                                         (= (get g :stdin-bytes) (get rec :stdin-bytes))))
                            groups))
+            (def wall (if (number? (get rec :wall-ms)) (get rec :wall-ms) 0))
             (if hit
-              (array/push (get hit :profiles) path)
+              (do (array/push (get hit :profiles) path)
+                  (put hit :wall-ms (max (get hit :wall-ms 0) wall)))
               (array/push groups @{:args (get rec :args) :argv argv
                                    :has-stdin (get rec :has-stdin)
                                    :stdin-bytes (get rec :stdin-bytes)
+                                   :wall-ms wall
                                    :profiles @[path]})))))))
   # A published v3 cache from another compiler/target (same schema, same
   # sources) keeps its observations: they re-enter as groups and the
@@ -6761,6 +6794,7 @@
                              :has-stdin (get r :has-stdin)
                              :stdin-bytes (get r :stdin-bytes)
                              :profiles @[(get r :profile)]
+                             :wall-ms (get r :wall-ms)
                              :rederived true}))))
   [groups rejected rederive])
 
@@ -6768,17 +6802,48 @@
 # or record format moved on), so it is deleted rather than kept to fill the
 # per-key slots. Recent .pending reservations belong to live runs and stay;
 # an hour-old one is a crashed run and would block its slot forever.
-(defn- aot-auto-evict [cdir key rejected]
-  (each [path _] rejected
-    (each suffix ["" ".workload"] (try (os/rm (string path suffix)) ([_] nil))))
+(defn- aot-auto-evict [cdir key rejected &opt tag trained]
+  (each entry rejected
+    (when (= :evict (get entry 2))
+      (each suffix ["" ".workload"] (try (os/rm (string (entry 0) suffix)) ([_] nil)))))
   (when (os/stat cdir)
     (def now (os/time))
-    (each name (os/dir cdir)
-      (when (and (string/has-prefix? (string key ".jdn.run-") name)
-                 (string/has-suffix? ".pending" name))
-        (def m (os/stat (string cdir "/" name) :modified))
-        (when (and m (> (- now m) 3600))
-          (try (os/rm (string cdir "/" name)) ([_] nil)))))))
+    (def names (os/dir cdir))
+    (def jdn-prefix (string key ".jdn"))
+    (def quarantined @[])
+    (each name names
+      (def path (string cdir "/" name))
+      (when (string/has-prefix? jdn-prefix name)
+        (def m (os/lstat path :modified))
+        (def age (if m (- now m) 0))
+        (cond
+          # reservation of a crashed run (slot reservations are exclusive)
+          (and (string/has-suffix? ".pending" name) (> age 300))
+          (try (os/rm path) ([_] nil))
+          # private workload record of an unfinished publish
+          (and (string/has-suffix? ".pending.workload" name) (> age 600))
+          (try (os/rm path) ([_] nil))
+          # a workload record whose profile is gone (lost race or eviction)
+          (and (string/has-suffix? ".workload" name)
+               (not (string/has-suffix? ".pending.workload" name))
+               (not (string/find ".quarantine-" name))
+               (> age 60)
+               (nil? (os/lstat (string/slice path 0 (- (length path) 9)) :mode)))
+          (try (os/rm path) ([_] nil))
+          # small-run markers belong to one source content
+          (and tag (string/find ".small-" name) (not (string/find (string ".small-" tag "-") name)))
+          (try (os/rm path) ([_] nil))
+          (string/find ".quarantine-" name)
+          (array/push quarantined [(or m 0) path]))))
+    (each name names
+      (when (string/has-prefix? (string key ".meta.quarantine-") name)
+        (array/push quarantined [(or (os/lstat (string cdir "/" name) :modified) 0)
+                                 (string cdir "/" name)])))
+    # keep the newest few quarantined observations for inspection
+    (sort quarantined (fn [a b] (> (a 0) (b 0))))
+    (when (> (length quarantined) 4)
+      (each [_ path] (array/slice quarantined 4)
+        (try (os/rm path) ([_] nil))))))
 
 # AI-authored (A1 cache bounds). Immutable `<key>.rev-*` generations are only
 # ever added; once a manifest switch publishes, every generation it does not
@@ -6787,8 +6852,10 @@
 # it never decides freshness). Everything here is best-effort housekeeping.
 (def- aot-cache-max-bytes (* 64 1024 1024))
 
+# os/lstat, never os/stat: a symlink (even one named like a generation and
+# pointing at a directory elsewhere) is removed as a link and never followed.
 (defn- aot-rm-tree [path]
-  (try (if (= :directory (os/stat path :mode))
+  (try (if (= :directory (os/lstat path :mode))
          (do (each n (os/dir path) (aot-rm-tree (string path "/" n)))
              (os/rmdir path))
          (os/rm path))
@@ -6804,7 +6871,7 @@
         (when (string/has-prefix? prefix name)
           (def dir (string cdir "/" name))
           (unless (find (fn [p] (string/has-prefix? (string dir "/") p)) referenced)
-            (array/push stale [(or (os/stat dir :modified) 0) name dir]))))
+            (array/push stale [(or (os/lstat dir :modified) 0) name dir]))))
       (sort stale (fn [a b] (if (= (a 0) (b 0)) (> (a 1) (b 1)) (> (a 0) (b 0)))))
       (when (> (length stale) 3)
         (each [_ _ dir] (array/slice stale 3) (aot-rm-tree dir)))
@@ -6812,11 +6879,11 @@
       (var total 0)
       (each name (os/dir cdir)
         (def path (string cdir "/" name))
-        (when (= :file (os/stat path :mode))
-          (def sz (or (os/stat path :size) 0))
+        (when (= :file (os/lstat path :mode))
+          (def sz (or (os/lstat path :size) 0))
           (+= total sz)
           (unless (string/has-prefix? (string key ".") name)
-            (array/push files [(or (os/stat path :modified) 0) path sz]))))
+            (array/push files [(or (os/lstat path :modified) 0) path sz]))))
       (when (> total aot-cache-max-bytes)
         (sort files (fn [a b] (< (a 0) (b 0))))
         (each [_ path sz] files
@@ -6824,7 +6891,7 @@
             (try (do (os/rm path) (-= total sz)) ([_] nil))))))
     ([_] nil)))
 
-(defn- aot-cache-store [out ndir workload stdin sources captured-input prior-oracles previous-meta]
+(defn- aot-cache-store [out ndir workload stdin sources captured-input prior-oracles previous-meta &opt wall-ms]
   # Publish immutable generation files before atomically switching the
   # manifest. Never modify a file referenced by the previous manifest.
   (try
@@ -6876,8 +6943,9 @@
           (aot-merge-profiles [(get (records pos) :profile) (string ndir "/profile.raw.jdn")] raw)
           (spit raw (slurp (string ndir "/profile.raw.jdn"))))
         (spit oracle (slurp (string ndir "/expected.out")))
-        (def rec {:args workload :has-stdin (not (empty? stdin))
-                  :stdin-bytes captured-input :profile raw :oracle oracle})
+        (def rec (merge {:args workload :has-stdin (not (empty? stdin))
+                         :stdin-bytes captured-input :profile raw :oracle oracle}
+                        (if (number? wall-ms) {:wall-ms wall-ms} {})))
         (if pos (put records pos rec) (array/push records rec))
         (def aggregate (string generation "/aggregate.jdn"))
         (aot-merge-profiles (map (fn [r] (get r :profile)) records) aggregate)
@@ -6899,6 +6967,42 @@
   (if (or (string/has-prefix? "/" exe) (nil? (string/find "/" exe)))
     exe # absolute, or bare name (PATH search via :p at spawn)
     (string (os/cwd) "/" exe)))
+
+# AI-authored: every replay of a recorded workload (oracle and candidate) runs
+# with stdin from the recorded bytes or an empty device -- never the build's
+# stdin, which may be a terminal -- and under a wall-clock limit, after which
+# the process is killed (os/proc-kill: SIGKILL on POSIX, handle close on
+# Windows). The limit scales with the recorded run's wall time. Returns the
+# exit code, or :timeout.
+(defn- aot-null-device [] (if (= :windows (os/which)) "NUL" "/dev/null"))
+
+(defn- aot-replay-floor [default]
+  (def v (os/getenv "BENDER_AUTO_PGO_REPLAY_MIN_SEC"))
+  (if (and v (scan-number v)) (scan-number v) default))
+
+# kind :candidate = the compiled binary (10x recorded wall, floor 5 s);
+# :oracle = the interpreter, which is far slower than native code
+# (100x recorded wall, floor 30 s). nil wall (explicit --pgo evidence): no limit.
+(defn- aot-replay-timeout [wall-ms kind]
+  (when (number? wall-ms)
+    (def secs (/ wall-ms 1000))
+    (if (= kind :oracle)
+      (max (* 100 secs) (aot-replay-floor 30))
+      (max (* 10 secs) (aot-replay-floor 5)))))
+
+(defn- aot-replay [argv mode out-path in-path env timeout]
+  (def outf (file/open out-path :w))
+  (def inf (file/open (if (and in-path (not (empty? in-path))) in-path (aot-null-device)) :r))
+  (def p (os/spawn argv mode (merge @{} env {:in inf :out outf})))
+  (def r (if timeout
+           (try (ev/with-deadline timeout (os/proc-wait p)) ([e] [:timeout e]))
+           (os/proc-wait p)))
+  (def result (if (tuple? r)
+                (do (try (os/proc-kill p true) ([_] nil)) :timeout)
+                r))
+  (file/close outf)
+  (file/close inf)
+  result)
 
 (defn- aot-run-cc [parts]
   # :p so a bare "cc"/"$CC" resolves via PATH (absolute paths pass through).
@@ -7315,15 +7419,17 @@
           (def sources [src ;includes ;extrac])
           (try
             (aot-cache-transaction cdir key (fn []
-              (unless (aot-cache-load cdir key sources)
-                (def trio (aot-auto-groups cdir key sources))
+              (if (aot-cache-load cdir key sources)
+                (aot-auto-evict cdir key @[] (aot-sources-tag sources))
+                (do
+                (def trio (aot-auto-groups cdir key sources src))
                 (each [rpath why] (trio 1)
-                  (eprint "bender --aot: auto-PGO dropping " (last (string/split "/" rpath)) ": " why))
-                (aot-auto-evict cdir key (trio 1))
+                  (eprint "bender --aot: auto-PGO ignoring " (last (string/split "/" rpath)) ": " why))
+                (aot-auto-evict cdir key (trio 1) (aot-sources-tag sources))
                 (each g (trio 0) (+= evidence-runs (length (get g :profiles))))
                 (when (or (>= evidence-runs aot-pgo-min-runs) (trio 2))
-                  (set soft-auto true)))))
-            ([_] nil))
+                  (set soft-auto true))))))
+            ([e] (eprint "bender --aot: auto-PGO skipped: " e)))
           (when soft-auto
             (eprint "bender --aot: auto-PGO: " evidence-runs " recorded runs of identical sources; training from them")
             (set pgo-auto true))))
@@ -7341,7 +7447,7 @@
         (var prior nil)
         (try
           (aot-cache-transaction cdir key (fn []
-            (def pair (aot-auto-groups cdir key sources))
+            (def pair (aot-auto-groups cdir key sources src))
             (set groups (pair 0))
             (set rejected (pair 1))
             (set prior (aot-cache-load cdir key sources true))))
@@ -7371,26 +7477,23 @@
           (def oracle (string ndir "/auto-oracle-" gi ".out"))
           (def input-path (string ndir "/auto-stdin-" gi))
           (when (get g :has-stdin) (spit input-path (get g :stdin-bytes)))
-          (def oenv (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
-          (def oout (file/open oracle :w))
-          (var oin nil)
-          (when (get g :has-stdin)
-            (set oin (file/open input-path :r))
-            (put oenv :in oin))
-          (put oenv :out oout)
-          (def ocode (os/execute [exe src ;(get g :argv)]
-                                 (if (string/find "/" exe) :e :ep) oenv))
-          (file/close oout)
-          (when oin (file/close oin))
+          (def otimeout (aot-replay-timeout (get g :wall-ms) :oracle))
+          (def ocode (aot-replay [exe src ;(get g :argv)] (if (string/find "/" exe) :e :ep)
+                                 oracle (if (get g :has-stdin) input-path nil)
+                                 (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}) otimeout))
           (unless (= 0 ocode)
             (aot-auto-quarantine (get g :profiles))
-            (pa-die (string "--pgo-auto oracle run failed with exit " ocode
-                            " for workload \"" (get g :args) "\"")))
+            (pa-die (if (= ocode :timeout)
+                      (string "--pgo-auto oracle replay timed out after " otimeout
+                              " s (killed) for workload \"" (get g :args) "\"")
+                      (string "--pgo-auto oracle run failed with exit " ocode
+                              " for workload \"" (get g :args) "\""))))
           (eprint "bender --aot: --pgo-auto workload " gi " runs=" (length (get g :profiles))
                   " argv=\"" (get g :args) "\"")
           (array/push auto-groups g)
           (array/push gate-records {:args (get g :args) :argv (get g :argv)
                                     :stdin (if (get g :has-stdin) input-path "")
+                                    :wall-ms (get g :wall-ms)
                                     :oracle oracle :profile merged}))
         (def joined (string ndir "/profile.jdn"))
         (aot-report-divergence (map (fn [r] (get r :profile)) gate-records))
@@ -7443,6 +7546,7 @@
                 (when (get r :has-stdin) (spit input-path (get r :stdin-bytes)))
                 (array/push gate-records {:args (get r :args)
                                           :stdin (if (get r :has-stdin) input-path "")
+                                          :wall-ms (get r :wall-ms)
                                           :oracle (get r :oracle)}))
               (set gate true)
               (set auto true)
@@ -7502,20 +7606,13 @@
                   (def exe (aot-abs-exe))
                   (def wargs (string (slurp cwork)))
                   (def wpargs (aot-words wargs))
-                  (var winfile nil)
                   (var wstdin "")
-                  (when (get (parse (slurp cmeta)) :has-stdin)
-                    (set wstdin cinput)
-                    (set winfile (file/open cinput :r)))
-                  (def wout (file/open expected :w))
-                  (def wenv (merge @{} (os/environ)))
-                  (when release (put wenv "BENDER_NO_PROFILE" "1"))
-                  (when winfile (put wenv :in winfile))
-                  (put wenv :out wout)
-                  (def wcode (os/execute [exe src ;wpargs]
-                                         (if (string/find "/" exe) :e :ep) wenv))
-                  (file/close wout)
-                  (when winfile (file/close winfile))
+                  (when (get (parse (slurp cmeta)) :has-stdin) (set wstdin cinput))
+                  (def wcode (aot-replay [exe src ;wpargs] (if (string/find "/" exe) :e :ep)
+                                         expected wstdin
+                                         (if release (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"})
+                                           (merge @{} (os/environ)))
+                                         nil))
                   (when (not= wcode 0)
                     (when release (aot-die (string "--release oracle run failed with exit " wcode) 1))
                     (eprint "bender --aot: oracle run failed; building unoptimized")
@@ -7570,7 +7667,8 @@
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
                        "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags ;telemetry-flags
                        ;(if-let [tag (aot-sources-tag [src ;includes ;extrac])]
-                          [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")] [])
+                          [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")
+                           (string "-DBENDER_AOT_PATH_TAG=\"" (aot-path-tag src) "\"")] [])
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
                        cfile native-c ;extrac libbender ;jit-link ;metal-link ;ane-link
@@ -7589,21 +7687,18 @@
               (def actual (string ndir "/actual.out"))
               (for idx 0 (length gate-records)
                 (def rec (gate-records idx))
-                (def aout (file/open actual :w))
-                (def aenv (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
-                (var ainfile nil)
                 (def input (get rec :stdin))
-                (when (not (empty? input))
-                  (unless (os/stat input)
-                    (aot-die (string "gate stdin file is gone for workload " idx) 1))
-                  (set ainfile (file/open input :r))
-                  (put aenv :in ainfile))
-                (put aenv :out aout)
-                (def acode (os/execute [candidate ;(or (get rec :argv)
-                                                       (aot-words (get rec :args)))]
-                                       :e aenv))
-                (file/close aout)
-                (when ainfile (file/close ainfile))
+                (when (and (not (empty? input)) (not (os/stat input)))
+                  (aot-die (string "gate stdin file is gone for workload " idx) 1))
+                (def gtimeout (aot-replay-timeout (get rec :wall-ms) :candidate))
+                (def acode (aot-replay [candidate ;(or (get rec :argv)
+                                                        (aot-words (get rec :args)))]
+                                       :e actual input
+                                       (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"})
+                                       gtimeout))
+                (when (= acode :timeout)
+                  (eprint "bender --aot: PGO replay timed out after " gtimeout " s (killed): workload "
+                          idx " argv=" (get rec :args)))
                 (when (or (not= acode 0)
                           (not= (string (slurp (get rec :oracle))) (string (slurp actual))))
                   (eprint "bender --aot: PGO PARITY FAILED workload " idx
@@ -7612,6 +7707,18 @@
                   # is moved aside so no later build can reuse it.
                   (when pgo-auto
                     (aot-auto-quarantine (get (auto-groups idx) :profiles)))
+                  # A cached manifest whose stored oracle no longer matches
+                  # (typically a module the program imports changed without
+                  # being hashed) is retired once: the next build re-derives
+                  # fresh oracles from the recorded evidence, and quarantines
+                  # that evidence if it still cannot reproduce.
+                  (when (and auto (not soft-auto) (not pgo-auto) (not release))
+                    (try (do (def cdir (aot-cache-dir))
+                           (def meta (string cdir "/" (aot-cache-key out) ".meta"))
+                           (when (os/stat meta)
+                             (os/rename meta (string meta ".quarantine-" (os/getpid)))
+                             (eprint "bender --aot: cached PGO oracle no longer matches; retired the manifest, the next build re-derives it from the recorded evidence")))
+                      ([_] nil)))
                   (if (and (or auto soft-auto) (not release))
                     (set gate-fallback true)
                     (aot-die "PGO workload parity failed; no binary installed" 1))))
@@ -7644,7 +7751,7 @@
                                                    [src ;includes ;extrac]
                                                    (if (get g :has-stdin)
                                                      (get g :stdin-bytes) nil)
-                                                   @[] snapshot)
+                                                   @[] snapshot (get g :wall-ms))
                             (if soft-auto
                               (eprint "bender --aot: auto-PGO cache not published; installing the verified binary anyway")
                               (aot-die "PGO cache publication failed; no binary installed" 1))))

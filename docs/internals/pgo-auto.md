@@ -114,3 +114,31 @@ access to it. A design that reuses the same records:
    a background lane (overhead budget), and whether the workload record
    should also carry a coarse "phase" histogram so the JIT can distinguish
    startup-only from steady-state code.
+
+## Replay safety (review follow-ups)
+
+* A recorded run is replayable only if it had no effects beyond argv, stdin,
+  source reads and stdout/stderr. `bender_sandbox_assert` is the single
+  chokepoint: subprocess, network, FFI, file write/create/remove/rename,
+  threads, signals, chroot and dynamic modules mark the run
+  (`:reason side-effect-<kind>`); `os/setenv` notes itself. Such runs keep
+  their slot (so the binary stops profiling) but never count toward training
+  and are never replayed.
+* Every replay (oracle and candidate) gets stdin from the recorded bytes or an
+  empty device, and a wall-clock limit enforced with `os/spawn` +
+  `ev/with-deadline` + `os/proc-kill`: candidate max(10x recorded wall, 5 s);
+  the interpreter oracle, being far slower than native code, max(100x, 30 s).
+  `BENDER_AUTO_PGO_REPLAY_MIN_SEC` overrides both floors (testing).
+* Publication order is workload record first, profile second; orphans,
+  crashed reservations (5 min), `.pending.workload` leftovers and excess
+  quarantines are cleaned for the current key. Cache locks older than 10
+  minutes are removed; a held lock is reported when auto-training is skipped.
+* Cache cleanup uses `os/lstat` and never follows links.
+* A cached oracle that stops matching (for example an imported, unhashed
+  module changed) retires the manifest once; the next build re-derives oracles
+  from the evidence and quarantines it if it still cannot reproduce.
+* Three non-qualifying runs of the same sources stop profiling
+  (`<key>.jdn.small-<tag>-<n>` markers).
+* Evidence carries a hash of the main source path; apps sharing an output
+  basename keep each other's evidence. The v3 manifest is still one per
+  basename, so such apps retrain from evidence after the other one is built.

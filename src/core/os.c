@@ -25,6 +25,7 @@
 #include "callprof.h"
 #include <bender.h>
 #include "util.h"
+BENDER_API void bender_profile_note_effect(const char *what); /* auto-PGO replayability, see vm.c */
 #include "gc.h"
 #endif
 #include <stdlib.h>
@@ -1765,6 +1766,7 @@ BENDER_CORE_FN(os_setenv,
 #define SETENV(K,V) setenv(K, V, 1)
 #define UNSETENV(K) unsetenv(K)
 #endif
+    bender_profile_note_effect("setenv");
     bender_sandbox_assert(BENDER_SANDBOX_ENV);
     bender_arity(argc, 1, 2);
     const char *ks = bender_getcstring(argv, 0);

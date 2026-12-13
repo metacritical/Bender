@@ -4357,6 +4357,37 @@ int bender_init(void) {
     return 0;
 }
 
+/* AI-authored (auto-PGO): a recorded run is only replayable by a build if it
+ * had no effects beyond reading argv/stdin/sources and writing stdout/stderr.
+ * Every effectful runtime operation already passes through
+ * bender_sandbox_assert, so that single chokepoint marks the run: subprocesses,
+ * network, FFI, file writes/creation/removal, threads, signals, chroot and
+ * dynamic modules. Reads (FS_READ) and env reads are fine; os/setenv notes its
+ * effect explicitly. Non-thread-local on purpose: worker threads count too. */
+static int bender_auto_workload_active;
+static volatile int bender_auto_workload_effect;
+static const char *volatile bender_auto_workload_effect_name;
+
+void bender_profile_note_effect(const char *what) {
+    if (bender_auto_workload_active && !bender_auto_workload_effect) {
+        bender_auto_workload_effect_name = what;
+        bender_auto_workload_effect = 1;
+    }
+}
+
+static void bender_auto_workload_note_flags(uint32_t f) {
+    if (!bender_auto_workload_active || bender_auto_workload_effect) return;
+    if (f & BENDER_SANDBOX_SUBPROCESS) bender_profile_note_effect("subprocess");
+    else if (f & BENDER_SANDBOX_NET) bender_profile_note_effect("network");
+    else if (f & BENDER_SANDBOX_FFI) bender_profile_note_effect("ffi");
+    else if (f & (BENDER_SANDBOX_FS_WRITE | BENDER_SANDBOX_FS_TEMP))
+        bender_profile_note_effect("file-write");
+    else if (f & BENDER_SANDBOX_THREADS) bender_profile_note_effect("threads");
+    else if (f & BENDER_SANDBOX_SIGNAL) bender_profile_note_effect("signal");
+    else if (f & BENDER_SANDBOX_CHROOT) bender_profile_note_effect("chroot");
+    else if (f & BENDER_SANDBOX_DYNAMIC_MODULES) bender_profile_note_effect("dynamic-modules");
+}
+
 /* Disable some features at runtime with no way to re-enable them */
 void bender_sandbox(uint32_t flags) {
     bender_sandbox_assert(BENDER_SANDBOX_SANDBOX);
@@ -4364,6 +4395,7 @@ void bender_sandbox(uint32_t flags) {
 }
 
 void bender_sandbox_assert(uint32_t forbidden_flags) {
+    bender_auto_workload_note_flags(forbidden_flags);
     if (forbidden_flags & bender_vm.sandbox_flags) {
         bender_panic("operation forbidden by sandbox");
     }
@@ -4436,14 +4468,25 @@ static int64_t bender_auto_now_ms(void) {
     return (int64_t) ts.tv_sec * 1000 + (int64_t) (ts.tv_nsec / 1000000);
 }
 
-void bender_profile_auto_source_hash(const char *tag) {
-    free(bender_auto_workload_src_hash);
-    bender_auto_workload_src_hash = NULL;
+static BENDER_THREAD_LOCAL char *bender_auto_workload_path_tag;
+
+static char *bender_auto_dup(const char *tag) {
+    char *copy = NULL;
     if (NULL != tag && '\0' != *tag) {
         size_t len = strlen(tag) + 1;
-        bender_auto_workload_src_hash = malloc(len);
-        if (bender_auto_workload_src_hash) memcpy(bender_auto_workload_src_hash, tag, len);
+        copy = malloc(len);
+        if (copy) memcpy(copy, tag, len);
     }
+    return copy;
+}
+
+/* `tag` names the sources' content; `path_tag` the source path, so two apps
+ * that share an output basename keep separate evidence. */
+void bender_profile_auto_source_hash(const char *tag, const char *path_tag) {
+    free(bender_auto_workload_src_hash);
+    free(bender_auto_workload_path_tag);
+    bender_auto_workload_src_hash = bender_auto_dup(tag);
+    bender_auto_workload_path_tag = bender_auto_dup(path_tag);
 }
 
 void bender_profile_auto_workload(int argc, char **argv, unsigned long image_bytes) {
@@ -4466,7 +4509,10 @@ void bender_profile_auto_workload(int argc, char **argv, unsigned long image_byt
     }
     bender_auto_workload_image = image_bytes;
     bender_auto_workload_start_ms = bender_auto_now_ms();
+    bender_auto_workload_effect = 0;
+    bender_auto_workload_effect_name = NULL;
     bender_auto_workload_armed = 1;
+    bender_auto_workload_active = 1;
 }
 
 void bender_profile_note_stdin(void) {
@@ -4494,12 +4540,14 @@ static void bender_auto_workload_free(void) {
     bender_auto_workload_armed = 0;
     free(bender_auto_workload_src_hash);
     bender_auto_workload_src_hash = NULL;
+    free(bender_auto_workload_path_tag);
+    bender_auto_workload_path_tag = NULL;
 }
 
 /* Write the companion record for a just-published profile. Non-replayable
  * runs are recorded with :replayable false and a reason: never silently
  * promoted, never silently dropped. */
-static void bender_auto_workload_write(const char *profile) {
+static int bender_auto_workload_write(const char *dest) {
     BenderTable *rec;
     BenderArray *args;
     BenderBuffer *joined;
@@ -4510,8 +4558,9 @@ static void bender_auto_workload_write(const char *profile) {
     int i;
     char path[4096];
     FILE *f;
-    if (!bender_auto_workload_armed || NULL == profile || '\0' == *profile) return;
-    if (strlen(profile) + sizeof(".workload") > sizeof(path)) return;
+    int ok = 0;
+    if (!bender_auto_workload_armed || NULL == dest || '\0' == *dest) return 0;
+    if (strlen(dest) + 1 > sizeof(path)) return 0;
     /* argv[0] is the binary; the workload is what follows, exactly as the
      * explicit --pgo path records it. */
     args = bender_array(bender_auto_workload_argc);
@@ -4531,6 +4580,12 @@ static void bender_auto_workload_write(const char *profile) {
                     *c == '"' || *c == '\'' || *c == '\\')
                 reason = "unquotable-argv";
         }
+    }
+    if (bender_auto_workload_effect && NULL == reason) {
+        static char effect_reason[64];
+        snprintf(effect_reason, sizeof(effect_reason), "side-effect-%s",
+                 bender_auto_workload_effect_name ? bender_auto_workload_effect_name : "unknown");
+        reason = effect_reason;
     }
     if (bender_auto_workload_stdin) {
 #if defined(_WIN32)
@@ -4577,6 +4632,12 @@ static void bender_auto_workload_write(const char *profile) {
                     bender_wrap_number((double) bender_auto_workload_image));
     bender_table_put(rec, bender_ckeywordv("stdout-bytes"),
                     bender_wrap_number((double) bender_auto_workload_out));
+    bender_table_put(rec, bender_ckeywordv("path-tag"),
+                    bender_auto_workload_path_tag
+                    ? bender_cstringv(bender_auto_workload_path_tag)
+                    : bender_wrap_nil());
+    bender_table_put(rec, bender_ckeywordv("wall-ms"),
+                    bender_wrap_number((double) (bender_auto_now_ms() - bender_auto_workload_start_ms)));
     bender_table_put(rec, bender_ckeywordv("source-hash"),
                     bender_auto_workload_src_hash
                     ? bender_cstringv(bender_auto_workload_src_hash)
@@ -4590,17 +4651,53 @@ static void bender_auto_workload_write(const char *profile) {
     text = bender_buffer(0);
     bender_gcroot(bender_wrap_buffer(text));
     bender_formatb(text, "%j", bender_wrap_table(rec));
-    snprintf(path, sizeof(path), "%s.workload", profile);
+    snprintf(path, sizeof(path), "%s", dest);
     f = fopen(path, "wb");
     if (NULL != f) {
-        fwrite(text->data, 1, (size_t) text->count, f);
+        ok = (size_t) text->count == fwrite(text->data, 1, (size_t) text->count, f);
         fputc('\n', f);
-        fclose(f);
+        if (0 != fclose(f)) ok = 0;
     }
     bender_gcunroot(bender_wrap_buffer(text));
     bender_gcunroot(bender_wrap_table(rec));
     bender_gcunroot(bender_wrap_buffer(joined));
     bender_gcunroot(bender_wrap_array(args));
+    return ok;
+}
+
+/* AI-authored: publish a run's evidence so a reader that sees the profile
+ * always finds its workload record: the record is written first (to a private
+ * name derived from the exclusive .pending reservation) and installed without
+ * replacement, and only then is the profile linked in. If either no-replace
+ * install loses a race, nothing of ours stays behind. */
+static int bender_auto_workload_publish(const char *pending, const char *completed) {
+    char wl[4100], tmp[4100];
+    if (strlen(completed) + sizeof(".workload") > sizeof(wl) ||
+            strlen(pending) + sizeof(".workload") > sizeof(tmp)) return 0;
+    snprintf(wl, sizeof(wl), "%s.workload", completed);
+    snprintf(tmp, sizeof(tmp), "%s.workload", pending);
+    if (!bender_auto_workload_write(tmp)) { remove(tmp); remove(pending); return 0; }
+#if defined(_WIN32)
+    if (!MoveFileA(tmp, wl)) {
+        if (INVALID_FILE_ATTRIBUTES != GetFileAttributesA(completed) || !DeleteFileA(wl) ||
+                !MoveFileA(tmp, wl)) { remove(tmp); remove(pending); return 0; }
+    }
+    if (!MoveFileA(pending, completed)) { remove(wl); remove(pending); return 0; }
+#else
+    if (0 != link(tmp, wl)) {
+        /* An existing record next to an absent profile is an orphan (an
+         * interrupted publish or a removed profile): replace it once. A record
+         * beside a live profile belongs to that profile: leave it alone. */
+        struct stat st;
+        if (0 == stat(completed, &st) || 0 != unlink(wl) || 0 != link(tmp, wl)) {
+            unlink(tmp); unlink(pending); return 0;
+        }
+    }
+    unlink(tmp);
+    if (0 != link(pending, completed)) { unlink(wl); unlink(pending); return 0; }
+    unlink(pending);
+#endif
+    return 1;
 }
 
 /* AI-authored: sanitizer builds keep full teardown on the exit path by
@@ -4682,8 +4779,31 @@ static void bender_deinit_impl(int for_exit) {
                     ? 50L : strtol(msenv, NULL, 10);
                 int64_t elapsed = bender_auto_workload_armed
                     ? bender_auto_now_ms() - bender_auto_workload_start_ms : 0;
-                if (bender_profile_total_calls() < mincalls && elapsed < minms)
+                if (bender_profile_total_calls() < mincalls && elapsed < minms) {
                     dump = 0;
+                    /* A run too small to qualify leaves a marker; after
+                     * BENDER_AUTO_PGO_SMALL_RUNS of them for these sources the
+                     * launcher stops profiling (they never will qualify). */
+                    if (bender_auto_profile_output && bender_auto_workload_src_hash) {
+                        const char *dot = strstr(bender_auto_profile_output, ".jdn.");
+                        if (dot) {
+                            char marker[4200];
+                            int i;
+                            for (i = 0; i < 3; i++) {
+                                FILE *mf;
+                                snprintf(marker, sizeof(marker), "%.*s.small-%s-%d",
+                                         (int) (dot + 4 - bender_auto_profile_output),
+                                         bender_auto_profile_output,
+                                         bender_auto_workload_src_hash, i);
+                                mf = fopen(marker, "rb");
+                                if (mf) { fclose(mf); continue; }
+                                mf = fopen(marker, "wb");
+                                if (mf) fclose(mf);
+                                break;
+                            }
+                        }
+                    }
+                }
             }
             if (dump) {
                 bender_profile_dump(pout);
@@ -4704,18 +4824,10 @@ static void bender_deinit_impl(int for_exit) {
                                 memcpy(completed + len - 8, ".jdn", sizeof(".jdn"));
                             }
                             /* No replacement: a parallel first run or builder
-                             * may already have installed the base profile. */
-#if defined(_WIN32)
-                            if (MoveFileA(pout, completed)) bender_auto_workload_write(completed);
-                            else remove(pout);
-#else
-                            /* Only the writer that actually published the
-                             * profile describes it: a lost race must not
-                             * attach this run's workload to another dump. */
-                            if (0 == link(pout, completed))
-                                bender_auto_workload_write(completed);
-                            unlink(pout);
-#endif
+                             * may already have installed the base profile. Only
+                             * the writer that actually published the profile
+                             * describes it (see bender_auto_workload_publish). */
+                            bender_auto_workload_publish(pout, completed);
                             free(completed);
                         }
                     }
@@ -4728,9 +4840,11 @@ static void bender_deinit_impl(int for_exit) {
      * sidecar for this run. A published dump already unlinked/moved it, but
      * a run below the minimum-call floor (or one whose collector was stopped
      * or whose publication failed) would otherwise leave an empty reservation
-     * behind on every run. The name carries this process's pid, so removing
-     * it can never touch another collector's file; ENOENT is the normal
-     * already-published case. Explicit BENDER_PROFILE_OUT paths are never
+     * behind on every run. The reservation was created exclusively by this run
+     * (a per-pid name for forced runs, a per-slot name for slot runs), so
+     * removing it can never touch another live collector's file: a slot
+     * reservation is only ever taken by one process at a time. ENOENT is the
+     * normal already-published case. Explicit BENDER_PROFILE_OUT paths are never
      * auto outputs and are never removed here. */
     if (bender_auto_profile_output) {
         size_t len = strlen(bender_auto_profile_output);

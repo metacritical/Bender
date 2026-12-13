@@ -795,7 +795,7 @@
 # this run's exact argv, so it hands it to the VM, which publishes a
 # companion <profile>.workload record next to the profile it writes.
 (buffer/push-string out "void bender_profile_auto_workload(int argc, char **argv, unsigned long image_bytes);\n")
-(buffer/push-string out "void bender_profile_auto_source_hash(const char *tag);\n")
+(buffer/push-string out "void bender_profile_auto_source_hash(const char *tag, const char *path_tag);\n")
 (buffer/push-string out "#ifndef BENDER_NO_PGO\n")
 (buffer/push-string out
   ```
@@ -821,6 +821,9 @@
   #endif
   #ifndef BENDER_AOT_SRC_HASH
   #define BENDER_AOT_SRC_HASH "" /* untagged build: no evidence slots */
+  #endif
+  #ifndef BENDER_AOT_PATH_TAG
+  #define BENDER_AOT_PATH_TAG ""
   #endif
   #ifndef BENDER_AOT_EVIDENCE_SLOTS
   #define BENDER_AOT_EVIDENCE_SLOTS 3
@@ -978,6 +981,17 @@
 #ifdef BENDER_AOT_TRAINED
           if (!force) path[0] = '\0';
 #endif
+          /* Three runs of these sources that were too small to qualify:
+           * they never will, so stop paying for profiling them. */
+          if (path[0] != '\0' && !force && BENDER_AOT_SRC_HASH[0] != '\0') {
+              char probe[4096];
+              int s, smalls = 0;
+              for (s = 0; s < 3; s++) {
+                  snprintf(probe, sizeof(probe), "%s.small-%s-%d", path, BENDER_AOT_SRC_HASH, s);
+                  if (BENDER_AOT_PROBE(probe)) smalls++;
+              }
+              if (smalls >= 3) path[0] = '\0';
+          }
           if (path[0] != '\0' && (force || !BENDER_AOT_PROBE(path) || slot >= 0)) {
               bender_aot_mkdirp(dir);
               { /* Reserve a private destination for every collector. */
@@ -1011,7 +1025,7 @@
                     * can replay it through the same parity gate as --pgo. */
                    bender_profile_auto_workload(argc, argv, bender_aot_image_len);
                    if (BENDER_AOT_SRC_HASH[0] != '\0')
-                       bender_profile_auto_source_hash(BENDER_AOT_SRC_HASH);
+                       bender_profile_auto_source_hash(BENDER_AOT_SRC_HASH, BENDER_AOT_PATH_TAG);
                }
           }
       }
