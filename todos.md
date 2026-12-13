@@ -62,6 +62,11 @@ Profile facts:
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
 
+Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
+- [ ] I1. Idiomatic Clojure-style ports of every extended benchmark (`let`, `reduce`, `->>`, `doseq`, lazy seqs, destructuring, tail calls; no `var`/`set`/`while`) as first-class ports next to the imperative ones; measure the gap per row.
+- [ ] I2. Close the gap in the compiler: `doseq`/`dotimes`/`reduce` over `range` become counted native loops; `map`/`filter`/`->>` chains fuse into one loop (moved up from E2); closures passed to `reduce`/`map` are inlined (S1, S6); `if-let`/destructuring cost nothing.
+- [ ] I3. Rewrite the existing benchmark ports, tests and examples Clojure-style once I2 closes the gap (part of E3).
+
 Using the facts (AOT and JIT alike):
 - [ ] P4. Speculation with guards plus safe deopt to the VM, guided by static and profiled types, including arrays and records. Shares deopt with Goose #9.
 - [ ] P5. Profile- and analysis-driven code generation: unboxing, inlining, specialisation choices.
