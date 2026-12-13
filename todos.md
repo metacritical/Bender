@@ -18,8 +18,12 @@ Independent now:
 - [x] #4 Type-driven compact layouts, closed after measuring (`8eb7cc0c8`)
 - [x] #5 Arena page return (`31703a613`)
 - [x] #6 Fiber stack windows / shrink (`9678ab1ae`)
-- [ ] #7 Scoped arenas
-- [ ] #8 Narrow index links
+- [~] #7 Scoped arenas: design merged (`6ab5f94aa`, docs/internals/goose-scoped-arenas-design.md). Compiler-marked loop scopes, bulk reset of young pages at scope exit, compile-time allowlist + barrier check + exit check; automatic. Expected binarytrees −3 to −5% instructions, −10 to −20% time. Implementation waits for G1 Step 5 (same marking cost) and a rerun of the probe; kill if binarytrees gains <3% instructions and <8% quiet time.
+- [~] #8 Narrow index links: design merged (`6ab5f94aa`, docs/internals/goose-narrow-index-links-design.md). Measured: per-node cost is ~30× C today, so link width is not yet on the critical path.
+  - [ ] Form A, automatic 32-bit record links (+ 24 B / 40 B size classes): deferred until #2 step 9 lands; build only if generated code shows ≥4% cycles.
+  - [ ] Form B, index pools: folded into #3 `defcolumns`; a library feature, not used in the binary-trees panel rows (rules forbid custom pools).
+- [ ] G4 Allocator: the fast path declines while the promoted-page free list is non-empty (≈12% of binarytrees time in the slow path). Prefer bump allocation; measure.
+- [ ] G5 lru spends ≈13% in the cross-owner write-barrier path although it runs on one fiber. Find why and fix.
 - [~] G1 Nursery pages + bump allocation (design rev 2 reviewed and merged `473fb2dc0`)
   - [x] Step 1a + Step 1: unlisted young pages, bulk reset, promotion in place (merged `c5ced4c0c`). Instructions vs master: binarytrees native −9.7%, lru native −4%, merkletrees native −3.2%, every other row flat.
   - [ ] Follow-up: verify-only assert that a strict/proc fiber never bumps onto a young page (`gc_alloc_fast.h` non-plain path).
@@ -77,6 +81,8 @@ Using the facts (AOT and JIT alike):
 - [ ] B8. Remaining refusals: "branch condition is number not bool" and "slot mixes nil/long/array".
 
 ## 4. Measurement and infrastructure
+
+- [ ] D0. Native binaries profile every run unless `BENDER_NO_PROFILE=1` is set, even when built with `--no-auto-pgo`: binarytrees 25.0 G → 42.3 G instructions (+69%). Pre-existing (also at `06a5e9079`). Panels set the variable, so panel numbers were not affected; ordinary users were. Fix in progress.
 
 - [ ] D1. Add the real Benchmarks Game set (fasta, binary-trees, mandelbrot, revcomp, k-nucleotide, regex-redux) to the Julia panel.
 - [ ] D2. Re-profile the slow programs after every step (sampling plus `native-skip` reasons).
