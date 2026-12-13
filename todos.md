@@ -60,6 +60,7 @@ Static facts:
 Profile facts:
 - [x] P1. Ordinary runs record reusable profiles; the third build of unchanged sources uses PGO automatically (merged `8ce584543`).
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
+- [ ] P10. Cheap profiling: a default build profiles its first 4 runs (base + 3 evidence slots) at +70–80% instructions (binarytrees 42.5 G vs 24.8 G; lru 179 G vs 98 G). Count calls at function entry and edges on back-edges only, or sample 1 in N; keep the PGO suite's recorded data equivalent.
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
@@ -88,7 +89,7 @@ Using the facts (AOT and JIT alike):
 
 ## 4. Measurement and infrastructure
 
-- [ ] D0. Native binaries profile every run unless `BENDER_NO_PROFILE=1` is set, even when built with `--no-auto-pgo`: binarytrees 25.0 G → 42.3 G instructions (+69%). Pre-existing (also at `06a5e9079`). Panels set the variable, so panel numbers were not affected; ordinary users were. Fix in progress.
+- [x] D0. `--no-auto-pgo` native binaries profiled every run unless `BENDER_NO_PROFILE=1` was set (binarytrees 42.3 G vs 24.8 G instructions). Pre-existing; panels set the variable. Fixed (merged `24ae61f10`).
 
 - [ ] D1. Add the real Benchmarks Game set (fasta, binary-trees, mandelbrot, revcomp, k-nucleotide, regex-redux) to the Julia panel.
 - [ ] D2. Re-profile the slow programs after every step (sampling plus `native-skip` reasons).
