@@ -32,9 +32,10 @@ Independent now:
 - [ ] #13 Top-pointer caching (bump pointer kept in a register / local; builds on G1)
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [ ] G3 Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
-- [~] #2 C-layout records (`defrecord`), 8 of 10 steps done
-  - [ ] step 10: record versions of binarytrees, merkletrees, lru and nbody, alongside the current versions
-  - [ ] step 9: native typed field reads (needs 3.B1)
+- [~] #2 C-layout records (`defrecord`), 9 of 10 steps done
+  - [x] step 10: record versions of binarytrees, merkletrees, lru and nbody, alongside the current versions (merged `1d38d34a1`; `bench/micro/extended/records-compare.sh`). Records cut memory 20–35% on the allocation-heavy rows. Instructions vs current, native: binarytrees 0.967, merkletrees 1.364, lru 1.038, nbody 13.0 (the native tier refuses record params/returns and loops, so record nbody runs as bytecode).
+  - [ ] Follow-up: merkletrees records cost 37% more; check keyword field access (`(node :hash)`) vs index.
+  - [ ] step 9: native typed field reads (needs 3.B1): record-typed params/returns in the native ABI, `:f64` field access in loops (needs B2 for nbody's loops)
 - [~] #3 Packed columns: measured and merged; the `defcolumns` API is not built
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
