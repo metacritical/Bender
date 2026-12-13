@@ -76,7 +76,12 @@ Tasks:
 - [ ] #8 Narrow index links
 - [ ] #13 Top-pointer caching (with the native bump allocator)
 - GC track, chosen by the owner on 2026-12-13 to run alongside B:
-  - [~] G1 Nursery pages + bump allocation (design rev 2 reviewed and merged `473fb2dc0`; Step 1 implementation in progress): young objects allocated by pointer increment, reclaimed in bulk at minor collections. Includes #13.
+  - [~] G1 Nursery pages + bump allocation (design rev 2 reviewed and merged `473fb2dc0`): young objects allocated by pointer increment, reclaimed in bulk at minor collections. Includes #13.
+    - [x] Step 1a + Step 1: unlisted young pages, bulk reset, promotion in place (merged `c5ced4c0c`). Instructions vs master: binarytrees native −9.7%, lru native −4%, merkletrees native −3.2%, every other row flat; coro-prime-sieve back to master after the resume-check inline fix.
+    - [ ] Follow-up: verify-only assert that a strict/proc fiber never bumps onto a young page (`gc_alloc_fast.h` non-plain path).
+    - [ ] Follow-up: return young pages outside the arena (Linux fallback) beyond the reserve cap; today they are retained up to the peak count.
+    - [ ] Steps 2–5 per the design.
+  - [ ] G3 Guard against inliner flips in `run_vm`: twice an allocator fast-path change made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count check (coro-prime-sieve, merkletrees, binarytrees native) or a symbol check that these helpers are not out-of-line calls in `run_vm`.
   - [ ] G2 Minor-time reclamation + finalizer timing: free dead young objects during minor collections. Part of G1's minor collector, or straight after it.
 - [ ] #12 Compact closure captures (S6)
 - [~] #10 Bounds-check elimination: whole-nest loops done; general BCE not done (S4)
