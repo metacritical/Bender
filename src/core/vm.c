@@ -933,8 +933,23 @@ static Bender bender_binop_call(const char *lmethod, const char *rmethod, Bender
     }
 }
 
-/* Forward declaration */
-static BenderSignal bender_check_can_resume(BenderFiber *fiber, Bender *out, int is_cancel);
+/* Forward declaration of the full check (errors, messages: out of line). */
+static BenderSignal bender_check_can_resume_full(BenderFiber *fiber, Bender *out, int is_cancel);
+/* AI-authored: the resume opcodes' check, kept as a small inline test of the
+ * all-clear case so it stays inlined into run_vm whatever the inliner's budget
+ * (it was a call per resume once the allocator fast path grew); every other
+ * case takes the full function, which recomputes and reports. */
+static inline BenderSignal bender_check_can_resume(BenderFiber *fiber, Bender *out, int is_cancel) {
+    if (BENDER_LIKELY(bender_vm.stackn < BENDER_RECURSION_GUARD &&
+            (NULL == bender_vm.fiber || !(fiber->gc.flags & BENDER_FIBER_EV_GCFLAG_ROOT)))) {
+        BenderFiberStatus st = bender_fiber_status(fiber);
+        if (!(st == BENDER_STATUS_ALIVE || st == BENDER_STATUS_DEAD ||
+                (st >= BENDER_STATUS_USER0 && st <= BENDER_STATUS_USER4) ||
+                st == BENDER_STATUS_ERROR))
+            return BENDER_SIGNAL_OK;
+    }
+    return bender_check_can_resume_full(fiber, out, is_cancel);
+}
 /* P3.6: walk the resume chain for shared-stack fibers parked mid-C
  * (child links verified intact — a stale link means that ancestor
  * already unwound normally). Self excluded (the suspender abandons
@@ -3629,7 +3644,7 @@ static int bender_fiber_chain_has_shared(BenderFiber *fiber) {
     return 0;
 }
 
-static BenderSignal bender_check_can_resume(BenderFiber *fiber, Bender *out, int is_cancel) {
+static BenderSignal bender_check_can_resume_full(BenderFiber *fiber, Bender *out, int is_cancel) {
     /* Check conditions */
     BenderFiberStatus old_status = bender_fiber_status(fiber);
     if (bender_vm.stackn >= BENDER_RECURSION_GUARD) {
