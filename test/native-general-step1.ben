@@ -11,12 +11,12 @@
   (fn rec [n] (if (= n 0) [rec k] (let [r (rec (- n 1))] [(r 0) k]))))
 
 # ---- recursion depth: past the old edge cap (16), at and past NF_DEPTH_MAX --
-(defn depth [n] (if (= n 0) 0 (+ 1 (depth (- n 1)))))
-(defn sumto [n] (if (= n 0) 0 (+ n (sumto (- n 1)))))
-(defn fibr [n] (if (< n 2) n (+ (fibr (- n 1)) (fibr (- n 2)))))
+(defn depth [n] (let [a @[n]] (if (= (a 0) 0) 0 (+ 1 (depth (- (a 0) 1))))))
+(defn sumto [n] (let [a @[n]] (if (= (a 0) 0) 0 (+ n (sumto (- (a 0) 1))))))
+(defn fibr [n] (let [a @[n]] (if (< (a 0) 2) n (+ (fibr (- n 1)) (fibr (- (a 0) 2))))))
 
 # ---- tail calls: frame replace into a light callee, self tail loop --------
-(defn t3 [n] (if (= n 0) 0 (+ 1 (t3 (- n 1)))))
+(defn t3 [n] (let [a @[n]] (if (= (a 0) 0) 0 (+ 1 (t3 (- n 1))))))
 (defn t2 [n] (if (< n 0) (+ 0 (t2 (+ n 1))) (t3 n)))
 (defn t1 [n] (if (< n 0) (+ 0 (t1 (+ n 1))) (t2 n)))
 (defn tboom [n] (if (= n 0) (error "tail-boom") (+ 1 (tboom (- n 1)))))

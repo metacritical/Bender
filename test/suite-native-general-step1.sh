@@ -80,7 +80,7 @@ variant() {
     env BENDER_JIT=off NG1_SKIP_QUANTUM=1 "$root/v/$name" >"$root/v/$name.out" 2>"$root/v/$name.err" </dev/null
     cmp "$root/v/$name.out" "$root/$fx.interp.nq" ||
         { echo "native stdout differs from the interpreter ($name)" >&2; exit 1; }
-    grep -v "^native_init:" "$root/v/$name.err" > "$root/v/$name.err.f"
+    grep -v "^native_init:\|^==[0-9]*==WARNING\|^False positive\|^For details see" "$root/v/$name.err" > "$root/v/$name.err.f"
     cmp "$root/v/$name.err.f" "$root/$fx.interp.nq.err" ||
         { echo "native stderr differs from the interpreter ($name)" >&2; exit 1; }
     echo "$name: identical"

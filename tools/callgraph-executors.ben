@@ -124,7 +124,7 @@
   under outdir. Returns the emitted ids. The full tier is the default of
   --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out. Ids in
   `claimed` belong to a generated recursive executor and are skipped.`
-  [cout outdir &opt claimed]
+  [cout outdir &opt claimed recursive-ok]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:
@@ -529,6 +529,8 @@
   (def light-taken @{})
   (each id executors (put light-taken id true))
   (each id (keys (or claimed {})) (put light-taken id true))
+  # The generated recursive executors (native-recursive) keep their definitions.
+  (each id (keys (or recursive-ok {})) (put light-taken id true))
   (each id (range (length defs))
     (def lnm (string (or (((get defs id) :d) :name) "")))
     (when (get ffi-alias-names lnm) (put light-taken id true))

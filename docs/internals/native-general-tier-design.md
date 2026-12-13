@@ -1,6 +1,6 @@
 # General native tier: tagged-value ABI, resumable native loops, speculation, and whole-program shape analysis
 
-**AI-authored design document (agent-generated). Revision 2, 2026-12-13.** Nothing here is implemented yet.
+**AI-authored design document (agent-generated). Revision 2, 2026-12-13.** Step 1 is implemented on `perf/native-gen-step1` (see "Step 1 implementation notes" at the end); everything else is not.
 
 The project owner set the goal: Bender should be as fast as Julia and approach C/Rust on the extended (Benchmarks Game style) suite, while staying a safe dynamic language with an embedded VM. The owner also set the to-do items covered here (B1, B2, B3 and S1–S3 of `todos.md`), the order "design doc, then strong-model review, then implementation", and the decisions recorded in §9. The design, the probes and every estimate are agent work.
 
@@ -702,3 +702,15 @@ The native tier needs these from the separate GC design:
 | 13 | `infer.ben` facts are guarded, not hard; fix the Step 4 gate | **Accepted.** The gate is replaced by disagreement adjudication plus the forced-check differential (§5.3, §6.3). |
 | 14 | Don't bump the epoch per collection; constant callees shouldn't depend on it | **Accepted** (§2.4, §2.5). The existing executors keep their own epoch use. |
 | 15 | Storm bit in per-VM or atomic storage; only unboxed returns in C locals; no per-call telemetry in IEPs | **Accepted** (§4.3, §2.1, §2.2). |
+
+## 12. Step 1 implementation notes (agent-implemented)
+
+Deviations from section 6.1, with reasons:
+
+1. **Constant callees use a per-call descriptor guard, not an attach-time check.** In AOT images module-level callees are loaded through upvalues (`ldu`), not constants, and descriptor attach is lazy and cyclic for mutual calls. The guard (`def->native_code == &descriptor`, about 8 instructions) is sound in every attach order. Self calls through `lds` have no guard.
+2. **No GC check after a light call returns.** Every allocating op in a light body is followed by its own `nf_gate`, so nothing can be newly due on return. Allocation accounting is the VM's; collection timing may differ (section 2.3).
+3. **`lds` is lowered only by the light tier.** The old executor eligibility (`loop-executor-plan.ben`) is unchanged; loop functions with `lds` (merkletrees `check`) are served by the light tier, which supports backward jumps with the VM's poll.
+4. **Selection** excludes any function with a call it cannot close (unknown cfunctions, higher-order calls); such functions stay in the VM or the old tiers.
+5. **Quantum budget 1** cannot run a whole program (the VM re-trips its re-executed poll forever), so the suite uses budgets 2 and 3.
+6. `native_calls_ok` is also refreshed at every native entry (covers NV2 and the cross-thread attach count); writers hooked: trace/untrace, profile start/stop, breakpoint writes (sticky). The shift-contract blocker of `binary-trees-native-refusal-analysis.md` no longer applies at this base: `loop-executor.ben` already emits contract 2 for shift words.
+7. Closure callees (upvalues) are admitted for light descriptors in `native_call_enter` (each `ldu` re-validates its env).
