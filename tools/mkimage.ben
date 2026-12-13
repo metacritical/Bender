@@ -973,6 +973,11 @@
                   if (!BENDER_AOT_PROBE(probe)) { slot = s; break; }
               }
           }
+          /* A binary built through the parity gate is already trained:
+           * unforced runs of it do not profile at all (BENDER_AOT_TRAINED). */
+#ifdef BENDER_AOT_TRAINED
+          if (!force) path[0] = '\0';
+#endif
           if (path[0] != '\0' && (force || !BENDER_AOT_PROBE(path) || slot >= 0)) {
               bender_aot_mkdirp(dir);
               { /* Reserve a private destination for every collector. */

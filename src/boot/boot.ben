@@ -7583,7 +7583,9 @@
             # mismatch; the auto path falls back to unoptimized (never
             # break the build for a stale cache).
             (do (def candidate (string out ".pgo-tmp"))
-              (aot-run-cc [;ccbase candidate])
+              # The gated binary is trained: it must not keep profiling its runs.
+              (aot-run-cc [;(array/slice ccbase 0 (- (length ccbase) 1))
+                           "-DBENDER_AOT_TRAINED=1" "-o" candidate])
               (def actual (string ndir "/actual.out"))
               (for idx 0 (length gate-records)
                 (def rec (gate-records idx))
