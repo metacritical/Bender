@@ -1,0 +1,43 @@
+# AI-authored (agent-generated) record variant of binarytrees.ben (Goose #2 step 10).
+# Same algorithm and output; the tree node is a two-field `defrecord` (32 bytes)
+# instead of a two-slot array (48 bytes). Leaves have nil children.
+# Usage: bender binarytrees-records.ben N
+
+(defrecord Node [l r])
+
+(defn bottom-up-tree [depth]
+  (if (= depth 0)
+    (Node nil nil)
+    (Node (bottom-up-tree (- depth 1)) (bottom-up-tree (- depth 1)))))
+
+(defn item-check [tree]
+  (if (tree :l)
+    (+ 1 (item-check (tree :l)) (item-check (tree :r)))
+    1))
+
+(defn main [&]
+  (def n (scan-number (get (dyn :args) 1 "10")))
+  (def min-depth 4)
+  (def max-depth (if (> min-depth n) min-depth n))
+  (def stretch-depth (+ max-depth 1))
+
+  (var stretch (bottom-up-tree stretch-depth))
+  (print (string "stretch tree of depth " stretch-depth
+                 "\t check: " (item-check stretch)))
+  (set stretch nil)
+
+  (def long-lived (bottom-up-tree max-depth))
+
+  (var d min-depth)
+  (while (<= d max-depth)
+    (def iterations (blshift 1 (+ (- max-depth d) min-depth)))
+    (var check 0)
+    (for i 0 iterations
+      (set check (+ check (item-check (bottom-up-tree d)))))
+    (print (string iterations "\t trees of depth " d "\t check: " check))
+    (+= d 2))
+
+  (print (string "long lived tree of depth " max-depth
+                 "\t check: " (item-check long-lived))))
+
+(os/exit (do (main) 0))
