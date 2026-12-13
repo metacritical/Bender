@@ -88,7 +88,7 @@
   (string "<!doctype html>\n<html lang=\"en\" data-theme=\"dark\"><head><meta charset=\"utf-8\">"
           "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
           "<meta name=\"theme-color\" content=\"#0a1a24\">"
-          "<title>" (md/escape title) " - " (md/escape (site :title)) "</title>"
+          "<title>" (if (= title (site :title)) (md/escape title) (string (md/escape title) " - " (md/escape (site :title)))) "</title>"
           "<link rel=\"icon\" type=\"image/svg+xml\" href=\"" mascot/favicon-uri "\">"
           "<link rel=\"stylesheet\" href=\"style.css\">"
           "<script>" assets/head-js "</script>"
