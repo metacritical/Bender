@@ -19,6 +19,7 @@
 (def- sa-sets @{})     # "def:slot" -> set-as-table of abstract objects
 (def- sa-top @{})      # "def:slot" -> true
 (def- sa-cells @{})    # "owner:env:slot" -> set
+(def- sa-cellsites @{})
 (def- sa-celltop @{})
 (def- sa-elem @{})     # sitekey -> set (callable elements)
 (def- sa-elemtop @{})
@@ -373,15 +374,18 @@
             (when (and (= 4 (length e)) (= :upvalue (e 0)))
               (let [ck (sa-cell-key cid (e 1) (e 2))]
                 (sa-union sa-cells ck (sa-slotset id (e 2)))
+                (sa-union sa-cellsites ck (sa-sites-of id (e 2)))
                 (when (get sa-top (sa-key id (e 2))) (sa-topify sa-celltop ck)))))))
       (= op 'lds) (sa-add sa-sets (sa-key id (ins 1)) (string "def:" id))
       (= op 'ldu)
       (let [ck (sa-cell-key id (ins 2) (ins 3))]
         (sa-union sa-sets (sa-key id (ins 1)) (get sa-cells ck))
+        (sa-union sa-sites (sa-key id (ins 1)) (get sa-cellsites ck))
         (when (get sa-celltop ck) (sa-topify sa-top (sa-key id (ins 1)))))
       (= op 'setu)
       (let [ck (sa-cell-key id (ins 2) (ins 3))]
         (sa-union sa-cells ck (sa-slotset id (ins 1)))
+        (sa-union sa-cellsites ck (sa-sites-of id (ins 1)))
         (when (get sa-top (sa-key id (ins 1))) (sa-topify sa-celltop ck)))
       (= op 'movn)
       (do (sa-union sa-sets (sa-key id (ins 1)) (sa-slotset id (ins 2)))

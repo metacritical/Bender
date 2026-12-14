@@ -52,6 +52,7 @@
 (def- st-ret @{})    # defid -> set of classes
 (def- st-rettop @{})
 (def- st-cells @{})  # "owner:env:slot" -> pipelined set (captures)
+(def- st-cellsites @{})
 (def- st-celltop @{})
 (def- st-elem @{})   # site -> set of element classes
 (def- st-elemtop @{})
@@ -255,6 +256,22 @@
       (put j 0 (- (j 0) 1)))
     (found 0)))
 
+(defn- st-elem-add [did cslot vslot]
+  (let [sites (st-sites-of did cslot)]
+    (if (or (nil? sites) (empty? sites))
+      (st-topify st-sitetop (st-key did cslot))
+      (eachp [s v] sites
+        (st-union st-elem s (st-slotset did vslot))
+        (when (get st-top (st-key did vslot)) (st-topify st-elemtop s))))))
+
+(defn- st-elem-read [did base dest]
+  (let [sites (st-sites-of did base)]
+    (if (or (nil? sites) (empty? sites) (get st-sitetop (st-key did base)))
+      (st-topify st-top (st-key did dest))
+      (eachp [s v] sites
+        (st-union st-sets (st-key did dest) (get st-elem s))
+        (when (get st-elemtop s) (st-topify st-top (st-key did dest)))))))
+
 (defn- st-call [id d pc ins cmap]
   (let [sop (ins 0)
         sup (get call-superops sop)
@@ -289,6 +306,11 @@
                            (string "site:core:" id ":" pc)))
               rc (when dest (st-add st-sets (st-key id dest) rc))
               true (when dest (st-topify st-top (st-key id dest)))))
+      (and dest (let [cs (st-slotset id (if (= op 'call) (norm 2) (norm 1)))]
+                  (and cs (not (get st-top (st-key id (if (= op 'call) (norm 2) (norm 1)))))
+                       (reduce (fn [a c] (and a (or (= c :record) (= c :array) (= c :tuple) (= c :table)))) true (keys cs))
+                       (= 1 (length args)))))
+      (st-elem-read id (if (= op 'call) (norm 2) (norm 1)) dest)
       (number? wid)
       (do (st-bind id wid args)
           (when dest
@@ -298,22 +320,6 @@
     (when (and (= op 'tcall) (number? wid))
       (st-union st-ret id (get st-ret wid))
       (when (get st-rettop wid) (st-topify st-rettop id)))))
-
-(defn- st-elem-add [did cslot vslot]
-  (let [sites (st-sites-of did cslot)]
-    (if (or (nil? sites) (empty? sites))
-      (st-topify st-sitetop (st-key did cslot))
-      (eachp [s v] sites
-        (st-union st-elem s (st-slotset did vslot))
-        (when (get st-top (st-key did vslot)) (st-topify st-elemtop s))))))
-
-(defn- st-elem-read [did base dest]
-  (let [sites (st-sites-of did base)]
-    (if (or (nil? sites) (empty? sites) (get st-sitetop (st-key did base)))
-      (st-topify st-top (st-key did dest))
-      (eachp [s v] sites
-        (st-union st-sets (st-key did dest) (get st-elem s))
-        (when (get st-elemtop s) (st-topify st-top (st-key did dest)))))))
 
 (defn- st-ins [id d pc ins cmap]
   (let [op (bc-compat/canonical-op (ins 0))]
@@ -336,10 +342,12 @@
                 (when (and (= 4 (length e)) (= :upvalue (e 0)))
                   (let [ck (st-cell-key cid (e 1) (e 2))]
                     (st-union st-cells ck (st-slotset id (e 2)))
+                    (st-union st-cellsites ck (st-sites-of id (e 2)))
                     (when (get st-top (st-key id (e 2))) (st-topify st-celltop ck))))))))
       (= op 'ldu)
       (let [ck (st-cell-key id (ins 2) (ins 3))]
         (st-union st-sets (st-key id (ins 1)) (get st-cells ck))
+        (st-union st-sites (st-key id (ins 1)) (get st-cellsites ck))
         (when (get st-celltop ck) (st-topify st-top (st-key id (ins 1)))))
       (= op 'movn)
       (do (st-union st-sets (st-key id (ins 1)) (st-slotset id (ins 2)))
@@ -369,6 +377,7 @@
       (= op 'setu)
       (let [ck (st-cell-key id (ins 2) (ins 3))]
         (st-union st-cells ck (st-slotset id (ins 1)))
+        (st-union st-cellsites ck (st-sites-of id (ins 1)))
         (when (get st-top (st-key id (ins 1))) (st-topify st-celltop ck)))
       (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
       (st-elem-read id (ins 2) (ins 1))
