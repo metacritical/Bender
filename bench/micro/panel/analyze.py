@@ -100,11 +100,11 @@ def analyze(samples, order, rows=ROWS, title='Julia micro-benchmark language pan
         def g(base):
             xs = [ratio(l, r, base) for r in rows]
             xs = [x for x in xs if x]
-            return (math.exp(sum(map(math.log, xs)) / len(xs)), len(xs)) if xs else (None, 0)
-        (gc, nc), (gj, _) = g('c'), g('julia')
+            return math.exp(sum(map(math.log, xs)) / len(xs)) if xs else None
+        gc, gj = g('c'), g('julia')
         gm[l] = (gc, gj)
         s = lambda x: 'n/a' if x is None else f'{x:.2f}'
-        lines.append(f'| {l} | {nc} | {s(gc)} | {s(gj)} |')
+        lines.append(f'| {l} | {len(med[l])} | {s(gc)} | {s(gj)} |')
     lines += [''] + modes_table('Eight-row suite', lambda r, c: med.get(c, {}).get(r), rows, langs)
     lines += ['', '### Peak resident set size (MiB, median over runs; whole process incl. runtime)', '',
               '| language | peak RSS MiB |', '|---|---|']
@@ -128,4 +128,6 @@ def analyze(samples, order, rows=ROWS, title='Julia micro-benchmark language pan
 
 if __name__ == '__main__':
     d = json.load(open(sys.argv[1]))
+    if 'suites' in d:
+        d = d['suites']['eight-row']
     print(analyze(d['samples'], d['order'])[0])

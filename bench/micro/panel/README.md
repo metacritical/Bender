@@ -18,7 +18,8 @@ across many languages and Bender, and prints the comparison. The benchmark sourc
 Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row[,extended]` (default: both), `--include-mt`, `--build-hl` (extended: builds HashLink `hl` from source for the HL/JIT arm),
 `--out DIR` (scratch/build/results dir, default `$TMPDIR/bender-micro-panel`), `--no-build-bender`.
 Output: tables on the terminal, plus `DIR/results.json` (samples, versions, commands, env, host,
-build status) and `DIR/table.md`. Re-render: `python3 bench/micro/panel/analyze.py DIR/results.json`.
+build status) and `DIR/table.md`. Re-render the eight-row tables with
+`python3 bench/micro/panel/analyze.py DIR/results.json`.
 
 Default languages: julia, c, rust, zig, go, swift, sbcl, javascript, luajit, python, java, haxe (HL/C),
 bender. **Fortran is vendored and builds, but is excluded from the default set** (user decision);

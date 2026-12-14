@@ -7,7 +7,7 @@ batch outputs. No observation from those different artifacts is imported here.
 from hashlib import sha256
 
 SOURCES = {
-    'bender':('bender/perf.ben','e060db3dffe01dab97f5fdc3ad1bf3c72257dc699577d0414bfa6f9c2c36cc4e'),
+    'bender':('bender/perf.ben','d48faf9a9654a64e6f603f90330a0d69eae468c86c522949c0f6639a58d911dc'),
     'julia':('julia/perf.jl','3b9f85363824195a6630ebef55b7972f2e9b81f031b67998b9b307506cb762a4'),
     'sbcl':('sbcl/perf.lisp','0d97aab7d838b39124425d31ada49926c6a165981a47488188444c785ba613e4'),
     'c':('c/perf.c','e8ef68f255cd0e0fd0032af293f93cbbba8b28349ddc9b14bb389febc4b765b8'),

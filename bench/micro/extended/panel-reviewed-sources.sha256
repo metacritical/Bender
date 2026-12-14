@@ -1,4 +1,5 @@
 # AI-authored: portable tracked subset of R31 reviewed sources and references.
+# suite.py review update: eight-row-only PGO does not expand an extended arm.
 4384808507f69f330cf344812da831904b7bb8a1fd18d7ef2ff72bf73989845d  binarytrees/bender/binarytrees.ben
 496ca91a34d53c770ec95de395dd8fde29a628836f4634729a14be318f8f9309  binarytrees/c/SOURCE.txt
 d8cb878b6138df4e12fb05289e4b4e27c3770853efe4547d423ceb03b3b11151  binarytrees/c/binarytrees.c
@@ -150,4 +151,4 @@ b1dbe3dd87a8f7e6cfe3d63a73c291de0cc29b09200401dc83285340a14eda86  spectral-norm/
 663a9e1d9b49e179016c12aa7310b1aebb6f86bad815f0c7591f2fe20b21c850  spectral-norm/rust/SOURCE.txt
 6cdae055900c66ffef52072ff079dab40d79e666131dd604e0bc118258e58b3a  spectral-norm/sbcl/1.cl
 d88b96f3bc91bcd43d9f04028cd19e66e054dfccadd1ad6982af9d484f62daea  spectral-norm/sbcl/SOURCE.txt
-8fdd133e1893039a7d51ee82212e21a7c2f1c6e516f70bf2f124f2e52e2db4ea  suite.py
+9d5d3412a8808aac4772c377139333865bdd955a11595e1b163cb6cba1d7c02f  suite.py
