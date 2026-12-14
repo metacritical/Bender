@@ -1,0 +1,40 @@
+# AI-authored regression suite: a major collection must not treat the
+# cross-fiber remembered set (xfb) as roots. Entries recorded by the write
+# barrier name containers that may already be dead; marking them in a major
+# resurrected those containers and everything they held for one more cycle,
+# so weak-keyed entries for dead values survived `gccollect`.
+#
+# This file must stay first-in-process (its own suite), because the leak
+# depended on heap layout: the same scenario inside the larger
+# suite-native-fiber.ben passed or failed depending on what ran before it.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# 1. Terminal fiber + helper assert: the original standalone failure of
+# suite-native-fiber.ben test 17.
+(let [terminal-fiber (fiber/new (fn [] (yield :ready) :done))
+      inputs (table/weak-keys 1)]
+  (assert (= :ready (resume terminal-fiber)) "park before final input")
+  ((fn []
+     (let [input @[:only-resume-argument]]
+       (put inputs input true)
+       (assert (= :done (resume terminal-fiber input)) "terminal result"))))
+  (gccollect)
+  (assert (= :dead (fiber/status terminal-fiber)) "fiber completed")
+  (assert (= :done (fiber/last-value terminal-fiber)) "terminal result retained")
+  (assert (= 0 (length inputs)) "major frees the dead resume input"))
+
+# 2. Many short fibers, each handed a fresh value: none may survive a major.
+(let [inputs (table/weak-keys 8)]
+  (doseq [i (range 32)]
+    (let [f (fiber/new (fn [] (yield :ready) :done))]
+      (resume f)
+      ((fn []
+         (let [input @[:value i]]
+           (put inputs input true)
+           (assert (= :done (resume f input)) "fiber done"))))))
+  (gccollect)
+  (assert (= 0 (length inputs)) "major frees every dead resume input"))
+
+(end-suite)
