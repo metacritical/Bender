@@ -1575,6 +1575,56 @@ required changes; each is its own commit.
    survived a full trace, and only majors free old objects, as before for
    leftovers on old-age pages); 3.4 and `bender_sweep_kind` now say so.
 
+### C.14 Step 5.5 preflight (agent-audited)
+
+- A sealed cursor still resolves to its original page via
+  `bender_young_top_page(top)`, even at page end. Sync, the read-only young
+  walk, and cursor validation all currently derive extent directly from
+  `young_top`. Change them together: the sealed cursor's true extent is
+  `bump`. Otherwise slack at the page end looks like births or slots.
+  After a refill the older aging page remains on `owner_prev`.
+- `bender_young_chain` currently retains only a reset cursor and detaches
+  every other cursor. Add an aging outcome distinct from reset and
+  promotion. Handle an aged head or interior page surviving a later
+  collection without dropping any retained links. Reset and reserve reuse
+  must clear the aging byte.
+- Only inspect children of freshly stamped holders on aging pages. The
+  current generational verifier does this for ordinary young slots;
+  `bender_gc_verify_young_holder` also has a legacy page-age fallback.
+  Keep `aging` separate from the slab's `age` and audit that callback for
+  non-generational partial collections. Header-only walks may still count
+  the full extent, which includes slots whose cleanup is deferred.
+- Minor tenure cannot use the major's stamp cleanup: the new old object
+  needs a zero stamp even with stamp logging disabled. Register reference
+  holders in the attached log before `bender_gen_minor_end`, which already
+  filters attached entries and detached work after both sweeps. Preserve
+  overflow escalation and the 5.4 major path.
+- Keep the owner and reclaim checks ahead of listed aging. A mark from a
+  different owner's scan is insufficient to move an object to the
+  shared old lists. Add exact first- and second-minor assertions, a newly
+  old holder with a younger child, and weak-overflow coverage before
+  qualifying runtime changes. Reuse the existing page fixture for
+  closed-cursor refill and stable pointer identity.
+
+The AI-authored Step 5.4 control capture used `7fdc7aa3c` (runtime
+`b030c67fd`), with profiling disabled. These are single-run whole-process
+diagnostics; they are not a candidate A/B or a cross-runtime comparison.
+
+| K5 workload | Retired instructions | Peak RSS | Majors (counter run) |
+|---|---:|---:|---:|
+| RSS-flat, 100K / 200K / 400K | 4.355 / 8.618 / 17.036 G | 29.53 / 29.53 / 29.73 MiB | 48 / 92 / 181 |
+| Spawn/exit, 200K in buckets of 5K | 3.836 G | 357.72 MiB | 3 |
+| Wave, 1M, lanes 0 / 11 | 22.037 / 42.863 G | 1,771.69 / 2,010.30 MiB | 4 / 29 |
+| Parked density, 1M (`bench/results/g1a-arena/density.ben`) | 18.102 G | 1,634.92 MiB | 5 |
+
+Both waves had the exact expected result. Each RSS-flat run ended with
+one registered PID. Major counts sum the root VM and worker lanes in
+separate instrumented runs; those copies and logs are in `counters/`.
+Commands and raw receipts are in
+`/private/tmp/bender-pgo-admission/build/g155-k5-baseline/`;
+`results.json` SHA-256:
+`1e6d634d97bc04d8a70ee6215bead54c6ff0e45b22159779f81fb25bf88c7460`.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required

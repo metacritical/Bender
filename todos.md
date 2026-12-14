@@ -134,3 +134,20 @@ Dependency order (2026-12-14):
 6. Cluster 2: S1–S3 with P4, then P3, P5–P7, then S4–S9, P8, P9.
 7. Cluster 3: B2, B8, B6, B4, B7 alongside, consuming cluster 2's facts.
 8. Measurement items as needed; E last.
+
+### Current ticket (2026-12-15)
+
+**G1 Step 5.5 — minor tenuring.** AI-authored work on `perf/gc-g1-step55`,
+in `/private/tmp/bender-pgo-admission`, based on local `master` `7fdc7aa3c`.
+First pin cursor closure, refill, and survivor identity in the young-page
+fixture. Then wire aging and exact promotion for plain-fiber pages, followed
+by aging of sweepable listed objects and remembered-log filtering. Retain the
+Step 5.4 fallback for non-generational and inexact sweeps. Qualify with the
+verifier and ASan suites, GC kill-switch, K4/K5, a GCC build, and matched
+instructions/RSS before review and integration.
+
+After 5.5, finish the Goose sequence above, starting with 5.6 and 5.7.
+Then finish S1/S2 fact validation and P10 recording before qualifying
+additional PGO consumers. Close extended P8 when its per-entry replay is
+verified. Keep Benchmarks Game and equivalent million-process measurements
+separate from the micro and extended panels.

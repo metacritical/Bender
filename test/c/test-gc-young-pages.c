@@ -22,6 +22,9 @@
  *    (bender-native-alloc.h) builds the runtime's object and, once synced,
  *    charges every counter exactly as the runtime constructor does
  *    (cfun_native_births).
+ * 8. Step 5.5 baseline: a partly live cursor page stops accepting native
+ *    births after a minor; its rooted object survives a refill, another
+ *    minor and a major.
  *
  * Run with BENDER_HEAP_VERIFY=1 (the Makefile target does): the heap
  * verifier recounts listed objects plus young extents against block_count,
@@ -229,6 +232,51 @@ static Bender cfun_fiber_minor(int32_t argc, Bender *argv) {
     return bender_wrap_nil();
 }
 
+/* AI-authored Step 5.5 fixture. Keep the liveness assertions independent
+ * of the policy: Step 5.4 lists the survivor on the first minor; Step 5.5
+ * will leave it on the closed young page until the second. */
+static Bender cfun_partial_cursor(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    BenderFiber *f = bender_vm.fiber;
+    for (int i = 0; i < 200; i++) (void) bender_array(2);
+    char **top = bender_young_native_cursor(f);
+    REQUIRE(top == f->young_top);
+
+    size_t size = sizeof(BenderArray) + 2 * sizeof(Bender);
+    BenderArray *live = bender_array(2);
+    BenderArray *dead = bender_array(2);
+    /* The first allocation can take the last slot on the preceding page. */
+    if (bender_slab_page_for(live) != bender_slab_page_for(dead)) {
+        live = dead;
+        dead = bender_array(2);
+    }
+    BenderSlabPage *page = bender_slab_page_for(live);
+    REQUIRE(NULL != page && page->cursor && page->kind == BENDER_PAGE_YOUNG);
+    REQUIRE(page == bender_slab_page_for(dead));
+    Bender root = bender_wrap_array(live);
+    bender_gcroot(root);
+    bender_array_push(live, bender_wrap_integer(42));
+    /* The dead sibling spills to separately allocated storage and refers
+     * to younger objects. A later sweep must deinit it without tracing it. */
+    for (int i = 0; i < 16; i++) bender_array_push(dead, bender_wrap_table(bender_table(0)));
+
+    bender_collect_fiber_minor(f);
+    REQUIRE(NULL == bender_native_young_array(f, top, 2, size));
+    BenderArray *fresh = bender_array(2);
+    Bender fresh_root = bender_wrap_array(fresh);
+    bender_gcroot(fresh_root);
+    bender_array_push(fresh, root);
+    bender_collect_fiber_minor(f);
+    bender_collect();
+    REQUIRE(bender_unwrap_array(fresh->data[0]) == live);
+    REQUIRE(bender_slab_page_for(live) == page);
+    REQUIRE(live->count == 1 && bender_unwrap_integer(live->data[0]) == 42);
+    bender_gcunroot(fresh_root);
+    bender_gcunroot(root);
+    return bender_wrap_nil();
+}
+
 static Bender cfun_global_minor(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
@@ -410,7 +458,9 @@ int main(void) {
     bender_def(env, "test/retire", bender_wrap_cfunction(cfun_retire), NULL);
     bender_def(env, "test/force-overflow", bender_wrap_cfunction(cfun_force_overflow), NULL);
     bender_def(env, "test/native-births", bender_wrap_cfunction(cfun_native_births), NULL);
+    bender_def(env, "test/partial-cursor", bender_wrap_cfunction(cfun_partial_cursor), NULL);
     run(env, "native-births", "(test/native-births)");
+    run(env, "partial-cursor", "(test/partial-cursor)");
     run(env, "survivors", scenario_survivors);
     run(env, "orphans", scenario_orphans);
     run(env, "weak-lost", scenario_weak_lost);
