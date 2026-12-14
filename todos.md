@@ -31,7 +31,7 @@ Independent now:
   - [ ] Steps 2–5 per the design.
 - [ ] #13 Top-pointer caching (bump pointer kept in a register / local; builds on G1)
 - [ ] G2 Minor-time reclamation + finalizer timing
-- [ ] G3 Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
+- [x] G3 (`make test-run-vm-inline`, part of `make test`; clang only) Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
 - [~] #2 C-layout records (`defrecord`), 9 of 10 steps done
   - [x] step 10: record versions of binarytrees, merkletrees, lru and nbody, alongside the current versions (merged `1d38d34a1`; `bench/micro/extended/records-compare.sh`). Records cut memory 20–35% on the allocation-heavy rows. Instructions vs current, native: binarytrees 0.967, merkletrees 1.364, lru 1.038, nbody 13.0 (the native tier refuses record params/returns and loops, so record nbody runs as bytecode).
   - [ ] Follow-up (diagnosed 2026-12-14): records cost 1.37× interpreted but ≈4.2× native on merkletrees: every record field read/write in function-level native code exits to the VM (`bender_native_container_call_fast` rejects abstract; `put` likewise). Fix: emit the `record_fast.c` probes (as loop executors already do) in native-gen-frame/ops, native-spec, native-inline, native-helper-body, loop-executor-call. Prerequisite of step 9.

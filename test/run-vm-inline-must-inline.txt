@@ -1,0 +1,17 @@
+# AI-authored: helpers that must be inlined into run_vm (src/core/vm.c).
+# test/run-vm-inline.py fails when run_vm contains a call to a symbol matching
+# any pattern below (fnmatch, applied to the symbol name without the leading
+# Mach-O underscore and without clone suffixes such as .llvm.N or .constprop).
+# Twice an allocator fast-path edit made clang stop inlining one of these,
+# costing 4-5% instructions in --native images with no test noticing.
+# Only list a helper that is inlined in the current build; the slow-path
+# fallbacks (bender_gcalloc_inline, bender_check_can_resume_full) are
+# intentionally out of line and must not be listed.
+
+# Allocator fast paths: BENDER_GC_ALLOC_FORCE_INLINE in src/core/gc_alloc_fast.h
+# (always_inline on clang/GCC, but a signature or attribute change can drop it).
+bender_gcalloc_fast*
+
+# Fast-path wrapper around the out-of-line bender_check_can_resume_full
+# (static inline, src/core/vm.c); it is on every fiber resume/cancel.
+bender_check_can_resume
