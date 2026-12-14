@@ -43,7 +43,7 @@ Independent now:
     - [ ] Non-tail record construction in the light tier: `lru-put`'s `(Entry ...)` is "call of an unresolved callee", so lru-records native (102.1G) stays above interpreted (91.9G). Needs the callee proven a record type (thunk binding analysis) so non-record calls do not become boundaries.
   - [ ] step 9: native typed field reads (needs 3.B1): record-typed params/returns in the native ABI, `:f64` field access in loops (needs B2 for nbody's loops)
     - Design (AI-authored, awaiting strong-tier review): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap (array variants bound bt −37%, mk −49%, lru −31%); nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G vs 357.6 G).
-- [~] #3 Packed columns: measured and merged; the `defcolumns` API is not built
+- [~] #3 Packed columns: only measured (explicit user code on parked `experiment/goose-memory-phase5` @ `15ffa1af4`), nothing on master. `defcolumns` design written (`docs/internals/defcolumns-design.md`: a defrecord of tvec columns, builder/`push!`/`freeze`, pure Bender in `lib/bender/columns.ben`, index pools = #8 Form B); open owner questions in its last section; not built
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
 - [ ] #11 Escape analysis / object elimination: local (intraprocedural) escape analysis first; whole-program version is 2.S5
