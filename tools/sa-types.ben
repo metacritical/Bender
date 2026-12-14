@@ -200,6 +200,29 @@
     (and s (not (get st-top (st-key did slot)))
          (= 1 (length s)) (get s :number))))
 
+(defn- st-callee-is-ctor [id d pc slot]
+  # writer-scan: callee slot's nearest straight-line writer is a call to
+  # core record/define (through mov copies)
+  (let [code (or (d :bytecode) @[]) j @[(- pc 1)] cur @[slot] found @[false]]
+    (while (and (>= (j 0) 0) (> (j 0) (- pc 41)) (not (found 0)))
+      (let [ins (code (j 0)) op (bc-compat/canonical-op (ins 0))]
+        (cond
+          (get flow-stop-ops op) (put j 0 -999)
+          (= op 'movn) (when (= (ins 1) (cur 0)) (put cur 0 (ins 2)))
+          (= op 'movf) (when (= (ins 2) (cur 0)) (put cur 0 (ins 1)))
+          (and (or (= op 'call) (= op 'call1) (= op 'callk) (= op 'calli))
+               (= (ins 1) (cur 0)))
+          (do (when (= (get (get core-call-map id) (j 0)) "record/define")
+                (put found 0 true))
+              (put j 0 -999))
+          (and (or (= op 'ldc) (= op 'clo) (= op 'lds) (= op 'ldu)
+                   (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
+               (= (ins 1) (cur 0)))
+          (put j 0 -999)
+          true nil))
+      (put j 0 (- (j 0) 1)))
+    (found 0)))
+
 (defn- st-call [id d pc ins cmap]
   (let [sop (ins 0)
         sup (get call-superops sop)
@@ -214,6 +237,16 @@
                (= sop 'calli) [nil]
                true (st-pending-from d (- pc 1) 0 @[]))]
     (cond
+      (and dest (st-callee-is-ctor id d pc (if (= op 'call) (norm 2) (norm 1))))
+      (do (st-add st-sets (st-key id dest) :record)
+          (let [site (string "site:ctor:" id ":" pc)
+                pend (st-pending-from d (- pc 1) 0 @[])]
+            (st-add st-sites (st-key id dest) site)
+            (if (= pend :spread)
+              (st-topify st-elemtop site)
+              (each s pend
+                (st-union st-elem site (st-slotset id s))
+                (when (get st-top (st-key id s)) (st-topify st-elemtop site))))))
       (and cn (= cn "record/define"))
       (when dest (st-add st-sets (st-key id dest) :function))
       cn
