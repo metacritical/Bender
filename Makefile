@@ -1429,12 +1429,16 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
+.PHONY: test-run-vm-inline
+test-run-vm-inline: $(BENDER_TARGET)
+	@if test -n '$(RUN)'; then echo 'run_vm inline gate: skipped (cross RUN build)'; else $(PYTHON) test/run-vm-inline.py $(BENDER_TARGET) '$(BUILD_CFLAGS)' '$(HOSTCC)'; fi
+
 # AI-authored: `make test` runs its gates in parallel. `test` itself only picks
 # a job count (see below) and re-invokes make on `test-all`. The fixture
 # targets and one log-capturing job per suite/example form the parallel group;
 # suites that need exclusive CPU run afterwards, one at a time (the serial
 # group, TEST_SERIAL_SUITES). Everything `make test` ran before still runs.
-test-parallel-group: test-gc-young-pages test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test-parallel-group: test-gc-young-pages test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-run-vm-inline test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-general-step1 test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
 
 # (TEST_SERIAL_SUITES, TEST_*_LOGS: defined with TEST_SCRIPTS above.)

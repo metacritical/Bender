@@ -132,6 +132,11 @@ this way.
   (in `.text`, outside the hot region). It is inert by default. A probe
   build is a layout control for gates: if a feature's effect is smaller than
   the spread across probe builds, it is not established.
+- `make test-run-vm-inline` (part of `make test`) disassembles `run_vm` and
+  fails if it calls any helper listed in `test/run-vm-inline-must-inline.txt`
+  (the allocator fast paths and `bender_check_can_resume`), which means clang
+  stopped inlining it. It prints `run_vm`'s size and out-of-line call count,
+  and skips non-clang, `-O0`, and cross builds.
 - `make test-layout` (part of `make test`) checks that `run_vm`'s address
   mod 4096 equals `BENDER_HOT_ENTRY_PHASE` (the default for the binary's
   target, or a `-DBENDER_HOT_ENTRY_PHASE=N` in the build flags) and, on Mach-O, that every `BENDER_HOT` function in the binary
