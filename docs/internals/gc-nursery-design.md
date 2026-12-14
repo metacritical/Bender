@@ -1338,6 +1338,16 @@ rows).
   generated code reloads `ytop[cls]` at every birth, since every allocating
   op is followed by `nf_gate`, which may reset or detach the cursor. See
   gc-module-map.md, "Young pages, Step 2".
+  *Measured (agent-run, 2026-12-14, base `master` `d3878098a`, both built
+  with `NATIVE_EXECUTORS=1`, instructions retired, minimum of 3):* native
+  binarytrees 16 15.06 G to 12.90 G (−14.3%), merkletrees 16 16.73 G to
+  14.73 G (−12.0%), lru −0.8%, json-serde −0.4%, the other extended rows and
+  perf.ben (native and interpreter) within ±0.1%. Peak RSS: trees +1.4% and
+  +1.8%, everything else within run-to-run noise. The interpreter's
+  binarytrees 16 runs the same 10 fiber minors and 3 majors as the base.
+  In the native profile the out-of-line `bender_gcalloc_inline_charge`
+  (about 9% self time at the base) is gone, and the remaining
+  `_tlv_get_addr` samples come from the marker (Step 0).
 - **Files.**
   - New: `src/core/gc_young_alloc.h` and `src/include/bender-native-alloc.h`.
   - Edited: `gc_alloc_fast.h` (shrinks), `array.c`, `bender.h` (the fiber
