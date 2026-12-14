@@ -8482,7 +8482,8 @@
       "src/core/gc_young_sweep.c"
       "src/core/gc_young_verify.c"
       # AI-authored (G1 Step 5): the remembered log.
-      "src/core/gc_remember.c"])
+      "src/core/gc_remember.c"
+      "src/core/gc_gen_verify.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

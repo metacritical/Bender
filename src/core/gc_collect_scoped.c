@@ -45,6 +45,7 @@
 #include "compile.h"
 #include "arena.h"
 #include "gc_minor_reclaim.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* Step 1.3 per-fiber minor: free only the target's young unmarked
@@ -237,6 +238,7 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
+    bender_gen_verify_invariant("fiber-minor-start"); /* AI-authored (G1 Step 5): V1 */
     if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
         bender_fiber_minor_last_kind = 0;
         bender_collect_minor();

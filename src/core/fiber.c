@@ -29,6 +29,7 @@
 #include "util.h"
 #include "arena.h"
 #include "fn_multi.h"
+#include "gc_gen_barrier.h"
 #endif
 
 #ifndef BENDER_WINDOWS
@@ -982,6 +983,8 @@ BENDER_HOT BENDER_HOT_LINE int bender_fiber_funcframe(BenderFiber *fiber, Bender
 /* If a frame has a closure environment, detach it from
  * the stack and have it keep its own values */
 BENDER_HOT static void bender_env_detach(BenderFuncEnv *env) {
+    /* G1 Step 5: only offset == 0 environments are tenured. */
+    if (BENDER_GEN_UNLIKELY(NULL != env && (env->gc.flags & BENDER_MEM_OLD))) bender_gen_env_detach_old(&env->gc);
     /* Check for closure environment */
     if (env) {
         /* AI-authored: validation can turn an untrusted env into the empty

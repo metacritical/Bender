@@ -96,6 +96,16 @@ typedef int (*BenderGenChildFn)(void *ctx, BenderGCObject *holder, BenderGCObjec
 int bender_gen_each_child(BenderGCObject *h, BenderGenChildFn fn, void *ctx);
 int bender_gc_holder_has_young(BenderGCObject *h);
 
+/* gc_gen_verify.c: the generational verifiers (design 6.1). */
+void bender_gen_old_foreach(void (*fn)(BenderGCObject *, void *), void *ctx);
+int bender_gen_verify_object(BenderGCObject *h, const char *when);
+int bender_gen_verify_log(const char *when);
+void bender_gen_verify_invariant(const char *when);
+int bender_gen_verify_complete_count(void);
+void bender_gen_verify_complete(void);
+void bender_gen_heap_verify(const char *where);
+void bender_gen_env_detach_old(BenderGCObject *env);
+
 /* The generational test of the typed entries (design 2.1): an old,
  * unremembered container that takes a non-old heap value is logged. Young
  * and listed-young containers, and already logged ones, pass on the first

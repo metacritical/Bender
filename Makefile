@@ -484,7 +484,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_young_pages.c \
 				   src/core/gc_young_sweep.c \
 				   src/core/gc_young_verify.c \
-				   src/core/gc_remember.c
+				   src/core/gc_remember.c \
+				   src/core/gc_gen_verify.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
@@ -1054,6 +1055,46 @@ test-gc-young-pages: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	done
 endif
 
+# AI-authored (G1 Step 5, docs/internals/gc-generational-step5-design.md
+# section 6): the generational barrier, the remembered log and the
+# verifiers, before anything tenures (commits 5.1-5.3). The program forges
+# the OLD bit on listed containers and stores through every fixed path, in
+# both arena modes under the heap and GC verifiers; a pinned-cap build runs
+# the overflow rules. Each mutant drops one rule and must make it fail. The
+# generated-text check requires the native scratch-tuple store to log an old
+# array and every executor file to carry the native alloc ABI guard.
+GEN_BARRIER_MUTANTS=DROP_ARRAY_BARRIER DROP_TABLE_BARRIER DROP_RECORD_BARRIER DROP_SCRATCH DROP_UPVALUE DROP_TOUCH FILTER_DROP_ALL
+.PHONY: test-gc-gen-barrier
+ifeq ($(BENDER_NO_AMALG),1)
+test-gc-gen-barrier:
+	@echo "SKIP $@: full-amalgamation fixture unsupported with BENDER_NO_AMALG=1 (not a modular pass)"
+else
+test-gc-gen-barrier: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	@mkdir -p build/gc-gen-barrier
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DGEN_BARRIER_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-gen-barrier.c $(CLIBS) -o build/gc-gen-barrier/ok
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) -DBENDER_GEN_TEST_REM_CAP=8 \
+		-DGEN_BARRIER_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-gen-barrier.c $(CLIBS) -o build/gc-gen-barrier/cap8
+	@for arena in 0 1; do for b in ok cap8; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/gc-gen-barrier/$$b || exit 1; \
+	done; done
+	@for m in $(GEN_BARRIER_MUTANTS) STALE_REMEMBERED; do \
+		cap=; test $$m = STALE_REMEMBERED && cap=-DBENDER_GEN_TEST_REM_CAP=8; \
+		$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) -DBENDER_GEN_TEST_$$m $$cap \
+			-DGEN_BARRIER_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+			test/c/test-gc-gen-barrier.c $(CLIBS) -o build/gc-gen-barrier/mutant-$$m || exit 1; \
+		if BENDER_LANES=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/gc-gen-barrier/mutant-$$m > build/gc-gen-barrier/mutant-$$m.out 2>&1; then \
+			echo "FAIL: gen barrier mutant $$m escaped test-gc-gen-barrier"; exit 1; \
+		else echo "gen barrier mutant $$m caught: $$(tail -1 build/gc-gen-barrier/mutant-$$m.out)"; fi; \
+	done
+	@$(RUN) ./$(BENDER_TARGET) test/tools/stage0-real-fixture/generate.ben build/gc-gen-barrier/mkscr.c
+	@grep -q 'bender_native_gc_remember(nxa_)' build/gc-gen-barrier/mkscr.c || { echo "FAIL: native mkscr does not log an old array"; exit 1; }
+	@grep -q '#if BENDER_NATIVE_ALLOC_ABI != 2u' build/gc-gen-barrier/mkscr.c || { echo "FAIL: generated executor lacks the alloc ABI guard"; exit 1; }
+	@echo "gen barrier: native mkscr logs old arrays; ABI guard present"
+endif
+
 # These internal fixtures require a full amalgamation (image-only output has
 # no internal definitions). Explicit unsupported skip is NOT modular coverage.
 ifeq ($(BENDER_NO_AMALG),1)
@@ -1441,7 +1482,7 @@ test-run-vm-inline: $(BENDER_TARGET)
 # targets and one log-capturing job per suite/example form the parallel group;
 # suites that need exclusive CPU run afterwards, one at a time (the serial
 # group, TEST_SERIAL_SUITES). Everything `make test` ran before still runs.
-test-parallel-group: test-gc-young-pages test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-run-vm-inline test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test-parallel-group: test-gc-young-pages test-gc-gen-barrier test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-run-vm-inline test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-general-step1 test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
 
 # (TEST_SERIAL_SUITES, TEST_*_LOGS: defined with TEST_SCRIPTS above.)

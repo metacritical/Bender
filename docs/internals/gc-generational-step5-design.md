@@ -1176,6 +1176,42 @@ directly. Its mutants are `DROP_ARRAY_BARRIER`, `DROP_TABLE_BARRIER`,
 containers are always fresh (above). The native `mkscr` emission is covered
 by the generated-text check of the same target, not by a run.
 
+## Appendix C. Implementation notes for 5.0–5.3 (agent-implemented)
+
+Recorded by the implementing agent for the reviewer of 5.4+. Each item is a
+place where the code differs from, or refines, the text above.
+
+1. **ABI bump in 5.0.** `BENDER_NATIVE_ALLOC_ABI` 2 and
+   `BENDER_NATIVE_FRAME_VERSION` 3 land with the header bits (5.0), not with
+   the log (5.2); the literal generator guard lands in 5.2 as planned.
+2. **Longjmp insurance flag.** Sections 3.2 and 4.4 conflict: the minor sets
+   `rem_overflow` at detach, but while it is set `bender_gc_remember` returns
+   at once, so tenure logging between detach and filter would be lost. The
+   code uses a separate `rem_detached` flag, set by `bender_gc_rem_detach`
+   and cleared by `bender_gc_rem_filter`. 5.4's minor entry points must test
+   `rem_overflow || rem_detached` (and V1 skips while either is set).
+3. **V2 form.** V2 (`bender_gen_verify_complete`) checks that the stamped set
+   plus the old set is closed under marking edges: every non-old child of
+   every old object (live or dead), and of every stamped non-old holder, is
+   stamped. With the roots marked, that implies the claim of 4.7 without a
+   second root enumeration (each minor kind has its own roots). It is not
+   wired to a collection yet, because no generational minor exists before
+   5.4; the C test exercises it directly.
+4. **V1 wiring.** V1 runs at the start of `bender_collect_minor` and
+   `bender_collect_fiber_minor` under `BENDER_GC_VERIFY` (cheap while the old
+   lists are empty). The after-rebuild call comes with the rebuild in 5.4.
+5. **Env proto stores are fresh** (appendix A): the `DROP_ENV_PROTO` mutant
+   has no failing test.
+6. **Tracked generated C.** `src/core/linalg_native_gen.c` is regenerated
+   (guard lines only; `test-linalg-native-fresh` requires it). The stage0
+   fixture was already stale at the base (poll-cache and inline-put lines);
+   it is regenerated and its hash updated. The two archived
+   `bench/results/current-game-aot-pgo-66192cee/*/native.c` files are
+   patched textually with exactly the generator's new lines, since that
+   build cannot be reproduced.
+7. **Old-list accounting** (`old_blocks`, `old_bytes`, `old_large_bytes`)
+   and `rem_peak` exist but nothing reports them to `gcstats` yet.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required

@@ -44,6 +44,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_gen_barrier.h"
 #endif
 
 void bender_sweep_weak_drop(void) {
@@ -427,6 +428,7 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
         abort();
     }
     bender_young_verify(where);
+    bender_gen_heap_verify(where); /* AI-authored (G1 Step 5) */
 }
 
 /* P3.5b deferred drain: after all lists are walked, splice parked

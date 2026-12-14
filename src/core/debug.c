@@ -585,6 +585,8 @@ BENDER_CORE_FN(cfun_debug_page_info,
               "GC introspection: the slab page holding heap value `x` as "
               "{:slab true :owner id :mixed bool :old bool :sweep-owner id}, "
               "or {:slab false} for immediates and malloc-large blocks. "
+              ":old-object (any heap value) is the header's generational OLD bit; "
+              ":old is the page's age. "
               ":sweep-owner is what owner-filtered (scoped) sweeps and the "
               "write barrier see: 0 for mixed or unowned pages.") {
     bender_fixarity(argc, 1);
@@ -609,8 +611,11 @@ BENDER_CORE_FN(cfun_debug_page_info,
     uint32_t owner = 0;
     int mixed = 0, old = 0;
     int slab = (NULL != obj) && bender_gc_page_info(obj, &owner, &mixed, &old);
-    BenderKV *kv = bender_struct_begin(5);
+    BenderKV *kv = bender_struct_begin(6);
     bender_struct_put(kv, bender_ckeywordv("slab"), bender_wrap_boolean(slab));
+    if (NULL != obj)
+        bender_struct_put(kv, bender_ckeywordv("old-object"),
+                bender_wrap_boolean((((BenderGCObject *) obj)->flags & BENDER_MEM_OLD) != 0));
     if (slab) {
         bender_struct_put(kv, bender_ckeywordv("owner"), bender_wrap_number((double) owner));
         bender_struct_put(kv, bender_ckeywordv("mixed"), bender_wrap_boolean(mixed));
