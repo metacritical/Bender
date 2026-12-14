@@ -1359,6 +1359,87 @@ differs from, or refines, the text above, or answers an item of C.8.
 11. `promoted-bytes` counts tenure at majors too; `bender_debug_find` scans
     the old object list for funcdefs.
 
+### C.11 Measurements of 5.4, and kill criterion K5 (agent-measured)
+
+Measured by the implementing agent on 2026-12-14, base `73be1264e` against
+the 5.4 commit, on a shared 16 GB machine with load 10-30 (instructions
+retired are the gate; wall time and the lane rows' RSS are noisy). Native
+rows are `--native --no-auto-pgo` AOT images run with `BENDER_NO_PROFILE=1`;
+gcstats come from the same runs. The trigger is unchanged in 5.4 (that is
+5.6), so peak RSS is not expected to fall yet.
+
+| row | mode | base insns | 5.4 insns | ratio | base RSS MB | 5.4 RSS MB | majors | minors | fiber minors | tenured |
+|---|---|---:|---:|---:|---:|---:|---|---|---|---:|
+| binarytrees 16 | native | 13.07 G | 12.21 G | 0.934 | 118.5 | 115.5 | 3/3 | 2/2 | 10/10 | 414105 |
+| binarytrees 16 | interp | 23.59 G | 22.98 G | 0.974 | 119.0 | 112.2 | 3/3 | 2/2 | 10/10 | 415837 |
+| binarytrees-records 16 | native | 12.00 G | 11.11 G | 0.926 | 79.8 | 79.1 | 2/2 | 2/2 | 10/10 | 405220 |
+| binarytrees-records 16 | interp | 23.62 G | 22.52 G | 0.953 | 77.4 | 77.3 | 2/2 | 2/2 | 10/10 | 405310 |
+| merkletrees 16 | native | 16.44 G | 14.84 G | 0.903 | 150.4 | 145.1 | 2/2 | 2/2 | 10/10 | 405175 |
+| merkletrees 16 | interp | 28.20 G | 26.43 G | 0.937 | 152.4 | 145.6 | 2/2 | 2/2 | 10/10 | 405199 |
+| merkletrees-records 16 | native | 17.99 G | 15.63 G | 0.869 | 95.7 | 94.5 | 3/3 | 3/3 | 15/15 | 415936 |
+| merkletrees-records 16 | interp | 36.85 G | 34.19 G | 0.928 | 92.5 | 94.5 | 3/3 | 3/3 | 15/15 | 413852 |
+| lru 1000 1e7 | native | 91.34 G | 91.48 G | 1.002 | 30.3 | 29.9 | 49/49 | 10/9 | 29/29 | 60792 |
+| lru-records | native | 77.45 G | 77.17 G | 0.996 | 29.4 | 28.6 | 58/58 | 23/22 | 43/43 | 69804 |
+| json-serde | native | 12.19 G | 12.15 G | 0.997 | 74.3 | 76.5 | 2/2 | 0/0 | 3/3 | 287316 |
+| nbody 8e6 | native | 27.38 G | 27.38 G | 1.000 | 11.6 | 11.3 | 0/0 | 0/0 | 0/0 | 0 |
+| nbody-records | native | 171.43 G | 171.52 G | 1.001 | 11.6 | 11.5 | 0/0 | 0/0 | 0/0 | 0 |
+
+K4 (barrier cost): lru +0.16%, lru-records -0.36%, json-serde -0.34%, all
+within the +1% budget. `BENDER_GC_GENERATIONAL=0` (an amalgamation build
+with the switch) reproduces the base's gcstats exactly on binarytrees 16
+(interpreter): 3 majors, 2 minors, 10 fiber minors, 15 pauses, 2108988
+blocks, 417264 live blocks, 7247 heap pages.
+
+**The million-process gates (K5).**
+
+| gate | base majors | 5.4 majors | base peak RSS | 5.4 peak RSS | note |
+|---|---:|---:|---:|---:|---|
+| rss-flat 100K / 200K / 400K | 48 / 92 / 181 | 48 / 92 / 181 | 31.4 / 31.6 / 31.3 MB | 31.2 / 31.2 / 31.1 MB | flat, instructions within 2% |
+| spawn-exit 200K | 3 | 3 | 378 MB | 376 MB | |
+| density 1M (lanes-1m-regression) | 31 | 31 | 1836 MB | 1831 MB | |
+| wave 1M, BENDER_LANES=11 | 29 | 29 | 1.04-1.46 GB | 1.37-1.72 GB | RSS varies run to run (3 runs each) |
+| wave 1M, BENDER_LANES=0 | **4** | **7** | 1.04-1.54 GB | 0.88-1.84 GB | majors stable over 3 runs each; RSS and instructions vary with load |
+
+**K5 fires on the wave's major count.** The cause is measured: at the end
+of the 5.4 run, gcstats report 1.60 M old objects and a remembered log of
+400454 entries, exactly the cap `max(64 Ki, old_blocks / 4)` of R5. Each
+waiting proc's closure environment holds its successor's proc handle, an
+abstract, which is never old (R4), so every tenured environment is a
+sticky log entry. The log reaches the cap, the rebuild overflows, and
+every following partial collection runs as a major (design 3.2). With
+the cap lifted (an amalgamation build with `-DBENDER_GEN_TEST_REM_CAP=4000000`)
+the same run makes 4 majors, as the base does, with a log of 574256
+entries, all sticky. So the extra majors come from decisions R4 and R5
+together, not from a defect of the 5.4 code: an overflow of the log by
+never-old children is not repaired by a major, whose rebuild overflows
+again.
+
+**Gates run on 5.4** (all green unless noted): clang `make -k test`
+(exit 0, the new mutants and checks of `test-gc-gen-barrier` included);
+`make test-callgraph-golden` (542 cases byte-identical); every
+`test/suite-gc-*.ben` under `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1
+BENDER_HEAP_VERIFY=1`; the same 22 suites with an ASan build (amalgamation,
+`-fsanitize=address -mllvm -asan-stack=0`), arena off and on;
+`test-gc-gen-barrier` and its cap-8 build under ASan, arena off and on
+(`test-gc-young-pages` cannot run under ASan at any commit: its native
+cursor case needs the inline young birth, which `BENDER_ARENA_ASAN` builds
+switch off in `bender_young_native_cursor`); heap-verify runs (with V1 and
+V2) of binarytrees, merkletrees and lru, array and record variants, VM and
+native, arena off and on; `test-gc-gen-native-mkscr` (native scratch tuple
+into an old array under the verifiers, generated-C mutant caught); a gcc-16
+`-fsyntax-only` compile of `build/c/bender.c` (no errors, no warning in the
+GC modules).
+
+Following the coordinator's rule (a fired kill criterion stops the work),
+5.5-5.7 are not implemented. Candidate remedies for the strong-tier review:
+(a) revise R5 so that the cap is at least the old generation
+(`max(64 Ki, old_blocks)`, 8 bytes per old object at most), since an
+overflow caused by sticky entries cannot be repaired by a major; (b) revise
+R4 and make proc handles (or abstracts without a `gcmark`) tenurable;
+(c) the design's K5 action, restricting generational marking to the root
+fiber and `ev/go` fibers until Step 4, which does not help this row, whose
+closures are allocated by the root fiber.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
