@@ -1,6 +1,6 @@
 # Records step 9: native record construction and typed field access
 
-AI-authored design (2026-12-14), agent-written. It covers Goose #2 step 9 (`todos.md`) and the open follow-up "non-tail record construction in the light tier". Owner decisions that bind it:
+AI-authored design (2026-12-14), agent-written. Revision 1 folds in the independent strong-tier review (§7). It covers Goose #2 step 9 (`todos.md`) and the open follow-up "non-tail record construction in the light tier". Owner decisions that bind it:
 
 - `def` constants get an identity check at attach time, and `var`/`:redef` bindings keep a per-call guard;
 - compiled code stays VM-bit-exact;
@@ -31,7 +31,11 @@ References: `records-design.md` (steps 1–10, §10 N1/N2), `native-general-tier
 A new tool module, `tools/native-record-bindings.ben`, builds a **record binding table** per unit, from bytecode only:
 
 - **(a) Constant callee:** `ldc k`, where `constants[k]` is a `:core/record-type` value. This happens in evaluated or JIT code; AOT thunks hold the `record/define` cfunction instead (`loop-executor-record.ben:18-23`). The structural key K is read from the type value: module, name, `record/fields`, and the kinds through a new reflection call or `ffi/layout`.
-- **(b) Module binding through an upvalue:** `ldu dst 0 S`, where all of these hold:
+- **(b) Module binding through an upvalue:** `ldu dst E S`, where (E, S) resolves to a slot of the unit's thunk frame, and all of the conditions below hold.
+
+  Do not assume that E = 0 names the thunk: in a nested closure, env 0 is the enclosing function. Resolve (E, S) through the funcdef environment chain (each def's `:environments` up to the thunk), or reuse the call map's existing `ldu` name resolution (`native-gen-select.ben:106-110`, `cmap`). An `ldu` that does not resolve to a thunk slot gets no entry.
+
+  The conditions:
   - in the unit's thunk, slot S has exactly one writer;
   - that writer is the result of a `call` whose callee is `ldc <record/define cfunction>` and whose three pushed arguments are `ldc` constants (a name string, a bracket tuple of field symbols and kinds, a module string);
   - no definition in the unit has a `setu` to (thunk, S).
@@ -47,9 +51,16 @@ The table also lists **every record type the program defines** (each K, with its
 
 The record descriptor is bound per image: each K is interned at `native_init` (§2.2), giving `nxr_desc_K`. The site guard is `bender_record_type_unwrap(callee) == nxr_desc_K`. It is exposed to generated code as `bender_record_native_type_desc(Bender)`: an abstract tag check, a type compare and one load, about 6 instructions plus a call.
 
-- **(a) `ldc` constant:** the identity is checked **once, when the descriptor attaches**, as the owner decided. The light descriptor records (constant index, K), and attach verifies it. The site has no per-call guard. Light descriptors have no attach-check list today (§12 deviation 1 replaced it with per-call guards), so C3 adds a small one. If the reviewer prefers not to add it, (a) uses the guard of (b).
-- **(b) `ldu` module binding:** **per-call guard.** No attach-time value exists: the thunk has not run when the descriptor attaches, and the same definition can be closed over by several environments, lanes or reloads. This repeats `native-general-tier-design.md` §12 deviation 1, for the same reason. The guard costs a few instructions against a construction of 50 or more. Open question Q1 asks whether the reviewer accepts this reading of the owner decision.
-- **Guard miss:** the code falls back to the existing dynamic path, `bender_record_native_ctor_admit(callee, …)`, and then to `NX_BOUNDARY(k)`. The callee is still a record, so this costs nothing in correctness. For a non-record value (only possible under (a) after an attach failure, which refuses the descriptor anyway) the result is a boundary.
+**Decision (review, Q1): a per-call guard for both (a) and (b).**
+
+- **(b) `ldu` module binding.** No attach-time value exists: the thunk has not run when the descriptor attaches, and the same definition can be closed over by several environments, lanes or reloads.
+- **(a) `ldc` constant.** It gets the same guard. No attach-check list is added to light descriptors.
+- This repeats `native-general-tier-design.md` §12 deviation 1, for the same reasons: the guard is sound in every attach order, and it costs a few instructions against a construction of 50 or more.
+- A per-environment one-shot latch is **rejected**: it would be mutable state shared across lanes.
+
+**Guard miss:** the code falls back to the existing dynamic path, `bender_record_native_ctor_admit(callee, …)`, and then to `NX_BOUNDARY(k)`. A non-record callee becomes a boundary.
+
+**Failed bind:** if the bind failed (§2.2), `nxr_desc_K` is NULL. Then the guard can never succeed (`bender_record_native_type_desc` returns a non-NULL descriptor or NULL, and NULL is never taken as a hit). The site always takes the dynamic admit, and its `if (!nxrd_)` boundary covers every remaining case.
 
 ### 1.4 Emission: admit → poll → construct → root → `nf_gate`
 
@@ -60,8 +71,8 @@ This goes in a new emitter module, `tools/native-gen-record.ben`, so that `nativ
   if (f->stack_overflowed || f->stacktop > f->maxstack
       || f->stacktop - f->stackstart != N) NX_BOUNDARY(k);       /* VM raises arity/overflow */
   const Bender *nxra_ = f->data + f->stackstart;
-  const void *nxrd_ = <guard> ? nxr_desc_K
-                      : bender_record_native_ctor_admit(nxcv_, N, nxra_);
+  const void *nxrd_ = (nxr_desc_K && bender_record_native_type_desc(nxcv_) == nxr_desc_K)
+                      ? nxr_desc_K : bender_record_native_ctor_admit(nxcv_, N, nxra_);
   if (!nxrd_) NX_BOUNDARY(k);
   /* admit: only when K has numeric fields (static), the scratch-store
      validation of record_fast.c:135-141, specialised per kind */
@@ -74,7 +85,18 @@ This goes in a new emitter module, `tools/native-gen-record.ben`, so that `nativ
 - **Admit before poll.** Admission has no effects, so a failed admit exits at `k` and the VM redoes the poll and the call. This is the order the tail constructor uses today.
 - **Root before gate.** The record is stored to slot A before `nf_gate`, and the tail form roots it in the dead callee slot. This follows d3878098a.
 - **Validation.** Numeric validation is per kind, with the kinds known statically. An all-`:value` type has no validation code.
-- **Inline construction (stage C4).** A new runtime helper, `bender_native_young_record(f, ytop, slab_class, obj_size, flags_word)`, bumps the fiber's young cursor. It builds exactly the header and the charge `bender_record_new` would (`gcalloc_inline_charge(BENDER_MEMORY_RECORD, obj_size, charge)`), like `bender_native_young_array`. On a NULL return the code calls `bender_record_native_ctor_new`. Birth stores take no barrier, as in `bender_array_n`. The stores use the static offsets checked at bind (§2.2).
+- **Inline construction (stage C4).** A GC-owned young-allocation helper, `bender_native_young_record(f, ytop, desc)`, lives next to `bender_native_young_array` (`bender-native-alloc.h` and its runtime side), not in record code.
+  - **It owns the whole header policy:**
+    - the memtype and id word;
+    - the ISOLATED page bit;
+    - the birth state that G1 Step 5 introduces (OLD/AGED; `gc-generational-step5-design.md`);
+    - the charge `bender_record_new` makes (`gcalloc_inline_charge(BENDER_MEMORY_RECORD, obj_size, charge)`);
+    - the work counters, including the `BENDER_WORK_COUNTING_FAST` accounting (`record.c:47`).
+
+    So header and birth rules stay in one place, and Step 5 changes one helper.
+  - **It declines (NULL)** when the cursor has no room, `cx->ytop` is NULL, or the helper does not cover the current configuration. The code then calls `bender_record_native_ctor_new`.
+  - **Stores:** birth stores take no barrier, as in `bender_array_n`. Generated code stores the fields at the static offsets checked at bind (§2.2).
+  - **Coordination:** C4 lands after G1 Step 5, or is rebased onto it with that owner's review.
 
 ## 2. Typed field access
 
@@ -95,27 +117,60 @@ BENDER_API uint32_t bender_record_native_bind(const char *module, const char *na
 The function interns K under the registry lock. It is idempotent: when the thunk later runs `record/define` with the same key, it gets the same id. It then compares the runtime layout with the compile-time offsets and size. It returns `(id << 16) | BENDER_RECORD_MEMTYPE`, or `UINT32_MAX` in any of these cases:
 
 - the layout differs (`BENDER_NO_NANBOX`, ILP32, a future layout change);
-- the type is on the malloc-large path (`slab_class < 0`);
-- the registry is full or interning fails.
+- the registry is full or interning fails;
+- the runtime is a `BENDER_TEST_RECORD_SLOW` build (`record_fast.c:28-34`), so the transcript gate `make test-record-fast` also disables every SST arm and keyed constructor.
 
-`native_init` calls it once per K and stores the results in `static uint32_t nxr_gw_K` (initialised statically to `UINT32_MAX`) and `nxr_desc_K`. Thread safety of this write is open question Q3.
+On every failure `*desc_out` is NULL.
+
+Large records (on the malloc-large path, `slab_class < 0`) are bound normally, and the bind reports the large flag in a second output. Their SST **reads** are emitted, since the size is known at compile time. Their `:value` **stores** are not emitted, and go to the probe (the large barrier tail, `bender_record_barrier_large`).
+
+**Order and threads (decision, Q2/Q3):**
+
+- `native_init` calls the bind once per K, eagerly, and stores the results in `static uint32_t nxr_gw_K` (initialised statically to `UINT32_MAX`) and `static const void *nxr_desc_K` (statically NULL).
+- These bind calls are emitted **before** `bender_cfuns` and `bender_native_registry_add` in `native_init` (`callgraph-native-lib.ben:535-570`), so no native code is reachable before its statics are set.
+- `native_init` runs exactly once, from the AOT `main` (`mkimage.ben:1035-1039`), after `bender_core_env` and before the image thunk and any lane or thread starts. So plain static stores suffice; the generated code carries a comment that states this rule.
+- If binding ever becomes lazy, it must publish through `BenderAtomicInt` release/acquire.
+- Eager interning is accepted (Q2). It registers types the program may never construct, which costs only type-id budget.
 
 **The guard (in `src/core/record_native.h`, which generated code includes):**
 
 ```c
-#define BENDER_RECORD_GUARD_MASK 0xFFFF00FFu  /* id bits 16..31 | memtype 0..7; not YOUNG/ISOLATED/epoch (gc.h:41-60) */
+#define BENDER_RECORD_GUARD_MASK (0xFFFF0000u | BENDER_GC_TYPE_MASK)  /* = 0xFFFF001Fu: id | memtype only */
 static inline uint32_t bender_record_guard(const void *payload)   /* = bender_abstract_guard_word, masked */
 ```
 
+**The mask keeps only the id (bits 16..31) and the memtype.** It must exclude every mutable GC bit:
+
+- YOUNG 0x100, DISABLED 0x200, ISOLATED 0x400 and the epoch (`gc.h:41-60`);
+- the G1 Step 5 bits in the low byte: REMEMBERED 0x80 and AGED 0x40 (the type mask narrows from 0xFF to 0x1F), and OLD 0x8000 (`gc-generational-step5-design.md:29-33,117-137`).
+
+A mask of `0xFF` in the low byte would make tenured or aged records miss silently.
+
+- **Until Step 5 lands:** `BENDER_GC_TYPE_MASK` is defined by Step 5. If C1 lands first, it defines the mask as `0xFFFF001Fu` with a static assert that every memtype is at most `0x1F`. Step 5 then replaces the literal with its macro.
+- **Static asserts** (next to `bender_record_id`, `record.h:93`):
+  - the mask excludes YOUNG, DISABLED, ISOLATED and `BENDER_MEM_EPOCH_MASK`;
+  - once Step 5 defines them, it also excludes OLD, REMEMBERED and AGED;
+  - `BENDER_RECORD_MEMTYPE & ~BENDER_GC_TYPE_MASK == 0`.
+- **ABI version:** `record_native.h` is part of the native ABI. It is tied to the native ABI or config version that Step 5 bumps, so a stale generated library with an old mask is refused at load.
+
+**Why nothing else can match:**
+
 - An ordinary abstract has `record_guard == 0` (`bender.h:1347-1351`), so its masked word is 0.
-- Every live record has memtype 14 in its low byte.
-- `UINT32_MAX` has bits 8..15 set, which the mask always clears. **So an unbound or refused entry can never match anything.** No separate "enabled" flag is needed.
-- The static assert sits next to `bender_record_id` (`record.h:93`).
+- Every live record has memtype 14 in its low bits.
+- `UINT32_MAX` has bits 5..15 set, which the mask always clears. **So an unbound or refused entry can never match anything.** No separate "enabled" flag is needed.
 
-**Site table:** a site qualifies when its key is a constant keyword: `callk` / `call1` with an `ldc` keyword argument, `get`/`in` with an `ldc` keyword, or `put` with an `ldc` keyword key. For field name f, the candidates are the program's record types that have a field f:
+**Site table:** a site qualifies when its key is a constant keyword. That covers:
 
-- ordered first by the local type fact (§2.4), then by declaration order;
-- capped at 4 entries; above that, the site gets no SST.
+- `callk` / `call1` with an `ldc` keyword argument (`(r :field)`);
+- `get`/`in` with an `ldc` keyword;
+- `put` with an `ldc` keyword key;
+- keyword-callee sites, `(:field r)`: a `call1` whose callee slot's nearest writer is `ldc <keyword>`. The VM sends these through method resolution to `bender_in`, so the arm must reproduce the VM's lookup order for a record receiver. C2 checks that against `call_nonfn` before emitting it.
+
+For field name f, the candidates are the program's record types that have a field f. **Decision (Q4):**
+
+- the cap is 4 candidates, in declaration order;
+- with more than 4, the site gets an SST only when a local fact (§2.4) narrows it to one type;
+- PGO ordering is out of scope for v1.
 
 Emitted arm (read, light frame), placed before the existing container path:
 
@@ -131,13 +186,13 @@ if (bender_checktype(x, BENDER_ABSTRACT)) {
 **Loads, by kind:**
 
 - `:value`: `memcpy(&out, p + off, sizeof(Bender))`.
-- Numeric kinds: `num_kind_load(KIND, p + off, 0, &out)` from `num_kind.h`, which native C already embeds, with a constant KIND that the compiler folds. A 0 result (a 64-bit integer past ±2^53) falls through to the probe, so the VM raises.
+- Numeric kinds: `num_kind_load(KIND, p + off, 0, &out)` from `num_kind.h`, which native C already embeds, with a constant KIND that the compiler folds. A 0 result (a 64-bit integer past ±2^53) falls through to the probe and then to the generic path, which decides the result. It may raise, or return a boxed int64 under `BENDER_INT_TYPES`; native code never guesses.
 
 **Stores, by kind:**
 
 - `:f64`: requires a number, then `memcpy`. It cannot fail otherwise (`num_kind.h:28-39`).
 - Other numeric kinds: `num_kind_store(KIND, …) == NUM_KIND_OK`. The function checks before it writes, so a miss mutated nothing.
-- `:value`: `if (!bender_gc_value_immediate(v) && vm->heap_strict_live) miss;`, then the store, then the barrier through an exported `bender_record_native_barrier(payload, v)`. That function is `bender_record_barrier` from `record_fast.h:31-38`; large records are excluded at bind. The light tier reads `cx->vm`. The loop executors use their existing VM pointer.
+- `:value`: `if (!bender_gc_value_immediate(v) && vm->heap_strict_live) miss;`, then the store, then the barrier through an exported `bender_record_native_barrier(payload, v)`. That function is a thin wrapper that calls `bender_record_barrier` (`record_fast.h:31-38`), so the `BENDER_TEST_RECORD_NO_BARRIER` mutant build still removes the barrier at SST sites. `test-record-gc-mutant` gains SST store sites (light frame and loop ladder), which the mutant must make fail. Large records keep their `:value` stores on the probe path. The light tier reads `cx->vm`. The loop executors use their existing VM pointer.
 - Every store commits the PC first, as `put` does today, so a barrier panic happens at a committed PC.
 
 **Where the arms go:**
@@ -155,21 +210,30 @@ if (bender_checktype(x, BENDER_ABSTRACT)) {
 - **Source of `:rec`:**
   - an entry value that a field use reads, guarded at entry against the site table's guard words;
   - or a container read whose result is used as a record receiver (`(bodies i)` in nbody), checked at the read: the element must be an ABSTRACT whose guard word is in the slot's candidate set, else the strip exits before the read.
-- **Why the payload pointer stays valid in the strip:**
+- **Candidates per receiver slot (v1):** a `:rec` slot must have **exactly one candidate type**, or candidates that **agree on offset and kind for every field the strip uses on that slot**. Then a matched guard fixes one layout for the whole region. Any other slot refuses the strip, which keeps the boxed ladder with its SST arms. nbody has one type.
+- **Lifetime of the payload pointer:**
   - the GC does not move objects;
   - a strip allocates nothing and runs no Bender code;
   - an object's type id never changes;
-  - so the payload pointer and the matched entry are valid until the slot is written again.
+  - so the payload pointer is valid until the slot is written again.
 
-  Each access therefore needs only the offset. Values are still re-read at every access, as for arrays.
-- **Reads:**
+  The payload pointer and the matched layout are **C locals of the strip**. They do not survive a strip exit: a re-entry re-runs the entry or container-read guards. This mirrors the container receivers of `native-loop-strip-recv.ben:20-24`. Values are still re-read at every access, as for arrays.
+- **Reads (strip slots are C doubles, `native-loop-strip-int.ben:5-7`):**
   - a `:f64` read is `double v; memcpy(&v, p + off, 8)`, then the safe-NaN canonicalisation of `bender_wrap_number_safe`, so the C double holds exactly the bits the VM would box;
-  - `:s32`/`:u32` and smaller integer fields read into the strip's int lane (`native-loop-strip-int.ben`);
-  - `:s64`/`:u64` reads exit before the PC when the value is past ±2^53.
-- **Writes:**
-  - a `:f64` write from a C double is a plain store (no barrier, no failure);
-  - an integer-kind write goes through `num_kind_store_integer`'s range test, else an exit before the PC;
-  - `:value` writes are not in strips in v1: they exit to the boxed op, which still has the SST arm.
+  - a `:f32` read widens to double and canonicalises NaN in the same way;
+  - `:s8` through `:u32` fields load as exact doubles, as `num_kind_load` does;
+  - `:s64`/`:u64` fields load as exact doubles, and the strip exits before the PC when the value is past ±2^53.
+- **Writes from a C double d, each reproducing `num_kind_store` (`num_kind.h:27-59`):**
+  - `:f64`: a plain store (no barrier, and it cannot fail);
+  - `:f32`: the same thresholds as `num_kind.h:29-39`, never a plain `(float)d`, which is undefined out of range:
+    - `d >= ldexp(1,128) - ldexp(1,103)` stores +INF, and the negative mirror stores −INF;
+    - otherwise `d > FLT_MAX` stores FLT_MAX, and the negative mirror stores −FLT_MAX;
+    - otherwise `(float)d`;
+  - integer kinds:
+    - first the exactness test `bender_checkint64range(d)` (otherwise `NUM_KIND_EXPECTED_EXACT_INTEGER`, `num_kind.h:42-48`);
+    - then the sign and magnitude split, then `num_kind_store_integer`'s range test;
+    - any failure exits before the PC without writing, and the boxed op raises.
+  - `:value` writes and reads are not in strips in v1 (decision, Q6). They exit to the boxed op, which still has the SST arm.
 - **Polls and exits** are unchanged. The existing chunked poll protocol already makes strips resumable, so **B2 is not needed**. B2 (Tier-A loop kernels as light bodies, `native-general-tier-design.md` §3, §6.5) would matter only to go beyond strip quality, for example to vectorise across bodies. The probe in §5 shows that strip quality equals the array port.
 
 The planner `native-loop-strip-plan.ben` is 596 lines, so it gets only one hook call: the read and write op tables consult `native-loop-strip-record` for keyword-keyed sites.
@@ -185,7 +249,7 @@ New module `tools/native-record-facts.ben`, one function:
 - **v1, local facts only:**
   - the receiver slot's nearest writer in the same block (`nearest-writer`, `native-gen-select.ben:70-84`) is a `:record-ctor` site of key K → `{:keys [K] :proven true}`;
   - otherwise nil, and the SST lists every candidate in declaration order.
-- **Use:** facts only order and narrow the SST. **v1 never drops a guard,** even for `:proven`. The win would be one compare, and keeping the guard keeps one code shape for every source. This follows review findings 12 and 13 of the general-tier design: interprocedural facts are guarded, not hard.
+- **Use:** facts only order and narrow the SST. **v1 never drops a guard,** even for `:proven` (decision, Q5). The win would be one compare, and keeping the guard keeps one code shape for every source. This follows review findings 12 and 13 of the general-tier design: interprocedural facts are guarded, not hard.
 - **Later, S2** (`static-analysis-handoff.md`, "slot is record type R") plugs in here through the facts sidecar:
   - S2 facts narrow the SST to one entry;
   - in IEPs only, after the forced-check differential exists, a proven fact may drop the abstract tag check, though never the guard-word compare, unless the owner decides otherwise.
@@ -198,7 +262,7 @@ New module `tools/native-record-facts.ben`, one function:
 - **Light frames (B1 Step 1).** IEP arguments and returns are tagged `Bender` values, and a record is an ordinary ABSTRACT value, so the tagged convention already carries records. Nothing changes; all the record functions in bt, mk and lru are already light (§5.1).
 - **Raw payload pointers** follow B1 §2.5 rule 3: legal only while the slot holding the tagged value is live. That is always true at an SST arm, where the pointer is computed from the slot value and used immediately.
 - **Tier-A refusal.** "Loop executors refuse record params/returns" in `todos.md` is Tier-A's refusal (`native-skip … loop requires resumable VM quantum polls`), which also applies to the array variant. The frame-executor strips serve that variant at port speed, so step 9 does not need Tier-A record slots.
-- **Tier-A record slots** (`records-design.md` §10 N2, `callgraph-tier-a-record.ben`) are **deferred**, not dropped. If B2 makes Tier-A loop kernels light bodies, a record parameter becomes a tagged parameter plus an entry guard against the SST guard word, with the raw payload in a C local. The bind and guard machinery here is the same, so N2 reuses it.
+- **Tier-A record slots** (`records-design.md` §10 N2, `callgraph-tier-a-record.ben`) are **deferred until B2, not dropped** (decision, Q7). If B2 makes Tier-A loop kernels light bodies, a record parameter becomes a tagged parameter plus an entry guard against the SST guard word, with the raw payload in a C local. The bind and guard machinery here is the same, so N2 reuses it.
 
 ## 3. Exactness
 
@@ -206,7 +270,9 @@ New module `tools/native-record-facts.ben`, one function:
 |---|---|
 | Errors | Every arm misses by falling through to today's path (probe, container path, boundary), so the VM raises with its own message and stack. Misses: not a record, a different type, unknown field (no SST entry), s64/u64 past ±2^53, rejected numeric store, `:value` heap store under a live strict heap, large record, unbound or refused key. The existing `suite-native-record-frame.sh` error and stack-trace diff is extended to SST sites and the non-tail constructor. |
 | Constructor errors | Arity is checked statically against the pushed count, so a mismatch is a boundary. Numeric arguments are validated before the poll, so a rejection is a boundary and the VM raises. The constructor never raises in native code. |
-| Redefinition | SST entries are keyed on the object's own type id, so they are correct for any binding state. A changed `defrecord` interns a new id, and old instances miss and go to the probe. Constructors: (a) is checked at attach, (b) is guarded per call; `var`/`:redef` are never admitted (1.2c). |
+| Redefinition | SST entries are keyed on the object's own type id, so they are correct for any binding state. A changed `defrecord` interns a new id, and old instances miss and go to the probe. Constructors: (a) and (b) are guarded per call; `var`/`:redef` are never admitted (1.2c). |
+| GC header bits | The guard compares only id and memtype (`0xFFFF0000u \| BENDER_GC_TYPE_MASK`). Promotion, aging, remembered, isolated and epoch bits never cause a miss, and never cause a false hit. |
+| Test switches | Under `BENDER_TEST_RECORD_SLOW`, the bind refuses every key (`UINT32_MAX`, NULL descriptor), so all native record fast paths are off. `BENDER_TEST_RECORD_NO_BARRIER` reaches SST stores through `bender_record_barrier`. |
 | Numeric stores | `num_kind.h` decides (shared with tvec, the VM and the probes). `:f32` uses its rounding thresholds. Integers use its range rules and must be exact integers. |
 | NaN | Loads canonicalise as `bender_wrap_number_safe`; a strip's C double holds those bits. |
 | GC barrier | `:value` store: store, then the barrier, with the PC committed. Numeric stores take none. Birth stores in the inline constructor take none (young, no safepoint between allocation and stores). |
@@ -266,7 +332,7 @@ AOT `--native --no-auto-pgo --no-jit`, run with `BENDER_NO_PROFILE=1 BENDER_LANE
 
 | Stage | Expected (instructions, native) | Kill / reshape if |
 |---|---|---|
-| C2: SST in light frames | mk −35..−45%, bt −20..−30%, lru −15..−25% | mk-records improves < 20% → find the remaining cost before going on |
+| C2: SST in light frames | mk −35..−45%, bt −20..−30%, lru −15..−25% | mk-records improves < 20% → find the remaining cost before going on. **Before gating C2,** measure how bt, mk and lru split their field operations between light frames and loop executors (`executor-global-stats`, per-tier counts). If loop executors carry a significant share, gate C2 and C5 together. |
 | C3: non-tail and keyed constructor | lru −2..−8% on top of C2 (lru-put light); bt and mk small (tail constructor loses its container attempt) | after C2, lru < 1% and no row > 1% → park C3 (keep the doc) |
 | C4: inline young record | bt and mk −3..−8% (≈15 M constructions × ~40 instructions) | < 2% on both → drop |
 | C5: loop-ladder SST | rows with record loops outside strips; micro 440 → ~60 per iteration | micro > 120 per iteration → reshape |
@@ -288,10 +354,26 @@ Each commit is gated by:
 
 | # | Commit | Files (new ≤ 500 lines) | Gate specific to it |
 |---|---|---|---|
-| C1 | Runtime binding and guards | `src/core/record_native.c` (~200), `src/core/record_native.h` (~80, included by generated C); `bender_record_native_bind`, `bender_record_native_type_desc`, `bender_record_native_barrier`; Makefile, `meson.build`, amalgamation (appended at the end) | `test/c/test-record-native.c`: bind is idempotent, the thunk's later `record/define` gives the same id, layout mismatch and large type give `UINT32_MAX`, `UINT32_MAX` never matches a record or an ordinary abstract, static assert on the mask. Nothing emitted yet, so golden is identical. |
-| C2 | Binding table and SST in light frames | `tools/native-record-bindings.ben` (~250), `tools/native-record-sst.ben` (~300), `tools/native-record-facts.ben` (~80); one call each from `native-gen-frame.ben` / `native-gen-ops.ben`; bind table in `native_init` (`callgraph-native-lib.ben`, a few lines) | New fixture `test/fixtures/native-record-sst.ben` plus a script, with every miss in §3 (a wrong type at an SST site, tvec and ordinary abstract receivers, unknown field, s64 past 2^53, `:u8` range, NaN payload, strict-heap `:value` store, a 600-byte record), compared with the VM including stack traces; mutant: SST guard forced true, and the suite must fail. |
+| C1 | Runtime binding and guards | `src/core/record_native.c` (~200), `src/core/record_native.h` (~80, included by generated C); `bender_record_native_bind`, `bender_record_native_type_desc`, `bender_record_native_barrier`; Makefile, `meson.build`, amalgamation (appended at the end) | `test/c/test-record-native.c`:
+- bind is idempotent, and the thunk's later `record/define` gives the same id;
+- a layout mismatch gives `UINT32_MAX` and a NULL descriptor;
+- under `BENDER_TEST_RECORD_SLOW`, every bind gives `UINT32_MAX` and NULL;
+- a large type reports its large flag;
+- `UINT32_MAX` never matches a record or an ordinary abstract;
+- a record's guard is unchanged after it is promoted (YOUNG cleared), and with the Step 5 bits set (OLD/AGED/REMEMBERED);
+- the static asserts on the mask hold. Nothing emitted yet, so golden is identical. |
+| C2 | Binding table and SST in light frames | `tools/native-record-bindings.ben` (~250), `tools/native-record-sst.ben` (~300), `tools/native-record-facts.ben` (~80); one call each from `native-gen-frame.ben` / `native-gen-ops.ben`; bind calls in `native_init`, before `bender_cfuns` and `bender_native_registry_add` (`callgraph-native-lib.ben`, a few lines) | New fixture `test/fixtures/native-record-sst.ben` plus a script, compared with the VM including stack traces. It covers every miss in §3:
+- a wrong type at an SST site, tvec and ordinary abstract receivers;
+- an unknown field, s64 past 2^53, `:u8` range, a NaN payload;
+- a strict-heap `:value` store;
+- reads and stores on a 600-byte record;
+- `(:field r)` sites.
+
+Mutants:
+- SST guard forced true: the suite must fail;
+- SST store sites added to `test-record-gc-mutant`: with no barrier, it must fail. |
 | C3 | `:record-ctor` classification | `tools/native-gen-record.ben` (~200; moves `emit-record-ctor` out of `native-gen-alloc.ben`); `native-gen-select.ben` +1 arm | `lru-put` light in `native-light.txt`; constructor errors (arity, numeric) under VM identity; a `:redef` binding and a `var` binding stay refused; a non-record `call` stays refused. |
-| C4 | Inline young record construction | `bender_native_young_record` in `record_native.c`; emitter in `native-gen-record.ben` | Allocation counts (`BENDER_ALLOC_COUNT`) equal to the VM's; `BENDER_GC_VERIFY` and nursery-oracle runs of the fixture. |
+| C4 | Inline young record construction (after G1 Step 5, or rebased onto it) | `bender_native_young_record` beside `bender_native_young_array`, GC-owned; emitter in `native-gen-record.ben` | Allocation counts (`BENDER_ALLOC_COUNT`) equal to the VM's; `BENDER_GC_VERIFY` and nursery-oracle runs of the fixture. |
 | C5 | Loop-ladder SST | `loop-executor-record.ben` (calls `native-record-sst`) | Micro probe; `suite-native-record-frame` loop half. |
 | C6 | Strip `:rec` receivers | `tools/native-loop-strip-record.ben` (~400); one hook in `native-loop-strip-plan.ben` and `native-loop-strip.ben` | Strip exactness fixture (NaN bits, `:f32` rounding, integer range exits, a type change between iterations, interrupts at the latch with budgets 2 and 3); nbody-records count of strips > 0. |
 | C7 | `todos.md` and `records-design.md` status | docs | – |
@@ -303,12 +385,15 @@ Each commit is gated by:
 - MSVC and GCC builds compile `record_native.c` through the existing source lists.
 - Generated C uses no extensions beyond those the strips already use.
 
-## 7. Open questions for the strong-tier reviewer
 
-1. **Q1, guard for upvalue bindings (1.3).** Is a per-call `bender_record_native_type_desc(callee) == desc` guard for (b) an acceptable reading of "def constants get an identity check at attach time"? The alternative is a per-closure-environment one-shot latch. It is cheaper by about 5 instructions per construction, but it is mutable state shared between lanes.
-2. **Q2, eager interning at image init.** Interning every program record type in `native_init`, before the thunk runs, registers types the program may never construct. It is observable only through the type-id budget (65,535; `BENDER_RECORD_MAX_TYPES`). Acceptable, or should binding be lazy, on the first miss under the registry lock with a release store?
-3. **Q3, thread safety of `nxr_gw_K`.** Is `native_init` guaranteed to run once per process before any lane thread runs native code? If not, the binding should be written with release/acquire through `BenderAtomicInt` (which is 32-bit, so it fits), or done under the registry lock with a "bound" byte.
-4. **Q4, SST cap and order.** Is a cap of 4 entries with declaration order right? A field name shared by more than 4 types in one program (`:x`, `:value`) loses its SST entirely; per-site receiver profiles (`vm_profile_receiver`) could order the entries under PGO. Should that be in scope?
-5. **Q5, keeping guards with `:proven` facts (2.4).** Is it right to keep the guard even for a local construction fact, so that the shape stays uniform? The alternative is to drop the abstract tag check and the guard where the slot's nearest writer is the constructor of the same block.
-6. **Q6, strip `:value` fields.** Should `:value` reads (a `:rec` slot that yields another record, for example a linked walk inside one loop) be in C6, or left to the boxed ladder? nbody does not need them.
-7. **Q7, Tier-A N2 deferral (2.5).** The probe shows the strips reach port speed for nbody. Does the reviewer agree that the N2 plan in `records-design.md` §10 is deferred until B2, not dropped?
+## 7. Review decisions (independent strong-tier review, 2026-12-14)
+
+The review approved the design with required changes, all folded in above: the guard mask (§2.2), strip numeric writes and the C-double slots (§2.3), strip receivers with one layout (§2.3), resolution of upvalue bindings (§1.2), the GC-owned inline constructor (§1.4), test switches and mutants (§2.2, §6), and the bind order in `native_init` (§2.2). The open questions were decided as follows:
+
+- **Q1, constructor guard:** a per-call guard for both (a) and (b). No attach-check list is added, and a per-environment latch is rejected (it would be mutable state shared across lanes).
+- **Q2:** eager interning at image init is accepted.
+- **Q3:** `native_init` runs exactly once, from the AOT `main` (`mkimage.ben:1035-1039`), after `bender_core_env` and before the image thunk and any lane or thread. So plain static stores suffice, given the bind order and a comment in the generated code. If binding ever becomes lazy, it must use `BenderAtomicInt` release/acquire.
+- **Q4:** a cap of 4 candidates, in declaration order. With more than 4, the site is emitted only when a local fact narrows it to one type. PGO ordering is out of scope for v1.
+- **Q5:** keep the guards even for `:proven` facts.
+- **Q6:** `:value` strip reads stay on the boxed ladder in C6.
+- **Q7:** Tier-A N2 is deferred until B2, not dropped.
