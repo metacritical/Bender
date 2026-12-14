@@ -22,19 +22,19 @@ Independent now:
 - [~] #8 Narrow index links: design merged (`6ab5f94aa`, docs/internals/goose-narrow-index-links-design.md). Measured: per-node cost is ~30× C today, so link width is not yet on the critical path.
   - [ ] Form A, automatic 32-bit record links (+ 24 B / 40 B size classes): deferred until #2 step 9 lands; build only if generated code shows ≥4% cycles.
   - [ ] Form B, index pools: folded into #3 `defcolumns`; a library feature, not used in the binary-trees panel rows (rules forbid custom pools).
-- [ ] G4 Allocator: the fast path declines while the promoted-page free list is non-empty (≈12% of binarytrees time in the slow path). Prefer bump allocation; measure.
+- [x] G4 Allocator: premise was stale (slow path ≈1.4% of binarytrees at `3204a7773`, not 12%). Landed bounded bump-before-holes for young births (`9588c13bc`): binarytrees −1.3%, merkletrees −1.1% instructions, RSS at parity (unbounded form rejected: json-serde RSS +43%). Real allocation cost now: out-of-line `bender_gcalloc_inline_charge` ≈9% and `_tlv_get_addr` for `bender_vm` ≈4% in native code → #13 / G1 Step 2.
 - [x] G5 lru spent ≈13% in the cross-owner write barrier: its long-lived tables sit on owner-0 pages from the hybrid phase (correct shared branch); the cost was two out-of-line generic page lookups. The barrier now reads slab state once and resolves arena pages inline (lru −6.3% instructions; merged `f9388f4e0`).
 - [~] G1 Nursery pages + bump allocation (design rev 2 reviewed and merged `473fb2dc0`)
   - [x] Step 1a + Step 1: unlisted young pages, bulk reset, promotion in place (merged `c5ced4c0c`). Instructions vs master: binarytrees native −9.7%, lru native −4%, merkletrees native −3.2%, every other row flat.
-  - [ ] Follow-up: verify-only assert that a strict/proc fiber never bumps onto a young page (`gc_alloc_fast.h` non-plain path).
-  - [ ] Follow-up: return young pages outside the arena (Linux fallback) beyond the reserve cap.
+  - [x] Follow-up: verify-only assert that no listed bump lands on a young page (`5dbcab772`; `-DBENDER_GC_ALLOC_VERIFY`, zero cost otherwise).
+  - [x] Follow-up: fallback (non-arena) young pages past the reserve cap are freed (`5097742f3`).
   - [ ] Steps 2–5 per the design.
 - [ ] #13 Top-pointer caching (bump pointer kept in a register / local; builds on G1)
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [ ] G3 Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
 - [~] #2 C-layout records (`defrecord`), 9 of 10 steps done
   - [x] step 10: record versions of binarytrees, merkletrees, lru and nbody, alongside the current versions (merged `1d38d34a1`; `bench/micro/extended/records-compare.sh`). Records cut memory 20–35% on the allocation-heavy rows. Instructions vs current, native: binarytrees 0.967, merkletrees 1.364, lru 1.038, nbody 13.0 (the native tier refuses record params/returns and loops, so record nbody runs as bytecode).
-  - [ ] Follow-up: merkletrees records cost 37% more; check keyword field access (`(node :hash)`) vs index.
+  - [ ] Follow-up (diagnosed 2026-12-14): records cost 1.37× interpreted but ≈4.2× native on merkletrees: every record field read/write in function-level native code exits to the VM (`bender_native_container_call_fast` rejects abstract; `put` likewise). Fix: emit the `record_fast.c` probes (as loop executors already do) in native-gen-frame/ops, native-spec, native-inline, native-helper-body, loop-executor-call. Prerequisite of step 9.
   - [ ] step 9: native typed field reads (needs 3.B1): record-typed params/returns in the native ABI, `:f64` field access in loops (needs B2 for nbody's loops)
 - [~] #3 Packed columns: measured and merged; the `defcolumns` API is not built
 
