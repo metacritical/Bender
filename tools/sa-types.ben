@@ -1,11 +1,13 @@
-# tools/sa-types.ben -- AI-authored S2 diagnostics (Stage 2, first increment).
-# Summarizes the existing whole-program numeric inference verdicts (pts/rts/
-# nnp/tshapes from tools/infer.ben, via callgraph-state) in Tier-A refusal
-# classes, to measure where the S2 powerset domain (design section 5) would
-# change verdicts. Diagnostics only: imported last by the driver (after all
-# user compiles and the emit-native oracle), prints only under
-# BENDER_SA_TYPES_REPORT. Design: docs/internals/static-analysis-design.md.
+# tools/sa-types.ben -- AI-authored S2 diagnostics (Stage 2).
+# Part 1 (census): summarize tools/infer.ben verdicts in Tier-A refusal
+# classes. Part 2 (powerset): flow-insensitive per-slot type SETS beside
+# infer (design docs/internals/static-analysis-design.md section 5,
+# first slice: constants, params via call sites, returns, mov copies;
+# captures/containers are TOP until later slices). Diagnostics only:
+# imported last by the driver, prints only under BENDER_SA_TYPES_REPORT.
 (import ./callgraph-state :prefix "")
+(import ./callgraph-walk :prefix "")
+(import ./bytecode-compat :as bc-compat)
 (import ./infer)
 
 (defn- sa-abi? [t] (infer/abi-hint-type? t))
@@ -43,3 +45,236 @@
            " ret-unproven=" (counts :ret-unproven)
            " shapes-closed=" (counts :shapes-closed) " shapes-open=" (counts :shapes-open)
            " nonneg-params=" (counts :nonneg-params))))
+
+# ---- S2 powerset slice -------------------------------------------------
+(def- st-sets @{})   # "def:slot" -> set of class keywords
+(def- st-top @{})
+(def- st-ret @{})    # defid -> set of classes
+(def- st-rettop @{})
+(def- st-box @{:changed false :rounds 0 :incomplete false})
+(var- st-done false)
+(def- st-numret
+  @{"math/floor" :number "math/ceil" :number "math/sqrt" :number
+    "math/abs" :number "math/pow" :number "math/hypot" :number
+    "math/fma" :number "int/to-number" :number "int/u64" :u64
+    "band" :number "bor" :number "bxor" :number "blshift" :number
+    "brshift" :number "brushift" :number "mod" :number "%" :number
+    "div" :number "+" :number "-" :number "*" :number "/" :number
+    "string/format" :string "length" :number
+    "print" :nil "prin" :nil "eprint" :nil "eprin" :nil})
+(def- st-arith
+  @{'add true 'sub true 'mul true 'div true 'divf true 'mod true 'rem true
+    'divim true 'addim true 'subim true 'mulim true
+    'band true 'bor true 'bxor true 'bnot true
+    'sl true 'sr true 'sru true 'slim true 'srim true 'sruim true
+    'bandim true 'borim true 'bxorim true
+    'addd true 'subd true 'muld true 'divd true})
+(def- st-eq-ops @{'eq true 'eqim true 'neq true 'neqim true})
+(def- st-cmp-ops
+  @{'lt true 'gt true 'lte true 'gte true 'ltim true 'gtim true
+    'ltu true 'gtu true 'cmp true})
+(def- st-dst-ops
+  @{'ldi 1 'ldc 1 'ldn 1 'ldt 1 'ldf 1 'len 1 'lazyp 1 'get 1 'in 1 'inim 1
+    'put 1 'puti 1 'call 1 'movn 1 'movf 2 'ldu 1
+    'add 1 'sub 1 'mul 1 'div 1
+    'mkarr 1 'mktup 1 'mkbtp 1 'mkbuf 1 'mkstr 1 'mkstu 1 'mktab 1})
+
+(defn- st-key [d s] (string d ":" s))
+
+(defn- st-add [m key cls]
+  (let [s (get m key)]
+    (if s
+      (unless (get s cls) (put s cls true) (put st-box :changed true))
+      (do (put m key @{cls true}) (put st-box :changed true)))))
+
+(defn- st-union [m dst src]
+  (when src (eachp [o v] src (st-add m dst o))))
+
+(defn- st-topify [m key]
+  (unless (get m key) (put m key true) (put st-box :changed true)))
+
+(defn- st-slotset [did slot] (get st-sets (st-key did slot)))
+
+(defn- st-const-class [d cidx]
+  (let [c (get (or (d :constants) @[]) cidx) t (type c)]
+    (cond (= t :number) :number
+          (= t :string) :string
+          (= t :boolean) :bool
+          (= t :nil) :nil
+          (= t :array) :array
+          (= t :table) :table
+          (= t :tuple) :tuple
+          (= t :function) :function
+          (= t :cfunction) :cfunction
+          (= t :keyword) :keyword
+          (= t :symbol) :symbol
+          (= t :buffer) :buffer
+          (= t :fiber) :fiber
+          true :top)))
+
+(defn- st-pending-from [d j scanned acc]
+  (let [code (or (d :bytecode) @[])]
+    (cond
+      (< j 0) (reverse acc)
+      (>= scanned 60) :spread
+      (let [ins (code j) op (bc-compat/canonical-op (ins 0))]
+        (cond
+          (= op 'push) (st-pending-from d (- j 1) (+ scanned 1) (array/push acc (ins 1)))
+          (= op 'push2) (st-pending-from d (- j 1) (+ scanned 1)
+                          (do (array/push acc (ins 2)) (array/push acc (ins 1)) acc))
+          (= op 'push3) (st-pending-from d (- j 1) (+ scanned 1)
+                          (do (array/push acc (ins 3)) (array/push acc (ins 2))
+                              (array/push acc (ins 1)) acc))
+          (get flow-stop-ops op) (reverse acc)
+          (or (= op 'call) (get call-superops op)) (reverse acc)
+          (get load-ops op) (st-pending-from d (- j 1) (+ scanned 1) acc)
+          true :spread)))))
+
+(defn- st-bind [caller tid args]
+  (when (number? tid)
+    (let [arity (or (((defs tid) :d) :arity) 0)]
+      (if (= args :spread)
+        (let [i @[0]]
+          (while (< (i 0) arity)
+            (st-topify st-top (st-key tid (i 0)))
+            (put i 0 (+ (i 0) 1))))
+        (let [i @[0]]
+          (each a args
+            (when (and a (< (i 0) arity))
+              (if (get st-top (st-key caller a))
+                (st-topify st-top (st-key tid (i 0)))
+                (st-union st-sets (st-key tid (i 0)) (st-slotset caller a))))
+            (put i 0 (+ (i 0) 1))))))))
+
+(defn- st-num-singleton? [did slot]
+  (let [s (st-slotset did slot)]
+    (and s (not (get st-top (st-key did slot)))
+         (= 1 (length s)) (get s :number))))
+
+(defn- st-call [id d pc ins cmap]
+  (let [sop (ins 0)
+        sup (get call-superops sop)
+        norm (if sup ['call (ins 1) (ins 2)] ins)
+        op (bc-compat/canonical-op (norm 0))
+        dest (when (= op 'call) (norm 1))
+        wid (get cmap pc)
+        cn (get (get core-call-map id) pc)
+        args (cond
+               (= sop 'call1) [(ins 3)]
+               (= sop 'callk) [nil]
+               (= sop 'calli) [nil]
+               true (st-pending-from d (- pc 1) 0 @[]))]
+    (cond
+      (and cn (= cn "record/define"))
+      (when dest (st-add st-sets (st-key id dest) :function))
+      cn
+      (let [rc (get st-numret cn)]
+        (cond rc (when dest (st-add st-sets (st-key id dest) rc))
+              true (when dest (st-topify st-top (st-key id dest)))))
+      (number? wid)
+      (do (st-bind id wid args)
+          (when dest
+            (st-union st-sets (st-key id dest) (get st-ret wid))
+            (when (get st-rettop wid) (st-topify st-top (st-key id dest)))))
+      true (when dest (st-topify st-top (st-key id dest))))
+    (when (and (= op 'tcall) (number? wid))
+      (st-union st-ret id (get st-ret wid))
+      (when (get st-rettop wid) (st-topify st-rettop id)))))
+
+(defn- st-ins [id d pc ins cmap]
+  (let [op (bc-compat/canonical-op (ins 0))]
+    (cond
+      (= op 'ldc)
+      (let [cls (st-const-class d (ins 2))]
+        (if (= cls :top) (st-topify st-top (st-key id (ins 1)))
+            (st-add st-sets (st-key id (ins 1)) cls)))
+      (= op 'ldi) (st-add st-sets (st-key id (ins 1)) :number)
+      (= op 'ldn) (st-add st-sets (st-key id (ins 1)) :nil)
+      (or (= op 'ldt) (= op 'ldf)) (st-add st-sets (st-key id (ins 1)) :bool)
+      (= op 'len) (st-add st-sets (st-key id (ins 1)) :number)
+      (= op 'lazyp) (st-add st-sets (st-key id (ins 1)) :bool)
+      (or (= op 'lds) (= op 'clo)) (st-add st-sets (st-key id (ins 1)) :function)
+      (= op 'ldu) (st-topify st-top (st-key id (ins 1)))
+      (= op 'movn)
+      (do (st-union st-sets (st-key id (ins 1)) (st-slotset id (ins 2)))
+          (when (get st-top (st-key id (ins 2))) (st-topify st-top (st-key id (ins 1)))))
+      (= op 'movf)
+      (do (st-union st-sets (st-key id (ins 2)) (st-slotset id (ins 1)))
+          (when (get st-top (st-key id (ins 1))) (st-topify st-top (st-key id (ins 2)))))
+      (= op 'mkarr) (st-add st-sets (st-key id (ins 1)) :array)
+      (or (= op 'mktup) (= op 'mkbtp) (= op 'mkscr))
+      (st-add st-sets (st-key id (ins 1)) :tuple)
+      (= op 'mktab) (st-add st-sets (st-key id (ins 1)) :table)
+      (= op 'mkbuf) (st-add st-sets (st-key id (ins 1)) :buffer)
+      (= op 'mkstr) (st-add st-sets (st-key id (ins 1)) :string)
+      (= op 'mkstu) (st-add st-sets (st-key id (ins 1)) :struct)
+      (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
+      (st-topify st-top (st-key id (ins 1)))
+      (get st-eq-ops op) (st-add st-sets (st-key id (ins 1)) :bool)
+      (get st-cmp-ops op)
+      (if (and (st-num-singleton? id (ins 2)) (st-num-singleton? id (ins 3)))
+        (st-add st-sets (st-key id (ins 1)) :bool)
+        (st-topify st-top (st-key id (ins 1))))
+      (get st-arith op)
+      (if (and (st-num-singleton? id (ins 2))
+               (or (= (length ins) 3) (st-num-singleton? id (ins 3))))
+        (st-add st-sets (st-key id (ins 1)) :number)
+        (st-topify st-top (st-key id (ins 1))))
+      (or (= op 'call) (= op 'tcall) (= op 'callk) (= op 'calli) (= op 'call1))
+      (st-call id d pc ins cmap)
+      (= op 'ret)
+      (do (st-union st-ret id (st-slotset id (ins 1)))
+          (when (get st-top (st-key id (ins 1))) (st-topify st-rettop id)))
+      (= op 'retn) nil
+      (or (= op 'res) (= op 'cncl) (= op 'next) (= op 'sig) (= op 'prop))
+      (st-topify st-top (st-key id (ins 1)))
+      (or (= op 'put) (= op 'puti) (= op 'putin) (= op 'setu)
+          (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha)) nil
+      (get st-dst-ops op)
+      (st-topify st-top (st-key id (ins (get st-dst-ops op))))
+      true nil)))
+
+(defn- st-scan [id]
+  (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
+    (eachp [pc ins] (or (d :bytecode) @[]) (st-ins id d pc ins cmap))))
+
+(defn- st-iterate [n]
+  (put st-box :changed false)
+  (each id (range (length defs)) (st-scan id))
+  (if (and (get st-box :changed) (< n 64))
+    (st-iterate (+ n 1))
+    (do (put st-box :rounds (+ n 1))
+        (put st-box :incomplete (get st-box :changed)) nil)))
+
+(defn- st-run []
+  (unless st-done
+    (st-iterate 0)
+    (set st-done true)))
+
+(defn sa-types2-report []
+  (st-run)
+  (let [counts @{:defs 0 :abi2-ready 0 :param-single 0 :param-multi 0
+                :param-top 0 :ret-single 0 :ret-top 0}]
+    (var id 0)
+    (while (< id (length defs))
+      (let [d ((defs id) :d) arity (or (d :arity) 0)]
+        (put counts :defs (+ (counts :defs) 1))
+        (let [ready @[true] i @[0]]
+          (while (< (i 0) arity)
+            (let [s (st-slotset id (i 0)) tp (get st-top (st-key id (i 0)))]
+              (cond tp (do (put counts :param-top (+ (counts :param-top) 1)) (put ready 0 false))
+                    (and s (= 1 (length s))) (put counts :param-single (+ (counts :param-single) 1))
+                    s (do (put counts :param-multi (+ (counts :param-multi) 1)) (put ready 0 false))
+                    true (do (put counts :param-top (+ (counts :param-top) 1)) (put ready 0 false))))
+            (put i 0 (+ (i 0) 1)))
+          (let [rs (get st-ret id) rt (get st-rettop id)]
+            (cond rt (put counts :ret-top (+ (counts :ret-top) 1))
+                  (and rs (= 1 (length rs))) (put counts :ret-single (+ (counts :ret-single) 1))
+                  true (put ready 0 false))
+            (when (ready 0) (put counts :abi2-ready (+ (counts :abi2-ready) 1))))))
+      (++ id))
+    (print "sa-types2 defs=" (counts :defs) " abi2-ready=" (counts :abi2-ready)
+           " param-single=" (counts :param-single) " param-multi=" (counts :param-multi)
+           " param-top=" (counts :param-top) " ret-single=" (counts :ret-single)
+           " ret-top=" (counts :ret-top) " rounds=" (st-box :rounds)
+           " incomplete=" (st-box :incomplete))))

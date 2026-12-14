@@ -114,4 +114,4 @@
 (import ./sa-cfa :prefix "" :fresh true)
 (when (os/getenv "BENDER_SA_REPORT") (sa-report (os/getenv "BENDER_SA_REPORT")))
 (import ./sa-types :prefix "" :fresh true)
-(when (os/getenv "BENDER_SA_TYPES_REPORT") (sa-types-report))
+(when (os/getenv "BENDER_SA_TYPES_REPORT") (sa-types-report) (sa-types2-report))
