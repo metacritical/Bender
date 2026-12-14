@@ -223,6 +223,11 @@ struct BenderVM {
      * Maintained by bender_native_calls_refresh() (native_frame.c) at every
      * writer of those inputs and at each native frame entry. */
     uint32_t native_calls_ok;
+    /* AI-authored (P10 Phase C): generated-code-visible profiling word,
+     * maintained by bender_native_calls_refresh() at every profile_table
+     * writer (start/stop/reset/deinit). Generated native code reads it via
+     * NfCtx.profilep to decide boundary recording without linking BenderVM. */
+    uint32_t native_profile_on;
     uint32_t native_traced;       /* traced functions (trace/untrace pairs) */
     uint32_t native_code_mutated; /* sticky: a breakpoint bit was written */
     int native_main_cfun; /* direct allowlisted CFUNCTION opt-in, init once */
