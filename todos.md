@@ -54,8 +54,8 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 ## 2. Analysis and profile-driven compilation (one cluster: static analysis + PGO + AOT + JIT)
 
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
-- [ ] S1. Whole-program control-flow analysis (0-CFA, then selective k-CFA): known call sites become direct calls; single-target calls are inlined.
-- [ ] S2. Interprocedural type and shape inference over data: fixed-length arrays and tuples, record types, table key sets, element types, nil-unions (`node | nil`). Replaces the number-only `tools/infer.ben` limits.
+- [~] S1. Whole-program control-flow analysis (0-CFA, then selective k-CFA): known call sites become direct calls; single-target calls are inlined. Stage 1 diagnostics landed (`164bf58cf`, design `docs/internals/static-analysis-design.md` CLEAR after review): flow-insensitive 0-CFA target sets in `tools/sa-cfa.ben`, walk ⊆ S1 invariant holds on all probed ports/fixtures, gains concentrate in idiomatic code. Consumer switches (inliner/executor predicates from S1 sets) and selective k-CFA pending (Stage 3/4).
+- [~] S2. Interprocedural type and shape inference over data: fixed-length arrays and tuples, record types, table key sets, element types, nil-unions (`node | nil`). Replaces the number-only `tools/infer.ben` limits. Design approved (same doc); verdict census landed (`65e96f96a`, `tools/sa-types.ben`): lru/sha256/binarytrees 0 abi-ready, merkletrees nil-mixing slot confirmed. Powerset engine in progress.
 - [ ] S3. Polyvariant specialisation: copies per argument-type combination, size budget, generic fallback.
 - [ ] S4. Range and integer-width analysis (general BCE, u32/i32, overflow-free loops).
 - [ ] S5. Escape and lifetime analysis, whole-program (stack / scalar replacement, region and arena inference).
@@ -67,7 +67,7 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
 Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [x] P1. Ordinary runs record reusable profiles; the third build of unchanged sources uses PGO automatically (merged `8ce584543`).
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
-- [ ] P10. Cheap profiling: a default build profiles its first 4 runs (base + 3 evidence slots) at +70–80% instructions (binarytrees 42.5 G vs 24.8 G; lru 179 G vs 98 G). Count calls at function entry and edges on back-edges only, or sample 1 in N; keep the PGO suite's recorded data equivalent.
+- [~] P10. Cheap profiling: a default build profiles its first 4 runs (base + 3 evidence slots) at +70–80% instructions (binarytrees 42.5 G vs 24.8 G; lru 179 G vs 98 G). Count calls at function entry and edges on back-edges only, or sample 1 in N; keep the PGO suite's recorded data equivalent. Phases A/B landed (`8d3c91de8`, `b1dd8d2e6`; design `docs/internals/pgo-cheap-profiling.md`): full-evidence sampling 1-in-64 + event sampling 1-in-16 with dump scaling — interpreted overhead +74% → +52%, lru AOT +96% → +74%, exact fields (calls/masks/signatures) byte-identical, all PGO+recorder suites pass. Phase C remaining: native-boundary recording (AOT binarytrees still +283% from native step-aside).
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
