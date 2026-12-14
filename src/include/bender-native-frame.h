@@ -38,8 +38,9 @@ extern "C" {
  * with bender_native_frame_version(). Version 2 (AI-authored, nursery
  * Step 2) adds NfCtx.ytop and covers BENDER_NATIVE_ALLOC_ABI 1
  * (bender-native-alloc.h). Version 3 (AI-authored, G1 Step 5) covers
- * BENDER_NATIVE_ALLOC_ABI 2: the generational header bits. */
-#define BENDER_NATIVE_FRAME_VERSION 3u
+ * BENDER_NATIVE_ALLOC_ABI 2: the generational header bits. Version 4
+ * (AI-authored, P10 Phase C) adds NfCtx.profilep. */
+#define BENDER_NATIVE_FRAME_VERSION 4u
 BENDER_API uint32_t bender_native_frame_version(void);
 
 /* One depth constant for every platform (decision recorded in the design
@@ -63,6 +64,7 @@ typedef struct NfCtx {
     BenderFiber *f;                 /* current fiber; stable within a chain */
     BenderVM *vm;                   /* this thread's VM, read once per entry */
     const volatile uint32_t *okp;   /* &vm->native_calls_ok */
+    const volatile uint32_t *profilep; /* &vm->native_profile_on (P10 Phase C) */
     BenderCFunction cf_new_filled;  /* the core array/new-filled function */
     BenderNativePollCache poll;
     uint32_t *exitpc;               /* innermost exit PC after an unwind */
@@ -75,6 +77,10 @@ typedef struct NfCtx {
 
 /* Exported runtime half (src/core/native_frame.c). */
 BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t version, uint32_t size);
+/* AI-authored (P10 Phase C): boundary recording for native frames running
+ * during profiling (vm.c). No-ops when profiling is inactive. */
+BENDER_API void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc);
+BENDER_API void bender_profile_record_return(BenderFunction *func, Bender retval);
 BENDER_API int bender_native_frame_grow(NfCtx *cx, int32_t needtop);
 BENDER_API int bender_native_frame_trip(NfCtx *cx, uint32_t *pc);
 BENDER_API void bender_native_gc_gate_vm(BenderVM *vm, BenderFiber *f);

@@ -39,6 +39,9 @@ void bender_native_calls_refresh(void) {
     if (NV2_FRAME_ENABLED()) ok = 0;
 #endif
     vm->native_calls_ok = ok;
+    /* P10 Phase C: generated-code-visible profiling word (independent of
+     * the step-aside computation above, which is unchanged in step 1). */
+    vm->native_profile_on = (NULL != vm->profile_table) ? 1u : 0u;
 }
 
 void bender_native_calls_traced(int delta) {
@@ -68,6 +71,7 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
     cx->f = f;
     cx->vm = vm;
     cx->okp = &vm->native_calls_ok;
+    cx->profilep = &vm->native_profile_on;
     cx->cf_new_filled = cfun_array_new_filled;
     cx->poll = init;
     cx->exitpc = NULL;

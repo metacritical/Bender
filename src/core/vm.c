@@ -1865,6 +1865,52 @@ static void bender_profile_return(BenderFunction *func, Bender retval) {
     hit->rets |= (1u << (uint32_t) bender_type(retval));
 }
 
+/* AI-authored (P10 Phase C): boundary recorder for native frames running
+ * during profiling. One wrapper around the VM recorders with the
+ * leaf-observe discipline (try + GC lock + unlock + re-signal): hit-path
+ * allocations (first-seen signature/vals/shapes/calledges records) can
+ * collect, so the recorder runs locked and signals propagate after
+ * unlock. Unlike leaf-observe, the fiber is NOT nulled: boundary args
+ * live in rooted frame slots (VM JOP_CALL precedent), and in-tree
+ * finalizers are C-only (no Bender reentrancy under the lock's
+ * collection). Mode: 0 = call only, 1 = return only, 2 = both. */
+static BenderSignal bender_profile_record_sample(BenderTryState *state,
+        BenderFunction *func, const Bender *argv, int32_t argc,
+        Bender retval, int mode) {
+    BenderSignal signal = bender_try(state);
+    if (!signal) {
+        bender_vm.gc_alloc_ctx = NULL;
+        if (mode != 1) bender_profile_call(func, argv, argc);
+        if (mode != 0) bender_profile_return(func, retval);
+    }
+    return signal;
+}
+
+BENDER_API void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc) {
+    if (NULL == bender_vm.profile_table || NULL == func) return;
+    BenderFiber *saved_alloc = bender_vm.gc_alloc_ctx;
+    int lock = bender_gclock();
+    BenderTryState state;
+    BenderSignal signal = bender_profile_record_sample(&state, func, argv, argc,
+                                                       bender_wrap_nil(), 0);
+    bender_restore(&state);
+    bender_vm.gc_alloc_ctx = saved_alloc;
+    bender_gcunlock(lock);
+    if (signal) bender_signalv(signal, state.payload);
+}
+
+BENDER_API void bender_profile_record_return(BenderFunction *func, Bender retval) {
+    if (NULL == bender_vm.profile_table || NULL == func) return;
+    BenderFiber *saved_alloc = bender_vm.gc_alloc_ctx;
+    int lock = bender_gclock();
+    BenderTryState state;
+    BenderSignal signal = bender_profile_record_sample(&state, func, NULL, 0, retval, 1);
+    bender_restore(&state);
+    bender_vm.gc_alloc_ctx = saved_alloc;
+    bender_gcunlock(lock);
+    if (signal) bender_signalv(signal, state.payload);
+}
+
 /* The state is caller-owned: payload modified across longjmp is outside
  * this setjmp activation, rather than an indeterminate automatic object. */
 static BenderSignal bender_native_leaf_sample(BenderTryState *state,
@@ -1984,6 +2030,9 @@ void bender_profile_reset(void) {
         bender_profile_flush();
         bender_vm.profile_table = bender_table(0);
         memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
+        /* P10 Phase C: reset is a profile_table writer; refresh the
+         * generated-code-visible word like start/stop/deinit do. */
+        bender_native_calls_refresh();
     }
 }
 
