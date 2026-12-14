@@ -169,6 +169,14 @@ BENDERGC_PRIVATE void bender_gen_major_begin(void) {
         bender_gen_major_seen[1] = ss->old_lists[1];
     }
     bender_gc_rem_drop();
+    /* AI-authored (5.4 review fix 1): the log is empty from here until the
+     * rebuild, so a longjmp out of this major must leave the next collection
+     * to be a major with a full rebuild. rem_detached says so (minors and
+     * per-proc collections test it, and the next major's `full` reads it);
+     * unlike rem_overflow it does not stop bender_gc_remember, so a barrier
+     * run during this major still sets REMEMBERED and the targeted rebuild
+     * re-walks that holder. bender_gen_major_sweep clears it. */
+    if (NULL != ss) ss->rem_detached = 1;
 }
 
 /* After the list sweeps (every tenure decision made): sweep the old lists
@@ -186,6 +194,7 @@ BENDERGC_PRIVATE void bender_gen_major_sweep(void) {
     size_t blocks = 0;
     ss->rem_count = 0;
     ss->rem_overflow = 0;
+    ss->rem_detached = 0; /* the major reached its rebuild */
     for (int kind = 0; kind < 2; kind++) {
         BenderGCObject **link = &ss->old_lists[kind];
         BenderSweepPageCache pc = {0, NULL};

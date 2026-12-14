@@ -511,6 +511,48 @@ static void test_longjmp(void) {
     bender_gcunroot(ab);
     bender_gcunroot(bender_wrap_array(holder));
 }
+
+/* A longjmp out of a major (review fix 1): the major dropped the log at its
+ * entry, so the next collection must be a major again, with a full rebuild,
+ * and the verifiers stay green. */
+static void test_major_longjmp(void) {
+    BenderArray *holder = bender_array(1);
+    bender_gcroot(bender_wrap_array(holder));
+    Bender ab = bender_wrap_abstract(bender_abstract(&escape_type, 8));
+    bender_gcroot(ab);
+    settle();
+    expect_old(&holder->gc, "holder");
+    BenderArray *young = bender_array(1);
+    bender_array_push(young, bender_wrap_integer(13));
+    bender_array_push(holder, bender_wrap_array(young));
+    CHECK(in_log(&holder->gc), "holder logged");
+    size_t roots = bender_vm.root_count;
+    int depth_saved = bender_stamp_log_depth;
+    armed = 1;
+    if (!setjmp(escape)) {
+        bender_collect();
+        CHECK(0, "the armed major returned");
+    }
+    bender_vm.gc_active = 0;
+    bender_vm.gc_mark_phase = 0;
+    bender_vm.gc_minor_phase = 0;
+    bender_vm.root_count = roots;
+    bender_stamp_log_depth = depth_saved;
+    bender_clear_all_reachable_bits();
+    CHECK(slab()->rem_detached, "a major left mid-way does not force the next one");
+    CHECK(0 == slab()->rem_count, "the major did not drop the log");
+    size_t marked0 = slab()->minor_marked;
+    bender_collect_minor();
+    CHECK(!slab()->rem_detached, "the next collection did not complete a major");
+    CHECK(slab()->minor_marked == marked0, "the next collection ran as a minor");
+    CHECK(young->gc.flags & BENDER_MEM_OLD, "the next collection did not tenure (not a major)");
+    CHECK(bender_unwrap_integer(young->data[0]) == 13, "the young value was freed");
+    bender_gen_verify_invariant("after-major-longjmp");
+    bender_collect_minor(); /* V1 at entry, V2 after marking (BENDER_GC_VERIFY) */
+    CHECK(bender_unwrap_integer(young->data[0]) == 13, "the value was freed by the following minor");
+    bender_gcunroot(ab);
+    bender_gcunroot(bender_wrap_array(holder));
+}
 #endif
 
 #ifdef BENDER_GEN_TEST_REM_CAP
@@ -571,6 +613,7 @@ int main(void) {
     test_negative_offset_env();
     test_parity();
     test_longjmp();
+    test_major_longjmp();
     bender_gen_verify_invariant("end");
 #endif
     bender_collect();
