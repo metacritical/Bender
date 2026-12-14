@@ -16,7 +16,9 @@ int bender_native_known_call_enter(BenderFiber *fiber, BenderFuncDef *caller,
 #ifdef BENDER_NATIVE_EXECUTORS
     if (!fiber || !caller || !callpc || !out_pc || !bender_vm.native_continuation)
         return 0;
-    if (fiber->flags & BENDER_FIBER_BREAKPOINT || bender_vm.profile_table)
+    /* P10 Phase C: profiling no longer refuses here; the delegated
+     * bender_native_call_enter records the call after its push. */
+    if (fiber->flags & BENDER_FIBER_BREAKPOINT)
         return 0;
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     if (!frame->func || frame->func->def != caller) return 0;

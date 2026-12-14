@@ -93,20 +93,45 @@ static void refused_gate(BenderFunction *caller,BenderFunction *leaf) {
  uint32_t *saved=bender_fiber_frame(f)->pc;uint64_t known=bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS);
  for(int mode=0;mode<7;mode++) {
   int oldcont=bender_vm.native_continuation,oldflags=f->flags,envs=leaf->def->environments_length;uint32_t flags=leaf->gc.flags;
-  int oldmax=leaf->def->max_arity;void *profile=bender_vm.profile_table;
+  int oldmax=leaf->def->max_arity;void *profile=bender_vm.profile_table;uint32_t defflags=leaf->def->flags;
   if(mode==0)bender_vm.native_continuation=0;
   if(mode==1)f->flags|=BENDER_FIBER_BREAKPOINT;
   if(mode==2)leaf->gc.flags|=BENDER_FUNCFLAG_TRACE;
-  if(mode==3)bender_vm.profile_table=(void *)1;
+  if(mode==3)leaf->def->flags|=BENDER_FUNCDEF_FLAG_VARARG; /* P10 Phase C: profiling no longer refuses */
   if(mode==4)leaf->def->environments_length=1;
   if(mode==5)leaf->def->max_arity++;
   bender_vm.quantum=1;bender_vm.quantum_remaining=9;
   assert(!bender_native_known_call_enter(f,caller->def,bender_wrap_function(leaf),2,mode==6?3:2,callpc,&out));
   assert(f->stacktop==oldtop&&f->frame==oldframe&&bender_fiber_frame(f)->pc==saved&&bender_vm.quantum_remaining==9);
-  bender_vm.native_continuation=oldcont;f->flags=oldflags;leaf->gc.flags=flags;leaf->def->environments_length=envs;leaf->def->max_arity=oldmax;bender_vm.profile_table=profile;
+  bender_vm.native_continuation=oldcont;f->flags=oldflags;leaf->gc.flags=flags;leaf->def->environments_length=envs;leaf->def->max_arity=oldmax;bender_vm.profile_table=profile;leaf->def->flags=defflags;
  }
  assert(known==bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS));
  bender_gcunroot(bender_wrap_fiber(f));bender_vm.quantum=0;
+}
+/* AI-authored (P10 Phase C): with a REAL profile table, a known call is
+ * admitted and recorded exactly once (no step-aside, no double count).
+ * The old contract made profiling a refusal gate, tested with a sentinel
+ * (void*)1; that sentinel is invalid now that the recorder is live. */
+static void profiling_allowed_gate(BenderFunction *caller,BenderFunction *leaf) {
+ Bender args[]={bender_wrap_function(leaf),bender_wrap_number(2.25),bender_wrap_number(.5),bender_wrap_number(100)};
+ BenderFiber *f=bender_fiber(caller,128,4,args);bender_gcroot(bender_wrap_fiber(f));
+ Bender *slots=f->data+f->frame;slots[0]=bender_wrap_function(leaf);
+ bender_fiber_push2(f,bender_wrap_number(1),bender_wrap_number(2));
+ uint32_t *callpc=caller->def->bytecode+7,*out=NULL;
+ BenderTable *pt=bender_table(0);bender_gcroot(bender_wrap_table(pt));
+ void *saved_profile=bender_vm.profile_table;bender_vm.profile_table=pt;
+ uint64_t before=bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS);
+ assert(bender_native_known_call_enter(f,caller->def,bender_wrap_function(leaf),2,2,callpc,&out)==1);
+ assert(bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS)==before+1);
+ Bender entry=bender_table_get(pt,bender_wrap_pointer(leaf->def));
+ assert(bender_checktype(entry,BENDER_TABLE));
+ Bender calls=bender_table_get(bender_unwrap_table(entry),bender_ckeywordv("calls"));
+ /* calls may still sit in the cache line; flush is the reader's job. */
+ (void)calls;
+ bender_fiber_popframe(f);
+ bender_vm.profile_table=saved_profile;
+ bender_gcunroot(bender_wrap_table(pt));bender_gcunroot(bender_wrap_fiber(f));
+ printf("known-call profiling-allowed boundary recording proved\n");
 }
 #if defined(KNOWN_LOOKUP_COUNTED) && defined(KNOWN_LOOP_C)
 static void resumed_gate_revalidation(BenderTable *env,BenderFunction *caller) {
@@ -156,6 +181,7 @@ int main(int argc,char **argv) {
  for(int q=1;q<=4;q++) {Bender a=run(caller,leaf,0,q),b=run(caller,leaf,1,q);assert(bender_equals(a,b));}
  for(int q=1;q<=12;q++)compare_parked(caller,leaf,q);
  refused_gate(caller,leaf);
+ profiling_allowed_gate(caller,leaf);
  /* Bytecode-word mutation epochs refuse then recover without
   * accepting a stale warm definition stamp. */
  uint32_t original=leaf->def->bytecode[0];

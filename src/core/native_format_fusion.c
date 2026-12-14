@@ -74,8 +74,8 @@ static int native_format_ready(BenderFiber *fiber, int32_t argc) {
     /* Both original CALLs poll and run the VM's collection check; both
      * argument pushes check collection. Require exactly the same unobserved
      * state before doing any of their work. */
+    /* P10 Phase C: cfunction replacements need no profile recording. */
     return bender_vm.fiber == fiber &&
-           !bender_vm.profile_table &&
            !(bender_vm.sandbox_flags & ~(uint32_t)BENDER_SANDBOX_FFI_JIT) &&
            !bender_native_force_deopt && !fiber->stack_overflowed &&
            !(fiber->flags & BENDER_FIBER_BREAKPOINT) &&

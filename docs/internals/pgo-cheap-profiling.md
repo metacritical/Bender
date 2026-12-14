@@ -203,6 +203,12 @@ diffs documented.
 
 ## Gates
 
+Standing practice (owner, 2026-12-14): run the full benchmark set
+(eight-row panel + extended suite, instructions-retired gated) at
+each major increment or task completion and record the table in
+the commit/report, so overall progress toward Julia/SBCL/Rust
+parity is tracked continuously, not only at merges.
+
 Aligned with `pgo-handoff.md` §5 per phase: clang
 `make test < /dev/null`; the seven PGO suites run for Phase A
 (`suite-pgo-auto`, `suite-autopgo`, `suite-pgo-seed`,

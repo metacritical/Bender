@@ -27,7 +27,8 @@ static int native_fill_call_ready(BenderFiber *fiber, int32_t argc) {
      * that bit alone must not refuse them; otherwise every --no-jit image
      * (and every no-JIT control measurement) ran with these paths dead.
      * Any other sandbox restriction still sends the call to the VM. */
-    return bender_vm.fiber == fiber && !bender_vm.profile_table &&
+    /* P10 Phase C: cfunction replacements need no profile recording. */
+    return bender_vm.fiber == fiber &&
            !(bender_vm.sandbox_flags & ~(uint32_t)BENDER_SANDBOX_FFI_JIT) &&
            !bender_native_force_deopt &&
            !fiber->stack_overflowed && !(fiber->flags & BENDER_FIBER_BREAKPOINT) &&
