@@ -1411,6 +1411,18 @@ with the switch) reproduces the base's gcstats exactly on binarytrees 16
 (interpreter): 3 majors, 2 minors, 10 fiber minors, 15 pauses, 2108988
 blocks, 417264 live blocks, 7247 heap pages.
 
+**After the major-cost fixes and the merge of master** (C.9 items 12-13,
+tip `663a128a1` against the same base): total instructions over the 11
+extended programs, the four record variants and the 9 micro rows (native
+and interpreter) 0.9854 of the base. Tree rows 0.870-0.967; lru, json-serde,
+nbody, sha256 and the numeric rows within +-0.6%. The short micro rows stay
++1% to +8% (fibonacci, parse_integers, mandelbrot, quicksort, pi_sum
+native): each runs about 100 M instructions with five majors, and the first
+major's tenure and log rebuild over the boot heap (about 3 M instructions,
+once) plus the old-list sweep and clear (about 0.5 M per major) are a fixed
+cost there. A major on the boot heap costs 4.3 M instructions against 3.8 M
+at the base. Peak RSS is unchanged within noise, as expected before 5.6.
+
 **The million-process gates (K5).**
 
 | gate | base majors | 5.4 majors | base peak RSS | 5.4 peak RSS | note |
