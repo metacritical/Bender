@@ -128,7 +128,7 @@ Using the facts (AOT and JIT alike):
 Dependency order (2026-12-14):
 1. Merge B1 Step 1 (already implemented; it unblocks Goose #2 step 9 and makes later Goose measurements reflect native code, not the VM).
 2. G3 inliner guard early, so every following runtime change is checked for `run_vm` inliner flips.
-3. Goose, running in parallel where independent: #2 step 10 (running) → #7 and #8 (design running, then implement) → G1 Steps 2–5 with #13 → G2 → #3 `defcolumns`.
+3. Goose (updated 2026-12-14; done today: G3, G4, G5, B1 Step 1, G1 Step 2 + #13, G1 Step 5.0–5.3, #2 native record fields + step 9 C1–C5): G1 Step 5.4–5.7 (generational minors; brief from the 5.0–5.3 review) → G1 Step 4 → #7 scoped arenas → G2 (with Step 3b) → #2 step 9 C6 (nbody record receivers) → #3 `defcolumns` → #8 Form A (only if ≥4% cycles) → #11 → #12 → #10 → #9.
 4. Goose #2 step 9 (needs B1).
 5. Goose items with local analyses: #11 (local escape), #12 (local dead captures), #10 (local ranges); #9 builds the shared deopt mechanism that P4 reuses.
 6. Cluster 2: S1–S3 with P4, then P3, P5–P7, then S4–S9, P8, P9.
