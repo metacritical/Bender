@@ -230,8 +230,17 @@ static int bender_key_probe_callback_free(Bender key) {
 /* Native-executor table read fast path (see bender_key_probe_callback_free for the
  * admitted key types). Same lookup, prototype walk and miss result as the
  * VM's bender_get on a table. */
+/* AI-authored: the record probes (record_fast.c) serve every native emitter
+ * through the shared helpers below, so a defrecord field read or write in
+ * function-level native code stays native. Each probe is the VM's own
+ * GET/IN/PUT and call-superinstruction probe; status 0 (not a record, unknown
+ * field, a rejected store) changed nothing and the caller exits to the VM. */
+BENDER_API int bender_record_native_get(Bender x, Bender key, Bender *out);
+BENDER_API int bender_record_native_put(Bender x, Bender key, Bender value);
+
 BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) {
-    if (!bender_checktype(ds, BENDER_TABLE)) return 0;
+    if (!bender_checktype(ds, BENDER_TABLE))
+        return bender_checktype(ds, BENDER_ABSTRACT) ? bender_record_native_get(ds, key, out) : 0;
     if (!bender_key_probe_callback_free(key)) return 0;
     *out = bender_table_get(bender_unwrap_table(ds), key);
     return 1;
@@ -320,6 +329,9 @@ BENDER_HOT BENDER_API int bender_native_container_call_fast(Bender callee, int32
             *out = bender_wrap_integer(b->data[i]);
             return 1;
         }
+        /* Callable records, (n :field): the call superinstruction's probe. */
+        case BENDER_ABSTRACT:
+            return bender_record_native_get(callee, argv[0], out);
         default:
             return 0;
     }
@@ -334,7 +346,15 @@ static int native_table_put_fast_impl(Bender ds, Bender key, Bender value
         , BenderNativeCommitHook commit, void *context
 #endif
 ) {
-    if (!bender_checktype(ds, BENDER_TABLE)) return 0;
+    if (!bender_checktype(ds, BENDER_TABLE)) {
+        /* Last link of the native store chain (array, buffer, table): a
+         * record field store, the VM PUT probe. */
+        if (!bender_checktype(ds, BENDER_ABSTRACT) || !bender_record_native_put(ds, key, value)) return 0;
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+        if (commit) commit(context);
+#endif
+        return 1;
+    }
     if (bender_checktype(key, BENDER_NIL)) { /* bender_table_put no-op */
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
         if (commit) commit(context);

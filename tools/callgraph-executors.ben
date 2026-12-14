@@ -562,12 +562,16 @@
           (put merged pc true)
           (array/push continuation-lines (string "native-continuation " id " " pc " static"))))
       (put cont-by-key ckey merged)))
+  # AI-authored (records step 8): record field access lowering is on for
+  # programs that reference record types (tools/loop-executor-record.ben);
+  # the light tier's tail record constructor too (native-gen-alloc.ben).
+  (def records-used (record-lower/program-uses-records? defs))
+  (def records-before (dyn :native-records))
+  (setdyn :native-records records-used)
   (buffer/push-string cout (native-gen/emit-section light-plan defs loop-executor/primitive-constant?))
+  (setdyn :native-records records-before)
   (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
                                        array-region-module))
-  # AI-authored (records step 8): record field access lowering is on for
-  # programs that reference record types (tools/loop-executor-record.ben).
-  (def records-used (record-lower/program-uses-records? defs))
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))

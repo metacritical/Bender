@@ -105,11 +105,20 @@
   (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
   (out "s[" (s a) "] = nxco_; }"))
 
+# With records in the program, a tail call that is no container read may be
+# a record constructor, `(Name a b ...)` (gen-alloc/emit-record-ctor).
 (defn- emit-tail-container [out k ins]
   (def c (get ins 1))
   (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_;")
-  (out "if (f->stack_overflowed || f->stacktop > f->maxstack || !bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) NX_BOUNDARY(" (s k) ");")
-  (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+  (if (dyn :native-records)
+    (do
+      (out "if (f->stack_overflowed || f->stacktop > f->maxstack) NX_BOUNDARY(" (s k) ");")
+      (out "if (!bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) {")
+      (gen-alloc/emit-record-ctor out k)
+      (out "} else if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);"))
+    (do
+      (out "if (f->stack_overflowed || f->stacktop > f->maxstack || !bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) NX_BOUNDARY(" (s k) ");")
+      (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")))
   (out "f->stacktop = f->stackstart; NF_RET_VALUE(nxco_); }"))
 
 # One call-like instruction. `variant`: :iep or :xep. In the VM-entry body a

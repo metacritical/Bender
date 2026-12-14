@@ -165,6 +165,12 @@ int bender_record_fast_call(Bender x, Bender key, Bender *out);
 /* Native N1 probes (tools/loop-executor-record.ben): the same functions. */
 BENDER_API int bender_record_native_get(Bender x, Bender key, Bender *out);
 BENDER_API int bender_record_native_put(Bender x, Bender key, Bender value);
+/* Native positional construction: admit (NULL = exit to the VM, which
+ * raises) then new (allocates; the arguments must be GC-rooted). */
+BENDER_API const void *bender_record_native_ctor_admit(Bender callee, int32_t argc,
+        const Bender *argv);
+BENDER_API Bender bender_record_native_ctor_new(const void *desc, int32_t argc,
+        const Bender *argv);
 
 /* ---- Marshal (record_marshal.c) ---- */
 void bender_record_marshal(void *p, BenderMarshalContext *ctx);

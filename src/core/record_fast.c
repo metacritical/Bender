@@ -117,3 +117,32 @@ BENDER_API int bender_record_native_put(Bender x, Bender key, Bender value) {
     if (!record_fast_receiver(x)) return 0;
     return bender_record_fast_store(bender_unwrap_abstract(x), key, value);
 }
+
+/* ---- native positional construction (tools/native-gen-frame.ben) ---- */
+
+/* `(Name a b ...)` in function-level native code. Admit returns the
+ * descriptor when the VM's call (record_type_call -> bender_record_new)
+ * cannot raise: the callee is a record type object, the arity is exact and
+ * every numeric field accepts its argument (the same scratch store
+ * bender_record_new validates with). NULL otherwise, and nothing happened:
+ * the caller exits to the VM, which raises with its own message and stack.
+ * New then builds the record exactly as the VM would. */
+BENDER_API const void *bender_record_native_ctor_admit(Bender callee, int32_t argc,
+        const Bender *argv) {
+    if (RECORD_FAST_DISABLED || !bender_checktype(callee, BENDER_ABSTRACT)) return NULL;
+    const BenderRecordType *d = bender_record_type_unwrap(callee);
+    if (NULL == d || argc != d->nfields) return NULL;
+    if (d->nrefs != d->nfields) {
+        for (int32_t i = 0; i < d->nfields; i++) {
+            if (d->kinds[i] == BENDER_RECORD_KIND_VALUE) continue;
+            union { uint64_t u; double f; } scratch;
+            if (num_kind_store(d->kinds[i], &scratch, 0, argv[i])) return NULL;
+        }
+    }
+    return d;
+}
+
+BENDER_API Bender bender_record_native_ctor_new(const void *desc, int32_t argc,
+        const Bender *argv) {
+    return bender_record_new((const BenderRecordType *) desc, argc, argv);
+}

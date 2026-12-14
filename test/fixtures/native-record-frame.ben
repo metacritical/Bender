@@ -1,0 +1,149 @@
+# AI-authored fixture for test/suite-native-record-frame.sh: defrecord field
+# reads, writes and positional construction inside function-level (light
+# frame) native code, plus every miss the VM must handle: an unknown field,
+# a non-record abstract, a non-keyword key, a wrong constructor arity and a
+# rejected numeric field. Self-recursive functions are light-frame
+# executors, so each probe below runs in native code. The native image must
+# print exactly what the VM prints.
+
+(defrecord Node [hash value left right])
+(defrecord P [x :f64 y :f64])
+
+(defn build [depth]
+  (if (> depth 0)
+    (let [d (- depth 1)
+          l (build d)
+          r (build d)]
+      (Node nil nil l r))
+    (Node nil depth nil nil)))
+
+(defn hash-tree [node]
+  (when (nil? (node :hash))
+    (if (node :value)
+      (put node :hash (+ 1 (node :value)))
+      (let [l (node :left)
+            r (node :right)]
+        (hash-tree l)
+        (hash-tree r)
+        (put node :hash (+ (get l :hash) (get r :hash)))))))
+
+(defn checked? [node]
+  (if (node :hash)
+    (if (node :value)
+      true
+      (if (checked? (node :left)) (checked? (node :right)) false))
+    false))
+
+# Each recurses `depth` times, then performs one access. The -at forms
+# recurse in tail position (loop executors); the -light forms keep a frame
+# per level (light-frame executors) and do the access as their tail.
+(defn call-at [x k depth]
+  (if (> depth 0) (call-at x k (- depth 1)) (x k)))
+
+(defn get-at [x k depth]
+  (if (> depth 0) (get-at x k (- depth 1)) (get x k)))
+
+(defn put-at [x k v depth]
+  (if (> depth 0) (put-at x k v (- depth 1)) (put x k v)))
+
+(defn ctor-at [t a b depth]
+  (if (> depth 0) (ctor-at t a b (- depth 1)) (t a b)))
+
+(defn ctor1-at [t a depth]
+  (if (> depth 0) (ctor1-at t a (- depth 1)) (t a)))
+
+(defn call-light [x k depth]
+  (if (> depth 0)
+    (let [r (call-light x k (- depth 1))] (if (nil? r) nil r))
+    (x k)))
+
+(defn get-light [x k depth]
+  (if (> depth 0)
+    (let [r (get-light x k (- depth 1))] (if (nil? r) nil r))
+    (get x k)))
+
+(defn put-light [x k v depth]
+  (if (> depth 0)
+    (let [r (put-light x k v (- depth 1))] (if (nil? r) nil r))
+    (put x k v)))
+
+(defn ctor-light [t a b depth]
+  (if (> depth 0)
+    (let [r (ctor-light t a b (- depth 1))] (if (nil? r) nil r))
+    (t a b)))
+
+(defn ctor1-light [t a depth]
+  (if (> depth 0)
+    (let [r (ctor1-light t a (- depth 1))] (if (nil? r) nil r))
+    (t a)))
+
+# Abstract descriptions carry an address; mask it.
+(defn- shown [v]
+  (cond
+    (abstract? v) (string (type v))
+    (string? v) (string/format "%q" (peg/replace-all ~(* "0x" (some :h)) "0x?" v))
+    (string/format "%q" v)))
+
+(defn report [tag f]
+  (let [[ok v] (protect (f))]
+    (print tag " " (if ok "ok " "error ") (shown v))))
+
+(defn both [tag at light & args]
+  (report (string tag "/loop") (fn [] (at ;args 3)))
+  (report (string tag "/light") (fn [] (light ;args 3))))
+
+(defn main [&]
+  (let [t (build 10)]
+    (hash-tree t)
+    (print "root hash " (t :hash) " checked " (checked? t)))
+  (let [sum (reduce (fn [acc i]
+                      (let [t (build 4)]
+                        (hash-tree t)
+                        (+ acc (t :hash))))
+                    0 (range 200))]
+    (print "sum " sum))
+  (let [n (Node 1 2 nil nil)
+        p (P 1.5 2)
+        rng (math/rng 1)]
+    (both "field" call-at call-light n :value)
+    (both "field-miss" call-at call-light n :nope)
+    (both "field-number-key" call-at call-light n 0)
+    (both "get" get-at get-light n :value)
+    (both "get-miss" get-at get-light n :nope)
+    (both "get-p" get-at get-light p :y)
+    (both "put" put-at put-light n :hash 7)
+    (both "put-read" call-at call-light n :hash)
+    (both "put-nil" put-at put-light n :hash nil)
+    (both "put-nil-read" call-at call-light n :hash)
+    (both "put-miss" put-at put-light n :nope 1)
+    (both "put-p-bad" put-at put-light p :x "s")
+    (both "put-p" put-at put-light p :x 4)
+    (both "p-x" call-at call-light p :x)
+    (both "ctor-node-arity" ctor-at ctor-light Node 3 4)
+    (both "ctor-p-bad" ctor-at ctor-light P "a" 4)
+    (both "ctor-p-arity" ctor1-at ctor1-light P 1)
+    (both "ctor-p-field" ctor1-at ctor1-light P :x)
+    (both "abstract-call" call-at call-light rng :x)
+    (both "abstract-get" get-at get-light rng :x)
+    (both "abstract-put" put-at put-light rng :x 1)
+    (both "abstract-ctor" ctor-at ctor-light rng 1 2)
+    (both "table" call-at call-light @{:a 1} :a)
+    (both "table-put" put-at put-light @{:a 1} :a 2))
+  (let [p (ctor-light P 3 4 3)
+        q (ctor-at P 5 6 3)]
+    (print "ctor-light " (p :x) " " (p :y) " ctor-at " (q :x) " " (q :y)))
+  # Native images only: building, hashing and checking a record tree stays
+  # in native code (stderr; the VM prints nothing here).
+  (let [entry (get (curenv) 'executor-global-stats)]
+    (when entry
+      (let [gs (if (function? entry) entry (entry :value))
+            before ((gs) 4)
+            t (build 9)]
+        (hash-tree t)
+        (checked? t)
+        (eprint "record-vm-exits " (- ((gs) 4) before)))))
+  # With the argument "raise": an uncaught error from light-frame code, so
+  # the suite can compare the VM's message and stack trace.
+  (when (= "raise" (get (dyn :args) 1))
+    (flush)
+    (put-light (Node 1 2 nil nil) :nope 1 3)))
