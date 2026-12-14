@@ -188,7 +188,13 @@ BENDERGC_PRIVATE size_t bender_stamp_log_count(void) {
 }
 /* After the collection's sweep: zero the stamps it logged. */
 BENDERGC_PRIVATE void bender_stamp_log_end(size_t start) {
-    if ((size_t) -1 == start) return;
+    /* AI-authored (G1 Step 5.4 review item 4): with the log off a partial
+     * collection that traced through old objects leaves their stamps, which
+     * only majors clear; zero them here, O(old), in that diagnostic mode. */
+    if ((size_t) -1 == start) {
+        bender_gen_old_clear_stamps();
+        return;
+    }
     for (size_t i = start; i < bender_stamp_log_n; i++)
         bender_stamp_log[i]->flags &= ~BENDER_MEM_EPOCH_MASK;
     bender_stamp_log_n = start;
