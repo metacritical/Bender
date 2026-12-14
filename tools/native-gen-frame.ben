@@ -114,7 +114,7 @@
     (do
       (out "if (f->stack_overflowed || f->stacktop > f->maxstack) NX_BOUNDARY(" (s k) ");")
       (out "if (!bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) {")
-      (gen-alloc/emit-record-ctor out k)
+      (gen-alloc/emit-record-ctor out k c)
       (out "} else if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);"))
     (do
       (out "if (f->stack_overflowed || f->stacktop > f->maxstack || !bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) NX_BOUNDARY(" (s k) ");")
