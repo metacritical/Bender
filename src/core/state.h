@@ -218,8 +218,9 @@ struct BenderVM {
     /* AI-authored (general native tier, Step 1): the per-VM "light calls
      * allowed" word read by generated light-frame call sites
      * (bender-native-frame.h). Non-zero only while the continuation switch
-     * and the native gate are on, no profile table exists, no function is
-     * traced, no breakpoint was ever written and native activation v2 is off.
+     * and the native gate are on, no function is traced, no breakpoint was
+     * ever written and native activation v2 is off. (Profiling no longer
+     * clears it: P10 Phase C light frames record at their boundaries.)
      * Maintained by bender_native_calls_refresh() (native_frame.c) at every
      * writer of those inputs and at each native frame entry. */
     uint32_t native_calls_ok;

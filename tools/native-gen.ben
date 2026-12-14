@@ -98,6 +98,10 @@
   # --- internal entry --------------------------------------------------------
   (out "static Bender nf_" (s id) "(NfCtx *cx, BenderFuncDef *d) {")
   (out "BenderFiber *f = cx->f; Bender *s = f->data + f->frame; (void) d; (void) s;")
+  # AI-authored (P10 Phase C): IEP-only boundary recording (the XEP switch
+  # bypasses this preamble on resume, so pods are never recounted there;
+  # func comes from the pushed frame header).
+  (out "if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_call(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, s, " (s (d :arity)) ");")
   (out (gen-exit/prologue :iep))
   (gen-frame/emit-body out d :iep ictx)
   (out gen-exit/epilogue)
