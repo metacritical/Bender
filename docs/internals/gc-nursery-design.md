@@ -1303,6 +1303,17 @@ rows).
     does (review finding 13).
   - The young bump no longer waits for an empty free list: holes are left
     to the listed routes (owner answer to Q6).
+    *Landed ahead of Step 2 as G4 (agent-implemented), bounded by the RSS
+    gate:* the young route bumps before popping a hole only while that
+    claims no fresh memory (the cursor page has room, or a reset page waits
+    on the reserve; `bender_young_bump_now` in gc_young.h,
+    `BENDER_GC_YOUNG_BUMP_FIRST=0` restores holes first). The unbounded
+    form, which never let a young birth take a hole, measured json-serde
+    peak RSS +43% (85.8 to 122.5 MB); the bounded form is at parity, with
+    instructions −1.2% on binarytrees and −0.9% on merkletrees. By the time
+    G4 ran, the G4 premise (≈12% of binarytrees time in the slow path) no
+    longer held: binarytrees 16 makes 227k slow-path calls in all, 37k of
+    them hole pops.
 - **Files.**
   - New: `src/core/gc_young_alloc.h` and `src/include/bender-native-alloc.h`.
   - Edited: `gc_alloc_fast.h` (shrinks), `array.c`, `bender.h` (the fiber

@@ -25,8 +25,10 @@
  *
  * bender_gcalloc_fast serves exactly one route of the allocator: a running
  * fiber with no spawn-construction override, past its hybrid ("shy") page
- * threshold or strict, whose free list for the size class is empty and whose
- * own nursery cursor page is young and has room. For that route it performs,
+ * threshold or strict, whose free list for the size class is empty (not
+ * required for a young-eligible birth of a plain fiber, G4, whose cursor
+ * has room) and whose own
+ * nursery cursor page is young and has room. For that route it performs,
  * in the same order and with the same values, every store that
  * bender_slab_alloc's bump path and bender_gcalloc's header path perform
  * (gc_alloc.c and gc_barrier.c). Any other state returns NULL and the caller
@@ -109,13 +111,12 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
     if (BENDER_GC_ALLOC_UNLIKELY(NULL == ss || NULL == req ||
                                  NULL != bender_vm.gc_alloc_ctx ||
                                  NULL == bender_vm.cache)) return NULL;
-    /* bender_slab_alloc's free list for this requester must be empty, and
-     * its cursor choice must be the requester's own nursery cursor: not
+    /* bender_slab_alloc's free list for this requester must be empty (on
+     * any route but the young one; see below), and its cursor choice must
+     * be the requester's own nursery cursor: not
      * constructing (no override), and not shy (strict, or has earned a
      * page). */
     int strict = req->heap_strict;
-    BenderGCObject *freehead = strict ? ss->strict_free[cls] : ss->young_free[cls];
-    if (NULL != freehead) return NULL;
     if (!strict && req->gc_total_bytes < (size_t) BENDER_SLAB_PAGE_SIZE) return NULL;
     size_t slot = bender_slab_classes[cls];
     /* AI-authored (nursery Step 1): a plain fiber keeps young pages in
@@ -135,6 +136,17 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
     } else
 #endif
     page = req->nursery_cur[cls];
+    /* G4: the young route bumps on a cursor with room regardless of holes
+     * (gc_young.h, BENDER_GC_YOUNG_BUMP_FIRST; the room test follows); every
+     * other route pops a hole first, so a non-empty class list sends it to
+     * the slow path. */
+#if BENDER_GC_YOUNG && BENDER_GC_YOUNG_BUMP_FIRST
+    if (!young)
+#endif
+    {
+        BenderGCObject *freehead = strict ? ss->strict_free[cls] : ss->young_free[cls];
+        if (NULL != freehead) return NULL;
+    }
     if (BENDER_GC_ALLOC_UNLIKELY(NULL == page || page->age >= BENDER_SLAB_OLD_AGE ||
                                  (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE)) {
         return NULL;

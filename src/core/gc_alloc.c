@@ -87,6 +87,19 @@ BENDERGC_PRIVATE void *bender_slab_alloc_typed(int class_index, BenderSlabPage *
     int np_eligible = np_private && (type == BENDER_MEMORY_TUPLE ||
         type == BENDER_MEMORY_STRUCT || type == BENDER_MEMORY_STRING);
 #endif
+#if BENDER_GC_YOUNG && BENDER_GC_YOUNG_BUMP_FIRST
+    /* AI-authored (G4, nursery design rev 2 Step 2, owner answer to Q6): a
+     * young-eligible birth on a plain fiber's own route bumps its young
+     * cursor before popping a hole while that claims no fresh arena page
+     * (bender_young_bump_now). The route test is exactly the bump path's
+     * young branch below: req is the running fiber (no construction
+     * override), not shy, plain, and the type is eligible. */
+    if (NULL != req && NULL == bender_vm.gc_alloc_ctx &&
+            req->gc_total_bytes >= (size_t) BENDER_SLAB_PAGE_SIZE &&
+            bender_young_fiber_plain(ss, req) && bender_young_type_ok(type) &&
+            bender_young_bump_now(ss, req->nursery_cur[class_index], class_index))
+        return bender_young_bump(ss, req, class_index, page_out);
+#endif
     /* Pop a young slot, skipping (to the old list) any slot whose page
      * has aged out since the slot was freed. Self-correcting: every pop
      * either uses or re-files the head, so it always terminates. */

@@ -241,7 +241,7 @@ int main(void) {
     /* A live strict fiber's cursor page made mixed (the strict-slot fix's
      * live-owner case): s1's garbage on its class-0 cursor page goes to
      * strict_free; another strict fiber s2 may not take those slots and
-     * re-files them to young_free; a non-strict fiber then pops one, which
+     * re-files them to young_free; a non-strict proc fiber then pops one, which
      * marks s1's cursor page mixed. s1's next births find strict_free empty
      * and a mixed cursor: the slow path claims a fresh page, and the fast
      * path must defer to it. Both paths must keep ISOLATED. */
@@ -258,7 +258,9 @@ int main(void) {
         int n = 0;
         bender_vm.fiber = s2;
         while (NULL != ss->strict_free[0] && n < 200000) alloc_array0("strict-mixed-b", n++);
-        bender_vm.fiber = a;
+        /* G4: a plain fiber's young-eligible births no longer pop holes,
+         * so the non-strict popper is the proc fiber (a listed route). */
+        bender_vm.fiber = p;
         while (!pg->mixed && n < 200000) alloc_array0("strict-mixed-b", n++);
 #if BENDER_NURSERY_PAGES
         /* AI-authored regression: strict cursor pages never become tracked,

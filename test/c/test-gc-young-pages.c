@@ -118,7 +118,11 @@ static void run(BenderTable *env, const char *name, const char *code) {
 
 /* Survivors across fiber minors, a global minor and a major. Every
  * young-eligible type is built, a scattered fifth survives, and pointer-keyed
- * table lookups must keep working through the promotion. */
+ * table lookups must keep working through the promotion. `keep` is built by
+ * its own top-level form's fiber; `junk` lives on the collecting fiber's own
+ * young pages, so its check pins the fiber minor's young sweep directly
+ * (since G4 no young birth reuses a hole, so a wrongly freed slot is not
+ * necessarily overwritten). */
 static const char *scenario_survivors =
     "(defn build [n]\n"
     "  (def keep @[])\n"
@@ -151,6 +155,7 @@ static const char *scenario_survivors =
     "  (def junk (build 3000))\n"
     "  (when (= 0 (% r 3)) (test/force-overflow))\n"
     "  (test/fiber-minor)\n"
+    "  (check junk 3000 (string \"junk round \" r))\n"
     "  (check keep n (string \"round \" r)))\n"
     "(test/global-minor)\n"
     "(check keep n \"global minor\")\n"
@@ -189,7 +194,12 @@ static const char *scenario_orphans =
     "(gccollect)\n"
     "(each keep out\n"
     "  (for k 0 (length keep) (assert (= ((keep k) 1) (* 3 k)) \"orphan survivor intact after major\")))\n"
-    "(assert (= 0 ((test/stats) :orphans)) \"orphans resolved\")\n";
+    /* A major sweeps the orphans before the globals, and the globals sweep
+     * can free a dead fiber (an earlier top-level form's) that then hands
+     * its own young chain over; with young bumps first (G4) that fiber has
+     * one. Those pages wait for the next collection, so two majors. */
+    "(do (gccollect) (gccollect)\n"
+    "  (assert (= 0 ((test/stats) :orphans)) \"orphans resolved\"))\n";
 
 /* A forced weak overflow: minors leave young pages alone; the major resolves
  * them and the survivors are intact. */

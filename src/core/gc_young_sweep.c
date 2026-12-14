@@ -111,6 +111,7 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
     p->visit = 0;
     p->live = (int32_t) nslots;
     p->marked = 0;
+    int verify = bender_heap_verify_on();
     for (size_t off = 0; off < extent; off += slot) {
         BenderGCObject *obj = (BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(p) + off);
         if (bender_young_page_stamped(obj) || !exact) {
@@ -132,6 +133,11 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
              * resource an eligible type owns) is freed here. */
             bender_vm.block_count--;
             bender_deinit_block(obj);
+            /* AI-authored (G4): under BENDER_HEAP_VERIFY a dead slot is
+             * filled like a reset page's, so a wrongly freed survivor reads
+             * garbage whether or not a later birth reuses the hole (young
+             * births no longer pop holes first). */
+            if (verify) memset(obj, 0xDB, slot);
             obj->flags = BENDER_MEMORY_NONE;
             bender_gc_release_on(ss, obj, p);
         }

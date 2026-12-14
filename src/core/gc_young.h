@@ -55,6 +55,17 @@
  * arena. */
 #define BENDER_YOUNG_RESERVE_MAX 128
 
+/* AI-authored (G4): 1 = a young-eligible birth of a plain fiber's own route
+ * bumps its young page before it pops a free-list hole, as long as that
+ * costs no fresh memory: while the cursor page has room, or a reset page
+ * waits on the reserve. Only when a fresh arena page would be claimed do the
+ * holes go first, so the peak footprint stays that of holes-first (design
+ * rev 2, Step 2, owner answer to Q6, bounded by the RSS gate). 0 restores
+ * Step 1's holes-first order, for differential testing. */
+#ifndef BENDER_GC_YOUNG_BUMP_FIRST
+#define BENDER_GC_YOUNG_BUMP_FIRST 1
+#endif
+
 /* Types that may be born young in Step 1: no resource, no finalizer, not
  * interned, not weak. The mask is indexed by BenderMemoryType. */
 #define BENDER_YOUNG_TYPE_MASK \
@@ -75,6 +86,20 @@ static inline int bender_young_fiber_plain(BenderSlabState *ss, BenderFiber *f) 
     return ss->young_on && NULL == f->proc && !f->heap_strict;
 #else
     (void) ss; (void) f;
+    return 0;
+#endif
+}
+
+/* G4: the young route bumps without consulting the free list. `page` is the
+ * fiber's young cursor (nursery_cur[cls]). */
+static inline int bender_young_bump_now(BenderSlabState *ss, BenderSlabPage *page, int cls) {
+#if BENDER_GC_YOUNG && BENDER_GC_YOUNG_BUMP_FIRST
+    if (NULL != page && BENDER_PAGE_YOUNG == page->kind &&
+            (size_t) page->bump + bender_slab_classes[cls] <= (size_t) BENDER_SLAB_USABLE)
+        return 1;
+    return NULL != ss->young_reserve || NULL == ss->young_free[cls];
+#else
+    (void) ss; (void) page; (void) cls;
     return 0;
 #endif
 }
