@@ -230,9 +230,12 @@
     (each cid (sort (keys sel))
       (eachp [pc site] ((get cand cid) :calls)
         (when (= (site :kind) :const)
-          (unless (get sel (site :target)) (put sel (site :target) true) (set changed true))))))
-  # A selected id selects its structural representative.
-  (each cid (sort (keys sel)) (put sel (get rep cid) true))
+          (unless (get sel (site :target)) (put sel (site :target) true) (set changed true)))))
+    # A selected id selects its structural representative. This runs inside
+    # the fixpoint because code is emitted from the representative's own
+    # analysis, so its const callees must be selected too.
+    (each cid (sort (keys sel))
+      (unless (get sel (get rep cid)) (put sel (get rep cid) true) (set changed true))))
   (def ids @[])
   (def info @{})
   (each cid (sort (keys sel))
