@@ -1474,6 +1474,56 @@ R4 and make proc handles (or abstracts without a `gcmark`) tenurable;
 fiber and `ev/go` fibers until Step 4, which does not help this row, whose
 closures are allocated by the root fiber.
 
+### C.12 K5 resolved by remedy (a); follow-ups (agent-measured)
+
+**Decision (coordinator, 2026-12-15).** Remedy (a) of C.11: the remembered
+log's cap is `max(64 Ki, old_blocks)` by default (gc_remember.c). The log
+dedupes by the REMEMBERED bit, so it never holds more than the old
+generation; overflow now happens only when a grow fails.
+
+**K5 rerun** (tip `a00fb5228`, base `73be1264e`, both measured in the same
+session at load about 6-10; instructions for the lane rows depend on
+scheduling):
+
+| gate | base majors | tip majors | base peak RSS | tip peak RSS | base insns | tip insns |
+|---|---:|---:|---:|---:|---:|---:|
+| rss-flat 100K | 48 | 48 | 31.1 MB | 31.0 MB | 4.42 G | 4.36 G |
+| rss-flat 200K | 92 | 92 | 31.2 MB | 31.2 MB | 8.64 G | 8.61 G |
+| rss-flat 400K | 181 | 181 | 31.3 MB | 31.0 MB | 17.37 G | 17.52 G |
+| spawn-exit 200K | 3 | 3 | 377 MB | 374 MB | 3.89 G | 3.88 G |
+| wave 1M, LANES=0 (2 runs each) | 4, 4 | 4, 4 | 1.89, 1.86 GB | 1.81, 1.87 GB | 22.0, 22.5 G | 22.9, 22.3 G |
+| wave 1M, LANES=11 (2 runs each) | 29, 29 | 29, 29 | 2.10, 2.16 GB | 2.02, 2.09 GB | 42.9, 41.9 G | 44.6, 42.5 G |
+| density 1M | 31 | 31 | 1.84 GB | 1.89 GB | 49.4 G | 47.0 G |
+
+The wave is back to the base's 4 majors. Its log holds 574256 entries, all
+sticky (old closures holding proc handles); the vector grows by doubling
+to 1048576 entries, so the bigger log costs **8 MiB** at 1M procs, and up
+to 16 MiB for the duration of a minor, while the detached log and the new
+one coexist. Peak RSS of the wave and density rows is within their
+run-to-run spread (C.11's lower base wave numbers were taken at load
+20-30).
+
+**Follow-up (b), recorded, not done:** make proc handles, or abstracts with
+no `gcmark`, no finalizer and not threaded, tenurable (decision R4). That
+would shrink the sticky set the wave keeps in the log and the work each
+minor spends tracing it. The ev.c generic-barrier sites must then pass the
+abstract's GC header (2.3).
+
+**Micro-row fixed cost, examined and left as is.** On the boot heap a major
+costs about 4.3 M instructions against 3.8 M at the base (21 majors in a
+row, slope). The candidates were weighed: skipping the old-list stamp
+clear in the major's pre-clear saves about 50 K instructions per major (a
+four-instruction loop over 12 K old objects), a tenth of the excess, at
+the price of a dirty flag fed from three stamp-log paths; pre-tenuring the
+boot heap at image load would move the first major's tenure and log walk
+to every process start, including the programs that never collect. The
+startup itself varies by about 4 M instructions from run to run in these
+measurements (57-66 M with no collection, in both builds and in a
+`BENDER_GC_GENERATIONAL=0` build of the tip), which is the same size as
+the short rows' remaining +2% to +8%. The cause stays as C.11 states it:
+the old-list sweep and clear (about 0.5 M per major) on rows of about
+100 M instructions with five majors each.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
