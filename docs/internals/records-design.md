@@ -270,6 +270,13 @@ Recommendation: this is the user's decision. Keep the current array rows until t
 9. **Native N2**: `tools/callgraph-tier-a-record.ben` (~300 lines): slot type, guard and deopt, image-init id binding and layout check; parity, deopt and mutant tests.
 10. **Benchmarks** (`bench/micro/records`) and the measurement report. The port change happens only after user approval (§15).
 
+
+**Step 9 status (agent-implemented, 2026-12-14):** C1–C5 of
+`records-step9-design.md` landed on `perf/records-step9`. They are native
+binding and guard words, static site tables in light frames and loop
+executors, keyed constructors, and inline young births. Strip `:rec` receivers
+(C6, nbody) are not implemented; see §8 of that document.
+
 ## 17. Risks and unknowns
 
 - **Abstract hot-path cost:** the extra load and branch in every `bender_abstract_type` (int64 math, tvec, channels) is unmeasured, and so are `run_vm` layout effects. Step 3 is gated on measurement.

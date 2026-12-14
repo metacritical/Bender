@@ -397,3 +397,158 @@ The review approved the design with required changes, all folded in above: the g
 - **Q5:** keep the guards even for `:proven` facts.
 - **Q6:** `:value` strip reads stay on the boxed ladder in C6.
 - **Q7:** Tier-A N2 is deferred until B2, not dropped.
+
+
+## 8. Implementation status (agent-implemented, 2026-12-14)
+
+Branch `perf/records-step9`. Stages C1–C5 and C7 are agent-implemented; C6 is not.
+Instructions retired are native AOT at bench size (`records-compare.sh` setup),
+measured after each stage on the same tip build. Base values are those of §5.1.
+
+| Row | Base | after C2 | after C3 | after C4+C5 |
+|---|---|---|---|---|
+| binarytrees-records 16 | 16.32 G | 13.82 G | 13.22 G | 11.73 G |
+| merkletrees-records 16 | 28.84 G | 19.73 G | 19.19 G | 17.45 G |
+| lru-records 1000 1e7 | 102.05 G | 88.81 G | 77.98 G | 76.89 G |
+
+Kill criteria:
+
+- **C2** (mk improves by at least 20%): mk improved by 31.6%, so C2 stays. Before gating
+  C2, the split was checked. In bt, mk and lru every record field site is in a
+  light frame, and the only loop executor is `main`, which only makes calls. So C2 was gated alone.
+- **C3** (lru by at least 1%): lru improved by a further 12.2% (`lru-put` is now light),
+  so C3 stays.
+- **C4** (at least 2% on bt and mk): bt improved by 11.3% and mk by 9.1%, so C4 stays.
+- **C5** (micro at most 120 per iteration): **this criterion fired.** `micro-rec.ben`
+  (1 `:f64` read, plus 1 read and 1 write per iteration, loop executor) went from 443 to 257
+  instructions per iteration with the arm in the ladder's abstract case. After a
+  reshape that puts the arm before the whole call ladder, it went to 217. The rest
+  is the boxed executor's own cost. Per iteration that is the compare and branch,
+  three boxed adds with NaN-box checks, JOP_CALL's poll at each read, the PC commit of
+  `put`, and the back-edge poll. The record part is now about 45 of the 217 instructions,
+  disassembled per read: the guard, the keyword check, the load and the NaN
+  canonicalisation. The step below 120 is the strip (C6), not the ladder. C5 is
+  kept in its own form because it is a strict improvement. It is VM-exact, and its arms are covered by
+  the fixture and the forced-guard mutant. It is flagged for the reviewer's
+  decision.
+
+  The other micro probes moved as follows (base `51b986ae8`, measured on this host):
+
+  | Probe | Before | After |
+  |---|---|---|
+  | 1 `:f64` read | 191 | 114 |
+  | 1 read and 1 write | 314 | 166 |
+  | The `:value` variant | 440 | 209 |
+
+  C5 is also what moves nbody-records: its field operations are in loop
+  executors. It went from 357.59 G to 172.69 G native, with no strips.
+- **C6: not implemented.** See the plan below.
+
+Standard A/B: base `51b986ae8` against the tip (C1–C5). The extended programs were
+built as in the manifest (`-c` and the manifest's `cc` line). Each row was measured
+interleaved, base, tip, base, tip, taking the minimum. The tip-to-base ratio was
+1.000 ± 0.001 on all 11 extended array rows, and within ±0.5% on all 9 perf.ben rows,
+native and interpreter. The record rows came out as follows:
+
+| Row | Base | Tip | Ratio |
+|---|---|---|---|
+| binarytrees-records | 16.39 G | 11.78 G | 0.719 |
+| merkletrees-records | 28.54 G | 17.29 G | 0.606 |
+| lru-records | 99.60 G | 76.71 G | 0.770 |
+| nbody-records | 355.58 G | 169.57 G | 0.477 |
+
+Peak RSS is unchanged.
+
+Under heavy swapping, two non-interleaved runs of the same binary differed by up
+to 9%. Only interleaved minimums are used above.
+
+### 8.1 Deviations from the text above
+
+- The header generated code includes is `src/include/bender-native-record.h`.
+  The generated C is compiled with `-I src/include` only, so this replaces §2.2's
+  `src/core/record_native.h`. It includes `bender-native-alloc.h`. It also has
+  literal `#error` checks on `BENDER_NATIVE_ALLOC_ABI` 2, `BENDER_GC_TYPE_MASK`
+  0x1F and `BENDER_RECORD_MEMTYPE` 14.
+- **The key is checked at run time.** Light and loop descriptors attach
+  structurally, and keyword constants are `BENDER_NATIVE_OPAQUE`, which is a
+  live pool load. So a structurally identical function with another keyword can
+  run the same native code. Every SST arm therefore compares the site's key
+  against a keyword that `nxr_bind_all` interned and GC-rooted
+  (`bender_record_native_same_key`, an identity compare of the bits). For `get`
+  and `put`, the nearest `ldc` writer of the key slot is only a hint for the
+  candidate list.
+- `:value` stores call `bender_record_native_store_value`. An untraced value is
+  stored inline. Any other value goes to `bender_record_native_store_ref`, which
+  misses while a strict heap is live, and otherwise stores and runs
+  `bender_record_barrier`. For a malloc-large type the bind leaves a second
+  guard word, `nxr_gwv_K`, at `UINT32_MAX`, so its `:value` stores always go to
+  the probe.
+- The bind is `bender_record_native_bind(..., desc_out, large_out)`. It has one
+  output more than §2.2.
+- **(a) is not done.** §1.2 (a), an `ldc` record-type constant, is not implemented,
+  because AOT thunks never hold one. (b) resolves only `ldu dst 0 S` in a definition
+  directly inside a unit thunk, where environment 0 is `[-1]`. Slot S's
+  `record/define` call must be its last writer, because the argument staging
+  `ldc` reuses the slot. That is a selection fact only, since the per-call
+  descriptor guard (Q1) decides at run time.
+- **Inline birth (C4).** The GC-owned `bender_native_young_record_shape`
+  (`src/core/gc_young_record.c`) fills a per-type shape: the slab class, the slot,
+  the charge, and the flags (`RECORD | id << 16`; the young bit comes from
+  `bender_native_young_header`). `bender_native_young_record`
+  (`bender-native-alloc.h`) bumps the cursor, credits the major counter and
+  zeroes the payload. The decline cases are `NfCtx.ytop` (NULL under work
+  counters, `BENDER_ALLOC_COUNT`, poisoning and construction overrides) and a
+  large type. Then `bender_record_new` runs. Birth state: no ISOLATED, OLD or AGED
+  bit, exactly `bender_young_alloc_fast`.
+- **Keyword-callee sites are not done.** These are `(:field r)` sites. The VM sends
+  them through method resolution, and in tail position it reports "key ... not
+  found". The fixture pins that behaviour.
+- **Facts are local only.** `native-record-facts.ben` only reorders or narrows
+  candidates when the receiver's nearest writer is a keyed constructor site.
+  No guard is dropped (Q5).
+- **No test seam is added for strict heaps.** The fixture does not cover a
+  strict-heap `:value` store. The miss is the same rule as `record_fast.h:97`,
+  inside `bender_record_native_store_ref`.
+
+### 8.2 C6 plan (not implemented)
+
+Strip `:rec` receivers follow the template of the typed (`:f64`/`:f32`)
+receivers (`native-loop-strip-typed.ben`, loaded through `typed-fn`), plus
+container reads. Nbody needs container reads: `bj` and the second loop's `b` come
+from `(bodies j)` inside the region. The touch points are:
+
+1. **Planner receiver pre-pass** (`native-loop-strip-plan.ben`, around line
+   373). Record ops are decided by their syntax:
+   - `callk A B K` with a keyword constant;
+   - `put R KS V` where KS's writer in the region is an `ldc` keyword, which
+     is already a handle in `native-loop-strip-call.ben`.
+
+   A record op marks its receiver `:rec` in the receiver base. A slot that is the
+   receiver of both array and record ops refuses the strip. The per-slot type
+   is the field's single candidate type (v1). Each field must have exactly one
+   candidate, or all of its candidates must agree.
+2. **`recv/containers`.** The record ops count as read and write ops for
+   receiver liveness, so `(bodies j)` becomes a container read of kind `:rec`.
+   Moves of `:rec` slots are refused. `container?` includes `:rec`.
+3. **Planner pass.** Add a branch before `read-ops`:
+   - for both record ops, a receiver written in the region needs `:rec`;
+   - `callk` gives `:num` for a numeric field;
+   - `put` needs a `:num` value;
+   - a `:value` field refuses the strip (Q6).
+
+   `:rec` and `:jrec` are added to the lazy tables.
+4. **Emitter** (`native-loop-strip.ben`, `emit-op-1`). Record ops and `:rec`
+   container reads dispatch to a new `native-loop-strip-record.ben`. That module
+   does the following:
+   - Entry guard: the receiver is ABSTRACT, its guard is `nxr_gw_K`, and the site
+     key is `bender_record_native_same_key(d->constants[K], nxr_kw_J)`. Otherwise
+     `NXLS_RETURN(-1)`.
+   - Container read: the array element read of `native-loop-strip-array.ben`,
+     then the guard. A failure is `goto xb` before the read.
+   - Payload pointer: a C local next to the ref local, reloaded at every
+     container read.
+   - Loads and stores per §2.3.
+5. **Publication.** A `:rec` slot publishes its ref local, as `:arr`/`:seq` do.
+6. **Gate.** The exactness fixture of §6 C6, and nbody-records strip count > 0.
+
+Expected: nbody-records ≤ 33 G (§5.3). The array AoS probe runs at 27.70 G with 12 strips.
