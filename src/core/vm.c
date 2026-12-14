@@ -1490,7 +1490,12 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
      * entry always record fully, so small tests and rare functions
      * keep exact evidence. */
     ++hit->tick;
-    int full = (hit->calls < 16) || ((hit->tick & 7) == 0);
+    /* P10: widen the full-evidence sampling interval 1-in-8 -> 1-in-64
+     * (first 64 calls per entry stay exact, preserving small-program and
+     * suite evidence). Min/max/elem/atom/shape evidence is consumed
+     * behind guards or as seeds whose unanimity the suites check on
+     * small programs; see docs/internals/pgo-cheap-profiling.md. */
+    int full = (hit->calls < 64) || ((hit->tick & 63) == 0);
     for (i = 0; i < n; i++) {
         /* One type computation per arg (checktype would recompute). */
         uint32_t at = (uint32_t) bender_type(argv[i]);
