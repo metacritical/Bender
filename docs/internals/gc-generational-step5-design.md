@@ -384,7 +384,8 @@ through `bender_realloc`.
 ### 3.2 Sizing and overflow
 
 - Initial capacity: 1,024 entries (8 KiB on LP64).
-- Cap: `max(65,536, old_blocks / 4)` entries [E]. The log can exceed a
+- Cap: `max(65,536, old_blocks)` entries since 5.4 (revised from
+  `old_blocks / 4`, see C.11 remedy (a); the text below is the original rationale) [E]. The log can exceed a
   quarter of the old generation only when most old objects point at young
   ones. A major is the right response then anyway.
 - **Overflow** (cap reached, or `bender_realloc` failed), revised after
@@ -1069,7 +1070,7 @@ The open questions were settled as follows:
 | R2 | The inline `bender_abstract_is_record` mask change with an ABI bump | **Yes**, plus regenerated tracked fixtures and the generator's literal ABI guard (1.5) |
 | R3 | FUNCDEF tenurable in 5.4 | **Yes**, tenured only with V1 green on all suites. The reviewer verified that post-birth stores are only the FFI alias and the pre-publication compaction (3.4) |
 | R4 | Tenurable abstracts | **Not in Step 5.** Gate on `:rem-sticky`. Later candidates: abstracts with no `gcmark`, no finalizer, not threaded (the ev.c generic barrier sites must then pass the GC header) |
-| R5 | Log cap `max(64 Ki, old_blocks / 4)`, overflow to major | **Accepted**, with the overflow rules of 3.2 (bit cleared on a failed append, no logging while overflowed, the check inside the minor entry points, an authoritative rebuild) |
+| R5 | Log cap `max(64 Ki, old_blocks / 4)`, overflow to major | **Accepted**, then revised in 5.4 to `max(64 Ki, old_blocks)` (C.11), with the overflow rules of 3.2 (bit cleared on a failed append, no logging while overflowed, the check inside the minor entry points, an authoritative rebuild) |
 | R6 | The compile-active full trace for minors | **Dropped** (4.1). Gated on V2 green over boot and `make test` |
 | R7 | Listed tenure on the second survival | **Second survival** (AGED bit) |
 | R8 | Aging applies to every page with live > 0 | **Every live page** |

@@ -47,8 +47,13 @@
 #include "gc_gen_barrier.h"
 #endif
 
-/* Initial capacity (8 KiB on LP64) and the cap max(64 Ki, old_blocks / 4)
- * (design 3.2). A test build may pin the cap with -DBENDER_GEN_TEST_REM_CAP. */
+/* Initial capacity (8 KiB on LP64) and the cap max(64 Ki, old_blocks): the
+ * log never holds more than every old object (the REMEMBERED bit dedupes),
+ * so the cap bounds it at 8 bytes per old object and overflows only when a
+ * grow fails. AI-authored (G1 Step 5.4, remedy (a) of appendix C.11): the
+ * design's old_blocks / 4 overflowed on sticky entries (old holders of
+ * never-old proc handles), which a major cannot repair, so every following
+ * collection became a major (wave 1M: 7 majors instead of 4). A test build may pin the cap with -DBENDER_GEN_TEST_REM_CAP. */
 #define BENDER_GEN_REM_INITIAL ((size_t) 1024)
 #define BENDER_GEN_REM_MIN_CAP ((size_t) 65536)
 
@@ -57,8 +62,7 @@ static size_t bender_gen_rem_cap(const BenderSlabState *ss) {
     (void) ss;
     return (size_t) BENDER_GEN_TEST_REM_CAP;
 #else
-    size_t quarter = ss->old_blocks / 4;
-    return quarter > BENDER_GEN_REM_MIN_CAP ? quarter : BENDER_GEN_REM_MIN_CAP;
+    return ss->old_blocks > BENDER_GEN_REM_MIN_CAP ? ss->old_blocks : BENDER_GEN_REM_MIN_CAP;
 #endif
 }
 
