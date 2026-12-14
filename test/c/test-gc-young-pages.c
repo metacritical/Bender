@@ -16,6 +16,12 @@
  *    over, and the next global minor promotes or resets them.
  * 5. A forced weak-registry overflow leaves young pages untouched until the
  *    major.
+ * 6. The page directory's backward-shift removal on a small table with
+ *    colliding and wrapping probe runs (test_dir_remove).
+ * 7. Step 2: an inline young array birth of generated native code
+ *    (bender-native-alloc.h) builds the runtime's object and, once synced,
+ *    charges every counter exactly as the runtime constructor does
+ *    (cfun_native_births).
  *
  * Run with BENDER_HEAP_VERIFY=1 (the Makefile target does): the heap
  * verifier recounts listed objects plus young extents against block_count,
@@ -55,6 +61,147 @@ static void test_layout(void) {
     /* No flag of the page header can alias the header bits of an object. */
     REQUIRE((BENDER_MEM_YOUNG & (BENDER_MEM_TYPEBITS | BENDER_MEM_EPOCH_MASK |
                                  BENDER_MEM_DISABLED | BENDER_MEM_ISOLATED)) == 0);
+}
+
+/* bender_slab_dir_remove on a small table (16 buckets) whose entries collide
+ * and wrap past the last bucket: fake page-aligned bases are picked so seven
+ * of them have homes in buckets 13..15 and 0. After every removal, in several
+ * orders, each remaining entry must still be found, the removed one must be
+ * gone (a second removal returns 0), and the count must match. The VM's own
+ * table is swapped out for the test and restored after it. */
+#define DIR_TEST_N 7
+static void dir_check(BenderSlabState *ss, uintptr_t *keys, int *present) {
+    size_t n = 0;
+    for (int k = 0; k < DIR_TEST_N; k++) {
+        BenderSlabPage *hit = bender_slab_dir_lookup(ss, keys[k]);
+        REQUIRE(present[k] ? hit == (BenderSlabPage *) keys[k] : NULL == hit);
+        n += (size_t) present[k];
+    }
+    REQUIRE(ss->dir_count == n);
+}
+
+static void test_dir_remove(void) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    REQUIRE(NULL != ss);
+    BenderSlabPage **saved_dir = ss->dir;
+    size_t saved_cap = ss->dir_cap, saved_count = ss->dir_count;
+    uintptr_t keys[DIR_TEST_N];
+    static const size_t homes[DIR_TEST_N] = {14, 15, 15, 0, 13, 15, 14};
+    int found[DIR_TEST_N] = {0};
+    /* Distinct page-aligned bases (never dereferenced) with the wanted homes. */
+    for (uintptr_t base = (uintptr_t) 1 << 40, got = 0; got < DIR_TEST_N; base += BENDER_SLAB_PAGE_SIZE) {
+        size_t h = bender_slab_dir_hash(base) & 15u;
+        for (int k = 0; k < DIR_TEST_N; k++) {
+            if (!found[k] && homes[k] == h) { keys[k] = base; found[k] = 1; got++; break; }
+        }
+    }
+    static const int orders[4][DIR_TEST_N] = {
+        {0, 1, 2, 3, 4, 5, 6}, {6, 5, 4, 3, 2, 1, 0}, {1, 3, 5, 0, 2, 4, 6}, {2, 0, 6, 1, 4, 3, 5}};
+    for (int o = 0; o < 4; o++) {
+        BenderSlabPage *tab[16] = {0};
+        int present[DIR_TEST_N];
+        ss->dir = tab;
+        ss->dir_cap = 16;
+        ss->dir_count = 0;
+        for (int k = 0; k < DIR_TEST_N; k++) {
+            REQUIRE(bender_slab_dir_insert((BenderSlabPage *) keys[k]));
+            present[k] = 1;
+        }
+        REQUIRE(ss->dir == tab); /* no growth: the table stays small */
+        /* Some entry sits below its home bucket: the run wrapped. */
+        int wrapped = 0;
+        for (size_t i = 0; i < 4; i++)
+            if (NULL != tab[i] && (bender_slab_dir_hash((uintptr_t) tab[i]) & 15u) >= 13) wrapped = 1;
+        REQUIRE(wrapped);
+        dir_check(ss, keys, present);
+        for (int r = 0; r < DIR_TEST_N; r++) {
+            int k = orders[o][r];
+            REQUIRE(bender_slab_dir_remove((BenderSlabPage *) keys[k]));
+            present[k] = 0;
+            REQUIRE(!bender_slab_dir_remove((BenderSlabPage *) keys[k]));
+            dir_check(ss, keys, present);
+        }
+        for (int i = 0; i < 16; i++) REQUIRE(NULL == tab[i]);
+    }
+    ss->dir = saved_dir;
+    ss->dir_cap = saved_cap;
+    ss->dir_count = saved_count;
+}
+
+/* Step 2 (nursery design section 5.1): an inline young birth of generated
+ * native code (bender_native_young_array through the cursor array
+ * bender_young_native_cursor hands out) is exactly the runtime's birth: the
+ * same object header, capacity and element storage, and, once the cursor
+ * pages are synced, the same charges to every collection counter. Also: the
+ * cursor array is refused under a construction override (fail closed). */
+typedef struct { size_t nursery, total, young, next, blocks; } NativeSnap;
+static NativeSnap native_snap(BenderFiber *f) {
+    bender_young_sync(f);
+    NativeSnap s = {f->gc_nursery_bytes, f->gc_total_bytes, bender_vm.gc_young_bytes,
+                    bender_vm.next_collection, bender_vm.block_count};
+    return s;
+}
+static int native_snap_delta_eq(NativeSnap a0, NativeSnap a1, NativeSnap b0, NativeSnap b1) {
+    return a1.nursery - a0.nursery == b1.nursery - b0.nursery && a1.total - a0.total == b1.total - b0.total &&
+           a1.young - a0.young == b1.young - b0.young && a1.next - a0.next == b1.next - b0.next &&
+           a1.blocks - a0.blocks == b1.blocks - b0.blocks;
+}
+
+static Bender cfun_native_births(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    BenderFiber *f = bender_vm.fiber;
+    REQUIRE(NULL != f && NULL == f->proc && !f->heap_strict);
+    /* Past the shy threshold, so the fiber has young cursors. */
+    for (int i = 0; i < 200; i++) (void) bender_array(2);
+    char **yt = bender_young_native_cursor(f);
+    REQUIRE(yt == f->young_top);
+    bender_vm.gc_alloc_ctx = f;
+    REQUIRE(NULL == bender_young_native_cursor(f));
+    bender_vm.gc_alloc_ctx = NULL;
+    Bender three[3] = {bender_wrap_nil(), bender_wrap_true(), bender_wrap_number(3)};
+    for (int32_t n = 1; n <= 8; n++) {
+        /* array/new-filled n: bender_array(n) versus the inline birth. */
+        int inline_hits = 0;
+        NativeSnap a0 = native_snap(f);
+        BenderArray *ra = NULL;
+        for (int i = 0; i < 1000; i++) ra = bender_array(n);
+        NativeSnap a1 = native_snap(f);
+        BenderArray *na = NULL;
+        for (int i = 0; i < 1000; i++) {
+            na = bender_native_young_array(f, yt, n, sizeof(BenderArray) + (size_t) n * sizeof(Bender));
+            if (NULL != na) inline_hits++;
+            else na = bender_array(n);
+        }
+        NativeSnap a2 = native_snap(f);
+        REQUIRE(inline_hits > 900);
+        REQUIRE(native_snap_delta_eq(a0, a1, a1, a2));
+        REQUIRE(ra->gc.flags == na->gc.flags && ra->capacity == na->capacity && ra->count == na->count);
+        REQUIRE((char *) ra->data - (char *) ra == (char *) na->data - (char *) na);
+        /* mkarr n: bender_array_n versus the inline birth (header charge). */
+        int32_t k = n < 3 ? n : 3;
+        NativeSnap b0 = native_snap(f);
+        for (int i = 0; i < 1000; i++) ra = bender_array_n(three, k);
+        NativeSnap b1 = native_snap(f);
+        for (int i = 0; i < 1000; i++) {
+            na = bender_native_young_array(f, yt, k, sizeof(BenderArray));
+            if (NULL != na) {
+                na->count = k;
+                memcpy(na->data, three, (size_t) k * sizeof(Bender));
+            } else {
+                na = bender_array_n(three, k);
+            }
+        }
+        NativeSnap b2 = native_snap(f);
+        REQUIRE(native_snap_delta_eq(b0, b1, b1, b2));
+        REQUIRE(ra->gc.flags == na->gc.flags && ra->capacity == na->capacity && ra->count == na->count);
+        REQUIRE(0 == memcmp(ra->data, na->data, (size_t) k * sizeof(Bender)));
+    }
+    /* Outside the inline tiers the inline path declines. */
+    REQUIRE(NULL == bender_native_young_array(f, yt, 0, sizeof(BenderArray)));
+    REQUIRE(NULL == bender_native_young_array(f, yt, 9, sizeof(BenderArray)));
+    REQUIRE(NULL == bender_native_young_array(f, NULL, 2, sizeof(BenderArray)));
+    return bender_wrap_nil();
 }
 
 static Bender cfun_stats(int32_t argc, Bender *argv) {
@@ -173,12 +320,15 @@ static const char *scenario_survivors =
     "(assert (<= (st :young-objects) (st :blocks)) \"young objects are part of the block count\")\n";
 
 /* An ev task that dies with live young objects (orphans), a small task below
- * the attach threshold, then a global minor and a major. */
+ * the attach threshold, then a global minor and a major. The tasks build
+ * 10-tuples (the 128-byte class), which the earlier scenario leaves without
+ * free-list holes, so their births are young (a hole would be filled
+ * listed) and the handed-over chains hold objects. */
 static const char *scenario_orphans =
     "(def out @[])\n"
     "(defn work [n]\n"
     "  (def keep @[])\n"
-    "  (for i 0 n (def a @[i i]) (when (= 0 (% i 3)) (array/push keep a)))\n"
+    "  (for i 0 n (def a (tuple i i i i i i i i i i)) (when (= 0 (% i 3)) (array/push keep a)))\n"
     "  keep)\n"
     "(defn task [n]\n"
     "  (def f (fiber/new (fn [] (work n))))\n"
@@ -188,7 +338,9 @@ static const char *scenario_orphans =
     "(array/push out (task 20000))\n"
     "(array/push out (task 10))\n"
     "(array/push out (task 5000))\n"
-    "(assert (> ((test/stats) :orphans) 0) \"retired fibers handed their chains over\")\n"
+    "(def st (test/stats))\n"
+    "(assert (> (st :orphans) 0) \"retired fibers handed their chains over\")\n"
+    "(assert (> (st :young-objects) 0) \"the orphan chains hold young objects\")\n"
     "(assert (= (length out) 3) \"tasks finished\")\n"
     "(test/global-minor)\n"
     "(test/global-minor)\n"
@@ -199,9 +351,10 @@ static const char *scenario_orphans =
     "  (for k 0 (length keep) (assert (= ((keep k) 1) (* 3 k)) \"orphan survivor intact after major\")))\n"
     /* A major sweeps the orphans before the globals, and the globals sweep
      * can free a dead fiber (an earlier top-level form's) that then hands
-     * its own young chain over; with young bumps first (G4) that fiber has
-     * one. Those pages wait for the next collection, so two majors. */
-    "(do (gccollect) (gccollect)\n"
+     * its own young chain over. The major has already reset that chain, so
+     * its empty head goes to the reserve, not to the orphans: one major
+     * resolves every orphan. */
+    "(do (gccollect)\n"
     "  (assert (= 0 ((test/stats) :orphans)) \"orphans resolved\"))\n";
 
 /* A forced weak overflow: minors leave young pages alone; the major resolves
@@ -249,12 +402,15 @@ int main(void) {
     REQUIRE(bender_init() == 0);
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
+    test_dir_remove();
     bender_def(env, "test/stats", bender_wrap_cfunction(cfun_stats), NULL);
     bender_def(env, "test/fiber-minor", bender_wrap_cfunction(cfun_fiber_minor), NULL);
     bender_def(env, "test/global-minor", bender_wrap_cfunction(cfun_global_minor), NULL);
     bender_def(env, "test/weak-lost", bender_wrap_cfunction(cfun_weak_lost), NULL);
     bender_def(env, "test/retire", bender_wrap_cfunction(cfun_retire), NULL);
     bender_def(env, "test/force-overflow", bender_wrap_cfunction(cfun_force_overflow), NULL);
+    bender_def(env, "test/native-births", bender_wrap_cfunction(cfun_native_births), NULL);
+    run(env, "native-births", "(test/native-births)");
     run(env, "survivors", scenario_survivors);
     run(env, "orphans", scenario_orphans);
     run(env, "weak-lost", scenario_weak_lost);

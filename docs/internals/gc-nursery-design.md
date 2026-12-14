@@ -388,6 +388,10 @@ note said they were). They carry:
   epoch mask from 0xF800 to 0x7800 (frees bit 15; the epoch's values 1–15
   already fit in four bits, gc.c:206) and the type mask from 0xFF to 0x1F (frees bits 5–7; there are
   19 memory types). The exact assignment is fixed in Step 5's design review.
+  *Proposed (AI-authored) in
+  [gc-generational-step5-design.md](gc-generational-step5-design.md)
+  section 1: `OLD` = 0x8000, `REMEMBERED` = 0x80, `AGED` = 0x40, 0x20
+  reserved.*
 - **Static asserts** check that each new GC bit is disjoint from the type
   mask, the epoch mask, `DISABLED`, `ISOLATED` and **every per-type flag**
   above. A future flag cannot then collide silently.
@@ -885,6 +889,12 @@ else (live > 0), or the page is mixed or not owned by the sweeping owner:
   - The next global minor or major sweeps the orphan chains. Their
     survivors are promoted and listed under owner 0 (shared), and dead pages
     go to the reserve.
+  - *Agent-implemented follow-up (G4 review item 1):* an empty chain head
+    (a reset cursor page) goes straight to the reserve at hand-over, and only
+    the older pages, if any, become an orphan chain. A fiber freed by a
+    major's globals sweep has had its chains resolved by that same major's
+    young sweep, so it hands over nothing, and one major leaves no orphan
+    (`test-gc-young-pages`, orphan scenario).
 - **Majors.** Sweep every census chain and the orphans, before the globals
   sweep (6.4). A major resolves every young page (reset or promote), so
   after a major every live object is listed, as today, and
@@ -955,6 +965,14 @@ else (live > 0), or the page is mixed or not owned by the sweeping owner:
   5.3.
 
 ### 7.2 Step 5: generational marking
+
+*The implementable form of this section, grounded in `master` `f4130522f`
+(bits, every store path, the remembered set, minors, majors, triggers,
+verifiers and the staged commits), is the AI-authored
+[gc-generational-step5-design.md](gc-generational-step5-design.md). Where
+the two differ, that note supersedes this sketch. In particular, large
+objects need no always-scan list: they are logged at tenure. Abstracts and
+fibers are never tenured instead of being always scanned.*
 
 **The design is option D of the minor-skip note, adapted to young pages.**
 
@@ -1314,6 +1332,34 @@ rows).
     G4 ran, the G4 premise (≈12% of binarytrees time in the slow path) no
     longer held: binarytrees 16 makes 227k slow-path calls in all, 37k of
     them hole pops.
+- **Landed (agent-implemented, with deviations).** `young_top[9]` replaced
+  `nursery_cur[9]` in place; every listed own-route cursor, of any fiber, is
+  `nursery_cur_listed[9]`. The young fast path is the bump plus header
+  stores of `bender-native-alloc.h`; generated native code calls it for
+  arrays of 1..8 elements through `NfCtx.ytop` (frame ABI version 2), with no
+  TLS access, and falls back to the constructor. **Accounting deviates from
+  per-page charging:** charging whole slots would have dropped the
+  inline-array credit (which keeps the minor count of 2- and 4-slot trees)
+  and charged `bender_array_n` and records their slot rather than their
+  header or size, moving minors and majors. Instead each birth records the
+  difference as a per-fiber credit (`young_credit_minor/_major`), and
+  `bender_young_sync` charges a fiber's cursor pages exactly (bytes, blocks,
+  minus the credits) when a cursor leaves its page, at hand-over and before
+  every chain walk. The schedule is Step 1's at page granularity. Register
+  caching of `top` across several births (variant D of 1.4) is not done: the
+  generated code reloads `ytop[cls]` at every birth, since every allocating
+  op is followed by `nf_gate`, which may reset or detach the cursor. See
+  gc-module-map.md, "Young pages, Step 2".
+  *Measured (agent-run, 2026-12-14, base `master` `d3878098a`, both built
+  with `NATIVE_EXECUTORS=1`, instructions retired, minimum of 3):* native
+  binarytrees 16 15.06 G to 12.90 G (−14.3%), merkletrees 16 16.73 G to
+  14.73 G (−12.0%), lru −0.8%, json-serde −0.4%, the other extended rows and
+  perf.ben (native and interpreter) within ±0.1%. Peak RSS: trees +1.4% and
+  +1.8%, everything else within run-to-run noise. The interpreter's
+  binarytrees 16 runs the same 10 fiber minors and 3 majors as the base.
+  In the native profile the out-of-line `bender_gcalloc_inline_charge`
+  (about 9% self time at the base) is gone, and the remaining
+  `_tlv_get_addr` samples come from the marker (Step 0).
 - **Files.**
   - New: `src/core/gc_young_alloc.h` and `src/include/bender-native-alloc.h`.
   - Edited: `gc_alloc_fast.h` (shrinks), `array.c`, `bender.h` (the fiber
@@ -1380,6 +1426,10 @@ rows need Steps 1, 2 and 5; procs follow.
   says.
 
 ### Step 5: generational marking and a small nursery
+
+*Commit-sized plan (5.0–5.7), verifiers, mutants and kill criteria:
+[gc-generational-step5-design.md](gc-generational-step5-design.md)
+sections 6 and 8.*
 
 - **Change.** As described in 7.2:
   - the sticky old bit, the remembered log and the always-scan lists;

@@ -73,6 +73,9 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
     cx->exitpc = NULL;
     cx->status = 0;
     cx->depth = (uint32_t) vm->native_edge_depth * 32u;
+    /* Nursery Step 2: generated code bumps the fiber's young cursors inline
+     * only when that is exactly the runtime's birth (gc_young_pages.c). */
+    cx->ytop = bender_young_native_cursor(f);
     return 1;
 }
 

@@ -28,8 +28,12 @@ Independent now:
   - [x] Step 1a + Step 1: unlisted young pages, bulk reset, promotion in place (merged `c5ced4c0c`). Instructions vs master: binarytrees native −9.7%, lru native −4%, merkletrees native −3.2%, every other row flat.
   - [x] Follow-up: verify-only assert that no listed bump lands on a young page (`5dbcab772`; `-DBENDER_GC_ALLOC_VERIFY`, zero cost otherwise).
   - [x] Follow-up: fallback (non-arena) young pages past the reserve cap are freed (`5097742f3`).
-  - [ ] Steps 2–5 per the design.
-- [ ] #13 Top-pointer caching (bump pointer kept in a register / local; builds on G1)
+  - [x] Step 2 + #13 (`93fdd9c70`): per-class young top word, young births are a bump + header with no counters/TLS (page-exact accounting via `bender_young_sync`, GC schedule unchanged); native code bumps 1..8-element arrays inline through `NfCtx.ytop`. binarytrees native −14.3%, merkletrees −12.0% instructions; trees RSS +1.4/+1.8%. Review items from the G4 review fixed (`5614cc487`, `ddc17eae9`, `b70173473`, `ef8a9c15c`).
+  - [~] Step 3a (tables/funcenvs young) on branch `perf/gc-g1-step3a` (`a2e621240`), NOT merged: neutral A/B and it exposes the pre-existing `suite-native-fiber` test 17 weak-key failure. Step 3b (buffers, abstracts) not started.
+  - [~] Step 5 generational (design rev 2 reviewed, `docs/internals/gc-generational-step5-design.md`): 5.0–5.3 landed with no behaviour change (`194ea8a30` header bits, `5a79fc986` barrier fixes + raw-store audit, `7a17b147b` remembered log + native `mkscr` logging + literal ABI guard, `e5eb5d24f` verifiers V1/V2 + mutants); lru −2.2% instructions. Next: 5.4 (generational minors) after a strong-tier review; open points: `rem_detached` vs `rem_overflow`, V2 is a closure check.
+  - [ ] Step 4 (proc/strict fibers) after Step 5.
+  - [ ] Follow-ups: Step 0 marker TLS hoist; inline native births for tuples/records; cache `top` across births; ~~`suite-native-fiber` test 17~~ fixed (`4e8a3b7f0`: majors no longer mark the stale cross-fiber remembered set `xfb` as roots; Opus-reviewed safe). Step 3a still fails `suite-process-heaps.ben:44` (fresh-claim owner attribution for young-born tables).
+- [~] #13 Top-pointer caching: per-class `young_top` + inline native bump landed with G1 Step 2 (`93fdd9c70`); caching `top` in a register across several births not done.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 (`make test-run-vm-inline`, part of `make test`; clang only) Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
 - [~] #2 C-layout records (`defrecord`), 9 of 10 steps done
@@ -38,7 +42,8 @@ Independent now:
     - [x] Agent-implemented on `perf/native-record-probes`: the shared native helpers (`bender_native_container_call_fast`, `bender_native_table_get_fast`, `bender_native_table_put_fast`) take the record probes, so every emitter benefits; the light tier builds records at tail calls `(Name a b ...)` (`bender_record_native_ctor_admit/new`). Native instructions at bench size: binarytrees-records 38.9G→16.4G, merkletrees-records 70.2G→29.0G, lru-records 149.9G→102.1G. Gate: `test/suite-native-record-frame.sh` (in `make test-native-record`).
     - [ ] Non-tail record construction in the light tier: `lru-put`'s `(Entry ...)` is "call of an unresolved callee", so lru-records native (102.1G) stays above interpreted (91.9G). Needs the callee proven a record type (thunk binding analysis) so non-record calls do not become boundaries.
   - [ ] step 9: native typed field reads (needs 3.B1): record-typed params/returns in the native ABI, `:f64` field access in loops (needs B2 for nbody's loops)
-- [~] #3 Packed columns: measured and merged; the `defcolumns` API is not built
+    - Design (AI-authored, awaiting strong-tier review): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap (array variants bound bt −37%, mk −49%, lru −31%); nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G vs 357.6 G).
+- [~] #3 Packed columns: only measured (explicit user code on parked `experiment/goose-memory-phase5` @ `15ffa1af4`), nothing on master. `defcolumns` design written (`docs/internals/defcolumns-design.md`: a defrecord of tvec columns, builder/`push!`/`freeze`, pure Bender in `lib/bender/columns.ben`, index pools = #8 Form B); open owner questions in its last section; not built
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
 - [ ] #11 Escape analysis / object elimination: local (intraprocedural) escape analysis first; whole-program version is 2.S5
@@ -59,7 +64,7 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
 - [ ] S8. Alias and mutation analysis (never-mutated arrays and tables as immutable or unboxed layouts).
 - [ ] S9. Interprocedural constant propagation and dead-code elimination.
 
-Profile facts:
+Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [x] P1. Ordinary runs record reusable profiles; the third build of unchanged sources uses PGO automatically (merged `8ce584543`).
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
 - [ ] P10. Cheap profiling: a default build profiles its first 4 runs (base + 3 evidence slots) at +70–80% instructions (binarytrees 42.5 G vs 24.8 G; lru 179 G vs 98 G). Count calls at function entry and edges on back-edges only, or sample 1 in N; keep the PGO suite's recorded data equivalent.

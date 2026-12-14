@@ -43,6 +43,9 @@
 #include "compile.h"
 #include "arena.h"
 #include "array_cells.h"
+#include "native_frame.h"
+#include "gc_alloc_fast.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* The young bit must be disjoint from every other bit of the GC header: the
@@ -60,12 +63,71 @@ _Static_assert((BENDER_MEM_YOUNG & (BENDER_FIBER_EV_GCFLAG_CANCELED | BENDER_FIB
                                     BENDER_FIBER_EV_GCFLAG_ROOT)) == 0, "YOUNG overlaps a fiber GC flag");
 _Static_assert(BENDER_MEM_YOUNG < (1 << 16), "YOUNG overlaps the record descriptor id");
 
+/* AI-authored (G1 Step 5, design section 1.4): OLD, REMEMBERED and AGED are
+ * disjoint from each other and from every other header bit, below the record
+ * descriptor id, and the type mask still holds every memory type. */
+#define BENDER_GEN_BITS_ (BENDER_MEM_OLD | BENDER_MEM_REMEMBERED | BENDER_MEM_AGED)
+_Static_assert((BENDER_MEM_OLD & BENDER_MEM_REMEMBERED) == 0 && (BENDER_MEM_OLD & BENDER_MEM_AGED) == 0 &&
+               (BENDER_MEM_REMEMBERED & BENDER_MEM_AGED) == 0, "generational bits overlap");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_MEM_TYPEBITS) == 0, "a generational bit overlaps the type bits");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_MEM_EPOCH_MASK) == 0, "a generational bit overlaps the epoch");
+_Static_assert((BENDER_GEN_BITS_ & (BENDER_MEM_YOUNG | BENDER_MEM_DISABLED | BENDER_MEM_ISOLATED)) == 0,
+               "a generational bit overlaps YOUNG, DISABLED or ISOLATED");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_ARRAY_FLAGS_IN_OBJECT) == 0, "a generational bit overlaps an array flag");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_BUFFER_FLAG_NO_REALLOC) == 0, "a generational bit overlaps a buffer flag");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_TUPLE_FLAG_BRACKETCTOR) == 0, "a generational bit overlaps a tuple flag");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_FUNCFLAG_TRACE) == 0, "a generational bit overlaps a function flag");
+_Static_assert((BENDER_GEN_BITS_ & (BENDER_FIBER_EV_GCFLAG_CANCELED | BENDER_FIBER_EV_GCFLAG_SUSPENDED |
+                                    BENDER_FIBER_EV_GCFLAG_ROOT)) == 0, "a generational bit overlaps a fiber GC flag");
+_Static_assert(BENDER_GEN_BITS_ < (1 << 16), "a generational bit overlaps the record descriptor id");
+_Static_assert(BENDER_MEMORY_ARRAY_WEAK <= BENDER_MEM_TYPEBITS, "the type mask is too narrow");
+_Static_assert(BENDER_MEM_TYPEBITS == BENDER_GC_TYPE_MASK, "BENDER_GC_TYPE_MASK (bender.h) must equal BENDER_MEM_TYPEBITS");
+#undef BENDER_GEN_BITS_
+
+/* AI-authored (Step 2): the constants generated code builds young objects
+ * with (bender-native-alloc.h) are this runtime's. Those that hold on every
+ * target are asserted; the inline-array tiers depend on the pointer size and
+ * the inline maximum, so bender_young_init compares them at run time and
+ * leaves inline native births off on a mismatch (for example on a 32-bit
+ * target), where generated code then calls the constructors. */
+_Static_assert(BENDER_NA_PAGE_SIZE == BENDER_SLAB_PAGE_SIZE, "native alloc: page size");
+_Static_assert(BENDER_NA_MEM_YOUNG == BENDER_MEM_YOUNG, "native alloc: young bit");
+_Static_assert(BENDER_NA_MEM_OLD == BENDER_MEM_OLD, "native alloc: old bit");
+_Static_assert(BENDER_NA_MEM_REMEMBERED == BENDER_MEM_REMEMBERED, "native alloc: remembered bit");
+_Static_assert(BENDER_NA_MEMORY_ARRAY == BENDER_MEMORY_ARRAY, "native alloc: array type");
+_Static_assert(BENDER_NA_ARRAY_FLAG_INLINE == BENDER_ARRAY_FLAG_INLINE, "native alloc: inline flag");
+
+static int bender_young_native_layout_ok(void) {
+#if BENDER_ARRAY_INLINE_MAX == 8 && !defined(BENDER_EXPERIMENTAL_ARRAY_INLINE8)
+    static const int cls[3] = {BENDER_NA_ARRAY_T1_CLS, BENDER_NA_ARRAY_T2_CLS, BENDER_NA_ARRAY_T3_CLS};
+    static const size_t slot[3] = {BENDER_NA_ARRAY_T1_SLOT, BENDER_NA_ARRAY_T2_SLOT, BENDER_NA_ARRAY_T3_SLOT};
+    static const int32_t cap[3] = {BENDER_NA_ARRAY_T1_CAP, BENDER_NA_ARRAY_T2_CAP, BENDER_NA_ARRAY_T3_CAP};
+    /* The tiers of array.c: the class one element, one more than the first
+     * tier's capacity, and BENDER_ARRAY_INLINE_MAX elements round to. */
+    int32_t need[3] = {1, BENDER_NA_ARRAY_T1_CAP + 1, BENDER_ARRAY_INLINE_MAX};
+    if (BENDER_NA_ARRAY_INLINE_OFFSET != BENDER_ARRAY_INLINE_OFFSET) return 0;
+    if (BENDER_NA_ARRAY_HEADER_SLOT != bender_slab_classes[bender_gcalloc_fast_class(sizeof(BenderArray))])
+        return 0;
+    for (int t = 0; t < 3; t++) {
+        int c = bender_gcalloc_fast_class(BENDER_ARRAY_INLINE_OFFSET + (size_t) need[t] * sizeof(Bender));
+        if (c != cls[t] || bender_slab_classes[c] != slot[t] ||
+                (int32_t) ((slot[t] - BENDER_ARRAY_INLINE_OFFSET) / sizeof(Bender)) != cap[t])
+            return 0;
+    }
+    return BENDER_NA_ARRAY_T3_CAP == BENDER_ARRAY_INLINE_MAX;
+#else
+    return 0;
+#endif
+}
+
 BENDERGC_PRIVATE void bender_young_init(BenderSlabState *ss) {
 #if BENDER_GC_YOUNG
     /* Narrow scoped marking is incomplete: every allocation stays listed. */
     ss->young_on = (BENDER_GC_SCOPED_NARROW != bender_gc_scoped_mode());
+    ss->young_native_ok = ss->young_on && bender_young_native_layout_ok();
 #else
     ss->young_on = 0;
+    ss->young_native_ok = 0;
 #endif
 }
 
@@ -114,29 +176,88 @@ static BenderSlabPage *bender_young_claim(BenderSlabState *ss, BenderFiber *req,
     return page;
 }
 
+/* AI-authored (Step 2): charge everything born on f's young cursor pages
+ * since their last sync, and write their extents back to `bump`. The births
+ * were made by f while it was the running plain fiber, so each slot counts
+ * toward f's nursery and total bytes, the VM's young bytes, the major trigger
+ * and the block count, less the credits the births recorded (their own,
+ * smaller charges: gc_young_alloc.h, array.c). This is the per-object
+ * accounting of Step 1, deferred to page granularity. Every sweep of f's
+ * chains, every cursor change and f's hand-over sync first; the read-only
+ * walks (bender_young_each_page) read a cursor page's live extent from
+ * young_top instead, and count objects from the synced extents, which is
+ * what block_count holds. */
+BENDERGC_PRIVATE void bender_young_sync(BenderFiber *f) {
+    size_t bytes = 0, objs = 0;
+    for (int cls = 0; cls < BENDER_SLAB_NCLASSES; cls++) {
+        char *top = f->young_top[cls];
+        if (NULL == top) continue;
+        BenderSlabPage *p = bender_young_top_page(top);
+        int32_t ext = (int32_t) (top - (char *) BENDER_SLAB_SLOTS(p));
+        if (ext == p->bump) continue;
+        size_t d = (size_t) (ext - p->bump);
+        bytes += d;
+        objs += d / bender_slab_classes[cls];
+        p->bump = ext;
+    }
+    size_t cmin = f->young_credit_minor, cmaj = f->young_credit_major;
+    f->young_credit_minor = 0;
+    f->young_credit_major = 0;
+    if (cmin > bytes || cmaj > bytes) {
+        /* A credit without its birth: a cursor moved without a sync. */
+        fprintf(stderr, "young sync: credits %zu/%zu exceed %zu synced bytes\n", cmin, cmaj, bytes);
+        abort();
+    }
+    if (0 == bytes) return;
+    f->gc_nursery_bytes += bytes - cmin;
+    f->gc_total_bytes += bytes;
+    bender_vm.gc_young_bytes += bytes - cmin;
+    bender_vm.next_collection += bytes - cmaj; BENDER_PRESSURE_CHARGE(bytes - cmaj);
+    bender_vm.block_count += objs;
+}
+
+/* NfCtx.ytop (native_frame.h): generated code may bump f's young cursors
+ * inline exactly when that is the runtime's own birth: young pages on, no
+ * construction override, no work counters, the inline-array layout of
+ * bender-native-alloc.h, and a build whose young birth has no hook (no
+ * allocation counting, arena poisoning, test effect, census check or
+ * fast-path kill switch). The cursor array itself is returned, so the
+ * refills the fallback constructors make are seen by the next inline
+ * birth. */
+char **bender_young_native_cursor(BenderFiber *f) {
+#if BENDER_GC_YOUNG && BENDER_GC_ALLOC_FAST && !defined(BENDER_ALLOC_COUNT) && \
+        !defined(BENDER_ARENA_ASAN) && !defined(BENDER_NATIVE_V2_TEST)
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (NULL == f || NULL == ss || !ss->young_native_ok || NULL != bender_vm.gc_alloc_ctx ||
+            BENDER_WORK_COUNTING_FAST())
+        return NULL;
+    return f->young_top;
+#else
+    (void) f;
+    return NULL;
+#endif
+}
+
 /* Birth of an eligible object on the requesting plain fiber's own young
- * cursor: bender_slab_alloc has already found no free-list hole (holes
- * first). Counters are exactly those of the listed bump path, so the GC
- * schedule is unchanged; the object is NOT listed and `page->live` is not
- * maintained for a young page. The caller writes the header. */
+ * cursor (the inline path found no room, or the slow path was taken). A full
+ * or missing cursor page is synced and replaced by a reserve or fresh page.
+ * The object is NOT listed, `page->live` is not maintained for a young page,
+ * and nothing is charged here: the page's next sync charges the slot, and
+ * the caller records the birth's credit. The caller writes the header. */
 BENDERGC_PRIVATE void *bender_young_bump(BenderSlabState *ss, BenderFiber *req, int cls,
                                          BenderSlabPage **page_out) {
     size_t slot = bender_slab_classes[cls];
-    BenderSlabPage *page = req->nursery_cur[cls];
-    if (NULL == page || BENDER_PAGE_YOUNG != page->kind ||
-            (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE) {
-        page = bender_young_claim(ss, req, cls, page);
+    void *out = bender_native_young_bump(&req->young_top[cls], slot);
+    if (NULL == out) {
+        BenderSlabPage *old = bender_young_top_page(req->young_top[cls]);
+        if (NULL != old) bender_young_sync(req);
+        BenderSlabPage *page = bender_young_claim(ss, req, cls, old);
         if (NULL == page) return NULL;
-        req->nursery_cur[cls] = page;
+        req->young_top[cls] = (char *) BENDER_SLAB_SLOTS(page);
+        out = bender_native_young_bump(&req->young_top[cls], slot);
     }
-    void *out = (char *) BENDER_SLAB_SLOTS(page) + page->bump;
     BENDER_SLAB_UNPOISON(out, slot);
-    page->bump += (int32_t) slot;
-    req->gc_nursery_bytes += slot;
-    req->gc_total_bytes += slot;
-    /* The listed bump path's young-bytes rule for a plain running fiber. */
-    if (req == bender_vm.fiber && NULL == req->proc) bender_vm.gc_young_bytes += slot;
-    *page_out = page;
+    *page_out = (BenderSlabPage *) ((uintptr_t) out & BENDER_SLAB_PAGE_MASK);
     return out;
 }
 
@@ -153,14 +274,19 @@ BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSl
     p->visit = 0;
     ss->young_pages--;
     if (ss->young_reserve_n >= BENDER_YOUNG_RESERVE_MAX) {
+        /* BENDER_GC_ARENA_TRIM=0 frees no arena page (gc_trim.c): the excess
+         * then stays on the reserve, as a listed empty page stays on its
+         * class list. */
         if (BENDER_SLAB_IN_ARENA(ss, p)) {
-            p->magic = 0;
-            BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(p), BENDER_SLAB_USABLE);
-            (void) bender_arena_page_put(&ss->arena, p);
-            return;
-        }
-        if (bender_slab_dir_remove(p)) {
-            p->magic = 0;
+            if (0 != bender_gc_arena_trim_mode()) {
+                p->magic = 0;
+                BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(p), BENDER_SLAB_USABLE);
+                (void) bender_arena_page_put(&ss->arena, p);
+                return;
+            }
+        } else if (bender_slab_dir_remove(p)) {
+            /* No magic clear: the page is freed at once, and once out of the
+             * directory bender_slab_page_for no longer reads its header. */
             ss->young_fallback_pages--;
             ss->young_fallback_returned++;
             bender_slab_page_free(ss, p);
@@ -173,39 +299,55 @@ BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSl
 }
 
 /* A dying fiber's young chains become orphans: O(1) per class, no page walk
- * (design section 6.7). The page extents are current (bump is advanced per
- * allocation). Called before any early return of the retire path. */
+ * (design section 6.7). The sync writes the cursor extents back first.
+ * Called before any early return of the retire path. */
 BENDERGC_PRIVATE void bender_young_handover(BenderFiber *f) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) return;
+    bender_young_sync(f);
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-        BenderSlabPage *p = f->nursery_cur[i];
+        BenderSlabPage *p = bender_young_top_page(f->young_top[i]);
 #ifdef BENDER_YOUNG_TEST_DROP_HANDOVER
         /* Mutant: abandon the chain. */
-        if (NULL != p && BENDER_PAGE_YOUNG == p->kind) { f->nursery_cur[i] = NULL; continue; }
+        if (NULL != p) { f->young_top[i] = NULL; continue; }
 #endif
-        if (NULL == p || BENDER_PAGE_YOUNG != p->kind) continue;
+        if (NULL == p) continue;
+        f->young_top[i] = NULL;
         p->cursor = 0;
+        /* An empty head (a reset cursor: every collection that sweeps the
+         * chain leaves it so, in particular the major whose globals sweep
+         * frees this fiber) holds nothing to decide: it goes straight to the
+         * reserve, and only the older pages, if any, become an orphan chain.
+         * So a fiber freed by a major leaves no orphan for a later one. */
+        if (0 == p->bump) {
+            BenderSlabPage *older = p->owner_prev;
+            bender_young_page_to_reserve(ss, p);
+            p = older;
+            if (NULL == p) continue;
+        }
         p->next = ss->young_orphans;
         ss->young_orphans = p;
         ss->young_orphan_pages++;
-        f->nursery_cur[i] = NULL;
     }
 }
 
-/* Visit every young page chain: each census fiber's, then the orphans'. */
-typedef void (*BenderYoungPageFn)(BenderSlabState *, BenderSlabPage *, void *);
+/* Visit every young page chain: each census fiber's, then the orphans'.
+ * `extent` is each page's live extent: a cursor page's runs to its fiber's
+ * young_top, beyond the `bump` its last sync wrote. The walk is read-only (it
+ * syncs nothing), so a verifier that enumerates moves no counter. */
+typedef void (*BenderYoungPageFn)(BenderSlabState *, BenderSlabPage *, size_t, void *);
 static void bender_young_each_page(BenderSlabState *ss, BenderYoungPageFn fn, void *ctx) {
     for (size_t fi = 0; fi < ss->fibers_count; fi++) {
         BenderFiber *f = ss->fibers[fi];
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-            BenderSlabPage *p = f->nursery_cur[i];
-            if (NULL == p || BENDER_PAGE_YOUNG != p->kind) continue;
-            for (; NULL != p; p = p->owner_prev) fn(ss, p, ctx);
+            BenderSlabPage *p = bender_young_top_page(f->young_top[i]);
+            if (NULL == p) continue;
+            fn(ss, p, (size_t) (f->young_top[i] - (char *) BENDER_SLAB_SLOTS(p)), ctx);
+            for (p = p->owner_prev; NULL != p; p = p->owner_prev) fn(ss, p, (size_t) p->bump, ctx);
         }
     }
     for (BenderSlabPage *h = ss->young_orphans; NULL != h; h = h->next)
-        for (BenderSlabPage *p = h; NULL != p; p = p->owner_prev) fn(ss, p, ctx);
+        for (BenderSlabPage *p = h; NULL != p; p = p->owner_prev) fn(ss, p, (size_t) p->bump, ctx);
 }
 
 typedef struct {
@@ -213,15 +355,15 @@ typedef struct {
     void *ctx;
 } BenderYoungEach;
 
-static void bender_young_each_cb(BenderSlabState *ss, BenderSlabPage *p, void *vctx) {
+static void bender_young_each_cb(BenderSlabState *ss, BenderSlabPage *p, size_t extent, void *vctx) {
     BenderYoungEach *e = (BenderYoungEach *) vctx;
     size_t slot = bender_slab_classes[p->class_index];
     (void) ss;
-    for (size_t off = 0; off + slot <= (size_t) p->bump; off += slot)
+    for (size_t off = 0; off + slot <= extent; off += slot)
         e->fn((BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(p) + off), p, e->ctx);
 }
 
-/* Every unlisted young object (each slot below its page's extent). */
+/* Every unlisted young object (each slot below its page's live extent). */
 BENDERGC_PRIVATE void bender_young_each(void (*fn)(BenderGCObject *, BenderSlabPage *, void *), void *ctx) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderYoungEach e = { fn, ctx };
@@ -229,10 +371,10 @@ BENDERGC_PRIVATE void bender_young_each(void (*fn)(BenderGCObject *, BenderSlabP
     bender_young_each_page(ss, bender_young_each_cb, &e);
 }
 
-static void bender_young_clear_cb(BenderSlabState *ss, BenderSlabPage *p, void *ctx) {
+static void bender_young_clear_cb(BenderSlabState *ss, BenderSlabPage *p, size_t extent, void *ctx) {
     size_t slot = bender_slab_classes[p->class_index];
     (void) ss; (void) ctx;
-    for (size_t off = 0; off + slot <= (size_t) p->bump; off += slot)
+    for (size_t off = 0; off + slot <= extent; off += slot)
         ((BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(p) + off))->flags &= ~BENDER_MEM_EPOCH_MASK;
 }
 
@@ -246,12 +388,14 @@ BENDERGC_PRIVATE void bender_young_clear_stamps(void) {
 #endif
 }
 
-static void bender_young_total_cb(BenderSlabState *ss, BenderSlabPage *p, void *ctx) {
-    (void) ss;
+static void bender_young_total_cb(BenderSlabState *ss, BenderSlabPage *p, size_t extent, void *ctx) {
+    (void) ss; (void) extent;
     *(size_t *) ctx += (size_t) p->bump / bender_slab_classes[p->class_index];
 }
 
-/* Unlisted objects, counted from the extents (block_count includes them). */
+/* Unlisted objects counted from the SYNCED extents (`bump`): exactly the
+ * young objects block_count includes (a cursor page's later births are
+ * counted at its next sync). */
 BENDERGC_PRIVATE size_t bender_young_total(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     size_t n = 0;
@@ -266,9 +410,9 @@ BENDERGC_PRIVATE void bender_young_free_all(BenderSlabState *ss) {
     for (size_t fi = 0; fi < ss->fibers_count; fi++) {
         BenderFiber *f = ss->fibers[fi];
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-            BenderSlabPage *p = f->nursery_cur[i];
-            if (NULL == p || BENDER_PAGE_YOUNG != p->kind) continue;
-            f->nursery_cur[i] = NULL;
+            BenderSlabPage *p = bender_young_top_page(f->young_top[i]);
+            if (NULL == p) continue;
+            f->young_top[i] = NULL;
             while (NULL != p) { BenderSlabPage *prev = p->owner_prev; bender_slab_page_free(ss, p); p = prev; }
         }
     }
@@ -302,17 +446,13 @@ BENDERGC_PRIVATE void bender_young_free_all(BenderSlabState *ss) {
 static inline int bender_young_same_owner(void *container, Bender value) {
 #if BENDER_GC_YOUNG
     BenderGCObject *c = (BenderGCObject *) container;
-    BenderGCObject *v;
     if (!(c->flags & BENDER_MEM_YOUNG)) return 0;
-    switch (bender_type(value)) {
-        case BENDER_ARRAY: v = (BenderGCObject *) bender_unwrap_array(value); break;
-        case BENDER_TUPLE: v = (BenderGCObject *) bender_tuple_head(bender_unwrap_tuple(value)); break;
-        case BENDER_STRUCT: v = (BenderGCObject *) bender_struct_head(bender_unwrap_struct(value)); break;
-        case BENDER_STRING: v = (BenderGCObject *) bender_string_head(bender_unwrap_string(value)); break;
-        case BENDER_FUNCTION: v = (BenderGCObject *) bender_unwrap_function(value); break;
-        default: return 0;
-    }
-    if (!(v->flags & BENDER_MEM_YOUNG)) return 0;
+    /* The header switch is shared with the verifiers (gc_gen_barrier.h).
+     * Only young-eligible types (gc_young.h) can carry YOUNG, so the wider
+     * switch exits for exactly the values the narrow one did, plus young
+     * records, for which the generic barrier also does nothing. */
+    BenderGCObject *v = bender_gc_value_header(value);
+    if (NULL == v || !(v->flags & BENDER_MEM_YOUNG)) return 0;
     BenderSlabPage *pc = (BenderSlabPage *) ((uintptr_t) c & BENDER_SLAB_PAGE_MASK);
     BenderSlabPage *pv = (BenderSlabPage *) ((uintptr_t) v & BENDER_SLAB_PAGE_MASK);
     return pc == pv || (!pc->mixed && !pv->mixed && pc->owner == pv->owner);
@@ -327,6 +467,9 @@ void bender_gc_barrier_array(BenderArray *array, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+#ifndef BENDER_GEN_TEST_DROP_ARRAY_BARRIER
+    bender_gc_gen_barrier(&array->gc, value);
+#endif
     bender_gc_barrier(array, value);
 }
 
@@ -335,6 +478,9 @@ void bender_gc_barrier_table(BenderTable *table, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+#ifndef BENDER_GEN_TEST_DROP_TABLE_BARRIER
+    bender_gc_gen_barrier(&table->gc, value);
+#endif
     bender_gc_barrier(table, value);
 }
 
@@ -343,5 +489,24 @@ void bender_gc_barrier_record(void *header, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+#ifndef BENDER_GEN_TEST_DROP_RECORD_BARRIER
+    bender_gc_gen_barrier((BenderGCObject *) header, value);
+#endif
     bender_gc_barrier(header, value);
+}
+
+/* AI-authored (G1 Step 5, design 2.3): the typed entry for any other GC
+ * header (a detached closure environment, a table reached as a header). */
+void bender_gc_barrier_object(BenderGCObject *object, Bender value) {
+    if (bender_young_same_owner(object, value)) {
+        BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
+        return;
+    }
+    bender_gc_gen_barrier(object, value);
+    bender_gc_barrier(object, value);
+}
+
+/* The public barrier (bender.h): gcobject starts with a BenderGCObject. */
+BENDER_API void bender_gc_write_barrier(void *gcobject, Bender value) {
+    bender_gc_barrier_object((BenderGCObject *) gcobject, value);
 }

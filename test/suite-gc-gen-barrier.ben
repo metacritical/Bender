@@ -1,0 +1,60 @@
+# suite-gc-gen-barrier.ben -- G1 Step 5 (docs/internals/gc-generational-step5-design.md
+# section 6.2), AI-authored.
+#
+# Commit 5.3 part: the :old-object key of debug/page-info and the store paths
+# with nothing tenured. Nothing sets the OLD bit before Step 5.4, so every
+# value reads :old-object false, before and after collections, and every
+# store path keeps its value. The tenure-dependent half of each case (tenure
+# the holder with gccollect, store a young value, two fiber minors, churn,
+# read back) is added with 5.4; until then the forged-OLD C test
+# (make test-gc-gen-barrier) covers the barrier itself.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn old-object? [x] (get (debug/page-info x) :old-object))
+
+(def holders
+  {:array @[1 2]
+   :table @{:a 1}
+   :tuple [1 @[]]
+   :struct {:a @[]}
+   :string (string "fresh" (os/getpid))
+   :buffer @"buf"
+   :function (fn [] old-object?)
+   :fiber (fiber/new (fn [] 1))})
+
+(eachp [k v] holders
+  (assert (= false (old-object? v)) (string "fresh " k " is not old")))
+
+(assert (nil? (get (debug/page-info 1) :old-object)) "immediates have no :old-object")
+
+(gccollect)
+(eachp [k v] holders
+  (assert (= false (old-object? v)) (string k " is not old after a major (5.3: nothing tenures)")))
+
+# Every store path of design 2.3 keeps its value across collections.
+(def arr @[])
+(def tab @{})
+(defn make-counter [] (var n @[]) [(fn [v] (set n v)) (fn [] n)])
+(def [set-n get-n] (make-counter))
+(gccollect)
+(array/push arr @[:pushed])
+(put arr 0 @[:put])
+(array/insert arr 1 @[:inserted])
+(put tab :k @[:table])
+(table/setproto tab @{:proto @[:proto]})
+(set-n @[:upvalue])
+(def child-env (fiber/getenv (fiber/new (fn [] 1) :p)))
+(debug/collect-fiber (fiber/current))
+(debug/collect-fiber (fiber/current))
+(repeat 2000 @[1 2 3])
+(gccollect)
+(assert (deep= (arr 0) @[:put]) "array put survives")
+(assert (deep= (arr 1) @[:inserted]) "array insert survives")
+(assert (deep= (tab :k) @[:table]) "table put survives")
+(assert (deep= ((table/getproto tab) :proto) @[:proto]) "setproto survives")
+(assert (deep= (get-n) @[:upvalue]) "upvalue set survives")
+(assert (= (curenv) (table/getproto child-env)) "a :p fiber env is proto-linked")
+(assert (= false (old-object? arr)) "nothing is old in 5.3")
+
+(end-suite)

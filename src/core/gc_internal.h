@@ -173,9 +173,10 @@ typedef struct BenderSlabPage {
      * page owners in agreement — sweep filters by owner, the barrier
      * by header bit). */
     uint8_t isolated;
-    /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur or a fiber's
-     * nursery_cur) points here. A cursor page is never freed: the next bump
-     * would hand out a slot on a recycled or trimmed page. */
+    /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur, a fiber's
+     * nursery_cur_listed, or the page of its young_top) points here. A
+     * cursor page is never freed: the next bump would hand out a slot on a
+     * recycled or trimmed page. */
     uint8_t cursor;
     /* Barrier / census: set when an old page was stored into. */
     uint8_t dirty;
@@ -240,7 +241,7 @@ _Static_assert(BENDER_SLAB_USABLE / 32 == 126 && BENDER_SLAB_USABLE / 48 == 84 &
 
 /* Fiber nursery cursors pair with the class table above. */
 _Static_assert(BENDER_SLAB_NCLASSES == 9,
-    "nursery_cur literal in BenderFiber must match class count");
+    "young_top / nursery_cur_listed literals in BenderFiber must match class count");
 
 #define BENDER_STACK_POOL_CLASSES 4
 #define BENDER_STACK_POOL_PAGES 4
@@ -365,12 +366,25 @@ typedef struct {
      * chain heads handed over by dead fibers, also linked through `next`.
      * Counters feed gcstats. */
     int young_on;
+    /* Step 2: the inline-array layout of bender-native-alloc.h matches this
+     * build, so generated code may bump young arrays (bender_young_init). */
+    int young_native_ok;
     BenderSlabPage *young_reserve;
     size_t young_reserve_n;
     BenderSlabPage *young_orphans;
     size_t young_pages, young_resets, young_promoted, young_orphan_pages;
     size_t young_fallback_pages; /* young and reserve pages (not yet listed) with a directory entry */
     size_t young_fallback_returned; /* fallback pages freed past the reserve cap */
+    /* AI-authored (G1 Step 5, gc-generational-step5-design.md section 3.1):
+     * the remembered log (gc_remember.c) and the old lists. Nothing files
+     * an object on the old lists or in the log before Step 5.4. */
+    BenderGCObject **rem;        /* the log: old objects with REMEMBERED set */
+    size_t rem_count, rem_cap;
+    size_t rem_peak;             /* gcstats */
+    uint8_t rem_overflow;        /* the log is incomplete: next collection must be a major */
+    uint8_t rem_detached;        /* a minor holds the detached log (longjmp insurance) */
+    BenderGCObject *old_lists[2];/* 0: objects, 1: strings and symbols */
+    size_t old_blocks, old_bytes, old_large_bytes;
 
 } BenderSlabState;
 
@@ -635,6 +649,8 @@ BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page);
 BENDERGC_PRIVATE BenderSlabPage *bender_slab_dir_lookup(BenderSlabState *ss, uintptr_t base);
 BENDERGC_PRIVATE int bender_slab_dir_insert(BenderSlabPage *page);
 BENDERGC_PRIVATE int bender_slab_dir_remove(BenderSlabPage *page);
+/* gc_trim.c: BENDER_GC_ARENA_TRIM (0 off: no arena page is ever freed). */
+BENDERGC_PRIVATE int bender_gc_arena_trim_mode(void);
 BENDERGC_PRIVATE void bender_xfb_buckets_free(BenderSlabState *ss);
 
 /* gc_stack.c */

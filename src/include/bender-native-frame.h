@@ -27,6 +27,7 @@
 #include <bender.h>
 #include <bender-native-inline.h>
 #include <bender-native-poll.h>
+#include <bender-native-alloc.h>
 #include <string.h>
 
 #ifdef __cplusplus
@@ -34,8 +35,11 @@ extern "C" {
 #endif
 
 /* Layout/ABI version of this header; native_init-style checks may compare it
- * with bender_native_frame_version(). */
-#define BENDER_NATIVE_FRAME_VERSION 1u
+ * with bender_native_frame_version(). Version 2 (AI-authored, nursery
+ * Step 2) adds NfCtx.ytop and covers BENDER_NATIVE_ALLOC_ABI 1
+ * (bender-native-alloc.h). Version 3 (AI-authored, G1 Step 5) covers
+ * BENDER_NATIVE_ALLOC_ABI 2: the generational header bits. */
+#define BENDER_NATIVE_FRAME_VERSION 3u
 BENDER_API uint32_t bender_native_frame_version(void);
 
 /* One depth constant for every platform (decision recorded in the design
@@ -64,6 +68,9 @@ typedef struct NfCtx {
     uint32_t *exitpc;               /* innermost exit PC after an unwind */
     uint32_t status;                /* 0 running; NF_UNWIND_VM / _INTERRUPT */
     uint32_t depth;                 /* native C nesting depth (NF_DEPTH_MAX) */
+    char **ytop;                    /* f->young_top when inline young births are
+                                       exactly the runtime's, else NULL
+                                       (bender-native-alloc.h) */
 } NfCtx;
 
 /* Exported runtime half (src/core/native_frame.c). */

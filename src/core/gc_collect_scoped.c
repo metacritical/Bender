@@ -45,6 +45,7 @@
 #include "compile.h"
 #include "arena.h"
 #include "gc_minor_reclaim.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* Step 1.3 per-fiber minor: free only the target's young unmarked
@@ -205,12 +206,14 @@ int bender_gc_scoped_mode(void) {
 }
 
 void bender_fiber_gc_retire_lists(BenderFiber *f) {
+    /* AI-authored (nursery Step 1): hand the young chains over before the
+     * small-fiber early return below, or such a fiber would strand them.
+     * Step 2: first, so its sync charges the cursor pages' births to the
+     * nursery bytes moved below. */
+    bender_young_handover(f);
     /* Nursery to global young: O(1), for every death. */
     bender_vm.gc_young_bytes += f->gc_nursery_bytes;
     f->gc_nursery_bytes = 0;
-    /* AI-authored (nursery Step 1): hand the young chains over before the
-     * small-fiber early return below, or such a fiber would strand them. */
-    bender_young_handover(f);
     /* The splice walks each list to its tail, touching every block the fiber
      * still lists. For a small fiber (below the P3a attach threshold) that is
      * one cold-cache walk per death for almost nothing to reclaim: the 1M
@@ -235,6 +238,7 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
+    bender_gen_verify_invariant("fiber-minor-start"); /* AI-authored (G1 Step 5): V1 */
     if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
         bender_fiber_minor_last_kind = 0;
         bender_collect_minor();

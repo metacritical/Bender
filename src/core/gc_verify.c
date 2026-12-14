@@ -44,6 +44,7 @@
 #include "compile.h"
 #include "arena.h"
 #include "record.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* Minor-mode edge verifier (Phase 2b-iii debugging, env-gated via
@@ -53,41 +54,7 @@
  * barrier edge or a wrongly skipped container). Expensive: development
  * use only. */
 static int bender_gc_verify_young_marked(const char *holder, Bender v) {
-    BenderType t = bender_type(v);
-    BenderGCObject *m = NULL;
-    switch (t) {
-        default:
-            return 1;
-        case BENDER_FIBER:
-            m = (BenderGCObject *) bender_unwrap_fiber(v);
-            break;
-        case BENDER_STRING:
-        case BENDER_SYMBOL:
-        case BENDER_KEYWORD:
-            m = (BenderGCObject *) bender_string_head(bender_unwrap_string(v));
-            break;
-        case BENDER_ARRAY:
-            m = (BenderGCObject *) bender_unwrap_array(v);
-            break;
-        case BENDER_TABLE:
-            m = (BenderGCObject *) bender_unwrap_table(v);
-            break;
-        case BENDER_STRUCT:
-            m = (BenderGCObject *) bender_struct_head(bender_unwrap_struct(v));
-            break;
-        case BENDER_TUPLE:
-            m = (BenderGCObject *) bender_tuple_head(bender_unwrap_tuple(v));
-            break;
-        case BENDER_BUFFER:
-            m = (BenderGCObject *) bender_unwrap_buffer(v);
-            break;
-        case BENDER_FUNCTION:
-            m = (BenderGCObject *) bender_unwrap_function(v);
-            break;
-        case BENDER_ABSTRACT:
-            m = bender_abstract_gcobject(bender_unwrap_abstract(v));
-            break;
-    }
+    BenderGCObject *m = bender_gc_value_header(v);
     if (NULL == m) return 1;
     BenderSlabPage *page = bender_slab_page_for(m);
     if (NULL == page || page->age >= BENDER_SLAB_OLD_AGE) return 1;

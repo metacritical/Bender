@@ -23,4 +23,9 @@ void bender_native_calls_traced(int delta);
  * re-validation that notices modified bytecode. */
 void bender_native_calls_code_mutated(void);
 
+/* AI-authored (nursery Step 2): NfCtx.ytop for a native entry on fiber f
+ * (gc_young_pages.c): f->young_top when an inline young birth in generated
+ * code is exactly the runtime's, else NULL. */
+char **bender_young_native_cursor(BenderFiber *f);
+
 #endif

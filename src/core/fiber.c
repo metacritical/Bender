@@ -29,6 +29,7 @@
 #include "util.h"
 #include "arena.h"
 #include "fn_multi.h"
+#include "gc_gen_barrier.h"
 #endif
 
 #ifndef BENDER_WINDOWS
@@ -660,7 +661,9 @@ static BenderFiber *fiber_alloc(int32_t capacity) {
         /* Step 1.2: nursery starts empty (pages claimed on first bump). */
         int nci;
         for (nci = 0; nci < BENDER_SLAB_NCLASSES; nci++)
-            { fiber->nursery_cur[nci] = NULL; fiber->nursery_cur_listed[nci] = NULL; }
+            { fiber->young_top[nci] = NULL; fiber->nursery_cur_listed[nci] = NULL; }
+        fiber->young_credit_minor = 0;
+        fiber->young_credit_major = 0;
         fiber->gc_nursery_bytes = 0;
         /* bender_gcalloc does NOT zero, so every field the collector reads
          * must be set here. gc_minor_blocks scales this fiber's scoped-minor
@@ -980,6 +983,8 @@ BENDER_HOT BENDER_HOT_LINE int bender_fiber_funcframe(BenderFiber *fiber, Bender
 /* If a frame has a closure environment, detach it from
  * the stack and have it keep its own values */
 BENDER_HOT static void bender_env_detach(BenderFuncEnv *env) {
+    /* G1 Step 5: only offset == 0 environments are tenured. */
+    if (BENDER_GEN_UNLIKELY(NULL != env && (env->gc.flags & BENDER_MEM_OLD))) bender_gen_env_detach_old(&env->gc);
     /* Check for closure environment */
     if (env) {
         /* AI-authored: validation can turn an untrusted env into the empty
@@ -1304,6 +1309,9 @@ BENDER_CORE_FN(cfun_fiber_new,
                         }
                         fiber->env = bender_table(0);
                         fiber->env->proto = bender_vm.fiber->env;
+#ifndef BENDER_GEN_TEST_DROP_ENV_PROTO
+                        bender_gc_barrier_table(fiber->env, bender_wrap_table(fiber->env->proto));
+#endif
                         break;
                 }
             }

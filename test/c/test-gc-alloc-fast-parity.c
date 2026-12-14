@@ -102,11 +102,13 @@ static void record(const char *phase, int i, const char *what, BenderGCObject *h
     }
     int cls = pg->class_index;
     printf(" page=%d cls=%d off=%ld bump=%d live=%d age=%d own=%d mixed=%d iso=%d cursor=%d"
-           " nursery=%d shy=%d cur=%d yfree=%d sfree=%d\n",
+           " nursery=%d young=%d shy=%d cur=%d yfree=%d sfree=%d\n",
            page_ordinal(pg), cls, (long) ((char *) h - (char *) pg), pg->bump, pg->live, pg->age,
            NULL != eff && pg->owner == eff->gc_owner ? 1 : (0 == pg->owner ? 0 : 2),
            pg->mixed, pg->isolated, pg->cursor,
-           NULL != eff && eff->nursery_cur[cls] == pg, ss->shy_cur[cls] == pg, ss->cur[cls] == pg,
+           NULL != eff && eff->nursery_cur_listed[cls] == pg,
+           NULL != eff && bender_young_top_page(eff->young_top[cls]) == pg,
+           ss->shy_cur[cls] == pg, ss->cur[cls] == pg,
            NULL != ss->young_free[cls], NULL != ss->strict_free[cls]);
 }
 
@@ -251,7 +253,7 @@ int main(void) {
         BenderFiber *s2 = new_fiber(fn, 1, 1);
         bender_vm.fiber = s1;
         for (int i = 0; i < 200; i++) alloc_array0("strict-mixed-a", i);
-        BenderSlabPage *pg = s1->nursery_cur[0];
+        BenderSlabPage *pg = s1->nursery_cur_listed[0];
         assert(NULL != pg && !pg->mixed && pg->isolated);
         bender_vm.fiber = NULL;
         bender_collect();
@@ -267,7 +269,7 @@ int main(void) {
          * and ordinary foreign reuse must still make this page mixed. */
         assert(!bender_np_lookup(&ss->nursery_pages, pg));
 #endif
-        assert(pg->mixed && NULL == ss->strict_free[0] && s1->nursery_cur[0] == pg);
+        assert(pg->mixed && NULL == ss->strict_free[0] && s1->nursery_cur_listed[0] == pg);
         printf("strict-mixed reuse allocations=%d\n", n);
         bender_vm.fiber = s1;
         unsigned long long before = fast_hits;
@@ -290,10 +292,13 @@ int main(void) {
         bender_vm.fiber = NULL;
         for (int k = 0; k < BENDER_SLAB_OLD_AGE; k++) bender_collect_minor();
         for (int w = 0; w < 2; w++) {
-            BenderSlabPage *aged = who[w]->nursery_cur[0];
+            /* AI-authored (nursery Step 2): a plain fiber's class-0 arrays
+             * are young (young_top); a strict fiber's are listed. */
+            BenderSlabPage *aged = w ? who[w]->nursery_cur_listed[0]
+                                     : bender_young_top_page(who[w]->young_top[0]);
 #if BENDER_NURSERY_PAGES
             /* AI-authored: ordinary arrays bump on the alternate in nursery
-             * mode; nursery_cur is reserved for eligible object births. */
+             * mode; the listed cursor is reserved for eligible object births. */
             BenderNurseryOwner *r = bender_np_owner(&((BenderSlabState *) bender_vm.slab_state)->nursery_pages,
                                                    who[w]->gc_owner);
             if (bender_np_routing() && r) aged = r->alternate[0];

@@ -51,7 +51,7 @@ int main(void) {
     BenderFiber *f = &fixture_fiber; f->gc_owner = 99;
     bender_vm.fiber = f; f->heap_strict = 1;
     BenderArray *seed = bender_array(0); (void)seed;
-    assert(f->nursery_cur[bender_gcalloc_fast_class(sizeof(BenderArray))]);
+    assert(f->nursery_cur_listed[bender_gcalloc_fast_class(sizeof(BenderArray))]);
     BenderArray *fast = bender_gcalloc_fast(BENDER_MEMORY_ARRAY_WEAK, sizeof(BenderArray));
     assert(fast); memset((char *)fast + sizeof(BenderGCObject), 0, sizeof(*fast) - sizeof(BenderGCObject));
     if (!bender_vm.nursery_weak_hazard) { fprintf(stderr, "nursery census: fast weak birth hazard\n"); abort(); }

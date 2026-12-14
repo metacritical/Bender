@@ -35,7 +35,9 @@ exported symbol changed.
 | `src/core/gc_minor_reclaim.c` | 239 | AI-authored, added after the split: the weak-container registry and the minor weak clear, immediate release in minor sweeps, the minor page trim pacing, and promotion pacing (header `gc_minor_reclaim.h`); see [gc-promotion-policy.md](gc-promotion-policy.md) |
 | `src/core/gc_stack_shrink.c` | 137 | AI-authored, added after the split: the parked value-stack shrink at the end of each major; see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
 | `src/core/gc_young.h` | 120 | AI-authored (G1/G2 nursery Step 1): the private interface of the young-page modules: page kinds, the young-eligible type mask, the fixed 128-page reserve, the plain-fiber predicate, `bender_young_note_storage`. Listed after `gc_internal.h` in the amalgamation headers; see [gc-nursery-design.md](gc-nursery-design.md) |
-| `src/core/gc_young_pages.c` | 330 | AI-authored (Step 1): young-page claim and bump, the reserve, a dying fiber's hand-over to the orphan list, enumeration of every young object, the stamp pre-clear, the typed barrier entries (`bender_gc_barrier_array/_table/_record`) with the young fast exit, and the header-bit static asserts. Appended last in the amalgamation source list |
+| `src/core/gc_young_pages.c` | 455 | AI-authored (Steps 1-2): young-page claim and refill, the cursor sync (`bender_young_sync`), the native cursor predicate (`bender_young_native_cursor`), the reserve, a dying fiber's hand-over to the orphan list, enumeration of every young object, the stamp pre-clear, the typed barrier entries (`bender_gc_barrier_array/_table/_record`) with the young fast exit, and the header-bit static asserts. Appended last in the amalgamation source list |
+| `src/core/gc_young_alloc.h` | 70 | AI-authored (Step 2): the VM's young birth (`bender_young_alloc_fast`: the one-word cursor bump plus the birth's credit) and `bender_young_charge`. Listed after `gc_young.h` and `src/include/bender-native-alloc.h` in the amalgamation headers |
+| `src/include/bender-native-alloc.h` | 125 | AI-authored (Step 2, Goose #13): the exported young bump (`bender_native_young_bump`), the young header and the inline young array generated native code builds (`bender_native_young_array`); layout constants checked by `gc_young_pages.c`; covered by `BENDER_NATIVE_FRAME_VERSION` 2 |
 | `src/core/gc_young_sweep.c` | 270 | AI-authored (Step 1): the young sweep (O(1) reset of a page with no marked object, promotion in place with stamps intact, cursor-aware chain walk) and the teardown walk. Appended last |
 | `src/core/gc_young_verify.c` | 140 | AI-authored (Step 1): `BENDER_HEAP_VERIFY` checks of young pages and the reset-page recheck. Appended last |
 | `src/core/gc_stack_window.c` | 311 | AI-authored, added after the split: 1 MiB value-stack windows, the large tier of `gc_stack.c` (header `gc_stack_window.h`); see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
@@ -209,6 +211,33 @@ Implementation notes and deviations from the design text:
   is also done in `bender_fiber_drop_cursors`, which every dying fiber reaches.
 - The typed barrier entries tick `work_barrier_calls` on the young fast exit, so
   the VM and the native tier (generic entry) keep identical counter totals.
+
+## Young pages, Step 2 (one-word cursor, AI-authored)
+
+Agent-implemented from [gc-nursery-design.md](gc-nursery-design.md) section
+11, Step 2. `BenderFiber.nursery_cur[9]` (page pointers) became
+`young_top[9]` (one word per class, the next free byte of the young cursor
+page, same size and offset); every listed own-route cursor, of any fiber, is
+now `nursery_cur_listed[9]`. A young birth is the bump of
+`bender-native-alloc.h` and the header stores, with no counter update:
+`bender_young_sync(f)` charges a fiber's cursor pages (slot bytes and
+blocks) when a cursor leaves its page, at the fiber's hand-over and before
+every walk of its chains (sweeps, enumeration, verifiers), less two
+per-fiber credits (`young_credit_minor`, `young_credit_major`, appended to
+`BenderFiber`) in which each birth records how much less than its slot it
+charges (its requested size, or the inline-array header charge). The
+counters therefore end up exactly where the per-object charges of Step 1
+put them, at page granularity: the GC schedule is Step 1's, deferred by at
+most the cursor pages' contents. Generated native code bumps young arrays
+inline through `NfCtx.ytop` (set at entry by `bender_young_native_cursor`,
+NULL whenever the inline birth would differ from the runtime's) and calls
+the constructor when that declines.
+
+Deviation from the design text: the design charged whole pages at refill and
+dropped the inline-array credit. That moves the schedule (inline arrays
+charge their whole slot, and `bender_array_n` and records would charge the
+major trigger their slot instead of their header or size), so Step 2 keeps
+the Step 1 schedule with the deferred exact charge above instead.
 
 ## Observable differences
 

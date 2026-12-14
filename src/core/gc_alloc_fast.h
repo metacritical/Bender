@@ -23,12 +23,11 @@
 /* AI-authored (C4, docs/internals/binary-trees-gap-design.md section 2.3 (a)):
  * the inline bump fast path for small GC objects.
  *
- * bender_gcalloc_fast serves exactly one route of the allocator: a running
- * fiber with no spawn-construction override, past its hybrid ("shy") page
- * threshold or strict, whose free list for the size class is empty (not
- * required for a young-eligible birth of a plain fiber, G4, whose cursor
- * has room) and whose own
- * nursery cursor page is young and has room. For that route it performs,
+ * bender_gcalloc_fast serves two routes of the allocator. A young-eligible
+ * birth of a plain fiber bumps its one-word young cursor (nursery Step 2,
+ * gc_young_alloc.h). Otherwise: a running fiber with no spawn-construction
+ * override, past its hybrid ("shy") page threshold or strict, whose free list
+ * for the size class is empty and whose own listed cursor page has room. For that route it performs,
  * in the same order and with the same values, every store that
  * bender_slab_alloc's bump path and bender_gcalloc's header path perform
  * (gc_alloc.c and gc_barrier.c). Any other state returns NULL and the caller
@@ -50,6 +49,7 @@
 #ifndef BENDER_AMALG
 #include "gc_internal.h"
 #include "gc_young.h"
+#include "gc_young_alloc.h"
 #endif
 
 #ifndef BENDER_GC_ALLOC_FAST
@@ -104,45 +104,42 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
 #if BENDER_NURSERY_PAGES
     if (bender_np_routing()) return NULL;
 #endif
-    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderFiber *req = bender_vm.fiber;
+#if BENDER_GC_YOUNG
+    /* AI-authored (nursery Step 2): a young-eligible birth (the type test
+     * folds away for a constant type) bumps the running fiber's one-word
+     * cursor. Only a plain fiber past its shy threshold has one; no
+     * construction override may be active, since the override's births are
+     * the constructed fiber's. The counters move at the next sync of the page
+     * (bender_young_sync); the birth's own charge is a credit. */
+    if (bender_young_type_ok((int) type)) {
+        if (BENDER_GC_ALLOC_UNLIKELY(NULL == req || NULL != bender_vm.gc_alloc_ctx)) return NULL;
+        void *ymem = bender_young_alloc_fast(req, type, cls, size, charge);
+        if (NULL != ymem) {
+            BENDER_GC_ALLOC_FAST_HIT();
+            return ymem;
+        }
+    }
+#endif
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     /* Host births, construction override, lazy state creation and the
      * init assert all stay on the slow path. */
     if (BENDER_GC_ALLOC_UNLIKELY(NULL == ss || NULL == req ||
                                  NULL != bender_vm.gc_alloc_ctx ||
                                  NULL == bender_vm.cache)) return NULL;
-    /* bender_slab_alloc's free list for this requester must be empty (on
-     * any route but the young one; see below), and its cursor choice must
-     * be the requester's own nursery cursor: not
+#if BENDER_GC_YOUNG
+    /* A plain fiber's young-eligible birth with no room on its cursor: the
+     * slow path refills (or pops a hole first, G4). */
+    if (bender_young_type_ok((int) type) && bender_young_fiber_plain(ss, req)) return NULL;
+#endif
+    /* bender_slab_alloc's free list for this requester must be empty, and
+     * its cursor choice must be the requester's own listed cursor: not
      * constructing (no override), and not shy (strict, or has earned a
      * page). */
     int strict = req->heap_strict;
     if (!strict && req->gc_total_bytes < (size_t) BENDER_SLAB_PAGE_SIZE) return NULL;
     size_t slot = bender_slab_classes[cls];
-    /* AI-authored (nursery Step 1): a plain fiber keeps young pages in
-     * nursery_cur for the young-eligible types and listed pages in
-     * nursery_cur_listed for the rest; every other fiber keeps listed pages
-     * in nursery_cur. The type test folds away for a constant type. */
-    BenderSlabPage *page;
-#if BENDER_GC_YOUNG
-    int young = 0;
-    if (bender_young_fiber_plain(ss, req)) {
-        if (bender_young_type_ok((int) type)) {
-            young = 1;
-            page = req->nursery_cur[cls];
-        } else {
-            page = req->nursery_cur_listed[cls];
-        }
-    } else
-#endif
-    page = req->nursery_cur[cls];
-    /* G4: the young route bumps on a cursor with room regardless of holes
-     * (gc_young.h, BENDER_GC_YOUNG_BUMP_FIRST; the room test follows); every
-     * other route pops a hole first, so a non-empty class list sends it to
-     * the slow path. */
-#if BENDER_GC_YOUNG && BENDER_GC_YOUNG_BUMP_FIRST
-    if (!young)
-#endif
+    BenderSlabPage *page = req->nursery_cur_listed[cls];
     {
         BenderGCObject *freehead = strict ? ss->strict_free[cls] : ss->young_free[cls];
         if (NULL != freehead) return NULL;
@@ -151,27 +148,17 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
                                  (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE)) {
         return NULL;
     }
-#if BENDER_GC_YOUNG
-    /* A young-flagged fiber whose cursor is not a young page: the slow path decides. */
-    if (BENDER_GC_ALLOC_UNLIKELY(young && BENDER_PAGE_YOUNG != page->kind)) return NULL;
-#endif
     /* A strict requester whose cursor page went mixed (another owner reused
      * one of its slots) must not bump there: its objects would lose the
      * isolated bit. The slow path decides (the strict-slot fix makes it
      * claim a fresh page). */
     if (BENDER_GC_ALLOC_UNLIKELY(strict && page->mixed)) return NULL;
-#if BENDER_GC_YOUNG
-    if (!young)
-#endif
     BENDER_YOUNG_VERIFY_LISTED_BUMP(req, page);
     BENDER_GC_ALLOC_FAST_HIT();
     /* bender_slab_alloc's bump. */
     BenderGCObject *mem = (BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(page) + page->bump);
     BENDER_SLAB_UNPOISON(mem, slot);
     page->bump += (int32_t) slot;
-#if BENDER_GC_YOUNG
-    if (!young)
-#endif
     page->live++;
     req->gc_nursery_bytes += slot;
     req->gc_total_bytes += slot;
@@ -194,15 +181,6 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
         mem->flags |= BENDER_MEM_ISOLATED;
     }
     bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);
-#if BENDER_GC_YOUNG
-    if (young) {
-        /* Unlisted birth: the header bit and a NULL link, no list entry. */
-        mem->flags |= BENDER_MEM_YOUNG;
-        mem->data.next = NULL;
-        bender_vm.block_count++;
-        return (void *) mem;
-    }
-#endif
     int kind;
     if (type == BENDER_MEMORY_STRING || type == BENDER_MEMORY_SYMBOL) {
         kind = 1;

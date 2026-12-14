@@ -1,5 +1,13 @@
+#include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
+#endif
+#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__
+#error Native executors require NaN/inf semantics (no -ffinite-math-only)
 #endif
 #pragma STDC FP_CONTRACT OFF
 #if defined(__GNUC__) && !defined(__clang__)
@@ -17,6 +25,13 @@ static const BenderNativeConstant nx_970_constants[] = {
 static const uint64_t nx_970_mask[] = {0x0000000000000007};
 static BenderNativeStep nx_970(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
+BenderNativePollCache nxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) nxpc_;
+#ifndef bender_native_poll
+#define NX_POLL_CACHED_ 1
+#define bender_native_poll(C) bender_native_poll_cached(&nxpc_, (C))
+#define bender_native_poll_room(N) bender_native_poll_room_cached(&nxpc_, (N))
+#define bender_native_poll_consume(N) bender_native_poll_consume_cached(&nxpc_, (N))
+#endif
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -49,8 +64,8 @@ uint64_t nxl_edges_ = 0, nxl_fallbacks_ = 0, nxl_ops_ = 0, nxl_vmexits_ = 0, nxl
 #define NX_TABLE_PUT bender_native_table_put_fast_probe
 #define NX_COMMIT_NONE , 0, 0
 #else
-#define NX_ARRAY_PUT bender_native_array_put_fast
-#define NX_BUFFER_PUT bender_native_buffer_put_fast
+#define NX_ARRAY_PUT bender_native_array_put_inline
+#define NX_BUFFER_PUT bender_native_buffer_put_inline
 #define NX_TABLE_PUT bender_native_table_put_fast
 #define NX_COMMIT_NONE
 #endif
@@ -72,6 +87,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(0); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[1] = nxsc_;
   f->stacktop = f->stackstart; }
@@ -96,6 +112,12 @@ goto L2;
 #undef NX_VMEXIT
 #undef NX_CONT
 #undef NX_FLUSH
+#ifdef NX_POLL_CACHED_
+#undef bender_native_poll
+#undef bender_native_poll_room
+#undef bender_native_poll_consume
+#undef NX_POLL_CACHED_
+#endif
 }
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC pop_options

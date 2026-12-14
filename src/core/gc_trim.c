@@ -43,6 +43,7 @@
 #include "compile.h"
 #include "arena.h"
 #include "gc_minor_reclaim.h"
+#include "gc_young.h"
 #endif
 
 /* G1b switch: BENDER_GC_ARENA_TRIM=0 never frees pages (counts are still
@@ -175,11 +176,15 @@ BENDERGC_PRIVATE void bender_slab_trim_verify(BenderSlabState *ss) {
     }
     for (size_t fi = 0; fi < ss->fibers_count; fi++) {
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-            BenderSlabPage *p = ss->fibers[fi]->nursery_cur[i];
-            if (NULL != p && BENDER_SLAB_IN_ARENA(ss, p) &&
-                    bender_arena_page_is_free(&ss->arena, p)) {
-                fprintf(stderr, "slab-trim: fiber cursor %p on a free page\n", (void *) p);
-                abort();
+            BenderSlabPage *cps[2] = {ss->fibers[fi]->nursery_cur_listed[i],
+                                      bender_young_top_page(ss->fibers[fi]->young_top[i])};
+            for (int c = 0; c < 2; c++) {
+                BenderSlabPage *p = cps[c];
+                if (NULL != p && BENDER_SLAB_IN_ARENA(ss, p) &&
+                        bender_arena_page_is_free(&ss->arena, p)) {
+                    fprintf(stderr, "slab-trim: fiber cursor %p on a free page\n", (void *) p);
+                    abort();
+                }
             }
         }
     }

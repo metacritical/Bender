@@ -112,6 +112,6 @@ BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender val
  * generational barriers, in bender_table_put's order. */
 BENDER_API void bender_native_table_kv_set(BenderTable *t, BenderKV *kv, Bender key, Bender value) {
     kv->value = value;
-    bender_gc_barrier(t, key);
-    bender_gc_barrier(t, value);
+    bender_gc_barrier_table(t, key);
+    bender_gc_barrier_table(t, value);
 }

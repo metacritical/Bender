@@ -40,7 +40,7 @@ static inline int bn_life_pinned(BenderSlabState *ss, BNNurseryLifecycle *life) 
 #endif
 #ifndef BENDER_NP_TEST_LIFE_FIBER
         for (size_t f = 0; f < ss->fibers_count; f++)
-            if (ss->fibers[f]->nursery_cur[k] == p) return 1;
+            if (ss->fibers[f]->nursery_cur_listed[k] == p) return 1;
 #endif
     }
     return 0;

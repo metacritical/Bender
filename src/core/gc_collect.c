@@ -45,6 +45,7 @@
 #include "arena.h"
 #include "gc_stats.h"
 #include "gc_minor_reclaim.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* Minor collection (Phase 2b-iii policy): mark from the same roots (old-
@@ -90,6 +91,7 @@ void bender_collect_minor(void) {
         bender_collect();
         return;
     }
+    bender_gen_verify_invariant("minor-start"); /* AI-authored (G1 Step 5): V1 */
     uint64_t t0 = bender_gc_stats_begin();
     /* AI-authored: collection callbacks must not reenter the collector.
      * Active state is VM-local, not exchanged on fiber switches, and

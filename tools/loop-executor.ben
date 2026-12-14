@@ -344,6 +344,9 @@ static inline int nx_checkint(Bender x) {
   (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
   # AI-authored (Phase 3h): inline poll, store and frame-PC fast paths.
   (out "#include <bender-native-inline.h>")
+  # AI-authored (G1 Step 5): fail closed on code generated for another
+  # native alloc ABI (the literal is the generator's, not the macro).
+  (out "#include <bender-native-alloc.h>\n#if BENDER_NATIVE_ALLOC_ABI != 2u\n#error \"regenerate: native alloc ABI changed\"\n#endif")
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__\n#error Native executors require NaN/inf semantics (no -ffinite-math-only)\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -717,6 +720,8 @@ static inline int nx_checkint(Bender x) {
         (out "  int32_t nxn_ = f->stacktop - f->stackstart;")
         (out "  if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(" (string k) "); }")
         (out "  for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];")
+        # G1 Step 5 (design 2.3 item 2): an old scratch array is logged.
+        (out "  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);")
         (out "  nxa_->count = nxn_;")
         (out "  s[" (string a) "] = nxsc_;")
         (out "  f->stacktop = f->stackstart; }"))

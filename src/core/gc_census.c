@@ -42,6 +42,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* Step 1 introspection: per-owner slab page counts. Returns
@@ -172,6 +173,12 @@ int bender_gc_scoped_immune(void *ptr) {
  * nothing else happens. Used by raw table puts for marshal identity
  * maps (never the value graph). */
 void bender_gc_touch(void *obj) {
+    /* G1 Step 5: an old table that took a raw put is logged once. The
+     * header read is safe for the stack-embedded marshal memo (its flags are
+     * BENDER_TABLE_FLAG_STACK, never OLD). */
+#ifndef BENDER_GEN_TEST_DROP_TOUCH
+    bender_gc_gen_barrier_container((BenderGCObject *) obj);
+#endif
     BenderSlabPage *page = bender_slab_page_for(obj);
     if (NULL == page) return;
     if (page->age >= BENDER_SLAB_OLD_AGE) page->dirty = 1;

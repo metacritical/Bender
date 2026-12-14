@@ -128,6 +128,7 @@ core_headers = [
   'src/core/state.h',
   'src/core/gc.h',
   'src/core/gc_fast.h',
+  'src/core/gc_gen_barrier.h',
   'src/core/tvec.h',
   'src/core/tvec_fast.h',
   'src/core/tvec_layout.h',
@@ -164,6 +165,7 @@ core_headers = [
   'src/core/record_fast.h',
   'src/core/array_cells.h',
   'src/core/gc_young.h',
+  'src/core/gc_young_alloc.h',
   'src/core/gc_alloc_fast.h',
   'src/core/compile_internal.h',
   'src/core/vm_clock.h',
@@ -282,6 +284,8 @@ core_src = [
   'src/core/gc_young_pages.c',
   'src/core/gc_young_sweep.c',
   'src/core/gc_young_verify.c',
+  'src/core/gc_remember.c',
+  'src/core/gc_gen_verify.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',
@@ -601,7 +605,7 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
-install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', subdir: 'bender')
+install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', 'src/include/bender-native-alloc.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
 install_data(
@@ -762,7 +766,7 @@ install_data(
   'src/include/bender-native-v2.h', 'src/include/bender-native-private.h',
   'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h',
   'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h',
-  'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h',
+  'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', 'src/include/bender-native-alloc.h',
   install_dir : aot_install_build)
 subdir('aot-build')
 

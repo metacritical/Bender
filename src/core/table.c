@@ -33,6 +33,8 @@
 #define BENDER_TABLE_FLAG_STACK 0x10000
 /* AI-authored (nursery Step 1): the young bit must not alias a table flag. */
 _Static_assert((BENDER_MEM_YOUNG & BENDER_TABLE_FLAG_STACK) == 0, "YOUNG overlaps BENDER_TABLE_FLAG_STACK");
+_Static_assert(((BENDER_MEM_OLD | BENDER_MEM_REMEMBERED | BENDER_MEM_AGED) & BENDER_TABLE_FLAG_STACK) == 0,
+               "a generational bit overlaps BENDER_TABLE_FLAG_STACK");
 
 static void *bender_memalloc_empty_local(int32_t count) {
     int32_t i;
@@ -676,7 +678,7 @@ BENDER_CORE_FN(cfun_table_setproto,
     /* Generational barrier (Phase 2b-iii): a young proto on an old table
      * is a new edge minors would otherwise miss. */
     if (NULL != proto) {
-        bender_gc_barrier(table, bender_wrap_table(proto));
+        bender_gc_barrier_table(table, bender_wrap_table(proto));
     }
     return argv[0];
 }

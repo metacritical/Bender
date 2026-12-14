@@ -25,15 +25,8 @@ static inline int bender_gc_value_immediate(Bender value) {
 #define BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE 0
 #endif
 
-static inline void bender_gc_barrier_value(void *object, Bender value) {
-#if BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
-    bender_gc_barrier(object, value);
-#else
-    if (!bender_gc_value_immediate(value)) bender_gc_barrier(object, value);
-#endif
-}
-
-/* AI-authored (nursery Step 1): the same policy through the typed entries,
+/* AI-authored (nursery Step 1; the generic-entry wrapper lost its last
+ * caller in G1 Step 5.1): the immediate-elide policy through the typed entries,
  * which exit early for a young value stored into a young container of the
  * same owner (gc_young_pages.c). The generic function stays for callers whose
  * container is not known to be a GC object, and for native code. */
@@ -42,6 +35,14 @@ static inline void bender_gc_barrier_array_value(BenderArray *array, Bender valu
     bender_gc_barrier_array(array, value);
 #else
     if (!bender_gc_value_immediate(value)) bender_gc_barrier_array(array, value);
+#endif
+}
+
+static inline void bender_gc_barrier_object_value(BenderGCObject *object, Bender value) {
+#if BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+    bender_gc_barrier_object(object, value);
+#else
+    if (!bender_gc_value_immediate(value)) bender_gc_barrier_object(object, value);
 #endif
 }
 
