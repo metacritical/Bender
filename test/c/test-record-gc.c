@@ -6,7 +6,8 @@
  *    refmap and ref_offsets, and untrusted-key validation.
  * 2. Construction: the value is a record abstract (header, memtype, id),
  *    numeric validation raises before allocating, and get/put round-trip.
- * 3. Barrier: storing a young value into an OLD record dirties its page
+ * 3. Barrier: storing a young value into an OLD record logs it (dirtied its
+ *    page before generational collection)
  *    (a build with -DBENDER_TEST_RECORD_NO_BARRIER must fail here), and the
  *    value survives later minors and majors.
  * 4. Records over 512 B (malloc-large path, ref_offsets marking) keep every
@@ -122,10 +123,35 @@ static void test_construct(void) {
     checks++;
 }
 
-/* Collect until the page holding p is old; returns 1 on success. */
+/* Make the object p old; returns 1 on success. AI-authored (G1 Step 5.5):
+ * under generational collection a major tenures it (pages no longer age);
+ * otherwise collect until its page is old. */
 static int make_old(void *p) {
+#if BENDER_GC_GENERATIONAL
+    bender_collect();
+    return 0 != (((BenderGCObject *) p)->flags & BENDER_MEM_OLD);
+#else
     for (int i = 0; i < 8 && !bender_slab_obj_old(p); i++) bender_collect_minor(); /* pages age at minors */
     return bender_slab_obj_old(p);
+#endif
+}
+
+/* Arm and check the barrier's record of a store into the old object h: the
+ * remembered log (generational) or the page's dirty bit. */
+static void barrier_arm(void *h) {
+#if BENDER_GC_GENERATIONAL
+    assert(!(((BenderGCObject *) h)->flags & BENDER_MEM_REMEMBERED));
+#else
+    bender_slab_page_for(h)->dirty = 0;
+#endif
+}
+
+static int barrier_recorded(void *h) {
+#if BENDER_GC_GENERATIONAL
+    return 0 != (((BenderGCObject *) h)->flags & BENDER_MEM_REMEMBERED);
+#else
+    return bender_slab_page_for(h)->dirty;
+#endif
 }
 
 static void test_barrier(void) {
@@ -137,15 +163,13 @@ static void test_barrier(void) {
     bender_gcroot(r);
     void *h = bender_abstract_gcobject(bender_unwrap_abstract(r));
     assert(make_old(h));
-    BenderSlabPage *page = bender_slab_page_for(h);
-    assert(page && page->age >= BENDER_SLAB_OLD_AGE);
-    page->dirty = 0;
+    barrier_arm(h);
     BenderArray *young = bender_array(4);
     bender_array_push(young, bender_wrap_number(42));
     bender_put(r, kw("l"), bender_wrap_array(young));
-    /* The barrier dirtied the old record's page. */
-    if (!page->dirty) {
-        fprintf(stderr, "test-record-gc: old record page not dirtied by a :value store\n");
+    /* The barrier recorded the store into the old record. */
+    if (!barrier_recorded(h)) {
+        fprintf(stderr, "test-record-gc: old record not recorded by a :value store\n");
         exit(1);
     }
     for (int i = 0; i < 4; i++) {
@@ -174,13 +198,12 @@ static void test_native_store_barrier(void) {
     void *p = bender_unwrap_abstract(r);
     void *h = bender_abstract_gcobject(p);
     assert(make_old(h));
-    BenderSlabPage *page = bender_slab_page_for(h);
-    page->dirty = 0;
+    barrier_arm(h);
     BenderArray *young = bender_array(4);
     bender_array_push(young, bender_wrap_number(43));
     assert(bender_record_native_store_ref(p, d->offsets[1], bender_wrap_array(young)));
-    if (!page->dirty) {
-        fprintf(stderr, "test-record-gc: old record page not dirtied by a native :value store\n");
+    if (!barrier_recorded(h)) {
+        fprintf(stderr, "test-record-gc: old record not recorded by a native :value store\n");
         exit(1);
     }
     for (int i = 0; i < 4; i++) {

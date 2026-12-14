@@ -263,7 +263,10 @@ static void bender_collect_minor_body(void) {
      * (old container + young entry swept live). Stale-dirty pages cost
      * only extra traversal, never correctness. */
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-    if (NULL != ss) {
+    /* AI-authored (G1 Step 5.5, design 4.4): under generational collection
+     * the generation is the OLD bit, and tenure feeds promotion pacing; page
+     * ages stay 0, so a minor may free any unmarked listed object. */
+    if (NULL != ss && !gen) {
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
             for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
                 if (p->age < BENDER_SLAB_OLD_AGE) {
@@ -283,8 +286,8 @@ static void bender_collect_minor_body(void) {
                 }
             }
         }
-        bender_vm.gc_young_bytes = 0;
     }
+    if (NULL != ss) bender_vm.gc_young_bytes = 0;
 }
 
 /* Run garbage collection */

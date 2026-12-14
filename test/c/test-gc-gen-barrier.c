@@ -333,6 +333,36 @@ static void test_minors(void) {
     settle();
 }
 
+/* Minor tenuring (design 4.3-4.5, Step 5.5): a listed object is AGED by its
+ * first generational survival and tenured by its second. A holder tenured
+ * while it holds a non-old child is logged at tenure; the next minor then
+ * traces that child through the log (V1 checks it at the minor's start). */
+static void test_minor_tenure(void) {
+    BenderArray *holder = bender_array(2);
+    bender_gcroot(bender_wrap_array(holder));
+    bender_collect_minor();
+    CHECK(holder->gc.flags & BENDER_MEM_AGED, "a first survival did not age the holder");
+    CHECK(!(holder->gc.flags & BENDER_MEM_OLD), "a first survival tenured the holder");
+    BenderArray *child = bender_array(1);
+    bender_array_push(child, bender_wrap_integer(5));
+    bender_array_push(holder, bender_wrap_array(child));
+    bender_collect_minor();
+    CHECK(holder->gc.flags & BENDER_MEM_OLD, "a second survival did not tenure the holder");
+    CHECK(!(holder->gc.flags & BENDER_MEM_AGED), "a tenured holder kept AGED");
+    CHECK(!(child->gc.flags & BENDER_MEM_OLD) && (child->gc.flags & BENDER_MEM_AGED),
+          "the child is not aged after its first survival");
+    CHECK(in_log(&holder->gc), "a holder tenured with a non-old child is not logged");
+    bender_collect_minor();
+    for (int i = 0; i < 2000; i++) (void) bender_array(3);
+    bender_collect_minor();
+    CHECK(child->gc.flags & BENDER_MEM_OLD, "the child was not tenured through the log");
+    CHECK(bender_unwrap_integer(child->data[0]) == 5, "the child of a holder tenured at a minor was freed");
+    CHECK(!in_log(&holder->gc), "the filter kept a holder of old children");
+    bender_gen_verify_invariant("minor-tenure");
+    bender_gcunroot(bender_wrap_array(holder));
+    settle();
+}
+
 /* A weak entry to an old key survives a minor (design 3.5). */
 static void test_weak_old(void) {
     BenderArray *key = bender_array(1);
@@ -609,6 +639,7 @@ int main(void) {
     test_filter();
     test_complete();
     test_minors();
+    test_minor_tenure();
     test_weak_old();
     test_negative_offset_env();
     test_parity();

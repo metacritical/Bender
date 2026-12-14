@@ -94,6 +94,8 @@ static void bender_young_verify_page(BenderSlabState *ss, BenderSlabPage *p, con
         bender_young_fail(where, "extent is not a multiple of the class size", p);
     if (check_owner && !p->mixed && p->owner != owner) bender_young_fail(where, "chain is not owner-pure", p);
     if (p->age != 0) bender_young_fail(where, "young page has aged", p);
+    /* AI-authored (G1 Step 5.5): an aging page holds survivors (bump > 0). */
+    if (p->aging && p->bump <= 0) bender_young_fail(where, "aging page is empty", p);
     if (p->bump > 0 && bender_slab_page_for(BENDER_SLAB_SLOTS(p)) != p)
         bender_young_fail(where, "page not findable by address", p);
     for (size_t off = 0; off < (size_t) p->bump; off += slot) {

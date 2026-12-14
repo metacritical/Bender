@@ -55,6 +55,19 @@
 
 BENDERGC_TLS_DEF(int, bender_gen_sweep_tenure, 0);
 
+/* Classes that may be tenured (a FUNCENV only when detached, tested per
+ * object). Every young-page type is tenurable, so a promoting page can
+ * tenure each survivor; Step 3 (environments and plain abstracts on young
+ * pages) must keep the per-object test of bender_gc_tenurable, which the
+ * sweep already makes. */
+#define BENDER_GEN_TENURABLE_TYPE_MASK \
+    ((1u << BENDER_MEMORY_STRING) | (1u << BENDER_MEMORY_SYMBOL) | (1u << BENDER_MEMORY_ARRAY) | \
+     (1u << BENDER_MEMORY_TUPLE) | (1u << BENDER_MEMORY_TABLE) | (1u << BENDER_MEMORY_STRUCT) | \
+     (1u << BENDER_MEMORY_BUFFER) | (1u << BENDER_MEMORY_FUNCTION) | (1u << BENDER_MEMORY_FUNCDEF) | \
+     (1u << BENDER_MEMORY_RECORD))
+_Static_assert((BENDER_YOUNG_TYPE_MASK & ~BENDER_GEN_TENURABLE_TYPE_MASK) == 0,
+               "a young-page type is not tenurable");
+
 /* The tenure predicate (design 3.4). Fibers, abstracts, weak containers,
  * disabled and strict objects and attached environments are never old. */
 BENDERGC_PRIVATE int bender_gc_tenurable(const BenderGCObject *h) {
@@ -132,6 +145,16 @@ BENDERGC_PRIVATE void bender_gen_tenure(BenderGCObject *h, void *page) {
     ss->gen_tenured++;
     bender_gc_promoted(bytes);
     bender_gc_stats_promoted(bytes);
+    if (bender_vm.gc_minor_phase) {
+        /* A minor's sweep decisions do not read this stamp again, and old
+         * objects carry none out of a minor. A newly tenured reference
+         * holder is logged; the end-of-minor filter keeps it only while it
+         * holds a non-old child (design 4.4). */
+        h->flags &= ~BENDER_MEM_EPOCH_MASK;
+#ifndef BENDER_GEN_TEST_NO_TENURE_LOG
+        if (kind == 0 && type != BENDER_MEMORY_BUFFER) bender_gc_remember(h);
+#endif
+    }
 }
 
 /* The pre-clear and the stamp-log fallback (design 4.6 step 2). */

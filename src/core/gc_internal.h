@@ -190,7 +190,11 @@ typedef struct BenderSlabPage {
      * is too tight for any later reuse of `dirty`). */
     uint8_t kind;
     uint8_t visit;
-    uint8_t spare0[2];
+    /* AI-authored (G1 Step 5.5): 1 while a young page waits for its second
+     * generational minor (gc_young_sweep.c): it is never allocated into, its
+     * survivors keep YOUNG, and its dead slots wait, unfreed and opaque. */
+    uint8_t aging;
+    uint8_t spare0[1];
     struct BenderSlabPage *owner_prev;
     uint32_t marked;
     uint32_t mark_cycle;

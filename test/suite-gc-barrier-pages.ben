@@ -208,7 +208,11 @@
   (def w (array/new-filled 2 :old-neighbour))
   (debug/collect-fiber (fiber/current))
   (debug/collect-fiber (fiber/current))
-  (def c-old ((debug/page-info c) :old))
+  # AI-authored (G1 Step 5.5): generational minors no longer age pages and
+  # a global minor does not sweep a live fiber's young pages, so a major
+  # tenures the container; "old" is the page age or the object's OLD bit.
+  (gccollect)
+  (def c-old (let [i (debug/page-info c)] (or (i :old) (i :old-object))))
   (defn store-young []
     (def v (array/new-filled 3 nil))
     (put v 0 (string "young-" 1))
@@ -216,7 +220,7 @@
     (put v 2 (array/new-filled 2 :leaf))
     (def info (debug/page-info v))
     (put c 0 v)
-    [(info :old) (page-of v)])
+    [(or (info :old) (info :old-object)) (page-of v)])
   (def [vold vpage] (store-young))
   (put c 1 w)
   (debug/collect-fiber (fiber/current))

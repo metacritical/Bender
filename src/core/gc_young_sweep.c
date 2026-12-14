@@ -80,13 +80,22 @@ static void bender_young_reset(BenderSlabState *ss, BenderSlabPage *p, size_t ns
     ss->young_resets++;
 }
 
-/* One page: reset when exactly nothing on it is marked, else promote.
+/* One page: reset when exactly nothing on it is marked, else age or promote.
  * `exact` says every unstamped object here is certainly dead (a full trace
  * marked everything reachable); an inexact page (mixed, or another owner's
  * under a scoped sweep) files every slot and lets the list sweep apply its
- * usual owner filter. Returns 1 when the page was reset (still young). */
+ * usual owner filter. AI-authored (G1 Step 5.5, design 4.4): with
+ * `aging_ok` (a generational minor's own chain) an exact page with
+ * survivors first ages: it stays young and is never allocated into again,
+ * its survivors keep YOUNG with their stamps zeroed, and its dead slots wait
+ * for the next minor. A promoting exact page of a generational minor (an
+ * aging page, or an orphan chain's) or of a major tenures its tenurable
+ * survivors. Returns 1 when the page was reset, 2 when it aged (both still
+ * young), 0 when it was promoted. */
+#define BENDER_YOUNG_RESET 1
+#define BENDER_YOUNG_AGED 2
 static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoungLists *lists,
-                             int exact) {
+                             int exact, int aging_ok) {
     size_t slot = bender_slab_classes[p->class_index];
     size_t extent = (size_t) p->bump;
     size_t nslots = extent / slot;
@@ -103,8 +112,21 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
             }
         }
         bender_young_reset(ss, p, nslots);
-        return 1;
+        p->aging = 0;
+        return BENDER_YOUNG_RESET;
     }
+#ifndef BENDER_GEN_TEST_NO_AGING
+    if (aging_ok && exact && !p->aging) {
+        p->aging = 1;
+        p->marked = 0;
+        for (size_t off = 0; off < extent; off += slot) {
+            BenderGCObject *obj = (BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(p) + off);
+            obj->flags &= ~BENDER_MEM_EPOCH_MASK;
+        }
+        return BENDER_YOUNG_AGED;
+    }
+#endif
+    p->aging = 0;
     /* Promote in place. */
     p->kind = BENDER_PAGE_LISTED;
     p->owner_prev = NULL;
@@ -112,8 +134,9 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
     p->live = (int32_t) nslots;
     p->marked = 0;
     int verify = bender_heap_verify_on();
-    /* AI-authored (G1 Step 5.4): a major tenures the survivors. */
-    int tenure = bender_gen_sweep_tenure && exact;
+    /* AI-authored (G1 Step 5.4, 5.5): a major, or a generational minor's
+     * second look at a page, tenures the survivors. */
+    int tenure = exact && (bender_gen_sweep_tenure || (bender_vm.gc_minor_phase && bender_vm.gc_gen_minor));
     for (size_t off = 0; off < extent; off += slot) {
         BenderGCObject *obj = (BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(p) + off);
         if (bender_young_page_stamped(obj) || !exact) {
@@ -126,7 +149,12 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
             obj->flags &= ~BENDER_MEM_EPOCH_MASK;
 #endif
             if (tenure && bender_gc_tenurable(obj)) {
+#ifndef BENDER_YOUNG_TEST_PROMOTE_UNLISTED
                 bender_gen_tenure(obj, p);
+#endif
+#ifdef BENDER_YOUNG_TEST_KEEP_YOUNG_BIT
+                obj->flags |= BENDER_MEM_YOUNG; /* mutant: the survivor stays young */
+#endif
                 continue;
             }
             int kind = (BENDER_MEMORY_STRING == (obj->flags & BENDER_MEM_TYPEBITS)) ? 1 : 0;
@@ -159,29 +187,45 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
 /* Sweep one chain. `f` is the fiber whose cursor heads it (NULL for an orphan
  * chain, which has no cursor), `exact_owner` the owner whose pages a scoped
  * sweep may decide (0: a global sweep decides every page). Resets are
- * cursor-aware: a reset cursor page stays the cursor with an empty extent
- * and no older pages; a promoted cursor detaches (NULL cursor, cursor flag
- * cleared); every other reset page goes to the reserve. */
+ * cursor-aware: a reset cursor page stays the cursor with an empty extent;
+ * a promoted page leaves the chain; every other reset page goes to the
+ * reserve. AI-authored (G1 Step 5.5): aged pages stay on the chain, relinked
+ * in order below the kept cursor. When the cursor itself left, the first
+ * aged page becomes the chain head and the cursor, with its top at the end
+ * of its last whole slot, so the room test sends the next birth to a fresh
+ * page and the chain stays enumerable from young_top. */
 static void bender_young_chain(BenderSlabState *ss, BenderSlabPage *head, BenderFiber *f, int cls,
-                               BenderYoungLists *lists, uint32_t exact_owner) {
-    BenderSlabPage *keep = NULL;
+                               BenderYoungLists *lists, uint32_t exact_owner, int aging_ok) {
+    BenderSlabPage *first = NULL, *last = NULL;
     for (BenderSlabPage *p = head; NULL != p;) {
         BenderSlabPage *older = p->owner_prev;
         int is_cursor = (p == head && NULL != f);
         int exact = (0 == exact_owner) || (!p->mixed && p->owner == exact_owner);
-        if (bender_young_page(ss, p, lists, exact)) {
-            if (is_cursor) {
-                p->owner_prev = NULL;
-                keep = p;
-            } else {
-                bender_young_page_to_reserve(ss, p);
-            }
-        } else if (is_cursor) {
-            p->cursor = 0;
+        int r = bender_young_page(ss, p, lists, exact, aging_ok && NULL != f);
+        int kept = (BENDER_YOUNG_AGED == r) || (BENDER_YOUNG_RESET == r && is_cursor);
+        if (BENDER_YOUNG_RESET == r && !is_cursor) bender_young_page_to_reserve(ss, p);
+        if (!kept) {
+            if (is_cursor) p->cursor = 0;
+        } else {
+            p->owner_prev = NULL;
+            if (NULL == last) first = p;
+            else last->owner_prev = p;
+            last = p;
         }
         p = older;
     }
-    if (NULL != f) f->young_top[cls] = NULL != keep ? (char *) BENDER_SLAB_SLOTS(keep) : NULL;
+    if (NULL == f) return;
+    if (NULL == first) {
+        f->young_top[cls] = NULL;
+        return;
+    }
+    first->cursor = 1;
+    if (first->aging) {
+        size_t slot = bender_slab_classes[cls];
+        f->young_top[cls] = (char *) BENDER_SLAB_SLOTS(first) + (BENDER_SLAB_USABLE / slot) * slot;
+    } else {
+        f->young_top[cls] = (char *) BENDER_SLAB_SLOTS(first);
+    }
 }
 
 static void bender_young_lists_of(BenderFiber *f, BenderYoungLists *l) {
@@ -202,7 +246,8 @@ static void bender_young_fiber_chains(BenderSlabState *ss, BenderFiber *f, uint3
     for (int cls = 0; cls < BENDER_SLAB_NCLASSES; cls++) {
         BenderSlabPage *head = bender_young_top_page(f->young_top[cls]);
         if (NULL == head) continue;
-        bender_young_chain(ss, head, f, cls, &lists, exact_owner);
+        bender_young_chain(ss, head, f, cls, &lists, exact_owner,
+                           bender_vm.gc_minor_phase && bender_vm.gc_gen_minor);
     }
 }
 
@@ -223,7 +268,7 @@ static void bender_young_orphan_chains(BenderSlabState *ss) {
     while (NULL != h) {
         BenderSlabPage *nexth = h->next;
         h->next = NULL;
-        bender_young_chain(ss, h, NULL, h->class_index, &lists, 0);
+        bender_young_chain(ss, h, NULL, h->class_index, &lists, 0, 0);
         h = nexth;
     }
 }

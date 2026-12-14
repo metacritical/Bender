@@ -308,7 +308,11 @@ int main(void) {
              * and clears or empties the cursor); only the strict fiber's listed
              * cursor page is aged old by the minors above. */
             if (NULL == aged || BENDER_PAGE_YOUNG == aged->kind) assert(!w);
+#if !BENDER_GC_GENERATIONAL
+            /* AI-authored (G1 Step 5.5): generational minors no longer age
+             * pages, so the strict cursor page stays age 0 there. */
             else assert(aged->age >= BENDER_SLAB_OLD_AGE);
+#endif
             bender_vm.fiber = who[w];
             unsigned long long before = fast_hits;
             for (int i = 0; i < 200; i++) alloc_array0(w ? "aged-strict" : "aged-plain", i);

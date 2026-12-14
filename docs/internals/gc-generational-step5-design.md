@@ -1575,6 +1575,57 @@ required changes; each is its own commit.
    survived a full trace, and only majors free old objects, as before for
    leftovers on old-age pages); 3.4 and `bender_sweep_kind` now say so.
 
+### C.14 Implementation notes for 5.5 (agent-implemented)
+
+1. **The aging byte.** `BenderSlabPage.aging` takes one of the spare header
+   bytes. An aging page stays young; `bender_young_sync` skips it (its bump
+   is already charged) and the enumeration takes its extent from `bump`.
+2. **The aging cursor.** When the cursor page ages, it stays the chain head
+   and the cursor, with `young_top` at the end of its last whole slot (not
+   the page end: 4032 bytes are not a multiple of every class, and the young
+   verifier requires a slot boundary). The room test then sends the next
+   birth to a fresh page, linked above the aging one. Aging pages stay on the
+   chain, relinked in order; when the cursor page itself was promoted, the
+   first aging page becomes the head and the cursor, so the chain stays
+   enumerable from `young_top`.
+3. **Listed objects on any page.** The list sweep of a generational minor
+   ages (AGED) and then tenures every marked tenurable survivor on the lists
+   it sweeps, whatever its page (the design restricted this to objects the
+   sweep could free). Tenure only moves an object to the old list, so this is
+   sound, and it saves a page lookup per survivor. Malloc-large objects,
+   which minors never free, are tenured the same way.
+4. **No page aging.** Under generational collection a global minor no longer
+   ages listed pages or charges their promotion: the generation is the OLD
+   bit and tenure feeds promotion pacing. Page ages stay 0 after a major, so
+   minors may free any unmarked listed object (their marking is complete).
+5. **Tenure at minors** zeroes the stamp at once (a minor's sweep decisions
+   do not read it again) and logs a reference holder; the end-of-minor
+   filter drops it when every child is old. Orphan chains promote at once
+   with tenure at global minors.
+6. **Promotion pacing at fiber minors** runs only when generational
+   collection is on, so the `BENDER_GC_GENERATIONAL=0` build keeps the
+   collection counts of the base.
+7. **Mutants** `NO_AGING` and `NO_TENURE_LOG` are caught by the C test's
+   minor-tenure case (an aged holder after one minor; a holder tenured with
+   a young child must be logged, or V1 aborts at the next minor).
+8. **Tests that assumed page-age generations.** `suite-gc-barrier-pages`
+   (case 4) gets its old container from a major, since minors no longer age
+   pages and a global minor does not sweep a live fiber's young pages; "old"
+   there is the page age or the OLD bit. `test-gc-alloc-fast-parity` asserts
+   the aged strict cursor page only without generational collection.
+   `test-record-gc` makes its record old with a major and checks the
+   remembered log instead of the page dirty bit (its no-barrier mutant is
+   still caught). The young-pages mutant `PROMOTE_UNLISTED` now also skips
+   filing tenured survivors, which is where a promoting exact page sends
+   every young type since 5.5.
+9. **A/B of 5.5 alone** (against `b030c67fd`, native and interpreter):
+   instructions 0.986-1.000 on the tree, lru, nbody and json-serde rows
+   (total 0.9978); promoted bytes halve (the page-age count is off); peak
+   RSS flat except json-serde, 81 to 93 MB: an aging page keeps its dead
+   slots one more minor, which with the 8 MiB plain-fiber nursery of the
+   base trigger doubles the nursery's residency. 5.6's smaller nursery is
+   the intended fix.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
