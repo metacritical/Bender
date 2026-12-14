@@ -130,8 +130,14 @@ BENDERGC_PRIVATE void bender_mark_roots(void) {
     for (i = 0; i < bender_vm.shadow_count; i++)
         bender_mark(bender_vm.shadow_roots[i]);
     /* Step 1.2 cross-fiber remembered set: recorded containers stay
-     * live (pruned in 1.3). */
-    {
+     * live (pruned in 1.3). Minors only. A major traces every edge
+     * from the real roots and resets the set afterwards (gc_trim.c), so
+     * marking it here would only resurrect containers that died since
+     * their store was recorded. AI-authored fix: a terminal fiber's
+     * resume input stayed alive through `gccollect` via a dead table
+     * recorded here (table -> array -> input), so a weak-keyed entry
+     * for it survived the major (test/suite-native-fiber.ben test 17). */
+    if (bender_vm.gc_minor_phase) {
         BenderSlabState *xss = (BenderSlabState *) bender_vm.slab_state;
         if (NULL != xss) {
             size_t xi;
