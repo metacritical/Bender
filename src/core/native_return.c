@@ -32,6 +32,7 @@
 #include "layout.h"
 #include "superops.h"
 #include "native_return.h"
+#include "native_frame.h"
 #endif
 
 BENDER_HOT static int native_ret_pop_impl(BenderFiber *fiber, uint32_t **pc,
@@ -39,8 +40,8 @@ BENDER_HOT static int native_ret_pop_impl(BenderFiber *fiber, uint32_t **pc,
 #ifdef BENDER_NATIVE_EXECUTORS
     if (!bender_vm.native_continuation) return 0;
     if (fiber->flags & BENDER_FIBER_BREAKPOINT) return 0;
-    /* bender_profile_return must run inside the VM. */
-    if (NULL != bender_vm.profile_table) return 0;
+    /* P10 Phase C: profiling no longer refuses here; the return is
+     * recorded after the pop-store below. */
     {
         uint32_t word = **pc;
         Bender retval;
@@ -76,8 +77,14 @@ BENDER_HOT static int native_ret_pop_impl(BenderFiber *fiber, uint32_t **pc,
                  * anything that is not a plain JOP_CALL -- a breakpoint bit,
                  * a resumed signal op, an unexpected shape: the VM owns it. */
                 if ((*cpc & 0xFF) != JOP_CALL && !bender_superop_is_call_op(*cpc & 0xFF)) return 0;
-                bender_fiber_popframe(fiber);
-                (fiber->data + fiber->frame)[(*cpc >> 8) & 0xFF] = retval;
+                {
+                    BenderFunction *retfunc = frame->func;
+                    bender_fiber_popframe(fiber);
+                    (fiber->data + fiber->frame)[(*cpc >> 8) & 0xFF] = retval;
+                    /* P10 Phase C: record after the pop-store. */
+                    if (NULL != bender_vm.profile_table && NULL != retfunc)
+                        bender_profile_record_return(retfunc, retval);
+                }
                 if (commit_saved_pc) cframe->pc = cpc + 1;
                 *pc = cpc + 1;
             }

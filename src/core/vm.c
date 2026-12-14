@@ -467,6 +467,10 @@ BENDER_API void bender_native_alias_after_call(void) {
     bender_vm.native_epoch++;
 }
 
+/* P10 Phase C forward declarations (recorded after successful pushes). */
+static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_t argc);
+static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunction *callee);
+
 /* ---- Native-to-native continuation (v1): call-enter and native return ----
  *
  * The contract is stated in bender.h. Everything below exists to make
@@ -489,11 +493,10 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
     {
         BenderFunction *callee_func = bender_unwrap_function(callee);
         BenderFuncDef *def = callee_func->def;
-        /* Trace and profile hooks must observe every call. A profiling build
-         * therefore never takes this path, which is also what keeps
-         * auto-PGO evidence (and :calls) exact. */
+        /* Trace hooks must observe every call. Profiling no longer
+         * refuses here (P10 Phase C): the call is recorded after the
+         * successful push below, keeping auto-PGO evidence exact. */
         if (callee_func->gc.flags & BENDER_FUNCFLAG_TRACE) goto refuse;
-        if (NULL != bender_vm.profile_table) goto refuse;
         /* No vararg tuple construction, no environment capture, no struct or
          * named argument rewriting: funcframe's remaining work is then a
          * capacity check, a nil fill and the frame header. */
@@ -536,6 +539,12 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
          * every stack trace read it from the frame, and a panic inside the
          * callee must report the call site, not a stale PC. */
         bender_stack_frame(fiber->data + fiber->frame)->pc = callpc;
+        /* P10 Phase C: capture caller identity for call-edge attribution
+         * before the push replaces the frame. */
+        BenderFunction *caller_func =
+            bender_stack_frame(fiber->data + fiber->frame)->func;
+        int32_t caller_pc = (NULL != caller_func)
+            ? (int32_t) (callpc - caller_func->def->bytecode) : -1;
         if (bender_fiber_funcframe(fiber, callee_func)) {
             /* Unreachable: the arity gate above is funcframe's own test and
              * funcframe checks arity before mutating any state. Treat it as
@@ -549,6 +558,14 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
         BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 0);
         maybe_collect();
         BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 1);
+        /* P10 Phase C: record after successful push + collection, with
+         * argv re-derived from the (possibly moved) fiber stack. Refused
+         * routes above fall back to the VM, which records itself. */
+        if (NULL != bender_vm.profile_table) {
+            bender_profile_call(callee_func, fiber->data + fiber->frame, argc);
+            if (NULL != caller_func && caller_pc >= 0)
+                bender_profile_calledge(caller_func, caller_pc, callee_func);
+        }
         return 1;
     }
 refuse:
