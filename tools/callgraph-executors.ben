@@ -8,6 +8,7 @@
 
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
+(import ./sa-cfa :prefix "")
 (import ./loop-executor :as loop-executor)
 (import ./loop-executor-call :as call-ladder)
 (import ./loop-executor-record :as record-lower)
@@ -114,6 +115,13 @@
   (def out @{})
   (eachp [pc tid] (or (get call-map id) @{})
     (when (number? tid)
+      (def nm (string (((get defs tid) :d) :name)))
+      (unless (or (get native-direct-names nm) (get ffi-alias-names nm))
+        (put out pc tid))))
+  # AI-authored (SA Stage 3): S1 singleton targets are certain-Bender calls
+  # under the same predicate (singleton def, never TOP); same exclusions.
+  (eachp [pc tid] (or (sa-singletons id) @{})
+    (unless (get out pc)
       (def nm (string (((get defs tid) :d) :name)))
       (unless (or (get native-direct-names nm) (get ffi-alias-names nm))
         (put out pc tid))))

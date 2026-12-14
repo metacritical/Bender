@@ -101,6 +101,10 @@
 (when emit-native-dir (emit-native-all emit-native-dir))
 
 # --- Native library: compiled after the --emit-native oracle evals.
+# AI-authored (SA Stage 3): S1 runs here (post-oracle boundary, gensym-safe)
+# so emit-native-lib consumers can use its singleton facts.
+(import ./sa-cfa :prefix "" :fresh true)
+(sa-run)
 (import ./callgraph-dispatch :prefix "" :fresh true)
 (import ./callgraph-ffi-alias :prefix "" :fresh true)
 (import ./callgraph-executors :prefix "" :fresh true)
@@ -108,10 +112,8 @@
 (import ./callgraph-native-lib :prefix "" :fresh true)
 (when emit-native-lib-dir (emit-native-lib emit-native-lib-dir))
 
-# --- SA diagnostics (Stage 1, AI-authored): imported last so its load-time
-# gensyms cannot shift any analyzed program or oracle eval above. Prints
-# only under BENDER_SA_REPORT=1|2. Stage 3 moves this to the consumer phase.
-(import ./sa-cfa :prefix "" :fresh true)
+# --- SA diagnostics print (fact computation ran at the native-lib boundary
+# above). Prints only under BENDER_SA_REPORT=1|2|3.
 (when (os/getenv "BENDER_SA_REPORT") (sa-report (os/getenv "BENDER_SA_REPORT")))
 (import ./sa-types :prefix "" :fresh true)
 (when (os/getenv "BENDER_SA_TYPES_REPORT") (sa-types-report) (sa-types2-report))
