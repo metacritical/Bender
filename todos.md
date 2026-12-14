@@ -64,7 +64,7 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
 - [ ] S8. Alias and mutation analysis (never-mutated arrays and tables as immutable or unboxed layouts).
 - [ ] S9. Interprocedural constant propagation and dead-code elimination.
 
-Profile facts:
+Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [x] P1. Ordinary runs record reusable profiles; the third build of unchanged sources uses PGO automatically (merged `8ce584543`).
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
 - [ ] P10. Cheap profiling: a default build profiles its first 4 runs (base + 3 evidence slots) at +70–80% instructions (binarytrees 42.5 G vs 24.8 G; lru 179 G vs 98 G). Count calls at function entry and edges on back-edges only, or sample 1 in N; keep the PGO suite's recorded data equivalent.
