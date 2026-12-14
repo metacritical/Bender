@@ -87,6 +87,13 @@ an explicitly requested PGO arm failed without timing an untrained
 image. A subsequent rebuild reused that workload and re-passed replay
 with the manifest unchanged. The extended suite still has no PGO column.
 
+Five alternating whole-process instruction/RSS pairs of the ordinary
+eight-row invocation gave **23.371 G / 47.92 MiB** cold and
+**23.414 G / 49.28 MiB** trained: +0.18% instructions and +2.84% RSS.
+The two images also produced identical replay stdout. This training
+run establishes a working PGO column and shows no merit gain. See
+`build/p10-merit/p8-cold-v-trained.json` in the task worktree.
+
 The current stock matrix port uses ordered CPU linalg. In a separate
 warm-phase diagnostic at the same runtime tip, Bender's median input
 generation took 7.27 ms and product plus first-cell read took 114.76 ms;
