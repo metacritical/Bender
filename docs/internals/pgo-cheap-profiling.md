@@ -276,6 +276,60 @@ the interpreter used explicit profile output. Both include profile
 dumping and startup in the profiled counts. Receipts:
 `/private/tmp/bender-pgo-panel/build/p10-matrix-stat/results.json`.
 
+### Full instruction/RSS diagnostic at `83d2ec789`
+
+AI-authored measurement, three alternating pairs per row. Each pair
+used the same native, hard no-JIT AOT binary and benchmark arguments
+with and without automatic collection, with a fresh cache per process.
+Extended outputs matched each other and the manifest oracle; profiled
+arms published a diagnostic profile. The `perf` replay row uses
+deterministic check output and is separate from the timed P8 invocation.
+Instructions include process startup and profile output.
+
+| Extended workload | Off, G instr. | On, G instr. | Overhead | Off, MiB RSS | On, MiB RSS |
+|---|---:|---:|---:|---:|---:|
+| binarytrees | 13.825 | 23.849 | +72.50% | 113.02 | 109.56 |
+| coro-prime-sieve | 1.079 | 1.250 | +15.81% | 33.64 | 33.89 |
+| fannkuch-redux | 10.896 | 12.351 | +13.35% | 10.81 | 10.88 |
+| json-serde | 12.152 | 14.915 | +22.73% | 53.38 | 61.97 |
+| lru | 91.836 | 136.592 | +48.74% | 31.00 | 30.11 |
+| merkletrees | 15.316 | 24.624 | +60.77% | 146.14 | 147.23 |
+| nbody | 27.633 | 32.377 | +17.17% | 10.89 | 11.02 |
+| nsieve | 10.103 | 10.131 | +0.27% | 67.64 | 67.61 |
+| opensimplex | 4.648 | 192.260 | +4036.56% | 11.92 | 11.09 |
+| sha256 | 20.166 | 1420.662 | +6944.75% | 37.98 | 28.03 |
+| spectral-norm | 8.062 | 8.074 | +0.15% | 10.75 | 10.91 |
+
+Geomean of the 11 profiled/unprofiled instruction ratios: **2.490×**
+or **1.257×** across the nine other than opensimplex and SHA-256.
+Whole `perf.ben --pgo-replay`: 23.044 G → 25.272 G (+9.67%),
+51.20 → 51.67 MiB. The +10–15% P10 objective remains open.
+Raw and summarized receipts:
+`/private/tmp/bender-pgo-panel/build/p10-merit/`.
+
+**Why opensimplex and SHA-256 are outliers.** A separate instrumented
+check-size run counted ordinary helper proof/commit and nested helper
+admission, using the same generated code and runtime in all three arms.
+The middle arm forced just the generated helper checks to refuse
+with profiling off. All three arms produced byte-identical stdout.
+
+| Workload | Default, G instr. | Refuse helpers, G instr. | Profiled, G instr. | Nested admissions, default → profiled | Ordinary helper commits, default → profiled |
+|---|---:|---:|---:|---:|---:|
+| opensimplex | 0.358 | 8.184 | 11.710 | 2 → 0 | 0 → 0 |
+| sha256 | 0.215 | 7.239 | 10.081 | 34,748 → 0 | 39,712 → 0 |
+
+Refusing the helper checks alone reproduces about 69% and 71% of
+the respective instruction increases in these check-size probes.
+The standalone helper check alone misses the cliff: opensimplex's
+unprofiled calls are in strips, and SHA-256 primarily loses the strips
+too. The VM's `helper_identity` profiling refusal gates both
+`bender_native_helper_prove` and `bender_native_helper_nested_ok`.
+Restoring just the standalone route will leave the main regression.
+A strip solution must account for logical nested calls and returns at
+their original PCs without allocating in a borrowed raw region or
+recording a refused/speculative call. Receipts:
+`/private/tmp/bender-pgo-panel/build/p10-merit/helper-nested-proof/`.
+
 ## Gates
 
 Standing practice (owner, 2026-12-14): run the full benchmark set
