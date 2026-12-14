@@ -307,6 +307,15 @@ Whole `perf.ben --pgo-replay`: 23.044 G → 25.272 G (+9.67%),
 Raw and summarized receipts:
 `/private/tmp/bender-pgo-panel/build/p10-merit/`.
 
+The known-call regression test checks 100 calls, 100 signatures, a
+numeric return mask, and 100 edges at original PC 7. Default, counted,
+portable, non-NaN-boxing, and ASan/UBSan builds passed; the instrumented
+variants force a major collection while profiling. VM-inline, the
+542-case golden, and GCC checks passed. `make test` stopped at the
+existing scoped-GC timing assertion: the 10K/5K time-per-minor ratio
+was 1.496 against a bound of 1.4. Standalone busy-host runs also failed
+this timing assertion, so the full-suite gate remains open.
+
 **Why opensimplex and SHA-256 are outliers.** A separate instrumented
 check-size run counted ordinary helper proof/commit and nested helper
 admission, using the same generated code and runtime in all three arms.
