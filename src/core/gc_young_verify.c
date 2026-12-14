@@ -117,6 +117,19 @@ static size_t bender_young_verify_chain(BenderSlabState *ss, BenderSlabPage *hea
     return n;
 }
 
+#ifdef BENDER_GC_ALLOC_VERIFY
+BENDERGC_PRIVATE void bender_young_verify_listed_bump(BenderFiber *f, BenderSlabPage *p) {
+    static int on = -1;
+    if (NULL == p || BENDER_PAGE_YOUNG != p->kind) return;
+    if (on < 0) on = bender_heap_verify_on() || NULL != getenv("BENDER_GC_VERIFY");
+    if (!on) return;
+    fprintf(stderr, "young-verify(alloc): a listed bump of fiber %p (proc=%d strict=%d) "
+            "would land on young page %p\n", (void *) f, NULL != f->proc, (int) f->heap_strict,
+            (void *) p);
+    abort();
+}
+#endif
+
 BENDERGC_PRIVATE void bender_young_verify(const char *where) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     size_t pages = 0;

@@ -134,6 +134,18 @@ BENDERGC_PRIVATE void bender_young_sweep_orphans(void);
 BENDERGC_PRIVATE void bender_young_sweep_major(void);
 BENDERGC_PRIVATE void bender_young_teardown(void);
 
+/* AI-authored (G1 follow-up): a listed bump (a proc or strict fiber's own
+ * cursor, a plain fiber's listed cursor) must never land on a young page,
+ * whose objects are unlisted. Compiled in only with BENDER_GC_ALLOC_VERIFY
+ * (the allocator fixtures build with it) and active only under
+ * BENDER_HEAP_VERIFY or BENDER_GC_VERIFY; nothing otherwise. */
+#ifdef BENDER_GC_ALLOC_VERIFY
+BENDERGC_PRIVATE void bender_young_verify_listed_bump(BenderFiber *f, BenderSlabPage *p);
+#define BENDER_YOUNG_VERIFY_LISTED_BUMP(f, p) bender_young_verify_listed_bump((f), (p))
+#else
+#define BENDER_YOUNG_VERIFY_LISTED_BUMP(f, p) ((void) 0)
+#endif
+
 /* gc_young_verify.c */
 BENDERGC_PRIVATE void bender_young_verify(const char *where);
 BENDERGC_PRIVATE void bender_young_verify_reset(BenderSlabPage *p, size_t extent);

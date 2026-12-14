@@ -1035,7 +1035,7 @@ test-gc-young-pages:
 else
 test-gc-young-pages: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	@mkdir -p build/gc-young-pages
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_VERIFY -Isrc/core $(LDFLAGS) \
 		-DYOUNG_PAGES_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-gc-young-pages.c $(CLIBS) -o build/gc-young-pages/ok
 	@for arena in 0 1; do for log in 1 0; do \
@@ -1147,16 +1147,16 @@ test-arena-trim-accounting: $(BENDERCONF_HEADER)
 test-gc-alloc-fast-parity: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	@# AI-authored: the four independent compiles run concurrently (same commands).
 	@rc=0; \
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_VERIFY -Isrc/core $(LDFLAGS) \
 		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity & p1=$$!; \
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_VERIFY -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
 		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity & p2=$$!; \
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_VERIFY -DBENDER_ALLOC_COUNT -Isrc/core $(LDFLAGS) \
 		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity-count & p3=$$!; \
-	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_VERIFY -DBENDER_ALLOC_COUNT -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
 		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity-count & p4=$$!; \
 	wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc

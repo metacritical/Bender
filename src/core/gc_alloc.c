@@ -391,6 +391,7 @@ np_page_ready:
         }
 #endif
     }
+    BENDER_YOUNG_VERIFY_LISTED_BUMP(req, page); /* verify builds only */
     void *out = (char *) BENDER_SLAB_SLOTS(page) + page->bump;
     BENDER_SLAB_UNPOISON(out, slot);
     BENDER_NP_EXTENT_ALLOC(ss, page, (size_t)page->bump, slot); page->bump += (int32_t) slot;

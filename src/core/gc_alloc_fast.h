@@ -160,6 +160,10 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
      * isolated bit. The slow path decides (the strict-slot fix makes it
      * claim a fresh page). */
     if (BENDER_GC_ALLOC_UNLIKELY(strict && page->mixed)) return NULL;
+#if BENDER_GC_YOUNG
+    if (!young)
+#endif
+    BENDER_YOUNG_VERIFY_LISTED_BUMP(req, page);
     BENDER_GC_ALLOC_FAST_HIT();
     /* bender_slab_alloc's bump. */
     BenderGCObject *mem = (BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(page) + page->bump);
