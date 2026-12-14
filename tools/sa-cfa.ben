@@ -295,6 +295,9 @@
       (and (= 1 (length set))
            (some (fn [o] (get sa-ctors (string/slice o 5))) (keys set)))
       (when dest (sa-add sa-sites (sa-key id dest) (string "site:core:" id ":" pc)))
+      # record ctor call: instance allocation site for element reads
+      (and (= 1 (length set)) (some (fn [o] (string/find "ctor:" o)) (keys set)))
+      (when dest (sa-add sa-sites (sa-key id dest) (string "site:ctor:" id ":" pc)))
       # fiber/new contract: fiber object per site (flows are TOP, C1)
       (and (= 1 (length set)) (get set "core:fiber/new"))
       (when dest (sa-add sa-sets (sa-key id dest) (string "fiber:" id ":" pc)))
