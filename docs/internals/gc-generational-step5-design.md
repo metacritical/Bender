@@ -1212,6 +1212,64 @@ place where the code differs from, or refines, the text above.
 7. **Old-list accounting** (`old_blocks`, `old_bytes`, `old_large_bytes`)
    and `rem_peak` exist but nothing reports them to `gcstats` yet.
 
+### C.8 Required items for 5.4 from the post-merge review of 5.0–5.3
+
+The review was independent and done by Opus (an AI reviewer) on master
+51b986ae8. The coordinator asked for these items to be folded into the 5.4
+work and recorded here; the 5.4+ implementation notes follow in C.9.
+
+#### Must fix before or with 5.4
+
+1. Longjmp and major insurance (gc_remember.c:121-166):
+   - Keep the detached work list in `ss` (`rem_work`, `rem_work_count`). A major frees it and clears `rem_detached`.
+   - `bender_gc_rem_drop` sets `rem_overflow = 1`. The authoritative rebuild clears it, unless the rebuild itself overflowed.
+   - Both `bender_collect_minor` and `bender_collect_fiber_minor` run `bender_collect()` when `rem_overflow || rem_detached`, next to `promotion_due`.
+   - Add a `NO_DETACHED_MAJOR` mutant and a test that longjmps out of a minor.
+2. native_link.c:153-160: on the FFI alias undo path, call `bender_gc_gen_barrier_container(&d->gc)` after `*d = saved`.
+3. vm.c:2771-2780: move `vm_commit()` inside the non-immediate branch of SET_UPVALUE. This is optional and costs little.
+4. Generic `bender_gc_barrier` has no OLD test. Add an assert or comment that callers pass only abstract payloads.
+5. `bender_table_init_raw`: zero `gc.flags` explicitly, because `bender_gc_touch` reads it.
+6. Add the captured-state leaf (`tools/native-captured-state-leaf.ben:155`, `v[4] = s[2]`) to the planned `as.values[` emitter check.
+7. DROP_ENV_PROTO: keep the barriers and drop the mutant. Optionally add a HEAP_VERIFY assert `!(fiber->env->gc.flags & OLD)` at the three sites.
+8. Release note or module-load ABI check: `bender_abstract_is_record` and `bender_abstract_gcobject` are inline in bender.h:2621. Prebuilt modules compiled against ABI-1 headers would misclassify records once REMEMBERED or AGED is set.
+
+#### V2 before 5.4 (closure check plus V1 is sufficient, with these changes)
+
+- Wire V2 in after marking and the deferred and env-queue drains, before the weak pass and the sweep (`BENDER_GC_VERIFY_OLD_HOLDERS`).
+- The list walk must cover every list a minor sweeps: orphan and retired chains, parked lists, and proc fiber lists.
+- Confirm that a FULL-mode fiber minor stamps other owners' objects. Otherwise restrict the non-old pass to the swept owner, so it gives no false positives.
+- Derive the marker's children from the walker (`bender_gen_each_child`), or add a parity test. Add an edge-drop mutant (proto or funcdef defs) and a `NO_LOG_TRACE` mutant.
+- In generational minors, replace `gc_verify.c`'s minor verifier, which treats unmarked holders as dead.
+- Run `bender_gen_verify_complete_count` over the real lists.
+
+#### 5.4 must include
+
+- Mutants: NO_TENURE_LOG, NO_REBUILD, WEAK_OLD, NO_ROOT_CONTAINER, NO_AGING, NO_OLD_STOP, ENV_NEG_OFFSET, NO_OVERFLOW_MAJOR, NO_DETACHED_MAJOR, edge-drop, NO_LOG_TRACE.
+- A run-time native `mkscr` test: a `--native` run with an old scratch array under V1.
+- gcstats keys: :rem-peak, :rem-sticky, :old-blocks, :old-bytes, :old-large-bytes, :minor-marked, and promoted bytes.
+- Old lists:
+  - teardown frees them;
+  - census and heap verify walk them;
+  - the major sweep includes them;
+  - the pre-clear and the stamp log cover them;
+  - any collection that traces through old objects (majors, per-proc) leaves their stamps zeroed;
+  - V1 runs after the rebuild.
+- The `bender_weak_doomed` OLD fix, with the OLD test placed before the reachable test.
+- Root containers: audit gc_roots.c and gc_collect_scoped.c for every C-root container (top_dyns, profile_table, proc_registry, native_leaf_originals, and any others found) and trace each one level deep.
+
+#### Extra gates for 5.4 and 5.5
+
+- `make test` (boot included) under `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 BENDER_HEAP_VERIFY=1`.
+- An ASan run of the gc suites.
+- With `BENDER_GC_GENERATIONAL=0`, gcstats collection counts on binarytrees 16 must equal master's exactly.
+- The million-process gates (K5).
+- The K4 barrier cost on lru and json-serde.
+- One GCC build. The coordinator ran a gcc-16 `-fsyntax-only` check of the 5.0–5.3 amalgamation and headers, and it was clean.
+
+#### Follow-up outside 5.4
+
+The generic barrier's container switch has no FUNCENV case (gc_barrier.c:190), so a detached environment gets no xfb record. This is pre-existing, the same hazard as gmp-scheduler §16.2.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
