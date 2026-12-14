@@ -1034,6 +1034,9 @@ typedef struct {
     BenderArray *edges;
     BenderArray *receivers;
     BenderArray *pce;
+    /* AI-authored (P10 Phase C): param masks accumulated in the cache line
+     * (exact every call, OR-flushed to pa on eviction). */
+    uint32_t pamask[BENDER_PROFILE_MAXPARAMS];
 } BenderProfileCache;
 /* Phase C: the fast-path cache is per-thread. Worker VMs share this
  * translation unit across OS threads; a single global would let two
@@ -1061,10 +1064,18 @@ static uint32_t bender_profile_line(BenderFuncDef *def) {
 static void bender_profile_flush_line(uint32_t ln) {
     BenderProfileCache *c = &bender_profile_cache[ln];
     if (c->live) {
+        int32_t i;
         bender_table_put(c->e, bender_ckeywordv("calls"),
                         bender_wrap_integer(c->calls));
         bender_table_put(c->e, bender_ckeywordv("rets"),
                         bender_wrap_integer((int64_t) c->rets));
+        if (NULL != c->pa) {
+            for (i = 0; i < BENDER_PROFILE_MAXPARAMS && i < c->pa->count; i++) {
+                uint32_t m = (uint32_t) bender_unwrap_integer(c->pa->data[i]) |
+                             c->pamask[i];
+                c->pa->data[i] = bender_wrap_integer((int64_t) m);
+            }
+        }
         c->live = 0;
     }
 }
@@ -1106,6 +1117,13 @@ static void bender_profile_cache_fill(BenderTable *pt, BenderFuncDef *def, Bende
         c->receivers = bender_checktype(edge, BENDER_ARRAY) ? bender_unwrap_array(edge) : NULL;
         edge = bender_table_get(e, bender_ckeywordv("calledges"));
         c->pce = bender_checktype(edge, BENDER_ARRAY) ? bender_unwrap_array(edge) : NULL;
+    }
+    /* P10 Phase C: seed mask accumulators from the entry array. */
+    memset(c->pamask, 0, sizeof(c->pamask));
+    if (NULL != c->pa) {
+        int32_t i;
+        for (i = 0; i < BENDER_PROFILE_MAXPARAMS && i < c->pa->count; i++)
+            c->pamask[i] = (uint32_t) bender_unwrap_integer(c->pa->data[i]);
     }
     c->live = 1;
 }
@@ -1506,11 +1524,10 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
      * per cache line are guaranteed full (calls++ precedes the test). */
     int full = (hit->calls < 64) || ((hit->tick & 63) == 0);
     for (i = 0; i < n; i++) {
-        /* One type computation per arg (checktype would recompute). */
+        /* One type computation per arg (checktype would recompute).
+         * P10 Phase C: masks accumulate in the cache line, not pa. */
         uint32_t at = (uint32_t) bender_type(argv[i]);
-        uint32_t m = (uint32_t) bender_unwrap_integer(pa->data[i]);
-        m |= (1u << at);
-        pa->data[i] = bender_wrap_integer((int64_t) m);
+        hit->pamask[i] |= (1u << at);
         if (full && at == (uint32_t) BENDER_NUMBER) {
             double v = bender_unwrap_number(argv[i]);
             if (v < bender_unwrap_number(mn->data[i])) mn->data[i] = bender_wrap_number(v);
@@ -1866,49 +1883,21 @@ static void bender_profile_return(BenderFunction *func, Bender retval) {
 }
 
 /* AI-authored (P10 Phase C): boundary recorder for native frames running
- * during profiling. One wrapper around the VM recorders with the
- * leaf-observe discipline (try + GC lock + unlock + re-signal): hit-path
- * allocations (first-seen signature/vals/shapes/calledges records) can
- * collect, so the recorder runs locked and signals propagate after
- * unlock. Unlike leaf-observe, the fiber is NOT nulled: boundary args
- * live in rooted frame slots (VM JOP_CALL precedent), and in-tree
- * finalizers are C-only (no Bender reentrancy under the lock's
- * collection). Mode: 0 = call only, 1 = return only, 2 = both. */
-static BenderSignal bender_profile_record_sample(BenderTryState *state,
-        BenderFunction *func, const Bender *argv, int32_t argc,
-        Bender retval, int mode) {
-    BenderSignal signal = bender_try(state);
-    if (!signal) {
-        bender_vm.gc_alloc_ctx = NULL;
-        if (mode != 1) bender_profile_call(func, argv, argc);
-        if (mode != 0) bender_profile_return(func, retval);
-    }
-    return signal;
-}
-
+ * during profiling. Deliberately NO lock/try wrapper (unlike leaf-observe,
+ * whose args are unrooted C locals): boundary args live in rooted frame
+ * slots / the GC-scanned pending-arg area, exactly as at VM JOP_CALL,
+ * which records unlocked today (push, record, maybe_collect). Hit-path
+ * allocations (first-seen signature/vals/shapes records) follow the same
+ * rooting discipline as on that path, and in-tree finalizers are C-only,
+ * so no Bender reentrancy can interleave. Signals propagate naturally. */
 BENDER_API void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc) {
     if (NULL == bender_vm.profile_table || NULL == func) return;
-    BenderFiber *saved_alloc = bender_vm.gc_alloc_ctx;
-    int lock = bender_gclock();
-    BenderTryState state;
-    BenderSignal signal = bender_profile_record_sample(&state, func, argv, argc,
-                                                       bender_wrap_nil(), 0);
-    bender_restore(&state);
-    bender_vm.gc_alloc_ctx = saved_alloc;
-    bender_gcunlock(lock);
-    if (signal) bender_signalv(signal, state.payload);
+    bender_profile_call(func, argv, argc);
 }
 
 BENDER_API void bender_profile_record_return(BenderFunction *func, Bender retval) {
     if (NULL == bender_vm.profile_table || NULL == func) return;
-    BenderFiber *saved_alloc = bender_vm.gc_alloc_ctx;
-    int lock = bender_gclock();
-    BenderTryState state;
-    BenderSignal signal = bender_profile_record_sample(&state, func, NULL, 0, retval, 1);
-    bender_restore(&state);
-    bender_vm.gc_alloc_ctx = saved_alloc;
-    bender_gcunlock(lock);
-    if (signal) bender_signalv(signal, state.payload);
+    bender_profile_return(func, retval);
 }
 
 /* The state is caller-owned: payload modified across longjmp is outside

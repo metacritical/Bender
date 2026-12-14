@@ -30,7 +30,8 @@ void bender_native_calls_refresh(void) {
     BenderVM *vm = &bender_vm;
     uint32_t ok = 1;
     if (!vm->native_continuation || !vm->native_gate) ok = 0;
-    if (NULL != vm->profile_table) ok = 0;
+    /* P10 Phase C: profiling no longer steps light calls aside; light
+     * frames record at their IEP entry/returns while profiling. */
     /* The forced-deoptimization differential (BENDER_NATIVE_FORCE_DEOPT) turns
      * every identity-guarded fast path off, light calls included. */
     if (bender_native_force_deopt) ok = 0;
