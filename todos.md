@@ -41,6 +41,7 @@ Independent now:
     - [x] Agent-implemented on `perf/native-record-probes`: the shared native helpers (`bender_native_container_call_fast`, `bender_native_table_get_fast`, `bender_native_table_put_fast`) take the record probes, so every emitter benefits; the light tier builds records at tail calls `(Name a b ...)` (`bender_record_native_ctor_admit/new`). Native instructions at bench size: binarytrees-records 38.9G→16.4G, merkletrees-records 70.2G→29.0G, lru-records 149.9G→102.1G. Gate: `test/suite-native-record-frame.sh` (in `make test-native-record`).
     - [ ] Non-tail record construction in the light tier: `lru-put`'s `(Entry ...)` is "call of an unresolved callee", so lru-records native (102.1G) stays above interpreted (91.9G). Needs the callee proven a record type (thunk binding analysis) so non-record calls do not become boundaries.
   - [ ] step 9: native typed field reads (needs 3.B1): record-typed params/returns in the native ABI, `:f64` field access in loops (needs B2 for nbody's loops)
+    - Design (AI-authored, awaiting strong-tier review): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap (array variants bound bt −37%, mk −49%, lru −31%); nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G vs 357.6 G).
 - [~] #3 Packed columns: measured and merged; the `defcolumns` API is not built
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
