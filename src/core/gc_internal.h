@@ -370,6 +370,7 @@ typedef struct {
     BenderSlabPage *young_orphans;
     size_t young_pages, young_resets, young_promoted, young_orphan_pages;
     size_t young_fallback_pages; /* young and reserve pages (not yet listed) with a directory entry */
+    size_t young_fallback_returned; /* fallback pages freed past the reserve cap */
 
 } BenderSlabState;
 
@@ -633,6 +634,7 @@ BENDERGC_PRIVATE void *bender_slab_page_alloc(BenderSlabState *ss);
 BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page);
 BENDERGC_PRIVATE BenderSlabPage *bender_slab_dir_lookup(BenderSlabState *ss, uintptr_t base);
 BENDERGC_PRIVATE int bender_slab_dir_insert(BenderSlabPage *page);
+BENDERGC_PRIVATE int bender_slab_dir_remove(BenderSlabPage *page);
 BENDERGC_PRIVATE void bender_xfb_buckets_free(BenderSlabState *ss);
 
 /* gc_stack.c */

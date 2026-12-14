@@ -163,9 +163,10 @@ BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page) { B
  * lookup and insert regardless of heap size, so page size is once again
  * purely a memory trade and not a speed one. Growth is amortized (capacity
  * doubles, and a rehash is a linear pass with no free/realloc per entry).
- * Pages are never removed individually -- they are released en-masse at
- * clear -- so no tombstones or deletion path are needed; an empty slot is
- * simply NULL. */
+ * Listed pages are released en-masse at clear. AI-authored (G1 follow-up):
+ * a young fallback page past the reserve cap is removed individually
+ * (bender_slab_dir_remove), by backward-shift deletion, so the table still
+ * needs no tombstones; an empty slot is simply NULL. */
 #define BENDER_SLAB_DIR_EMPTY ((BenderSlabPage *) NULL)
 #define BENDER_SLAB_DIR_MINCAP 64u
 
@@ -237,6 +238,30 @@ BENDERGC_PRIVATE int bender_slab_dir_insert(BenderSlabPage *page) {
         ss->dir[i] = page;
     }
     ss->dir_count++;
+    return 1;
+}
+
+/* Remove a page from the table (linear-probe backward-shift deletion: every
+ * later entry of the probe run whose home slot is not cyclically in (hole,
+ * entry] moves into the hole). Returns 0 when the page is absent. */
+BENDERGC_PRIVATE int bender_slab_dir_remove(BenderSlabPage *page) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (NULL == ss || 0 == ss->dir_cap) return 0;
+    size_t mask = (size_t) ss->dir_cap - 1;
+    size_t i = bender_slab_dir_hash((uintptr_t) page) & mask;
+    while (ss->dir[i] != page) {
+        if (NULL == ss->dir[i]) return 0;
+        i = (i + 1) & mask;
+    }
+    for (size_t j = (i + 1) & mask; NULL != ss->dir[j]; j = (j + 1) & mask) {
+        size_t k = bender_slab_dir_hash((uintptr_t) ss->dir[j]) & mask;
+        int stays = (i <= j) ? (i < k && k <= j) : (i < k || k <= j);
+        if (stays) continue;
+        ss->dir[i] = ss->dir[j];
+        i = j;
+    }
+    ss->dir[i] = NULL;
+    ss->dir_count--;
     return 1;
 }
 

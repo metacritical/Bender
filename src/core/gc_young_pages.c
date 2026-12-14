@@ -141,8 +141,10 @@ BENDERGC_PRIVATE void *bender_young_bump(BenderSlabState *ss, BenderFiber *req, 
 }
 
 /* A page that no longer holds any object: onto the fixed reserve, or, past
- * its cap, back to the arena (a fallback page stays: the directory has no
- * removal, and the reserve is bounded by the peak young page count). */
+ * its cap, back to the arena, or, for a fallback page (arena off, refused or
+ * full), out of the directory and back to the allocator. A reset page holds
+ * no free-list slot and is on no chain once it leaves its own, so nothing
+ * points into it; bender_slab_page_for misses it once the entry is gone. */
 BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSlabPage *p) {
     p->kind = BENDER_PAGE_RESERVE;
     p->owner_prev = NULL;
@@ -150,11 +152,20 @@ BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSl
     p->bump = 0;
     p->visit = 0;
     ss->young_pages--;
-    if (ss->young_reserve_n >= BENDER_YOUNG_RESERVE_MAX && BENDER_SLAB_IN_ARENA(ss, p)) {
-        p->magic = 0;
-        BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(p), BENDER_SLAB_USABLE);
-        (void) bender_arena_page_put(&ss->arena, p);
-        return;
+    if (ss->young_reserve_n >= BENDER_YOUNG_RESERVE_MAX) {
+        if (BENDER_SLAB_IN_ARENA(ss, p)) {
+            p->magic = 0;
+            BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(p), BENDER_SLAB_USABLE);
+            (void) bender_arena_page_put(&ss->arena, p);
+            return;
+        }
+        if (bender_slab_dir_remove(p)) {
+            p->magic = 0;
+            ss->young_fallback_pages--;
+            ss->young_fallback_returned++;
+            bender_slab_page_free(ss, p);
+            return;
+        }
     }
     p->next = ss->young_reserve;
     ss->young_reserve = p;
@@ -277,6 +288,7 @@ BENDERGC_PRIVATE void bender_young_free_all(BenderSlabState *ss) {
     ss->young_pages = 0;
     ss->young_orphan_pages = 0;
     ss->young_fallback_pages = 0;
+    ss->young_fallback_returned = 0;
 }
 
 /* ------------------------------------------------------------------------

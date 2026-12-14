@@ -61,7 +61,7 @@ static Bender cfun_stats(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-    BenderKV *kv = bender_struct_begin(8);
+    BenderKV *kv = bender_struct_begin(11);
     bender_struct_put(kv, bender_ckeywordv("pages"), bender_wrap_number((double) ss->young_pages));
     bender_struct_put(kv, bender_ckeywordv("resets"), bender_wrap_number((double) ss->young_resets));
     bender_struct_put(kv, bender_ckeywordv("promoted"), bender_wrap_number((double) ss->young_promoted));
@@ -69,6 +69,9 @@ static Bender cfun_stats(int32_t argc, Bender *argv) {
     bender_struct_put(kv, bender_ckeywordv("reserve"), bender_wrap_number((double) ss->young_reserve_n));
     bender_struct_put(kv, bender_ckeywordv("young-objects"), bender_wrap_number((double) bender_young_total()));
     bender_struct_put(kv, bender_ckeywordv("blocks"), bender_wrap_number((double) bender_vm.block_count));
+    bender_struct_put(kv, bender_ckeywordv("arena"), bender_wrap_number((double) ss->arena_on));
+    bender_struct_put(kv, bender_ckeywordv("fallback"), bender_wrap_number((double) ss->young_fallback_pages));
+    bender_struct_put(kv, bender_ckeywordv("returned"), bender_wrap_number((double) ss->young_fallback_returned));
     return bender_wrap_struct(bender_struct_end(kv));
 }
 
@@ -223,6 +226,24 @@ static const char *scenario_weak_lost =
     "(def after-p ((test/stats) :promoted))\n"
     "(assert (> (+ after after-p) (+ (before :resets) (before :promoted))) \"the major resolved the pages\")\n";
 
+/* More dead young pages than the reserve holds, reset by one fiber minor:
+ * the excess leaves the reserve (arena pages back to the arena, fallback
+ * pages out of the directory and freed), and the heap verifier's directory
+ * count still matches. */
+static const char *scenario_reserve_cap =
+    "(do\n"
+    "  (def before (test/stats))\n"
+    "  (def interval (gcinterval))\n"
+    "  (gcsetinterval 0x7fffffff)\n"
+    "  (for i 0 120000 (def a @[i i]) (def t (tuple i i)))\n"
+    "  (test/fiber-minor)\n"
+    "  (gcsetinterval interval)\n"
+    "  (def after (test/stats))\n"
+    "  (assert (<= (after :reserve) 128) \"the reserve is capped\")\n"
+    "  (when (= 0 (after :arena))\n"
+    "    (assert (> (after :returned) (before :returned)) \"fallback pages past the cap were freed\")\n"
+    "    (assert (<= (after :fallback) (+ (after :pages) (after :reserve))) \"fallback count bounded\")))\n";
+
 int main(void) {
     test_layout();
     REQUIRE(bender_init() == 0);
@@ -237,6 +258,7 @@ int main(void) {
     run(env, "survivors", scenario_survivors);
     run(env, "orphans", scenario_orphans);
     run(env, "weak-lost", scenario_weak_lost);
+    run(env, "reserve-cap", scenario_reserve_cap);
     bender_gcunroot(bender_wrap_table(env));
     bender_collect();
     bender_deinit();
