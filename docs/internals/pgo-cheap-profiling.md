@@ -141,6 +141,31 @@ equivalence on small programs; panel decision diffs documented).
 VM-hot-path + native-tier work: strong-tier review required before
 implementation, per the handoff.
 
+### Phase C hook table (per-path, F8)
+
+| Path | Hook point | Evidence | Exclusions / loss |
+|---|---|---|---|
+| Light-frame entry (native-gen) | generated prologue: if `profile_table`, call shared recorder with (func, argv slots) | calls++, param masks, signatures (exact); full evidence sampled as Phase A | edges/receivers inside frame unrecorded |
+| Light-frame exit | generated epilogue | return mask | deopt/panic exits hole (`:rets` has no build consumer) |
+| Continuation call-enter (`vm.c:477+`) | at enter | calls++, masks, calledge attribution | in-frame edges/receivers lost |
+| Inline sites (refused today `vm.c:378`) | lift refusal; record at inline entry | same as call | nested inline depth bounded by inliner budget |
+| Alias helper (`vm.c:411-422`) | record at helper entry | calls/masks | — |
+| Pure leaves | existing `bender_native_leaf_observe` (GC-lock precedent) | call+return already | unchanged |
+| Task priming | existing `bender_profile_task_call` | unchanged | unchanged |
+| Per-site refusals (F4 list: array-scan, fib-rec, fill, helper, known-call, rec-admit, spec, format-fusion in `src/core/native_*.c`) | each either records at its entry analog or keeps its refusal (documented per site) | per site | sites kept refused lose in-region evidence only (already true today) |
+
+Step-aside removal: `bender_native_calls_refresh()` no longer
+clears `native_calls_ok` at profile start; generated light code
+checks `profile_table` in its prologue hook (predictable branch,
+zero cost when not profiling beyond the existing check shape).
+GC discipline: hooks allocate only on bounded new-entry creation
+(signatures/shapes), following the leaf-observe GC-lock pattern and
+existing rooting (`vm.c` profile entry creation); argv values live
+in rooted fiber frame slots. Weak-func entry creation passes the
+live `BenderFunction` from the frame (never def-only). Threading:
+TLS cache unchanged; worker priming unchanged; dump flush remains
+caller-thread (existing limitation, unchanged).
+
 ## Gates
 
 Aligned with `pgo-handoff.md` §5 per phase: clang
