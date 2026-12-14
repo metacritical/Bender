@@ -447,7 +447,7 @@ The tenure predicate `bender_gc_tenurable(h, owner_fiber)` is false for:
 | weak types (`>= TABLE_WEAKK`) | they stay in the weak registry. The minor weak pass needs them unpruned |
 | FUNCENV with `offset != 0` | `offset > 0`: its values live on a fiber stack. `offset < 0`: an unmarshalled env (marsh.c:1001, `env->offset = -offset`), which `bender_env_valid` (fiber.c:1017–1028) can turn into an on-stack env. For any `offset != 0` the union holds `as.fiber`, not `as.values` (gc_mark.c:367–376) |
 | `BENDER_MEM_DISABLED` | always kept and traversed (gc_verify.c:102–106) |
-| `BENDER_MEM_ISOLATED`, or on a proc fiber's lists (`f->proc != NULL`) | Step 4 territory (section 9) |
+| `BENDER_MEM_ISOLATED`, or on a live proc or strict fiber's lists (`f->proc != NULL`) | Step 4 territory (section 9). A dead proc's leftovers move to the global lists and may be tenured by the next major unless ISOLATED (benign: they survived a full trace); see C.13 item 5 |
 
 Everything else is tenurable: STRING, SYMBOL, ARRAY, TUPLE, TABLE, STRUCT,
 BUFFER, FUNCTION, FUNCENV with `offset == 0`, FUNCDEF and RECORD. Large
@@ -1539,6 +1539,41 @@ the cause above. Peak RSS unchanged within noise (5.6 has not landed).
 `test/suite-gc-*.ben` under the three verifier switches, the heap-verify
 runs (24 of 24), `test-gc-gen-native-mkscr` (mutant caught) and
 `make test-callgraph-golden` (542 cases byte-identical).
+
+### C.13 Fixes from the independent review of 5.4 (agent-implemented)
+
+The review of tip `73594786e` (independent, Opus) approved 5.4 with these
+required changes; each is its own commit.
+
+1. **A longjmp out of a major** (should-fix). `bender_gc_rem_drop` empties
+   the log at the major's entry without setting `rem_overflow`, unlike the
+   C.8 item 1 text; C.9 item 5 did not record that. A raw longjmp before the
+   old-list sweep then left an empty log with stale bits and no insurance
+   flag, and the next collection could be a generational minor. Fixed in
+   `bender_gen_major_begin`: after computing `full`, it sets `rem_detached`
+   (not `rem_overflow`, which would stop `bender_gc_remember`, so a barrier
+   during the major would no longer set REMEMBERED and the targeted rebuild
+   would miss that holder); the old-list sweep clears it. Every partial
+   collection then runs as a major, whose rebuild is full. Test:
+   `test_major_longjmp` in `test-gc-gen-barrier`.
+2. **The log walked while it grows** (should-fix). The non-generational
+   partial collections traced `ss->rem` through a pointer and count taken
+   once, while abstract `gcmark` hooks may append to and reallocate it. The
+   walk re-reads both on every step.
+3. **Entries appended between detach and filter** (doc). The filter keeps
+   them although that minor did not trace their children. Recorded in
+   `bender_gc_rem_filter`: only a barrier run by a `gcmark` hook or a
+   finalizer during the collection appends there; in 5.4 minors tenure
+   nothing.
+4. **`BENDER_GC_STAMP_LOG=0` with `BENDER_HEAP_VERIFY=1`** (nit) aborted:
+   with the log off, a partial collection that traced through old objects
+   left their stamps. `bender_stamp_log_end` now zeroes the old lists'
+   stamps in that diagnostic mode (O(old) per partial collection).
+5. **"Never tenured" wording** (doc). Proc and strict fibers' own lists are
+   never tenured, but a dead proc's leftovers move to the global lists and
+   the next major may tenure them unless ISOLATED. That is benign (they
+   survived a full trace, and only majors free old objects, as before for
+   leftovers on old-age pages); 3.4 and `bender_sweep_kind` now say so.
 
 ## Appendix B. Changelog
 

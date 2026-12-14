@@ -180,8 +180,10 @@ BENDERGC_PRIVATE void bender_sweep_kind(int kind, int is_minor, uint32_t only_ow
      * their young (bounded by their real working set). The FULL
      * collect (bender_sweep) still walks every fiber. */
     ss = (BenderSlabState *) bender_vm.slab_state;
-    /* AI-authored (G1 Step 5.4): proc and strict fibers' objects are never
-     * tenured (design 3.4); the global lists and plain fibers' are. */
+    /* AI-authored (G1 Step 5.4): objects on a live proc or strict fiber's
+     * lists are not tenured (design 3.4); the global lists and plain
+     * fibers' are. A dead proc's leftovers reach the global lists and may be
+     * tenured there unless ISOLATED, which is benign (review item 5). */
     int tenure = bender_gen_sweep_tenure;
     if (NULL != ss && walk_fibers) {
         for (fi = 0; fi < ss->fibers_count; fi++) {
