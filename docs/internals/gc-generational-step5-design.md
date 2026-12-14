@@ -1524,6 +1524,22 @@ the short rows' remaining +2% to +8%. The cause stays as C.11 states it:
 the old-list sweep and clear (about 0.5 M per major) on rows of about
 100 M instructions with five majors each.
 
+**Final A/B** (tip `843fb2ec4`, code identical to `a00fb5228`, against
+`73be1264e`; 11 extended programs, 4 record variants and 9 micro rows,
+native and interpreter): total instructions 0.9875 (707.0 G against
+716.0 G). binarytrees 0.938-0.956, merkletrees 0.880-0.953 (array and
+record variants, native and interpreter); lru +0.8 to +0.9%, coro-prime-sieve
++1.5% (no collection runs in it; within its run-to-run spread),
+everything else within +-0.4% except the short micro rows: fibonacci
+1.046 / 1.023, parse_integers 1.054 / 1.078, mandelbrot 1.066 / 1.045,
+quicksort 1.026 / 1.022, pi_sum 1.021 / 1.001 (native / interpreter), with
+the cause above. Peak RSS unchanged within noise (5.6 has not landed).
+
+**Gates on the final tip.** The full `make -k test < /dev/null` under `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 BENDER_HEAP_VERIFY=1`, with `src/boot/boot.ben` touched so the boot image was regenerated under the verifiers: exit 0, all 290 suites, the C tests and all 16 mutants of `test-gc-gen-barrier` caught. Also green on this tip: every
+`test/suite-gc-*.ben` under the three verifier switches, the heap-verify
+runs (24 of 24), `test-gc-gen-native-mkscr` (mutant caught) and
+`make test-callgraph-golden` (542 cases byte-identical).
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
