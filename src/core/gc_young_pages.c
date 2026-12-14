@@ -160,7 +160,8 @@ BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSl
             return;
         }
         if (bender_slab_dir_remove(p)) {
-            p->magic = 0;
+            /* No magic clear: the page is freed at once, and once out of the
+             * directory bender_slab_page_for no longer reads its header. */
             ss->young_fallback_pages--;
             ss->young_fallback_returned++;
             bender_slab_page_free(ss, p);
