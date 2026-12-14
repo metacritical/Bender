@@ -30,7 +30,8 @@ Independent now:
   - [x] Follow-up: fallback (non-arena) young pages past the reserve cap are freed (`5097742f3`).
   - [x] Step 2 + #13 (`93fdd9c70`): per-class young top word, young births are a bump + header with no counters/TLS (page-exact accounting via `bender_young_sync`, GC schedule unchanged); native code bumps 1..8-element arrays inline through `NfCtx.ytop`. binarytrees native −14.3%, merkletrees −12.0% instructions; trees RSS +1.4/+1.8%. Review items from the G4 review fixed (`5614cc487`, `ddc17eae9`, `b70173473`, `ef8a9c15c`).
   - [~] Step 3a (tables/funcenvs young) on branch `perf/gc-g1-step3a` (`a2e621240`), NOT merged: neutral A/B and it exposes the pre-existing `suite-native-fiber` test 17 weak-key failure. Step 3b (buffers, abstracts) not started.
-  - [ ] Step 5 (needs a strong-tier design review first), then Step 4.
+  - [~] Step 5 generational (design rev 2 reviewed, `docs/internals/gc-generational-step5-design.md`): 5.0–5.3 landed with no behaviour change (`194ea8a30` header bits, `5a79fc986` barrier fixes + raw-store audit, `7a17b147b` remembered log + native `mkscr` logging + literal ABI guard, `e5eb5d24f` verifiers V1/V2 + mutants); lru −2.2% instructions. Next: 5.4 (generational minors) after a strong-tier review; open points: `rem_detached` vs `rem_overflow`, V2 is a closure check.
+  - [ ] Step 4 (proc/strict fibers) after Step 5.
   - [ ] Follow-ups: Step 0 marker TLS hoist; inline native births for tuples/records; cache `top` across births; ~~`suite-native-fiber` test 17~~ fixed (`4e8a3b7f0`: majors no longer mark the stale cross-fiber remembered set `xfb` as roots; Opus-reviewed safe). Step 3a still fails `suite-process-heaps.ben:44` (fresh-claim owner attribution for young-born tables).
 - [~] #13 Top-pointer caching: per-class `young_top` + inline native bump landed with G1 Step 2 (`93fdd9c70`); caching `top` in a register across several births not done.
 - [ ] G2 Minor-time reclamation + finalizer timing
