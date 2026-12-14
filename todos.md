@@ -28,8 +28,11 @@ Independent now:
   - [x] Step 1a + Step 1: unlisted young pages, bulk reset, promotion in place (merged `c5ced4c0c`). Instructions vs master: binarytrees native −9.7%, lru native −4%, merkletrees native −3.2%, every other row flat.
   - [x] Follow-up: verify-only assert that no listed bump lands on a young page (`5dbcab772`; `-DBENDER_GC_ALLOC_VERIFY`, zero cost otherwise).
   - [x] Follow-up: fallback (non-arena) young pages past the reserve cap are freed (`5097742f3`).
-  - [ ] Steps 2–5 per the design.
-- [ ] #13 Top-pointer caching (bump pointer kept in a register / local; builds on G1)
+  - [x] Step 2 + #13 (`93fdd9c70`): per-class young top word, young births are a bump + header with no counters/TLS (page-exact accounting via `bender_young_sync`, GC schedule unchanged); native code bumps 1..8-element arrays inline through `NfCtx.ytop`. binarytrees native −14.3%, merkletrees −12.0% instructions; trees RSS +1.4/+1.8%. Review items from the G4 review fixed (`5614cc487`, `ddc17eae9`, `b70173473`, `ef8a9c15c`).
+  - [~] Step 3a (tables/funcenvs young) on branch `perf/gc-g1-step3a` (`a2e621240`), NOT merged: neutral A/B and it exposes the pre-existing `suite-native-fiber` test 17 weak-key failure. Step 3b (buffers, abstracts) not started.
+  - [ ] Step 5 (needs a strong-tier design review first), then Step 4.
+  - [ ] Follow-ups: Step 0 marker TLS hoist; inline native births for tuples/records; cache `top` across births; `suite-native-fiber` test 17 weak-keyed `input` survives a major (reproduces on master when run alone).
+- [~] #13 Top-pointer caching: per-class `young_top` + inline native bump landed with G1 Step 2 (`93fdd9c70`); caching `top` in a register across several births not done.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 (`make test-run-vm-inline`, part of `make test`; clang only) Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
 - [~] #2 C-layout records (`defrecord`), 9 of 10 steps done
