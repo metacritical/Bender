@@ -60,6 +60,10 @@
 (def- st-parent @{})
 (def- st-box @{:changed false :rounds 0 :incomplete false})
 (var- st-done false)
+(def- st-ctors
+  @{"array/new-filled" :array "array/new" :array "buffer/new" :buffer
+    "tvec/new" :array "double-array" :array "float-array" :array
+    "make-array" :array})
 (def- st-numret
   @{"math/floor" :number "math/ceil" :number "math/sqrt" :number
     "math/abs" :number "math/pow" :number "math/hypot" :number
@@ -213,8 +217,12 @@
       (and cn (= cn "record/define"))
       (when dest (st-add st-sets (st-key id dest) :function))
       cn
-      (let [rc (get st-numret cn)]
-        (cond rc (when dest (st-add st-sets (st-key id dest) rc))
+      (let [rc (get st-numret cn) cc (get st-ctors cn)]
+        (cond cc (when dest
+                   (st-add st-sets (st-key id dest) cc)
+                   (st-add st-sites (st-key id dest)
+                           (string "site:core:" id ":" pc)))
+              rc (when dest (st-add st-sets (st-key id dest) rc))
               true (when dest (st-topify st-top (st-key id dest)))))
       (number? wid)
       (do (st-bind id wid args)
