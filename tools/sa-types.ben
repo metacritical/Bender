@@ -200,6 +200,34 @@
     (and s (not (get st-top (st-key did slot)))
          (= 1 (length s)) (get s :number))))
 
+(defn- st-cell-has-ctor [ck]
+  # any setu to cell ck whose value slot is written by a record/define call
+  (let [found @[false] did @[0]]
+    (while (and (< (did 0) (length defs)) (not (found 0)))
+      (let [d2 ((defs (did 0)) :d) code (or (d2 :bytecode) @[]) j @[0]]
+        (while (< (j 0) (length code))
+          (let [ins (code (j 0)) op (bc-compat/canonical-op (ins 0))]
+            (when (and (= op 'setu)
+                       (= (st-cell-key (did 0) (ins 2) (ins 3)) ck))
+              (let [vslot (ins 1) k @[(- (j 0) 1)]]
+                (while (and (>= (k 0) 0) (> (k 0) (- (j 0) 41)))
+                  (let [wins (code (k 0)) wop (bc-compat/canonical-op (wins 0))]
+                    (cond
+                      (get flow-stop-ops wop) (put k 0 -999)
+                      (and (or (= wop 'call) (= wop 'call1) (= wop 'callk) (= wop 'calli))
+                           (= (wins 1) vslot))
+                      (do (when (= (get (get core-call-map (did 0)) (k 0)) "record/define")
+                            (put found 0 true))
+                          (put k 0 -999))
+                      (and (not= wop 'call) (not= wop 'tcall)
+                           (= (if (= wop 'movf) (wins 2) (wins 1)) vslot))
+                      (put k 0 -999)
+                      true nil))
+                  (put k 0 (- (k 0) 1))))))
+          (put j 0 (+ (j 0) 1))))
+      (put did 0 (+ (did 0) 1)))
+    (found 0)))
+
 (defn- st-callee-is-ctor [id d pc slot]
   # writer-scan: callee slot's nearest straight-line writer is a call to
   # core record/define (through mov copies)
@@ -215,7 +243,11 @@
           (do (when (= (get (get core-call-map id) (j 0)) "record/define")
                 (put found 0 true))
               (put j 0 -999))
-          (and (or (= op 'ldc) (= op 'clo) (= op 'lds) (= op 'ldu)
+          (and (= op 'ldu) (= (ins 1) (cur 0)))
+          (do (when (st-cell-has-ctor (st-cell-key id (ins 2) (ins 3)))
+                (put found 0 true))
+              (put j 0 -999))
+          (and (or (= op 'ldc) (= op 'clo) (= op 'lds)
                    (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
                (= (ins 1) (cur 0)))
           (put j 0 -999)
