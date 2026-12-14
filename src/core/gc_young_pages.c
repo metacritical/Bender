@@ -45,6 +45,7 @@
 #include "array_cells.h"
 #include "native_frame.h"
 #include "gc_alloc_fast.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* The young bit must be disjoint from every other bit of the GC header: the
@@ -445,17 +446,13 @@ BENDERGC_PRIVATE void bender_young_free_all(BenderSlabState *ss) {
 static inline int bender_young_same_owner(void *container, Bender value) {
 #if BENDER_GC_YOUNG
     BenderGCObject *c = (BenderGCObject *) container;
-    BenderGCObject *v;
     if (!(c->flags & BENDER_MEM_YOUNG)) return 0;
-    switch (bender_type(value)) {
-        case BENDER_ARRAY: v = (BenderGCObject *) bender_unwrap_array(value); break;
-        case BENDER_TUPLE: v = (BenderGCObject *) bender_tuple_head(bender_unwrap_tuple(value)); break;
-        case BENDER_STRUCT: v = (BenderGCObject *) bender_struct_head(bender_unwrap_struct(value)); break;
-        case BENDER_STRING: v = (BenderGCObject *) bender_string_head(bender_unwrap_string(value)); break;
-        case BENDER_FUNCTION: v = (BenderGCObject *) bender_unwrap_function(value); break;
-        default: return 0;
-    }
-    if (!(v->flags & BENDER_MEM_YOUNG)) return 0;
+    /* The header switch is shared with the verifiers (gc_gen_barrier.h).
+     * Only young-eligible types (gc_young.h) can carry YOUNG, so the wider
+     * switch exits for exactly the values the narrow one did, plus young
+     * records, for which the generic barrier also does nothing. */
+    BenderGCObject *v = bender_gc_value_header(value);
+    if (NULL == v || !(v->flags & BENDER_MEM_YOUNG)) return 0;
     BenderSlabPage *pc = (BenderSlabPage *) ((uintptr_t) c & BENDER_SLAB_PAGE_MASK);
     BenderSlabPage *pv = (BenderSlabPage *) ((uintptr_t) v & BENDER_SLAB_PAGE_MASK);
     return pc == pv || (!pc->mixed && !pv->mixed && pc->owner == pv->owner);
@@ -487,4 +484,19 @@ void bender_gc_barrier_record(void *header, Bender value) {
         return;
     }
     bender_gc_barrier(header, value);
+}
+
+/* AI-authored (G1 Step 5, design 2.3): the typed entry for any other GC
+ * header (a detached closure environment, a table reached as a header). */
+void bender_gc_barrier_object(BenderGCObject *object, Bender value) {
+    if (bender_young_same_owner(object, value)) {
+        BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
+        return;
+    }
+    bender_gc_barrier(object, value);
+}
+
+/* The public barrier (bender.h): gcobject starts with a BenderGCObject. */
+BENDER_API void bender_gc_write_barrier(void *gcobject, Bender value) {
+    bender_gc_barrier_object((BenderGCObject *) gcobject, value);
 }

@@ -1126,6 +1126,56 @@ line.
 | fiber.c:805–1115 (`fiber->data[...]`) | never-old container |
 | linalg_native_gen.c (1,528 `f->data[...]`) | never-old container (fiber stacks) |
 
+**Full audit at `47bc1c9cf` (commit 5.1, agent-implemented).** Every hit of
+the 2.3 grep and of the widened scope that the table above does not already
+classify. Line numbers are at `47bc1c9cf`, before the 5.1 edits.
+
+| Site | Class |
+|---|---|
+| fiber.c:1308, ev.c:4845, proc.c:3451 (`fiber->env->proto`) | **fresh in fact**: `fiber->env` is a `bender_table(0)` born a few lines above, with no safepoint between (proc.c only calls `bender_table_get`). Barriered anyway, as item 7 asks (defence in depth); the `DROP_ENV_PROTO` mutant therefore has no failing test (see the 5.3 note below) |
+| proc.c:3453 (`proto = NULL`) | nil |
+| array.c:57, 181, 192 (constructors), corelib.c:427 (`array`) | fresh |
+| array.c:247, value.c:765, 818 (nil fill on growth) | nil |
+| array.c:260 (push, barriered at :263), 317, 332 (fill and push, :336), 496, 500 (insert, :505) | barriered |
+| corelib.c:496 (`range`), tools/callgraph-tier-a-flow.ben:306 | immediate (numbers) |
+| value.c:769, 822, 913 (`bender_put`, `bender_putindex`, native array put fast) | barriered |
+| native_array_scan.c:95 | barriered (:96, migrated to the typed entry); the value is a number |
+| buffer.c, inttypes.c:285, 288, native_fill_primitive.c:71, pp.c:57, 531, 536, ev.c:7086, 7208, 7228, marsh.c:1756, buffer.c:575, 676, 678 | not a reference (bytes into a buffer) |
+| peg.c:525 (`sub_captures`) | fresh |
+| peg.c:839–840 (tag compaction) | permutation (one object's elements move down) |
+| peg.c:1539, 1557 (`new_grammar->proto`) | fresh (a clone born above; only `bender_table_put` between) |
+| struct.c:42, 278 (`struct/to-table` chain) | fresh |
+| table.c:72 (birth), 558, 563 (`table/clone`) | fresh |
+| marsh.c:1908 (unmarshalled table proto) | fresh (unmarshal does not reach a safepoint; abstract `unmarshal` callbacks are C) |
+| asm.c:639, capi.c:532, fn_multi.c:170–172, lazyseq_pull.c:88 (`def->constants`) | fresh (funcdefs built before publication) |
+| ffi.c:871 (`d->constants[0] = wrapper`) | immediate (a cfunction) |
+| vm.c:2803, 2805 (`fn->envs[i]`, `JOP_CLOSURE`) | fresh |
+| parse.c:1221 (parser state array) | fresh |
+| debug.c:347 | fresh (already listed) |
+| gc_collect_scoped.c:96 (`node->data`) | not a heap object (malloc'd xfb bucket vector) |
+| gc_minor_reclaim.c:172–173, gc_sweep_heaps.c:100–101, table.c:45–46, 451–452, wrap.c:173–174 | nil or immediate (tombstones and clears) |
+| table.c:387 (native put fast), 468, 483–484, 535–536 | barriered |
+| table.c:506, 515–516 (`bender_table_put_raw`) | fixed (the touch fix) |
+| native_spec.c:114 | barriered (migrated to the typed entry) |
+| struct.c:90–91, 119–120, 129 (`bender_struct_put` on a begun struct) | fresh |
+| lazyseq.c:83 (`ls->items`), proc.c:2841 (mailbox items), proc.c:3731 | abstract payload (never old, 3.4) |
+| vm.c:1458, 1497, 1500–1501, 1509, 1546, 1599, 1620, 1645, 1688, 1736, 1765, 1809, 1817, 1821, 1824 (PGO profile arrays) | immediate |
+| vm.c:1537, 1629, 1661, 1835 | barriered (:1538, 1630, 1662, 1836, migrated to the typed entry) |
+| vm.c:1677 | permutation |
+| tools/mkimage.ben:1092 (`chunk_env->proto`) | fresh |
+| tools/mkimage.ben:1140, 1145 | nil |
+| tools/native-gen-alloc.ben:25 (young array `memcpy`) | fresh |
+
+**5.3 note.** Nothing is old before 5.4, so the 5.3 test
+(`test/c/test-gc-gen-barrier.c`, `make test-gc-gen-barrier`) forges OLD on a
+listed container, stores through each path, and checks the log and V1
+directly. Its mutants are `DROP_ARRAY_BARRIER`, `DROP_TABLE_BARRIER`,
+`DROP_RECORD_BARRIER`, `DROP_SCRATCH`, `DROP_UPVALUE`, `DROP_TOUCH`,
+`FILTER_DROP_ALL` and `STALE_REMEMBERED` (with `BENDER_GEN_TEST_REM_CAP=8`).
+`DROP_ENV_PROTO` compiles but no test can catch it, because the three
+containers are always fresh (above). The native `mkscr` emission is covered
+by the generated-text check of the same target, not by a run.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required

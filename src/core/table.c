@@ -678,7 +678,7 @@ BENDER_CORE_FN(cfun_table_setproto,
     /* Generational barrier (Phase 2b-iii): a young proto on an old table
      * is a new edge minors would otherwise miss. */
     if (NULL != proto) {
-        bender_gc_barrier(table, bender_wrap_table(proto));
+        bender_gc_barrier_table(table, bender_wrap_table(proto));
     }
     return argv[0];
 }

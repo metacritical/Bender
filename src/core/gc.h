@@ -147,6 +147,8 @@ void bender_gc_barrier(void *obj, Bender value);
 void bender_gc_barrier_array(BenderArray *array, Bender value);
 void bender_gc_barrier_table(BenderTable *table, Bender value);
 void bender_gc_barrier_record(void *header, Bender value);
+/* AI-authored (G1 Step 5): the typed entry for any other GC header. */
+void bender_gc_barrier_object(BenderGCObject *object, Bender value);
 
 /* Release a GC object back to its backing store (Phase 2b-iii): either a
  * slab slot (returned to the class free list) or plain malloc (freed).

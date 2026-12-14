@@ -27,6 +27,8 @@
 #include "state.h"
 #include "fiber.h"
 #include "gc.h"
+#include "gc_fast.h"
+#include "gc_gen_barrier.h"
 #include "symcache.h"
 #include "util.h"
 #include "vm_superops.h"
@@ -1535,7 +1537,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                         bender_gcroot(bender_wrap_array(vs));
                         bender_array_push(vs, argv[i]);
                         va->data[i] = bender_wrap_array(vs);
-                        bender_gc_barrier(va, va->data[i]);
+                        bender_gc_barrier_array(va, va->data[i]);
                         bender_gcunroot(bender_wrap_array(vs));
                     } else if (vs->count < BENDER_PROFILE_VALSAMPLE) {
                         bender_array_push(vs, argv[i]);
@@ -1627,7 +1629,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                                     bender_gcroot(bender_wrap_array(shapes));
                                     bender_array_push(shapes, bender_wrap_array(kset));
                                     sh->data[i] = bender_wrap_array(shapes);
-                                    bender_gc_barrier(sh, sh->data[i]);
+                                    bender_gc_barrier_array(sh, sh->data[i]);
                                     bender_gcunroot(bender_wrap_array(shapes));
                                 } else {
                                     bender_array_push(shapes, bender_wrap_array(kset));
@@ -1659,7 +1661,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                         bender_array_push(pair, bender_wrap_array(req));
                         bender_array_push(pair, bender_wrap_array(uni));
                         ks->data[i] = bender_wrap_array(pair);
-                        bender_gc_barrier(ks, ks->data[i]);
+                        bender_gc_barrier_array(ks, ks->data[i]);
                         bender_gcunroot(bender_wrap_array(uni));
                         bender_gcunroot(bender_wrap_array(req));
                         bender_gcunroot(bender_wrap_array(pair));
@@ -1833,7 +1835,7 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
     bender_array_push(rec, bender_wrap_integer(1));
     bender_array_push(rec, bender_wrap_integer(NULL != callee->def->native_code ? 1 : 0));
     sites->data[pc] = bender_wrap_array(rec);
-    bender_gc_barrier(sites, sites->data[pc]);
+    bender_gc_barrier_array(sites, sites->data[pc]);
     bender_gcunroot(bender_wrap_array(rec));
 }
 
@@ -2770,6 +2772,12 @@ vm_native_slow:
             env->as.fiber->data[env->offset + vindex] = stack[A];
         } else {
             env->as.values[vindex] = stack[A];
+            /* G1 Step 5 (design 2.3 item 4): a detached environment is an
+             * ordinary heap holder and can be old. */
+#ifndef BENDER_GEN_TEST_DROP_UPVALUE
+            vm_commit(); /* the strict-export rule may panic */
+            bender_gc_barrier_object_value((BenderGCObject *) env, stack[A]);
+#endif
         }
         vm_pcnext();
     }
@@ -3284,8 +3292,14 @@ vm_native_slow:
             arr = bender_unwrap_array(scratch);
             if (arr->capacity < count)
                 bender_array_ensure(arr, count, 1);
-            if (count)
+            if (count) {
                 memcpy(arr->data, mem, sizeof(Bender) * (size_t) count);
+                /* G1 Step 5 (design 2.3 item 1): the frame-slot array can
+                 * be old; one container-level record covers the window. */
+#ifndef BENDER_GEN_TEST_DROP_SCRATCH
+                bender_gc_gen_barrier_container(&arr->gc);
+#endif
+            }
             arr->count = count;
         } else {
             arr = bender_array_n(mem, count);

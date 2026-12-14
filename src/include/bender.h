@@ -2638,6 +2638,12 @@ static BENDER_HDR_INLINE BenderGCObject *bender_abstract_gcobject(const void *ab
 }
 #define bender_abstract_type(u) bender_abstract_type_of(u)
 #define bender_abstract_size(u) bender_abstract_size_of(u)
+/* AI-authored (G1 Step 5): the public write barrier. `gcobject` must start
+ * with a BenderGCObject (an array, a table, a function, or a record header
+ * from bender_abstract_gcobject). Call it after every raw store of a Bender
+ * value into such an object (for example `array->data[i] = v`); the
+ * library's own put functions already do. */
+BENDER_API void bender_gc_write_barrier(void *gcobject, Bender value);
 BENDER_API void *bender_abstract_begin(const BenderAbstractType *type, size_t size);
 BENDER_API BenderAbstract bender_abstract_end(void *abstractTemplate);
 BENDER_API BenderAbstract bender_abstract(const BenderAbstractType *type, size_t size); /* begin and end in one call */

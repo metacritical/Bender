@@ -285,6 +285,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
                    src/core/features.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
+					src/core/gc_gen_barrier.h \
 					src/core/util.h \
 					src/core/layout.h \
 					src/core/state.h \

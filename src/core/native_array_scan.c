@@ -93,7 +93,7 @@ int bender_native_array_scan_store(BenderFiber *f, uint32_t *pc, Bender ds, Bend
     /* The live array and index guards already exclude growth and dispatch.
      * Use the same barrier policy as an ordinary in-range array overwrite. */
     a->data[i] = val;
-    bender_gc_barrier_value(a, val);
+    bender_gc_barrier_array_value(a, val);
     f->flags &= ~BENDER_FIBER_RESUME_NO_USEVAL;
     if (!bender_native_gc_due()) return 1;
     bender_native_alias_after_call();
