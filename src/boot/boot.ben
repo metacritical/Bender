@@ -8483,7 +8483,10 @@
       "src/core/gc_young_verify.c"
       # AI-authored (G1 Step 5): the remembered log.
       "src/core/gc_remember.c"
-      "src/core/gc_gen_verify.c"])
+      "src/core/gc_gen_verify.c"
+      # AI-authored (records step 9): native record binding and site-table
+      # support (appended last so no earlier code moves).
+      "src/core/record_native.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

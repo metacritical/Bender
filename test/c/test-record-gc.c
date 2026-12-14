@@ -161,6 +161,40 @@ static void test_barrier(void) {
     checks++;
 }
 
+/* AI-authored (records step 9): the :value store helper that native static
+ * site tables call (record_native.c) runs the same barrier; the mutant must
+ * fail here too. */
+static void test_native_store_barrier(void) {
+    static const char *const lr[] = {"l", "r"};
+    static const uint8_t vv[] = {BENDER_RECORD_KIND_VALUE, BENDER_RECORD_KIND_VALUE};
+    const BenderRecordType *d = intern("test", "NPair", 2, lr, vv);
+    Bender args[2] = {bender_wrap_nil(), bender_wrap_nil()};
+    Bender r = bender_record_new(d, 2, args);
+    bender_gcroot(r);
+    void *p = bender_unwrap_abstract(r);
+    void *h = bender_abstract_gcobject(p);
+    assert(make_old(h));
+    BenderSlabPage *page = bender_slab_page_for(h);
+    page->dirty = 0;
+    BenderArray *young = bender_array(4);
+    bender_array_push(young, bender_wrap_number(43));
+    assert(bender_record_native_store_ref(p, d->offsets[1], bender_wrap_array(young)));
+    if (!page->dirty) {
+        fprintf(stderr, "test-record-gc: old record page not dirtied by a native :value store\n");
+        exit(1);
+    }
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 2000; j++) (void) bender_array(2);
+        bender_collect_minor();
+    }
+    bender_collect();
+    Bender got = bender_get(r, kw("r"));
+    assert(bender_checktype(got, BENDER_ARRAY));
+    assert(bender_unwrap_number(bender_unwrap_array(got)->data[0]) == 43);
+    bender_gcunroot(r);
+    checks++;
+}
+
 static void test_large(void) {
     enum { N = 80 };
     static char names[N][8];
@@ -234,6 +268,7 @@ int main(void) {
     test_registry();
     test_construct();
     test_barrier();
+    test_native_store_barrier();
     test_large();
     test_chain();
     bender_collect();
