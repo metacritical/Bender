@@ -388,17 +388,19 @@
                                 (module/expand-path nm ":cur:/:all:"))))))
   (def recursive-plans @{})
   (def recursive-claims @{})
+  (def recursive-ok @{})
   (var recursive-ok-count 0)
   (when recursive-on
     (def analyze ((get (recursive-load "native-recursive.ben") 'analyze) :value))
     (each id (range (length defs))
       (def r (analyze ((get defs id) :d)))
       (put recursive-plans id r)
+      (when (= :ok (r 0)) (put recursive-ok id true))
       (when (and recursive-claim-on (= :ok (r 0)) ((r 1) :extended)
                  (< recursive-ok-count 64))
         (put recursive-claims id true))
       (when (= :ok (r 0)) (++ recursive-ok-count))))
-  (def executors (emit-executors cout outdir recursive-claims))
+  (def executors (emit-executors cout outdir recursive-claims recursive-ok))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
   # loaded or emitted; docs/internals/native-recursive-executor-design.md).

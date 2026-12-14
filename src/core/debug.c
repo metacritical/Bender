@@ -29,6 +29,7 @@
 #include "util.h"
 #include "vector.h"
 #include "record.h"
+#include "native_frame.h"
 #endif
 
 /* Implements functionality to build a debugger from within bender.
@@ -44,6 +45,9 @@ void bender_debug_break(BenderFuncDef *def, int32_t pc) {
      * invalidate cached validation verdicts so the next native region
      * entry re-runs the full compare and stays boxed. */
     bender_native_invalidate();
+    /* AI-authored (native light frames): a light call skips that re-compare,
+     * so any breakpoint write switches light calls off for good. */
+    bender_native_calls_code_mutated();
 }
 
 /* Remove a break point from a function */
@@ -52,6 +56,7 @@ void bender_debug_unbreak(BenderFuncDef *def, int32_t pc) {
         bender_panic("invalid bytecode offset");
     def->bytecode[pc] &= ~((uint32_t)0x80);
     bender_native_invalidate();
+    bender_native_calls_code_mutated();
 }
 
 /*

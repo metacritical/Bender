@@ -1,0 +1,242 @@
+# tools/native-gen-select.ben -- AI-authored (general native tier, Step 1;
+# docs/internals/native-general-tier-design.md section 6.1). Profile-free
+# selection of the functions that get a light-frame native body.
+#
+# A definition is a CANDIDATE when its whole bytecode is inside the op set the
+# light emitter lowers (tools/native-gen-ops.ben, native-gen-frame.ben) and
+# every call site is closed: a self call through lds, a call of a constant
+# function that is itself a candidate, the guarded array/new-filled
+# constructor, or a container read (calli / callk / a one-argument call of a
+# value that is not a function). It is SELECTED when it is also recursive or
+# statically reachable from a loop executor or from another selected
+# definition, so a helper nobody calls from native code stays in the VM.
+# Nothing here reads profile counts.
+#
+# (Written without gensym-producing macros, like tools/loop-executor.ben, so
+# loading this module does not renumber the analysed program's gensyms.)
+
+(import ./bytecode-compat :as bc)
+
+(def supported
+  {'noop true 'ldn true 'ldt true 'ldf true 'ldi true 'ldc true 'lds true 'ldu true
+   'movn true 'movf true
+   'add true 'sub true 'mul true 'addim true 'subim true 'mulim true
+   'div true 'divim true 'divf true 'mod true 'rem true
+   'lt true 'gt true 'lte true 'gte true 'eq true 'neq true
+   'ltim true 'gtim true 'eqim true 'neqim true
+   'band true 'bor true 'bxor true 'bnot true 'bandim true 'borim true 'bxorim true
+   'sl true 'sr true 'sru true 'slim true 'srim true 'sruim true
+   'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true
+   'in true 'inim true 'get true 'geti true 'len true 'put true 'puti true
+   'push true 'push2 true 'push3 true 'mkarr true 'mktup true
+   'call true 'call1 true 'calli true 'callk true 'tcall true
+   'ret true 'retn true 'err true})
+
+# Ops whose first operand is not a destination slot.
+(def no-dst
+  {'noop true 'put true 'puti true 'push true 'push2 true 'push3 true
+   'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true
+   'ret true 'retn true 'tcall true 'err true})
+
+(def stop-ops {'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true
+               'ret true 'retn true 'tcall true 'err true})
+
+(defn- op-of [ins] (bc/canonical-op (ins 0)))
+
+(defn writes-slot? [ins slot]
+  (def op (op-of ins))
+  (if (get no-dst op) false
+    (if (= op 'movf) (= (ins 2) slot) (= (ins 1) slot))))
+
+# True when `slot` holds the current function for the whole body: its only
+# writer is the lds at PC 0.
+(defn self-slot? [bc-code slot]
+  (var writers 0)
+  (var first-pc -1)
+  (var i 0)
+  (while (< i (length bc-code))
+    (def ins (bc-code i))
+    (when (writes-slot? ins slot)
+      (++ writers)
+      (when (= first-pc -1) (set first-pc i)))
+    (++ i))
+  (if (= writers 1)
+    (if (= first-pc 0) (= 'lds ((bc-code 0) 0)) false)
+    false))
+
+# The nearest writer of `slot` before `pc`, within a short window and not
+# crossing a jump: [writer-pc op instruction] or nil. A wrong answer cannot
+# make the emitted code unsound (constant callees are guarded at run time).
+(defn nearest-writer [bc-code pc slot]
+  (var j (- pc 1))
+  (var n 0)
+  (var hit nil)
+  (while (if hit false (if (>= j 0) (< n 10) false))
+    (def ins (bc-code j))
+    (def op (op-of ins))
+    (if (get stop-ops op)
+      (set j -1)
+      (if (writes-slot? ins slot)
+        (set hit [j op ins])
+        nil))
+    (-- j)
+    (++ n))
+  hit)
+
+(defn- anf-cfunction? [v]
+  (if (cfunction? v) (= (string v) "<cfunction array/new-filled>") false))
+
+# Classify the call-like instruction at `pc`. Returns a table
+# {:kind :self|:const|:ctor|:container :tail bool :target id} or a string
+# (the reason it is not closed).
+(defn classify-call [d pc cmap]
+  (def code (d :bytecode))
+  (def consts (or (d :constants) []))
+  (def ins (code pc))
+  (def op (op-of ins))
+  (def tail (= op 'tcall))
+  (def callee (if (= op 'tcall) (ins 1) (ins 2)))
+  (cond
+    (= op 'calli) @{:kind :container :tail false}
+    (= op 'callk) @{:kind :container :tail false}
+    (self-slot? code callee) @{:kind :self :tail tail}
+    (do
+      (def w (nearest-writer code pc callee))
+      (def wop (if w (w 1) nil))
+      (def v (if (if w (= wop 'ldc) false) (get consts ((w 2) 2)) nil))
+      (cond
+        # A callee loaded from an upvalue (module-level functions in an
+        # AOT image's thunk): resolved by name, proven live by the same
+        # per-call descriptor guard as a constant.
+        (if (= wop 'ldu) (number? (get cmap pc)) false)
+        @{:kind :const :tail tail :target (get cmap pc)}
+        (function? v)
+        (do
+          (def tid (get cmap pc))
+          (if (number? tid) @{:kind :const :tail tail :target tid}
+            "constant callee is not statically resolved"))
+        (anf-cfunction? v)
+        (if (= op 'call) @{:kind :ctor :tail false}
+          (if tail @{:kind :ctor :tail true}
+            "constructor through a superinstruction"))
+        (if w (if (= wop 'ldc) "callee constant is not a function or array/new-filled"
+                (if (if (= op 'call1) true tail) @{:kind :container :tail tail}
+                  "call of an unresolved callee"))
+          (if (if (= op 'call1) true tail) @{:kind :container :tail tail}
+            "call of an unresolved callee"))))))
+
+# Base shape + op set + call classification of one definition.
+# Returns @{:calls {pc site} :self-call bool} or a reason string.
+(defn analyze [d cmap]
+  (cond
+    (nil? (d :bytecode-words)) "no bytecode words"
+    (d :vararg) "vararg"
+    (d :structarg) "struct arguments"
+    (d :namedargs) "named arguments"
+    (not= 0 (band (or (d :flags) 0) 0x20000)) "captures its frame (NEEDSENV)"
+    (not (empty? (or (d :defs) []))) "nested definitions"
+    (not= (d :min-arity) (d :max-arity)) "optional arguments"
+    (not= (d :arity) (d :min-arity)) "optional arguments"
+    (> (length (d :bytecode)) 600) "too large"
+    (do
+      (def code (d :bytecode))
+      (def calls @{})
+      (var self-call false)
+      (var reason nil)
+      (var pc 0)
+      (while (if reason false (< pc (length code)))
+        (def ins (code pc))
+        (def op (op-of ins))
+        (if (get supported op)
+          (when (if (= op 'call) true (if (= op 'call1) true (if (= op 'calli) true
+                  (if (= op 'callk) true (= op 'tcall)))))
+            (def site (classify-call d pc (or cmap @{})))
+            (if (string? site)
+              (set reason site)
+              (do
+                (put calls pc site)
+                (when (= (site :kind) :self) (set self-call true)))))
+          (set reason (string "unsupported op " op)))
+        (++ pc))
+      (if reason reason @{:calls calls :self-call self-call}))))
+
+# plan: select the light-frame set.
+# o: {:defs defs :call-map call-map :taken table(id -> true) :key-of fn(d)}
+#   taken: ids that already have another descriptor (loop executors, shapes,
+#   specialised leaves) or that must not get one (kernels, FFI aliases,
+#   recursive claims); roots: ids whose native code calls light callees.
+# Returns {:ids [representative ids ascending] :info {id analysis}
+#          :rep {id -> representative id} :lines [census lines]}.
+(defn plan [o]
+  (def defs (o :defs))
+  (def call-map (o :call-map))
+  (def taken (o :taken))
+  (def lines @[])
+  (def cand @{})
+  (def n (length defs))
+  (var id 0)
+  (while (< id n)
+    (def info (get defs id))
+    (def d (info :d))
+    (def nm (string (or (d :name) "?")))
+    (def r (if (get taken id) "already has a native descriptor"
+             (if (info :name-duplicate) "name is not unique"
+               (analyze d (get call-map id)))))
+    (if (string? r)
+      (when (not (get taken id))
+        (array/push lines (string "native-light-skip " id " " nm " " r)))
+      (put cand id r))
+    (++ id))
+  # Greatest fixpoint: a constant callee must itself be a candidate.
+  (var changed true)
+  (while changed
+    (set changed false)
+    (each cid (sort (keys cand))
+      (def a (get cand cid))
+      (var bad nil)
+      (eachp [pc site] (a :calls)
+        (when (= (site :kind) :const)
+          (unless (get cand (site :target))
+            (set bad (string "callee " (site :target) " is not light-frame eligible")))))
+      (when bad
+        (put cand cid nil)
+        (array/push lines (string "native-light-skip " cid " "
+                                  (string (or (((get defs cid) :d) :name) "?")) " " bad))
+        (set changed true))))
+  # Descriptor identity is structural: all surviving candidates with one key
+  # share the lowest id's descriptor.
+  (def rep @{})
+  (def by-key @{})
+  (each cid (sort (keys cand))
+    (def key ((o :key-of) ((get defs cid) :d)))
+    (def lowest (get by-key key))
+    (if lowest (put rep cid lowest)
+      (do (put by-key key cid) (put rep cid cid))))
+  # Least fixpoint: recursive, or called from a root or a selected id.
+  (def sel @{})
+  (def roots (o :roots))
+  (each cid (sort (keys cand))
+    (when ((get cand cid) :self-call) (put sel cid true)))
+  (set changed true)
+  (while changed
+    (set changed false)
+    (eachp [caller cmap] call-map
+      (when (if (get roots caller) true (get sel caller))
+        (eachp [pc tid] cmap
+          (when (number? tid)
+            (when (get cand tid)
+              (unless (get sel tid) (put sel tid true) (set changed true)))))))
+    # A selected definition's const callees are selected too.
+    (each cid (sort (keys sel))
+      (eachp [pc site] ((get cand cid) :calls)
+        (when (= (site :kind) :const)
+          (unless (get sel (site :target)) (put sel (site :target) true) (set changed true))))))
+  # A selected id selects its structural representative.
+  (each cid (sort (keys sel)) (put sel (get rep cid) true))
+  (def ids @[])
+  (def info @{})
+  (each cid (sort (keys sel))
+    (when (= (get rep cid) cid)
+      (array/push ids cid)
+      (put info cid (get cand cid))))
+  {:ids ids :info info :rep rep :lines lines})

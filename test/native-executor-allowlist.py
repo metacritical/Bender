@@ -101,10 +101,12 @@ def verifier_opcodes(source, assembler, contract=False):
         raise ValueError(f"{VERIFIER}: exact captured-state-only SET_UPVALUE guard required")
     if by_opcode["JOP_SET_UPVALUE"] != "setu":
         raise ValueError(f"{ASSEMBLER}: SET_UPVALUE must map to setu")
+    # (General native tier, Step 1: a light-frame descriptor, frame_contract 1,
+    # may also lower lds anywhere; the optional first statement below.)
     # LOAD_SELF is likewise not a loop-descriptor opcode: only a VM-self
     # descriptor (array scan or recursive frame) may load its own closure,
     # as the first word of a closure-free definition. Same fail-closed rules.
-    self_case = (r"case\s+JOP_LOAD_SELF\s*:\s*if\s*\(i\s*!=\s*0\s*\|\|\s*d->environments_length\s*\|\|\s*"
+    self_case = (r"case\s+JOP_LOAD_SELF\s*:\s*(?:if\s*\(n->frame_contract\s*==\s*1u\)\s*break\s*;\s*)?if\s*\(i\s*!=\s*0\s*\|\|\s*d->environments_length\s*\|\|\s*"
                  r"!\(bender_native_array_scan_vm_self\(n\)\s*\|\|\s*bender_native_rec_vm_self\(n\)\)\)"
                  r"\s*return\s+0\s*;\s*break\s*;")
     if (opcodes.count("JOP_LOAD_SELF") != 1 or

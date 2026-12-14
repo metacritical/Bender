@@ -1,0 +1,219 @@
+# AI-authored fixture for the general native tier, Step 1 (light-frame calls,
+# lds admission, tail-call lowering; docs/internals/native-general-tier-design.md
+# section 6.1). Every line printed here must be identical when the program
+# runs in the interpreter and as a native image (test/suite-native-general-step1.sh):
+# results, error messages, every stack frame (name@pc, with the tail-call
+# marker), overflow behaviour, quantum interleaving and trace output.
+
+# ---- lds closure identity -------------------------------------------------
+(defn me [n] (if (= n 0) [me] (let [r (me (- n 1))] [(r 0)])))
+(defn make-self [k]
+  (fn rec [n] (if (= n 0) [rec k] (let [r (rec (- n 1))] [(r 0) k]))))
+
+# ---- recursion depth: past the old edge cap (16), at and past NF_DEPTH_MAX --
+(defn depth [n] (let [a @[n]] (if (= (a 0) 0) 0 (+ 1 (depth (- (a 0) 1))))))
+(defn sumto [n] (let [a @[n]] (if (= (a 0) 0) 0 (+ n (sumto (- (a 0) 1))))))
+(defn fibr [n] (let [a @[n]] (if (< (a 0) 2) n (+ (fibr (- n 1)) (fibr (- (a 0) 2))))))
+
+# ---- tail calls: frame replace into a light callee, self tail loop --------
+(defn t3 [n] (let [a @[n]] (if (= (a 0) 0) 0 (+ 1 (t3 (- n 1))))))
+(defn t2 [n] (if (< n 0) (+ 0 (t2 (+ n 1))) (t3 n)))
+(defn t1 [n] (if (< n 0) (+ 0 (t1 (+ n 1))) (t2 n)))
+(defn tboom [n] (if (= n 0) (error "tail-boom") (+ 1 (tboom (- n 1)))))
+(defn tb2 [n] (if (< n 0) (+ 0 (tb2 (+ n 1))) (tboom n)))
+(defn tb1 [n] (if (< n 0) (+ 0 (tb1 (+ n 1))) (tb2 n)))
+
+# ---- allocation inside the chain (GC safepoints at every call and return) --
+(defn tree [d] (if (= d 0) (array/new-filled 2 nil)
+                 (let [node (array/new-filled 2 nil)]
+                   (put node 0 (tree (- d 1)))
+                   (put node 1 (tree (- d 1)))
+                   node)))
+(defn tree-check [t] (if (t 0) (+ 1 (tree-check (t 0)) (tree-check (t 1))) 1))
+(defn pairs-of [n] (if (= n 0) @[] (let [r (pairs-of (- n 1))] (array/push r @[n (* n n)]) r)))
+(defn tup-chain [n] (if (= n 0) [] [n (tup-chain (- n 1))]))
+(defn tup-len [t] (if (= (length t) 0) 0 (+ 1 (tup-len (t 1)))))
+
+# ---- errors raised inside a native chain: put / index / arithmetic ---------
+# (Each recurses non-tail so the light tier, not a loop executor, runs it.)
+(defn deep-put [a i d] (if (= d 0) (do (put a i :x) (length a)) (+ 0 (deep-put a i (- d 1)))))
+(defn deep-get [a i d] (if (= d 0) (a i) (+ 0 (deep-get a i (- d 1)))))
+(defn deep-add [x d] (if (= d 0) (+ x 1) (+ 0 (deep-add x (- d 1)))))
+(defn deep-call [x d] (if (= d 0) (x 1) (+ 0 (deep-call x (- d 1)))))
+
+# ---- constant callees behind the identity guard ---------------------------
+(defn leaf [x] (let [a @[x]] (put a 0 (+ (a 0) 1)) (a 0)))
+(defn user-a [n] (if (= n 0) (leaf 0) (+ (leaf n) (user-a (- n 1)))))
+(defn redef-me [x] (* x 2))
+(defn use-redef-a [n] (if (= n 0) (redef-me 1) (+ (redef-me n) (use-redef-a (- n 1)))))
+(defn redef-me [x] (* x 3))
+(defn use-redef-b [n] (if (= n 0) (redef-me 1) (+ (redef-me n) (use-redef-b (- n 1)))))
+(defn v1 [x] (+ x 100))
+(defn v2 [x] (+ x 1000))
+(var vcallee v1)
+(defn use-v [n] (if (= n 0) (vcallee 1) (+ (vcallee n) (use-v (- n 1)))))
+
+# ---- array/new-filled behind the cfunction identity guard ------------------
+(defn nf-a [d] (if (= d 0) (array/new-filled 2 nil) (let [a (nf-a (- d 1))] (put a 0 d) a)))
+(def real-new-filled array/new-filled)
+(def array/new-filled (fn [n v] (array/concat @[:rebound] (real-new-filled n v))))
+(defn nf-b [d] (if (= d 0) (array/new-filled 2 nil) (let [a (nf-b (- d 1))] (put a 0 d) a)))
+
+# ---- helpers ---------------------------------------------------------------
+(defn frames-of [fb]
+  (def where @[])
+  (each fr (debug/stack fb)
+    (array/push where (string (fr :name) "@" (fr :pc) (if (fr :tail) "^" ""))))
+  (string/join where ","))
+
+(defn run-err [lbl thunk]
+  (def fb (fiber/new thunk :e))
+  (def r (resume fb))
+  (if (= (fiber/status fb) :error)
+    (print lbl " error " r " at " (frames-of fb))
+    (print lbl " " r)))
+
+(defn limit-run [lbl f limit]
+  (def fb (fiber/new f :e))
+  (fiber/setmaxstack fb limit)
+  (def r (resume fb))
+  (print lbl " limit " limit " " (fiber/status fb) " " r
+         " frames " (length (debug/stack fb)) " top " (frames-of fb)))
+
+(def qlog @[])
+# A wide frame: the fiber stack must grow in the middle of a native chain.
+(defn wide [n]
+  (if (= n 0) 0
+    (let [a1 (+ n 1) a2 (+ n 2) a3 (+ n 3) a4 (+ n 4) a5 (+ n 5) a6 (+ n 6) a7 (+ n 7)
+          a8 (+ n 8) a9 (+ n 9) a10 (+ n 10) a11 (+ n 11) a12 (+ n 12) a13 (+ n 13)
+          a14 (+ n 14) a15 (+ n 15) a16 (+ n 16) a17 (+ n 17) a18 (+ n 18) a19 (+ n 19)
+          a20 (+ n 20) r (wide (- n 1))]
+      (+ r a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20))))
+
+# Loop drivers: native loop code calling light callees, yielding and sleeping.
+(defn driver [n]
+  (var s 0)
+  (for i 0 n
+    (+= s (depth 40))
+    (+= s (tree-check (tree 4)))
+    (when (= 0 (% i 2)) (yield s)))
+  s)
+(def elog @[])
+(defn driver-ev [n tag]
+  (var s 0)
+  (for i 0 n
+    (+= s (depth 30))
+    (ev/sleep 0)
+    (array/push elog (string tag i)))
+  s)
+
+(defn note [id]
+  (if (= (get (last qlog) 0) id)
+    (put (last qlog) 1 (+ 1 ((last qlog) 1)))
+    (array/push qlog @[id 1])))
+(defn quantum-run []
+  (ev/timeslice true)
+  (def done (ev/chan 4))
+  (ev/go (fn []
+    (var acc 0)
+    (for j 0 40
+      (note :a)
+      (+= acc (depth 300))
+      (+= acc (sumto 200))
+      (+= acc (fibr 12))
+      (+= acc (tree-check (tree 6))))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 20000 (note :b))
+    (ev/give done [:b 20000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (ev/timeslice true)
+  [finished (length qlog) qlog])
+
+(def small (os/getenv "NG1_SKIP_QUANTUM"))
+(defn main [&]
+  # lds closure identity: the same function object comes back, not a copy.
+  (print "me-identity " (= ((me 5) 0) me) " " (= ((me 50) 0) me) " " (= ((me 0) 0) me))
+  (def f1 (make-self 1))
+  (def f2 (make-self 2))
+  (def r1 (f1 7))
+  (def r2 (f2 7))
+  (print "closures " (= (r1 0) f1) " " (= (r1 0) f2) " " (= (r2 0) f2) " " (r1 1) " " (r2 1))
+  # depths around every cap
+  (each n (if small [0 1 2 16 17 511 512 513 1025] [0 1 2 15 16 17 100 511 512 513 514 1023 1024 1025 3000 20000])
+    (print "depth " n " " (depth n) " sum " (sumto n)))
+  (print "fib " (fibr 15))
+  # tail calls
+  (each n [0 1 5 600 5000]
+    (print "tail " n " " (t1 n)))
+  (run-err "tail-err" (fn [] (tb1 4)))
+  (run-err "tail-err-deep" (fn [] (tb1 700)))
+  # allocation
+  (def t (tree 10))
+  (print "tree " (tree-check t) " " (tree-check (tree (if small 8 12))))
+  (print "pairs " (length (pairs-of 300)) " " (string/format "%q" (last (pairs-of 300))))
+  (print "tuples " (tup-len (tup-chain 400)))
+  (gcsetinterval 1)
+  (print "gc-stress " (tree-check (tree 8)) " " (length (pairs-of 100)) " " (tup-len (tup-chain 200)))
+  (gcsetinterval 4194304)
+  # errors inside the chain
+  (def arr @[1 2 3])
+  (run-err "put-grow" (fn [] (deep-put arr 3 50) (length arr)))
+  (run-err "put-neg" (fn [] (deep-put arr -9 40)))
+  (run-err "put-nil" (fn [] (deep-put nil 0 30)))
+  (run-err "put-num" (fn [] (deep-put 5 0 30)))
+  (run-err "get-ok" (fn [] (deep-get arr 1 60)))
+  (run-err "get-oob" (fn [] (deep-get arr 99 60)))
+  (run-err "get-nil" (fn [] (deep-get nil 0 20)))
+  (run-err "add-ok" (fn [] (deep-add 41 700)))
+  (run-err "add-bad" (fn [] (deep-add :a 700)))
+  (run-err "call-fn" (fn [] (deep-call (fn [x] (+ x 5)) 30)))
+  (run-err "call-nil" (fn [] (deep-call nil 30)))
+  (run-err "call-arr" (fn [] (deep-call @[7 8] 30)))
+  # stack overflow: error text and every frame must match the interpreter
+  (each lim (if small [0 3 12 40 600] [0 3 7 12 40 100 600 2500 20000])
+    (limit-run "depth-ovf" (fn [] (depth 1000000)) lim))
+  (limit-run "tup-ovf" (fn [] (tup-len (tup-chain 100000))) 3000)
+  # constant callees, redefinition, var rebinding
+  (print "callee " (user-a 30))
+  (print "redef " (use-redef-a 9) " " (use-redef-b 9))
+  (print "var " (use-v 6))
+  (set vcallee v2)
+  (print "var-rebound " (use-v 6))
+  (print "new-filled " (string/format "%q" (nf-a 3)) " " (string/format "%q" (nf-b 3)))
+  # the quantum: two ev tasks interleave at every poll the chain charges
+  # (NG1_SKIP_QUANTUM: runtimes built with another quantum budget interleave
+  # differently by design; the suite compares those without this section.)
+  (unless (os/getenv "NG1_SKIP_QUANTUM")
+    (def q (quantum-run))
+    (print "quantum " (string/format "%q" (q 0)) " " (q 1))
+    (each ent (q 2) (print "  " (ent 0) " " (ent 1))))
+  # trace of a natively called function still traces
+  (trace leaf)
+  (print "traced " (user-a 3))
+  (untrace leaf)
+  (print "untraced " (user-a 3))
+  # frame growth inside a chain, and overflow of wide frames
+  (print "wide " (wide 10) " " (wide 400) " " (wide (if small 600 3000)))
+  (each lim (if small [50 400] [50 400 3000])
+    (limit-run "wide-ovf" (fn [] (wide 100000)) lim))
+  # a native loop yielding between native chains; two ev tasks sleeping
+  (def dfb (fiber/new (fn [] (driver 6)) :y))
+  (var dgo true)
+  (while dgo
+    (def v (resume dfb))
+    (print "driver " v " " (fiber/status dfb))
+    (if (= (fiber/status dfb) :dead) (set dgo false)))
+  (def edone (ev/chan 4))
+  (ev/go (fn [] (ev/give edone (driver-ev 4 :a))))
+  (ev/go (fn [] (ev/give edone (driver-ev 4 :b))))
+  (print "ev " (ev/take edone) " " (ev/take edone) " " (string/join elog ","))
+  # a fiber yields between native chains
+  (def fb (fiber/new (fn [] (yield (depth 100)) (yield (sumto 100)) (yield (fibr 10)) :end) :y))
+  (var go true)
+  (while go
+    (def v (resume fb))
+    (print "yield " v " " (fiber/status fb))
+    (if (= (fiber/status fb) :dead) (set go false))))
+
+(os/exit (do (main) 0))

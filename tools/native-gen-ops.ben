@@ -1,0 +1,223 @@
+# tools/native-gen-ops.ben -- AI-authored (general native tier, Step 1).
+# The tagged generic lowering of the non-call ops of a light-frame body. The C
+# is the executors' own (tools/loop-executor.ben): the same guards, the same
+# VM-exact arithmetic expressions and the same pre-effect exits, over the
+# boxed frame slots `s[]`. Every guard failure leaves through NX_BOUNDARY /
+# NF_EXIT before any effect so the VM performs the instruction exactly once.
+# (No gensym-producing macros: see native-gen-select.ben.)
+
+(import ./native-exact-divide :as exact-divide)
+(import ./loop-executor-shift :as shift-lower)
+(import ./loop-executor-plan :as lp)
+(import ./bytecode-compat :as bc)
+
+(defn- s [x] (string x))
+
+(defn- emit-in [out k a c z imm?]
+  (def keyexpr (if imm? (string "(double)(uint32_t)(" z ")") (string "bender_unwrap_number(s[" z "])")))
+  (out "{ Bender nxds_ = s[" (s c) "];")
+  (if imm? nil (out "if (!bender_checktype(s[" (s z) "], BENDER_NUMBER)) NX_BOUNDARY(" (s k) ");"))
+  (out "double nxk_ = " keyexpr ";")
+  (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) NX_BOUNDARY(" (s k) ");")
+  (out "int32_t nxi_ = (int32_t) nxk_;")
+  (out "if (nxk_ != (double) nxi_) NX_BOUNDARY(" (s k) ");")
+  (out "if (bender_checktype(nxds_, BENDER_ARRAY)) {")
+  (out "  BenderArray *nxa_ = bender_unwrap_array(nxds_);")
+  (out "  if (nxi_ >= nxa_->count) NX_BOUNDARY(" (s k) ");")
+  (out "  s[" (s a) "] = nxa_->data[nxi_];")
+  (out "} else if (bender_checktype(nxds_, BENDER_TUPLE)) {")
+  (out "  const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
+  (out "  if (nxi_ >= bender_tuple_length(nxt_)) NX_BOUNDARY(" (s k) ");")
+  (out "  s[" (s a) "] = nxt_[nxi_];")
+  (out "} else NX_BOUNDARY(" (s k) "); }"))
+
+(defn- emit-get [out k a c z]
+  (out "{ Bender nxds_ = s[" (s c) "]; Bender nxkey_ = s[" (s z) "];")
+  (out "  if (bender_checktype(nxds_, BENDER_ARRAY)) {")
+  (out "    BenderArray *nxa_ = bender_unwrap_array(nxds_);")
+  (out "    if (bender_checkint(nxkey_)) {")
+  (out "      int32_t nxi_ = bender_unwrap_integer(nxkey_);")
+  (out "      s[" (s a) "] = ((uint32_t)nxi_ < (uint32_t)nxa_->count) ? nxa_->data[nxi_] : bender_wrap_nil();")
+  (out "    } else s[" (s a) "] = bender_wrap_nil();")
+  (out "  } else if (bender_checktype(nxds_, BENDER_TUPLE)) {")
+  (out "    const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
+  (out "    if (bender_checkint(nxkey_)) {")
+  (out "      int32_t nxi_ = bender_unwrap_integer(nxkey_);")
+  (out "      s[" (s a) "] = ((uint32_t)nxi_ < (uint32_t)bender_tuple_length(nxt_)) ? nxt_[nxi_] : bender_wrap_nil();")
+  (out "    } else s[" (s a) "] = bender_wrap_nil();")
+  (out "  } else if (bender_checktype(nxds_, BENDER_BUFFER)) {")
+  (out "    BenderBuffer *nxb_ = bender_unwrap_buffer(nxds_);")
+  (out "    if (bender_checkint(nxkey_)) {")
+  (out "      int32_t nxi_ = bender_unwrap_integer(nxkey_);")
+  (out "      s[" (s a) "] = ((uint32_t)nxi_ < (uint32_t)nxb_->count) ? bender_wrap_integer(nxb_->data[nxi_]) : bender_wrap_nil();")
+  (out "    } else s[" (s a) "] = bender_wrap_nil();")
+  (out "  } else {")
+  (out "    Bender nxout_;")
+  (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (s a) "] = nxout_;")
+  (out "    else NX_BOUNDARY(" (s k) ");")
+  (out "  } }"))
+
+(defn- emit-geti [out k a c z]
+  (out "{ Bender nxds_ = s[" (s c) "];")
+  (out "if (bender_checktype(nxds_, BENDER_ARRAY)) {")
+  (out "  BenderArray *nxa_ = bender_unwrap_array(nxds_);")
+  (out "  s[" (s a) "] = ((uint32_t)(" (s z) ") < (uint32_t)nxa_->count) ? nxa_->data[" (s z) "] : bender_wrap_nil();")
+  (out "} else if (bender_checktype(nxds_, BENDER_TUPLE)) {")
+  (out "  const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
+  (out "  s[" (s a) "] = ((uint32_t)(" (s z) ") < (uint32_t)bender_tuple_length(nxt_)) ? nxt_[" (s z) "] : bender_wrap_nil();")
+  (out "} else if (bender_checktype(nxds_, BENDER_STRING) || bender_checktype(nxds_, BENDER_SYMBOL) ||")
+  (out "           bender_checktype(nxds_, BENDER_KEYWORD)) {")
+  (out "  BenderString nxs_ = bender_unwrap_string(nxds_);")
+  (out "  s[" (s a) "] = ((uint32_t)(" (s z) ") < (uint32_t)bender_string_length(nxs_)) ? bender_wrap_integer(nxs_[" (s z) "]) : bender_wrap_nil();")
+  (out "} else if (bender_checktype(nxds_, BENDER_BUFFER)) {")
+  (out "  BenderBuffer *nxb_ = bender_unwrap_buffer(nxds_);")
+  (out "  s[" (s a) "] = ((uint32_t)(" (s z) ") < (uint32_t)nxb_->count) ? bender_wrap_integer(nxb_->data[" (s z) "]) : bender_wrap_nil();")
+  (out "} else NX_BOUNDARY(" (s k) "); }"))
+
+(defn- emit-len [out k a c]
+  (out "{ Bender nxlen_receiver_ = s[" (s c) "]; int32_t nxlen_;")
+  (out "switch (bender_type(nxlen_receiver_)) {")
+  (out "case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD:")
+  (out "  nxlen_ = bender_string_length(bender_unwrap_string(nxlen_receiver_)); break;")
+  (out "case BENDER_ARRAY: nxlen_ = bender_unwrap_array(nxlen_receiver_)->count; break;")
+  (out "case BENDER_BUFFER: nxlen_ = bender_unwrap_buffer(nxlen_receiver_)->count; break;")
+  (out "case BENDER_TUPLE: nxlen_ = bender_tuple_length(bender_unwrap_tuple(nxlen_receiver_)); break;")
+  (out "case BENDER_STRUCT: nxlen_ = bender_struct_length(bender_unwrap_struct(nxlen_receiver_)); break;")
+  (out "case BENDER_TABLE: nxlen_ = bender_unwrap_table(nxlen_receiver_)->count; break;")
+  (out "default: NX_BOUNDARY(" (s k) "); }")
+  (out "s[" (s a) "] = bender_wrap_integer(nxlen_); }"))
+
+# put / puti: the executors' guarded in-range array store (with the VM's
+# barrier), buffer byte store and existing-key table store; growth, insertion
+# and every error exit before any mutation. The PC is committed first so a
+# strict-heap barrier panic reports this instruction.
+(defn- emit-put [out k a c z key-expr val-expr]
+  (out "{ Bender nxds_ = s[" (s a) "]; Bender nxkey_ = " key-expr "; Bender nxval_ = " val-expr ";")
+  (out "  bender_native_set_pc_inline(f, d->bytecode + " (s k) ");")
+  (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+  (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+  (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
+  (out "    NX_BOUNDARY(" (s k) ");")
+  (out "  } }"))
+
+(defn- emit-eq [out k a c z op]
+  (out "if (bender_checktype(s[" (s c) "], BENDER_NUMBER) && bender_checktype(s[" (s z) "], BENDER_NUMBER)) {")
+  (out "  s[" (s a) "] = bender_wrap_boolean(bender_unwrap_number(s[" (s c) "]) "
+       (if (= op 'eq) "==" "!=") " bender_unwrap_number(s[" (s z) "]));")
+  (out "} else {")
+  (out "  BenderType nxta_ = bender_type(s[" (s c) "]);")
+  (out "  BenderType nxtb_ = bender_type(s[" (s z) "]);")
+  (out "  if (nxta_ == nxtb_ && (nxta_ == BENDER_STRING || nxta_ == BENDER_SYMBOL ||")
+  (out "      nxta_ == BENDER_KEYWORD || nxta_ == BENDER_NIL || nxta_ == BENDER_BOOLEAN ||")
+  (out "      nxta_ == BENDER_CFUNCTION || nxta_ == BENDER_FUNCTION)) {")
+  (out "    s[" (s a) "] = bender_wrap_boolean(bender_equals(s[" (s c) "], s[" (s z) "])"
+       (if (= op 'eq) "" " ? 0 : 1") ");")
+  # Different types are unequal before any hook; same-type tables, arrays,
+  # buffers, fibers and pointers compare by identity (the VM's
+  # bender_equals). Tuples, structs and abstracts stay in the VM.
+  (out "  } else if (nxta_ != nxtb_ || nxta_ == BENDER_TABLE || nxta_ == BENDER_ARRAY ||")
+  (out "      nxta_ == BENDER_BUFFER || nxta_ == BENDER_FIBER || nxta_ == BENDER_POINTER) {")
+  (out "    s[" (s a) "] = bender_wrap_boolean((nxta_ == nxtb_ && bender_equals(s[" (s c) "], s[" (s z) "]))"
+       (if (= op 'eq) "" " ? 0 : 1") ");")
+  (out "  } else NX_BOUNDARY(" (s k) ");")
+  (out "}"))
+
+# Lower one non-call op. Returns true when handled. `poll-back`: the text of
+# the back-edge poll (a backward jump polls like the VM's).
+(defn emit-op [out d k ins]
+  (def op (bc/canonical-op (ins 0)))
+  (def a (get ins 1))
+  (def c (get ins 2))
+  (def z (get ins 3))
+  (cond
+    (= op 'noop) true
+    (= op 'ldn) (do (out "s[" (s a) "] = bender_wrap_nil();") true)
+    (= op 'ldt) (do (out "s[" (s a) "] = bender_wrap_true();") true)
+    (= op 'ldf) (do (out "s[" (s a) "] = bender_wrap_false();") true)
+    (= op 'ldi) (do (out "s[" (s a) "] = bender_wrap_integer(" (s c) ");") true)
+    (= op 'ldc) (do (out "s[" (s a) "] = d->constants[" (s c) "];") true)
+    # Read the current closure instance's captured value, never a
+    # definition-cached env (the same guards as the executors').
+    (= op 'ldu)
+    (do
+      (out "{ BenderFunction *nxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;")
+      (out "if (!nxfn_ || nxfn_->def != d || d->environments_length <= " (s c) ") NX_BOUNDARY(" (s k) ");")
+      (out "BenderFuncEnv *nxenv_ = nxfn_->envs[" (s c) "];")
+      (out "if (!nxenv_ || nxenv_->length <= " (s z) " || (nxenv_->offset < 0 && !bender_env_valid(nxenv_))) NX_BOUNDARY(" (s k) ");")
+      (out "s[" (s a) "] = nxenv_->offset > 0 ? nxenv_->as.fiber->data[nxenv_->offset + " (s z) "] : nxenv_->as.values[" (s z) "]; }")
+      true)
+    (= op 'movn) (do (out "s[" (s a) "] = s[" (s c) "];") true)
+    (= op 'movf) (do (out "s[" (s c) "] = s[" (s a) "];") true)
+    (= op 'len) (do (emit-len out k a c) true)
+    (= op 'in) (do (emit-in out k a c z false) true)
+    (= op 'inim) (do (emit-in out k a c z true) true)
+    (= op 'get) (do (emit-get out k a c z) true)
+    (= op 'geti) (do (emit-geti out k a c z) true)
+    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]")) true)
+    (= op 'puti) (do (emit-put out k a c z (string "bender_wrap_integer(" z ")") (string "s[" c "]")) true)
+    # Pushes write the argument stack directly, where the bytecode would put
+    # them; capacity and maxstack are checked first and a short stack exits at
+    # this push so the VM grows it or raises.
+    (= op 'push)
+    (do (out "if (f->stacktop + 1 > f->maxstack || f->stacktop + 1 > f->capacity) NX_BOUNDARY(" (s k) ");")
+        (out "f->data[f->stacktop++] = s[" (s a) "];") true)
+    (= op 'push2)
+    (do (out "if (f->stacktop + 2 > f->maxstack || f->stacktop + 2 > f->capacity) NX_BOUNDARY(" (s k) ");")
+        (out "f->data[f->stacktop++] = s[" (s a) "]; f->data[f->stacktop++] = s[" (s c) "];") true)
+    (= op 'push3)
+    (do (out "if (f->stacktop + 3 > f->maxstack || f->stacktop + 3 > f->capacity) NX_BOUNDARY(" (s k) ");")
+        (out "f->data[f->stacktop++] = s[" (s a) "]; f->data[f->stacktop++] = s[" (s c) "]; f->data[f->stacktop++] = s[" (s z) "];") true)
+    (= op 'err) (do (out "NX_BOUNDARY(" (s k) ");") true)
+    (or (= op 'eq) (= op 'neq)) (do (emit-eq out k a c z op) true)
+    (get exact-divide/ops op) (do (exact-divide/emit out op a c z k) true)
+    (get lp/arithmetic op) (do (exact-divide/emit-arith out (get lp/arithmetic op) a c z k (get lp/immediate op)) true)
+    (get lp/comparisons op)
+    (do
+      (out "NX_NUM(" (s c) "," (s k) ");")
+      (unless (get lp/immediate op) (out "NX_NUM(" (s z) "," (s k) ");"))
+      (out "s[" (s a) "] = bender_wrap_boolean(bender_unwrap_number(s[" (s c) "]) " (get lp/comparisons op) " "
+           (if (get lp/immediate op) (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ");")
+      true)
+    (get lp/bitwise op)
+    (do
+      (out "NX_INT32(" (s c) "," (s k) "); NX_INT32(" (s z) "," (s k) ");")
+      (out "s[" (s a) "] = bender_wrap_number((double)(int32_t)((int32_t)bender_unwrap_number(s[" (s c) "]) "
+           (get lp/bitwise op) " (int32_t)bender_unwrap_number(s[" (s z) "])));")
+      true)
+    (get lp/bitwise-im op)
+    (do
+      (out "NX_INT32(" (s c) "," (s k) ");")
+      (out "s[" (s a) "] = bender_wrap_number((double)(int32_t)((int32_t)bender_unwrap_number(s[" (s c) "]) "
+           (get lp/bitwise-im op) " (int32_t)" (s z) "));")
+      true)
+    (= op 'bnot)
+    (do
+      (out "NX_INT32(" (s c) "," (s k) ");")
+      (out "s[" (s a) "] = bender_wrap_number((double)(int32_t)(~(int32_t)bender_unwrap_number(s[" (s c) "])));")
+      true)
+    (get lp/shifts op) (do (shift-lower/emit out k op a c z) true)
+    (= op 'jmp)
+    (do
+      (when (<= a 0) (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);"))
+      (out "goto L" (s (+ k a)) ";")
+      true)
+    (get lp/branches op)
+    (do
+      (out "if (" (case op
+                    'jmpif (string "bender_truthy(s[" a "])")
+                    'jmpno (string "!bender_truthy(s[" a "])")
+                    'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
+                    (string "!bender_checktype(s[" a "], BENDER_NIL)")) ") {")
+      (when (<= c 0) (out "  if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);"))
+      (out "  goto L" (s (+ k c)) ";")
+      (out "}")
+      true)
+    false))
+
+# The exact-division, shift and rem helpers a body needs, once per C unit.
+(defn helpers [code]
+  (def b @"")
+  (when (exact-divide/uses? code lp/arithmetic) (buffer/push-string b exact-divide/prelude))
+  (when (exact-divide/uses-rem? code) (buffer/push-string b exact-divide/int-rem))
+  (when (shift-lower/census lp/shifts code) (buffer/push-string b shift-lower/helpers))
+  (string b))
