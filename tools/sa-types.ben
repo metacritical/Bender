@@ -52,6 +52,7 @@
 (def- st-ret @{})    # defid -> set of classes
 (def- st-rettop @{})
 (def- st-cells @{})  # "owner:env:slot" -> pipelined set (captures)
+(def- st-cellsites @{})
 (def- st-celltop @{})
 (def- st-elem @{})   # site -> set of element classes
 (def- st-elemtop @{})
@@ -200,39 +201,60 @@
     (and s (not (get st-top (st-key did slot)))
          (= 1 (length s)) (get s :number))))
 
-(defn- st-call [id d pc ins cmap]
-  (let [sop (ins 0)
-        sup (get call-superops sop)
-        norm (if sup ['call (ins 1) (ins 2)] ins)
-        op (bc-compat/canonical-op (norm 0))
-        dest (when (= op 'call) (norm 1))
-        wid (get cmap pc)
-        cn (get (get core-call-map id) pc)
-        args (cond
-               (= sop 'call1) [(ins 3)]
-               (= sop 'callk) [nil]
-               (= sop 'calli) [nil]
-               true (st-pending-from d (- pc 1) 0 @[]))]
-    (cond
-      (and cn (= cn "record/define"))
-      (when dest (st-add st-sets (st-key id dest) :function))
-      cn
-      (let [rc (get st-numret cn) cc (get st-ctors cn)]
-        (cond cc (when dest
-                   (st-add st-sets (st-key id dest) cc)
-                   (st-add st-sites (st-key id dest)
-                           (string "site:core:" id ":" pc)))
-              rc (when dest (st-add st-sets (st-key id dest) rc))
-              true (when dest (st-topify st-top (st-key id dest)))))
-      (number? wid)
-      (do (st-bind id wid args)
-          (when dest
-            (st-union st-sets (st-key id dest) (get st-ret wid))
-            (when (get st-rettop wid) (st-topify st-top (st-key id dest)))))
-      true (when dest (st-topify st-top (st-key id dest))))
-    (when (and (= op 'tcall) (number? wid))
-      (st-union st-ret id (get st-ret wid))
-      (when (get st-rettop wid) (st-topify st-rettop id)))))
+(defn- st-cell-has-ctor [ck]
+  # any setu to cell ck whose value slot is written by a record/define call
+  (let [found @[false] did @[0]]
+    (while (and (< (did 0) (length defs)) (not (found 0)))
+      (let [d2 ((defs (did 0)) :d) code (or (d2 :bytecode) @[]) j @[0]]
+        (while (< (j 0) (length code))
+          (let [ins (code (j 0)) op (bc-compat/canonical-op (ins 0))]
+            (when (and (= op 'setu)
+                       (= (st-cell-key (did 0) (ins 2) (ins 3)) ck))
+              (let [vslot (ins 1) k @[(- (j 0) 1)]]
+                (while (and (>= (k 0) 0) (> (k 0) (- (j 0) 41)))
+                  (let [wins (code (k 0)) wop (bc-compat/canonical-op (wins 0))]
+                    (cond
+                      (get flow-stop-ops wop) (put k 0 -999)
+                      (and (or (= wop 'call) (= wop 'call1) (= wop 'callk) (= wop 'calli))
+                           (= (wins 1) vslot))
+                      (do (when (= (get (get core-call-map (did 0)) (k 0)) "record/define")
+                            (put found 0 true))
+                          (put k 0 -999))
+                      (and (not= wop 'call) (not= wop 'tcall)
+                           (= (if (= wop 'movf) (wins 2) (wins 1)) vslot))
+                      (put k 0 -999)
+                      true nil))
+                  (put k 0 (- (k 0) 1))))))
+          (put j 0 (+ (j 0) 1))))
+      (put did 0 (+ (did 0) 1)))
+    (found 0)))
+
+(defn- st-callee-is-ctor [id d pc slot]
+  # writer-scan: callee slot's nearest straight-line writer is a call to
+  # core record/define (through mov copies)
+  (let [code (or (d :bytecode) @[]) j @[(- pc 1)] cur @[slot] found @[false]]
+    (while (and (>= (j 0) 0) (> (j 0) (- pc 41)) (not (found 0)))
+      (let [ins (code (j 0)) op (bc-compat/canonical-op (ins 0))]
+        (cond
+          (get flow-stop-ops op) (put j 0 -999)
+          (= op 'movn) (when (= (ins 1) (cur 0)) (put cur 0 (ins 2)))
+          (= op 'movf) (when (= (ins 2) (cur 0)) (put cur 0 (ins 1)))
+          (and (or (= op 'call) (= op 'call1) (= op 'callk) (= op 'calli))
+               (= (ins 1) (cur 0)))
+          (do (when (= (get (get core-call-map id) (j 0)) "record/define")
+                (put found 0 true))
+              (put j 0 -999))
+          (and (= op 'ldu) (= (ins 1) (cur 0)))
+          (do (when (st-cell-has-ctor (st-cell-key id (ins 2) (ins 3)))
+                (put found 0 true))
+              (put j 0 -999))
+          (and (or (= op 'ldc) (= op 'clo) (= op 'lds)
+                   (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
+               (= (ins 1) (cur 0)))
+          (put j 0 -999)
+          true nil))
+      (put j 0 (- (j 0) 1)))
+    (found 0)))
 
 (defn- st-elem-add [did cslot vslot]
   (let [sites (st-sites-of did cslot)]
@@ -249,6 +271,55 @@
       (eachp [s v] sites
         (st-union st-sets (st-key did dest) (get st-elem s))
         (when (get st-elemtop s) (st-topify st-top (st-key did dest)))))))
+
+(defn- st-call [id d pc ins cmap]
+  (let [sop (ins 0)
+        sup (get call-superops sop)
+        norm (if sup ['call (ins 1) (ins 2)] ins)
+        op (bc-compat/canonical-op (norm 0))
+        dest (when (= op 'call) (norm 1))
+        wid (get cmap pc)
+        cn (get (get core-call-map id) pc)
+        args (cond
+               (= sop 'call1) [(ins 3)]
+               (= sop 'callk) [nil]
+               (= sop 'calli) [nil]
+               true (st-pending-from d (- pc 1) 0 @[]))]
+    (cond
+      (and dest (st-callee-is-ctor id d pc (if (= op 'call) (norm 2) (norm 1))))
+      (do (st-add st-sets (st-key id dest) :record)
+          (let [site (string "site:ctor:" id ":" pc)
+                pend (st-pending-from d (- pc 1) 0 @[])]
+            (st-add st-sites (st-key id dest) site)
+            (if (= pend :spread)
+              (st-topify st-elemtop site)
+              (each s pend
+                (st-union st-elem site (st-slotset id s))
+                (when (get st-top (st-key id s)) (st-topify st-elemtop site))))))
+      (and cn (= cn "record/define"))
+      (when dest (st-add st-sets (st-key id dest) :function))
+      cn
+      (let [rc (get st-numret cn) cc (get st-ctors cn)]
+        (cond cc (when dest
+                   (st-add st-sets (st-key id dest) cc)
+                   (st-add st-sites (st-key id dest)
+                           (string "site:core:" id ":" pc)))
+              rc (when dest (st-add st-sets (st-key id dest) rc))
+              true (when dest (st-topify st-top (st-key id dest)))))
+      (and dest (let [cs (st-slotset id (if (= op 'call) (norm 2) (norm 1)))]
+                  (and cs (not (get st-top (st-key id (if (= op 'call) (norm 2) (norm 1)))))
+                       (reduce (fn [a c] (and a (or (= c :record) (= c :array) (= c :tuple) (= c :table)))) true (keys cs))
+                       (= 1 (length args)))))
+      (st-elem-read id (if (= op 'call) (norm 2) (norm 1)) dest)
+      (number? wid)
+      (do (st-bind id wid args)
+          (when dest
+            (st-union st-sets (st-key id dest) (get st-ret wid))
+            (when (get st-rettop wid) (st-topify st-top (st-key id dest)))))
+      true (when dest (st-topify st-top (st-key id dest))))
+    (when (and (= op 'tcall) (number? wid))
+      (st-union st-ret id (get st-ret wid))
+      (when (get st-rettop wid) (st-topify st-rettop id)))))
 
 (defn- st-ins [id d pc ins cmap]
   (let [op (bc-compat/canonical-op (ins 0))]
@@ -271,10 +342,12 @@
                 (when (and (= 4 (length e)) (= :upvalue (e 0)))
                   (let [ck (st-cell-key cid (e 1) (e 2))]
                     (st-union st-cells ck (st-slotset id (e 2)))
+                    (st-union st-cellsites ck (st-sites-of id (e 2)))
                     (when (get st-top (st-key id (e 2))) (st-topify st-celltop ck))))))))
       (= op 'ldu)
       (let [ck (st-cell-key id (ins 2) (ins 3))]
         (st-union st-sets (st-key id (ins 1)) (get st-cells ck))
+        (st-union st-sites (st-key id (ins 1)) (get st-cellsites ck))
         (when (get st-celltop ck) (st-topify st-top (st-key id (ins 1)))))
       (= op 'movn)
       (do (st-union st-sets (st-key id (ins 1)) (st-slotset id (ins 2)))
@@ -304,6 +377,7 @@
       (= op 'setu)
       (let [ck (st-cell-key id (ins 2) (ins 3))]
         (st-union st-cells ck (st-slotset id (ins 1)))
+        (st-union st-cellsites ck (st-sites-of id (ins 1)))
         (when (get st-top (st-key id (ins 1))) (st-topify st-celltop ck)))
       (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
       (st-elem-read id (ins 2) (ins 1))

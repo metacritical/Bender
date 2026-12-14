@@ -1,11 +1,10 @@
 # tools/sa-cfa.ben -- AI-authored S1 diagnostics: flow-insensitive 0-CFA
 # over the unified callgraph (design: docs/internals/static-analysis-design.md
 # section 4, Stage 1). Computes per-call-site target sets and reports deltas
-# vs the walk's singleton resolution. DIAGNOSTICS ONLY in this stage: the
-# driver imports this module last (after all user compiles and the
-# emit-native oracle, so load-time gensyms cannot shift golden output) and
-# prints only under BENDER_SA_REPORT. Stage 3 moves the import to its
-# consumer phase boundary with golden accounting.
+# vs the walk's singleton resolution. Stage 3: the driver imports this
+# module at the native-lib boundary (after the emit-native oracle, so
+# load-time gensyms cannot shift golden output) and runs it before
+# emit-native-lib consumers; prints only under BENDER_SA_REPORT.
 #
 # Soundness posture (design sections 4.3/4.5): unmodeled callable-capable
 # writes topify their slot; TOP callees topify destinations and all defs'
@@ -19,6 +18,7 @@
 (def- sa-sets @{})     # "def:slot" -> set-as-table of abstract objects
 (def- sa-top @{})      # "def:slot" -> true
 (def- sa-cells @{})    # "owner:env:slot" -> set
+(def- sa-cellsites @{})
 (def- sa-celltop @{})
 (def- sa-elem @{})     # sitekey -> set (callable elements)
 (def- sa-elemtop @{})
@@ -295,6 +295,9 @@
       (and (= 1 (length set))
            (some (fn [o] (get sa-ctors (string/slice o 5))) (keys set)))
       (when dest (sa-add sa-sites (sa-key id dest) (string "site:core:" id ":" pc)))
+      # record ctor call: instance allocation site for element reads
+      (and (= 1 (length set)) (some (fn [o] (string/find "ctor:" o)) (keys set)))
+      (when dest (sa-add sa-sites (sa-key id dest) (string "site:ctor:" id ":" pc)))
       # fiber/new contract: fiber object per site (flows are TOP, C1)
       (and (= 1 (length set)) (get set "core:fiber/new"))
       (when dest (sa-add sa-sets (sa-key id dest) (string "fiber:" id ":" pc)))
@@ -370,15 +373,18 @@
             (when (and (= 4 (length e)) (= :upvalue (e 0)))
               (let [ck (sa-cell-key cid (e 1) (e 2))]
                 (sa-union sa-cells ck (sa-slotset id (e 2)))
+                (sa-union sa-cellsites ck (sa-sites-of id (e 2)))
                 (when (get sa-top (sa-key id (e 2))) (sa-topify sa-celltop ck)))))))
       (= op 'lds) (sa-add sa-sets (sa-key id (ins 1)) (string "def:" id))
       (= op 'ldu)
       (let [ck (sa-cell-key id (ins 2) (ins 3))]
         (sa-union sa-sets (sa-key id (ins 1)) (get sa-cells ck))
+        (sa-union sa-sites (sa-key id (ins 1)) (get sa-cellsites ck))
         (when (get sa-celltop ck) (sa-topify sa-top (sa-key id (ins 1)))))
       (= op 'setu)
       (let [ck (sa-cell-key id (ins 2) (ins 3))]
         (sa-union sa-cells ck (sa-slotset id (ins 1)))
+        (sa-union sa-cellsites ck (sa-sites-of id (ins 1)))
         (when (get sa-top (sa-key id (ins 1))) (sa-topify sa-celltop ck)))
       (= op 'movn)
       (do (sa-union sa-sets (sa-key id (ins 1)) (sa-slotset id (ins 2)))
@@ -430,10 +436,31 @@
     (do (put sa-box :rounds (+ n 1))
         (put sa-box :incomplete (get sa-box :changed)) nil)))
 
+(def- sa-single-map @{})   # defid -> {pc -> tid} S1 singleton-def sites
+
+(defn- sa-compute-singletons []
+  (var id 0)
+  (while (< id (length defs))
+    (let [d ((defs id) :d) cmap (or (get call-map id) @{}) tbl @{}]
+      (eachp [pc ins] (or (d :bytecode) @[])
+        (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
+                  (= (bc-compat/canonical-op (ins 0)) 'tcall)
+                  (get call-superops (ins 0)))
+          (let [tg (sa-site-targets id pc ins cmap)]
+            (when (and (not (tg :top)) (= 1 (length (tg :set))))
+              (let [o (first (keys (tg :set)))]
+                (when (string/find "def:" o)
+                  (put tbl pc (scan-number (string/slice o 4)))))))))
+      (put sa-single-map id tbl))
+    (++ id)))
+
+(defn sa-singletons [id] (get sa-single-map id))
+
 (defn sa-run []
   (unless sa-done
     (sa-parent-build)
     (sa-iterate 0)
+    (sa-compute-singletons)
     (set sa-done true)))
 
 (defn- sa-classify [o]

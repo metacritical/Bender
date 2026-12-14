@@ -29,9 +29,9 @@
     "#define NF_EXIT(K, WHY) do { nf_exit(cx, d->bytecode + (K), (WHY)); NF_LEAVE(); } while (0)\n"
     "#define NF_UNWOUND() NF_LEAVE()\n"
     (if (= variant :iep)
-      (string "#define NF_RET(K, SLOT) return s[SLOT]\n"
-              "#define NF_RETN(K) return bender_wrap_nil()\n"
-              "#define NF_RET_VALUE(V) return (V)\n")
+      (string "#define NF_RET(K, SLOT) do { Bender nfrv_ = s[SLOT]; if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_return(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, nfrv_); return nfrv_; } while (0)\n"
+              "#define NF_RETN(K) do { if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_return(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, bender_wrap_nil()); return bender_wrap_nil(); } while (0)\n"
+              "#define NF_RET_VALUE(V) do { Bender nfrv_ = (V); if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_return(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, nfrv_); return nfrv_; } while (0)\n")
       (string "#define NF_RET(K, SLOT) do { *pc = d->bytecode + (K); return BENDER_NATIVE_VM; } while (0)\n"
               "#define NF_RETN(K) NF_RET(K, 0)\n"))
     "#define NX_EXIT(K, R) NF_EXIT((K), ((R) == BENDER_NATIVE_INTERRUPT ? NF_UNWIND_INTERRUPT : NF_UNWIND_VM))\n"

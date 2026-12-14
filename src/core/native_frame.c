@@ -30,7 +30,8 @@ void bender_native_calls_refresh(void) {
     BenderVM *vm = &bender_vm;
     uint32_t ok = 1;
     if (!vm->native_continuation || !vm->native_gate) ok = 0;
-    if (NULL != vm->profile_table) ok = 0;
+    /* P10 Phase C: profiling no longer steps light calls aside; light
+     * frames record at their IEP entry/returns while profiling. */
     /* The forced-deoptimization differential (BENDER_NATIVE_FORCE_DEOPT) turns
      * every identity-guarded fast path off, light calls included. */
     if (bender_native_force_deopt) ok = 0;
@@ -39,6 +40,9 @@ void bender_native_calls_refresh(void) {
     if (NV2_FRAME_ENABLED()) ok = 0;
 #endif
     vm->native_calls_ok = ok;
+    /* P10 Phase C: generated-code-visible profiling word (independent of
+     * the step-aside computation above, which is unchanged in step 1). */
+    vm->native_profile_on = (NULL != vm->profile_table) ? 1u : 0u;
 }
 
 void bender_native_calls_traced(int delta) {
@@ -68,6 +72,7 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
     cx->f = f;
     cx->vm = vm;
     cx->okp = &vm->native_calls_ok;
+    cx->profilep = &vm->native_profile_on;
     cx->cf_new_filled = cfun_array_new_filled;
     cx->poll = init;
     cx->exitpc = NULL;

@@ -109,37 +109,97 @@ bound); lru AOT +96% → +74%.
 Let light calls/continuations run during profiling. Boundary
 recording follows Phase-A discipline (review condition): call
 counts, param masks, and signatures record **every** boundary call
-exact (undercounting breaks the validator's signature-sum rule
-and `:calls`-gated selections — leaf/S4 selection and infer
-seeding, not Tier-A itself); only full evidence (mins/elems/vals/
-shapes/keysets) samples. Return-mask holes on deopt/panic exits
-are tolerable because `:rets` has no build consumer today.
-Hook placement must be specified per path — `bender_native_frame_enter`
-is once per region and takes no func; chained light calls,
-continuations (`bender_native_call_enter`), inlines (refused at
-`vm.c:378`, must be lifted + recorded), alias helper (`vm.c:411`),
-leaf-observe (`vm.c:1874`, the existing precedent), and task
-priming (`bender_profile_task_call`) each need a row: hook point,
-evidence recorded, exclusions and their data-loss consequences.
-Edges/receivers *inside* native frames are not recorded (in-region
-holes already exist today; Phase C widens them to call-interior).
+exact, exactly once (undercounting or double-counting breaks the
+validator's signature-sum rule, `:calls`-gated leaf/S4 selection,
+infer seeding, and joint dispatch, which signatures also feed);
+only full evidence (mins/elems/vals/shapes/keysets) samples.
+Return-mask holes on deopt/panic exits are tolerable because
+`:rets` has no build consumer today (`load-profile-index` drops
+it). Completeness of the hook enumeration *is* the correctness
+argument: a missed path undercounts calls+signatures together and
+the validator still passes. Edges/receivers *inside* native frames
+are not recorded; for sites refused today (spec/fib/private/S4…)
+profiling currently runs those bodies in the VM and *does* record
+them, so lifting creates holes where evidence exists today (see
+data-loss note under the table).
 
-Hazards that must be designed for, reusing existing mechanisms:
-**(GC roots)** profile allocation needs the current rooting
-discipline; follow the leaf-observe GC-lock pattern — allocation
-in a native prologue can collect → finalizers → reentrant
-`bender_profile_call`. **(Weak-func)** entry creation needs a live
-`BenderFunction` for `:funcref`/`:id-*` identity matching on def
-reuse; hooks must pass `func`, not just `def`. **(Def-reuse flush)**
-cache lines are def-pointer-keyed and flushed on def free; reuse
-`BenderProfileCache` (no NfCtx shortcut escaping stop/reset flush)
-and add `suite-profile-def-reuse` coverage. **(Threads)** cache is
-thread-local; worker priming and pool `profile_active` paths must
-record identically; flush is caller-thread-only today.
-Decisions fed by boundary-only rows must be re-validated (suite
-equivalence on small programs; panel decision diffs documented).
-VM-hot-path + native-tier work: strong-tier review required before
-implementation, per the handoff.
+**Recorder wrapper (one, in `vm.c`):** all native hooks call a
+single exported wrapper around `bender_profile_call` (+ optional
+return recording) implementing the leaf-observe discipline as a
+whole: try + GC lock + unlock + re-signal (`bender_native_leaf_
+observe`, `vm.c:1870-1911`, generalized — it currently panics
+unless exactly 2 number args). The wrapper decides fiber handling
+explicitly: boundary args live in rooted frame slots (VM
+`JOP_CALL` precedent: push, record, `maybe_collect`), so fiber
+nulling is unnecessary *there*; leaf-style C-local args still
+need the lock. Allocations on the hit path are not confined to
+entry creation (first-seen signature `:vals`/`:shapes`/`:keysets`/
+`:calledges` records allocate) — bounded per entry, but any hook
+can allocate, hence the lock+try wrapper is mandatory, never
+optional. Result rooting order at inline/helper sites: store
+result to its rooted slot, then record (pending-arg area remains
+GC-scanned), then reset `stacktop`; re-derive all `s`/argv
+pointers after the hook. **(Weak-func)** hooks pass the live
+`BenderFunction` (frame header `h->func` for light frames;
+generated-site `nxcallee_` for inline/helper) — never def-only.
+**(Def-reuse flush)** reuse `BenderProfileCache` exactly (def-free
+flush from sweep, stop/reset flush); add native-path variants to
+`suite-profile-def-reuse`. **(Threads)** TLS cache unchanged;
+worker priming via `bender_profile_task_call` unchanged; reset
+mid-flight creating calls=0 entries via return hooks is existing
+VM semantics, unchanged. Decisions fed by boundary-only rows must
+be re-validated (suite equivalence on small programs; panel
+decision diffs documented). VM-hot-path + native-tier work:
+strong-tier review required before implementation, per the handoff.
+
+### Phase C hook table (per-path, F8)
+
+| Path | Hook point | Evidence | Exclusions / loss |
+|---|---|---|---|
+| Light-frame entry (IEP shell only, `native-gen.ben:99`) | IEP preamble (before `L0`, bypassed by XEP switch): recorder with `h->func` from frame header; `s` re-derived after | calls++, param masks, signatures (exact); full evidence sampled as Phase A | XEP entry/resume: **no hook** (call already recorded at entry); in-frame edges/receivers lost |
+| Light-frame return | IEP `NF_RET*` macros keyed by frame func (not `d`: tail wrapper's `d` is the caller) | return mask | deopt/panic exits hole (`:rets` consumerless) |
+| Continuation call-enter (`native_call_enter_impl`) | after successful push + `maybe_collect`, caller func/pc captured before push; refused-vararg/env routes fall back to VM recording (exact, stated) | calls++, masks, calledge via `bender_profile_calledge` (sampled/scaled as Phase B) | in-frame edges/receivers lost |
+| Inline (top-level `vm.c:378`, nested `native_inline.c:65`, linked-shim `:94`, tail `:111`) | lift each refusal; record at **generated site after body success** (store result → record → reset stacktop), never at body entry (def-only, double-counts on deopt) | calls++/masks/signatures + calledge at site | body-internal edges/receivers lost |
+| Helper calls (`native_helper.c:76`) | generated site after success (`nxhf_` available) | same as call + calledge | same |
+| Alias (`vm.c:411` checker / `:428` call) | generated site (checker has no fiber/argv; `alias_call` gains callee or site records) | calls/masks + calledge | VM alias fast paths `vm.c:2947,3455` **stay refused** (recording fallback) |
+| Known-call (`native_known_call.c:19`) | inherits continuation hook via `bender_native_call_enter` delegation | same | same |
+| Pure leaves | existing `bender_native_leaf_observe` (generalized by recorder wrapper) | call+return already | unchanged |
+| Task priming | existing `bender_profile_task_call` | unchanged | unchanged |
+| Region gates: spec, array-scan, fib-rec, fib-frame, rec-admit, private (`native_private.c:112`) | lift = evidence holes only (current function already recorded upstream); decision per site | holes documented | receiver holes change strip/field-read choices (guard-backed, panel-diffed) |
+| Cfunction fusions: fill, format-fusion | lift freely — VM never profiles these cfunctions; no recorder needed | none needed | perf decision only |
+| Native return pop (`native_return.c:43`) | lift + record return after pop-store (else every continuation bounces at return — decides whether the tier stops churning) | return mask | allocation-on-miss entry creation under recorder wrapper |
+| Auto-JIT leaf (`vm_native_attach.h:210`) | **stay refused** (JIT code records nothing) | — | unchanged |
+
+Calledges per path (F6): reuse `bender_profile_calledge`
+(sampled 1-in-16, dump-scaled) — never hand-rolled exact counts.
+Continuation: capture caller+pc before push. Inline/helper: at
+generated site. Light tail calls: **no calledge** (frame replaced
+in place; deriving caller from prevframe attributes to the
+grandcaller at the wrong PC). Light→light direct calls have no
+selection consumer (stated). Data loss, correctly stated: a
+present-but-hole `:receivers` vector dumps `nil` per empty slot —
+that is *not* "unknown" to `fold-receivers` (whole-vector missing
+⇒ unknown ⇒ static pattern); per-slot nils take the use-profile
+branch and *drop* field-read sites, S4 table-only reads, and strip
+receivers. All guard-backed (perf/code-size only, never
+correctness), and each is a changed decision the panel diff must
+measure.
+
+Step-aside ABI (F3): generated code cannot read `profile_table`
+(internal `BenderVM`). Remove the profile input inside
+`bender_native_calls_refresh()` itself (`native_frame.c:33` — it
+recomputes at every `bender_native_frame_enter`); add a VM
+active-word mirroring profiling state plus an `NfCtx` pointer
+field (like `okp`), bumping `BENDER_NATIVE_FRAME_VERSION`;
+refresh the word at *every* `profile_table` writer — start, stop,
+deinit, **and reset** (`vm.c:1985` currently misses the refresh).
+Update the contracts in `state.h` and `bender-native-frame.h`.
+Tests added by this phase (F9/F10): native light/inline variants
+in `suite-profile-def-reuse`; deopt-under-profile must not
+double-count; XEP resume must not recount; direct-edge and
+continuation profiled counts exact; worker light-call rows;
+signature-sum validation on the 11-program panel with decision
+diffs documented.
 
 ## Gates
 
