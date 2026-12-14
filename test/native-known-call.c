@@ -108,8 +108,9 @@ static void refused_gate(BenderFunction *caller,BenderFunction *leaf) {
  assert(known==bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS));
  bender_gcunroot(bender_wrap_fiber(f));bender_vm.quantum=0;
 }
-/* AI-authored: exact calls and signatures survive the park and frame
- * transitions. A sampled edge must still point to the original CALL PC. */
+/* AI-authored: calls and signatures survive the park and frame transitions.
+ * This fixture stays in the exact site-event prefix, so the edge has the
+ * same count and still points to the original CALL PC. */
 static void profiling_allowed_gate(BenderFunction *caller,BenderFunction *leaf) {
  bender_profile_start();
  /* The C harness enters a new root fiber directly. Prime its caller row,
@@ -151,9 +152,9 @@ static void profiling_allowed_gate(BenderFunction *caller,BenderFunction *leaf) 
  assert(edges->count>7 && bender_checktype(edges->data[7],BENDER_ARRAY));
  BenderArray *edge=bender_unwrap_array(edges->data[7]);
  assert(edge->count==3 && bender_equals(edge->data[0],bender_wrap_string(leaf->def->name)));
- assert(bender_unwrap_integer(edge->data[1])>0);
+ assert(bender_unwrap_integer(edge->data[1])==100);
  bender_gcunroot(profile);
- printf("known-call profile: 100 calls, 100 signatures, numeric returns, original PC 7 edge\n");
+ printf("known-call profile: 100 calls, 100 signatures, numeric returns, 100 edges at PC 7\n");
 }
 #if defined(KNOWN_LOOKUP_COUNTED) && defined(KNOWN_LOOP_C)
 static void resumed_gate_revalidation(BenderTable *env,BenderFunction *caller) {

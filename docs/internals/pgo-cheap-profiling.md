@@ -262,6 +262,20 @@ one visible PC from 41 to 35. A future change needs distinct prefix
 weights and a sampling scheme that avoids locking to periodic site
 streams. Local probe: `/private/tmp/bender-pgo-panel/build/p10-sample-periodic.ben`.
 
+An isolated `matrix_statistics_loops` run at runtime `83d2ec789`, with
+the same six iterations and ordered check value in all arms, gave
+these whole-process medians over three alternating pairs:
+
+| Execution | Instructions, off → on | Overhead | Peak RSS, off → on |
+|---|---:|---:|---:|
+| Native AOT, hard no-JIT | 8.619 G → 8.902 G | +3.28% | 29.53 → 30.59 MiB |
+| Source interpreter, hard no-JIT | 62.829 G → 93.854 G | +49.38% | 28.92 → 31.12 MiB |
+
+The native arm used first-run automatic collection in a fresh cache;
+the interpreter used explicit profile output. Both include profile
+dumping and startup in the profiled counts. Receipts:
+`/private/tmp/bender-pgo-panel/build/p10-matrix-stat/results.json`.
+
 ## Gates
 
 Standing practice (owner, 2026-12-14): run the full benchmark set
