@@ -489,7 +489,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_young_sweep.c \
 				   src/core/gc_young_verify.c \
 				   src/core/gc_remember.c \
-				   src/core/gc_gen_verify.c
+				   src/core/gc_gen_verify.c \
+				   src/core/gc_gen_old.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
@@ -1081,14 +1082,19 @@ test-gc-young-pages: $(BENDER_TARGET) build/bender.h build/c/bender.c
 endif
 
 # AI-authored (G1 Step 5, docs/internals/gc-generational-step5-design.md
-# section 6): the generational barrier, the remembered log and the
-# verifiers, before anything tenures (commits 5.1-5.3). The program forges
-# the OLD bit on listed containers and stores through every fixed path, in
-# both arena modes under the heap and GC verifiers; a pinned-cap build runs
-# the overflow rules. Each mutant drops one rule and must make it fail. The
+# section 6): the generational barrier, the remembered log, tenure, the
+# generational minors and the verifiers. The program tenures holders with a
+# major, stores through every fixed path, runs generational minors over old
+# holders, longjmps out of a minor and checks the walker against the marker,
+# in both arena modes under the heap and GC verifiers; a pinned-cap build
+# runs the overflow rules. Each mutant drops one rule and must make it fail.
+# The static check rejects emitted stores into closure environments (design
+# 2.4) beyond the reviewed captured-state leaf, which stores a number. The
 # generated-text check requires the native scratch-tuple store to log an old
 # array and every executor file to carry the native alloc ABI guard.
-GEN_BARRIER_MUTANTS=DROP_ARRAY_BARRIER DROP_TABLE_BARRIER DROP_RECORD_BARRIER DROP_SCRATCH DROP_UPVALUE DROP_TOUCH FILTER_DROP_ALL
+GEN_BARRIER_MUTANTS=DROP_ARRAY_BARRIER DROP_TABLE_BARRIER DROP_RECORD_BARRIER DROP_SCRATCH DROP_UPVALUE DROP_TOUCH FILTER_DROP_ALL \
+	NO_REBUILD WEAK_OLD NO_ROOT_CONTAINER NO_OLD_STOP NO_DETACHED_MAJOR EDGE_DROP NO_LOG_TRACE
+GEN_BARRIER_CAP_MUTANTS=STALE_REMEMBERED NO_OVERFLOW_MAJOR
 .PHONY: test-gc-gen-barrier
 ifeq ($(BENDER_NO_AMALG),1)
 test-gc-gen-barrier:
@@ -1105,8 +1111,8 @@ test-gc-gen-barrier: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	@for arena in 0 1; do for b in ok cap8; do \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(RUN) ./build/gc-gen-barrier/$$b || exit 1; \
 	done; done
-	@for m in $(GEN_BARRIER_MUTANTS) STALE_REMEMBERED; do \
-		cap=; test $$m = STALE_REMEMBERED && cap=-DBENDER_GEN_TEST_REM_CAP=8; \
+	@for m in $(GEN_BARRIER_MUTANTS) $(GEN_BARRIER_CAP_MUTANTS); do \
+		cap=; case " $(GEN_BARRIER_CAP_MUTANTS) " in *" $$m "*) cap=-DBENDER_GEN_TEST_REM_CAP=8;; esac; \
 		$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) -DBENDER_GEN_TEST_$$m $$cap \
 			-DGEN_BARRIER_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 			test/c/test-gc-gen-barrier.c $(CLIBS) -o build/gc-gen-barrier/mutant-$$m || exit 1; \
@@ -1118,7 +1124,17 @@ test-gc-gen-barrier: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	@grep -q 'bender_native_gc_remember(nxa_)' build/gc-gen-barrier/mkscr.c || { echo "FAIL: native mkscr does not log an old array"; exit 1; }
 	@grep -q '#if BENDER_NATIVE_ALLOC_ABI != 2u' build/gc-gen-barrier/mkscr.c || { echo "FAIL: generated executor lacks the alloc ABI guard"; exit 1; }
 	@echo "gen barrier: native mkscr logs old arrays; ABI guard present"
+	@if grep -n 'as\.values\[[^]]*\] *= ' tools/*.ben; then echo "FAIL: an emitter stores into a closure environment without a barrier"; exit 1; fi
+	@test "$$(grep -c 'v\[[0-9]*\] = ' tools/native-captured-state-leaf.ben)" = 1 && grep -q 'v\[4\] = s\[2\]' tools/native-captured-state-leaf.ben || { echo "FAIL: native-captured-state-leaf.ben stores into its environment beyond the reviewed numeric v[4] = s[2]"; exit 1; }
+	@echo "gen barrier: no emitter stores into a closure environment beyond the reviewed numeric leaf"
 endif
+
+# AI-authored (G1 Step 5): the native scratch-tuple barrier at run time. A
+# native AOT image reuses an old scratch array under the verifiers, and a
+# generated-C mutant without the barrier must abort. Needs NATIVE_EXECUTORS=1.
+.PHONY: test-gc-gen-native-mkscr
+test-gc-gen-native-mkscr: $(BENDER_TARGET)
+	@sh test/suite-gc-gen-native-mkscr.sh
 
 # These internal fixtures require a full amalgamation (image-only output has
 # no internal definitions). Explicit unsupported skip is NOT modular coverage.

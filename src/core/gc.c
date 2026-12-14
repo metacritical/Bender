@@ -118,7 +118,7 @@ void bender_gcpressure(size_t s) {
  * With those, "nonzero stamp == marked this collection" holds for
  * every listed block at every sweep entry point, so the 15-value wrap
  * cannot resurrect a dead block as a false reachable verdict. */
-BENDERGC_TLS_DEF(int32_t, bender_gc_epoch, 0);
+BENDERGC_TLS_DEF(BenderGCMarkState, bender_gc_mark_state, BENDER_GC_MARK_STATE_INIT);
 
 /* Stamp log. A collection that sweeps only some lists (a fiber-scoped
  * minor, a strict per-proc collection, a global minor, which skips the
@@ -181,9 +181,20 @@ BENDERGC_PRIVATE size_t bender_stamp_log_begin(void) {
     bender_stamp_log_depth++;
     return bender_stamp_log_n;
 }
+/* AI-authored (G1 Step 5.4): headers logged so far; a generational minor's
+ * stamps are its marking work (gcstats :minor-marked, the trigger). */
+BENDERGC_PRIVATE size_t bender_stamp_log_count(void) {
+    return bender_stamp_log_n;
+}
 /* After the collection's sweep: zero the stamps it logged. */
 BENDERGC_PRIVATE void bender_stamp_log_end(size_t start) {
-    if ((size_t) -1 == start) return;
+    /* AI-authored (G1 Step 5.4 review item 4): with the log off a partial
+     * collection that traced through old objects leaves their stamps, which
+     * only majors clear; zero them here, O(old), in that diagnostic mode. */
+    if ((size_t) -1 == start) {
+        bender_gen_old_clear_stamps();
+        return;
+    }
     for (size_t i = start; i < bender_stamp_log_n; i++)
         bender_stamp_log[i]->flags &= ~BENDER_MEM_EPOCH_MASK;
     bender_stamp_log_n = start;

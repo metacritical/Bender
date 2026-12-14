@@ -112,6 +112,8 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
     p->live = (int32_t) nslots;
     p->marked = 0;
     int verify = bender_heap_verify_on();
+    /* AI-authored (G1 Step 5.4): a major tenures the survivors. */
+    int tenure = bender_gen_sweep_tenure && exact;
     for (size_t off = 0; off < extent; off += slot) {
         BenderGCObject *obj = (BenderGCObject *) ((char *) BENDER_SLAB_SLOTS(p) + off);
         if (bender_young_page_stamped(obj) || !exact) {
@@ -123,6 +125,10 @@ static int bender_young_page(BenderSlabState *ss, BenderSlabPage *p, BenderYoung
              * frees them. */
             obj->flags &= ~BENDER_MEM_EPOCH_MASK;
 #endif
+            if (tenure && bender_gc_tenurable(obj)) {
+                bender_gen_tenure(obj, p);
+                continue;
+            }
             int kind = (BENDER_MEMORY_STRING == (obj->flags & BENDER_MEM_TYPEBITS)) ? 1 : 0;
 #ifndef BENDER_YOUNG_TEST_PROMOTE_UNLISTED
             obj->data.next = *lists->heads[kind];

@@ -40,6 +40,9 @@ exported symbol changed.
 | `src/include/bender-native-alloc.h` | 125 | AI-authored (Step 2, Goose #13): the exported young bump (`bender_native_young_bump`), the young header and the inline young array generated native code builds (`bender_native_young_array`); layout constants checked by `gc_young_pages.c`; covered by `BENDER_NATIVE_FRAME_VERSION` 2 |
 | `src/core/gc_young_sweep.c` | 270 | AI-authored (Step 1): the young sweep (O(1) reset of a page with no marked object, promotion in place with stamps intact, cursor-aware chain walk) and the teardown walk. Appended last |
 | `src/core/gc_young_verify.c` | 140 | AI-authored (Step 1): `BENDER_HEAP_VERIFY` checks of young pages and the reset-page recheck. Appended last |
+| `src/core/gc_remember.c` | 340 | AI-authored (G1 Step 5): the remembered log (append, overflow, detach into `rem_work`, the end-of-minor filter, the major's per-object assignment) and the child walker `bender_gen_each_child` shared by tracing, the filter and the verifiers (header `gc_gen_barrier.h`); see [gc-generational-step5-design.md](gc-generational-step5-design.md) |
+| `src/core/gc_gen_verify.c` | 320 | AI-authored (G1 Step 5): the verifiers V1 (invariant G) and V2 (completeness) and the `BENDER_HEAP_VERIFY` checks of the generational bits |
+| `src/core/gc_gen_old.c` | 413 | AI-authored (G1 Step 5.4): the tenure predicate and tenure, the major's old-list sweep and log rebuild, the generational minor's log handling and root containers, the teardown splice. Appended last |
 | `src/core/gc_stack_window.c` | 311 | AI-authored, added after the split: 1 MiB value-stack windows, the large tier of `gc_stack.c` (header `gc_stack_window.h`); see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
 
 The later modules are appended at the very end of the amalgamation source

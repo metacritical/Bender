@@ -384,7 +384,8 @@ through `bender_realloc`.
 ### 3.2 Sizing and overflow
 
 - Initial capacity: 1,024 entries (8 KiB on LP64).
-- Cap: `max(65,536, old_blocks / 4)` entries [E]. The log can exceed a
+- Cap: `max(65,536, old_blocks)` entries since 5.4 (revised from
+  `old_blocks / 4`, see C.11 remedy (a); the text below is the original rationale) [E]. The log can exceed a
   quarter of the old generation only when most old objects point at young
   ones. A major is the right response then anyway.
 - **Overflow** (cap reached, or `bender_realloc` failed), revised after
@@ -446,7 +447,7 @@ The tenure predicate `bender_gc_tenurable(h, owner_fiber)` is false for:
 | weak types (`>= TABLE_WEAKK`) | they stay in the weak registry. The minor weak pass needs them unpruned |
 | FUNCENV with `offset != 0` | `offset > 0`: its values live on a fiber stack. `offset < 0`: an unmarshalled env (marsh.c:1001, `env->offset = -offset`), which `bender_env_valid` (fiber.c:1017–1028) can turn into an on-stack env. For any `offset != 0` the union holds `as.fiber`, not `as.values` (gc_mark.c:367–376) |
 | `BENDER_MEM_DISABLED` | always kept and traversed (gc_verify.c:102–106) |
-| `BENDER_MEM_ISOLATED`, or on a proc fiber's lists (`f->proc != NULL`) | Step 4 territory (section 9) |
+| `BENDER_MEM_ISOLATED`, or on a live proc or strict fiber's lists (`f->proc != NULL`) | Step 4 territory (section 9). A dead proc's leftovers move to the global lists and may be tenured by the next major unless ISOLATED (benign: they survived a full trace); see C.13 item 5 |
 
 Everything else is tenurable: STRING, SYMBOL, ARRAY, TUPLE, TABLE, STRUCT,
 BUFFER, FUNCTION, FUNCENV with `offset == 0`, FUNCDEF and RECORD. Large
@@ -1069,7 +1070,7 @@ The open questions were settled as follows:
 | R2 | The inline `bender_abstract_is_record` mask change with an ABI bump | **Yes**, plus regenerated tracked fixtures and the generator's literal ABI guard (1.5) |
 | R3 | FUNCDEF tenurable in 5.4 | **Yes**, tenured only with V1 green on all suites. The reviewer verified that post-birth stores are only the FFI alias and the pre-publication compaction (3.4) |
 | R4 | Tenurable abstracts | **Not in Step 5.** Gate on `:rem-sticky`. Later candidates: abstracts with no `gcmark`, no finalizer, not threaded (the ev.c generic barrier sites must then pass the GC header) |
-| R5 | Log cap `max(64 Ki, old_blocks / 4)`, overflow to major | **Accepted**, with the overflow rules of 3.2 (bit cleared on a failed append, no logging while overflowed, the check inside the minor entry points, an authoritative rebuild) |
+| R5 | Log cap `max(64 Ki, old_blocks / 4)`, overflow to major | **Accepted**, then revised in 5.4 to `max(64 Ki, old_blocks)` (C.11), with the overflow rules of 3.2 (bit cleared on a failed append, no logging while overflowed, the check inside the minor entry points, an authoritative rebuild) |
 | R6 | The compile-active full trace for minors | **Dropped** (4.1). Gated on V2 green over boot and `make test` |
 | R7 | Listed tenure on the second survival | **Second survival** (AGED bit) |
 | R8 | Aging applies to every page with live > 0 | **Every live page** |
@@ -1211,6 +1212,368 @@ place where the code differs from, or refines, the text above.
    build cannot be reproduced.
 7. **Old-list accounting** (`old_blocks`, `old_bytes`, `old_large_bytes`)
    and `rem_peak` exist but nothing reports them to `gcstats` yet.
+
+### C.8 Required items for 5.4 from the post-merge review of 5.0–5.3
+
+The review was independent and done by Opus (an AI reviewer) on master
+51b986ae8. The coordinator asked for these items to be folded into the 5.4
+work and recorded here; the 5.4+ implementation notes follow in C.9.
+
+#### Must fix before or with 5.4
+
+1. Longjmp and major insurance (gc_remember.c:121-166):
+   - Keep the detached work list in `ss` (`rem_work`, `rem_work_count`). A major frees it and clears `rem_detached`.
+   - `bender_gc_rem_drop` sets `rem_overflow = 1`. The authoritative rebuild clears it, unless the rebuild itself overflowed.
+   - Both `bender_collect_minor` and `bender_collect_fiber_minor` run `bender_collect()` when `rem_overflow || rem_detached`, next to `promotion_due`.
+   - Add a `NO_DETACHED_MAJOR` mutant and a test that longjmps out of a minor.
+2. native_link.c:153-160: on the FFI alias undo path, call `bender_gc_gen_barrier_container(&d->gc)` after `*d = saved`.
+3. vm.c:2771-2780: move `vm_commit()` inside the non-immediate branch of SET_UPVALUE. This is optional and costs little.
+4. Generic `bender_gc_barrier` has no OLD test. Add an assert or comment that callers pass only abstract payloads.
+5. `bender_table_init_raw`: zero `gc.flags` explicitly, because `bender_gc_touch` reads it.
+6. Add the captured-state leaf (`tools/native-captured-state-leaf.ben:155`, `v[4] = s[2]`) to the planned `as.values[` emitter check.
+7. DROP_ENV_PROTO: keep the barriers and drop the mutant. Optionally add a HEAP_VERIFY assert `!(fiber->env->gc.flags & OLD)` at the three sites.
+8. Release note or module-load ABI check: `bender_abstract_is_record` and `bender_abstract_gcobject` are inline in bender.h:2621. Prebuilt modules compiled against ABI-1 headers would misclassify records once REMEMBERED or AGED is set.
+
+#### V2 before 5.4 (closure check plus V1 is sufficient, with these changes)
+
+- Wire V2 in after marking and the deferred and env-queue drains, before the weak pass and the sweep (`BENDER_GC_VERIFY_OLD_HOLDERS`).
+- The list walk must cover every list a minor sweeps: orphan and retired chains, parked lists, and proc fiber lists.
+- Confirm that a FULL-mode fiber minor stamps other owners' objects. Otherwise restrict the non-old pass to the swept owner, so it gives no false positives.
+- Derive the marker's children from the walker (`bender_gen_each_child`), or add a parity test. Add an edge-drop mutant (proto or funcdef defs) and a `NO_LOG_TRACE` mutant.
+- In generational minors, replace `gc_verify.c`'s minor verifier, which treats unmarked holders as dead.
+- Run `bender_gen_verify_complete_count` over the real lists.
+
+#### 5.4 must include
+
+- Mutants: NO_TENURE_LOG, NO_REBUILD, WEAK_OLD, NO_ROOT_CONTAINER, NO_AGING, NO_OLD_STOP, ENV_NEG_OFFSET, NO_OVERFLOW_MAJOR, NO_DETACHED_MAJOR, edge-drop, NO_LOG_TRACE.
+- A run-time native `mkscr` test: a `--native` run with an old scratch array under V1.
+- gcstats keys: :rem-peak, :rem-sticky, :old-blocks, :old-bytes, :old-large-bytes, :minor-marked, and promoted bytes.
+- Old lists:
+  - teardown frees them;
+  - census and heap verify walk them;
+  - the major sweep includes them;
+  - the pre-clear and the stamp log cover them;
+  - any collection that traces through old objects (majors, per-proc) leaves their stamps zeroed;
+  - V1 runs after the rebuild.
+- The `bender_weak_doomed` OLD fix, with the OLD test placed before the reachable test.
+- Root containers: audit gc_roots.c and gc_collect_scoped.c for every C-root container (top_dyns, profile_table, proc_registry, native_leaf_originals, and any others found) and trace each one level deep.
+
+#### Extra gates for 5.4 and 5.5
+
+- `make test` (boot included) under `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 BENDER_HEAP_VERIFY=1`.
+- An ASan run of the gc suites.
+- With `BENDER_GC_GENERATIONAL=0`, gcstats collection counts on binarytrees 16 must equal master's exactly.
+- The million-process gates (K5).
+- The K4 barrier cost on lru and json-serde.
+- One GCC build. The coordinator ran a gcc-16 `-fsyntax-only` check of the 5.0–5.3 amalgamation and headers, and it was clean.
+
+#### Follow-up outside 5.4
+
+The generic barrier's container switch has no FUNCENV case (gc_barrier.c:190), so a detached environment gets no xfb record. This is pre-existing, the same hazard as gmp-scheduler §16.2.
+
+### C.9 Implementation notes for 5.4 (agent-implemented)
+
+Recorded by the implementing agent. Each item is a place where the code
+differs from, or refines, the text above, or answers an item of C.8.
+
+1. **Module.** `src/core/gc_gen_old.c` holds the tenure predicate, tenure,
+   the major's old-list sweep and rebuild, the minor's log handling (begin,
+   mark, verify, end), the teardown splice and the exit-time stamp check.
+   `gc_gen_minor` lives in `BenderVM` (state.h); `bender_gen_minor_begin`
+   sets it, the minor's end and every major's entry clear it.
+2. **Major tenure.** `bender_sweep` sets `bender_gen_sweep_tenure`;
+   `bender_sweep_kind` narrows it per list (globals and plain fibers yes, proc
+   and strict fibers no) and `bender_sweep_list` tenures each marked
+   tenurable survivor with its stamp intact. The young sweep tenures exact
+   survivors the same way. The old-list sweep runs inside
+   `bender_sweep_heaps(1)` after the pending drain and before the heap
+   verifier, so it sees every tenure decision; it is fused with the rebuild
+   (each survivor's REMEMBERED is assigned by `bender_gc_rem_assign`).
+   `old_blocks` is recounted there; `old_bytes` and `old_large_bytes` move
+   with tenure and death, so a surviving old object costs no page lookup (the
+   e1 page-cache test pins the drain's cache ratio, and a page lookup per
+   survivor broke it).
+3. **Log tracing from the walker** (C.8 V2 item 4). A remembered object's
+   children are found by `bender_gen_each_child` and marked through
+   `bender_mark` (depth budget, deferral and the OLD stop apply). The C test
+   adds a parity check: for an array, a tuple, a table and a struct with
+   prototypes, a closure (function, environment, funcdef) and a record, the
+   set the real marker stamps equals the walker's transitive closure. The
+   edge-drop mutant `EDGE_DROP` (the walker skips a table's prototype) is
+   caught by it and by the generational-minor case.
+4. **Non-generational partial collections trace the log.** Per-proc
+   collections and proc-fiber minors still trace fully, through old objects,
+   and they also trace the children of every log entry (and of a work list
+   a longjmp left detached). A log entry can be a dead old object whose
+   non-old children only the log keeps alive; a trace from the roots never
+   reaches them, and freeing them would leave dangling children that the
+   next generational minor (which traces the entry) and V1 would read. This
+   extends 4.1. `bender_collect_process` also runs a major when the log is
+   incomplete.
+5. **Longjmp insurance** (C.8 item 1). The detached work list is
+   `ss->rem_work` / `rem_work_count`; `bender_gc_rem_drop` (major entry)
+   frees it and clears `rem_detached`. The global minor, the fiber minor and
+   `bender_collect_process` run `bender_collect()` when `rem_overflow ||
+   rem_detached`. The C test longjmps out of a generational minor from an
+   abstract's `gcmark` hook; `NO_DETACHED_MAJOR` is caught.
+6. **Root containers** (C.8, 5.4 must include). Audit of `gc_roots.c` and
+   `gc_collect_scoped.c`: the only GC containers marked as C roots and
+   mutated by C code are `top_dyns`, `profile_table`, `proc_registry` and
+   `native_leaf_originals`; each is traced one level deep at every
+   generational minor. The other roots are C arrays of values (the root
+   array, shadow roots, compiler state, ev queues, the park list, xfb
+   entries) whose values are marked directly, the immutable code cache, and
+   gcrooted tables mutated through `bender_table_put` (`abstract_registry`,
+   `record_types`). V1 exempts the four containers, since a raw store into
+   them is legal by design and invariant G does not cover them.
+7. **V2 wiring** (C.8 V2). `bender_gen_minor_verify` runs after marking and
+   the drains, before the weak pass and the sweep, and replaces
+   `gc_verify.c`'s minor verifier in generational minors under
+   `BENDER_GC_VERIFY` or `BENDER_GC_VERIFY_OLD_HOLDERS`. Its walk covers the
+   globals, every census fiber's three lists (proc fibers and dead but
+   unswept fibers, whose retired chains stay on them), the old lists and
+   every young chain including the orphans; `sweep_pending` is empty outside
+   a sweep and the quarantine holds only dead objects. A FULL-mode fiber
+   minor calls `bender_mark_roots`, so it stamps other owners' reachable
+   objects too and the non-old pass needs no owner restriction.
+8. **Stamp check at exits.** A non-generational partial collection stamps
+   old objects until its stamp-log end, so the heap verifier's "no stamp on
+   an old object" check runs at every collection's exit
+   (`bender_gen_verify_unstamped`); inside a generational minor any old stamp
+   is still rejected.
+9. **Equivalent mutants.** `ENV_NEG_OFFSET` cannot be caught: every marked
+   environment goes through `bender_env_maybe_detach` right after its stamp,
+   which turns a negative offset into a positive one or into an empty
+   detached environment, so no environment with a negative offset is marked
+   at a sweep and the two predicates decide alike. The predicate stays
+   `offset == 0`. `DROP_ENV_PROTO` is removed and its barriers kept (C.8
+   item 7). `NO_TENURE_LOG` and `NO_AGING` belong to 5.5: majors rebuild the
+   log, and minors tenure only from 5.5.
+10. **Review items 2-8.** The FFI alias undo logs an old funcdef
+    (native_link.c); `JOP_SET_UPVALUE` commits only for a non-immediate
+    value; the generic barrier documents that it takes abstract payloads
+    only; `bender_table_init_raw` zeroes the header; the Makefile's
+    `test-gc-gen-barrier` rejects emitted `as.values[...] =` stores and pins
+    the captured-state leaf's one environment store (`v[4] = s[2]`, a
+    number); the ABI consequence of the inline record test is a CHANGELOG
+    note.
+11. `promoted-bytes` counts tenure at majors too; `bender_debug_find` scans
+    the old object list for funcdefs.
+12. **A cheaper rebuild** (after the first A/B). Reassigning REMEMBERED on
+    every old object at every major (4.6 step 6) walked every child of the
+    whole old generation at each major: about 3 M instructions per major for
+    the boot image's 12 K old objects, +17 M instructions (+5% to +19%) on
+    the short micro rows, whose timing loop runs a major per iteration. The
+    rebuild now walks every old object only when invariant G may be broken
+    at the major's entry (the log overflowed, or a minor holding it never
+    finished). Otherwise an old object without REMEMBERED has only old
+    children, and no object turns non-old during a major, so only the
+    objects this major tenured (they precede the entry heads of the old
+    lists, since tenure prepends) and the remembered ones are walked. The
+    `NO_REBUILD` mutant is still caught; the overflow tests exercise the
+    full walk.
+13. **The OLD stop after the marked test.** Each marker tests OLD after its
+    already-marked test (the string and buffer markers gained that test), so
+    the stop runs once per object rather than once per edge; an old object
+    is never stamped in a generational minor, so the order changes nothing
+    there. Its switch shares a thread-local block with the epoch
+    (`bender_gc_mark_state`). With both changes a major on the boot heap
+    costs about 4.3 M instructions against 3.8 M at the base (was 4.7 M);
+    the rest is the old-list sweep and clear passes.
+
+### C.11 Measurements of 5.4, and kill criterion K5 (agent-measured)
+
+Measured by the implementing agent on 2026-12-14, base `73be1264e` against
+the 5.4 commit, on a shared 16 GB machine with load 10-30 (instructions
+retired are the gate; wall time and the lane rows' RSS are noisy). Native
+rows are `--native --no-auto-pgo` AOT images run with `BENDER_NO_PROFILE=1`;
+gcstats come from the same runs. The trigger is unchanged in 5.4 (that is
+5.6), so peak RSS is not expected to fall yet.
+
+| row | mode | base insns | 5.4 insns | ratio | base RSS MB | 5.4 RSS MB | majors | minors | fiber minors | tenured |
+|---|---|---:|---:|---:|---:|---:|---|---|---|---:|
+| binarytrees 16 | native | 13.07 G | 12.21 G | 0.934 | 118.5 | 115.5 | 3/3 | 2/2 | 10/10 | 414105 |
+| binarytrees 16 | interp | 23.59 G | 22.98 G | 0.974 | 119.0 | 112.2 | 3/3 | 2/2 | 10/10 | 415837 |
+| binarytrees-records 16 | native | 12.00 G | 11.11 G | 0.926 | 79.8 | 79.1 | 2/2 | 2/2 | 10/10 | 405220 |
+| binarytrees-records 16 | interp | 23.62 G | 22.52 G | 0.953 | 77.4 | 77.3 | 2/2 | 2/2 | 10/10 | 405310 |
+| merkletrees 16 | native | 16.44 G | 14.84 G | 0.903 | 150.4 | 145.1 | 2/2 | 2/2 | 10/10 | 405175 |
+| merkletrees 16 | interp | 28.20 G | 26.43 G | 0.937 | 152.4 | 145.6 | 2/2 | 2/2 | 10/10 | 405199 |
+| merkletrees-records 16 | native | 17.99 G | 15.63 G | 0.869 | 95.7 | 94.5 | 3/3 | 3/3 | 15/15 | 415936 |
+| merkletrees-records 16 | interp | 36.85 G | 34.19 G | 0.928 | 92.5 | 94.5 | 3/3 | 3/3 | 15/15 | 413852 |
+| lru 1000 1e7 | native | 91.34 G | 91.48 G | 1.002 | 30.3 | 29.9 | 49/49 | 10/9 | 29/29 | 60792 |
+| lru-records | native | 77.45 G | 77.17 G | 0.996 | 29.4 | 28.6 | 58/58 | 23/22 | 43/43 | 69804 |
+| json-serde | native | 12.19 G | 12.15 G | 0.997 | 74.3 | 76.5 | 2/2 | 0/0 | 3/3 | 287316 |
+| nbody 8e6 | native | 27.38 G | 27.38 G | 1.000 | 11.6 | 11.3 | 0/0 | 0/0 | 0/0 | 0 |
+| nbody-records | native | 171.43 G | 171.52 G | 1.001 | 11.6 | 11.5 | 0/0 | 0/0 | 0/0 | 0 |
+
+K4 (barrier cost): lru +0.16%, lru-records -0.36%, json-serde -0.34%, all
+within the +1% budget. `BENDER_GC_GENERATIONAL=0` (an amalgamation build
+with the switch) reproduces the base's gcstats exactly on binarytrees 16
+(interpreter): 3 majors, 2 minors, 10 fiber minors, 15 pauses, 2108988
+blocks, 417264 live blocks, 7247 heap pages.
+
+**After the major-cost fixes and the merge of master** (C.9 items 12-13,
+tip `663a128a1` against the same base): total instructions over the 11
+extended programs, the four record variants and the 9 micro rows (native
+and interpreter) 0.9854 of the base. Tree rows 0.870-0.967; lru, json-serde,
+nbody, sha256 and the numeric rows within +-0.6%. The short micro rows stay
++1% to +8% (fibonacci, parse_integers, mandelbrot, quicksort, pi_sum
+native): each runs about 100 M instructions with five majors, and the first
+major's tenure and log rebuild over the boot heap (about 3 M instructions,
+once) plus the old-list sweep and clear (about 0.5 M per major) are a fixed
+cost there. A major on the boot heap costs 4.3 M instructions against 3.8 M
+at the base. Peak RSS is unchanged within noise, as expected before 5.6.
+
+**The million-process gates (K5).**
+
+| gate | base majors | 5.4 majors | base peak RSS | 5.4 peak RSS | note |
+|---|---:|---:|---:|---:|---|
+| rss-flat 100K / 200K / 400K | 48 / 92 / 181 | 48 / 92 / 181 | 31.4 / 31.6 / 31.3 MB | 31.2 / 31.2 / 31.1 MB | flat, instructions within 2% |
+| spawn-exit 200K | 3 | 3 | 378 MB | 376 MB | |
+| density 1M (lanes-1m-regression) | 31 | 31 | 1836 MB | 1831 MB | |
+| wave 1M, BENDER_LANES=11 | 29 | 29 | 1.04-1.46 GB | 1.37-1.72 GB | RSS varies run to run (3 runs each) |
+| wave 1M, BENDER_LANES=0 | **4** | **7** | 1.04-1.54 GB | 0.88-1.84 GB | majors stable over 3 runs each; RSS and instructions vary with load |
+
+**K5 fires on the wave's major count.** The cause is measured: at the end
+of the 5.4 run, gcstats report 1.60 M old objects and a remembered log of
+400454 entries, exactly the cap `max(64 Ki, old_blocks / 4)` of R5. Each
+waiting proc's closure environment holds its successor's proc handle, an
+abstract, which is never old (R4), so every tenured environment is a
+sticky log entry. The log reaches the cap, the rebuild overflows, and
+every following partial collection runs as a major (design 3.2). With
+the cap lifted (an amalgamation build with `-DBENDER_GEN_TEST_REM_CAP=4000000`)
+the same run makes 4 majors, as the base does, with a log of 574256
+entries, all sticky. So the extra majors come from decisions R4 and R5
+together, not from a defect of the 5.4 code: an overflow of the log by
+never-old children is not repaired by a major, whose rebuild overflows
+again.
+
+**Gates run on 5.4** (all green unless noted): clang `make -k test`
+(exit 0, the new mutants and checks of `test-gc-gen-barrier` included);
+`make test-callgraph-golden` (542 cases byte-identical); every
+`test/suite-gc-*.ben` under `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1
+BENDER_HEAP_VERIFY=1`; the same 22 suites with an ASan build (amalgamation,
+`-fsanitize=address -mllvm -asan-stack=0`), arena off and on;
+`test-gc-gen-barrier` and its cap-8 build under ASan, arena off and on
+(`test-gc-young-pages` cannot run under ASan at any commit: its native
+cursor case needs the inline young birth, which `BENDER_ARENA_ASAN` builds
+switch off in `bender_young_native_cursor`); heap-verify runs (with V1 and
+V2) of binarytrees, merkletrees and lru, array and record variants, VM and
+native, arena off and on; `test-gc-gen-native-mkscr` (native scratch tuple
+into an old array under the verifiers, generated-C mutant caught); a gcc-16
+`-fsyntax-only` compile of `build/c/bender.c` (no errors, no warning in the
+GC modules).
+
+Following the coordinator's rule (a fired kill criterion stops the work),
+5.5-5.7 are not implemented. Candidate remedies for the strong-tier review:
+(a) revise R5 so that the cap is at least the old generation
+(`max(64 Ki, old_blocks)`, 8 bytes per old object at most), since an
+overflow caused by sticky entries cannot be repaired by a major; (b) revise
+R4 and make proc handles (or abstracts without a `gcmark`) tenurable;
+(c) the design's K5 action, restricting generational marking to the root
+fiber and `ev/go` fibers until Step 4, which does not help this row, whose
+closures are allocated by the root fiber.
+
+### C.12 K5 resolved by remedy (a); follow-ups (agent-measured)
+
+**Decision (coordinator, 2026-12-15).** Remedy (a) of C.11: the remembered
+log's cap is `max(64 Ki, old_blocks)` by default (gc_remember.c). The log
+dedupes by the REMEMBERED bit, so it never holds more than the old
+generation; overflow now happens only when a grow fails.
+
+**K5 rerun** (tip `a00fb5228`, base `73be1264e`, both measured in the same
+session at load about 6-10; instructions for the lane rows depend on
+scheduling):
+
+| gate | base majors | tip majors | base peak RSS | tip peak RSS | base insns | tip insns |
+|---|---:|---:|---:|---:|---:|---:|
+| rss-flat 100K | 48 | 48 | 31.1 MB | 31.0 MB | 4.42 G | 4.36 G |
+| rss-flat 200K | 92 | 92 | 31.2 MB | 31.2 MB | 8.64 G | 8.61 G |
+| rss-flat 400K | 181 | 181 | 31.3 MB | 31.0 MB | 17.37 G | 17.52 G |
+| spawn-exit 200K | 3 | 3 | 377 MB | 374 MB | 3.89 G | 3.88 G |
+| wave 1M, LANES=0 (2 runs each) | 4, 4 | 4, 4 | 1.89, 1.86 GB | 1.81, 1.87 GB | 22.0, 22.5 G | 22.9, 22.3 G |
+| wave 1M, LANES=11 (2 runs each) | 29, 29 | 29, 29 | 2.10, 2.16 GB | 2.02, 2.09 GB | 42.9, 41.9 G | 44.6, 42.5 G |
+| density 1M | 31 | 31 | 1.84 GB | 1.89 GB | 49.4 G | 47.0 G |
+
+The wave is back to the base's 4 majors. Its log holds 574256 entries, all
+sticky (old closures holding proc handles); the vector grows by doubling
+to 1048576 entries, so the bigger log costs **8 MiB** at 1M procs, and up
+to 16 MiB for the duration of a minor, while the detached log and the new
+one coexist. Peak RSS of the wave and density rows is within their
+run-to-run spread (C.11's lower base wave numbers were taken at load
+20-30).
+
+**Follow-up (b), recorded, not done:** make proc handles, or abstracts with
+no `gcmark`, no finalizer and not threaded, tenurable (decision R4). That
+would shrink the sticky set the wave keeps in the log and the work each
+minor spends tracing it. The ev.c generic-barrier sites must then pass the
+abstract's GC header (2.3).
+
+**Micro-row fixed cost, examined and left as is.** On the boot heap a major
+costs about 4.3 M instructions against 3.8 M at the base (21 majors in a
+row, slope). The candidates were weighed: skipping the old-list stamp
+clear in the major's pre-clear saves about 50 K instructions per major (a
+four-instruction loop over 12 K old objects), a tenth of the excess, at
+the price of a dirty flag fed from three stamp-log paths; pre-tenuring the
+boot heap at image load would move the first major's tenure and log walk
+to every process start, including the programs that never collect. The
+startup itself varies by about 4 M instructions from run to run in these
+measurements (57-66 M with no collection, in both builds and in a
+`BENDER_GC_GENERATIONAL=0` build of the tip), which is the same size as
+the short rows' remaining +2% to +8%. The cause stays as C.11 states it:
+the old-list sweep and clear (about 0.5 M per major) on rows of about
+100 M instructions with five majors each.
+
+**Final A/B** (tip `843fb2ec4`, code identical to `a00fb5228`, against
+`73be1264e`; 11 extended programs, 4 record variants and 9 micro rows,
+native and interpreter): total instructions 0.9875 (707.0 G against
+716.0 G). binarytrees 0.938-0.956, merkletrees 0.880-0.953 (array and
+record variants, native and interpreter); lru +0.8 to +0.9%, coro-prime-sieve
++1.5% (no collection runs in it; within its run-to-run spread),
+everything else within +-0.4% except the short micro rows: fibonacci
+1.046 / 1.023, parse_integers 1.054 / 1.078, mandelbrot 1.066 / 1.045,
+quicksort 1.026 / 1.022, pi_sum 1.021 / 1.001 (native / interpreter), with
+the cause above. Peak RSS unchanged within noise (5.6 has not landed).
+
+**Gates on the final tip.** The full `make -k test < /dev/null` under `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 BENDER_HEAP_VERIFY=1`, with `src/boot/boot.ben` touched so the boot image was regenerated under the verifiers: exit 0, all 290 suites, the C tests and all 16 mutants of `test-gc-gen-barrier` caught. Also green on this tip: every
+`test/suite-gc-*.ben` under the three verifier switches, the heap-verify
+runs (24 of 24), `test-gc-gen-native-mkscr` (mutant caught) and
+`make test-callgraph-golden` (542 cases byte-identical).
+
+### C.13 Fixes from the independent review of 5.4 (agent-implemented)
+
+The review of tip `73594786e` (independent, Opus) approved 5.4 with these
+required changes; each is its own commit.
+
+1. **A longjmp out of a major** (should-fix). `bender_gc_rem_drop` empties
+   the log at the major's entry without setting `rem_overflow`, unlike the
+   C.8 item 1 text; C.9 item 5 did not record that. A raw longjmp before the
+   old-list sweep then left an empty log with stale bits and no insurance
+   flag, and the next collection could be a generational minor. Fixed in
+   `bender_gen_major_begin`: after computing `full`, it sets `rem_detached`
+   (not `rem_overflow`, which would stop `bender_gc_remember`, so a barrier
+   during the major would no longer set REMEMBERED and the targeted rebuild
+   would miss that holder); the old-list sweep clears it. Every partial
+   collection then runs as a major, whose rebuild is full. Test:
+   `test_major_longjmp` in `test-gc-gen-barrier`.
+2. **The log walked while it grows** (should-fix). The non-generational
+   partial collections traced `ss->rem` through a pointer and count taken
+   once, while abstract `gcmark` hooks may append to and reallocate it. The
+   walk re-reads both on every step.
+3. **Entries appended between detach and filter** (doc). The filter keeps
+   them although that minor did not trace their children. Recorded in
+   `bender_gc_rem_filter`: only a barrier run by a `gcmark` hook or a
+   finalizer during the collection appends there; in 5.4 minors tenure
+   nothing.
+4. **`BENDER_GC_STAMP_LOG=0` with `BENDER_HEAP_VERIFY=1`** (nit) aborted:
+   with the log off, a partial collection that traced through old objects
+   left their stamps. `bender_stamp_log_end` now zeroes the old lists'
+   stamps in that diagnostic mode (O(old) per partial collection).
+5. **"Never tenured" wording** (doc). Proc and strict fibers' own lists are
+   never tenured, but a dead proc's leftovers move to the global lists and
+   the next major may tenure them unless ISOLATED. That is benign (they
+   survived a full trace, and only majors free old objects, as before for
+   leftovers on old-age pages); 3.4 and `bender_sweep_kind` now say so.
 
 ## Appendix B. Changelog
 

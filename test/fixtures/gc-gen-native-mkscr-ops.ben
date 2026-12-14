@@ -1,0 +1,16 @@
+# AI-authored module of test/fixtures/gc-gen-native-mkscr.ben: an FFI alias
+# whose struct argument is passed as a scratch tuple, and the loop that the
+# native executor runs over it.
+(compwhen (dyn 'ffi/native)
+  (comptime (ffi/context (os/getenv "BENDER_GEN_MKSCR_LIB") :lazy true)))
+
+(def pair-type (ffi/struct :string :int))
+(ffi/defbind-alias gen_mkscr_len_sum len-sum :int [pair pair-type])
+
+(defn scratch-loop [n]
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (+= total (len-sum [(string "s" i) i]))
+    (++ i))
+  total)

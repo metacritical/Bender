@@ -1,60 +1,156 @@
 # suite-gc-gen-barrier.ben -- G1 Step 5 (docs/internals/gc-generational-step5-design.md
 # section 6.2), AI-authored.
 #
-# Commit 5.3 part: the :old-object key of debug/page-info and the store paths
-# with nothing tenured. Nothing sets the OLD bit before Step 5.4, so every
-# value reads :old-object false, before and after collections, and every
-# store path keeps its value. The tenure-dependent half of each case (tenure
-# the holder with gccollect, store a young value, two fiber minors, churn,
-# read back) is added with 5.4; until then the forged-OLD C test
-# (make test-gc-gen-barrier) covers the barrier itself.
+# Each case builds a holder, tenures it with a major (majors tenure every
+# tenurable survivor), checks :old-object, stores a young value through one
+# store path, runs two generational fiber minors, churns young allocation so
+# freed slots are reused, and reads the value back. Run with
+# BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 BENDER_HEAP_VERIFY=1 the
+# verifiers V1 and V2 check every minor on the way. The mutants of each rule
+# live in the C test (make test-gc-gen-barrier).
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
 (defn old-object? [x] (get (debug/page-info x) :old-object))
 
-(def holders
-  {:array @[1 2]
-   :table @{:a 1}
-   :tuple [1 @[]]
-   :struct {:a @[]}
-   :string (string "fresh" (os/getpid))
-   :buffer @"buf"
-   :function (fn [] old-object?)
-   :fiber (fiber/new (fn [] 1))})
+(defn minors! []
+  (debug/collect-fiber (fiber/current))
+  (debug/collect-fiber (fiber/current)))
 
-(eachp [k v] holders
-  (assert (= false (old-object? v)) (string "fresh " k " is not old")))
+(defn churn! []
+  (dotimes [i 4000] (array i (string i) [i]))
+  nil)
 
-(assert (nil? (get (debug/page-info 1) :old-object)) "immediates have no :old-object")
+(defn tenure! [x]
+  (gccollect)
+  (assert (old-object? x) "a major tenures the holder")
+  x)
 
-(gccollect)
-(eachp [k v] holders
-  (assert (= false (old-object? v)) (string k " is not old after a major (5.3: nothing tenures)")))
+(defn survives! [what read expected]
+  (minors!)
+  (churn!)
+  (assert (deep= (read) expected) (string what " survives two minors and churn")))
 
-# Every store path of design 2.3 keeps its value across collections.
-(def arr @[])
-(def tab @{})
-(defn make-counter [] (var n @[]) [(fn [v] (set n v)) (fn [] n)])
-(def [set-n get-n] (make-counter))
-(gccollect)
-(array/push arr @[:pushed])
-(put arr 0 @[:put])
-(array/insert arr 1 @[:inserted])
-(put tab :k @[:table])
-(table/setproto tab @{:proto @[:proto]})
-(set-n @[:upvalue])
-(def child-env (fiber/getenv (fiber/new (fn [] 1) :p)))
-(debug/collect-fiber (fiber/current))
-(debug/collect-fiber (fiber/current))
-(repeat 2000 @[1 2 3])
-(gccollect)
-(assert (deep= (arr 0) @[:put]) "array put survives")
-(assert (deep= (arr 1) @[:inserted]) "array insert survives")
-(assert (deep= (tab :k) @[:table]) "table put survives")
-(assert (deep= ((table/getproto tab) :proto) @[:proto]) "setproto survives")
-(assert (deep= (get-n) @[:upvalue]) "upvalue set survives")
-(assert (= (curenv) (table/getproto child-env)) "a :p fiber env is proto-linked")
-(assert (= false (old-object? arr)) "nothing is old in 5.3")
+# Fresh objects are not old; immediates have no :old-object.
+(let [fresh @[1 2]]
+  (assert (= false (old-object? fresh)) "a fresh array is not old")
+  (assert (nil? (get (debug/page-info 1) :old-object)) "immediates have no :old-object"))
+
+# Every tenurable class turns old at a major.
+(let [holders {:array @[1 2] :table @{:a 1} :tuple [1 @[]] :struct {:a @[]}
+               :string (string "fresh" (os/getpid)) :buffer @"buf"
+               :function (fn [] old-object?)}]
+  (gccollect)
+  (eachp [k v] holders
+    (assert (old-object? v) (string k " is old after a major"))))
+
+# Never-old classes stay young (design 3.4).
+(let [fib (fiber/new (fn [] 1))
+      ch (ev/chan 1)
+      wk (table/weak-keys 1)]
+  (gccollect)
+  (assert (= false (old-object? fib)) "a fiber is never old")
+  (assert (= false (old-object? wk)) "a weak table is never old")
+  (assert (= false (old-object? ch)) "an abstract is never old"))
+
+# Array paths: put, push, bulk push, insert, fill and concat.
+(let [arr (tenure! @[nil nil])]
+  (put arr 0 @[:put])
+  (array/push arr @[:pushed])
+  (array/push arr @[:bulk1] @[:bulk2])
+  (array/insert arr 1 @[:inserted])
+  (array/concat arr [@[:concat]])
+  (survives! "array stores" (fn [] (map (fn [x] (when x (first x))) arr))
+             @[:put :inserted nil :pushed :bulk1 :bulk2 :concat]))
+(let [arr (tenure! @[nil nil nil])]
+  (array/fill arr @[:fill])
+  (survives! "array/fill" (fn [] (arr 2)) @[:fill]))
+
+# Table paths: put and table/setproto.
+(let [tab (tenure! @{:k nil})]
+  (put tab :k @[:table])
+  (put tab (string "key" (os/getpid)) @[:fresh-key])
+  (table/setproto tab @{:proto @[:proto]})
+  (survives! "table put" (fn [] (tab :k)) @[:table])
+  (survives! "table fresh key" (fn [] (tab (string "key" (os/getpid)))) @[:fresh-key])
+  (survives! "table/setproto" (fn [] ((table/getproto tab) :proto)) @[:proto]))
+
+# Record :value store.
+(defrecord GenPair [l r])
+(let [rec (tenure! (GenPair nil nil))]
+  (put rec :l @[:record])
+  (survives! "record put" (fn [] (get rec :l)) @[:record]))
+
+# Upvalue set on a detached environment (JOP_SET_UPVALUE).
+(defn make-cell [] (var n nil) [(fn [v] (set n v)) (fn [] n)])
+(let [[set-n get-n] (make-cell)]
+  (tenure! set-n)
+  (set-n @[:upvalue])
+  (survives! "upvalue set" get-n @[:upvalue]))
+
+# The scratch tuple: its frame-slot array is reused by the second mkscr,
+# after a major in between has tenured it.
+(def scratch-twice
+  (asm '{:arity 2 :slotcount 4
+         :bytecode @[(ldn 2) (push 0) (mkscr 3 2) (push 3) (call 0 1)
+                     (push 0) (mkscr 3 2) (ret 3)]}))
+(let [box @[]
+      out (scratch-twice @[:first]
+                         (fn [a] (gccollect) (array/push box (old-object? a)) @[:second]))]
+  (assert (= true (box 0)) "the scratch array is old before its reuse")
+  (put box 0 out)
+  (survives! "scratch tuple" (fn [] (first (box 0))) @[:second]))
+
+# Born-holding: a large tuple of young strings held by an old array.
+(let [arr (tenure! @[])]
+  (array/push arr (tuple ;(map (fn [i] (string "s" i)) (range 100))))
+  (survives! "large tuple of young strings" (fn [] ((arr 0) 99)) "s99"))
+
+# Unmarshal into a fresh graph stored in an old table.
+(let [tab (tenure! @{})]
+  (put tab :graph (unmarshal (marshal @{:a @[1 2 @"three"]})))
+  (survives! "unmarshalled graph" (fn [] (tab :graph)) @{:a @[1 2 @"three"]}))
+
+# Holders of never-old objects stay remembered and keep them alive.
+(let [tab (tenure! @{})]
+  (put tab :fiber (fiber/new (fn [] (yield @[:fiber]) :done)))
+  (put tab :chan (ev/chan 2))
+  (ev/give (tab :chan) @[:in-chan])
+  (minors!)
+  (churn!)
+  (assert (deep= (resume (tab :fiber)) @[:fiber]) "a fiber held by an old table survives")
+  (assert (deep= (ev/take (tab :chan)) @[:in-chan]) "a channel held by an old table survives")
+  (assert (pos? (get (gcstats) :rem-count)) "the holder of never-old objects stays logged"))
+
+# A weak table entry to an old object survives a minor (design 3.5).
+(let [key (tenure! @[:weak-key])
+      wk (table/weak-keys 2)]
+  (put wk key :present)
+  (minors!)
+  (assert (= :present (get wk key)) "a weak entry to an old key survives minors"))
+
+# An unmarshalled closure whose environment is on a fiber stack (negative
+# offset) is never tenured; its holder can be.
+(let [fib (fiber/new (fn [] (var x @[:captured]) (yield (fn [] x)) x))
+      g (unmarshal (marshal (resume fib)))
+      holder (tenure! @{:g g})]
+  (minors!)
+  (assert (deep= ((holder :g)) @[:captured]) "an unmarshalled on-stack closure survives"))
+
+# gcstats reports the old generation and the log.
+(let [s (gcstats)]
+  (each k [:old-blocks :old-bytes :old-large-bytes :tenured :rem-count :rem-peak
+           :rem-sticky :minor-marked :promoted-bytes]
+    (assert (number? (get s k)) (string "gcstats has " k)))
+  (assert (pos? (s :old-blocks)) "objects are old")
+  (assert (pos? (s :tenured)) "objects were tenured"))
+
+# The OLD stop: a minor does not re-mark a large old tree.
+(let [tree (tenure! (map (fn [i] @[i (string i)]) (range 20000)))
+      before ((gcstats) :minor-marked)]
+  (debug/collect-fiber (fiber/current))
+  (assert (< (- ((gcstats) :minor-marked) before) 20000)
+          "a generational minor stops at old objects")
+  (assert (= 19999 (first (last tree))) "the old tree is intact"))
 
 (end-suite)

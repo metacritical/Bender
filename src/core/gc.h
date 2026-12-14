@@ -330,4 +330,8 @@ size_t bender_gc_attach_bytes(void);
  * less than the attach threshold in total. */
 int bender_gc_fiber_unattached(BenderFiber *f);
 
+/* AI-authored (G1 Step 5.4): the head of this VM's old object list (tenured
+ * objects other than strings and symbols), for heap scans outside the GC. */
+void *bender_gc_old_objects(void);
+
 #endif

@@ -42,8 +42,12 @@ static BenderArray *fresh(void) {
     BenderArray *a=bender_array_n(&sentinel,1);
     bender_gcroot(bender_wrap_array(a));return a;
 }
+/* AI-authored (G1 Step 5.4): the collection in each check may tenure the
+ * array and log it; those generational header bits are the collector's. */
+#define ENSURE_GC_OWNED (BENDER_MEM_OLD|BENDER_MEM_REMEMBERED|BENDER_MEM_AGED)
 static void unchanged(BenderArray *a,Bender *data,int32_t capacity,size_t pressure,uint32_t flags) {
-    assert(!watched && a->data==data && a->count==1 && a->capacity==capacity && a->gc.flags==flags);
+    assert(!watched && a->data==data && a->count==1 && a->capacity==capacity &&
+           (a->gc.flags&~ENSURE_GC_OWNED)==(flags&~ENSURE_GC_OWNED));
     assert(bender_vm.next_collection==pressure && bender_equals(a->data[0],sentinel));
     assert(callbacks==0);
     bender_collect();assert(bender_equals(a->data[0],sentinel));

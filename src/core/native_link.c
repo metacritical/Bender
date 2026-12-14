@@ -31,6 +31,7 @@
 #include "gc.h"
 #include "util.h"
 #include "vector.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* AI-authored: link a generated Tier-A kernel wrapper onto an existing
@@ -163,6 +164,9 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
         bender_free(sm);
         *d = saved;
         d->gc = g;
+        /* AI-authored (G1 Step 5.4, review item 2): d takes its arrays back,
+         * which may hold young values; an old d is logged. */
+        bender_gc_gen_barrier_container(&d->gc);
 #ifdef BENDER_TTFX_SITE_PROFILE
         d->site_profile_id = gid;
 #endif

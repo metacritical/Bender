@@ -83,6 +83,12 @@ static inline BenderSlabPage *bender_barrier_page_for(BenderSlabState *ss, void 
     return bender_slab_page_for(ptr);
 }
 
+/* AI-authored (G1 Step 5.4, review item 4): this generic entry has no
+ * generational (OLD) test. Every container with a GC header goes through a
+ * typed entry (gc_young_pages.c), which tests OLD first; the callers left
+ * here pass an abstract payload (ev.c's thread handles), and abstracts are
+ * never tenured (design 3.4). A caller that passes an old GC object would
+ * lose its remembered-log record. */
 BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
     BENDER_GC_WORK_TICK(work_barrier_calls);
     BenderType t = bender_type(value);

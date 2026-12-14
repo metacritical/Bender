@@ -47,8 +47,13 @@
 #include "gc_gen_barrier.h"
 #endif
 
-/* Initial capacity (8 KiB on LP64) and the cap max(64 Ki, old_blocks / 4)
- * (design 3.2). A test build may pin the cap with -DBENDER_GEN_TEST_REM_CAP. */
+/* Initial capacity (8 KiB on LP64) and the cap max(64 Ki, old_blocks): the
+ * log never holds more than every old object (the REMEMBERED bit dedupes),
+ * so the cap bounds it at 8 bytes per old object and overflows only when a
+ * grow fails. AI-authored (G1 Step 5.4, remedy (a) of appendix C.11): the
+ * design's old_blocks / 4 overflowed on sticky entries (old holders of
+ * never-old proc handles), which a major cannot repair, so every following
+ * collection became a major (wave 1M: 7 majors instead of 4). A test build may pin the cap with -DBENDER_GEN_TEST_REM_CAP. */
 #define BENDER_GEN_REM_INITIAL ((size_t) 1024)
 #define BENDER_GEN_REM_MIN_CAP ((size_t) 65536)
 
@@ -57,8 +62,7 @@ static size_t bender_gen_rem_cap(const BenderSlabState *ss) {
     (void) ss;
     return (size_t) BENDER_GEN_TEST_REM_CAP;
 #else
-    size_t quarter = ss->old_blocks / 4;
-    return quarter > BENDER_GEN_REM_MIN_CAP ? quarter : BENDER_GEN_REM_MIN_CAP;
+    return ss->old_blocks > BENDER_GEN_REM_MIN_CAP ? ss->old_blocks : BENDER_GEN_REM_MIN_CAP;
 #endif
 }
 
@@ -105,30 +109,48 @@ BENDER_API void bender_native_gc_remember(void *gcobject) {
     bender_gc_remember((BenderGCObject *) gcobject);
 }
 
-/* Major start (design 4.6 step 1): forget the entries; the bits are
- * reassigned by the rebuild. */
+/* Major start (design 4.6 step 1): forget the entries and any work list a
+ * minor left detached (a longjmp out of it, review item 1); the bits are
+ * reassigned by the rebuild (bender_gc_rem_assign). */
 void bender_gc_rem_drop(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-    if (NULL != ss) ss->rem_count = 0;
+    if (NULL == ss) return;
+    ss->rem_count = 0;
+    bender_free(ss->rem_work);
+    ss->rem_work = NULL;
+    ss->rem_work_count = 0;
+    ss->rem_detached = 0;
 }
 
-/* Minor start (design 3.3): hand the log to the caller as the work list and
- * install an empty one. rem_detached stays set until bender_gc_rem_filter
- * has installed the new log, so a longjmp out of the minor leaves the next
- * collection to be a major (the design's insurance, kept apart from
- * rem_overflow so that tenure logging during the minor still appends). The
- * caller frees the work list with bender_gc_rem_filter. */
-BenderGCObject **bender_gc_rem_detach(size_t *count) {
+/* Minor start (design 3.3): move the log to ss->rem_work, the minor's work
+ * list, and install an empty one. rem_detached stays set until
+ * bender_gc_rem_filter has installed the new log, so a longjmp out of the
+ * minor leaves the next collection to be a major (the design's insurance,
+ * kept apart from rem_overflow so that tenure logging during the minor still
+ * appends). The work list stays in ss, where a major frees it. */
+void bender_gc_rem_detach(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-    *count = 0;
-    if (NULL == ss) return NULL;
-    BenderGCObject **work = ss->rem;
-    *count = ss->rem_count;
+    if (NULL == ss) return;
+    bender_free(ss->rem_work);
+    ss->rem_work = ss->rem;
+    ss->rem_work_count = ss->rem_count;
     ss->rem = NULL;
     ss->rem_count = 0;
     ss->rem_cap = 0;
     ss->rem_detached = 1;
-    return work;
+}
+
+/* 1 if h holds a non-old child that can never be tenured (design 3.4,
+ * gcstats :rem-sticky). */
+static int bender_gen_child_never_old(void *ctx, BenderGCObject *holder, BenderGCObject *child) {
+    (void) ctx;
+    (void) holder;
+    if (child->flags & BENDER_MEM_OLD) return 0;
+    int32_t type = child->flags & BENDER_MEM_TYPEBITS;
+    return type == BENDER_MEMORY_FIBER || type == BENDER_MEMORY_ABSTRACT ||
+           type == BENDER_MEMORY_THREADED_ABSTRACT || type >= BENDER_MEMORY_TABLE_WEAKK ||
+           (child->flags & (BENDER_MEM_DISABLED | BENDER_MEM_ISOLATED)) != 0 ||
+           (type == BENDER_MEMORY_FUNCENV && ((BenderFuncEnv *) child)->offset != 0);
 }
 
 /* Keep h (bit set, appended to the new log) if it still holds a non-old
@@ -136,7 +158,10 @@ BenderGCObject **bender_gc_rem_detach(size_t *count) {
 static void bender_gen_rem_keep_or_clear(BenderSlabState *ss, BenderGCObject *h) {
 #ifndef BENDER_GEN_TEST_FILTER_DROP_ALL
     if (!ss->rem_overflow && bender_gc_holder_has_young(h)) {
-        if (bender_gen_rem_append(ss, h)) return;
+        if (bender_gen_rem_append(ss, h)) {
+            if (bender_gen_each_child(h, bender_gen_child_never_old, NULL)) ss->rem_sticky++;
+            return;
+        }
         ss->rem_overflow = 1;
     }
 #else
@@ -146,23 +171,53 @@ static void bender_gen_rem_keep_or_clear(BenderSlabState *ss, BenderGCObject *h)
 }
 
 /* End of minor (design 3.3): filter the detached work list and everything
- * appended during the minor, after every tenure decision. Frees work. */
-void bender_gc_rem_filter(BenderGCObject **work, size_t count) {
+ * appended during the minor, after every tenure decision. Frees the work
+ * list and clears rem_detached. */
+void bender_gc_rem_filter(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-    if (NULL == ss) {
-        bender_free(work);
-        return;
-    }
+    if (NULL == ss) return;
+    BenderGCObject **work = ss->rem_work;
+    size_t count = ss->rem_work_count;
     BenderGCObject **mid = ss->rem;
     size_t mid_count = ss->rem_count;
+    ss->rem_work = NULL;
+    ss->rem_work_count = 0;
     ss->rem = NULL;
     ss->rem_count = 0;
     ss->rem_cap = 0;
+    ss->rem_sticky = 0;
     for (size_t i = 0; i < count; i++) bender_gen_rem_keep_or_clear(ss, work[i]);
+    /* AI-authored (5.4 review item 3): the `mid` entries were appended after
+     * the detach, so this minor never traced their children; keeping them is
+     * sound because nothing can append between the detach and the sweep
+     * except a barrier run by an abstract's gcmark hook (or a finalizer)
+     * during this collection. Only a young value stored by such a hook,
+     * reachable only through that old holder and not otherwise marked,
+     * could be freed while its holder stays logged; no in-tree hook stores
+     * a fresh young value into an old object. In 5.4 minors tenure nothing,
+     * so tenure logging does not append here; from 5.5 a tenured holder's
+     * children are all marked (it was marked), which makes keeping it sound. */
     for (size_t i = 0; i < mid_count; i++) bender_gen_rem_keep_or_clear(ss, mid[i]);
     bender_free(work);
     bender_free(mid);
     ss->rem_detached = 0;
+}
+
+/* The major rebuild for one old object (design 4.6 step 6): REMEMBERED is
+ * assigned, set with an append when h holds a non-old child, cleared
+ * otherwise. The caller cleared rem_count and rem_overflow first; a failed
+ * append clears the bit and leaves rem_overflow set (the next collection is
+ * a major again). */
+void bender_gc_rem_assign(BenderGCObject *h) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (!ss->rem_overflow && bender_gc_holder_has_young(h)) {
+        if (bender_gen_rem_append(ss, h)) {
+            h->flags |= BENDER_MEM_REMEMBERED;
+            return;
+        }
+        ss->rem_overflow = 1;
+    }
+    h->flags &= ~BENDER_MEM_REMEMBERED;
 }
 
 /* Teardown (design 3.3). */
@@ -172,6 +227,9 @@ void bender_gc_rem_free(void *slab_state) {
     ss->rem = NULL;
     ss->rem_count = 0;
     ss->rem_cap = 0;
+    bender_free(ss->rem_work);
+    ss->rem_work = NULL;
+    ss->rem_work_count = 0;
     ss->rem_overflow = 0;
     ss->rem_detached = 0;
 }
@@ -231,7 +289,9 @@ int bender_gen_each_child(BenderGCObject *h, BenderGenChildFn fn, void *ctx) {
                     if (vals) BENDER_GEN_VISIT_VALUE(t->data[i].value);
                 }
             }
+#ifndef BENDER_GEN_TEST_EDGE_DROP
             if (NULL != t->proto) BENDER_GEN_VISIT((BenderGCObject *) t->proto);
+#endif
             return 0;
         }
         case BENDER_MEMORY_STRUCT: {

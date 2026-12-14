@@ -145,5 +145,8 @@ BENDERGC_PRIVATE void bender_mark_roots(void) {
                 bender_mark(xss->xfb[xi]);
         }
     }
+    /* AI-authored (G1 Step 5.4): the remembered log and the old C-root
+     * containers (gc_gen_old.c); partial collections only. */
+    bender_gen_minor_mark();
     bender_mark_drain_deferred(orig_rootcount); BN_ROOT_DRAIN(); BN_MARK_END();
 }

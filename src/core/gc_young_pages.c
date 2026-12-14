@@ -125,6 +125,8 @@ BENDERGC_PRIVATE void bender_young_init(BenderSlabState *ss) {
     /* Narrow scoped marking is incomplete: every allocation stays listed. */
     ss->young_on = (BENDER_GC_SCOPED_NARROW != bender_gc_scoped_mode());
     ss->young_native_ok = ss->young_on && bender_young_native_layout_ok();
+    /* AI-authored (G1 Step 5.4): tenuring follows young pages. */
+    ss->gen_on = (uint8_t) (BENDER_GC_GENERATIONAL && ss->young_on);
 #else
     ss->young_on = 0;
     ss->young_native_ok = 0;

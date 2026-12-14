@@ -1,0 +1,20 @@
+# AI-authored fixture for test/suite-gc-gen-native-mkscr.sh (G1 Step 5,
+# docs/internals/gc-generational-step5-design.md section 2.3 item 2): a
+# native loop executor reuses its scratch-tuple array for an FFI alias call
+# while the collector tenures it. Each iteration copies a freshly allocated
+# string into the reused array, so once the array is old the generated
+# `mkscr` must log it, or the verifiers (BENDER_GC_VERIFY) abort at the next
+# minor.
+(import ./gc-gen-native-mkscr-ops :as O)
+
+(assert (index-of 'mkscr (map |($0 0) ((disasm O/scratch-loop) :bytecode)))
+        "scratch tuple was not compiled")
+
+(defn main [&]
+  # A short major interval keeps majors (which tenure) frequent.
+  (gcsetinterval 65536)
+  (let [n (scan-number (get (dyn :args) 1 "300000"))]
+    (print (O/scratch-loop n))
+    (eprint "gc-gen-mkscr majors=" ((gcstats) :majors) " tenured=" ((gcstats) :tenured))))
+
+(os/exit (do (main) 0))

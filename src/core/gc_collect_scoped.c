@@ -238,6 +238,14 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
+    /* AI-authored (G1 Step 5.4, design 3.2): the log is incomplete, or a
+     * minor holding it never finished: this collection runs as a major. */
+    if (bender_gen_minor_due()) {
+        bender_fiber_minor_last_kind = 0;
+        bender_collect();
+        bender_fiber_minor_reset(f);
+        return;
+    }
     bender_gen_verify_invariant("fiber-minor-start"); /* AI-authored (G1 Step 5): V1 */
     if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
         bender_fiber_minor_last_kind = 0;
@@ -299,6 +307,9 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * is marked here; see bender_gc_scoped_mode. */
     bender_gc_minor_pruned = 0;
     size_t deferred_base = bender_vm.root_count;
+    /* AI-authored (G1 Step 5.4): a full-root plain-fiber minor is
+     * generational; proc and strict fibers trace fully (design 4.1). */
+    int gen = bender_gen_minor_begin(fullroots && NULL == f->proc && !f->heap_strict);
     if (fullroots) bender_mark_roots();
     bender_mark_fiber(f);
 #ifdef BENDER_EV
@@ -398,7 +409,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     bender_vm.gc_mark_phase = 0;
     /* Full-root marking is a global minor's marking, so the same verifier
      * applies before the owner-filtered sweep. */
-    if (fullroots && BENDER_GC_VERIFY_ON()) {
+    if (!bender_gen_minor_verify() && fullroots && BENDER_GC_VERIFY_ON()) {
         if (bender_gc_verify_minor()) {
             fprintf(stderr, "gc-verify: scoped minor mark incomplete, aborting\n");
             abort();
@@ -441,6 +452,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
         bender_sweep_heaps_owned(f);
     }
     bender_gc_minor_sweep_end();
+    bender_gen_minor_end(gen, stamp_seg);
     bender_stamp_log_end(stamp_seg);
 #ifdef BENDER_YOUNG_TEST_SWEEP_LATE
     /* Mutant: the young sweep runs after the stamps are gone. */
@@ -460,6 +472,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
 #endif
     bender_vm.gc_minor_phase = 0;
     bender_fiber_minor_reset(f);
+    bender_gen_verify_unstamped("fiber-minor");
     bender_vm.gc_active--;
 }
 
@@ -503,6 +516,7 @@ BENDERGC_PRIVATE void bender_mark_proc_shared(uint32_t owner_id) {
             bender_xfb_mark_owned(xss, owner_id);
         }
     }
+    bender_gen_minor_mark(); /* AI-authored (G1 Step 5.4): the log's entries */
 }
 
 /* P3.4 verify support: does Bender value x point at object o
@@ -606,6 +620,14 @@ void bender_collect_process(BenderProcess *proc) {
     /* The NULL-proc fallback short-circuits before assigning f. */
     BenderFiber *f = NULL;
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
+    /* AI-authored (G1 Step 5.4): an incomplete log makes this a major too;
+     * the full trace below would otherwise miss children that only the
+     * log keeps alive (gc_gen_old.c). */
+    if (bender_gen_minor_due()) {
+        if (NULL != proc && NULL != (f = proc->fiber)) bender_fiber_minor_reset(f);
+        bender_collect();
+        return;
+    }
     /* Stuck remember set: cross-fiber stores past BENDER_XFB_MAX go
      * unrecorded, so the narrow per-proc mark+sweep would free young
      * blocks still referenced from old foreign containers (the
@@ -653,6 +675,7 @@ void bender_collect_process(BenderProcess *proc) {
      * and fibers are what the narrow shared set skips. */
     bender_gc_minor_pruned = 0;
     size_t deferred_base = bender_vm.root_count;
+    bender_gen_minor_begin(0); /* AI-authored (G1 Step 5.4): traces through old objects */
     if (BENDER_GC_SCOPED_FULL == bender_gc_scoped_mode()) bender_mark_roots();
     else bender_mark_proc_shared(f->gc_owner);
     bender_mark_fiber(f);
@@ -715,5 +738,6 @@ void bender_collect_process(BenderProcess *proc) {
 #endif
     bender_vm.gc_minor_phase = 0;
     bender_fiber_minor_reset(f);
+    bender_gen_verify_unstamped("proc-collect");
     bender_vm.gc_active--;
 }

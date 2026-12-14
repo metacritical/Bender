@@ -177,10 +177,16 @@ BENDER_HOT void bender_mark(Bender x) { BN_EDGE(BN_VALUE, x, NULL);
 }
 
 BENDERGC_PRIVATE void bender_mark_string(const uint8_t *str) {
+    /* AI-authored (G1 Step 5.4): the OLD stop runs once per object, after
+     * the already-marked test, as in every marker. */
+    if (bender_gc_reachable(bender_string_head(str))) return;
+    BENDER_GEN_OLD_STOP(bender_string_head(str));
     bender_gc_mark(bender_string_head(str));
 }
 
 BENDERGC_PRIVATE void bender_mark_buffer(BenderBuffer *buffer) {
+    if (bender_gc_reachable(buffer)) return;
+    BENDER_GEN_OLD_STOP(buffer);
     bender_gc_mark(buffer);
 }
 
@@ -311,6 +317,7 @@ BENDERGC_PRIVATE void bender_mark_kvs(const BenderKV *kvs, int32_t n) {
 BENDERGC_PRIVATE void bender_mark_array(BenderArray *array) {
     if (bender_gc_reachable(array))
         return;
+    BENDER_GEN_OLD_STOP(array);
     if (bender_gc_minor_skip((BenderGCObject *) array))
         return;
     bender_gc_mark(array);
@@ -323,6 +330,7 @@ BENDERGC_PRIVATE void bender_mark_table(BenderTable *table) {
 recur: /* Manual tail recursion */
     if (bender_gc_reachable(table))
         return;
+    BENDER_GEN_OLD_STOP(table);
     if (bender_gc_minor_skip((BenderGCObject *) table))
         return;
     bender_gc_mark(table);
@@ -345,6 +353,7 @@ BENDERGC_PRIVATE void bender_mark_struct(const BenderKV *st) {
 recur:
     if (bender_gc_reachable(bender_struct_head(st)))
         return;
+    BENDER_GEN_OLD_STOP(bender_struct_head(st));
     bender_gc_mark(bender_struct_head(st));
     bender_mark_kvs(st, bender_struct_capacity(st));
     st = bender_struct_proto(st);
@@ -354,6 +363,7 @@ recur:
 BENDERGC_PRIVATE void bender_mark_tuple(const Bender *tuple) {
     if (bender_gc_reachable(bender_tuple_head(tuple)))
         return;
+    BENDER_GEN_OLD_STOP(bender_tuple_head(tuple));
     bender_gc_mark(bender_tuple_head(tuple));
     bender_mark_many(tuple, bender_tuple_length(tuple));
 }
@@ -362,6 +372,7 @@ BENDERGC_PRIVATE void bender_mark_tuple(const Bender *tuple) {
 BENDERGC_PRIVATE void bender_mark_funcenv(BenderFuncEnv *env) {
     if (bender_gc_reachable(env))
         return;
+    BENDER_GEN_OLD_STOP(env);
     bender_gc_mark(env);
     /* If closure env references a dead fiber, we can just copy out the stack frame we need so
      * we don't need to keep around the whole dead fiber. */
@@ -440,6 +451,7 @@ BENDERGC_PRIVATE void bender_mark_funcdef(BenderFuncDef *def) {
     int32_t i;
     if (bender_gc_reachable(def))
         return;
+    BENDER_GEN_OLD_STOP(def);
     bender_gc_mark(def);
     bender_mark_many(def->constants, def->constants_length);
     for (i = 0; i < def->defs_length; ++i) {
@@ -467,6 +479,7 @@ BENDERGC_PRIVATE void bender_mark_function(BenderFunction *func) {
     int32_t numenvs;
     if (bender_gc_reachable(func))
         return;
+    BENDER_GEN_OLD_STOP(func);
     bender_gc_mark(func);
     if (NULL != func->def) {
         /* this should always be true, except if function is only partially constructed */

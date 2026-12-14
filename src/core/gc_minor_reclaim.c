@@ -141,6 +141,12 @@ static int bender_weak_doomed(Bender x, uint32_t only_owner) {
     if (NULL == h) return 0;
     int32_t flags = h->flags;
     if (flags & BENDER_MEM_DISABLED) return 0;
+#ifndef BENDER_GEN_TEST_WEAK_OLD
+    /* AI-authored (G1 Step 5.4, design 3.5): a generational minor never
+     * stamps an old referent and never frees it, so it is judged only at
+     * majors. Tested before the stamp, which an old object never carries. */
+    if (flags & BENDER_MEM_OLD) return 0;
+#endif
     if (bender_gc_reachable(h)) return 0;
     int type = flags & BENDER_MEM_TYPEBITS;
     if (BENDER_MEMORY_FIBER == type || BENDER_MEMORY_ABSTRACT == type ||

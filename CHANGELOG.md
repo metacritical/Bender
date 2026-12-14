@@ -2,6 +2,20 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- AI-authored generational collection (G1 Step 5.4, docs/internals/
+  gc-generational-step5-design.md): majors tenure surviving objects into an
+  old generation that minors no longer trace, apart from the objects logged
+  by the write barrier. Compile with `-DBENDER_GC_GENERATIONAL=0` to turn it
+  off. ABI: the GC header now carries generational bits in its low byte
+  (`BENDER_MEM_REMEMBERED` 0x80, `BENDER_MEM_AGED` 0x40) and bit 15
+  (`BENDER_MEM_OLD`). `bender_abstract_is_record` and
+  `bender_abstract_gcobject` are inline in `bender.h`; a native module built
+  against headers older than `BENDER_NATIVE_ALLOC_ABI` 2 masks the type with
+  0xFF, misclassifies a record once the collector sets those bits, and must be
+  rebuilt. Generated executors carry a literal ABI guard and refuse to
+  compile against a mismatched header. C code that stores a `Bender` into a
+  heap object's memory directly must call `bender_gc_write_barrier` after the
+  store.
 - AI-authored fix: a child created with `os/posix-fork` can keep using the
   event loop. Its backend (kqueue or epoll, the self-pipe, timer and wakeup
   descriptors) is rebuilt and live streams are re-registered; signal

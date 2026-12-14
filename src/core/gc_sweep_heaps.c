@@ -156,6 +156,7 @@ BENDERGC_PRIVATE void bender_clear_all_reachable_bits(void) {
         for (cur = globals[kind]; NULL != cur; cur = cur->data.next)
             cur->flags &= ~BENDER_MEM_EPOCH_MASK;
     }
+    bender_gen_old_clear_stamps(); /* AI-authored (G1 Step 5.4) */
 }
 
 BENDERGC_PRIVATE void bender_sweep_kind(int kind, int is_minor, uint32_t only_owner,
@@ -179,13 +180,20 @@ BENDERGC_PRIVATE void bender_sweep_kind(int kind, int is_minor, uint32_t only_ow
      * their young (bounded by their real working set). The FULL
      * collect (bender_sweep) still walks every fiber. */
     ss = (BenderSlabState *) bender_vm.slab_state;
+    /* AI-authored (G1 Step 5.4): objects on a live proc or strict fiber's
+     * lists are not tenured (design 3.4); the global lists and plain
+     * fibers' are. A dead proc's leftovers reach the global lists and may be
+     * tenured there unless ISOLATED, which is benign (review item 5). */
+    int tenure = bender_gen_sweep_tenure;
     if (NULL != ss && walk_fibers) {
         for (fi = 0; fi < ss->fibers_count; fi++) {
             BenderFiber *f = ss->fibers[fi];
+            bender_gen_sweep_tenure = tenure && NULL == f->proc && !f->heap_strict;
             bender_sweep_list((BenderGCObject **) &f->heap_lists[kind],
                              kind, is_minor, only_owner);
         }
     }
+    bender_gen_sweep_tenure = tenure;
     bender_sweep_list(ghead, kind, is_minor, only_owner);
 }
 
@@ -301,6 +309,8 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
         bender_slab_count_list((BenderGCObject *) bender_vm.sweep_pending[k]);
         bender_slab_count_list(bender_vm.gc_quarantine[k]);
     }
+    bender_slab_count_list(ss->old_lists[0]); /* AI-authored (G1 Step 5.4) */
+    bender_slab_count_list(ss->old_lists[1]);
     for (size_t fi = 0; fi < ss->fibers_count; fi++) {
         BenderFiber *f = ss->fibers[fi];
         for (k = 0; k < 3; k++) bender_slab_count_list((BenderGCObject *) f->heap_lists[k]);
@@ -418,6 +428,20 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
             }
         }
     }
+    /* AI-authored (G1 Step 5.4): old objects count in block_count. */
+    {
+        BenderSlabState *oss = (BenderSlabState *) bender_vm.slab_state;
+        for (kind = 0; NULL != oss && kind < 2; kind++) {
+            size_t n = 0;
+            for (BenderGCObject *cur = oss->old_lists[kind]; NULL != cur; cur = cur->data.next) {
+                if (++n > bender_vm.block_count + 1) {
+                    fprintf(stderr, "heap-verify(%s): cycle in old list %d\n", where, kind);
+                    abort();
+                }
+            }
+            total += n;
+        }
+    }
     /* AI-authored (nursery Step 1): young objects count in block_count and
      * are counted here from their page extents. */
     size_t young_total = bender_young_total();
@@ -464,6 +488,9 @@ bender_sweep_kind(2, bender_vm.gc_minor_phase, 0, walk_fibers);
     bender_sweep_kind(0, bender_vm.gc_minor_phase, 0, walk_fibers);
     bender_sweep_kind(1, bender_vm.gc_minor_phase, 0, walk_fibers);
     bender_sweep_drain_pending();
+    /* AI-authored (G1 Step 5.4): a major sweeps the old lists after every
+     * tenure decision and rebuilds the log (gc_gen_old.c). */
+    if (walk_fibers) bender_gen_major_sweep();
     bender_heap_verify("global");
 }
 
