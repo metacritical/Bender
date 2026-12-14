@@ -249,6 +249,27 @@ interpreter-only observation of the same replay, `randn!` recorded
 600,000 calls with `[:array]` at PC 0 and `nil` at PC 6; the merged
 AOT profile showed the opposite receiver coverage at those two PCs.
 
+The AI-authored admission fix uses the existing guarded bytecode
+heuristic when a matching receiver vector has a hole at a call PC.
+It does not change field-read selection or the executor's live
+receiver guard. At runtime `b030c67fd`, the cold control and candidate
+emitted identical native sources. Both PGO images used the same
+verified manifest, passed exact replay, and differed in generated C
+only by the restored `randn!` PC 0 entry. Five alternating eight-row
+pairs measured **23.170 G → 23.031 G instructions (−0.60%)** at
+52.34 → 52.28 MiB peak RSS.
+
+Of eleven retained extended profiles, nine emitted identical C.
+The other two changed only entry masks. With a shared image C and
+matching benchmark stdout, fannkuch-redux measured 10.994 G →
+10.997 G instructions (+0.02%; RSS 10.83 → 10.86 MiB), and SHA-256
+22.752 G → 22.720 G (−0.14%; RSS 32.86 → 28.38 MiB). These are
+code generation checks using retained training data. They neither
+exercise the profiled strip-admission gap below nor add an extended
+PGO column. Receipts in `/private/tmp/bender-pgo-admission/build/`:
+`receiver-merit/`, `receiver-extended-decisions.log`, and
+`receiver-extended-merit/`.
+
 A second diagnostic reproduces the dump bias without native execution.
 Start profiling, call `(defn once [x] (if x 4 9))` once, and dump.
 Its single visited edge has count 1. Execute 20,000 loop iterations in
@@ -338,6 +359,36 @@ A strip solution must account for logical nested calls and returns at
 their original PCs without allocating in a borrowed raw region or
 recording a refused/speculative call. Receipts:
 `/private/tmp/bender-pgo-panel/build/p10-merit/helper-nested-proof/`.
+
+### First strip-recording candidate
+
+AI-authored design follow-up, pending runtime review. The check-size
+profiles show only numeric signatures and returns for OpenSimplex's
+1,048,576 `noise2` and 4,194,304 `contrib` calls, and for SHA-256's
+`rotr`, `lsr`, and `wrap`. The profile identifies where to look.
+The strip's existing live handle checks and argument/result kinds
+must establish those facts on each native attempt.
+
+Use a bounded per-region record for numeric-only call sites: each
+site retains its original caller definition and PC, live callee,
+argument tag vector and return tag. Accumulate completed calls only.
+A nested body may finish before a later guard in the enclosing call
+fails: until the enclosing call succeeds, none of its nested counts
+can be committed. The cold exit replays the entire call from its first
+push. This must also hold for an interrupted strip and for inlined
+tail calls, which follow the VM's existing calledge policy.
+
+Publish the boxed frame and release raw storage borrows before
+flushing at an original-PC boundary. The review must show how rooted
+types and identity survive collection, redefinition, and profile
+reset, and how the flush affects collection at the existing poll
+and call boundaries. Start with exact counts, argument masks,
+signatures, and return masks; any loss in sampled values, ranges,
+receivers, or calledges needs an explicit consumer diff and merit
+measurement. Test a failed outer call after a successful child,
+an interrupt before the next call and a collection during flush,
+with exact observation counts. The ordinary native path must remain
+free of recording work when profiling is off.
 
 ## Gates
 

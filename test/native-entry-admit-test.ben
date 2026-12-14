@@ -3,6 +3,7 @@
 # Run: build/bender test/native-entry-admit-test.ben
 
 (import ../tools/native-entry-admit :as admit)
+(import ../tools/loop-executor-plan :as plan)
 
 (var failures 0)
 (defn check [ok what]
@@ -74,6 +75,21 @@
 (check (and (inf 0) (inf 2) (inf 4)) "entries that reach an exit-free loop stay")
 (check (= 1 (length (admit/loops inner))) "one loop found")
 (check (deep= @[[2 5]] (admit/loops inner)) "loop is [header latch]")
+
+# Native execution and site sampling can leave an unobserved receiver
+# even in a matching profile. Keep the structural entry estimate in
+# that case; observations on other PCs cannot classify this call.
+(def read-body '[(calli 2 0 0) (ltim 3 2 1) (addim 2 2 1) (ret 2)])
+(check (= 3 ((plan/native-run-lengths-s1a read-body [nil [:array] nil nil]) 0))
+       "an unobserved literal-index call keeps its structural run")
+(check (= 0 ((plan/native-run-lengths-s1a
+              '[(ldc 0 1) (callk 2 0 0) (ret 2)] [nil nil nil]) 1))
+       "a hole does not treat a just-loaded constant callee as a container")
+(def slot-body '[(call1 2 0 1) (ltim 3 2 1) (addim 2 2 1) (ret 2)])
+(check (= 0 ((plan/native-run-lengths-s1a slot-body [nil nil nil nil]) 0))
+       "a hole does not infer a container from a slot-argument call")
+(check (= 3 ((plan/native-run-lengths-s1a slot-body [[:array] nil nil nil]) 0))
+       "receiver evidence still admits a slot-argument container call")
 
 (if (zero? failures)
   (print "native-entry-admit: all checks passed")

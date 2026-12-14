@@ -71,23 +71,31 @@
     (if (= 'ldc (prev 0)) true (if (= 'ldu (prev 0)) true (= 'lds (prev 0))))
     false))
 
-# Count possible container reads as part of a run. A matching profile
-# chooses where, not whether, the live receiver can use the fast path.
+# Count possible container reads as part of a run. A missing observation
+# leaves the existing structural estimate in place. Either estimate only
+# chooses an entry candidate; the executor still checks the live receiver.
 (defn- container-read-call? [bytecode i receivers]
   (def op (bc-compat/canonical-op ((bytecode i) 0)))
   (if (if (= 'call op) false (not (get call-superops op))) false
-    (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
-      (indexed? (receivers i))
-      # calli/callk look like (p 9) / (a :k) unless the callee came from a
-      # preceding constant/upvalue/self load. call1 has a slot argument.
-      (if (if (= op 'calli) true (= op 'callk))
+    (do
+      (def observed
+        (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
+          (receivers i)))
+      # Avoid gensym-producing macros here: this module is loaded mid-analysis.
+      (cond
+        (not (nil? observed)) (indexed? observed)
+        # calli/callk look like (p 9) / (a :k) unless the callee came from a
+        # preceding constant/upvalue/self load. call1 has a slot argument.
+        (if (= op 'calli) true (= op 'callk))
         (if (< i 1) true (not (callee-loaded? (bytecode (- i 1)) ((bytecode i) 2))))
-      (if (= op 'call1) false
-      (if (< i 2) false
-        (if (not= 'push ((bytecode (- i 1)) 0)) false
-          (if (not= ((bytecode (- i 2)) 1) ((bytecode (- i 1)) 1)) false
-            (if (= 'ldi ((bytecode (- i 2)) 0)) true
-              (= 'ldc ((bytecode (- i 2)) 0)))))))))))
+        (= op 'call1) false
+        (< i 2) false
+        (let [push-op (bytecode (- i 1)) load-op (bytecode (- i 2))]
+          (cond
+            (not= 'push (push-op 0)) false
+            (not= (load-op 1) (push-op 1)) false
+            (= 'ldi (load-op 0)) true
+            (= 'ldc (load-op 0))))))))
 
 # AI-authored (native call resume): a non-tail call the executor performs
 # natively -- an inline/helper site, or a native continuation edge whose
