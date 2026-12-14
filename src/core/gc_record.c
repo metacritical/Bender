@@ -59,8 +59,8 @@ static BENDER_HDR_INLINE Bender bender_record_slot(const void *payload, size_t o
  * through bender_mark, which defers to bender_gcroot when it runs out. */
 void bender_mark_record(void *payload) {
     BenderGCObject *h = (BenderGCObject *)((char *) payload - sizeof(BenderGCObject));
-    BENDER_GEN_OLD_STOP(h); /* AI-authored (G1 Step 5.4, design 4.1) */
     if (bender_gc_reachable(h)) return;
+    BENDER_GEN_OLD_STOP(h); /* AI-authored (G1 Step 5.4, design 4.1) */
     bender_gc_mark(h);
     const BenderRecordType *d = bender_record_desc(payload);
     if (NULL == d || 0 == d->nrefs) return;

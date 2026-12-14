@@ -245,8 +245,12 @@ static void test_filter(void) {
     CHECK(in_log(&keep->gc) && !in_log(&drop->gc), "the filter kept the wrong entries");
     CHECK((keep->gc.flags & BENDER_MEM_REMEMBERED) && !(drop->gc.flags & BENDER_MEM_REMEMBERED), "filter bits");
     child->gc.flags &= ~BENDER_MEM_OLD;
-    /* drop holds a non-old child again: V1 would reject it; a major repairs. */
+    /* drop holds a non-old child again and is not logged (G is broken, as
+     * after an overflow): an overflowed log makes the next major walk every
+     * old object, which repairs it. */
+    slab()->rem_overflow = 1;
     settle();
+    bender_gen_verify_invariant("filter-repair");
     bender_gcunroot(bender_wrap_array(child));
     bender_gcunroot(bender_wrap_array(drop));
     bender_gcunroot(bender_wrap_array(keep));

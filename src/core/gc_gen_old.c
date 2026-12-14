@@ -147,20 +147,39 @@ BENDERGC_PRIVATE void bender_gen_old_clear_stamps(void) {
  * Majors (design 4.6).
  * ---------------------------------------------------------------------- */
 
+/* What the rebuild must walk (set at major entry). Invariant G holds at the
+ * entry of a major unless the log overflowed or a minor holding it never
+ * finished; then every old object's REMEMBERED bit is reassigned from its
+ * children (`full`). Otherwise an old object without REMEMBERED has only old
+ * children, and nothing turns non-old during a major, so the rebuild walks
+ * only the objects tenured by this major (those before the entry heads
+ * `seen` on the old lists, since tenure prepends) and the remembered ones. */
+static BENDER_THREAD_LOCAL BenderGCObject *bender_gen_major_seen[2];
+static BENDER_THREAD_LOCAL int bender_gen_major_full;
+
 /* Entry: the OLD stop is off and the log, with any detached work list, is
  * dropped (its bits are reassigned by the rebuild). */
 BENDERGC_PRIVATE void bender_gen_major_begin(void) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     bender_vm.gc_gen_minor = 0;
+    bender_gc_mark_state.gen_stop = 0;
+    if (NULL != ss) {
+        bender_gen_major_full = ss->rem_overflow || ss->rem_detached;
+        bender_gen_major_seen[0] = ss->old_lists[0];
+        bender_gen_major_seen[1] = ss->old_lists[1];
+    }
     bender_gc_rem_drop();
 }
 
 /* After the list sweeps (every tenure decision made): sweep the old lists
  * and rebuild the log. Dead old objects take the major path of
  * bender_sweep_list (strings freed at once, the rest quarantined); each
- * survivor's stamp is zeroed and its REMEMBERED bit assigned. old_blocks is
- * recounted; the byte counts move with tenure and death, so a survivor costs
- * no page lookup. rem_overflow ends set only if the rebuild itself
- * overflowed. */
+ * survivor's stamp is zeroed and its REMEMBERED bit assigned: from its
+ * children for a survivor this major tenured, a remembered one, or any one
+ * after an overflow (see bender_gen_major_seen); every other survivor keeps
+ * its clear bit. old_blocks is recounted; the byte counts move with tenure
+ * and death, so a survivor costs no page lookup. rem_overflow ends set only
+ * if the rebuild itself overflowed. */
 BENDERGC_PRIVATE void bender_gen_major_sweep(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) return;
@@ -170,13 +189,16 @@ BENDERGC_PRIVATE void bender_gen_major_sweep(void) {
     for (int kind = 0; kind < 2; kind++) {
         BenderGCObject **link = &ss->old_lists[kind];
         BenderSweepPageCache pc = {0, NULL};
+        int past = 0; /* reached the objects that were old at entry */
         while (NULL != *link) {
             BenderGCObject *cur = *link;
+            if (cur == bender_gen_major_seen[kind]) past = 1;
             if (bender_gc_reachable(cur)) {
                 cur->flags &= ~BENDER_MEM_EPOCH_MASK;
                 blocks++;
 #ifndef BENDER_GEN_TEST_NO_REBUILD
-                bender_gc_rem_assign(cur);
+                if (!past || bender_gen_major_full || (cur->flags & BENDER_MEM_REMEMBERED))
+                    bender_gc_rem_assign(cur);
 #endif
                 link = &cur->data.next;
                 continue;
@@ -231,6 +253,7 @@ BENDERGC_PRIVATE int bender_gen_minor_begin(int generational) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     int gen = generational && NULL != ss && ss->gen_on;
     bender_vm.gc_gen_minor = gen;
+    bender_gc_mark_state.gen_stop = gen;
     if (gen) bender_gc_rem_detach();
     return gen;
 }
@@ -339,6 +362,7 @@ BENDERGC_PRIVATE int bender_gen_minor_verify(void) {
 BENDERGC_PRIVATE void bender_gen_minor_end(int generational, size_t stamp_seg) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     bender_vm.gc_gen_minor = 0;
+    bender_gc_mark_state.gen_stop = 0;
     if (!generational || NULL == ss) return;
     size_t stamped = ((size_t) -1 == stamp_seg) ? 0 : bender_stamp_log_count() - stamp_seg;
     ss->minor_marked += stamped;

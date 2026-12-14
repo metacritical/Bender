@@ -1358,6 +1358,27 @@ differs from, or refines, the text above, or answers an item of C.8.
     note.
 11. `promoted-bytes` counts tenure at majors too; `bender_debug_find` scans
     the old object list for funcdefs.
+12. **A cheaper rebuild** (after the first A/B). Reassigning REMEMBERED on
+    every old object at every major (4.6 step 6) walked every child of the
+    whole old generation at each major: about 3 M instructions per major for
+    the boot image's 12 K old objects, +17 M instructions (+5% to +19%) on
+    the short micro rows, whose timing loop runs a major per iteration. The
+    rebuild now walks every old object only when invariant G may be broken
+    at the major's entry (the log overflowed, or a minor holding it never
+    finished). Otherwise an old object without REMEMBERED has only old
+    children, and no object turns non-old during a major, so only the
+    objects this major tenured (they precede the entry heads of the old
+    lists, since tenure prepends) and the remembered ones are walked. The
+    `NO_REBUILD` mutant is still caught; the overflow tests exercise the
+    full walk.
+13. **The OLD stop after the marked test.** Each marker tests OLD after its
+    already-marked test (the string and buffer markers gained that test), so
+    the stop runs once per object rather than once per edge; an old object
+    is never stamped in a generational minor, so the order changes nothing
+    there. Its switch shares a thread-local block with the epoch
+    (`bender_gc_mark_state`). With both changes a major on the boot heap
+    costs about 4.3 M instructions against 3.8 M at the base (was 4.7 M);
+    the rest is the old-list sweep and clear passes.
 
 ### C.11 Measurements of 5.4, and kill criterion K5 (agent-measured)
 

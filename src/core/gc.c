@@ -118,7 +118,7 @@ void bender_gcpressure(size_t s) {
  * With those, "nonzero stamp == marked this collection" holds for
  * every listed block at every sweep entry point, so the 15-value wrap
  * cannot resurrect a dead block as a false reachable verdict. */
-BENDERGC_TLS_DEF(int32_t, bender_gc_epoch, 0);
+BENDERGC_TLS_DEF(BenderGCMarkState, bender_gc_mark_state, BENDER_GC_MARK_STATE_INIT);
 
 /* Stamp log. A collection that sweeps only some lists (a fiber-scoped
  * minor, a strict per-proc collection, a global minor, which skips the

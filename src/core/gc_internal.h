@@ -485,7 +485,17 @@ BENDERGC_EXTERN long g_n_minor, g_n_major, g_n_owned, g_n_proc;
  * Stale bits self-invalidate provided no listed block carries a stamp out of
  * a sweep (see the comment on the definition in gc.c). Both the stamp helper
  * below and the sweep's pre-clear step read it. */
-BENDERGC_TLS_DECL(int32_t, bender_gc_epoch, 0);
+/* AI-authored (G1 Step 5.4): the epoch shares one thread-local block with
+ * the OLD stop's switch, so a marker that tests both computes one
+ * thread-local address (a separate switch cost a lookup per old object at
+ * every major). `bender_gc_epoch` names the field. */
+typedef struct {
+    int32_t epoch;
+    int32_t gen_stop; /* a generational minor is marking (mirrors gc_gen_minor) */
+} BenderGCMarkState;
+#define BENDER_GC_MARK_STATE_INIT {0, 0}
+BENDERGC_TLS_DECL(BenderGCMarkState, bender_gc_mark_state, BENDER_GC_MARK_STATE_INIT);
+#define bender_gc_epoch (bender_gc_mark_state.epoch)
 
 /* Stamp log depth: nonzero while a partial-sweep collection is logging, which
  * is when bender_gc_stamp records the headers it stamps. */
@@ -541,7 +551,7 @@ BENDERGC_PRIVATE void bender_stamp_log_push(BenderGCObject *h);
  * reachable test loads anyway. */
 #if BENDER_GC_GENERATIONAL && !defined(BENDER_GEN_TEST_NO_OLD_STOP)
 #define BENDER_GEN_OLD_STOP(h) do { \
-        if ((((const BenderGCObject *) (h))->flags & BENDER_MEM_OLD) && bender_vm.gc_gen_minor) return; \
+        if ((((const BenderGCObject *) (h))->flags & BENDER_MEM_OLD) && bender_gc_mark_state.gen_stop) return; \
     } while (0)
 #else
 #define BENDER_GEN_OLD_STOP(h) ((void) 0)
