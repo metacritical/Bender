@@ -738,12 +738,19 @@ bench-bender: $(BENDER_TARGET)
 # Multi-language micro-benchmark panel (AI-authored): builds Bender + every available
 # language, runs the suites, prints tables. See bench/micro/panel/README.md.
 # `make bench-all ARGS="--langs c,julia,bender --blocks 3"`; bench-all-smoke = one quick run each.
-.PHONY: bench-all bench-all-smoke
+.PHONY: bench-all bench-all-smoke clean-benchmark-builds test-benchmark-build-cleanup
 bench-all:
 	sh bench/micro/bench-all $(ARGS)
 
 bench-all-smoke:
 	sh bench/micro/bench-all --smoke $(ARGS)
+
+clean-benchmark-builds:
+	@test -n "$(BENCHMARK_OUT)" || { echo 'Set BENCHMARK_OUT to the panel --out directory.' >&2; exit 1; }
+	$(PYTHON) -B bench/micro/panel/clean_builds.py "$(BENCHMARK_OUT)"
+
+test-benchmark-build-cleanup:
+	$(PYTHON) -B bench/micro/panel/test_clean_builds.py
 
 # This fixture requires an external watchdog to verify natural clean exit.
 .PHONY: test-lane-stop

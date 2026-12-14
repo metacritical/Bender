@@ -10,6 +10,7 @@ import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import analyze, apple_matrix, bender_modes, langs, measure  # noqa: E402
+from clean_builds import OutputBusy, lock_output  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '../../..'))
 
@@ -108,6 +109,14 @@ def main():
     for l in wanted:
         if l not in langs.BUILDERS:
             sys.exit(f'unknown language {l}; known: {",".join(langs.ALL_LANGS)} (group: bender-all)')
+    try:
+        with lock_output(out):
+            return run_panel(a, out, wanted)
+    except OutputBusy as exc:
+        ap.exit(1, f'{exc}\n')
+
+
+def run_panel(a, out, wanted):
     blocks = 1 if a.smoke else a.blocks
     ctx = langs.Ctx(REPO, out, log)
     ctx.build_bender = not a.no_build_bender

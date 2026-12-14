@@ -20,6 +20,9 @@ Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--sui
 Output: tables on the terminal, plus `DIR/results.json` (samples, versions, commands, env, host,
 build status) and `DIR/table.md`. Re-render the eight-row tables with
 `python3 bench/micro/panel/analyze.py DIR/results.json`.
+After a run finishes, `make clean-benchmark-builds BENCHMARK_OUT=DIR`
+removes generated C sources, C-built executables, and objects from that
+panel directory. The receipt, tables, logs and PGO profiles remain.
 
 Default languages: julia, c, rust, zig, go, swift, sbcl, javascript, luajit, python, java, haxe (HL/C),
 bender. **Fortran is vendored and builds, but is excluded from the default set** (user decision);
