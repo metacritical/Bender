@@ -1041,6 +1041,16 @@ typedef struct {
  * function's arrays). Thread-local keeps every VM disjoint. Static
  * storage is zero-initialized. */
 static BENDER_THREAD_LOCAL BenderProfileCache bender_profile_cache[BENDER_PROFILE_CACHELINES];
+/* AI-authored (P10 Phase B): shared event tick for edge/receiver/call-edge
+ * sampling. The first 4096 events record exactly (small programs and the
+ * PGO suites keep byte-identical evidence); beyond that, 1 in 16 events
+ * records and dump scales counts by 16. Consumers of sampled fields are
+ * guard-backed shaping decisions (see pgo-cheap-profiling.md). */
+static BENDER_THREAD_LOCAL unsigned long long bender_profile_event_tick;
+static int bender_profile_event_sampled(void) {
+    unsigned long long t = bender_profile_event_tick++;
+    return t < 4096 || (t & 15) == 0;
+}
 
 static uint32_t bender_profile_line(BenderFuncDef *def) {
     uintptr_t h = (uintptr_t) def;
@@ -1483,18 +1493,17 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
             }
         }
     }
-    /* Sample the expensive parts 1-in-8: type masks and call counts
-     * stay exact every call (seeding unanimity must be exact), while
-     * min/max ranges and element samples — heuristic evidence consumed
-     * behind fail-loud guards — cost ~1/8th. The first 16 calls per
-     * entry always record fully, so small tests and rare functions
-     * keep exact evidence. */
+    /* Sample the expensive parts: type masks and call counts stay exact
+     * every call (seeding unanimity must be exact). */
     ++hit->tick;
-    /* P10: widen the full-evidence sampling interval 1-in-8 -> 1-in-64
-     * (first 64 calls per entry stay exact, preserving small-program and
-     * suite evidence). Min/max/elem/atom/shape evidence is consumed
-     * behind guards or as seeds whose unanimity the suites check on
-     * small programs; see docs/internals/pgo-cheap-profiling.md. */
+    /* P10: widen the full-evidence sampling interval 1-in-8 -> 1-in-64.
+     * Per-field consumers (see docs/internals/pgo-cheap-profiling.md):
+     * :mins seeds nonnegativity (guarded fail-loud downstream), :vals
+     * feeds inline dispatchers (0 = fallback), :elems/:maxs/:shapes/
+     * :keysets are diagnostic/merge-only today. Sampling only narrows
+     * evidence (false-closed/false-nonneg risk costs deopts, never
+     * wrong code); suites check seeds on small programs. Calls 1-63
+     * per cache line are guaranteed full (calls++ precedes the test). */
     int full = (hit->calls < 64) || ((hit->tick & 63) == 0);
     for (i = 0; i < n; i++) {
         /* One type computation per arg (checktype would recompute). */
@@ -1519,8 +1528,8 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                      at == (uint32_t) BENDER_SYMBOL ||
                      at == (uint32_t) BENDER_KEYWORD)) {
             /* Phase 4B: sample the concrete VALUE for scalar atom
-             * params (same 16-exact-then-1-in-8 discipline as the
-             * element/min-max evidence). bender_equals is content
+             * params (same sampled discipline as the element/min-max
+             * evidence above). bender_equals is content
              * equality for strings and pointer equality for interned
              * keywords/symbols -- exactly Bender's own equality. The
              * freshly built vs array is rooted across its pushes and
@@ -1724,6 +1733,7 @@ void bender_profile_task_call(BenderFunction *func, const Bender *argv, int32_t 
 static void bender_profile_edge(BenderFunction *func, int32_t pc, int taken) {
     if (pc < 0 || pc >= BENDER_PROFILE_EDGE_MAXPC ||
         func->def->bytecode_length > BENDER_PROFILE_EDGE_MAXPC) return;
+    if (!bender_profile_event_sampled()) return;
     BenderProfileCache *hit = bender_profile_hit(func);
     BenderArray *edges = NULL;
     if (NULL != hit) {
@@ -1755,6 +1765,7 @@ static void bender_profile_edge(BenderFunction *func, int32_t pc, int taken) {
 static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender receiver) {
     if (pc < 0 || pc >= BENDER_PROFILE_EDGE_MAXPC ||
         func->def->bytecode_length > BENDER_PROFILE_EDGE_MAXPC) return;
+    if (!bender_profile_event_sampled()) return;
     BenderProfileCache *hit = bender_profile_hit(func);
     BenderArray *sites = NULL;
     if (NULL != hit) {
@@ -1792,6 +1803,7 @@ static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender rec
 static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunction *callee) {
     if (pc < 0 || pc >= BENDER_PROFILE_EDGE_MAXPC ||
         func->def->bytecode_length > BENDER_PROFILE_EDGE_MAXPC) return;
+    if (!bender_profile_event_sampled()) return;
     BenderProfileCache *hit = bender_profile_hit(func);
     BenderArray *sites = NULL;
     if (NULL != hit) {
@@ -1903,6 +1915,7 @@ void bender_profile_start(void) {
     bender_vm.profile_table = bender_table(0);
     bender_native_calls_refresh(); /* AI-authored: light calls step aside while profiling */
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
+    bender_profile_event_tick = 0;
 }
 
 static void bender_profile_maybe_stats(void) {
@@ -2048,8 +2061,28 @@ BenderArray *bender_profile_rows(void) {
                 }
                 {
                     Bender edges = bender_table_get(e, bender_ckeywordv("edges"));
-                    if (bender_checktype(edges, BENDER_ARRAY))
-                        bender_table_put(info, bender_ckeywordv("edges"), edges);
+                    if (bender_checktype(edges, BENDER_ARRAY)) {
+                        /* P10 Phase B: scale sampled edge counts back up. */
+                        if (bender_profile_event_tick >= 4096) {
+                            BenderArray *raw = bender_unwrap_array(edges);
+                            BenderArray *scaled = bender_array(raw->count);
+                            int32_t ei;
+                            bender_gcroot(bender_wrap_array(scaled));
+                            for (ei = 0; ei < raw->count; ei++) {
+                                int64_t c = bender_unwrap_integer(raw->data[ei]);
+                                int64_t sc = c > (INT64_MAX / 16) ? INT64_MAX : c * 16;
+                                if (sc > INT32_MAX) sc = INT32_MAX;
+                                bender_array_push(scaled, bender_wrap_integer(sc));
+                            }
+                            bender_table_put(info, bender_ckeywordv("edges"),
+                                             bender_wrap_array(scaled));
+                            bender_table_put(info, bender_ckeywordv("sampled"),
+                                             bender_wrap_integer(16));
+                            bender_gcunroot(bender_wrap_array(scaled));
+                        } else {
+                            bender_table_put(info, bender_ckeywordv("edges"), edges);
+                        }
+                    }
                     Bender receiver = bender_table_get(e, bender_ckeywordv("receivers"));
                     if (bender_checktype(receiver, BENDER_ARRAY)) {
                         BenderArray *raw = bender_unwrap_array(receiver);
@@ -2075,6 +2108,26 @@ BenderArray *bender_profile_rows(void) {
                             Bender slot = raw->data[ci];
                             if (bender_checktype(slot, BENDER_BOOLEAN))
                                 bender_array_push(decoded, bender_ckeywordv("open"));
+                            else if (bender_profile_event_tick >= 4096 &&
+                                     bender_checktype(slot, BENDER_ARRAY)) {
+                                /* P10 Phase B: scaled copy of the record. */
+                                BenderArray *rec = bender_unwrap_array(slot);
+                                if (rec->count == 3) {
+                                    BenderArray *copy = bender_array(3);
+                                    int64_t tot = bender_unwrap_integer(rec->data[1]);
+                                    int64_t nat = bender_unwrap_integer(rec->data[2]);
+                                    bender_gcroot(bender_wrap_array(copy));
+                                    bender_array_push(copy, rec->data[0]);
+                                    bender_array_push(copy, bender_wrap_integer(
+                                        tot * 16 > INT32_MAX ? INT32_MAX : tot * 16));
+                                    bender_array_push(copy, bender_wrap_integer(
+                                        nat * 16 > INT32_MAX ? INT32_MAX : nat * 16));
+                                    bender_array_push(decoded, bender_wrap_array(copy));
+                                    bender_gcunroot(bender_wrap_array(copy));
+                                } else {
+                                    bender_array_push(decoded, slot);
+                                }
+                            }
                             else
                                 bender_array_push(decoded, slot);
                         }
