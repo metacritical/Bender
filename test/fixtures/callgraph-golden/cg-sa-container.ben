@@ -1,0 +1,7 @@
+# AI-authored SA fixture: callable stored in an array, called through the
+# array parameter (allocation-site element flow; walk: unknown).
+(defn inc2 [x] (+ x 1))
+(defn dec2 [x] (- x 1))
+(defn run [xs] ((xs 0) 41))
+(defn main [&] (print (run [inc2])))
+(os/exit (do (main) 0))

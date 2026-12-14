@@ -1,0 +1,9 @@
+# AI-authored SA fixture: mutual recursion carrying a callable parameter
+# (SCC fixpoint through a forward var cell; walk: unknown at (f 0)).
+(defn inc2 [x] (+ x 1))
+(var pong-cell nil)
+(defn ping [f n] (if (= n 0) 0 (pong-cell f (- n 1))))
+(defn pong [f n] (if (= n 0) (f 0) (ping f (- n 1))))
+(set pong-cell pong)
+(defn main [&] (print (ping inc2 3)))
+(os/exit (do (main) 0))

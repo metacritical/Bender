@@ -647,6 +647,8 @@ install_data(
   'tools/callgraph-units.ben',
   'tools/callgraph-walk.ben',
   'tools/callgraph-wrappers.ben',
+  'tools/sa-cfa.ben',
+  'tools/sa-types.ben',
   'tools/callgraph.ben',
   'tools/mkimage.ben',
   'tools/native-captured-state-leaf.ben',

@@ -1,0 +1,10 @@
+# AI-authored SA fixture (adversarial): the same parameter receives two
+# different callables. S1 must NOT claim a singleton at the (f x) site
+# (expected: multi with both defs).
+(defn inc2 [x] (+ x 1))
+(defn dec2 [x] (- x 1))
+(defn apply2 [f x] (f x))
+(defn main [&]
+  (print (apply2 inc2 41))
+  (print (apply2 dec2 41)))
+(os/exit (do (main) 0))

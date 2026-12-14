@@ -1,0 +1,4 @@
+# AI-authored SA fixture: unhinted params + a slot mixing nil/long.
+(defn pick [flag x] (if flag x nil))
+(defn main [&] (print (pick true 41)))
+(os/exit (do (main) 0))

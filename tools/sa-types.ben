@@ -1,0 +1,45 @@
+# tools/sa-types.ben -- AI-authored S2 diagnostics (Stage 2, first increment).
+# Summarizes the existing whole-program numeric inference verdicts (pts/rts/
+# nnp/tshapes from tools/infer.ben, via callgraph-state) in Tier-A refusal
+# classes, to measure where the S2 powerset domain (design section 5) would
+# change verdicts. Diagnostics only: imported last by the driver (after all
+# user compiles and the emit-native oracle), prints only under
+# BENDER_SA_TYPES_REPORT. Design: docs/internals/static-analysis-design.md.
+(import ./callgraph-state :prefix "")
+(import ./infer)
+
+(defn- sa-abi? [t] (infer/abi-hint-type? t))
+
+(defn sa-types-report []
+  (let [counts @{:defs 0 :abi-ready 0 :unknown-param 0 :any-param 0
+                :ret-unproven 0 :shapes-closed 0 :shapes-open 0
+                :nonneg-params 0}]
+    (var id 0)
+    (while (< id (length defs))
+      (let [parr (get pts id) rtsv (get rts id) nnarr (get nnp id)]
+        (put counts :defs (+ (counts :defs) 1))
+        (let [bad @[false]]
+          (each t parr
+            (cond (= t :unknown) (do (put counts :unknown-param (+ (counts :unknown-param) 1)) (put bad 0 true))
+                  (= t :any) (do (put counts :any-param (+ (counts :any-param) 1)) (put bad 0 true))
+                  (nil? t) (do (put counts :unknown-param (+ (counts :unknown-param) 1)) (put bad 0 true))
+                  nil))
+          (when (and (not (bad 0)) (not (sa-abi? rtsv)))
+            (put bad 0 true))
+          (when (or (= rtsv :unknown) (nil? rtsv))
+            (put counts :ret-unproven (+ (counts :ret-unproven) 1)))
+          (when (not (bad 0)) (put counts :abi-ready (+ (counts :abi-ready) 1)))
+          (when nnarr
+            (each nn nnarr (when nn (put counts :nonneg-params (+ (counts :nonneg-params) 1))))))
+      (++ id)))
+    (eachp [did sh] tshapes
+      (when sh (eachp [slot s] sh
+                 (when s (put counts :shapes-closed (+ (counts :shapes-closed) 1))))))
+    (eachp [did op] topened
+      (when op (eachp [slot v] op
+                 (when v (put counts :shapes-open (+ (counts :shapes-open) 1))))))
+    (print "sa-types defs=" (counts :defs) " abi-ready=" (counts :abi-ready)
+           " unknown-param=" (counts :unknown-param) " any-param=" (counts :any-param)
+           " ret-unproven=" (counts :ret-unproven)
+           " shapes-closed=" (counts :shapes-closed) " shapes-open=" (counts :shapes-open)
+           " nonneg-params=" (counts :nonneg-params))))

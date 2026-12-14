@@ -1,0 +1,15 @@
+# AI-authored SA fixture: callable forwarded through a 10-deep wrapper
+# chain (propagation must exceed the old 8-round inference cap).
+(defn inc2 [x] (+ x 1))
+(defn w1 [f x] (f x))
+(defn w2 [f x] (w1 f x))
+(defn w3 [f x] (w2 f x))
+(defn w4 [f x] (w3 f x))
+(defn w5 [f x] (w4 f x))
+(defn w6 [f x] (w5 f x))
+(defn w7 [f x] (w6 f x))
+(defn w8 [f x] (w7 f x))
+(defn w9 [f x] (w8 f x))
+(defn w10 [f x] (w9 f x))
+(defn main [&] (print (w10 inc2 41)))
+(os/exit (do (main) 0))

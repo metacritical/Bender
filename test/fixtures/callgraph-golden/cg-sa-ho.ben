@@ -1,0 +1,5 @@
+# AI-authored SA fixture: callable through a parameter (walk: unknown).
+(defn inc2 [x] (+ x 1))
+(defn apply2 [f x] (f x))
+(defn main [&] (print (apply2 inc2 41)))
+(os/exit (do (main) 0))
