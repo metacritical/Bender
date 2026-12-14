@@ -93,7 +93,7 @@ static void refused_gate(BenderFunction *caller,BenderFunction *leaf) {
  uint32_t *saved=bender_fiber_frame(f)->pc;uint64_t known=bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS);
  for(int mode=0;mode<7;mode++) {
   int oldcont=bender_vm.native_continuation,oldflags=f->flags,envs=leaf->def->environments_length;uint32_t flags=leaf->gc.flags;
-  int oldmax=leaf->def->max_arity;void *profile=bender_vm.profile_table;uint32_t defflags=leaf->def->flags;
+  int oldmax=leaf->def->max_arity;uint32_t defflags=leaf->def->flags;
   if(mode==0)bender_vm.native_continuation=0;
   if(mode==1)f->flags|=BENDER_FIBER_BREAKPOINT;
   if(mode==2)leaf->gc.flags|=BENDER_FUNCFLAG_TRACE;
@@ -103,35 +103,57 @@ static void refused_gate(BenderFunction *caller,BenderFunction *leaf) {
   bender_vm.quantum=1;bender_vm.quantum_remaining=9;
   assert(!bender_native_known_call_enter(f,caller->def,bender_wrap_function(leaf),2,mode==6?3:2,callpc,&out));
   assert(f->stacktop==oldtop&&f->frame==oldframe&&bender_fiber_frame(f)->pc==saved&&bender_vm.quantum_remaining==9);
-  bender_vm.native_continuation=oldcont;f->flags=oldflags;leaf->gc.flags=flags;leaf->def->environments_length=envs;leaf->def->max_arity=oldmax;bender_vm.profile_table=profile;leaf->def->flags=defflags;
+  bender_vm.native_continuation=oldcont;f->flags=oldflags;leaf->gc.flags=flags;leaf->def->environments_length=envs;leaf->def->max_arity=oldmax;leaf->def->flags=defflags;
  }
  assert(known==bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS));
  bender_gcunroot(bender_wrap_fiber(f));bender_vm.quantum=0;
 }
-/* AI-authored (P10 Phase C): with a REAL profile table, a known call is
- * admitted and recorded exactly once (no step-aside, no double count).
- * The old contract made profiling a refusal gate, tested with a sentinel
- * (void*)1; that sentinel is invalid now that the recorder is live. */
+/* AI-authored: exact calls and signatures survive the park and frame
+ * transitions. A sampled edge must still point to the original CALL PC. */
 static void profiling_allowed_gate(BenderFunction *caller,BenderFunction *leaf) {
+ bender_profile_start();
+ /* The C harness enters a new root fiber directly. Prime its caller row,
+  * as task dispatch does; calledge recording deliberately never adds one. */
  Bender args[]={bender_wrap_function(leaf),bender_wrap_number(2.25),bender_wrap_number(.5),bender_wrap_number(100)};
- BenderFiber *f=bender_fiber(caller,128,4,args);bender_gcroot(bender_wrap_fiber(f));
- Bender *slots=f->data+f->frame;slots[0]=bender_wrap_function(leaf);
- bender_fiber_push2(f,bender_wrap_number(1),bender_wrap_number(2));
- uint32_t *callpc=caller->def->bytecode+7,*out=NULL;
- BenderTable *pt=bender_table(0);bender_gcroot(bender_wrap_table(pt));
- void *saved_profile=bender_vm.profile_table;bender_vm.profile_table=pt;
+ bender_profile_task_call(caller,args,4);
  uint64_t before=bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS);
- assert(bender_native_known_call_enter(f,caller->def,bender_wrap_function(leaf),2,2,callpc,&out)==1);
- assert(bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS)==before+1);
- Bender entry=bender_table_get(pt,bender_wrap_pointer(leaf->def));
- assert(bender_checktype(entry,BENDER_TABLE));
- Bender calls=bender_table_get(bender_unwrap_table(entry),bender_ckeywordv("calls"));
- /* calls may still sit in the cache line; flush is the reader's job. */
- (void)calls;
- bender_fiber_popframe(f);
- bender_vm.profile_table=saved_profile;
- bender_gcunroot(bender_wrap_table(pt));bender_gcunroot(bender_wrap_fiber(f));
- printf("known-call profiling-allowed boundary recording proved\n");
+ uint64_t returns=bender_native_stat(BENDER_NATIVE_STAT_NATIVE_RETURNS);
+#ifdef KNOWN_LOOKUP_COUNTED
+ collect_target=leaf;force_callee_collection=1;
+ int collections=callee_collections;
+#endif
+ run(caller,leaf,1,2);
+#ifdef KNOWN_LOOKUP_COUNTED
+ assert(callee_collections==collections+1);
+#endif
+ assert(bender_native_stat(BENDER_NATIVE_STAT_KNOWN_CALLS)>before);
+ assert(bender_native_stat(BENDER_NATIVE_STAT_NATIVE_RETURNS)>returns);
+ Bender profile=bender_profile_stop(); /* Flushes the cache before reading. */
+ bender_gcroot(profile);
+ BenderTable *pt=bender_unwrap_table(profile);
+ Bender row=bender_table_get(pt,bender_wrap_pointer(leaf->def));
+ assert(bender_checktype(row,BENDER_TABLE));
+ BenderTable *entry=bender_unwrap_table(row);
+ assert(bender_unwrap_integer(bender_table_get(entry,bender_ckeywordv("calls")))==100);
+ assert(bender_unwrap_integer(bender_table_get(entry,bender_ckeywordv("rets")))==(1u<<BENDER_NUMBER));
+ Bender signatures=bender_table_get(entry,bender_ckeywordv("signatures"));
+ assert(bender_checktype(signatures,BENDER_ARRAY));
+ BenderArray *hist=bender_unwrap_array(signatures);
+ assert(hist->count==1);
+ BenderArray *signature=bender_unwrap_array(hist->data[0]);
+ assert(signature->count==2 && bender_unwrap_integer(signature->data[1])==100);
+ BenderArray *types=bender_unwrap_array(signature->data[0]);
+ assert(types->count==2 && bender_unwrap_integer(types->data[0])==BENDER_NUMBER &&
+        bender_unwrap_integer(types->data[1])==BENDER_NUMBER);
+ row=bender_table_get(pt,bender_wrap_pointer(caller->def));
+ assert(bender_checktype(row,BENDER_TABLE));
+ BenderArray *edges=bender_unwrap_array(bender_table_get(bender_unwrap_table(row),bender_ckeywordv("calledges")));
+ assert(edges->count>7 && bender_checktype(edges->data[7],BENDER_ARRAY));
+ BenderArray *edge=bender_unwrap_array(edges->data[7]);
+ assert(edge->count==3 && bender_equals(edge->data[0],bender_wrap_string(leaf->def->name)));
+ assert(bender_unwrap_integer(edge->data[1])>0);
+ bender_gcunroot(profile);
+ printf("known-call profile: 100 calls, 100 signatures, numeric returns, original PC 7 edge\n");
 }
 #if defined(KNOWN_LOOKUP_COUNTED) && defined(KNOWN_LOOP_C)
 static void resumed_gate_revalidation(BenderTable *env,BenderFunction *caller) {
@@ -189,10 +211,11 @@ int main(int argc,char **argv) {
  assert(!bender_native_unique_lookup(leaf->def));assert(!bender_native_revalidate(leaf->def));
  leaf->def->bytecode[0]=original;bender_native_invalidate();assert(bender_native_revalidate(leaf->def));
 #ifdef KNOWN_LOOKUP_COUNTED
- collect_target=leaf;force_callee_collection=1;
- uint64_t gc_before=bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR);
- run(caller,leaf,1,0);
- assert(callee_collections==1 && bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR)>gc_before);
+  collect_target=leaf;force_callee_collection=1;
+  int collections=callee_collections;
+  uint64_t gc_before=bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR);
+  run(caller,leaf,1,0);
+  assert(callee_collections==collections+1 && bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR)>gc_before);
  printf("callee-frame forced major collection proved cycles=%" PRIu64 "\n",bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR)-gc_before);
 #endif
 #if defined(KNOWN_LOOKUP_COUNTED) && defined(KNOWN_LOOP_C)
