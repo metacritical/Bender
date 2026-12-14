@@ -60,6 +60,29 @@
  * the container joins the cross-fiber remembered set for per-fiber
  * minors (1.3). Shared either side needs nothing (shared space is
  * always traversed). Hot path unchanged when same-owner. */
+/* AI-authored (G5): the barrier's page lookup. Both ends of a store are live
+ * GC objects, so an arena address is always a slab page: the magic, class and
+ * bump checks of bender_slab_page_for stay (they keep the answer exact), but
+ * the out-of-line pool and free-bitmap probes (which only matter for a
+ * non-object address) and the repeated thread-local slab-state read are
+ * skipped. Anything the fast route cannot vouch for falls back to
+ * bender_slab_page_for. */
+static inline BenderSlabPage *bender_barrier_page_for(BenderSlabState *ss, void *ptr) {
+    if (BENDER_SLAB_IN_ARENA(ss, ptr)) {
+        BenderSlabPage *page = (BenderSlabPage *) ((uintptr_t) ptr & BENDER_SLAB_PAGE_MASK);
+#ifdef BENDER_WINDOWS
+        if (ss->arena.trimmed_units > 0) return bender_slab_page_for(ptr);
+#endif
+        if (page->magic == BENDER_SLAB_MAGIC && page->class_index >= 0 &&
+                page->class_index < BENDER_SLAB_NCLASSES && page->bump >= 0 &&
+                (size_t) page->bump <= (size_t) BENDER_SLAB_USABLE &&
+                (char *) ptr >= (char *) BENDER_SLAB_SLOTS(page) &&
+                (char *) ptr < (char *) page + BENDER_SLAB_PAGE_SIZE)
+            return page;
+    }
+    return bender_slab_page_for(ptr);
+}
+
 BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
     BENDER_GC_WORK_TICK(work_barrier_calls);
     BenderType t = bender_type(value);
@@ -145,7 +168,9 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
                         "(copy it across: messages and spawn entries copy)");
         }
     }
-    BenderSlabPage *page = bender_slab_page_for(obj);
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (NULL == ss) return;
+    BenderSlabPage *page = bender_barrier_page_for(ss, obj);
     /* (A record on the malloc-large path also stops here; record.c then
      * records its owner-0 edge, gc_record.c. obj is not always a GC
      * header, ev.c passes thread-handle payloads, so it is not inspected.) */
@@ -221,7 +246,7 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
      * after this point runs, so the lookup is skipped. The dirty mark above
      * has already been made. */
     if (((uintptr_t) vptr & BENDER_SLAB_PAGE_MASK) == (uintptr_t) page) return;
-    BenderSlabPage *pv = bender_slab_page_for(vptr);
+    BenderSlabPage *pv = bender_barrier_page_for(ss, vptr);
     if (NULL == pv) return;
     uint32_t own_v = pv->mixed ? 0 : pv->owner;
     if (0 == own_v || own_v == own_o) return;
@@ -234,7 +259,7 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
          * -- and skip an immediate repeat, so a loop of stores into one
          * container costs one entry. Buckets reset at every major. */
         if (pv->age >= BENDER_SLAB_OLD_AGE) return;
-        bender_xfb_bucket_append_once(bender_slab_state(), own_v, cobj);
+        bender_xfb_bucket_append_once(ss, own_v, cobj);
         return;
     }
     /* P3.3 cross-strict sharing: both bits set but different owners
@@ -246,7 +271,6 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
         bender_panic("strict proc value shared across isolated heaps "
                     "(copy it across: messages and spawn entries copy)");
     }
-    BenderSlabState *ss = bender_slab_state();
     if (ss->xfb_stuck) return;
     if (ss->xfb_count == ss->xfb_cap) {
         size_t ncap = ss->xfb_cap ? ss->xfb_cap * 2 : 64;
