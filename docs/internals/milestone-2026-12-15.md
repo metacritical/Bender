@@ -22,11 +22,15 @@ instructions retired, measured separately in the P10 notes.
 | print_to_file | 5.731 | 5.194 | 5.034 | 5.239 | 6.421 | **0.906** |
 
 Geomean vs Julia: native **1.287×**, native-jit **1.283×**,
-native-pgo **1.294×**, sbcl **3.687×**. Bender beats SBCL on seven
-rows and beats Julia on print (retired row); the two behind-SBCL
-numeric rows are matrix multiply (2.20× vs Julia, but 68× ahead of
-SBCL here) and none. PGO is neutral on these rows (P8 column:
-trained column measures, no PGO win claimed yet).
+draft native-pgo **1.294×**, SBCL **3.687×**. Native is faster than
+SBCL on six rows; SBCL leads on quicksort and pi sum. Native is
+faster than Julia on print, and matrix multiply is the only native
+row above 1.5× Julia. The stock Bender matrix port uses its CPU
+linalg path; BLAS, RNG and result-demand differences limit matrix
+comparability. The draft PGO builder used different basenames
+and cache settings for observations and rebuild and did not verify
+replay or publication. Its historical column does not establish a
+trained image or a PGO effect.
 
 ## Extended (median ms, whole process incl. startup)
 
@@ -59,9 +63,10 @@ From `docs/internals/pgo-cheap-profiling.md` and its probes:
 binarytrees AOT profiled overhead +302% → **+70%** (52.4 G →
 22.7 G; unprofiled 13.4 G), interpreted +74% → +52%; lru AOT
 +96% → **+48%** (177.8 G → 135.0 G). Exact profile fields
-(calls/param masks/signatures) unchanged; sampled fields scaled
-as documented. Golden 542 cases byte-identical; PGO + recorder
-suites pass; `suite-native-known-call.sh` proves boundary recording.
+(calls/param masks/signatures) still need end-to-end decision
+comparison; sampled fields scaled as documented. Golden 542 cases
+byte-identical; targeted PGO and recorder suites passed. The positive
+`suite-native-known-call.sh` check confirmed a real profile row was created.
 
 ## Open work toward parity
 

@@ -42,8 +42,8 @@ VARIANTS = {
         kind='aot-native', jit=True,
         desc='native-executor AOT image (--native), JIT emitter included, BENDER_JIT unset'),
     'bender-aot-native-pgo': dict(
-        kind='aot-native-pgo', jit=True,
-        desc='auto-PGO trained native image: built, run twice to record evidence, rebuilt (trains from cache), then measured (P8)'),
+        kind='aot-native-pgo', jit=False,
+        desc='native AOT with automatic PGO verified by two evidence runs and exact replay; JIT hard-disabled (eight-row only)'),
 }
 NAMES = list(VARIANTS)
 ALIASES = {'bender-all': NAMES, 'bender': ['bender-aot-native']}   # `bender` kept for old command lines
@@ -76,8 +76,7 @@ def build_env(name):
 def aot_flags(name):
     v = VARIANTS[name]
     if v['kind'] == 'aot-native-pgo':
-        # AI-authored (P8): auto-PGO stays on; training runs record evidence.
-        return ['--native']
+        return ['--native', '--no-jit']
     fl = ['--no-auto-pgo']
     if v['kind'] == 'aot-native':
         fl.insert(0, '--native')

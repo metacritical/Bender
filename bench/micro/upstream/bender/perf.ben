@@ -19,6 +19,10 @@
 (def NITER 5)
 (defn clock [] (os/clock :monotonic))
 
+# Automatic PGO replays this argv and compares stdout byte-for-byte. Keep the
+# same warmup, timed work, and collections; emit the check values without times.
+(def pgo-replay (= "--pgo-replay" (get (dyn :args) 1)))
+
 (defn timeit [name thunk]
   (var check (thunk))
   (var best math/inf)
@@ -28,8 +32,8 @@
     (def dt (- (clock) t0))
     (when (< dt best) (set best dt))
     (gccollect))
-  (printf "bender,%s,%.6f" name (* 1000.0 best))
-  (when (os/getenv "BENDER_MICRO_CHECK_FILE")
+  (unless pgo-replay (printf "bender,%s,%.6f" name (* 1000.0 best)))
+  (when (or pgo-replay (os/getenv "BENDER_MICRO_CHECK_FILE"))
     (if (indexed? check)
       (printf "check,%s,%s" name (string/join (map |(string/format "%.17g" $) check) ";"))
       (printf "check,%s,%.17g" name check)))
@@ -231,7 +235,8 @@
 # ---------------------------------------------------------------- print ---
 (def print-path (os/getenv "BENDER_MICRO_CHECK_FILE" "/dev/null"))
 (defn printfd [n]
-  (def f (file/open print-path :w))
+  # Replay captures the formatted bytes on stdout instead of opening a file.
+  (def f (if pgo-replay stdout (file/open print-path :w)))
   (def buf (buffer/new 65536))
   (for i 1 (+ n 1)
     (buffer/push-string buf (string/format "%d %d\n" i (+ i 1)))
@@ -239,7 +244,7 @@
       (file/write f buf)
       (buffer/clear buf)))
   (file/write f buf)
-  (file/close f)
+  (if pgo-replay (flush) (file/close f))
   n)
 
 # ----------------------------------------------------------------- main ---

@@ -90,7 +90,7 @@ def main():
     ap.add_argument('--out', default=os.path.join(os.environ.get('TMPDIR', tempfile.gettempdir()), 'bender-micro-panel'),
                     help='scratch/build/results directory (default $TMPDIR/bender-micro-panel)')
     ap.add_argument('--blocks', type=int, default=5)
-    ap.add_argument('--langs', help='comma list; group alias bender-all = the six Bender variants (default: %s)' % ','.join(langs.DEFAULT_LANGS))
+    ap.add_argument('--langs', help='comma list; group alias bender-all = all Bender variants (default: %s)' % ','.join(langs.DEFAULT_LANGS))
     ap.add_argument('--all-langs', action='store_true', help='also run non-default languages (fortran)')
     ap.add_argument('--suites', default='eight-row,extended',
                     help='comma list: eight-row, extended (default: both)')
@@ -152,6 +152,9 @@ def main():
     print(table)
     print(f'results: {out}/results.json  table: {out}/table.md')
     failed = [l for l in ready if any(s['rc'] != 0 for s in results['suites'].get('eight-row', {}).get('samples', {}).get(l, []))]
+    if (a.langs and 'eight-row' in suites and 'bender-aot-native-pgo' in wanted
+            and 'bender-aot-native-pgo' not in ready):
+        failed.append('bender-aot-native-pgo')
     ext = results['suites'].get('extended', {}).get('results', {})
     failed += [i for i, r in ext.items() if r.get('warmup_ok') is False]
     failed += [name for name, arm in results["suites"].get("apple-matrix", {}).get("arms", {}).items()

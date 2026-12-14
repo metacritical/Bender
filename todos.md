@@ -82,7 +82,7 @@ Using the facts (AOT and JIT alike):
 - [ ] P5. Profile- and analysis-driven code generation: unboxing, inlining, specialisation choices.
 - [ ] P6. C-level PGO: clang `-fprofile-generate`/`-fprofile-use` from the same training runs.
 - [ ] P7. Analysis and profile results feed both AOT and JIT through one interface.
-- [ ] P8. PGO column in the panel: run, run, then measure the third build, next to the cold column.
+- [~] P8. Eight-row panel verifies two replayable observations, cache publication, and installation on the third build before measuring beside the hard no-JIT cold column. Extended per-entry training remains open.
 - [ ] P9. Compare against Stalin and SBCL: port a few benchmarks to Stalin if a working build exists; track SBCL in every panel.
 
 ## 3. Native code generator

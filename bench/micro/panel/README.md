@@ -87,9 +87,9 @@ the "Build status" section; they do not fail the run.
   matrix source calls its built-in CPU linalg, not that adapter. Configured
   libraries and thread limits still need verification for any measured arm.
 - Bender: the repo's own `build/bender` (a plain `make`, no make variables or environment flags: the default build is
-  what is measured), measured in six execution configurations,
-  each its own column in both suites (`--langs bender-all` selects all six; the old name `bender` means
-  `bender-aot-native`; all six are in the default set). AI-authored definitions: `panel/bender_modes.py`; the exact
+  what is measured), with six execution configurations in both suites and a seventh for eight-row PGO
+  (`--langs bender-all` selects all seven; the old name `bender` means `bender-aot-native`).
+  AI-authored definitions: `panel/bender_modes.py`; the exact
   build/run commands and environment of every variant are recorded per suite in `results.json` under `bender_modes`.
   "JIT on" means Bender's automatic arm64 tier (`src/include/bender-auto-jit.h`, docs/internals/auto-jit.md): it is
   compiled into the default build on arm64 macOS and into every `--aot` image unless built with `--no-jit`, and is on
@@ -106,6 +106,17 @@ the "Build status" section; they do not fail the run.
   | `bender-aot-jit` | `build/bender --aot FILE.ben --no-auto-pgo -o EXE` | `BENDER_JIT` unset |
   | `bender-aot-native` | `build/bender --aot FILE.ben --native --no-auto-pgo --no-jit [-c -o IMG + cc link in the extended suite]` | `BENDER_JIT=off` |
   | `bender-aot-native-jit` | same without `--no-jit` | `BENDER_JIT` unset |
+  | `bender-aot-native-pgo` | `--native --no-jit`, three builds with two replayable observations | `BENDER_JIT=off` |
+
+  The PGO column pairs with `bender-aot-native`. Its builds and observations share a
+  fresh cache and executable path. Observations use an empty stdin file and
+  `perf.ben --pgo-replay`, which prints check values without elapsed times and
+  sends the print workload's formatted bytes to stdout instead of a file.
+  That makes both results and print bytes available to the compiler's exact
+  stdout comparison. The third build must merge both observations, publish a manifest, and install the
+  verified image before timing can start. Build logs and the manifest path are
+  recorded in `results.json`. Timing uses the ordinary benchmark invocation.
+  Extended PGO still needs per-workload training.
 
   In the default build the interpreter and plain-AOT columns run the executor-free VM (`build/bender`,
   `build/libbender-vm.a`) and the `--native` columns link `build/libbender.a`, which has the native executor tier
