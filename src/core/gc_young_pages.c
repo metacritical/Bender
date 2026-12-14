@@ -62,6 +62,27 @@ _Static_assert((BENDER_MEM_YOUNG & (BENDER_FIBER_EV_GCFLAG_CANCELED | BENDER_FIB
                                     BENDER_FIBER_EV_GCFLAG_ROOT)) == 0, "YOUNG overlaps a fiber GC flag");
 _Static_assert(BENDER_MEM_YOUNG < (1 << 16), "YOUNG overlaps the record descriptor id");
 
+/* AI-authored (G1 Step 5, design section 1.4): OLD, REMEMBERED and AGED are
+ * disjoint from each other and from every other header bit, below the record
+ * descriptor id, and the type mask still holds every memory type. */
+#define BENDER_GEN_BITS_ (BENDER_MEM_OLD | BENDER_MEM_REMEMBERED | BENDER_MEM_AGED)
+_Static_assert((BENDER_MEM_OLD & BENDER_MEM_REMEMBERED) == 0 && (BENDER_MEM_OLD & BENDER_MEM_AGED) == 0 &&
+               (BENDER_MEM_REMEMBERED & BENDER_MEM_AGED) == 0, "generational bits overlap");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_MEM_TYPEBITS) == 0, "a generational bit overlaps the type bits");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_MEM_EPOCH_MASK) == 0, "a generational bit overlaps the epoch");
+_Static_assert((BENDER_GEN_BITS_ & (BENDER_MEM_YOUNG | BENDER_MEM_DISABLED | BENDER_MEM_ISOLATED)) == 0,
+               "a generational bit overlaps YOUNG, DISABLED or ISOLATED");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_ARRAY_FLAGS_IN_OBJECT) == 0, "a generational bit overlaps an array flag");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_BUFFER_FLAG_NO_REALLOC) == 0, "a generational bit overlaps a buffer flag");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_TUPLE_FLAG_BRACKETCTOR) == 0, "a generational bit overlaps a tuple flag");
+_Static_assert((BENDER_GEN_BITS_ & BENDER_FUNCFLAG_TRACE) == 0, "a generational bit overlaps a function flag");
+_Static_assert((BENDER_GEN_BITS_ & (BENDER_FIBER_EV_GCFLAG_CANCELED | BENDER_FIBER_EV_GCFLAG_SUSPENDED |
+                                    BENDER_FIBER_EV_GCFLAG_ROOT)) == 0, "a generational bit overlaps a fiber GC flag");
+_Static_assert(BENDER_GEN_BITS_ < (1 << 16), "a generational bit overlaps the record descriptor id");
+_Static_assert(BENDER_MEMORY_ARRAY_WEAK <= BENDER_MEM_TYPEBITS, "the type mask is too narrow");
+_Static_assert(BENDER_MEM_TYPEBITS == BENDER_GC_TYPE_MASK, "BENDER_GC_TYPE_MASK (bender.h) must equal BENDER_MEM_TYPEBITS");
+#undef BENDER_GEN_BITS_
+
 /* AI-authored (Step 2): the constants generated code builds young objects
  * with (bender-native-alloc.h) are this runtime's. Those that hold on every
  * target are asserted; the inline-array tiers depend on the pointer size and
@@ -70,6 +91,8 @@ _Static_assert(BENDER_MEM_YOUNG < (1 << 16), "YOUNG overlaps the record descript
  * target), where generated code then calls the constructors. */
 _Static_assert(BENDER_NA_PAGE_SIZE == BENDER_SLAB_PAGE_SIZE, "native alloc: page size");
 _Static_assert(BENDER_NA_MEM_YOUNG == BENDER_MEM_YOUNG, "native alloc: young bit");
+_Static_assert(BENDER_NA_MEM_OLD == BENDER_MEM_OLD, "native alloc: old bit");
+_Static_assert(BENDER_NA_MEM_REMEMBERED == BENDER_MEM_REMEMBERED, "native alloc: remembered bit");
 _Static_assert(BENDER_NA_MEMORY_ARRAY == BENDER_MEMORY_ARRAY, "native alloc: array type");
 _Static_assert(BENDER_NA_ARRAY_FLAG_INLINE == BENDER_ARRAY_FLAG_INLINE, "native alloc: inline flag");
 

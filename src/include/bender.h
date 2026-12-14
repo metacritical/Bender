@@ -2593,6 +2593,10 @@ BENDER_API const BenderKV *bender_dictionary_next(const BenderKV *kvs, int32_t c
 /* Record value of the GC memory type byte (BENDER_MEMORY_RECORD, checked
  * against the private enum in src/core/gc.h). */
 #define BENDER_RECORD_MEMTYPE 14
+/* The memory-type bits of a GC header's flags word (BENDER_MEM_TYPEBITS in
+ * src/core/gc.h). The bits above it in the low byte are GC state bits
+ * (AI-authored, G1 Step 5), so a type test must mask with this, not 0xFF. */
+#define BENDER_GC_TYPE_MASK 0x1F
 /* Record-aware slow paths (out of line; src/core/abstract_record.c). */
 BENDER_API const BenderAbstractType *bender_abstract_type_slow(const void *abstract);
 BENDER_API size_t bender_abstract_size_slow(const void *abstract);
@@ -2615,7 +2619,7 @@ static BENDER_HDR_INLINE int32_t bender_abstract_guard_word(const void *abstract
     return w;
 }
 static BENDER_HDR_INLINE int bender_abstract_is_record(const void *abstract) {
-    return (bender_abstract_guard_word(abstract) & 0xFF) == BENDER_RECORD_MEMTYPE;
+    return (bender_abstract_guard_word(abstract) & BENDER_GC_TYPE_MASK) == BENDER_RECORD_MEMTYPE;
 }
 /* Fast path: a zero word is an ordinary abstract; anything else (a record)
  * takes the out-of-line path, which classifies exactly. */

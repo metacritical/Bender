@@ -35,12 +35,17 @@
 extern "C" {
 #endif
 
-#define BENDER_NATIVE_ALLOC_ABI 1u
+/* ABI 2 (AI-authored, G1 Step 5): the GC header gains the OLD and REMEMBERED
+ * bits below, and the native scratch-tuple store must log an old container. */
+#define BENDER_NATIVE_ALLOC_ABI 2u
 
 /* The slab page size, the young header bit (BENDER_MEM_YOUNG) and the GC
  * memory type of an array (BENDER_MEMORY_ARRAY). */
 #define BENDER_NA_PAGE_SIZE 4096u
 #define BENDER_NA_MEM_YOUNG 0x100
+/* The generational header bits (BENDER_MEM_OLD, BENDER_MEM_REMEMBERED). */
+#define BENDER_NA_MEM_OLD 0x8000
+#define BENDER_NA_MEM_REMEMBERED 0x80
 #define BENDER_NA_MEMORY_ARRAY 3
 /* Inline small arrays (src/core/array_cells.h): the header flag, the offset
  * of the in-object elements, and the three size tiers (slab class index,

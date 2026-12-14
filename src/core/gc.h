@@ -38,7 +38,12 @@
 /* The metadata header associated with an allocated block of memory */
 #define bender_gc_header(mem) ((BenderGCObject *)(mem))
 
-#define BENDER_MEM_TYPEBITS 0xFF
+/* AI-authored (G1 Step 5, docs/internals/gc-generational-step5-design.md
+ * section 1): the memory type takes the low five bits (19 types, largest
+ * value 18). Bits 5-7 of the old type byte are GC bits: 0x80 REMEMBERED,
+ * 0x40 AGED, 0x20 reserved. bender.h exports the same mask as
+ * BENDER_GC_TYPE_MASK. */
+#define BENDER_MEM_TYPEBITS 0x1F
 /* AI-authored (G1/G2 nursery Step 1): bit 8 marks an object born on a young
  * (unlisted, bump-only) slab page. It was the plain REACHABLE bit, unused since
  * the epoch stamp replaced it; it is set at birth on a young page and cleared
@@ -53,11 +58,22 @@
  * export rule; never cleared except by recycle-zero + recompute. */
 #define BENDER_MEM_ISOLATED 0x400
 
-#define bender_gc_settype(m, t) ((bender_gc_header(m)->flags |= (0xFF & (t))))
-#define bender_gc_type(m) (bender_gc_header(m)->flags & 0xFF)
+#define bender_gc_settype(m, t) ((bender_gc_header(m)->flags |= (BENDER_MEM_TYPEBITS & (t))))
+#define bender_gc_type(m) (bender_gc_header(m)->flags & BENDER_MEM_TYPEBITS)
 
-#define BENDER_MEM_EPOCH_MASK 0xF800
+/* The epoch stamp, values 1-15 in bits 11-14. Bit 15 is not part of the
+ * mask, so every epoch clear (`flags &= ~BENDER_MEM_EPOCH_MASK`) keeps OLD. */
+#define BENDER_MEM_EPOCH_MASK 0x7800
 #define BENDER_MEM_EPOCH_SHIFT 11
+
+/* AI-authored (G1 Step 5, design section 1.3). OLD: sticky, set only by
+ * tenure, cleared only when the slot is freed or reborn (both write the whole
+ * word). REMEMBERED: the object is in the remembered log; implies OLD.
+ * AGED: a listed non-old object survived one minor. Nothing sets any of them
+ * until generational minors land (Step 5.4). */
+#define BENDER_MEM_OLD 0x8000
+#define BENDER_MEM_REMEMBERED 0x80
+#define BENDER_MEM_AGED 0x40
 
 /* Memory types for the GC. Different from BenderType to include funcenv and funcdef. */
 enum BenderMemoryType {

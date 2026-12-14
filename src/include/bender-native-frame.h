@@ -37,8 +37,9 @@ extern "C" {
 /* Layout/ABI version of this header; native_init-style checks may compare it
  * with bender_native_frame_version(). Version 2 (AI-authored, nursery
  * Step 2) adds NfCtx.ytop and covers BENDER_NATIVE_ALLOC_ABI 1
- * (bender-native-alloc.h). */
-#define BENDER_NATIVE_FRAME_VERSION 2u
+ * (bender-native-alloc.h). Version 3 (AI-authored, G1 Step 5) covers
+ * BENDER_NATIVE_ALLOC_ABI 2: the generational header bits. */
+#define BENDER_NATIVE_FRAME_VERSION 3u
 BENDER_API uint32_t bender_native_frame_version(void);
 
 /* One depth constant for every platform (decision recorded in the design
