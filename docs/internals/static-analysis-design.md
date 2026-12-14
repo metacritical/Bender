@@ -194,7 +194,7 @@ Callee contracts are data, consumed by both S1 and S2. Minimum table
 | Pure math/casts (`math/floor`, `int/u64`, …) | param/return types from `pure-calls`; no callback, no escape |
 | Higher-order (`map/mapcat/filter/reduce/reduce2/each/eachp/sort/apply/seq/next`; `doseq` is a macro, contracted at its expansion) | **TOP in phase 1** (review condition C2): rev-1's family row was wrong literally — `reduce` is `[f init x]` with `f(acc, v)` and acc seeded by `init` (`boot.ben:1200-1216`), variadic `map` takes extra collections (`boot.ben:1328-1342`), and lazy `map`/`filter` retain `f` past the call (`boot.ben:1339,1749-1757`). Per-function rows (exact arg positions, callback param/return bindings, retention duration = until realization completes for lazy forms) are a Stage-1 deliverable validated against the `boot.ben` definitions; until a row lands, the target is TOP and the callable escapes (§4.5) |
 | Lazy realization (`next`/seq/JOP_NEXT) | realized element := lazy-seq element set; realizing forces the underlying callable's `Ret` flow |
-| Constructors (array/record/tvec/buffer/fiber) | return := its allocation site singleton; tvec kind by callee (`double-array`→`:f64`, `float-array`→`:f32`, else `tvec/new` kind arg); record ctor identity by structuring interning key (§5.2) |
+| Constructors (array/record/tvec/buffer/fiber) | return := its allocation site singleton; tvec kind by callee (`double-array`→`:f64`, `float-array`→`:f32`, else `tvec/new` kind arg); record ctor identity by structural interning key (§5.2) |
 | `fiber/new`, `resume`, `cancel` | §4.6 |
 | FFI census signatures (`callgraph-ffi-census.ben`) | declared return types; all pointer/container/closure args **escape** (§4.5); undeclared FFI ⇒ TOP return + escape |
 | Unknown cfunction | return TOP; every argument escapes |
@@ -603,7 +603,8 @@ claim no instruction wins until Stage-3 consumers accept them. The
 Per change: `make test < /dev/null`; targeted native suites;
 `make test-callgraph-golden` (diffs explained as intended; default
 byte-identical until a consumer stage). Stage 1/2 exit also requires
-the §8 adversarial fixtures and walk ⊆ S1. Merit: A/B instructions
+the §8 adversarial fixtures and walk ⊆ S1 (with §4.1 classified
+exceptions). Merit: A/B instructions
 retired + peak RSS vs base master on the 11 extended programs
 (`--native --no-auto-pgo --no-jit`, `BENDER_NO_PROFILE=1`), plus
 `perf.ben` and `matrix_statistics_loops`, native and interpreter;
