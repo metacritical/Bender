@@ -114,3 +114,81 @@ The shared-input SHA-256 is
 `6877ade4f36e1735e73da3e99cab08257cebfb2f6940b36921e44c0651054edf`;
 the exact product SHA-256 is
 `6cb96c927a2c4a9a863023da4121da6d44e16a0f8d158806d77cfd2d55bab3fc`.
+
+## Follow-up panel: five rotated blocks with Rust
+
+The AI-authored rerun used the repaired panel and the `83d2ec789`
+runtime build. The runner reports the checkout tip at the time of each
+suite, so the extended labels show the later `decddb885`; the archive
+was reused without rebuilding. All selected eight-row arms ran five
+blocks. All 53 enrolled extended entries passed their check-size run
+and five benchmark-size output checks; two multi-threaded SBCL ports
+were skipped. The eight-row PGO arm published its replay manifest and
+installed the parity-checked image. Raw receipt:
+`/private/tmp/bender-pgo-panel/build/p8-milestone/results.json`.
+
+Wall medians below are busy-host diagnostics. The largest within-row
+max/min spread for Julia was 6.73× and for Bender native was 4.89×, both
+on matrix multiply. Use the separate instruction/RSS pairs to judge
+the PGO effect. JIT-enabled labels describe configuration; these timed
+samples did not collect live entry counters.
+
+### Eight-row warm medians (ms)
+
+| Row | Julia | SBCL | Rust | Bender native | Bender native, JIT enabled | Bender verified PGO |
+|---|---:|---:|---:|---:|---:|---:|
+| Fibonacci | 0.0265 | 0.0420 | 0.0199 | 0.0340 | 0.0350 | 0.0370 |
+| Parse integers | 0.0458 | 0.0900 | 0.0329 | 0.0690 | 0.0700 | 0.0720 |
+| Mandelbrot | 0.0423 | 0.0490 | 0.0404 | 0.0490 | 0.0510 | 0.0500 |
+| Quicksort | 0.2676 | 0.3310 | 0.2652 | 0.4190 | 0.4380 | 0.3720 |
+| Pi sum | 5.216 | 4.663 | 4.823 | 5.364 | 5.235 | 4.670 |
+| Matrix statistics | 6.324 | 262.7 | 2.881 | 4.517 | 4.461 | 5.724 |
+| Matrix multiply | 52.119 | 15056.0 | 67.528 | 168.2 | 140.4 | 170.4 |
+| Print to file | 7.221 | 6.634 | 2.879 | 5.237 | 6.367 | 9.870 |
+| **Geomean vs Julia** | **1.000×** | **3.806×** | **0.760×** | **1.252×** | **1.269×** | **1.379×** |
+
+Native Bender was **1.647×** Rust across the eight measured ports.
+The native rows above 1.5× Julia were parse integers (1.507×),
+quicksort (1.566×), and matrix multiply (3.227×), using ratios of
+medians. Their median within-block ratios were 1.500×, 1.538×, and
+2.120×. Native print was faster in three of five paired blocks.
+The stock parse
+row includes random generation, formatting, parsing and round-trip
+checks; it uses different UInt32 streams, and Rust batches more work
+per clock interval. Stock quicksort includes generation of different
+5,000-element inputs and differs in result demand. Its
+`qsort!` body has no Tier-B executor in this build, although the
+`sortperf` wrapper does. The shared-input hex and signed-zero sort
+correctness tests passed across Bender, C, Rust, Julia and SBCL;
+those separate tests do not qualify the stock wall ratios. The
+Float64 matrix phase and exact-order comparison are above.
+
+In a separate instrumented hard no-JIT launch,
+`parseintperf` recorded 126,048 native operations and six VM exits;
+`sortperf` recorded 210,096 native operations and `qsort!` had no
+admitted executor. This attributes Bender path coverage without using
+the instrumented timings. Counter receipt: `build/p8-milestone/counters/work.json`
+in the task worktree.
+
+### Extended whole-process medians (ms)
+
+| Workload | Julia | SBCL | Rust | Bender native | Bender native, JIT enabled |
+|---|---:|---:|---:|---:|---:|
+| binarytrees | 802 | 584 | 401 | 1047 | 1085 |
+| coro-prime-sieve | 41067 | 57.3 | 240 | 280 | 244 |
+| fannkuch-redux | 747 | — | 181 | 733 | 737 |
+| json-serde | 1175 | 395 | 136 | 949 | 973 |
+| lru | 1319 | 1270 | 588 | 5849 | 5711 |
+| merkletrees | 705 | 309 | 386 | 1317 | 1230 |
+| nbody | 1291 | 547 | 306 | 1639 | 1443 |
+| nsieve | 845 | 1187 | 454 | 755 | 854 |
+| opensimplex | 858 | 482 | 228 | 397 | 359 |
+| sha256 | 700 | 429 | 235 | 1438 | 1462 |
+| spectral-norm | 720 | — | 321 | 431 | 419 |
+| **Geomean vs Julia** | **1.000×** | **0.314× (9)** | **0.231×** | **0.742×** | **0.724×** |
+| **Excluding coro-prime-sieve** | **1.000×** | **0.617× (8)** | **0.334×** | **1.187×** | **1.169×** |
+
+Native Bender was **3.209×** Rust across these eleven ports. The
+all-row Julia ratio is strongly affected by its 41.1 s coro-prime-sieve.
+No extended PGO, Benchmarks Game, or million-fiber measurements are
+included in this table.
