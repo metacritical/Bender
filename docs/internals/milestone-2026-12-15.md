@@ -212,3 +212,30 @@ Native Bender was **3.209×** Rust across these eleven ports. The
 all-row Julia ratio is strongly affected by its 41.1 s coro-prime-sieve.
 No extended PGO, Benchmarks Game, or million-fiber measurements are
 included in this table.
+
+## Receiver-admission qualification
+
+The final AI-authored receiver candidate used runtime `b030c67fd`
+and emitter `5bba67732`. Five rotated blocks ran the eight-row and
+extended panels with C, Julia, SBCL and Rust. All 64 enrolled extended
+entries passed their check-size run and all 320 timed output checks.
+The two multithreaded SBCL ports were skipped. The eight-row trained
+arm installed only after verified automatic PGO replay.
+
+These wall ratios are diagnostics from a host without a confirmed quiet
+window. Hard no-JIT native Bender was 1.29× Julia in the eight warm rows
+(1.25× C, 1.60× Rust, 0.32× SBCL). Parse integers (1.51×) and matrix
+multiply (2.25×) exceeded 1.5× Julia; the matched-input and path checks
+above cover both. Extended whole-process native Bender was 0.83× Julia
+(1.37× without coro-prime-sieve), 3.87× C, 3.07× Rust, and 2.33× SBCL
+over its nine enrolled ports. Extended PGO was not measured. The matched
+instruction/RSS qualification is in
+[`pgo-cheap-profiling.md`](pgo-cheap-profiling.md).
+
+`make test`, the 542 byte-identical codegen goldens, the VM inline
+gate, GCC compilation of the final emission, and the panel and cleanup
+tests passed. Receipts remain in
+`/private/tmp/bender-pgo-admission/build/receiver-major-panel/`.
+The Make target removed 94 C build artifacts from the final panel;
+58 additional C artifacts from the matched diagnostics were removed
+and inventoried in `build/receiver-c-build-cleanup.tsv` in that worktree.
