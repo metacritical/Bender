@@ -115,6 +115,18 @@ The shared-input SHA-256 is
 the exact product SHA-256 is
 `6cb96c927a2c4a9a863023da4121da6d44e16a0f8d158806d77cfd2d55bab3fc`.
 
+An AI-authored path probe at runtime `b030c67fd` repeated the matched
+Float64 product six times. The existing `la-k44` vector kernel at
+original PC 45 recorded **375,000 calls and 375,000,000 vector-kernel
+loop iterations**, with zero strip entry refusals or interrupts.
+Each loop iteration performs 16 separate multiply/add pairs across
+independent output cells; the counts cover all six full products.
+The full output still matched the exact product hash above. The
+matched multiply already reaches the vector kernel, which makes
+ordered-kernel throughput the next thing to measure. This was an
+instrumented check, separate from wall-time measurement. Counter receipt:
+`/private/tmp/bender-pgo-admission/build/receiver-matrix-probe/strip-counters.log`.
+
 ## Follow-up panel: five rotated blocks with Rust
 
 The AI-authored rerun used the repaired panel and the `83d2ec789`
