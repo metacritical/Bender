@@ -3449,10 +3449,8 @@ static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int is
                     bender_truthy(bender_table_get(spawner_env, bender_ckeywordv("proc-inherit-env"))));
                 if (inherit_full) {
                     fiber->env->proto = spawner_env;
-#ifndef BENDER_GEN_TEST_DROP_ENV_PROTO
                     if (NULL != spawner_env)
                         bender_gc_barrier_table(fiber->env, bender_wrap_table(spawner_env));
-#endif
                 } else {
                     fiber->env->proto = NULL;
                     if (NULL != spawner_env) {

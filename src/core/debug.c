@@ -66,8 +66,10 @@ void bender_debug_unbreak(BenderFuncDef *def, int32_t pc) {
 void bender_debug_find(
     BenderFuncDef **def_out, int32_t *pc_out,
     const uint8_t *source, int32_t sourceLine, int32_t sourceColumn) {
-    /* Scan the heap for right func def */
+    /* Scan the heap for right func def. AI-authored (G1 Step 5.4): tenured
+     * funcdefs live on the old object list, scanned after the globals. */
     BenderGCObject *current = bender_vm.blocks;
+    int scanned_old = 0;
     /* Keep track of the best source mapping we have seen so far */
     int32_t besti = -1;
     int32_t best_line = -1;
@@ -99,6 +101,10 @@ void bender_debug_find(
             }
         }
         current = current->data.next;
+        if (NULL == current && !scanned_old) {
+            scanned_old = 1;
+            current = (BenderGCObject *) bender_gc_old_objects();
+        }
     }
     if (best_def) {
         *def_out = best_def;

@@ -385,7 +385,18 @@ typedef struct {
     uint8_t rem_detached;        /* a minor holds the detached log (longjmp insurance) */
     BenderGCObject *old_lists[2];/* 0: objects, 1: strings and symbols */
     size_t old_blocks, old_bytes, old_large_bytes;
-
+    /* AI-authored (G1 Step 5.4): generational collection is on for this VM
+     * (compiled in, young pages on, full-root scoped marking). The work list
+     * a generational minor detached from the log lives here, not on the C
+     * stack, so a major can free it after a longjmp out of the minor (review
+     * item 1). Counters for gcstats. */
+    uint8_t gen_on;
+    BenderGCObject **rem_work;
+    size_t rem_work_count;
+    size_t rem_sticky;           /* entries the last filter kept for a never-old child */
+    size_t minor_marked;         /* objects stamped by generational minors, cumulative */
+    size_t minor_work_last;      /* stamps + log entries traced by the last generational minor */
+    size_t gen_tenured;          /* objects tenured, cumulative */
 } BenderSlabState;
 
 /* G1a: is `p` inside this VM's handed-out arena pages? One subtraction and
@@ -510,6 +521,49 @@ BENDERGC_PRIVATE void bender_stamp_log_push(BenderGCObject *h);
 #if BENDER_GC_YOUNG && BENDER_NURSERY_PAGES
 #error "young pages (BENDER_GC_YOUNG) and BENDER_NURSERY_PAGES are mutually exclusive"
 #endif
+
+/* AI-authored (G1 Step 5.4, docs/internals/gc-generational-step5-design.md):
+ * the compile-time kill switch of generational collection. Default on; it
+ * needs young pages, so it is forced off without them (BENDER_NURSERY_PAGES=1
+ * or BENDER_GC_YOUNG=0). With 0 nothing is ever tenured: every OLD test is
+ * false and the collector behaves as before Step 5.4. */
+#ifndef BENDER_GC_GENERATIONAL
+#define BENDER_GC_GENERATIONAL 1
+#endif
+#if !BENDER_GC_YOUNG
+#undef BENDER_GC_GENERATIONAL
+#define BENDER_GC_GENERATIONAL 0
+#endif
+
+/* The OLD stop of the markers (design 4.1): a generational minor never stamps
+ * or traverses an old object; its non-old children are reached through the
+ * remembered log. One AND and a rarely taken branch on the header word the
+ * reachable test loads anyway. */
+#if BENDER_GC_GENERATIONAL && !defined(BENDER_GEN_TEST_NO_OLD_STOP)
+#define BENDER_GEN_OLD_STOP(h) do { \
+        if ((((const BenderGCObject *) (h))->flags & BENDER_MEM_OLD) && bender_vm.gc_gen_minor) return; \
+    } while (0)
+#else
+#define BENDER_GEN_OLD_STOP(h) ((void) 0)
+#endif
+
+/* gc_gen_old.c: old lists, tenure, the major rebuild and the generational
+ * minor's log handling (design 4). The list sweep reads the tenure switch
+ * once per list. */
+BENDERGC_TLS_DECL(int, bender_gen_sweep_tenure, 0);
+BENDERGC_PRIVATE int bender_gc_tenurable(const BenderGCObject *h);
+BENDERGC_PRIVATE void bender_gen_tenure(BenderGCObject *h, void *page);
+BENDERGC_PRIVATE void bender_gen_old_clear_stamps(void);
+BENDERGC_PRIVATE void bender_gen_major_begin(void);
+BENDERGC_PRIVATE void bender_gen_major_sweep(void);
+BENDERGC_PRIVATE int bender_gen_minor_due(void);
+BENDERGC_PRIVATE int bender_gen_minor_begin(int generational);
+BENDERGC_PRIVATE void bender_gen_minor_mark(void);
+BENDERGC_PRIVATE int bender_gen_minor_verify(void);
+BENDERGC_PRIVATE void bender_gen_minor_end(int generational, size_t stamp_seg);
+BENDERGC_PRIVATE void bender_gen_splice_for_teardown(void);
+BENDERGC_PRIVATE void bender_gen_verify_unstamped(const char *where);
+BENDERGC_PRIVATE size_t bender_stamp_log_count(void);
 
 /* The page mark count (design section 6.3), taken only on a real epoch
  * change inside the stamp: several markers stamp without an already-marked

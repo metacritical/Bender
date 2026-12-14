@@ -87,7 +87,7 @@ void bender_collect_minor(void) {
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
     /* AI-authored: the old generation outgrew its pacing limit (see
      * bender_gc_promotion_due); a major collects it and the young pages. */
-    if (bender_gc_promotion_due()) {
+    if (bender_gc_promotion_due() || bender_gen_minor_due()) {
         bender_collect();
         return;
     }
@@ -236,9 +236,11 @@ static void bender_collect_minor_body(void) {
     bender_vm.gc_mark_phase = 1;
     bender_vm.gc_minor_phase = 1;
     bender_gc_minor_pruned = 0;
+    /* AI-authored (G1 Step 5.4): global minors are generational. */
+    int gen = bender_gen_minor_begin(1);
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
-    if (BENDER_GC_VERIFY_ON()) {
+    if (!bender_gen_minor_verify() && BENDER_GC_VERIFY_ON()) {
         if (bender_gc_verify_minor()) {
             fprintf(stderr, "gc-verify: minor mark incomplete, aborting\n");
             abort();
@@ -251,8 +253,10 @@ static void bender_collect_minor_body(void) {
     bender_young_sweep_orphans();
     bender_sweep_heaps(0);
     bender_gc_minor_sweep_end();
+    bender_gen_minor_end(gen, stamp_seg);
     bender_stamp_log_end(stamp_seg);
     bender_vm.gc_minor_phase = 0;
+    bender_gen_verify_unstamped("minor");
     /* Age surviving young pages. Dirty flags deliberately persist until
      * the next major: a young referee needs several minors to age out,
      * so clearing per-minor would drop coverage while it is still young
@@ -300,6 +304,9 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     bender_gc_epoch_next();
     depth = BENDER_RECURSION_GUARD;
     bender_vm.gc_mark_phase = 1;
+    /* AI-authored (G1 Step 5.4): the OLD stop is off and the log is dropped;
+     * the old-list sweep rebuilds it (gc_gen_old.c). */
+    bender_gen_major_begin();
     /* Pre-clear every listed block's epoch stamp before marking. This
      * restores the invariant bender_clear_all_reachable_bits was written
      * for (its comment says "full collects therefore pre-clear every
@@ -331,6 +338,8 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
     bender_gc_major_done();
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
+    bender_gen_verify_invariant("major-rebuild"); /* AI-authored (G1 Step 5.4): V1 */
+    bender_gen_verify_unstamped("major");
     bender_vm.gc_active--;
     /* NOTE (Phase 2a root discipline): scratch memory is deliberately NOT
      * reclaimed here. Scratch lifetimes belong to their C scopes (compile

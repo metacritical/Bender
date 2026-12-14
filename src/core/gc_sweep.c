@@ -291,6 +291,9 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
      * heap's immediate free. */
     BenderSweepPageCache pc = {0, NULL};
     int page_query = is_minor || 0 != only_owner;
+    /* AI-authored (G1 Step 5.4): a major tenures this list's tenurable
+     * survivors (design 4.6 step 4); bender_sweep_kind decides per list. */
+    int tenure = bender_gen_sweep_tenure && !is_minor;
     while (NULL != current) {
         BenderGCObject *next = current->data.next;
         if (heap_kind == 0) {
@@ -306,6 +309,18 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
         if (current->flags & BENDER_MEM_DISABLED) {
             previous = current;
         } else if (bender_gc_reachable(current) BENDER_NP_SWEEP_REACHABLE(current)) {
+            if (tenure && bender_gc_tenurable(current)) {
+                /* Unlink and file on the old list, stamp intact: the
+                 * old-list sweep that follows zeroes it. */
+                if (NULL != previous) {
+                    previous->data.next = next;
+                } else {
+                    *head = next;
+                }
+                bender_gen_tenure(current, bender_slab_page_for(current));
+                current = next;
+                continue;
+            }
             /* Zero the survivor's epoch: the field's only writer is the
              * stamp, so zeroed = unreachable in every future cycle —
              * the wrap never resurrects, no wipe needed. */
@@ -409,11 +424,17 @@ BENDERGC_PRIVATE void bender_quarantine_drain(void) {
 
 void bender_sweep(void) {
     bender_sweep_weak_drop();
+    /* AI-authored (G1 Step 5.4): a major tenures every tenurable survivor of
+     * the young pages and of the lists (bender_sweep_kind narrows it per
+     * list); bender_sweep_heaps then sweeps the old lists. */
+    BenderSlabState *gss = (BenderSlabState *) bender_vm.slab_state;
+    bender_gen_sweep_tenure = NULL != gss && gss->gen_on;
     /* AI-authored (nursery Step 1): resolve every young chain after the weak
      * drop and before the globals sweep (which can free dead fibers and hand
      * their chains over); survivors enter the lists with stamps intact. */
     bender_young_sweep_major();
     bender_sweep_heaps(1);
+    bender_gen_sweep_tenure = 0;
 
 #ifdef BENDER_EV
     /* Sweep threaded abstract types for references to decrement */

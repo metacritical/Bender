@@ -99,7 +99,13 @@ BENDER_CORE_FN(bender_core_gcstats,
                ":slab-live-bytes (occupied slab slots), :blocks (listed objects), "
                ":live-blocks (survivors of the last major), :allocated-since-major "
                "(bytes charged since the last major) and :max-rss (peak resident "
-               "bytes of the process, or nil where unavailable).") {
+               "bytes of the process, or nil where unavailable). Generational: "
+               ":old-blocks, :old-bytes and :old-large-bytes (the tenured "
+               "generation), :tenured (objects tenured so far), :rem-count and "
+               ":rem-peak (the remembered log now and at its largest), "
+               ":rem-sticky (log entries the last minor kept for a child that "
+               "is never tenured) and :minor-marked (objects stamped by "
+               "generational minors so far).") {
     (void) argv;
     bender_fixarity(argc, 0);
     size_t pages = 0, old_pages = 0, live_bytes = 0;
@@ -119,7 +125,7 @@ BENDER_CORE_FN(bender_core_gcstats,
         {"fiber-minors", "fiber-minor-ms", "fiber-minor-max-ms"},
         {"proc-collects", "proc-collect-ms", "proc-collect-max-ms"},
     };
-    BenderKV *kv = bender_struct_begin(4 * 3 + 18 + 6);
+    BenderKV *kv = bender_struct_begin(4 * 3 + 18 + 6 + 8);
     for (int k = 0; k < BENDER_GCS_KINDS; k++) {
         bender_gcs_put(kv, names[k][0], (double) bender_gcs.count[k]);
         bender_gcs_put(kv, names[k][1], (double) bender_gcs.ns[k] / 1e6);
@@ -150,6 +156,15 @@ BENDER_CORE_FN(bender_core_gcstats,
     bender_gcs_put(kv, "young-orphans", (NULL != ss) ? (double) ss->young_orphan_pages : 0.0);
     bender_gcs_put(kv, "live-blocks", (double) bender_vm.gc_major_live_blocks);
     bender_gcs_put(kv, "allocated-since-major", (double) bender_vm.next_collection);
+    /* AI-authored (G1 Step 5.4): the old generation and the remembered log. */
+    bender_gcs_put(kv, "old-blocks", (NULL != ss) ? (double) ss->old_blocks : 0.0);
+    bender_gcs_put(kv, "old-bytes", (NULL != ss) ? (double) ss->old_bytes : 0.0);
+    bender_gcs_put(kv, "old-large-bytes", (NULL != ss) ? (double) ss->old_large_bytes : 0.0);
+    bender_gcs_put(kv, "tenured", (NULL != ss) ? (double) ss->gen_tenured : 0.0);
+    bender_gcs_put(kv, "rem-count", (NULL != ss) ? (double) ss->rem_count : 0.0);
+    bender_gcs_put(kv, "rem-peak", (NULL != ss) ? (double) ss->rem_peak : 0.0);
+    bender_gcs_put(kv, "rem-sticky", (NULL != ss) ? (double) ss->rem_sticky : 0.0);
+    bender_gcs_put(kv, "minor-marked", (NULL != ss) ? (double) ss->minor_marked : 0.0);
     Bender rss = bender_wrap_nil();
 #ifndef BENDER_WINDOWS
     struct rusage ru;

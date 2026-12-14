@@ -8489,7 +8489,9 @@
       "src/core/record_native.c"
       # AI-authored (records step 9): the GC's young record shape for native
       # keyed constructors.
-      "src/core/gc_young_record.c"])
+      "src/core/gc_young_record.c"
+      # AI-authored (G1 Step 5.4): the old generation (appended last).
+      "src/core/gc_gen_old.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

@@ -4843,9 +4843,7 @@ BENDER_CORE_FN(cfun_ev_go,
         }
         fiber->env = bender_table(0);
         fiber->env->proto = bender_vm.fiber->env;
-#ifndef BENDER_GEN_TEST_DROP_ENV_PROTO
         bender_gc_barrier_table(fiber->env, bender_wrap_table(fiber->env->proto));
-#endif
     } else {
         fiber = bender_getfiber(argv, 0);
         if (bender_fiber_status(fiber) != BENDER_STATUS_NEW) {

@@ -1270,6 +1270,95 @@ work and recorded here; the 5.4+ implementation notes follow in C.9.
 
 The generic barrier's container switch has no FUNCENV case (gc_barrier.c:190), so a detached environment gets no xfb record. This is pre-existing, the same hazard as gmp-scheduler §16.2.
 
+### C.9 Implementation notes for 5.4 (agent-implemented)
+
+Recorded by the implementing agent. Each item is a place where the code
+differs from, or refines, the text above, or answers an item of C.8.
+
+1. **Module.** `src/core/gc_gen_old.c` holds the tenure predicate, tenure,
+   the major's old-list sweep and rebuild, the minor's log handling (begin,
+   mark, verify, end), the teardown splice and the exit-time stamp check.
+   `gc_gen_minor` lives in `BenderVM` (state.h); `bender_gen_minor_begin`
+   sets it, the minor's end and every major's entry clear it.
+2. **Major tenure.** `bender_sweep` sets `bender_gen_sweep_tenure`;
+   `bender_sweep_kind` narrows it per list (globals and plain fibers yes, proc
+   and strict fibers no) and `bender_sweep_list` tenures each marked
+   tenurable survivor with its stamp intact. The young sweep tenures exact
+   survivors the same way. The old-list sweep runs inside
+   `bender_sweep_heaps(1)` after the pending drain and before the heap
+   verifier, so it sees every tenure decision; it is fused with the rebuild
+   (each survivor's REMEMBERED is assigned by `bender_gc_rem_assign`).
+   `old_blocks` is recounted there; `old_bytes` and `old_large_bytes` move
+   with tenure and death, so a surviving old object costs no page lookup (the
+   e1 page-cache test pins the drain's cache ratio, and a page lookup per
+   survivor broke it).
+3. **Log tracing from the walker** (C.8 V2 item 4). A remembered object's
+   children are found by `bender_gen_each_child` and marked through
+   `bender_mark` (depth budget, deferral and the OLD stop apply). The C test
+   adds a parity check: for an array, a tuple, a table and a struct with
+   prototypes, a closure (function, environment, funcdef) and a record, the
+   set the real marker stamps equals the walker's transitive closure. The
+   edge-drop mutant `EDGE_DROP` (the walker skips a table's prototype) is
+   caught by it and by the generational-minor case.
+4. **Non-generational partial collections trace the log.** Per-proc
+   collections and proc-fiber minors still trace fully, through old objects,
+   and they also trace the children of every log entry (and of a work list
+   a longjmp left detached). A log entry can be a dead old object whose
+   non-old children only the log keeps alive; a trace from the roots never
+   reaches them, and freeing them would leave dangling children that the
+   next generational minor (which traces the entry) and V1 would read. This
+   extends 4.1. `bender_collect_process` also runs a major when the log is
+   incomplete.
+5. **Longjmp insurance** (C.8 item 1). The detached work list is
+   `ss->rem_work` / `rem_work_count`; `bender_gc_rem_drop` (major entry)
+   frees it and clears `rem_detached`. The global minor, the fiber minor and
+   `bender_collect_process` run `bender_collect()` when `rem_overflow ||
+   rem_detached`. The C test longjmps out of a generational minor from an
+   abstract's `gcmark` hook; `NO_DETACHED_MAJOR` is caught.
+6. **Root containers** (C.8, 5.4 must include). Audit of `gc_roots.c` and
+   `gc_collect_scoped.c`: the only GC containers marked as C roots and
+   mutated by C code are `top_dyns`, `profile_table`, `proc_registry` and
+   `native_leaf_originals`; each is traced one level deep at every
+   generational minor. The other roots are C arrays of values (the root
+   array, shadow roots, compiler state, ev queues, the park list, xfb
+   entries) whose values are marked directly, the immutable code cache, and
+   gcrooted tables mutated through `bender_table_put` (`abstract_registry`,
+   `record_types`). V1 exempts the four containers, since a raw store into
+   them is legal by design and invariant G does not cover them.
+7. **V2 wiring** (C.8 V2). `bender_gen_minor_verify` runs after marking and
+   the drains, before the weak pass and the sweep, and replaces
+   `gc_verify.c`'s minor verifier in generational minors under
+   `BENDER_GC_VERIFY` or `BENDER_GC_VERIFY_OLD_HOLDERS`. Its walk covers the
+   globals, every census fiber's three lists (proc fibers and dead but
+   unswept fibers, whose retired chains stay on them), the old lists and
+   every young chain including the orphans; `sweep_pending` is empty outside
+   a sweep and the quarantine holds only dead objects. A FULL-mode fiber
+   minor calls `bender_mark_roots`, so it stamps other owners' reachable
+   objects too and the non-old pass needs no owner restriction.
+8. **Stamp check at exits.** A non-generational partial collection stamps
+   old objects until its stamp-log end, so the heap verifier's "no stamp on
+   an old object" check runs at every collection's exit
+   (`bender_gen_verify_unstamped`); inside a generational minor any old stamp
+   is still rejected.
+9. **Equivalent mutants.** `ENV_NEG_OFFSET` cannot be caught: every marked
+   environment goes through `bender_env_maybe_detach` right after its stamp,
+   which turns a negative offset into a positive one or into an empty
+   detached environment, so no environment with a negative offset is marked
+   at a sweep and the two predicates decide alike. The predicate stays
+   `offset == 0`. `DROP_ENV_PROTO` is removed and its barriers kept (C.8
+   item 7). `NO_TENURE_LOG` and `NO_AGING` belong to 5.5: majors rebuild the
+   log, and minors tenure only from 5.5.
+10. **Review items 2-8.** The FFI alias undo logs an old funcdef
+    (native_link.c); `JOP_SET_UPVALUE` commits only for a non-immediate
+    value; the generic barrier documents that it takes abstract payloads
+    only; `bender_table_init_raw` zeroes the header; the Makefile's
+    `test-gc-gen-barrier` rejects emitted `as.values[...] =` stores and pins
+    the captured-state leaf's one environment store (`v[4] = s[2]`, a
+    number); the ABI consequence of the inline record test is a CHANGELOG
+    note.
+11. `promoted-bytes` counts tenure at majors too; `bender_debug_find` scans
+    the old object list for funcdefs.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required

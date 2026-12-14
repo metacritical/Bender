@@ -129,9 +129,20 @@ typedef struct {
     int bad;
 } BenderGenV1;
 
+/* The C-root containers are mutated without the barrier by design and are
+ * traced one level deep at every generational minor instead (design 2.3,
+ * last row; gc_gen_old.c), so invariant G does not cover them. */
+static int bender_gen_root_container(const BenderGCObject *h) {
+    return h == (const BenderGCObject *) bender_vm.top_dyns ||
+           h == (const BenderGCObject *) bender_vm.profile_table ||
+           h == (const BenderGCObject *) bender_vm.proc_registry ||
+           h == (const BenderGCObject *) bender_vm.native_leaf_originals;
+}
+
 static void bender_gen_v1_cb(BenderGCObject *h, void *vctx) {
     BenderGenV1 *v = (BenderGenV1 *) vctx;
     if (h->flags & BENDER_MEM_REMEMBERED) v->remembered++;
+    if (bender_gen_root_container(h)) return;
     v->bad += bender_gen_verify_object(h, v->when);
 }
 
@@ -278,7 +289,10 @@ static void bender_gen_heap_old_cb(BenderGCObject *h, void *vctx) {
     int32_t fl = h->flags;
     if (!(fl & BENDER_MEM_OLD)) bender_gen_bits_fail(where, "an old-list object without OLD", h);
     if (fl & (BENDER_MEM_YOUNG | BENDER_MEM_AGED)) bender_gen_bits_fail(where, "an old object with YOUNG or AGED", h);
-    if (fl & BENDER_MEM_EPOCH_MASK) bender_gen_bits_fail(where, "an old object stamped outside a collection", h);
+    /* A generational minor never stamps an old object; other collections
+     * zero the stamps they leave at their exit (bender_gen_verify_unstamped). */
+    if ((fl & BENDER_MEM_EPOCH_MASK) && bender_vm.gc_gen_minor)
+        bender_gen_bits_fail(where, "an old object stamped by a generational minor", h);
     if (bender_gen_never_old(h)) bender_gen_bits_fail(where, "a never-old class with OLD", h);
 }
 

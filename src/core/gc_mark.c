@@ -177,10 +177,12 @@ BENDER_HOT void bender_mark(Bender x) { BN_EDGE(BN_VALUE, x, NULL);
 }
 
 BENDERGC_PRIVATE void bender_mark_string(const uint8_t *str) {
+    BENDER_GEN_OLD_STOP(bender_string_head(str));
     bender_gc_mark(bender_string_head(str));
 }
 
 BENDERGC_PRIVATE void bender_mark_buffer(BenderBuffer *buffer) {
+    BENDER_GEN_OLD_STOP(buffer);
     bender_gc_mark(buffer);
 }
 
@@ -309,6 +311,7 @@ BENDERGC_PRIVATE void bender_mark_kvs(const BenderKV *kvs, int32_t n) {
 }
 
 BENDERGC_PRIVATE void bender_mark_array(BenderArray *array) {
+    BENDER_GEN_OLD_STOP(array);
     if (bender_gc_reachable(array))
         return;
     if (bender_gc_minor_skip((BenderGCObject *) array))
@@ -321,6 +324,7 @@ BENDERGC_PRIVATE void bender_mark_array(BenderArray *array) {
 
 BENDERGC_PRIVATE void bender_mark_table(BenderTable *table) {
 recur: /* Manual tail recursion */
+    BENDER_GEN_OLD_STOP(table);
     if (bender_gc_reachable(table))
         return;
     if (bender_gc_minor_skip((BenderGCObject *) table))
@@ -343,6 +347,7 @@ recur: /* Manual tail recursion */
 
 BENDERGC_PRIVATE void bender_mark_struct(const BenderKV *st) {
 recur:
+    BENDER_GEN_OLD_STOP(bender_struct_head(st));
     if (bender_gc_reachable(bender_struct_head(st)))
         return;
     bender_gc_mark(bender_struct_head(st));
@@ -352,6 +357,7 @@ recur:
 }
 
 BENDERGC_PRIVATE void bender_mark_tuple(const Bender *tuple) {
+    BENDER_GEN_OLD_STOP(bender_tuple_head(tuple));
     if (bender_gc_reachable(bender_tuple_head(tuple)))
         return;
     bender_gc_mark(bender_tuple_head(tuple));
@@ -360,6 +366,7 @@ BENDERGC_PRIVATE void bender_mark_tuple(const Bender *tuple) {
 
 /* Helper to mark function environments */
 BENDERGC_PRIVATE void bender_mark_funcenv(BenderFuncEnv *env) {
+    BENDER_GEN_OLD_STOP(env);
     if (bender_gc_reachable(env))
         return;
     bender_gc_mark(env);
@@ -438,6 +445,7 @@ BENDERGC_PRIVATE void bender_drain_env_queue(void) {
 /* GC helper to mark a FuncDef */
 BENDERGC_PRIVATE void bender_mark_funcdef(BenderFuncDef *def) {
     int32_t i;
+    BENDER_GEN_OLD_STOP(def);
     if (bender_gc_reachable(def))
         return;
     bender_gc_mark(def);
@@ -465,6 +473,7 @@ void bender_gc_mark_funcdef_root(BenderFuncDef *def) { BN_EDGE(BN_FUNCDEF, bende
 BENDERGC_PRIVATE void bender_mark_function(BenderFunction *func) {
     int32_t i;
     int32_t numenvs;
+    BENDER_GEN_OLD_STOP(func);
     if (bender_gc_reachable(func))
         return;
     bender_gc_mark(func);

@@ -2833,8 +2833,10 @@ vm_native_slow:
             /* G1 Step 5 (design 2.3 item 4): a detached environment is an
              * ordinary heap holder and can be old. */
 #ifndef BENDER_GEN_TEST_DROP_UPVALUE
-            vm_commit(); /* the strict-export rule may panic */
-            bender_gc_barrier_object_value((BenderGCObject *) env, stack[A]);
+            if (BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE || !bender_gc_value_immediate(stack[A])) {
+                vm_commit(); /* the strict-export rule may panic */
+                bender_gc_barrier_object((BenderGCObject *) env, stack[A]);
+            }
 #endif
         }
         vm_pcnext();

@@ -80,6 +80,9 @@ BenderTable *bender_table_init(BenderTable *table, int32_t capacity) {
 
 /* Initialize a table without using scratch memory */
 BenderTable *bender_table_init_raw(BenderTable *table, int32_t capacity) {
+    /* AI-authored (G1 Step 5.4, review item 5): not a GC object, but
+     * bender_gc_touch reads its header. */
+    table->gc.flags = 0;
     return bender_table_init_impl(table, capacity, 0);
 }
 

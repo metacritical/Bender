@@ -181,6 +181,11 @@ BENDERGC_PRIVATE size_t bender_stamp_log_begin(void) {
     bender_stamp_log_depth++;
     return bender_stamp_log_n;
 }
+/* AI-authored (G1 Step 5.4): headers logged so far; a generational minor's
+ * stamps are its marking work (gcstats :minor-marked, the trigger). */
+BENDERGC_PRIVATE size_t bender_stamp_log_count(void) {
+    return bender_stamp_log_n;
+}
 /* After the collection's sweep: zero the stamps it logged. */
 BENDERGC_PRIVATE void bender_stamp_log_end(size_t start) {
     if ((size_t) -1 == start) return;

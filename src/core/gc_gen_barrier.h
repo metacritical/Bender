@@ -89,8 +89,9 @@ BENDER_GEN_INLINE BenderGCObject *bender_gc_value_header(Bender v) {
 /* gc_remember.c: the remembered log and the child walker. */
 void bender_gc_remember(BenderGCObject *c);
 void bender_gc_rem_drop(void);
-BenderGCObject **bender_gc_rem_detach(size_t *count);
-void bender_gc_rem_filter(BenderGCObject **work, size_t count);
+void bender_gc_rem_detach(void);
+void bender_gc_rem_filter(void);
+void bender_gc_rem_assign(BenderGCObject *h);
 void bender_gc_rem_free(void *slab_state); /* teardown */
 typedef int (*BenderGenChildFn)(void *ctx, BenderGCObject *holder, BenderGCObject *child);
 int bender_gen_each_child(BenderGCObject *h, BenderGenChildFn fn, void *ctx);

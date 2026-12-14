@@ -351,6 +351,7 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
      * (fibers freed below then find empty lists, so the death
      * migration no-ops; no double-visit). */
     bender_splice_fiber_lists();
+    bender_gen_splice_for_teardown(); /* AI-authored (G1 Step 5.4): old lists last */
     BenderGCObject *current = bender_vm.blocks;
     while (NULL != current) {
         bender_deinit_block(current);

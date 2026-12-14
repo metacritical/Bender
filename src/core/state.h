@@ -379,6 +379,10 @@ struct BenderVM {
      * counts slab-carved bytes since the last minor, triggering one at
      * gc_minor_threshold. */
     int gc_minor_phase;
+    /* AI-authored (G1 Step 5.4): set for the marking of a generational minor;
+     * the markers stop at old objects (gc_internal.h BENDER_GEN_OLD_STOP).
+     * Every collection body assigns it at entry. */
+    int gc_gen_minor;
     size_t gc_young_bytes;
     size_t gc_minor_threshold;
     /* Threaded-abstract visit cycle (Erlang-parity residual O(n) fix,
