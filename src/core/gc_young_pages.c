@@ -186,11 +186,22 @@ BENDERGC_PRIVATE void bender_young_handover(BenderFiber *f) {
         if (NULL != p && BENDER_PAGE_YOUNG == p->kind) { f->nursery_cur[i] = NULL; continue; }
 #endif
         if (NULL == p || BENDER_PAGE_YOUNG != p->kind) continue;
+        f->nursery_cur[i] = NULL;
         p->cursor = 0;
+        /* An empty head (a reset cursor: every collection that sweeps the
+         * chain leaves it so, in particular the major whose globals sweep
+         * frees this fiber) holds nothing to decide: it goes straight to the
+         * reserve, and only the older pages, if any, become an orphan chain.
+         * So a fiber freed by a major leaves no orphan for a later one. */
+        if (0 == p->bump) {
+            BenderSlabPage *older = p->owner_prev;
+            bender_young_page_to_reserve(ss, p);
+            p = older;
+            if (NULL == p) continue;
+        }
         p->next = ss->young_orphans;
         ss->young_orphans = p;
         ss->young_orphan_pages++;
-        f->nursery_cur[i] = NULL;
     }
 }
 

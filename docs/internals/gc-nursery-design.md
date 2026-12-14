@@ -885,6 +885,12 @@ else (live > 0), or the page is mixed or not owned by the sweeping owner:
   - The next global minor or major sweeps the orphan chains. Their
     survivors are promoted and listed under owner 0 (shared), and dead pages
     go to the reserve.
+  - *Agent-implemented follow-up (G4 review item 1):* an empty chain head
+    (a reset cursor page) goes straight to the reserve at hand-over, and only
+    the older pages, if any, become an orphan chain. A fiber freed by a
+    major's globals sweep has had its chains resolved by that same major's
+    young sweep, so it hands over nothing, and one major leaves no orphan
+    (`test-gc-young-pages`, orphan scenario).
 - **Majors.** Sweep every census chain and the orphans, before the globals
   sweep (6.4). A major resolves every young page (reset or promote), so
   after a major every live object is listed, as today, and

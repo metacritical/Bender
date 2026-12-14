@@ -240,12 +240,15 @@ static const char *scenario_survivors =
     "(assert (<= (st :young-objects) (st :blocks)) \"young objects are part of the block count\")\n";
 
 /* An ev task that dies with live young objects (orphans), a small task below
- * the attach threshold, then a global minor and a major. */
+ * the attach threshold, then a global minor and a major. The tasks build
+ * 10-tuples (the 128-byte class), which the earlier scenario leaves without
+ * free-list holes, so their births are young (a hole would be filled
+ * listed) and the handed-over chains hold objects. */
 static const char *scenario_orphans =
     "(def out @[])\n"
     "(defn work [n]\n"
     "  (def keep @[])\n"
-    "  (for i 0 n (def a @[i i]) (when (= 0 (% i 3)) (array/push keep a)))\n"
+    "  (for i 0 n (def a (tuple i i i i i i i i i i)) (when (= 0 (% i 3)) (array/push keep a)))\n"
     "  keep)\n"
     "(defn task [n]\n"
     "  (def f (fiber/new (fn [] (work n))))\n"
@@ -255,7 +258,9 @@ static const char *scenario_orphans =
     "(array/push out (task 20000))\n"
     "(array/push out (task 10))\n"
     "(array/push out (task 5000))\n"
-    "(assert (> ((test/stats) :orphans) 0) \"retired fibers handed their chains over\")\n"
+    "(def st (test/stats))\n"
+    "(assert (> (st :orphans) 0) \"retired fibers handed their chains over\")\n"
+    "(assert (> (st :young-objects) 0) \"the orphan chains hold young objects\")\n"
     "(assert (= (length out) 3) \"tasks finished\")\n"
     "(test/global-minor)\n"
     "(test/global-minor)\n"
@@ -266,9 +271,10 @@ static const char *scenario_orphans =
     "  (for k 0 (length keep) (assert (= ((keep k) 1) (* 3 k)) \"orphan survivor intact after major\")))\n"
     /* A major sweeps the orphans before the globals, and the globals sweep
      * can free a dead fiber (an earlier top-level form's) that then hands
-     * its own young chain over; with young bumps first (G4) that fiber has
-     * one. Those pages wait for the next collection, so two majors. */
-    "(do (gccollect) (gccollect)\n"
+     * its own young chain over. The major has already reset that chain, so
+     * its empty head goes to the reserve, not to the orphans: one major
+     * resolves every orphan. */
+    "(do (gccollect)\n"
     "  (assert (= 0 ((test/stats) :orphans)) \"orphans resolved\"))\n";
 
 /* A forced weak overflow: minors leave young pages alone; the major resolves
