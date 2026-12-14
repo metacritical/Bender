@@ -16,6 +16,8 @@
  *    over, and the next global minor promotes or resets them.
  * 5. A forced weak-registry overflow leaves young pages untouched until the
  *    major.
+ * 6. The page directory's backward-shift removal on a small table with
+ *    colliding and wrapping probe runs (test_dir_remove).
  *
  * Run with BENDER_HEAP_VERIFY=1 (the Makefile target does): the heap
  * verifier recounts listed objects plus young extents against block_count,
@@ -55,6 +57,71 @@ static void test_layout(void) {
     /* No flag of the page header can alias the header bits of an object. */
     REQUIRE((BENDER_MEM_YOUNG & (BENDER_MEM_TYPEBITS | BENDER_MEM_EPOCH_MASK |
                                  BENDER_MEM_DISABLED | BENDER_MEM_ISOLATED)) == 0);
+}
+
+/* bender_slab_dir_remove on a small table (16 buckets) whose entries collide
+ * and wrap past the last bucket: fake page-aligned bases are picked so seven
+ * of them have homes in buckets 13..15 and 0. After every removal, in several
+ * orders, each remaining entry must still be found, the removed one must be
+ * gone (a second removal returns 0), and the count must match. The VM's own
+ * table is swapped out for the test and restored after it. */
+#define DIR_TEST_N 7
+static void dir_check(BenderSlabState *ss, uintptr_t *keys, int *present) {
+    size_t n = 0;
+    for (int k = 0; k < DIR_TEST_N; k++) {
+        BenderSlabPage *hit = bender_slab_dir_lookup(ss, keys[k]);
+        REQUIRE(present[k] ? hit == (BenderSlabPage *) keys[k] : NULL == hit);
+        n += (size_t) present[k];
+    }
+    REQUIRE(ss->dir_count == n);
+}
+
+static void test_dir_remove(void) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    REQUIRE(NULL != ss);
+    BenderSlabPage **saved_dir = ss->dir;
+    size_t saved_cap = ss->dir_cap, saved_count = ss->dir_count;
+    uintptr_t keys[DIR_TEST_N];
+    static const size_t homes[DIR_TEST_N] = {14, 15, 15, 0, 13, 15, 14};
+    int found[DIR_TEST_N] = {0};
+    /* Distinct page-aligned bases (never dereferenced) with the wanted homes. */
+    for (uintptr_t base = (uintptr_t) 1 << 40, got = 0; got < DIR_TEST_N; base += BENDER_SLAB_PAGE_SIZE) {
+        size_t h = bender_slab_dir_hash(base) & 15u;
+        for (int k = 0; k < DIR_TEST_N; k++) {
+            if (!found[k] && homes[k] == h) { keys[k] = base; found[k] = 1; got++; break; }
+        }
+    }
+    static const int orders[4][DIR_TEST_N] = {
+        {0, 1, 2, 3, 4, 5, 6}, {6, 5, 4, 3, 2, 1, 0}, {1, 3, 5, 0, 2, 4, 6}, {2, 0, 6, 1, 4, 3, 5}};
+    for (int o = 0; o < 4; o++) {
+        BenderSlabPage *tab[16] = {0};
+        int present[DIR_TEST_N];
+        ss->dir = tab;
+        ss->dir_cap = 16;
+        ss->dir_count = 0;
+        for (int k = 0; k < DIR_TEST_N; k++) {
+            REQUIRE(bender_slab_dir_insert((BenderSlabPage *) keys[k]));
+            present[k] = 1;
+        }
+        REQUIRE(ss->dir == tab); /* no growth: the table stays small */
+        /* Some entry sits below its home bucket: the run wrapped. */
+        int wrapped = 0;
+        for (size_t i = 0; i < 4; i++)
+            if (NULL != tab[i] && (bender_slab_dir_hash((uintptr_t) tab[i]) & 15u) >= 13) wrapped = 1;
+        REQUIRE(wrapped);
+        dir_check(ss, keys, present);
+        for (int r = 0; r < DIR_TEST_N; r++) {
+            int k = orders[o][r];
+            REQUIRE(bender_slab_dir_remove((BenderSlabPage *) keys[k]));
+            present[k] = 0;
+            REQUIRE(!bender_slab_dir_remove((BenderSlabPage *) keys[k]));
+            dir_check(ss, keys, present);
+        }
+        for (int i = 0; i < 16; i++) REQUIRE(NULL == tab[i]);
+    }
+    ss->dir = saved_dir;
+    ss->dir_cap = saved_cap;
+    ss->dir_count = saved_count;
 }
 
 static Bender cfun_stats(int32_t argc, Bender *argv) {
@@ -249,6 +316,7 @@ int main(void) {
     REQUIRE(bender_init() == 0);
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
+    test_dir_remove();
     bender_def(env, "test/stats", bender_wrap_cfunction(cfun_stats), NULL);
     bender_def(env, "test/fiber-minor", bender_wrap_cfunction(cfun_fiber_minor), NULL);
     bender_def(env, "test/global-minor", bender_wrap_cfunction(cfun_global_minor), NULL);
