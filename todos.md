@@ -48,7 +48,7 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 
 ## 2. Analysis and profile-driven compilation (one cluster: static analysis + PGO + AOT + JIT)
 
-Static facts:
+Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [ ] S1. Whole-program control-flow analysis (0-CFA, then selective k-CFA): known call sites become direct calls; single-target calls are inlined.
 - [ ] S2. Interprocedural type and shape inference over data: fixed-length arrays and tuples, record types, table key sets, element types, nil-unions (`node | nil`). Replaces the number-only `tools/infer.ben` limits.
 - [ ] S3. Polyvariant specialisation: copies per argument-type combination, size budget, generic fallback.
