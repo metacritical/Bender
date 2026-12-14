@@ -80,7 +80,8 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/native-fill-primitive.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben \
-	tools/sa-cfa.ben
+	tools/sa-cfa.ben \
+	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \

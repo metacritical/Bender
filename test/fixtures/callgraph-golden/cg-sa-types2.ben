@@ -1,0 +1,4 @@
+# AI-authored SA fixture: numeric branch condition (bool refusal class).
+(defn sign [x] (if x 1 0))
+(defn main [&] (print (sign 41)))
+(os/exit (do (main) 0))

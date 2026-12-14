@@ -113,3 +113,5 @@
 # only under BENDER_SA_REPORT=1|2. Stage 3 moves this to the consumer phase.
 (import ./sa-cfa :prefix "" :fresh true)
 (when (os/getenv "BENDER_SA_REPORT") (sa-report (os/getenv "BENDER_SA_REPORT")))
+(import ./sa-types :prefix "" :fresh true)
+(when (os/getenv "BENDER_SA_TYPES_REPORT") (sa-types-report))
