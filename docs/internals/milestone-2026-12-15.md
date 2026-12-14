@@ -127,6 +127,14 @@ ordered-kernel throughput the next thing to measure. This was an
 instrumented check, separate from wall-time measurement. Counter receipt:
 `/private/tmp/bender-pgo-admission/build/receiver-matrix-probe/strip-counters.log`.
 
+Five alternating shared-input runs with the same generated image
+compared the normal `-O2` runtime with a scratch Clang `-O3` runtime.
+Every Float64 output matched byte-for-byte. Whole-process instructions
+were 10.290 G → 10.247 G (−0.42%) and peak RSS was 82.00 → 82.12 MiB.
+This does not justify changing the global compiler flag. The C
+artifacts were cleared; instruction data and vector disassembly remain
+in `/private/tmp/bender-pgo-admission/build/receiver-matrix-o3/`.
+
 ## Follow-up panel: five rotated blocks with Rust
 
 The AI-authored rerun used the repaired panel and the `83d2ec789`
