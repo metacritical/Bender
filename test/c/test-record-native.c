@@ -12,9 +12,7 @@
 #include <assert.h>
 
 static int checks;
-static const BenderAbstractType plain_type = {"test/plain", BENDER_ATEND_NAME};
 
-static Bender kw(const char *s) { return bender_ckeywordv(s); }
 
 static const char *const lr[] = {"l", "r"};
 static const uint8_t vv[] = {BENDER_RECORD_KIND_VALUE, BENDER_RECORD_KIND_VALUE};
@@ -41,6 +39,9 @@ static void test_slow(void) {
 }
 
 #else
+static const BenderAbstractType plain_type = {"test/plain", BENDER_ATEND_NAME};
+static Bender kw(const char *s) { return bender_ckeywordv(s); }
+
 static void test_bind(void) {
     const void *desc = NULL, *desc2 = NULL;
     int32_t large = -1;

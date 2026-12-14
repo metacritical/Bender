@@ -665,13 +665,13 @@ static inline int nx_checkint(Bender x) {
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = s[" (string c) "]; Bender nxval_ = s[" (string z) "];")
         (out "  bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
-        (def rec-put (record-lower/sst-put out d k))
-        (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
-        (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
-        (record-lower/put-term out rec-put)
-        (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
-        (out "    NX_BOUNDARY(" (string k) ");")
-        (out "  } }"))
+        (let [rec-put (record-lower/sst-put out d k)]
+          (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+          (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+          (record-lower/put-term out rec-put)
+          (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
+          (out "    NX_BOUNDARY(" (string k) ");")
+          (out "  } }")))
 
       # Guarded `puti` (AI-authored): `put` with an UNSIGNED 8-bit constant
       # index. Operands mirror vm.c JOP_PUT_INDEX, bender_putindex(stack[A],

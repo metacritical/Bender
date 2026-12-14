@@ -93,30 +93,27 @@
       ((hooks :container) ((get defs self-id) :d) k ins op))))
 
 (defn- emit-container [out k ins ctx]
-  (def op (bc/canonical-op (ins 0)))
-  (def a (get ins 1))
-  (def c (get ins 2))
-  (def z (get ins 3))
-  (def arg (case op
-             'calli (string "bender_wrap_integer(" z ")")
-             'callk (string "d->constants[" z "]")
-             (string "s[" z "]")))
-  (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_; Bender nxarg_[1];")
-  (out "if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) NX_BOUNDARY(" (s k) ");")
-  (out "nxarg_[0] = " arg ";")
-  (def rec (record-container-arm k ins op ctx))
-  (when rec
-    (out rec)
-    (out "if (nxrh_) {} else"))
-  (when (= op 'calli)
-    (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && (uint32_t)(" (s z) ") < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[" (s z) "];")
-    (out "else"))
-  (when (= op 'call1)
-    (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && bender_checkint(nxarg_[0]) && (uint32_t)bender_unwrap_integer(nxarg_[0]) < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[bender_unwrap_integer(nxarg_[0])];")
-    (out "else"))
-  (out "if (!bender_native_container_call_fast(nxcv_, 1, nxarg_, &nxco_)) NX_BOUNDARY(" (s k) ");")
-  (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
-  (out "s[" (s a) "] = nxco_; }"))
+  (let [op (bc/canonical-op (ins 0))
+        [_ a c z] ins
+        arg (case op
+              'calli (string "bender_wrap_integer(" z ")")
+              'callk (string "d->constants[" z "]")
+              (string "s[" z "]"))]
+    (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_; Bender nxarg_[1];")
+    (out "if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) NX_BOUNDARY(" (s k) ");")
+    (out "nxarg_[0] = " arg ";")
+    (when-let [rec (record-container-arm k ins op ctx)]
+      (out rec)
+      (out "if (nxrh_) {} else"))
+    (when (= op 'calli)
+      (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && (uint32_t)(" (s z) ") < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[" (s z) "];")
+      (out "else"))
+    (when (= op 'call1)
+      (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && bender_checkint(nxarg_[0]) && (uint32_t)bender_unwrap_integer(nxarg_[0]) < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[bender_unwrap_integer(nxarg_[0])];")
+      (out "else"))
+    (out "if (!bender_native_container_call_fast(nxcv_, 1, nxarg_, &nxco_)) NX_BOUNDARY(" (s k) ");")
+    (out "if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+    (out "s[" (s a) "] = nxco_; }")))
 
 # With records in the program, a tail call that is no container read may be
 # a record constructor, `(Name a b ...)` (gen-alloc/emit-record-ctor).

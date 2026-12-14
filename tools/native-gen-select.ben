@@ -97,44 +97,41 @@
 # {:kind :self|:const|:ctor|:container :tail bool :target id} or a string
 # (the reason it is not closed).
 (defn classify-call [d pc cmap]
-  (def code (d :bytecode))
-  (def consts (or (d :constants) []))
-  (def ins (code pc))
-  (def op (op-of ins))
-  (def tail (= op 'tcall))
-  (def callee (if (= op 'tcall) (ins 1) (ins 2)))
-  (cond
-    (= op 'calli) @{:kind :container :tail false}
-    (= op 'callk) @{:kind :container :tail false}
-    (self-slot? code callee) @{:kind :self :tail tail}
-    (do
-      (def w (nearest-writer code pc callee))
-      (def wop (if w (w 1) nil))
-      (def v (if (if w (= wop 'ldc) false) (get consts ((w 2) 2)) nil))
-      (cond
-        # A callee loaded from an upvalue (module-level functions in an
-        # AOT image's thunk): resolved by name, proven live by the same
-        # per-call descriptor guard as a constant.
-        (if (= wop 'ldu) (number? (get cmap pc)) false)
-        @{:kind :const :tail tail :target (get cmap pc)}
-        # AI-authored (records step 9): a record constructor through a
-        # module binding (tools/native-record-bindings.ben), guarded per call.
-        (record-ctor-key d pc)
-        @{:kind :record-ctor :tail tail :key (record-ctor-key d pc)}
-        (function? v)
-        (do
-          (def tid (get cmap pc))
+  (let [code (d :bytecode)
+        consts (or (d :constants) [])
+        ins (code pc)
+        op (op-of ins)
+        tail (= op 'tcall)
+        callee (if tail (ins 1) (ins 2))
+        one-arg (if (= op 'call1) true tail)]
+    (cond
+      (= op 'calli) @{:kind :container :tail false}
+      (= op 'callk) @{:kind :container :tail false}
+      (self-slot? code callee) @{:kind :self :tail tail}
+      (let [w (nearest-writer code pc callee)
+            wop (if w (w 1) nil)
+            v (if (= wop 'ldc) (get consts ((w 2) 2)) nil)
+            tid (get cmap pc)
+            rkey (record-ctor-key d pc)]
+        (cond
+          # A callee loaded from an upvalue (module-level functions in an
+          # AOT image's thunk): resolved by name, proven live by the same
+          # per-call descriptor guard as a constant.
+          (if (= wop 'ldu) (number? tid) false)
+          @{:kind :const :tail tail :target tid}
+          # AI-authored (records step 9): a record constructor through a
+          # module binding (tools/native-record-bindings.ben), guarded per call.
+          rkey @{:kind :record-ctor :tail tail :key rkey}
+          (function? v)
           (if (number? tid) @{:kind :const :tail tail :target tid}
-            "constant callee is not statically resolved"))
-        (anf-cfunction? v)
-        (if (= op 'call) @{:kind :ctor :tail false}
-          (if tail @{:kind :ctor :tail true}
-            "constructor through a superinstruction"))
-        (if w (if (= wop 'ldc) "callee constant is not a function or array/new-filled"
-                (if (if (= op 'call1) true tail) @{:kind :container :tail tail}
-                  "call of an unresolved callee"))
-          (if (if (= op 'call1) true tail) @{:kind :container :tail tail}
-            "call of an unresolved callee"))))))
+            "constant callee is not statically resolved")
+          (anf-cfunction? v)
+          (if (= op 'call) @{:kind :ctor :tail false}
+            (if tail @{:kind :ctor :tail true}
+              "constructor through a superinstruction"))
+          (= wop 'ldc) "callee constant is not a function or array/new-filled"
+          one-arg @{:kind :container :tail tail}
+          "call of an unresolved callee")))))
 
 # Base shape + op set + call classification of one definition.
 # Returns @{:calls {pc site} :self-call bool} or a reason string.

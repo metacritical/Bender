@@ -40,8 +40,7 @@
 
 (defn- emit-get [out d k ins a c z]
   (out "{ Bender nxds_ = s[" (s c) "]; Bender nxkey_ = s[" (s z) "];")
-  (def rec (record-arm :get d k ins))
-  (when rec
+  (when-let [rec (record-arm :get d k ins)]
     (out rec)
     (out "  if (nxrh_) s[" (s a) "] = nxro_; else"))
   (out "  if (bender_checktype(nxds_, BENDER_ARRAY)) {")
