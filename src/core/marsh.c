@@ -1338,7 +1338,9 @@ static const uint8_t *unmarshal_one_fiber(
         /* Step 1.2: nursery starts empty (see fiber_alloc). */
         int nci;
         for (nci = 0; nci < BENDER_SLAB_NCLASSES; nci++)
-            { fiber->nursery_cur[nci] = NULL; fiber->nursery_cur_listed[nci] = NULL; }
+            { fiber->young_top[nci] = NULL; fiber->nursery_cur_listed[nci] = NULL; }
+        fiber->young_credit_minor = 0;
+        fiber->young_credit_major = 0;
         fiber->gc_nursery_bytes = 0;
         /* bender_gcalloc does NOT zero, so every field the collector reads
          * must be set here. gc_minor_blocks scales this fiber's scoped-minor

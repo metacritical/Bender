@@ -2,9 +2,13 @@
 # Direct allocation: mkarr / mktup of the pushed values and the guarded
 # array/new-filled constructor call the runtime constructors the VM itself
 # calls (bender_array_n, bender_tuple_n, bender_array), so allocation
-# accounting is the VM's. No inline bump allocation: that arrives with the GC
-# track (design section 6.10). Each allocating op stores its result in the
-# frame slot first and then runs the VM's GC check (nf_gate) in place.
+# accounting is the VM's. AI-authored (nursery Step 2, Goose #13): an array
+# of 1..8 elements is first bumped inline on the fiber's young cursor
+# (bender_native_young_array, bender-native-alloc.h), which builds exactly the
+# object and the charges those constructors would; it declines (NULL) and the
+# constructor runs when the cursor has no room or cx->ytop is NULL. Each
+# allocating op stores its result in the frame slot first and then runs the
+# VM's GC check (nf_gate) in place.
 
 (defn- s [x] (string x))
 
@@ -14,9 +18,14 @@
   # The default-off fixed inline8 array layout allocates 8-element arrays in
   # the VM only; leave that case to it.
   (if (= op 'mkarr) (out "  if (nxn_ == 8) NX_BOUNDARY(" (s k) ");") nil)
-  (out "  s[" (s a) "] = " (if (= op 'mkarr)
-                          "bender_wrap_array(bender_array_n(nxm_, nxn_))"
-                          "bender_wrap_tuple(bender_tuple_n(nxm_, nxn_))") ";")
+  (if (= op 'mkarr)
+    (do
+      # bender_array_n charges the major trigger the bare header.
+      (out "  { BenderArray *nxya_ = bender_native_young_array(f, cx->ytop, nxn_, sizeof(BenderArray));")
+      (out "    if (nxya_) { nxya_->count = nxn_; memcpy(nxya_->data, nxm_, (size_t) nxn_ * sizeof(Bender)); }")
+      (out "    else nxya_ = bender_array_n(nxm_, nxn_);")
+      (out "    s[" (s a) "] = bender_wrap_array(nxya_); }"))
+    (out "  s[" (s a) "] = bender_wrap_tuple(bender_tuple_n(nxm_, nxn_));"))
   (out "  f->stacktop = f->stackstart; }")
   (out "nf_gate(cx); s = f->data + f->frame;"))
 
@@ -35,7 +44,10 @@
   (out "  if (!(nxnd_ >= 0.0 && nxnd_ <= 4096.0 && nxnd_ == (double)(int32_t)nxnd_)) NX_BOUNDARY(" (s k) ");")
   (out "  if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
   (out "  { int32_t nxcount_ = (int32_t)nxnd_; Bender nxfill_ = nxav_[1];")
-  (out "    BenderArray *nxarr_ = bender_array(nxcount_);")
+  # bender_array charges the major trigger the header and the elements.
+  (out "    BenderArray *nxarr_ = bender_native_young_array(f, cx->ytop, nxcount_,")
+  (out "        sizeof(BenderArray) + (size_t) nxcount_ * sizeof(Bender));")
+  (out "    if (!nxarr_) nxarr_ = bender_array(nxcount_);")
   (out "    for (int32_t nxi_ = 0; nxi_ < nxcount_; nxi_++) nxarr_->data[nxi_] = nxfill_;")
   (out "    nxarr_->count = nxcount_;")
   (if tail

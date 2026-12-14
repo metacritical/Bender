@@ -1320,6 +1320,24 @@ rows).
     G4 ran, the G4 premise (≈12% of binarytrees time in the slow path) no
     longer held: binarytrees 16 makes 227k slow-path calls in all, 37k of
     them hole pops.
+- **Landed (agent-implemented, with deviations).** `young_top[9]` replaced
+  `nursery_cur[9]` in place; every listed own-route cursor, of any fiber, is
+  `nursery_cur_listed[9]`. The young fast path is the bump plus header
+  stores of `bender-native-alloc.h`; generated native code calls it for
+  arrays of 1..8 elements through `NfCtx.ytop` (frame ABI version 2), with no
+  TLS access, and falls back to the constructor. **Accounting deviates from
+  per-page charging:** charging whole slots would have dropped the
+  inline-array credit (which keeps the minor count of 2- and 4-slot trees)
+  and charged `bender_array_n` and records their slot rather than their
+  header or size, moving minors and majors. Instead each birth records the
+  difference as a per-fiber credit (`young_credit_minor/_major`), and
+  `bender_young_sync` charges a fiber's cursor pages exactly (bytes, blocks,
+  minus the credits) when a cursor leaves its page, at hand-over and before
+  every chain walk. The schedule is Step 1's at page granularity. Register
+  caching of `top` across several births (variant D of 1.4) is not done: the
+  generated code reloads `ytop[cls]` at every birth, since every allocating
+  op is followed by `nf_gate`, which may reset or detach the cursor. See
+  gc-module-map.md, "Young pages, Step 2".
 - **Files.**
   - New: `src/core/gc_young_alloc.h` and `src/include/bender-native-alloc.h`.
   - Edited: `gc_alloc_fast.h` (shrinks), `array.c`, `bender.h` (the fiber

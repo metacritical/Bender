@@ -87,7 +87,7 @@ int main(void) {
     BenderFiber **saved_fibers = ss->fibers; size_t saved_count = ss->fibers_count;
     ss->fibers = &fp; ss->fibers_count = 1;
     for (int k = 0; k < BENDER_SLAB_NCLASSES; k++) {
-        fake.nursery_cur[k] = p; assert(bn_life_pinned(ss, &life)); fake.nursery_cur[k] = NULL;
+        fake.nursery_cur_listed[k] = p; assert(bn_life_pinned(ss, &life)); fake.nursery_cur_listed[k] = NULL;
     }
     ss->fibers = saved_fibers; ss->fibers_count = saved_count;
     list = NULL; bn_life_mixed(ss, &life, &list);

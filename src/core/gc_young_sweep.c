@@ -175,7 +175,7 @@ static void bender_young_chain(BenderSlabState *ss, BenderSlabPage *head, Bender
         }
         p = older;
     }
-    if (NULL != f) f->nursery_cur[cls] = keep;
+    if (NULL != f) f->young_top[cls] = NULL != keep ? (char *) BENDER_SLAB_SLOTS(keep) : NULL;
 }
 
 static void bender_young_lists_of(BenderFiber *f, BenderYoungLists *l) {
@@ -191,9 +191,11 @@ static void bender_young_lists_global(BenderYoungLists *l) {
 static void bender_young_fiber_chains(BenderSlabState *ss, BenderFiber *f, uint32_t exact_owner) {
     BenderYoungLists lists;
     bender_young_lists_of(f, &lists);
+    /* Step 2: the cursor pages' extents and counters first. */
+    bender_young_sync(f);
     for (int cls = 0; cls < BENDER_SLAB_NCLASSES; cls++) {
-        BenderSlabPage *head = f->nursery_cur[cls];
-        if (NULL == head || BENDER_PAGE_YOUNG != head->kind) continue;
+        BenderSlabPage *head = bender_young_top_page(f->young_top[cls]);
+        if (NULL == head) continue;
         bender_young_chain(ss, head, f, cls, &lists, exact_owner);
     }
 }
@@ -255,9 +257,9 @@ BENDERGC_PRIVATE void bender_young_teardown(void) {
     if (NULL == ss || !ss->young_on) return;
     for (size_t fi = 0; fi < ss->fibers_count; fi++) {
         BenderFiber *f = ss->fibers[fi];
+        bender_young_sync(f);
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-            BenderSlabPage *p = f->nursery_cur[i];
-            if (NULL == p || BENDER_PAGE_YOUNG != p->kind) continue;
+            BenderSlabPage *p = bender_young_top_page(f->young_top[i]);
             for (; NULL != p; p = p->owner_prev) bender_young_teardown_page(ss, p, NULL);
         }
     }

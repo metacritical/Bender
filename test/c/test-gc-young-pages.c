@@ -18,6 +18,10 @@
  *    major.
  * 6. The page directory's backward-shift removal on a small table with
  *    colliding and wrapping probe runs (test_dir_remove).
+ * 7. Step 2: an inline young array birth of generated native code
+ *    (bender-native-alloc.h) builds the runtime's object and, once synced,
+ *    charges every counter exactly as the runtime constructor does
+ *    (cfun_native_births).
  *
  * Run with BENDER_HEAP_VERIFY=1 (the Makefile target does): the heap
  * verifier recounts listed objects plus young extents against block_count,
@@ -122,6 +126,82 @@ static void test_dir_remove(void) {
     ss->dir = saved_dir;
     ss->dir_cap = saved_cap;
     ss->dir_count = saved_count;
+}
+
+/* Step 2 (nursery design section 5.1): an inline young birth of generated
+ * native code (bender_native_young_array through the cursor array
+ * bender_young_native_cursor hands out) is exactly the runtime's birth: the
+ * same object header, capacity and element storage, and, once the cursor
+ * pages are synced, the same charges to every collection counter. Also: the
+ * cursor array is refused under a construction override (fail closed). */
+typedef struct { size_t nursery, total, young, next, blocks; } NativeSnap;
+static NativeSnap native_snap(BenderFiber *f) {
+    bender_young_sync(f);
+    NativeSnap s = {f->gc_nursery_bytes, f->gc_total_bytes, bender_vm.gc_young_bytes,
+                    bender_vm.next_collection, bender_vm.block_count};
+    return s;
+}
+static int native_snap_delta_eq(NativeSnap a0, NativeSnap a1, NativeSnap b0, NativeSnap b1) {
+    return a1.nursery - a0.nursery == b1.nursery - b0.nursery && a1.total - a0.total == b1.total - b0.total &&
+           a1.young - a0.young == b1.young - b0.young && a1.next - a0.next == b1.next - b0.next &&
+           a1.blocks - a0.blocks == b1.blocks - b0.blocks;
+}
+
+static Bender cfun_native_births(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    BenderFiber *f = bender_vm.fiber;
+    REQUIRE(NULL != f && NULL == f->proc && !f->heap_strict);
+    /* Past the shy threshold, so the fiber has young cursors. */
+    for (int i = 0; i < 200; i++) (void) bender_array(2);
+    char **yt = bender_young_native_cursor(f);
+    REQUIRE(yt == f->young_top);
+    bender_vm.gc_alloc_ctx = f;
+    REQUIRE(NULL == bender_young_native_cursor(f));
+    bender_vm.gc_alloc_ctx = NULL;
+    Bender three[3] = {bender_wrap_nil(), bender_wrap_true(), bender_wrap_number(3)};
+    for (int32_t n = 1; n <= 8; n++) {
+        /* array/new-filled n: bender_array(n) versus the inline birth. */
+        int inline_hits = 0;
+        NativeSnap a0 = native_snap(f);
+        BenderArray *ra = NULL;
+        for (int i = 0; i < 1000; i++) ra = bender_array(n);
+        NativeSnap a1 = native_snap(f);
+        BenderArray *na = NULL;
+        for (int i = 0; i < 1000; i++) {
+            na = bender_native_young_array(f, yt, n, sizeof(BenderArray) + (size_t) n * sizeof(Bender));
+            if (NULL != na) inline_hits++;
+            else na = bender_array(n);
+        }
+        NativeSnap a2 = native_snap(f);
+        REQUIRE(inline_hits > 900);
+        REQUIRE(native_snap_delta_eq(a0, a1, a1, a2));
+        REQUIRE(ra->gc.flags == na->gc.flags && ra->capacity == na->capacity && ra->count == na->count);
+        REQUIRE((char *) ra->data - (char *) ra == (char *) na->data - (char *) na);
+        /* mkarr n: bender_array_n versus the inline birth (header charge). */
+        int32_t k = n < 3 ? n : 3;
+        NativeSnap b0 = native_snap(f);
+        for (int i = 0; i < 1000; i++) ra = bender_array_n(three, k);
+        NativeSnap b1 = native_snap(f);
+        for (int i = 0; i < 1000; i++) {
+            na = bender_native_young_array(f, yt, k, sizeof(BenderArray));
+            if (NULL != na) {
+                na->count = k;
+                memcpy(na->data, three, (size_t) k * sizeof(Bender));
+            } else {
+                na = bender_array_n(three, k);
+            }
+        }
+        NativeSnap b2 = native_snap(f);
+        REQUIRE(native_snap_delta_eq(b0, b1, b1, b2));
+        REQUIRE(ra->gc.flags == na->gc.flags && ra->capacity == na->capacity && ra->count == na->count);
+        REQUIRE(0 == memcmp(ra->data, na->data, (size_t) k * sizeof(Bender)));
+    }
+    /* Outside the inline tiers the inline path declines. */
+    REQUIRE(NULL == bender_native_young_array(f, yt, 0, sizeof(BenderArray)));
+    REQUIRE(NULL == bender_native_young_array(f, yt, 9, sizeof(BenderArray)));
+    REQUIRE(NULL == bender_native_young_array(f, NULL, 2, sizeof(BenderArray)));
+    return bender_wrap_nil();
 }
 
 static Bender cfun_stats(int32_t argc, Bender *argv) {
@@ -329,6 +409,8 @@ int main(void) {
     bender_def(env, "test/weak-lost", bender_wrap_cfunction(cfun_weak_lost), NULL);
     bender_def(env, "test/retire", bender_wrap_cfunction(cfun_retire), NULL);
     bender_def(env, "test/force-overflow", bender_wrap_cfunction(cfun_force_overflow), NULL);
+    bender_def(env, "test/native-births", bender_wrap_cfunction(cfun_native_births), NULL);
+    run(env, "native-births", "(test/native-births)");
     run(env, "survivors", scenario_survivors);
     run(env, "orphans", scenario_orphans);
     run(env, "weak-lost", scenario_weak_lost);

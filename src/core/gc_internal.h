@@ -173,9 +173,10 @@ typedef struct BenderSlabPage {
      * page owners in agreement — sweep filters by owner, the barrier
      * by header bit). */
     uint8_t isolated;
-    /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur or a fiber's
-     * nursery_cur) points here. A cursor page is never freed: the next bump
-     * would hand out a slot on a recycled or trimmed page. */
+    /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur, a fiber's
+     * nursery_cur_listed, or the page of its young_top) points here. A
+     * cursor page is never freed: the next bump would hand out a slot on a
+     * recycled or trimmed page. */
     uint8_t cursor;
     /* Barrier / census: set when an old page was stored into. */
     uint8_t dirty;
@@ -240,7 +241,7 @@ _Static_assert(BENDER_SLAB_USABLE / 32 == 126 && BENDER_SLAB_USABLE / 48 == 84 &
 
 /* Fiber nursery cursors pair with the class table above. */
 _Static_assert(BENDER_SLAB_NCLASSES == 9,
-    "nursery_cur literal in BenderFiber must match class count");
+    "young_top / nursery_cur_listed literals in BenderFiber must match class count");
 
 #define BENDER_STACK_POOL_CLASSES 4
 #define BENDER_STACK_POOL_PAGES 4
@@ -365,6 +366,9 @@ typedef struct {
      * chain heads handed over by dead fibers, also linked through `next`.
      * Counters feed gcstats. */
     int young_on;
+    /* Step 2: the inline-array layout of bender-native-alloc.h matches this
+     * build, so generated code may bump young arrays (bender_young_init). */
+    int young_native_ok;
     BenderSlabPage *young_reserve;
     size_t young_reserve_n;
     BenderSlabPage *young_orphans;

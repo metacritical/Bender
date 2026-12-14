@@ -97,7 +97,7 @@ BENDERGC_PRIVATE void *bender_slab_alloc_typed(int class_index, BenderSlabPage *
     if (NULL != req && NULL == bender_vm.gc_alloc_ctx &&
             req->gc_total_bytes >= (size_t) BENDER_SLAB_PAGE_SIZE &&
             bender_young_fiber_plain(ss, req) && bender_young_type_ok(type) &&
-            bender_young_bump_now(ss, req->nursery_cur[class_index], class_index))
+            bender_young_bump_now(ss, req->young_top[class_index], class_index))
         return bender_young_bump(ss, req, class_index, page_out);
 #endif
     /* Pop a young slot, skipping (to the old list) any slot whose page
@@ -233,16 +233,14 @@ BENDERGC_PRIVATE void *bender_slab_alloc_typed(int class_index, BenderSlabPage *
         shared_page = 1;
     } else if (NULL != req && !constructing) {
 #if BENDER_GC_YOUNG
-        /* AI-authored (nursery Step 1): a plain fiber's own route. A
-         * young-eligible birth bumps its young cursor (the free-list holes
-         * above came first); any other type keeps a listed own cursor. */
-        if (bender_young_fiber_plain(ss, req)) {
-            if (bender_young_type_ok(type))
-                return bender_young_bump(ss, req, class_index, page_out);
-            curp = &req->nursery_cur_listed[class_index];
-        } else
+        /* AI-authored (nursery Steps 1-2): a plain fiber's young-eligible
+         * birth bumps its young cursor (the free-list holes above came first
+         * unless G4 bumped already); every other own-route birth, of any
+         * fiber, takes the listed own cursor. */
+        if (bender_young_fiber_plain(ss, req) && bender_young_type_ok(type))
+            return bender_young_bump(ss, req, class_index, page_out);
 #endif
-        curp = &req->nursery_cur[class_index];
+        curp = &req->nursery_cur_listed[class_index];
         shared_page = 0;
     } else {
         curp = &ss->cur[class_index];
@@ -516,21 +514,15 @@ BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f) {
     }
 #endif
 #if BENDER_GC_YOUNG
-    /* AI-authored (nursery Step 1): young chains become orphans; the young
-     * cursors are then cleared, so the loop below sees listed pages only. */
+    /* AI-authored (nursery Step 1): young chains become orphans and the young
+     * cursors are cleared; the loop below drops the listed cursors. */
     bender_young_handover(f);
+#endif
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         BenderSlabPage *p = f->nursery_cur_listed[i];
         if (NULL == p) continue;
         p->cursor = 0;
         f->nursery_cur_listed[i] = NULL;
-    }
-#endif
-    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-        BenderSlabPage *p = f->nursery_cur[i];
-        if (NULL == p) continue;
-        p->cursor = 0;
-        f->nursery_cur[i] = NULL;
     }
 }
 

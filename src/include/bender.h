@@ -1143,8 +1143,15 @@ struct BenderFiber {
     /* Step 1.2: per-fiber nursery bump pages (one per slab class) for
      * pure-owned young allocation, plus lifetime slab bytes charged to
      * this fiber (pressure accounting for per-fiber minors). NULL/0 at
-     * birth; kept across resets (pages stay valid). */
-    struct BenderSlabPage *nursery_cur[9];
+     * birth; kept across resets (pages stay valid).
+     * AI-authored (G1/G2 nursery Step 2): young_top is the one-word young
+     * bump cursor of a plain fiber, per slab class: the next free byte of
+     * its young cursor page, or NULL (no cursor). The page is
+     * (young_top - 1) rounded down to the 4 KiB page; a full page's top is
+     * the next page's base, which still maps back. Generated native code
+     * bumps it inline (bender-native-alloc.h). Same size and offset as the
+     * page-pointer array it replaces. */
+    char *young_top[9];
     size_t gc_nursery_bytes;
     /* Live block count observed at the END of this fiber's last scoped
      * collection. maybe_collect scales the fiber's minor trigger by this
@@ -1213,12 +1220,18 @@ struct BenderFiber {
      * scan on any mismatch, so a stale index can only ever cost time,
      * never drop a live fiber out of the GC root set. */
     size_t census_idx;
-    /* AI-authored (G1/G2 nursery Step 1): own-route listed cursors for the object
-     * types that are not young-eligible (tables, buffers, environments, ...).
-     * A plain fiber keeps young bump pages in nursery_cur; every other fiber
-     * keeps listed pages there and leaves this array unused. Temporary: Step 3
-     * deletes it. Appended last so no earlier field moves. */
+    /* AI-authored (G1/G2 nursery Steps 1-2): the own-route listed cursor
+     * pages: every own-route birth that is not young (a type that is not
+     * young-eligible, or any birth of a proc or strict fiber). Appended last
+     * so no earlier field moves. */
     struct BenderSlabPage *nursery_cur_listed[9];
+    /* AI-authored (nursery Step 2): what the young births since the last
+     * sync of this fiber's cursor pages charge LESS than their slots, to the
+     * minor counters (gc_nursery_bytes and the VM's young bytes) and to the
+     * major trigger. bender_young_sync folds them in and clears them; each
+     * stays below the nine cursor pages' usable bytes. */
+    uint32_t young_credit_minor;
+    uint32_t young_credit_major;
 };
 #define BENDER_CENSUS_UNTRACKED ((size_t) -1)
 

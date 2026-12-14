@@ -32,8 +32,12 @@
  * place: survivors are filed on the owner's heap lists with their epoch stamp
  * intact, dead slots go back to the free lists. Objects never move.
  *
- * The chain of a fiber's young pages starts at its nursery_cur[cls] page and
- * runs through BenderSlabPage.owner_prev. Pages handed over by a dead fiber
+ * The chain of a fiber's young pages starts at the page of its one-word
+ * cursor young_top[cls] (Step 2, bender_young_top_page) and runs through
+ * BenderSlabPage.owner_prev. The cursor page's `bump` is written back only
+ * by bender_young_sync, which every sweep of a fiber's chains, cursor change
+ * and hand-over calls first; read-only walks take the cursor page's live
+ * extent from young_top. Pages handed over by a dead fiber
  * hang on ss->young_orphans (linked through `next`); reset pages wait on
  * ss->young_reserve (also through `next`).
  *
@@ -77,10 +81,9 @@ static inline int bender_young_type_ok(int type) {
     return type < 32 && ((BENDER_YOUNG_TYPE_MASK >> type) & 1u);
 }
 
-/* A plain fiber: not a proc, not strict. Its own-route cursor holds young
- * pages (nursery_cur) and its listed cursor holds the pages of the types that
- * are not young-eligible (nursery_cur_listed). Other fibers keep listed pages
- * in nursery_cur, as before. */
+/* A plain fiber: not a proc, not strict. Its young-eligible own-route
+ * births bump young_top; every other own-route birth, of any fiber, bumps
+ * the listed cursor page nursery_cur_listed. */
 static inline int bender_young_fiber_plain(BenderSlabState *ss, BenderFiber *f) {
 #if BENDER_GC_YOUNG
     return ss->young_on && NULL == f->proc && !f->heap_strict;
@@ -90,16 +93,27 @@ static inline int bender_young_fiber_plain(BenderSlabState *ss, BenderFiber *f) 
 #endif
 }
 
-/* G4: the young route bumps without consulting the free list. `page` is the
- * fiber's young cursor (nursery_cur[cls]). */
-static inline int bender_young_bump_now(BenderSlabState *ss, BenderSlabPage *page, int cls) {
+/* Step 2: the young cursor page of a one-word cursor, or NULL. */
+static inline BenderSlabPage *bender_young_top_page(const char *top) {
+    return NULL == top ? NULL
+        : (BenderSlabPage *) (((uintptr_t) top - 1u) & BENDER_SLAB_PAGE_MASK);
+}
+
+/* The cursor `top` has room for one more `slot`-byte object (the room test of
+ * bender_native_young_bump). */
+static inline int bender_young_top_room(const char *top, size_t slot) {
+    return ((((uintptr_t) top - 1u) & (uintptr_t) (BENDER_SLAB_PAGE_SIZE - 1)) + slot)
+        <= (uintptr_t) (BENDER_SLAB_PAGE_SIZE - 1);
+}
+
+/* G4: the young route bumps without consulting the free list. `top` is the
+ * fiber's young cursor (young_top[cls]). */
+static inline int bender_young_bump_now(BenderSlabState *ss, const char *top, int cls) {
 #if BENDER_GC_YOUNG && BENDER_GC_YOUNG_BUMP_FIRST
-    if (NULL != page && BENDER_PAGE_YOUNG == page->kind &&
-            (size_t) page->bump + bender_slab_classes[cls] <= (size_t) BENDER_SLAB_USABLE)
-        return 1;
+    if (bender_young_top_room(top, bender_slab_classes[cls])) return 1;
     return NULL != ss->young_reserve || NULL == ss->young_free[cls];
 #else
-    (void) ss; (void) page; (void) cls;
+    (void) ss; (void) top; (void) cls;
     return 0;
 #endif
 }
@@ -119,6 +133,7 @@ static inline void bender_young_note_storage(void *obj) {
 
 /* gc_young_pages.c */
 BENDERGC_PRIVATE void bender_young_init(BenderSlabState *ss);
+BENDERGC_PRIVATE void bender_young_sync(BenderFiber *f);
 BENDERGC_PRIVATE void *bender_young_bump(BenderSlabState *ss, BenderFiber *req, int cls,
                                          BenderSlabPage **page_out);
 BENDERGC_PRIVATE void bender_young_handover(BenderFiber *f);

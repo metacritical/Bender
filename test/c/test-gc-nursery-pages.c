@@ -96,7 +96,7 @@ static void routing(void) {
         BenderSlabPage *p, *a;
         void *x = bender_slab_alloc_typed(0, &p, BENDER_MEMORY_TUPLE);
         BenderNurseryOwner *r = bender_np_owner(&ss->nursery_pages, f.gc_owner);
-        assert(x && r && r->current[0] == p && p == f.nursery_cur[0]);
+        assert(x && r && r->current[0] == p && p == f.nursery_cur_listed[0]);
         assert(p->cursor && p->owner == f.gc_owner && !p->mixed);
         assert(bender_np_lookup(&ss->nursery_pages, p)->state == BENDER_NP_OPEN);
         if (!first) first = p;
@@ -149,7 +149,7 @@ static void routing(void) {
     BenderSlabPage *replacement;
     assert(bender_slab_alloc_typed(0, &replacement, BENDER_MEMORY_TUPLE));
     assert(replacement != pinned && !pinned->cursor);
-    assert(r->current[0] == replacement && f.nursery_cur[0] == replacement);
+    assert(r->current[0] == replacement && f.nursery_cur_listed[0] == replacement);
     BenderSlabPage *alternate = r->alternate[0];
     BenderSlabPage *current = r->current[0];
     bender_fiber_drop_cursors(&f);
@@ -165,7 +165,7 @@ static void routing(void) {
     assert(!alternate->cursor && alternate->age == BENDER_SLAB_OLD_AGE);
     assert(!current->cursor && current->age == BENDER_SLAB_OLD_AGE);
     assert(bender_np_lookup(&ss->nursery_pages, current)->state == BENDER_NP_RETIRED_LISTED);
-    assert(!f.nursery_cur[0]);
+    assert(!f.nursery_cur_listed[0]);
     bender_vm.fiber = saved_fiber;
     bender_slab_free_pages();
     bender_free(ss);
@@ -215,7 +215,7 @@ static void mixed_alternate_order(int eligible_first) {
     assert(r->alternate[0] == alternate && alternate->cursor);
     verify_cursors(ss, "after-second");
     bender_fiber_drop_cursors(&f);
-    assert(!alternate->cursor && !f.nursery_cur[0]);
+    assert(!alternate->cursor && !f.nursery_cur_listed[0]);
     verify_cursors(ss, "after-fiber-death");
     ss->fibers = NULL; ss->fibers_count = 0;
     bender_vm.fiber = saved_fiber;

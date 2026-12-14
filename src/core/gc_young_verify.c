@@ -138,8 +138,19 @@ BENDERGC_PRIVATE void bender_young_verify(const char *where) {
     for (size_t fi = 0; fi < ss->fibers_count; fi++) {
         BenderFiber *f = ss->fibers[fi];
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
-            BenderSlabPage *p = f->nursery_cur[i];
-            if (NULL == p || BENDER_PAGE_YOUNG != p->kind) continue;
+            BenderSlabPage *p = bender_young_top_page(f->young_top[i]);
+            if (NULL == p) continue;
+            if (NULL != f->proc || f->heap_strict)
+                bender_young_fail(where, "a proc or strict fiber has a young cursor", p);
+            /* The cursor sits inside its page's slots (an empty page's top is
+             * its first slot, a full one's the next page's base), at or past
+             * the extent its last sync wrote, on a slot boundary. */
+            {
+                size_t ext = (size_t) (f->young_top[i] - (char *) BENDER_SLAB_SLOTS(p));
+                if (ext > (size_t) BENDER_SLAB_USABLE || ext < (size_t) p->bump ||
+                        0 != ext % bender_slab_classes[i] || p->class_index != i)
+                    bender_young_fail(where, "cursor outside its page's slots", p);
+            }
             bender_young_verify_cursor(p, where);
             pages += bender_young_verify_chain(ss, p, where, f->gc_owner, 1);
         }

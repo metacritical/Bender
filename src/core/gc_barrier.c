@@ -392,16 +392,20 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryTy
      * heap_lists head — gcalloc never triggers a collection itself,
      * and no maybe_collect runs mid-construction). Same free-set as
      * before: every sweep path walks globals + all fiber lists. */
-    bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);
 #if BENDER_GC_YOUNG
     if (NULL != slab_page && BENDER_PAGE_YOUNG == slab_page->kind) {
-        /* AI-authored (nursery Step 1): an unlisted young birth. */
+        /* AI-authored (nursery Steps 1-2): an unlisted young birth of the
+         * running fiber (the young route has no construction override). Its
+         * slot, its block and its counters are charged when the page is
+         * synced (bender_young_sync); its own charge is a credit, exactly as
+         * on the inline path. */
         mem->flags |= BENDER_MEM_YOUNG;
         mem->data.next = NULL;
-        bender_vm.block_count++;
+        bender_young_charge(bender_vm.fiber, bender_slab_classes[slab_class], charge);
         return (void *) mem;
     }
 #endif
+    bender_vm.next_collection += charge; BENDER_PRESSURE_CHARGE(charge);
     {
         int kind;
         BenderGCObject **head;

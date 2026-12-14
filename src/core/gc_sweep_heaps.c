@@ -305,9 +305,8 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
         for (k = 0; k < 3; k++) bender_slab_count_list((BenderGCObject *) f->heap_lists[k]);
         for (k = 0; k < BENDER_SLAB_NCLASSES; k++)
             {
-                BenderSlabPage *cp = f->nursery_cur[k];
-                if (NULL != cp && BENDER_PAGE_YOUNG == cp->kind) bender_young_verify_cursor(cp, where);
-                else refs += bender_slab_cursor_ref(cp, where, "fiber");
+                BenderSlabPage *cp = bender_young_top_page(f->young_top[k]);
+                if (NULL != cp) bender_young_verify_cursor(cp, where);
                 refs += bender_slab_cursor_ref(f->nursery_cur_listed[k], where, "fiber-listed");
             }
     }
@@ -321,7 +320,7 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
                 refs += bender_slab_cursor_ref(r->alternate[k], where, "alternate");
                 int rooted = 0;
                 for (size_t fi = 0; fi < ss->fibers_count; fi++)
-                    if (ss->fibers[fi]->nursery_cur[k] == r->current[k]) rooted = 1;
+                    if (ss->fibers[fi]->nursery_cur_listed[k] == r->current[k]) rooted = 1;
                 if (!rooted) refs += bender_slab_cursor_ref(r->current[k], where, "nursery");
             }
         }

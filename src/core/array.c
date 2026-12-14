@@ -110,8 +110,16 @@ static inline BenderArray *bender_array_inline_new(enum BenderMemoryType type, i
     {
         size_t extra = bender_array_inline_fit(BENDER_ARRAY_INLINE_BYTES(slots))
                      - bender_array_inline_fit(sizeof(BenderArray));
-        if (NULL != req && req->gc_nursery_bytes >= nursery0 + extra) req->gc_nursery_bytes -= extra;
-        if (bender_vm.gc_young_bytes >= young0 + extra) bender_vm.gc_young_bytes -= extra;
+        if (array->gc.flags & BENDER_MEM_YOUNG) {
+            /* AI-authored (nursery Step 2): a young birth charges its
+             * counters when its page is synced; the credit is folded in
+             * then (bender_young_sync). The young route has no override, so
+             * req is the running fiber. */
+            req->young_credit_minor += (uint32_t) extra;
+        } else {
+            if (NULL != req && req->gc_nursery_bytes >= nursery0 + extra) req->gc_nursery_bytes -= extra;
+            if (bender_vm.gc_young_bytes >= young0 + extra) bender_vm.gc_young_bytes -= extra;
+        }
     }
     array->gc.flags |= BENDER_ARRAY_FLAG_INLINE;
     array->count = 0;
