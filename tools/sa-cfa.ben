@@ -34,6 +34,10 @@
 # (infer.ben:178-193, numeric/u64 returns) plus verified nil/data returns
 # (print family returns bender_wrap_nil, src/core/io.c cfun_io_print_impl;
 # os/exit does not return; string/format returns a string; length a number).
+(def- sa-ctors
+  @{"array/new-filled" true "array/new" true "buffer/new" true
+    "tvec/new" true "double-array" true "float-array" true
+    "make-array" true})
 (def- sa-pure-nocall
   @{"math/floor" true "math/ceil" true "math/sqrt" true "math/abs" true
     "math/pow" true "math/hypot" true "math/fma" true
@@ -287,6 +291,10 @@
       # record/define core contract: constructor object per define site
       (and (= 1 (length set)) (get set "core:record/define"))
       (when dest (sa-add sa-sets (sa-key id dest) (string "ctor:" id ":" pc)))
+      # core constructors: allocation site for element-flow reads
+      (and (= 1 (length set))
+           (some (fn [o] (get sa-ctors (string/slice o 5))) (keys set)))
+      (when dest (sa-add sa-sites (sa-key id dest) (string "site:core:" id ":" pc)))
       # fiber/new contract: fiber object per site (flows are TOP, C1)
       (and (= 1 (length set)) (get set "core:fiber/new"))
       (when dest (sa-add sa-sets (sa-key id dest) (string "fiber:" id ":" pc)))
