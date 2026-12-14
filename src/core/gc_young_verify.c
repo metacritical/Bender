@@ -123,9 +123,10 @@ BENDERGC_PRIVATE void bender_young_verify_listed_bump(BenderFiber *f, BenderSlab
     if (NULL == p || BENDER_PAGE_YOUNG != p->kind) return;
     if (on < 0) on = bender_heap_verify_on() || NULL != getenv("BENDER_GC_VERIFY");
     if (!on) return;
+    /* A host birth has no requesting fiber. */
     fprintf(stderr, "young-verify(alloc): a listed bump of fiber %p (proc=%d strict=%d) "
-            "would land on young page %p\n", (void *) f, NULL != f->proc, (int) f->heap_strict,
-            (void *) p);
+            "would land on young page %p\n", (void *) f, NULL != f && NULL != f->proc,
+            NULL != f ? (int) f->heap_strict : 0, (void *) p);
     abort();
 }
 #endif
