@@ -1,0 +1,479 @@
+# tools/sa-cfa.ben -- AI-authored S1 diagnostics: flow-insensitive 0-CFA
+# over the unified callgraph (design: docs/internals/static-analysis-design.md
+# section 4, Stage 1). Computes per-call-site target sets and reports deltas
+# vs the walk's singleton resolution. DIAGNOSTICS ONLY in this stage: the
+# driver imports this module last (after all user compiles and the
+# emit-native oracle, so load-time gensyms cannot shift golden output) and
+# prints only under BENDER_SA_REPORT. Stage 3 moves the import to its
+# consumer phase boundary with golden accounting.
+#
+# Soundness posture (design sections 4.3/4.5): unmodeled callable-capable
+# writes topify their slot; TOP callees topify destinations and all defs'
+# params; containers with no allocation-site summary read TOP; fibers and
+# the higher-order core family are TOP in phase 1 (review conditions
+# C1/C2). Empty set means proven-no-flow (distinct from TOP).
+(import ./callgraph-state :prefix "")
+(import ./callgraph-walk :prefix "")
+(import ./bytecode-compat :as bc-compat)
+
+(def- sa-sets @{})     # "def:slot" -> set-as-table of abstract objects
+(def- sa-top @{})      # "def:slot" -> true
+(def- sa-cells @{})    # "owner:env:slot" -> set
+(def- sa-celltop @{})
+(def- sa-elem @{})     # sitekey -> set (callable elements)
+(def- sa-elemtop @{})
+(def- sa-sites @{})    # "def:slot" -> set of sitekeys
+(def- sa-sitetop @{})  # "def:slot" -> true (elem reads are TOP)
+(def- sa-retsets @{})  # defid -> set
+(def- sa-rettop @{})
+(def- sa-box @{:changed false :rounds 0 :incomplete false :steps 0})
+(def- sa-parent @{})
+(var- sa-done false)
+
+# Core callees whose returns are known non-callable: infer.ben pure-calls
+# (infer.ben:178-193, numeric/u64 returns) plus verified nil/data returns
+# (print family returns bender_wrap_nil, src/core/io.c cfun_io_print_impl;
+# os/exit does not return; string/format returns a string; length a number).
+(def- sa-pure-nocall
+  @{"math/floor" true "math/ceil" true "math/sqrt" true "math/abs" true
+    "math/pow" true "math/hypot" true "math/fma" true
+    "int/u64" true "int/to-number" true
+    "print" true "prin" true "eprint" true "eprin" true
+    "os/exit" true "string/format" true "length" true
+    # numeric core varops (corelib.c templatize_varop): band/bor/bxor/
+    # blshift/brshift/brushift/mod/%/div and arithmetic-as-values
+    "band" true "bor" true "bxor" true "blshift" true "brshift" true
+    "brushift" true "mod" true "%" true "div" true
+    "+" true "-" true "*" true "/" true})
+# Destination-slot position for ops not handled explicitly (subset of
+# infer.ben shape-dst-ops, the audited dest table).
+(def- sa-dst-ops
+  @{'ldi 1 'ldc 1 'ldn 1 'ldt 1 'ldf 1 'len 1 'lazyp 1 'get 1 'in 1 'inim 1
+    'put 1 'puti 1 'call 1 'movn 1 'movf 2 'ldu 1
+    'add 1 'sub 1 'mul 1 'div 1
+    'mkarr 1 'mktup 1 'mkbtp 1 'mkbuf 1 'mkstr 1 'mkstu 1 'mktab 1})
+# Ops whose destination is a plain data value: writing them adds no callable
+# objects (may-set unchanged), so they never topify.
+(def- sa-data-ops
+  @{'ldi true 'ldn true 'ldt true 'ldf true 'len true 'lazyp true
+    'add true 'sub true 'mul true 'div true 'divf true 'mod true 'rem true
+    'divim true 'addim true 'subim true 'mulim true
+    'band true 'bor true 'bxor true 'bnot true
+    'sl true 'sr true 'sru true 'slim true 'srim true 'sruim true
+    'bandim true 'borim true 'bxorim true
+    'eq true 'eqim true 'lt true 'gt true 'lte true 'gte true
+    'ltim true 'gtim true 'neq true 'neqim true 'ltu true 'gtu true
+    'cmp true 'addd true 'subd true 'muld true 'divd true})
+
+(defn- sa-key [d s] (string d ":" s))
+
+(defn- sa-add [m key obj]
+  (let [s (get m key)]
+    (if s
+      (unless (get s obj) (put s obj true) (put sa-box :changed true))
+      (do (put m key @{obj true}) (put sa-box :changed true)))))
+
+(defn- sa-union [m dst src]
+  (when src (eachp [o v] src (sa-add m dst o))))
+
+(defn- sa-topify [m key]
+  (unless (get m key) (put m key true) (put sa-box :changed true)))
+
+(defn- sa-parent-build []
+  (when (empty? sa-parent)
+    (let [sizes @{}]
+      (defn- sz [i]
+        (if (get sizes i) (get sizes i)
+          (do (var n 1)
+              (var cid (+ i 1))
+              (each _ (or (((defs i) :d) :defs) @[])
+                (def s (sz cid)) (+= n s) (+= cid s))
+              (put sizes i n) n)))
+      (var i 0)
+      (while (< i (length defs))
+        (var cid (+ i 1))
+        (var k 0)
+        (each _ (or (((defs i) :d) :defs) @[])
+          (put sa-parent cid [i k])
+          (+= cid (sz cid)) (++ k))
+        (++ i))
+      (put sa-parent -1 true))))
+
+(defn- sa-own-env-idx [did]
+  (let [envs (or (((defs did) :d) :environments) []) i @[0] found @[0]]
+    (while (< (i 0) (length envs))
+      (when (= (envs (i 0)) -1) (put found 0 (i 0)))
+      (put i 0 (+ (i 0) 1)))
+    (found 0)))
+
+(defn- sa-cell-key [did envidx slot]
+  # envidx indexes did's environments; entry >= 0 chains to the parent's
+  # env of that index, entry -1 is the parent's own frame env (walk's
+  # upvalue-name convention), so the owner steps to the parent there.
+  (let [d ((defs did) :d)
+        e (get (or (d :environments) []) envidx)
+        par (get sa-parent did)]
+    (cond
+      (and (number? e) (>= e 0) par) (sa-cell-key (par 0) e slot)
+      par (string (par 0) ":" (sa-own-env-idx (par 0)) ":" slot)
+      true (string did ":" envidx ":" slot))))
+
+(defn- sa-slotset [did slot] (get sa-sets (sa-key did slot)))
+(defn- sa-sites-of [did slot] (get sa-sites (sa-key did slot)))
+
+(defn- sa-resolve [did tname]
+  # side-effect-free mirror of walk resolve-name's def lookup (the walk
+  # version records edges/maps; SA must not mutate shared state)
+  (cond
+    (get dynamic-names tname) :top
+    (get externs tname) (string "ext:" tname)
+    (let [source ((defs did) :source)
+          origin (get (get import-origins source) tname)
+          lookup (if (dictionary? origin) (get origin :name) tname)
+          ids (filter (fn [id]
+                        (= ((defs id) :source)
+                           (if (dictionary? origin) (get origin :source) source)))
+                      (or (get name-ids lookup) @[]))]
+      (cond (= origin :ambiguous) :top
+            (= 1 (length ids)) (string "def:" (ids 0))
+            (empty? ids) (string "ext:" lookup)
+            true :top))))
+
+(defn- sa-const-objs [did d cidx]
+  # callable objects denoted by constant cidx, or :top, or nil (non-callable)
+  (let [ct (const-target did d cidx core-names)]
+    (cond
+      (= (ct 0) :fn) (let [r (sa-resolve did (ct 1))]
+                       (if (= r :top) :top @{r true}))
+      (= (ct 0) :core) @{(string "core:" (ct 1)) true}
+      (= (ct 0) :ambiguous) :top
+      true nil)))
+
+(defn- sa-pending-from [d j scanned acc]
+  # backward straight-line arg scan (walk call-arity discipline); returns arg
+  # slots in push order, or :spread
+  (let [code (or (d :bytecode) @[])]
+    (cond
+      (< j 0) (reverse acc)
+      (>= scanned 60) :spread
+      (let [ins (code j) op (bc-compat/canonical-op (ins 0))]
+        (cond
+          (= op 'push) (sa-pending-from d (- j 1) (+ scanned 1) (array/push acc (ins 1)))
+          (= op 'push2) (sa-pending-from d (- j 1) (+ scanned 1)
+                          (do (array/push acc (ins 2)) (array/push acc (ins 1)) acc))
+          (= op 'push3) (sa-pending-from d (- j 1) (+ scanned 1)
+                          (do (array/push acc (ins 3)) (array/push acc (ins 2))
+                              (array/push acc (ins 1)) acc))
+          (get flow-stop-ops op) (reverse acc)
+          (or (= op 'call) (get call-superops op)) (reverse acc)
+          (get load-ops op) (sa-pending-from d (- j 1) (+ scanned 1) acc)
+          true :spread)))))
+
+(defn- sa-bind [caller tid args]
+  # bind arg slot sets (in caller) into tid's params; args may be :spread,
+  # a list of slots, a list containing nil markers (immediate), or a set
+  # table (single computed arg set, callk)
+  (when (number? tid)
+    (let [arity (or (((defs tid) :d) :arity) 0)]
+      (if (= args :spread)
+        (let [i @[0]]
+          (while (< (i 0) arity)
+            (sa-topify sa-top (sa-key tid (i 0)))
+            (put i 0 (+ (i 0) 1))))
+        (let [i @[0]]
+          (each a args
+            (when (and a (< (i 0) arity))
+              (if (dictionary? a)
+                (sa-union sa-sets (sa-key tid (i 0)) a)
+                (if (get sa-top (sa-key caller a))
+                  (sa-topify sa-top (sa-key tid (i 0)))
+                  (do (sa-union sa-sets (sa-key tid (i 0)) (sa-slotset caller a))
+                      (sa-union sa-sites (sa-key tid (i 0)) (sa-sites-of caller a)))))
+            (put i 0 (+ (i 0) 1)))))))))
+
+(defn- sa-dest-of [ins]
+  # slot written by ins (value semantics), or nil
+  (let [op (bc-compat/canonical-op (ins 0))]
+    (cond
+      (= op 'movf) (ins 2)
+      (get sa-data-ops op) (ins 1)
+      (or (= op 'call) (= op 'callk) (= op 'calli) (= op 'call1)
+          (= op 'tcall) (= op 'put) (= op 'puti) (= op 'putin)
+          (= op 'setu) (= op 'push) (= op 'push2) (= op 'push3)
+          (= op 'pusha) (= op 'ret) (= op 'retn))
+      (when (or (= op 'call) (= op 'callk) (= op 'calli) (= op 'call1)) (ins 1))
+      (get sa-dst-ops op) (ins (get sa-dst-ops op))
+      true (when (or (= op 'geti) (= op 'res) (= op 'cncl) (= op 'next)
+                     (= op 'sig) (= op 'prop)) (ins 1)))))
+
+(defn- sa-writer-value [id d pc slot]
+  # may-values of slot flowing into pc: nearest straight-line writer's value
+  # set (nil = proven non-callable), or :summary (fall back to the
+  # flow-insensitive slot summary at flow stops / call-written slots /
+  # scan exhaustion -- sound overapprox).
+  (let [code (or (d :bytecode) @[]) j @[(- pc 1)] res @[:summary]]
+    (while (and (>= (j 0) 0) (> (j 0) (- pc 41)) (= (res 0) :summary))
+      (let [ins (code (j 0)) op (bc-compat/canonical-op (ins 0))]
+        (cond
+          (get flow-stop-ops op) nil
+          (= (sa-dest-of ins) slot)
+          (put res 0
+            (cond
+              (= op 'ldc) (sa-const-objs id d (ins 2))
+              (= op 'clo) (let [cid2 (child-at id (ins 2))]
+                            (if cid2 @{(string "def:" cid2) true} :summary))
+              (= op 'lds) @{(string "def:" id) true}
+              (= op 'ldu) (let [ck (sa-cell-key id (ins 2) (ins 3))]
+                            (if (get sa-celltop ck) :top (or (get sa-cells ck) @{})))
+              (= op 'movn) (or (sa-slotset id (ins 2)) @{})
+              (= op 'movf) (or (sa-slotset id (ins 1)) @{})
+              (get sa-data-ops op) @{}
+              (or (= op 'mkarr) (= op 'mktup) (= op 'mktab) (= op 'mkbuf)
+                  (= op 'mkstu) (= op 'mkbtp) (= op 'mkscr)) @{}
+              true :summary))
+          true nil))
+      (put j 0 (- (j 0) 1)))
+    (res 0)))
+
+(defn- sa-site-targets [id pc ins cmap]
+  # {:set <set> :top <bool>} effective may-targets at a call site: nearest
+  # writer refined set when available, else the slot summary; walk/core/
+  # extern singletons unioned in (walk subset S1 by construction).
+  (let [sop (ins 0)
+        sup (get call-superops sop)
+        norm (if sup ['call (ins 1) (ins 2)] ins)
+        op (bc-compat/canonical-op (norm 0))
+        callee (if (= op 'call) (norm 2) (norm 1))
+        set @{}
+        wv (sa-writer-value id ((defs id) :d) pc callee)]
+    (cond (= wv :summary)
+          (when (sa-slotset id callee)
+            (eachp [o v] (sa-slotset id callee) (put set o true)))
+          (= wv :top) nil
+          wv (eachp [o v] wv (put set o true))
+          true nil)
+    # call-shaped access ((xs i) ...): callee slot holds a container, so
+    # targets are its element callables (elemtop site => TOP)
+    (let [et @[false] sites (sa-sites-of id callee)]
+      (when (and (empty? set) sites (not (= wv :top)))
+        (eachp [s v] sites
+          (when (get sa-elem s) (eachp [o2 v2] (get sa-elem s) (put set o2 true)))
+          (when (get sa-elemtop s) (put et 0 true))))
+      (let [wid (get cmap pc)]
+        (when (number? wid) (put set (string "def:" wid) true))
+      (let [cn (get (get core-call-map id) pc)]
+        (when cn (put set (string "core:" cn) true))
+        (let [en (get (get extern-call-map id) pc)]
+          (when en (put set (string "ext:" en) true))
+          {:set set :top (or (= wv :top)
+                             (and (= wv :summary) (get sa-top (sa-key id callee)))
+                             (et 0))}))))))
+
+(defn- sa-call [id d pc ins cmap]
+  (let [sop (ins 0)
+        sup (get call-superops sop)
+        norm (if sup ['call (ins 1) (ins 2)] ins)
+        op (bc-compat/canonical-op (norm 0))
+        dest (when (= op 'call) (norm 1))
+        tg (sa-site-targets id pc ins cmap)
+        set (tg :set)
+        args (cond
+               (= sop 'callk) (let [o (sa-const-objs id d (ins 3))]
+                                (if (= o :top) :spread [o]))
+               (= sop 'calli) [nil]
+               (= sop 'call1) [(ins 3)]
+               true (sa-pending-from d (- pc 1) 0 @[]))]
+    (cond
+      # record/define core contract: constructor object per define site
+      (and (= 1 (length set)) (get set "core:record/define"))
+      (when dest (sa-add sa-sets (sa-key id dest) (string "ctor:" id ":" pc)))
+      # fiber/new contract: fiber object per site (flows are TOP, C1)
+      (and (= 1 (length set)) (get set "core:fiber/new"))
+      (when dest (sa-add sa-sets (sa-key id dest) (string "fiber:" id ":" pc)))
+      # pure core calls: known non-callable returns
+      (and (= 1 (length set)) (some (fn [o] (get sa-pure-nocall (string/slice o 5))) (keys set)))
+      nil
+      true
+      (do
+        (eachp [o v] set
+          (when (string/find "def:" o)
+            (sa-bind id (scan-number (string/slice o 4)) args))
+          (when dest
+            (cond
+              (string/find "def:" o)
+              (let [tid (scan-number (string/slice o 4))]
+                (sa-union sa-sets (sa-key id dest) (get sa-retsets tid))
+                (when (get sa-rettop tid) (sa-topify sa-top (sa-key id dest))))
+              (string/find "core:" o)
+              (unless (get sa-pure-nocall (string/slice o 5))
+                (sa-topify sa-top (sa-key id dest)))
+              (string/find "ext:" o)
+              (unless (get sa-pure-nocall (string/slice o 4))
+                (sa-topify sa-top (sa-key id dest)))
+              true nil)))
+        (when (tg :top)
+          (when dest (sa-topify sa-top (sa-key id dest)))
+          # sound phase-1 rule: an unknown callee may be any def, so every
+          # def's params are TOP (design 4.3); arg slots escape (overapprox)
+          (each did (range (length defs))
+            (let [arity (or (((defs did) :d) :arity) 0) i @[0]]
+              (while (< (i 0) arity)
+                (sa-topify sa-top (sa-key did (i 0)))
+                (put i 0 (+ (i 0) 1)))))
+          (when (indexed? args)
+            (each a args (when (number? a) (sa-topify sa-top (sa-key id a))))))
+        (when (= op 'tcall)
+          (eachp [o v] set
+            (when (string/find "def:" o)
+              (let [tid (scan-number (string/slice o 4))]
+                (sa-union sa-retsets id (get sa-retsets tid))
+                (when (get sa-rettop tid) (sa-topify sa-rettop id))))))
+        (when (and (tg :top) (= op 'tcall)) (sa-topify sa-rettop id))))))
+
+(defn- sa-elem-add [did cslot vslot]
+  (let [sites (sa-sites-of did cslot)]
+    (if (or (nil? sites) (empty? sites))
+      (sa-topify sa-sitetop (sa-key did cslot))
+      (eachp [s v] sites
+        (sa-union sa-elem s (sa-slotset did vslot))
+        (when (get sa-top (sa-key did vslot)) (sa-topify sa-elemtop s))))))
+
+(defn- sa-elem-read [did base dest]
+  (let [sites (sa-sites-of did base)]
+    (if (or (nil? sites) (empty? sites) (get sa-sitetop (sa-key did base)))
+      (sa-topify sa-top (sa-key did dest))
+      (eachp [s v] sites
+        (sa-union sa-sets (sa-key did dest) (get sa-elem s))
+        (when (get sa-elemtop s) (sa-topify sa-top (sa-key did dest)))))))
+
+(defn- sa-ins [id d pc ins cmap]
+  (let [op (bc-compat/canonical-op (ins 0))]
+    (cond
+      (= op 'ldc)
+      (let [o (sa-const-objs id d (ins 2))]
+        (cond (= o :top) (sa-topify sa-top (sa-key id (ins 1)))
+              o (sa-union sa-sets (sa-key id (ins 1)) o)
+              true nil))
+      (= op 'clo)
+      (let [cid (child-at id (ins 2))]
+        (when cid
+          (sa-add sa-sets (sa-key id (ins 1)) (string "def:" cid))
+          (each e (or (((defs cid) :d) :symbolmap) @[])
+            (when (and (= 4 (length e)) (= :upvalue (e 0)))
+              (let [ck (sa-cell-key cid (e 1) (e 2))]
+                (sa-union sa-cells ck (sa-slotset id (e 2)))
+                (when (get sa-top (sa-key id (e 2))) (sa-topify sa-celltop ck)))))))
+      (= op 'lds) (sa-add sa-sets (sa-key id (ins 1)) (string "def:" id))
+      (= op 'ldu)
+      (let [ck (sa-cell-key id (ins 2) (ins 3))]
+        (sa-union sa-sets (sa-key id (ins 1)) (get sa-cells ck))
+        (when (get sa-celltop ck) (sa-topify sa-top (sa-key id (ins 1)))))
+      (= op 'setu)
+      (let [ck (sa-cell-key id (ins 2) (ins 3))]
+        (sa-union sa-cells ck (sa-slotset id (ins 1)))
+        (when (get sa-top (sa-key id (ins 1))) (sa-topify sa-celltop ck)))
+      (= op 'movn)
+      (do (sa-union sa-sets (sa-key id (ins 1)) (sa-slotset id (ins 2)))
+          (sa-union sa-sites (sa-key id (ins 1)) (sa-sites-of id (ins 2)))
+          (when (get sa-top (sa-key id (ins 2))) (sa-topify sa-top (sa-key id (ins 1)))))
+      (= op 'movf)
+      (do (sa-union sa-sets (sa-key id (ins 2)) (sa-slotset id (ins 1)))
+          (sa-union sa-sites (sa-key id (ins 2)) (sa-sites-of id (ins 1)))
+          (when (get sa-top (sa-key id (ins 1))) (sa-topify sa-top (sa-key id (ins 2)))))
+      (or (= op 'mkarr) (= op 'mktup) (= op 'mktab))
+      (do (def site (string "site:" id ":" pc))
+          (sa-add sa-sites (sa-key id (ins 1)) site)
+          (let [pend (sa-pending-from d (- pc 1) 0 @[])]
+            (if (= pend :spread)
+              (sa-topify sa-elemtop site)
+              (each s pend
+                (sa-union sa-elem site (sa-slotset id s))
+                (when (get sa-top (sa-key id s)) (sa-topify sa-elemtop site))))))
+      (or (= op 'mkbuf) (= op 'mkstu) (= op 'mkbtp) (= op 'mkscr))
+      (sa-add sa-sites (sa-key id (ins 1)) (string "site:" id ":" pc))
+      (= op 'put) (sa-elem-add id (ins 1) (ins 3))
+      (= op 'puti) (sa-elem-add id (ins 1) (ins 2))
+      (= op 'putin) (sa-topify sa-sitetop (sa-key id (ins 1)))
+      (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
+      (sa-elem-read id (ins 2) (ins 1))
+      (or (= op 'call) (= op 'tcall) (= op 'callk) (= op 'calli) (= op 'call1))
+      (sa-call id d pc ins cmap)
+      (= op 'ret)
+      (do (sa-union sa-retsets id (sa-slotset id (ins 1)))
+          (when (get sa-top (sa-key id (ins 1))) (sa-topify sa-rettop id)))
+      (= op 'retn) nil
+      (or (= op 'res) (= op 'cncl) (= op 'next) (= op 'sig) (= op 'prop))
+      (sa-topify sa-top (sa-key id (ins 1)))
+      (get sa-data-ops op) nil
+      (get sa-dst-ops op)
+      (sa-topify sa-top (sa-key id (ins (get sa-dst-ops op))))
+      true nil)))
+
+(defn- sa-scan [id]
+  (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
+    (put sa-box :steps (+ (get sa-box :steps) (length (or (d :bytecode) @[]))))
+    (eachp [pc ins] (or (d :bytecode) @[]) (sa-ins id d pc ins cmap))))
+
+(defn- sa-iterate [n]
+  (put sa-box :changed false)
+  (each id (range (length defs)) (sa-scan id))
+  (if (and (get sa-box :changed) (< n 64))
+    (sa-iterate (+ n 1))
+    (do (put sa-box :rounds (+ n 1))
+        (put sa-box :incomplete (get sa-box :changed)) nil)))
+
+(defn sa-run []
+  (unless sa-done
+    (sa-parent-build)
+    (sa-iterate 0)
+    (set sa-done true)))
+
+(defn- sa-classify [o]
+  (cond (string/find "def:" o) :def
+        (string/find "core:" o) :core
+        (string/find "ext:" o) :ext
+        (string/find "ctor:" o) :ctor
+        (string/find "fiber:" o) :fiber
+        (string/find "site:" o) :site
+        true :other))
+
+(defn sa-report [level]
+  (sa-run)
+  (let [counts @{:sites 0 :singleton 0 :multi 0 :top 0 :empty 0
+                 :gained 0 :unsound 0}]
+    (var id 0)
+    (while (< id (length defs))
+      (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
+        (eachp [pc ins] (or (d :bytecode) @[])
+          (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
+                    (= (bc-compat/canonical-op (ins 0)) 'tcall)
+                    (get call-superops (ins 0)))
+            (let [tg (sa-site-targets id pc ins cmap)
+                  set (tg :set) wid (get cmap pc)]
+              (put counts :sites (+ (counts :sites) 1))
+              (cond (tg :top) (put counts :top (+ (counts :top) 1))
+                    (= 1 (length set)) (put counts :singleton (+ (counts :singleton) 1))
+                    (> (length set) 1) (put counts :multi (+ (counts :multi) 1))
+                    true (put counts :empty (+ (counts :empty) 1)))
+              (when (and (nil? wid) (not (tg :top)) (= 1 (length set))
+                         (nil? (get (get core-call-map id) pc))
+                         (nil? (get (get extern-call-map id) pc)))
+                (put counts :gained (+ (counts :gained) 1))
+                (when (= level "2")
+                  (print "sa-gained " id " " pc " " (string (first (keys set))))))
+              (when (and (number? wid) (not (tg :top))
+                         (nil? (get set (string "def:" wid))))
+                (put counts :unsound (+ (counts :unsound) 1))
+                (print "sa-walk-unsound " id " " pc " walk=" wid)))))
+      (++ id)))
+    (when (= level "3")
+      (eachp [k s] sa-sets (print "sa-set " k " = " (string/join (map string (keys s)) ",")))
+      (eachp [k s] sa-cells (print "sa-cell " k " = " (string/join (map string (keys s)) ",")))
+      (eachp [k s] sa-elem (print "sa-elem " k " = " (string/join (map string (keys s)) ",")))
+      (eachp [k v] sa-top (print "sa-top " k))
+      (eachp [k v] sa-celltop (print "sa-celltop " k)))
+    (print "sa-cfa sites=" (counts :sites) " singleton=" (counts :singleton)
+           " multi=" (counts :multi) " top=" (counts :top) " empty=" (counts :empty)
+           " gained=" (counts :gained) " walk-unsound=" (counts :unsound)
+           " rounds=" (sa-box :rounds) " incomplete=" (sa-box :incomplete)
+           " steps=" (sa-box :steps))))

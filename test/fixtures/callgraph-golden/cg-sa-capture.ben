@@ -1,0 +1,6 @@
+# AI-authored SA fixture: callable captured by a closure, called through
+# the capture cell (walk: unknown at the (f x) site).
+(defn inc2 [x] (+ x 1))
+(defn wrap [f] (fn [x] (f x)))
+(defn main [&] (print ((wrap inc2) 41)))
+(os/exit (do (main) 0))

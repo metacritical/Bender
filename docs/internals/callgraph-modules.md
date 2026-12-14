@@ -60,6 +60,7 @@ It runs the phases in the order the single script ran them:
 | `callgraph-executors.ben` | 231 | Tier-B glue around `tools/loop-executor.ben`: executor selection, continuation narrowing, registration/stat cfunctions, `native-executors.txt`, `native-continuations.txt`, work-profile template |
 | `callgraph-linkage.ben` | 162 | linked imported-module kernels and the sealed installer |
 | `callgraph-native-lib.ben` | 505 | `emit-native-lib`: Tier-A selection and dependency rounds, dispatch kernels, native.c assembly, `native_init`, manifests |
+| `sa-cfa.ben` | 479 | AI-authored S1 diagnostics (Stage 1): flow-insensitive 0-CFA target sets over the unified graph, imported last by the driver (after native-lib) so load gensyms cannot shift golden output; prints only under `BENDER_SA_REPORT`. See `static-analysis-design.md` §4/§10. Stage 3 moves its import to the consumer phase. |
 
 The modules still use `tools/infer.ben`, `tools/loop-executor.ben` and
 `tools/native-pure-leaf.ben` as before. `tools/mkimage.ben` does not import

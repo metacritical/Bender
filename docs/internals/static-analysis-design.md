@@ -598,6 +598,26 @@ refusal class (Stage-2 metric = refusal-class census); facts alone
 claim no instruction wins until Stage-3 consumers accept them. The
 <5% kill criterion is rescoped to the Tier-A hint channel only.
 
+**Stage-1 results (agent-implemented `tools/sa-cfa.ben`, diagnostics
+only, `BENDER_SA_REPORT=1|2|3`).** Exit criteria met: walk ⊆ S1
+holds (0 unsound) on all probed ports and fixtures; golden gate
+532 cases byte-identical (8 new `cg-sa-*` fixtures included);
+`make test` passes. Fixture outcomes: ho/chain(13 rounds)/scc/
+capture/record gained ≥1 singleton each; escape correctly
+multi (never singleton); dyn correctly TOP. Known precision
+limits, by design phase: container call-shaped sites classify
+multi (flow-insensitive slot summaries merge slot-reuse writes);
+record-element flows are TOP until records step 9 / S2 shapes.
+Graded census (sites singleton/multi/top, gained vs walk-unresolved,
+analysis rounds/steps): binarytrees 25: 22/0/3, gained 0; lru 33:
+20/0/13, gained 1; sha256 87: 56/3/28, gained 4; merkletrees 39:
+27/0/12, gained 1; nbody 69: 22/0/45, gained 0; I1 idiomatic:
+binarytrees gained 7, lru gained 8 (ctor 2), sha256 gained 14,
+nbody gained 16 (ctor 3) — gains concentrate in higher-order/
+idiomatic code as the census predicted. Imperative ports gain ~0
+(walk already resolves them), confirming S1's value is idiomatic
+flow, not imperative ports.
+
 ## 11. Gates and merit metric
 
 Per change: `make test < /dev/null`; targeted native suites;

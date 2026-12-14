@@ -1,0 +1,7 @@
+# AI-authored SA fixture (adversarial): a dynamic core identity (eval)
+# aliased through a def and passed as a callable. S1 must classify the
+# call site TOP, never a singleton.
+(def my-eval eval)
+(defn go [g x] (g x))
+(defn main [&] (print (go my-eval "1")))
+(os/exit (do (main) 0))

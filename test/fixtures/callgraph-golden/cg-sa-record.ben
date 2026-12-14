@@ -1,0 +1,5 @@
+# AI-authored SA fixture: record constructor calls in a thunk
+# (record/define core contract; walk: unknown at ctor sites).
+(defrecord P [x y])
+(defn main [&] (print (P 1 2)))
+(os/exit (do (main) 0))
