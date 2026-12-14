@@ -23,7 +23,7 @@ Independent now:
   - [ ] Form A, automatic 32-bit record links (+ 24 B / 40 B size classes): deferred until #2 step 9 lands; build only if generated code shows ≥4% cycles.
   - [ ] Form B, index pools: folded into #3 `defcolumns`; a library feature, not used in the binary-trees panel rows (rules forbid custom pools).
 - [ ] G4 Allocator: the fast path declines while the promoted-page free list is non-empty (≈12% of binarytrees time in the slow path). Prefer bump allocation; measure.
-- [ ] G5 lru spends ≈13% in the cross-owner write-barrier path although it runs on one fiber. Find why and fix.
+- [x] G5 lru spent ≈13% in the cross-owner write barrier: its long-lived tables sit on owner-0 pages from the hybrid phase (correct shared branch); the cost was two out-of-line generic page lookups. The barrier now reads slab state once and resolves arena pages inline (lru −6.3% instructions; merged `f9388f4e0`).
 - [~] G1 Nursery pages + bump allocation (design rev 2 reviewed and merged `473fb2dc0`)
   - [x] Step 1a + Step 1: unlisted young pages, bulk reset, promotion in place (merged `c5ced4c0c`). Instructions vs master: binarytrees native −9.7%, lru native −4%, merkletrees native −3.2%, every other row flat.
   - [ ] Follow-up: verify-only assert that a strict/proc fiber never bumps onto a young page (`gc_alloc_fast.h` non-plain path).
@@ -78,7 +78,7 @@ Using the facts (AOT and JIT alike):
 
 ## 3. Native code generator
 
-- [~] B1. Native code for ALL functions. Design rev 2 reviewed and merged (`e78277038`); the probe measured −41.5% instructions on binarytrees. Step 1 implementation is in its final test gate.
+- [~] B1. Native code for ALL functions. Design rev 2 reviewed and merged (`e78277038`); the probe measured −41.5% instructions on binarytrees. Step 1 (light-frame native calls) merged (`f9388f4e0`) after `make test`, golden and an Opus review (one defensive selection fix; nits open: tail `array/new-filled` skips its GC gate, `native_traced` count leaks on GC of traced fns, no ABI guard on `frame_contract`, `NF_DEPTH_MAX` C-stack headroom on Windows).
   - Tagged-value calling convention for any/unknown/array/table/nil-mixed parameters and returns.
   - Inline fast paths: array index, record field, bump allocation, tag checks. Runtime calls for the rest.
 - [ ] B2. Native main loops with preemption polls that resume in the VM ("loop requires resumable VM quantum polls").
