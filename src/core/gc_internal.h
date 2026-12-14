@@ -639,6 +639,8 @@ BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page);
 BENDERGC_PRIVATE BenderSlabPage *bender_slab_dir_lookup(BenderSlabState *ss, uintptr_t base);
 BENDERGC_PRIVATE int bender_slab_dir_insert(BenderSlabPage *page);
 BENDERGC_PRIVATE int bender_slab_dir_remove(BenderSlabPage *page);
+/* gc_trim.c: BENDER_GC_ARENA_TRIM (0 off: no arena page is ever freed). */
+BENDERGC_PRIVATE int bender_gc_arena_trim_mode(void);
 BENDERGC_PRIVATE void bender_xfb_buckets_free(BenderSlabState *ss);
 
 /* gc_stack.c */

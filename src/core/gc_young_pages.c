@@ -250,13 +250,17 @@ BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSl
     p->visit = 0;
     ss->young_pages--;
     if (ss->young_reserve_n >= BENDER_YOUNG_RESERVE_MAX) {
+        /* BENDER_GC_ARENA_TRIM=0 frees no arena page (gc_trim.c): the excess
+         * then stays on the reserve, as a listed empty page stays on its
+         * class list. */
         if (BENDER_SLAB_IN_ARENA(ss, p)) {
-            p->magic = 0;
-            BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(p), BENDER_SLAB_USABLE);
-            (void) bender_arena_page_put(&ss->arena, p);
-            return;
-        }
-        if (bender_slab_dir_remove(p)) {
+            if (0 != bender_gc_arena_trim_mode()) {
+                p->magic = 0;
+                BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(p), BENDER_SLAB_USABLE);
+                (void) bender_arena_page_put(&ss->arena, p);
+                return;
+            }
+        } else if (bender_slab_dir_remove(p)) {
             /* No magic clear: the page is freed at once, and once out of the
              * directory bender_slab_page_for no longer reads its header. */
             ss->young_fallback_pages--;
