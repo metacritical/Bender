@@ -187,6 +187,16 @@ void bender_gc_rem_filter(void) {
     ss->rem_cap = 0;
     ss->rem_sticky = 0;
     for (size_t i = 0; i < count; i++) bender_gen_rem_keep_or_clear(ss, work[i]);
+    /* AI-authored (5.4 review item 3): the `mid` entries were appended after
+     * the detach, so this minor never traced their children; keeping them is
+     * sound because nothing can append between the detach and the sweep
+     * except a barrier run by an abstract's gcmark hook (or a finalizer)
+     * during this collection. Only a young value stored by such a hook,
+     * reachable only through that old holder and not otherwise marked,
+     * could be freed while its holder stays logged; no in-tree hook stores
+     * a fresh young value into an old object. In 5.4 minors tenure nothing,
+     * so tenure logging does not append here; from 5.5 a tenured holder's
+     * children are all marked (it was marked), which makes keeping it sound. */
     for (size_t i = 0; i < mid_count; i++) bender_gen_rem_keep_or_clear(ss, mid[i]);
     bender_free(work);
     bender_free(mid);
