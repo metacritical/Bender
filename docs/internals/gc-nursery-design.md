@@ -388,6 +388,10 @@ note said they were). They carry:
   epoch mask from 0xF800 to 0x7800 (frees bit 15; the epoch's values 1–15
   already fit in four bits, gc.c:206) and the type mask from 0xFF to 0x1F (frees bits 5–7; there are
   19 memory types). The exact assignment is fixed in Step 5's design review.
+  *Proposed (AI-authored) in
+  [gc-generational-step5-design.md](gc-generational-step5-design.md)
+  section 1: `OLD` = 0x8000, `REMEMBERED` = 0x80, `AGED` = 0x40, 0x20
+  reserved.*
 - **Static asserts** check that each new GC bit is disjoint from the type
   mask, the epoch mask, `DISABLED`, `ISOLATED` and **every per-type flag**
   above. A future flag cannot then collide silently.
@@ -962,6 +966,14 @@ else (live > 0), or the page is mixed or not owned by the sweeping owner:
 
 ### 7.2 Step 5: generational marking
 
+*The implementable form of this section, grounded in `master` `f4130522f`
+(bits, every store path, the remembered set, minors, majors, triggers,
+verifiers and the staged commits), is the AI-authored
+[gc-generational-step5-design.md](gc-generational-step5-design.md). Where
+the two differ, that note supersedes this sketch. In particular, large
+objects need no always-scan list: they are logged at tenure. Abstracts and
+fibers are never tenured instead of being always scanned.*
+
 **The design is option D of the minor-skip note, adapted to young pages.**
 
 - **Old bit.** `BENDER_MEM_OLD` is set when an object is listed by promotion
@@ -1414,6 +1426,10 @@ rows need Steps 1, 2 and 5; procs follow.
   says.
 
 ### Step 5: generational marking and a small nursery
+
+*Commit-sized plan (5.0–5.7), verifiers, mutants and kill criteria:
+[gc-generational-step5-design.md](gc-generational-step5-design.md)
+sections 6 and 8.*
 
 - **Change.** As described in 7.2:
   - the sticky old bit, the remembered log and the always-scan lists;

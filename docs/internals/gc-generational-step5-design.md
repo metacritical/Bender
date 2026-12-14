@@ -1,0 +1,971 @@
+# G1 Step 5: generational marking with a sticky old bit (implementable design)
+
+AI-authored design note (agent-written, design only; no code, builds or
+benchmarks were run for it). It turns the Step 5 sketch scattered over
+[gc-nursery-design.md](gc-nursery-design.md) (sections 0, 4.2 "Step 5 bits",
+4.3, 4.7, 5.3, 6.8, 7.2, 11 "Step 5", 14) into a design an implementer can
+follow commit by commit. It is grounded in `master` at `f4130522f`, after
+Step 2 and Goose #13 landed: per-class `young_top`, page-exact accounting
+through `bender_young_sync`, the inline native bump through `NfCtx.ytop`
+(`src/include/bender-native-alloc.h`), and the typed barrier entries with the
+young fast exit (`src/core/gc_young_pages.c`:414–467) in front of the generic
+barrier (`src/core/gc_barrier.c`:86–319). File and line references are to that
+commit. The module layout is in [gc-module-map.md](gc-module-map.md).
+
+The owner's decisions recorded in gc-nursery-design.md section 13 stand:
+Q4 (a public write barrier plus an in-tree audit of raw stores), Q5 (a fixed
+2–4 MiB nursery), Q9 (Step 5 before Step 4). The bypass inventory of
+[gc-generational-minor-skip-design.md](gc-generational-minor-skip-design.md)
+section 2.4 is this design's prerequisite checklist; section 2 below closes
+each item.
+
+Tags: [C] read from the code at `f4130522f`; [D] derived; [E] estimate to be
+measured; [M] measured earlier by another note (cited).
+
+---
+
+## 0. Summary of the decisions
+
+1. **Bits** (section 1). `BENDER_MEM_OLD` = 0x8000 (bit 15, freed by narrowing
+   the epoch mask from 0xF800 to 0x7800; no epoch value ever sets it today).
+   `BENDER_MEM_REMEMBERED` = 0x80 and `BENDER_MEM_AGED` = 0x40 come from
+   narrowing the type mask from 0xFF to 0x1F (19 types, largest value 18).
+   Bit 0x20 stays reserved. The public `bender_abstract_is_record` changes its
+   mask from 0xFF to 0x1F. That is an inline-header change, so the native ABI
+   is bumped.
+2. **The generation is per object, not per page.** An object is *old* iff
+   `BENDER_MEM_OLD` is set. Page `age`/`dirty` (Phase 2b-iii, inert today) is
+   no longer the generation. Old objects leave their owner's heap lists for
+   two per-VM **old lists** that only majors and teardown walk.
+3. **Invariant G** (the one rule everything else serves): *every old object
+   that holds a reference to a non-old heap object has `REMEMBERED` set and is
+   in the remembered log.* Barriers, promotion, the end-of-minor filter and
+   the major rebuild maintain it. Sections 3–4 give the soundness argument.
+4. **Barrier** (section 2). The test is header-only: container `OLD` and not
+   `REMEMBERED`, and value non-immediate and not `OLD`. Young containers keep
+   today's path and cost nothing extra. The test lives in the typed entries;
+   every GC-header caller of the generic entry moves to a typed entry. The
+   known bypasses (scratch tuple VM and native, `JOP_SET_UPVALUE` detached
+   branch, `fiber->env->proto`, `bender_gc_touch`) are fixed. A public
+   `bender_gc_write_barrier` is added.
+5. **Remembered set** (section 3). It is a per-VM vector of `BenderGCObject *`,
+   deduplicated by the `REMEMBERED` bit. If it overflows or a grow fails, the
+   next safepoint collection runs as a major. Never-old classes (fibers,
+   abstracts, weak containers, on-stack environments, threaded abstracts,
+   DISABLED objects, proc and strict objects in Step 5) are never tenured.
+   An old holder of such an object therefore stays remembered for as long as
+   it holds it.
+6. **Minors** (section 4). Roots plus a trace of every remembered object's
+   children. The marker returns at any `OLD` header before stamping it.
+   Survivors are tenured on their **second** survival: young pages through
+   one aging minor (the page stays young and is not allocated into), listed
+   objects through the `AGED` bit. Newly tenured reference holders are logged.
+   An end-of-minor filter drops every log entry whose children are all old.
+   Minors never free old objects.
+7. **Majors** trace everything (the `OLD` stop is off). They tenure every
+   tenurable survivor, free dead old objects from the old lists, drop the log
+   at the start and rebuild it at the end with one pass over the old lists.
+8. **Trigger** (section 5). For plain fibers, the trigger term
+   `8 MiB + 96 B × gc_minor_blocks` becomes `3 MiB + 96 B × gc_minor_work`,
+   where `gc_minor_work` is what the fiber's last minor actually traced
+   (stamps plus remembered children). Promotion pacing
+   (`bender_gc_promotion_due`) is checked at fiber minors too, and tenuring
+   feeds it. Target peak RSS: binarytrees from about 121 MB to 45–60 MB,
+   merkletrees from about 157 MB to 60–80 MB [E].
+9. **Verification** (section 6). V1 checks invariant G directly: it walks the
+   old lists at every minor start under `BENDER_GC_VERIFY`. V2 is a shadow
+   full trace that asserts every reachable non-old object was marked, under
+   `BENDER_GC_VERIFY_OLD_HOLDERS`. Both existing verify switches are reused,
+   so there are no new environment flags. There is one mutant per fixed
+   store path and per maintenance rule, and a compile-time kill switch
+   `BENDER_GC_GENERATIONAL=0`.
+10. **Staged plan** (section 8). Seven commit-sized steps. The first three are
+    behavior-preserving (inert bits, barrier fixes, the log). Only 5.4
+    changes what minors do.
+
+---
+
+## 1. Header bit assignment
+
+### 1.1 The 19 memory types [C]
+
+`enum BenderMemoryType` (`src/core/gc.h`:63–88):
+
+| Value | Type | Value | Type |
+|---:|---|---:|---|
+| 0 | NONE | 10 | ABSTRACT |
+| 1 | STRING | 11 | FUNCENV |
+| 2 | SYMBOL | 12 | FUNCDEF |
+| 3 | ARRAY | 13 | THREADED_ABSTRACT |
+| 4 | TUPLE | 14 | RECORD (public as `BENDER_RECORD_MEMTYPE`, bender.h:2595) |
+| 5 | TABLE | 15 | TABLE_WEAKK |
+| 6 | STRUCT | 16 | TABLE_WEAKV |
+| 7 | FIBER | 17 | TABLE_WEAKKV |
+| 8 | BUFFER | 18 | ARRAY_WEAK |
+| 9 | FUNCTION | | |
+
+The largest value is 18, so five bits (0x1F) hold every type with 13 values to
+spare. `type >= BENDER_MEMORY_TABLE_WEAKK` means "weak" in several places. A
+static assert already pins RECORD below TABLE_WEAKK (gc.h:92).
+
+### 1.2 Current use of `BenderGCObject.flags` [C]
+
+| Bits | Mask | Use today |
+|---|---|---|
+| 0–7 | 0xFF (`BENDER_MEM_TYPEBITS`) | memory type; only bits 0–4 ever set |
+| 8 | 0x100 | `BENDER_MEM_YOUNG` (the former REACHABLE bit), gc.h:47 |
+| 9 | 0x200 | `BENDER_MEM_DISABLED` (non-GC buffer views, buffer.c:58, 768; native_format_fusion.c:124) |
+| 10 | 0x400 | `BENDER_MEM_ISOLATED` (strict heaps), gc.h:54 |
+| 11–14 | 0x7800 | epoch stamp, values 1–15 (`bender_gc_epoch_next`, gc.c:205–206, `% 15 + 1`) |
+| 15 | (inside 0xF800) | covered by `BENDER_MEM_EPOCH_MASK` but **never set**: 15 << 11 = 0x7800 |
+| 16+ | per type | ARRAY `INLINE8` 0x10000 (util.h:326), `INLINE` 0x20000 (array_cells.h:28); BUFFER `NO_REALLOC` 0x10000; TABLE `STACK` 0x10000 (table.c:33); TUPLE `BRACKETCTOR` 0x10000; FUNCTION `BENDER_FUNCFLAG_TRACE` 0x10000; FIBER ev GC flags 0x1000000–0x4000000 (fiber.h:61–63); RECORD descriptor id in bits 16–31 (record.c:56, record.h:94 `>> 16`) |
+
+Bits 16–31 are not usable: records use all of them.
+
+### 1.3 Assignment
+
+| Bit | Mask | Name | Meaning |
+|---|---|---|---|
+| 15 | 0x8000 | `BENDER_MEM_OLD` | sticky: tenured; set once, cleared only when the slot is freed (flags := NONE) or reborn (flags := type) |
+| 7 | 0x80 | `BENDER_MEM_REMEMBERED` | transient: the object is in the remembered log. Implies `OLD` |
+| 6 | 0x40 | `BENDER_MEM_AGED` | transient: a **listed** non-old object has survived one minor. Never set on a young-page object (those age by page) |
+| 5 | 0x20 | reserved | for Step 4 (for example a per-proc log tag) or a later GC bit |
+
+- `BENDER_MEM_EPOCH_MASK` becomes 0x7800 and `BENDER_MEM_TYPEBITS` becomes
+  0x1F.
+- **Why OLD is bit 15 and not in the type byte.** It is the sticky bit, so it
+  is the one most likely to be seen by code that still masks with 0xFF (a
+  stale extension binary, a missed site). The transient bits have the shorter
+  exposure window.
+- **Why the type byte must shrink at all.** A second free low bit is needed
+  for dedupe, and bits 16–31 are taken by records. The alternative, deduping
+  by page cards, is weighed in open question R1.
+
+### 1.4 Every place that reads or writes the type and epoch bits
+
+**Must change in commit 5.0 (behavior-preserving, since nothing sets the new
+bits yet):**
+
+| Site | Today | Change |
+|---|---|---|
+| `src/core/gc.h`:41 | `BENDER_MEM_TYPEBITS 0xFF` | 0x1F |
+| `src/core/gc.h`:56–57 | `bender_gc_settype` / `bender_gc_type` use a literal 0xFF | use `BENDER_MEM_TYPEBITS` |
+| `src/core/gc.h`:59 | `BENDER_MEM_EPOCH_MASK 0xF800` | 0x7800. Every epoch clear (`&= ~BENDER_MEM_EPOCH_MASK`: gc_sweep_heaps.c:144, 156; gc_young_pages.c:354; gc_young_sweep.c:124; gc_collect_scoped.c:159; the stamp in gc_internal.h:520–544) then preserves OLD with no edit. **With the old mask, every one of them would clear OLD.** |
+| `src/include/bender.h`:2618 | `bender_abstract_is_record`: `& 0xFF` | `& BENDER_GC_TYPE_MASK` (new public constant, 0x1F). It is inline, so extension binaries compiled against the old header misclassify a record that carries REMEMBERED or AGED. Hence the ABI bump in 1.5 |
+| `src/include/bender-native-alloc.h`:43–44 | `BENDER_NA_MEM_YOUNG` and others | add `BENDER_NA_MEM_OLD 0x8000` and `BENDER_NA_MEM_REMEMBERED 0x80`, checked by static asserts in gc_young_pages.c beside the existing ones |
+| `src/core/gc_young_pages.c`:54–55 | asserts YOUNG is disjoint from type and epoch | add the same for OLD, REMEMBERED and AGED against TYPEBITS, EPOCH, YOUNG, DISABLED, ISOLATED and every per-type flag in 1.2. Also assert `BENDER_MEMORY_ARRAY_WEAK <= BENDER_MEM_TYPEBITS` |
+
+Every `flags & BENDER_MEM_TYPEBITS` site (gc_nursery_unlisted.c:38,
+gc_teardown.c:200, gc_census.c:240, gc_nursery_lifecycle.h:105, 113,
+gc_young_verify.c:59, 101, 103, gc_young_sweep.c:126, debug.c:77,
+marsh.c:506, proc.c:612, gc_mark.c:224, gc_nursery_census.c:44, 69,
+gc_minor_reclaim.c:145, 152, value.c:77, abstract.c:352, 370, gc_verify.c:112,
+gc_sweep.c:75, 86, 103, 105) is correct after the macro changes. The commit
+must re-run `grep -rn 'flags *& *0xFF\|0xFF *& ' src tools` and convert any
+literal that reads a GC header. At `f4130522f` the only GC-header literals are
+gc.h:56–57 and bender.h:2618. The parse.c hits are parser state, not GC
+headers.
+
+**Writers of the whole word** (each clears the new bits, which is what is
+wanted): birth `mem->flags = type` (gc_barrier.c:357, gc_alloc_fast.h:176,
+`bender_native_young_header`); release `flags = BENDER_MEMORY_NONE`
+(gc_young_sweep.c:141 and the listed release); `abstract.c`:141 (threaded,
+never old); non-GC headers (buffer.c:58, 768; table.c:52 `STACK`;
+native_format_fusion.c:124), which are never on a list. The per-type writers
+(array.c:53, 124, 222, 551, 564; record.c:56; corelib.c:678, 688) use `|=` or
+`&= ~flag` and preserve the GC bits.
+
+**New readers and writers of OLD, REMEMBERED and AGED**, all added by this
+design:
+
+- OLD written by tenure only: the young promotion walk (gc_young_sweep.c) and
+  the listed tenure in `bender_sweep_list` (gc_sweep.c:284).
+- OLD read by the marker entries (gc_mark.c), the typed barrier entries,
+  `bender_gc_touch`, `bender_weak_doomed`, the old-list sweep, teardown, the
+  census, `gcstats` and `debug/page-info` walkers, and the verifiers.
+- REMEMBERED written by `bender_gc_remember` (set), the end-of-minor filter
+  (clear) and the major log drop (clear). It is read by the barrier and the
+  verifiers.
+- AGED is written and read only by `bender_sweep_list` at minors and cleared
+  at tenure.
+
+### 1.5 ABI
+
+- `BENDER_NATIVE_ALLOC_ABI` goes from 1 to 2 and `BENDER_NATIVE_FRAME_VERSION`
+  from 2 to 3. Native code generated against the old header has no `mkscr`
+  barrier (2.3), so it must be refused (fail closed, as today's mismatch
+  check does).
+- The public header change (`BENDER_GC_TYPE_MASK`, `bender_gc_write_barrier`)
+  is additive except for the inline mask. The project has no external
+  extension users of records today (records are agent-implemented and new),
+  so the inline change is accepted. Open question R2 asks the reviewer to
+  confirm.
+
+---
+
+## 2. The write barrier
+
+### 2.1 The test
+
+```c
+/* src/core/gc_gen_barrier.h (new, private, inline). c is a GC header. */
+static BENDER_FORCE_INLINE void bender_gc_gen_barrier(BenderGCObject *c, Bender v) {
+    int32_t cf = c->flags;
+    if (BENDER_LIKELY((cf & (BENDER_MEM_OLD | BENDER_MEM_REMEMBERED)) != BENDER_MEM_OLD))
+        return;                                   /* young, listed-young, or already logged */
+    BenderGCObject *vh = bender_gc_value_header(v);  /* NULL for immediates */
+    if (NULL != vh && !(vh->flags & BENDER_MEM_OLD))
+        bender_gc_remember(c);                    /* out of line: append + set bit */
+}
+```
+
+- `bender_gc_value_header` is the type switch that `bender_young_same_owner`
+  (gc_young_pages.c:422–434) and the verifier (gc_verify.c:38–75) already
+  contain. It moves into gc_gen_barrier.h and is shared by all three. Tuples
+  and structs use their head and strings their string head. Abstracts use
+  `bender_abstract_gcobject`, and records go through that path. FIBER is
+  included: a fiber is a heap object and is never old.
+- **Why the value is tested, not just the container.** Without the value
+  test, every store of an old value (for example an LRU table updating
+  entries that point at old values) would log the table. The filter would
+  then rescan the whole table at the next minor and drop it again, for
+  nothing. The value's header is one load, usually in cache: the value was
+  just computed or allocated.
+- **Order inside the typed entries.** The young same-owner exit stays first,
+  since it tests `c->flags & YOUNG`, and a young container is never old. The
+  generational test comes second, then the existing generic tail (strict
+  export, page dirty, xfb). The generational test does not replace the xfb
+  record: cross-owner bookkeeping is orthogonal to the generation (3.6).
+
+### 2.2 Fast-path cost [D]
+
+| Container | Extra work per store |
+|---|---|
+| Young (page-born, the tree rows' stores) | none: the existing YOUNG exit returns first |
+| Listed, not old | one AND+compare on the `flags` word already loaded for the YOUNG test |
+| Old and already remembered | the same single test |
+| Old, not remembered, old value | plus one value-header load and test |
+| Old, not remembered, young value | plus the out-of-line `bender_gc_remember` (once per holder per minor cycle) |
+
+The fast path needs no TLS. The slab state is read only inside
+`bender_gc_remember`. The generic tail's `bender_vm.slab_state` read is
+unchanged. Budget: lru and json-serde (table-heavy) within +0.5%
+instructions, tree rows within noise (kill criterion K4).
+
+### 2.3 Every store path
+
+**Already barriered, which inherit the test through the typed entries [C]:**
+
+| Path | Site | Entry |
+|---|---|---|
+| `bender_array_push`, bulk push, fill, insert, concat | array.c:263, 336, 377, 505 | `bender_gc_barrier_array` |
+| `bender_put` / `bender_putindex` (VM `JOP_PUT*`) | value.c:772–773, 825–826 | `bender_gc_barrier_array(_value)` |
+| native array fast put (non-immediate) | value.c:917 (`bender_native_array_put_fast`) | `bender_gc_barrier_array_value` |
+| native inline array put (immediates only) | bender-native-inline.h:185–196 | none needed: immediates are never heap references |
+| `bender_table_put`, no-overwrite, merge | table.c:468–469, 485–486, 537–538 | `bender_gc_barrier_table` |
+| `bender_native_table_put_fast`, `_probe`, `bender_native_table_kv_set` | table.c:389–390 (`native_table_put_fast_impl`) | `bender_gc_barrier_table` |
+| record `:value` stores (VM and native through `bender_record_fast_store`) | record_fast.h:35 | `bender_gc_barrier_record_value`, plus `bender_record_barrier_large` for malloc records |
+
+**Generic-entry callers with a real GC header, which move to a typed entry
+(or a new `bender_gc_barrier_object(BenderGCObject *, Bender)`) in commit
+5.1:**
+
+| Site | Container |
+|---|---|
+| table.c:679 (`table/setproto`) | table |
+| native_spec.c:115–116 | table |
+| vm.c:1538, 1630, 1662, 1836 (PGO profile arrays) | array |
+| native_array_scan.c:96 (`bender_gc_barrier_value(a, val)`) | array |
+
+**The generic entry keeps no generational test.** Its remaining callers,
+ev.c:5214 and 5222, pass a thread-handle *payload*, not a GC header (review
+finding 9 of the nursery note). That is sound because abstracts are never old
+in Step 5 (3.4). If abstracts ever become tenurable (open question R4),
+these two sites must pass `bender_abstract_gcobject(h)`.
+
+**Bypasses closed in commit 5.1** (minor-skip note 2.4 items 1–9):
+
+| # | Path | Fix |
+|---|---|---|
+| 1 | `JOP_MAKE_SCRATCH_TUPLE` reuse (vm.c:3278–3297): `memcpy` of the argument window into a frame-slot array that can be old | after the copy: `if old and not remembered: bender_gc_remember(arr)`. That is one container-level record with no per-value test: the window is usually several values, and the filter drops the entry if all of them are old |
+| 2 | native `mkscr` (tools/loop-executor.ben:711–722) | emit the same container-level test after the copy loop: `if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);` with a new `BENDER_API void bender_native_gc_remember(void *)`. The `test-callgraph-golden` diff this causes is intended |
+| 3 | C extensions writing `BenderArray.data` | public `BENDER_API void bender_gc_write_barrier(void *gcobject, Bender value)` in bender.h: `gcobject` must start with a `BenderGCObject` (array, table, function, or a record header via `bender_abstract_gcobject`). bender.h:1255–1269 gains the rule "a raw store into `data` must be followed by `bender_gc_write_barrier`" |
+| 4 | `JOP_SET_UPVALUE` (vm.c:2761–2775) | the detached branch (`env->as.values[vindex] = v`) calls `bender_gc_barrier_object((BenderGCObject *) env, v)`. The on-stack branch writes a fiber stack, and fibers are never old |
+| 5 | `bender_env_detach` (fiber.c:984–1015) | **no barrier needed**: an environment with `offset > 0` is never tenured (3.4), so the env being detached is never old. Under `BENDER_HEAP_VERIFY`, assert `!(env->gc.flags & OLD)` at entry |
+| 6 | FFI alias rewrite | cfunction only, an immediate, so no edge (minor-skip note 2.4 item 6). Unchanged |
+| 7 | fiber stacks and fiber fields | fibers are never old, so stores into them need no record (3.4). **But** `fiber->env->proto = ...` (fiber.c:1308, ev.c:4845, proc.c:3451) stores into a *table*, which can be old: add `bender_gc_barrier_table(fiber->env, bender_wrap_table(proto))` |
+| 8 | abstract payloads (channels, PEG, parser, processes) | abstracts are never old, so they are traced whenever reached (3.4) |
+| 9 | large objects (> 512 B, malloc) | no special list. A large object is born non-old (it may hold young values from birth, which is fine for a non-old holder). It is logged at tenure like any other holder (4.4). The header-based test applies, because it reads no page; today's barrier returns at `NULL == page` (gc_barrier.c:177) only *after* the new test |
+| — | `bender_gc_touch` (gc_census.c:174, used by `bender_table_put_raw`, table.c:505, 516) | add the container-level test: if old and not remembered, remember it. It is used for marshal memo and the threaded registry. `st->seen` is stack-embedded, its flags are `BENDER_TABLE_FLAG_STACK`, it never has OLD, and the test reads only the header |
+| — | C-root containers marked as roots (`top_dyns`, `profile_table`, `proc_registry`, gc_roots.c:89–108; `native_leaf_originals`, gc_collect_scoped.c:311–330) | mutated without the barrier by design, so **marked one level deep even when old**: `bender_mark_root_container(t)` traces the children of an old root container (4.1). No store fix |
+
+**Raw-store audit (Q4, part of commit 5.1).** The rule for every store of a
+`Bender` into an existing heap object outside the typed entries: it needs a
+barrier unless the container is *provably non-old at the store*. That holds
+when it was born in the same C activation and no call between birth and store
+can reach a safepoint (`bender_call`, `bender_pcall`, `bender_continue`,
+`bender_step`, any callback, `maybe_collect`, a native gate). The audit
+command:
+
+```
+grep -rn -- '->data\[[^]]*\] *= \|as\.values\[[^]]*\] *= \|memcpy(\w*->data\|memmove(\w*->data\|->proto *= \|->envs\[[^]]*\] *= \|->constants\[[^]]*\] *= ' src/core/*.c tools/*.ben
+```
+
+At `f4130522f` it finds 20 files with `->data[...] =`, 12 with
+`memcpy`/`memmove` into `->data`, 7 with `->proto =`, 2 with `->envs[...] =`
+and 1 with `as.values[...] =` [C]. The commit records each hit in a table in
+this note (appendix A) as one of: *fresh* (born in the activation, no
+safepoint between), *permutation* (moves existing elements within one object,
+so no new edge: `array/remove` memmove at array.c:533, `sort`), *nil or
+immediate* (weak clears at gc_minor_reclaim.c:157 and gc_sweep_heaps.c:83),
+*barriered* (a typed entry follows), *never-old container* (fiber stacks), or
+*fixed* (with the barrier added). Hits that hold a gcrooted container across
+a callback and then store into it raw are the dangerous class: the container
+can be tenured by a minor inside the callback. Each must be *fixed*.
+Verifier V1 (6.1) is the dynamic backstop for anything the grep misses.
+
+### 2.4 How native code emits it
+
+- Generated code never stores a heap reference into a heap object directly,
+  except for `mkscr` (fixed above) and the young-array fill in
+  tools/native-gen-alloc.ben:51. The fill is a fresh birth with no gate before
+  the store, so it needs nothing. Everything else goes through the exported
+  helpers (`bender_native_array_put_fast`, `bender_native_table_put_fast`,
+  `bender_native_table_kv_set`, record stores), which call the typed entries.
+- "No safepoint since birth" still licenses skipping, as section 5.3 of the
+  nursery note says: a container born since the last safepoint cannot be old,
+  because tenure happens only inside a collection.
+- `setu` is not emitted natively at `f4130522f`. It appears only in op lists
+  (tools/callgraph-emit-native.ben:65, tools/native-tvec-decode.ben:50). If a
+  future emitter lowers it, the detached branch must call
+  `bender_native_gc_remember`'s typed sibling. A static check in
+  `test-native-*` greps the emitters for `as.values[` stores.
+
+---
+
+## 3. The remembered set
+
+### 3.1 Data structure
+
+These fields go in `BenderSlabState` (private, gc_internal.h), so `BenderVM`
+and `BenderFiber` do not change:
+
+```c
+BenderGCObject **rem;        /* the log: old objects with REMEMBERED set */
+size_t rem_count, rem_cap;
+size_t rem_peak;             /* gcstats */
+uint8_t rem_overflow;        /* next safepoint collection must be a major */
+BenderGCObject *old_lists[2];/* 0: objects, 1: strings/symbols (kind 1) */
+size_t old_blocks, old_bytes;/* accounting and gcstats */
+```
+
+`bender_gc_remember(c)` (the new module `src/core/gc_remember.c`) sets
+REMEMBERED and appends. If `rem_count == rem_cap` it grows by doubling
+through `bender_realloc`.
+
+### 3.2 Sizing and overflow
+
+- Initial capacity: 1,024 entries (8 KiB on LP64).
+- Cap: `max(65,536, old_blocks / 4)` entries [E]. The log can exceed a
+  quarter of the old generation only when most old objects point at young
+  ones. A major is the right response then anyway.
+- **Overflow** (cap reached, or `bender_realloc` failed): do **not** set
+  REMEMBERED on `c` (a later barrier must still see it unlogged). Set
+  `rem_overflow`. Every collection entry (`maybe_collect`, the native gate,
+  `bender_collect_minor`, `bender_collect_fiber_minor`) checks `rem_overflow`
+  next to `bender_gc_promotion_due()` and runs `bender_collect()` instead.
+  The major rebuilds the log (4.6) and clears the flag.
+- **Why that is sound.** Invariant G is needed only by generational minors.
+  None can run before the next collection, and that collection is a major,
+  which does not rely on G.
+- An overflow while a minor is itself logging (filter keeps, tenure logs)
+  sets the same flag. The current minor's marking is already complete, so the
+  current minor stays sound, and the next collection is a major.
+
+### 3.3 Clearing
+
+- **Minors.** At minor start the log is detached: `work = rem`, with a fresh
+  empty log. Each work entry's children are traced (4.2). After all tenure
+  decisions (4.5) the **filter** runs over the work entries and over
+  everything appended during this minor (tenured holders):
+  `bender_gc_holder_has_young(h)` scans h's children's headers. If any
+  non-immediate child lacks OLD, h stays: its bit stays set and it is pushed
+  to the new log. Otherwise the bit is cleared. Cost: O(log entries × their
+  size) per minor.
+- **Majors.** At major start, clear REMEMBERED on every log entry and empty
+  the log (all entries are old objects, alive or not, and the walk happens
+  before any sweep frees them). Rebuild at major end (4.6).
+- **Teardown** frees the vector.
+
+### 3.4 Never-old classes (static in Step 5)
+
+The tenure predicate `bender_gc_tenurable(h, owner_fiber)` is false for:
+
+| Class | Why |
+|---|---|
+| FIBER | stack and field stores are unbarriered by design (minor-skip item 7) |
+| ABSTRACT, THREADED_ABSTRACT | payloads are mutated without barriers (item 8); `gcmark` must run whenever the abstract is reached; threaded refcounting and finalization stay major-time (6.5 of the nursery note) |
+| weak types (`>= TABLE_WEAKK`) | they stay in the weak registry. The minor weak pass needs them unpruned |
+| FUNCENV with `offset > 0` | its values live on a fiber stack |
+| `BENDER_MEM_DISABLED` | always kept and traversed (gc_verify.c:102–106) |
+| `BENDER_MEM_ISOLATED`, or on a proc fiber's lists (`f->proc != NULL`) | Step 4 territory (section 9) |
+
+Everything else is tenurable: STRING, SYMBOL, ARRAY, TUPLE, TABLE, STRUCT,
+BUFFER, FUNCTION, FUNCENV with `offset <= 0`, FUNCDEF and RECORD. Large
+objects are included. FUNCDEF is included because boot-image funcdefs are
+the bulk of what small programs' minors re-mark today (vm_gc_gate_impl.h:10–14).
+Its only post-construction store is the cfunction-only FFI alias (item 6).
+The audit must confirm that no other one exists (open question R3).
+
+**Consequence.** An old holder of a never-old object stays in the log for as
+long as it holds it, and is traced at every minor. That is correct, and it
+is the cost of not barriering those classes. The `gcstats` key `:rem-sticky`
+(entries kept by the filter for a never-old child) measures it. If it is
+large on a panel row, it is the signal to revisit R4.
+
+### 3.5 Weak tables, finalizers, fibers, environments
+
+- **Weak tables.** They are never old and stay in the registry, so the minor
+  weak pass (`bender_gc_minor_sweep_begin`, gc_minor_reclaim.c:177) still
+  visits them. **Required fix:** `bender_weak_doomed` (gc_minor_reclaim.c:139)
+  returns 0 when the referent has OLD. An old referent is never stamped by a
+  minor, its page can be age-0 and owned by the sweeping owner, and today's
+  test would then clear a live entry. Weak entries to old objects are judged
+  only at majors (`bender_sweep_weak_drop`), as for any object a minor cannot
+  free.
+- **Finalizers (G2, nursery note 6.5).** Abstracts are never old, so the
+  Step 3 rule "a plain abstract found dead by a full-trace minor is finalized
+  at the end of that minor" carries over: a generational minor's verdict on a
+  non-old object is as complete as a full trace's (section 4.7). Old objects
+  die only at majors. Their finalizers (none in Step 5, since abstracts are
+  never old) would run at the major drain. Finalizers that store through the
+  barriered API while draining append to the *new* log, which is already in
+  place when the drain runs (after the filter).
+- **Fibers and environments: stacks are roots, not barriered.** A fiber is
+  never old, so `bender_mark_fiber` always traverses it when it is reached.
+  It is reached from the minor roots (`bender_mark_roots`: the root fiber
+  deep, ev queues, the park list, gcroots, shadow roots, compilers;
+  gc_roots.c:81–143), from the collecting fiber, or through a holder. A
+  holder of a fiber is either non-old (traced when reached) or old with a
+  non-old child, and then logged by invariant G. On-stack environments are
+  never old and are marked through their frames. A detached environment
+  (`offset <= 0`) is an ordinary tenurable holder, barriered by the
+  `JOP_SET_UPVALUE` fix.
+
+### 3.6 Lanes, threads and xfb
+
+- **One log per VM**, in that VM's `BenderSlabState`, with no atomics. Each
+  lane and each `ev/thread` is its own VM (nursery note section 8). Values
+  cross VMs by marshal, which copies into fresh, non-old objects in the
+  receiving VM, or as threaded abstracts, which are never old.
+- **xfb is unchanged.** An old container recorded in an owner's xfb bucket is
+  marked as a root by `bender_xfb_mark_owned` and `bender_mark_roots`. The
+  marker stops at its OLD header, but its non-old children are covered by
+  invariant G: it is in the log, so its children are traced. xfb therefore
+  stays correct, and redundant, for old containers. The barrier keeps
+  recording xfb edges as today.
+- **Code-cache funcdef graphs** (`bender_proc_code_cache_mark`) are immutable
+  once published, so they satisfy G trivially once tenured.
+
+---
+
+## 4. Collections
+
+### 4.1 Minor roots and marking
+
+- **Generational minors**: plain-fiber minors (`bender_collect_fiber_minor`
+  with `f->proc == NULL`, FULL mode) and global minors
+  (`bender_collect_minor`).
+- **Not generational**: per-proc collections (`bender_collect_process`)
+  keep tracing fully. The `OLD` stop is off there, and so is any log use, and
+  they never tenure. Narrow mode (`BENDER_GC_SCOPED_FULLROOTS=0`) turns
+  tenuring off at VM init, together with young pages (nursery note 4.4).
+  While `bender_vm.compiler_stack != NULL`, a minor traces through old
+  objects (the existing conservative rule at gc_census.c:237). It leaves the
+  log untouched, and its OLD stamps are zeroed by the stamp log. Open
+  question R6 asks whether that is still needed.
+- **Roots** are unchanged (nursery note 6.3), plus:
+  1. **the detached log**: for each entry, `bender_mark_children(h)`. That is
+     the body of h's per-type marker without the stamp or the reachable test.
+     Each marker in gc_mark.c is split into "stamp" and "children";
+  2. **old root containers** (2.3, the last row), marked one level deep.
+- **The OLD stop.** Every per-type marker entry, before its
+  `bender_gc_reachable` test, gets
+  `if (bender_vm.gc_gen_minor && (h->flags & BENDER_MEM_OLD)) return;`. The
+  entries are `bender_mark_string`, `_buffer`, `_abstract` (record branch,
+  gc_mark.c:214), `_array`, `_table`, `_struct`, `_tuple`, `_funcenv` and the
+  env queue push, `_funcdef`, `bender_gc_mark_funcdef_root`, `_function`.
+  `bender_mark_fiber` asserts !OLD under HEAP_VERIFY. The header is already
+  loaded, so the cost is one AND and branch per visited object. Old objects
+  are therefore never stamped by a generational minor. That keeps the epoch
+  invariant ("nonzero stamp == marked this collection") on the old lists
+  without any clear.
+- `gc_gen_minor` is a VM-local switch set at minor entry, next to
+  `gc_minor_phase`. A future Step 0 TLS hoist covers it with the other
+  collection-wide reads.
+- **`bender_gc_minor_skip`** (the inert page gate, gc_census.c:196–260) stays
+  inert. Commit 5.7 deletes it together with `BENDER_GC_DIRTY_PAGE_ROOT_SCAN`
+  and the barrier's `page->dirty` write, once Step 5 has been the default for
+  a cycle.
+
+### 4.2 Tracing from remembered objects
+
+`bender_mark_children` reuses the existing bunch markers (`bender_mark_many`,
+`_kvs`, `_keys`, `_values`), so depth deferral (`bender_gcroot` at depth 0,
+drained by `bender_mark_drain_deferred`) works unchanged. The children of an
+old table include `proto`. The proto chain is followed with the OLD stop at
+each link, which is sound: an old proto with young children is itself logged.
+
+### 4.3 Sweeping in a generational minor
+
+The order is unchanged from the nursery note 6.4:
+
+1. Minor weak pass (with the OLD fix of 3.5).
+2. Young sweep: each page per the aging rule of 4.4.
+3. List sweep (`bender_sweep_list`). Old objects are not on these lists. For
+   each object the sweep may free (sweepable for this owner), it decides one
+   of three outcomes:
+   - unmarked: free it, as today;
+   - marked and tenurable: AGED clear, so set AGED and keep; AGED set, so
+     **tenure** it (4.5);
+   - marked and never-old: keep it, as today.
+   Objects the sweep may not free (foreign, mixed) are untouched.
+4. The end-of-minor filter (3.3), then `bender_stamp_log_end`, then Step 3's
+   finalizer drain when Step 3 lands.
+
+Minors never free an old object: none is on a list they sweep.
+
+### 4.4 The aging rule and promotion (young pages)
+
+In the young sweep of a generational minor, for each page of the swept
+owner:
+
+| Page state | Action |
+|---|---|
+| `marked == 0`, not `visit` | reset, as today |
+| `marked == 0`, `visit` | deinit the slots and reset, as today |
+| `marked > 0`, `page->age == 0` | **age it.** The page stays YOUNG with `age = 1`. Survivors keep YOUNG and their stamps are zeroed explicitly (a walk of this page only). Dead slots are left as they are, unlisted and not freed. Their deinit, if `visit`, waits for the next minor. The page is never allocated into again (below) |
+| `marked > 0`, `page->age == 1` | **promote**: the walk of gc_young_sweep.c:113–140, except that each survivor gets `OLD` (YOUNG cleared), is filed on `ss->old_lists[kind]` instead of the owner's `heap_lists`, and, if it is a reference-holding type, is logged (`bender_gc_remember`, for the filter). Dead slots are freed as today |
+| inexact (mixed, foreign), weak lost | unchanged from Step 2 (promote listed, not tenured / untouched) |
+
+- **"Not allocated into" for a cursor page.** The cursor keeps the page as the
+  chain head, so the chain stays enumerable from `young_top`: the page's
+  `bump` is written back and the cursor is set to the page end
+  (`top = page + BENDER_SLAB_PAGE_SIZE`, which the fast path's room test
+  rejects; nursery note 4.5). The next refill links a fresh head whose
+  `owner_prev` is the aging page. `bender_young_sync` must charge an aging
+  page from `page->bump`, not from `top`. A new page-header byte, `aging`,
+  stored in one of the six spare bytes (nursery note 4.1), tells it.
+- **Orphan chains and majors promote at once** (no aging). An orphan has no
+  allocating cursor, and a major is evidence enough.
+- **Promotion pacing.** Each tenured survivor adds its slot bytes through
+  `bender_gc_promoted`, once, at the moment OLD is set. Page aging through
+  `bender_gc_promoted` at global minors (gc_collect.c:275) is disabled
+  while generational is on, so no byte is counted twice (nursery note 4.7).
+
+### 4.5 Tenure (listed objects)
+
+At the moment a list sweep keeps a marked, AGED, tenurable object:
+
+1. Clear AGED and the stamp, and set OLD.
+2. Unlink it from the owner list (the sweep already holds the previous link)
+   and push it on `ss->old_lists[kind]`.
+3. `bender_gc_promoted(size)`, and update `old_blocks` and `old_bytes`.
+4. If it is a reference holder, log it for the filter.
+
+`block_count` is unchanged: the object is still counted, just on another
+list.
+
+### 4.6 Majors: clearing and rebuilding
+
+1. **Drop the log**: clear REMEMBERED on every entry and set `rem_count = 0`.
+2. **Mark fully**, with `gc_gen_minor = 0`: the OLD stop is off. The pre-clear
+   `bender_clear_all_reachable_bits` (gc_sweep_heaps.c:131–154) also walks
+   the old lists, for stamp-log overflows and `BENDER_GC_STAMP_LOG=0`.
+3. **Young sweep**: every page is reset or promoted, survivors with OLD, onto
+   the old lists.
+4. **List sweeps**: free the dead, and tenure every marked tenurable survivor
+   (AGED is ignored at majors).
+5. **Old-list sweep**: `bender_sweep_list` over `ss->old_lists[0..1]` with
+   `is_minor = 0`, through the existing major path: deinit, abstract
+   handling, release with `flags := NONE`, which clears OLD. Survivors' stamps
+   are zeroed. It runs after the young sweep and before the globals sweep (the
+   ordering rule of nursery note 6.4).
+6. **Rebuild**: one pass over the old lists. For every reference holder,
+   `if (bender_gc_holder_has_young(h)) bender_gc_remember(h)`. Cost: O(old
+   edges), a header load per edge [D]. On binarytrees that is about 0.4 M
+   holders × 2 children per major, about 3 majors per run [M nursery note 1.2],
+   a few million header tests, far below 1% of 12.9 G instructions [E].
+7. `rem_overflow = 0`. Promotion pacing resets (`bender_gc_major_done`,
+   gc_minor_reclaim.c:224). It also adds `old_bytes`, so `gc_live_bytes`
+   reflects old objects living on promoted pages.
+
+**OLD is sticky across majors.** Only death clears it. That is the point of
+option D: today's major reset (`bender_slab_major_reset`) undoes all page
+tenuring. The page-level reset still runs, but nothing generational depends
+on page age any more.
+
+### 4.7 Soundness argument
+
+- **Claim.** After a generational minor's marking, every non-old object
+  reachable from the roots is stamped.
+- **Proof.** Take a path from a root to a non-old Y.
+  - If the path has no old object, the marker follows all of it, since it
+    stops only at OLD.
+  - Otherwise let O be the last old object before the first non-old object
+    Y1 of the path's non-old suffix. O has a non-old child Y1, so by invariant
+    G it is in the log. Its children are traced as roots, so Y1 is stamped,
+    and the suffix is traced from Y1.
+  - Old root containers are traced one level deep (4.1), so a raw store into
+    them is covered without G.
+  - Deferred values are drained before the sweep.
+- **Consequence.** A minor frees only unstamped non-old objects of the swept
+  owner. Each is unreachable, so it is safe to free, and safe to finalize in
+  Step 3.
+- **G is maintained:**
+  - by stores: every store of a non-old reference into an old object goes
+    through a barrier (2.3; the audit; V1);
+  - by tenure: a newly old object is logged, then filtered;
+  - by the filter: it keeps exactly the entries with a non-old child after
+    all of the minor's tenure decisions;
+  - by majors: the rebuild scans every old object;
+  - by overflow: the next collection is a major.
+  - Objects only ever go from non-old to old, never back, so a child that was
+    old stays old, and a dropped entry stays correct until a new store, which
+    the barrier sees.
+
+---
+
+## 5. Triggers and accounting
+
+### 5.1 The Step 5 formula
+
+`vm_gc_gate_impl.h`:16–20 and the identical test in `maybe_collect`
+(vm_gc_gate_impl.h:93–100) change for plain fibers only:
+
+```c
+#define BENDER_GEN_NURSERY_BASE ((size_t) 3 << 20)  /* Q5: fixed 2-4 MiB, tuned by measurement */
+#define BENDER_GEN_WORK_SCALE   96                  /* bytes of allocation per object the last minor traced */
+#define BENDER_FIBER_MINOR_EXTRA(f) (NULL != (f)->proc \
+    ? (size_t) (f)->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE \
+    : BENDER_GEN_NURSERY_BASE + (size_t) (f)->gc_minor_blocks * BENDER_GEN_WORK_SCALE)
+```
+
+- **For plain fibers, `gc_minor_blocks` means work, not live count.** It is
+  set at the end of a generational minor (`bender_fiber_minor_reset`,
+  gc_collect_scoped.c:134–138) to *objects stamped plus remembered children
+  traced* (a counter kept in the marker, next to the page mark counts). The
+  field and the proc term are unchanged, and the fiber does not grow.
+- **The amortization argument of vm_gc_gate_impl.h:53–91 is kept.** The term
+  is a snapshot (constant between collections), it has no ceiling, and it is
+  proportional to what a minor costs. Since Step 5 a minor costs its
+  survivors plus the remembered set, not the live set. When minors are cheap
+  (tree rows), the trigger is the fixed 3 MiB budget, cache- and
+  reserve-resident: 768 pages against the 128-page reserve. When they are
+  expensive (a large sticky remembered set, compile-time full traces), the
+  trigger stretches with the measured cost, so collection work per allocated
+  byte stays bounded.
+- Proc fibers keep `BENDER_FIBER_MINOR_SCALE` × live blocks (Step 4).
+- The global-minor term (`gc_young_bytes >= threshold + block_count × 256`)
+  is unchanged.
+- **Promotion pacing at fiber minors.** `bender_collect_fiber_minor` starts
+  with the same `if (bender_gc_promotion_due() || ss->rem_overflow)
+  { bender_collect(); return; }` that `bender_collect_minor` has
+  (gc_collect.c:89). The limit stays `max(gc_live_bytes, gc_interval)`, so old
+  garbage is capped at about the post-major live size.
+- **The major trigger** (`next_collection >= gc_interval +
+  gc_major_live_blocks × 1024`) is unchanged in 5.6. Young births still
+  charge `next_collection` through `bender_young_sync`. Charging promoted
+  bytes only is a later, separately measured change (open question R9).
+
+### 5.2 Expected effect on peak RSS [E]
+
+- Peak ≈ live + old garbage (≤ max(live, 4 MiB) by pacing) + nursery (3 MiB)
+  + reserve (0.5 MiB) + the fragmentation of promoted pages.
+- **binarytrees 16** (live about 22 MB [M nursery note 10, H4]): 45–60 MB,
+  from **about 121 MB** native at `f4130522f` (the baseline to beat, as given
+  for this design).
+- **merkletrees 16**: 60–80 MB, from **about 157 MB** native at
+  `f4130522f` [E; its live set is larger and its records and tuples are
+  tenurable].
+- **Other rows**: within ±5%. A row whose minors trace a large sticky
+  remembered set (`:rem-sticky`) can collect more often. The work term bounds
+  that, and the A/B reports it.
+
+### 5.3 Instructions [E]
+
+- **binarytrees:** marking at fiber minors falls from re-marking the live tree
+  (H5: about 100 ms to ≤ 30 ms interpreter) to survivors. The list sweep falls
+  to listed-young objects only.
+- **Added costs:**
+  - one extra trace of each tenured holder (the filter);
+  - the aging minor's second mark of survivors;
+  - the cold-miss saving of a cache-resident nursery (nursery note 1.3): an
+    expected gain, not a cost.
+- **Gates:** binarytrees and merkletrees improve; the numeric rows are within
+  noise; lru and json-serde are within +1% (the barrier's OLD branch on
+  tables).
+
+---
+
+## 6. Verification plan
+
+### 6.1 Verifiers (development only, existing switches)
+
+- **V1, invariant G** (`BENDER_GC_VERIFY=1`, new module
+  `src/core/gc_gen_verify.c`, < 300 lines).
+  - **When.** At every generational minor start (before the log is
+    detached), and after every major's rebuild.
+  - **Check.** Walk `ss->old_lists`. For each old reference holder with a
+    non-old heap child, abort unless REMEMBERED is set. Also check that the
+    number of REMEMBERED objects found equals `rem_count` (no lost and no
+    duplicated entries), and that no log entry lacks OLD.
+  - **Report.** Holder address, holder type, child type and child page
+    kind (young, aging, listed).
+  - **Scope.** It checks every old object, alive or not. That is correct:
+    log entries are traced whether or not their holders are alive, so G must
+    hold for dead old objects too.
+  - **What it catches.** A missing barrier at the *next* minor after the bad
+    store, whether or not anything is reachable through it. This is what makes
+    the per-path mutants deterministic.
+- **V2, completeness** (`BENDER_GC_VERIFY_OLD_HOLDERS=1`, same module).
+  - **When.** After a generational minor's marking and before its sweep.
+  - **Check.** A shadow full trace from the same roots, *through* old
+    objects, with its own visited set (a pointer hash set, so no epoch is
+    touched), asserting that every non-old object it reaches is stamped.
+  - **Report.** On a miss: the last old object on the shadow path and
+    whether it was REMEMBERED.
+  - **Purpose.** It proves the claim of 4.7 end to end, including root
+    containers and deferral. The existing minor verifier (gc_verify.c:102–219)
+    treats an unmarked holder as dead. With old objects unmarked by design,
+    that is wrong for them, so it is replaced by V2 in generational minors.
+- **`BENDER_HEAP_VERIFY` structure checks** (in gc_gen_verify.c, called from
+  `bender_heap_verify`):
+  - every object on an old list has OLD and no YOUNG;
+  - no fiber or global list holds an OLD object;
+  - no young-page slot has OLD;
+  - REMEMBERED implies OLD;
+  - AGED implies listed and not OLD;
+  - no never-old class (3.4) has OLD;
+  - all old stamps are zero outside a collection;
+  - an aging page has `age == 1`, is not a cursor with room, and every slot
+    below its extent is a valid type;
+  - `bender_env_detach` never sees an old env (2.3 item 5).
+
+### 6.2 Tests
+
+- **`test/suite-gc-gen-barrier.ben`** (new). One case per store path of 2.3,
+  each run in a child process under `BENDER_GC_VERIFY=1
+  BENDER_GC_VERIFY_OLD_HOLDERS=1`. Each case:
+  1. builds the holder;
+  2. runs `(gccollect)` to tenure it, since majors tenure everything;
+  3. asserts `(get (debug/page-info holder) :old-object)` (a new key, the
+     header's OLD bit);
+  4. stores a young value through the path;
+  5. runs `(debug/collect-fiber)` twice (an aging minor, then the promoting
+     one);
+  6. churns young allocation to recycle freed slots;
+  7. reads the value back.
+
+  The paths: `put` (table, array, record); push, bulk push, insert, fill,
+  concat; `table/setproto`; the scratch tuple (VM and `--native`); upvalue
+  `set` on a detached env; a fiber env proto (`ev/go` and fiber spawn); native
+  table and array puts; `bender_table_put_raw` through marshal; a holder of a
+  fiber, of an abstract (a channel) and of an on-stack env (the never-old
+  rule); a large tuple of young strings held by an old array (born-holding);
+  unmarshal into a fresh graph stored in an old table; a weak table entry to an
+  old object surviving a minor (the 3.5 fix).
+- **`test/c/test-gc-gen-public-barrier.c`** (new). A raw
+  `array->data[i] = v` with `bender_gc_write_barrier` survives; without it, V1
+  aborts. The second half runs as an expected-abort child.
+- **Regression.** The `/tmp/gcskip-hole.ben` shape of minor-skip note 2.2,
+  checked in as `test/suite-gc-gen-hole.ben`.
+- **Aging.** A tree under construction at a minor is not tenured
+  (`:old-object` false after one minor, true after two). A dead aging page's
+  objects are freed at the second minor with no leak under ASan (the `visit`
+  case).
+- **Overflow.** A test build with `-DBENDER_GEN_TEST_REM_CAP=8` must turn the
+  next collection into a major (`gcstats :majors` +1) and stay green under V1.
+
+### 6.3 Mutants (compile-time `-D`, each must make a named test fail)
+
+| Mutant | Fails |
+|---|---|
+| `BENDER_GEN_TEST_DROP_ARRAY_BARRIER` (typed array entry skips the OLD test) | suite-gc-gen-barrier push/put cases, V1 |
+| `..._DROP_TABLE_BARRIER` | table put, setproto, native table put cases |
+| `..._DROP_RECORD_BARRIER` | record put case (and `test-record-gc-mutant`) |
+| `..._DROP_SCRATCH` (VM) and a generated-C mutant of `mkscr` | scratch tuple cases |
+| `..._DROP_UPVALUE` | upvalue case |
+| `..._DROP_ENV_PROTO` | fiber env proto case |
+| `..._DROP_TOUCH` | marshal raw-put case |
+| `..._NO_TENURE_LOG` (tenured holders not logged) | born-holding and aging cases, V1 |
+| `..._NO_REBUILD` (major does not rebuild) | any never-old holder case after a `gccollect` |
+| `..._FILTER_DROP_ALL` | never-old holder cases |
+| `..._WEAK_OLD` (`bender_weak_doomed` without the OLD test) | weak case |
+| `..._NO_ROOT_CONTAINER` (old root containers not traced) | a `setdyn` of a young value into an old `top_dyns` |
+| `..._NO_AGING` (tenure on first survival) | correctness green; the aging test fails (`:old-object` after one minor) |
+| `..._NO_OLD_STOP` (marker traverses old) | correctness green; a counter test (`gcstats :minor-marked` on a fixed tree) fails, which keeps the optimization from silently regressing |
+
+### 6.4 Existing suites that cover it
+
+- `make test` (clang) with and without `BENDER_GC_VERIFY=1
+  BENDER_GC_VERIFY_OLD_HOLDERS=1`.
+- `suite-gc-minor`, `-stress`, `-barrier-pages`, `-owner0-barrier`,
+  `-verify-large-holder`, `-deep-compile-overflow`, `-env-queue`,
+  `-queued-fiber-mark`, `-shallow-mark-order`, `-scoped-stale-stamp`,
+  `-strict-slot-reuse`, `-young`, `-stats`, `-arena-rss`.
+- `suite-ev`, `suite-marsh`, `suite-array`, `suite-table`,
+  `suite-process-heaps`.
+- `test-gc-young-pages`, `test-gc-alloc-fast-parity`, `test-gc-reentrant`,
+  `test-record-gc-mutant`.
+- The native suites (`test-native-*`, the executors) and
+  `make test-callgraph-golden`. Golden diffs are expected only in commit 5.2
+  (`mkscr`) and must be explained as that.
+- The million-process gates (spawn-exit scaling, wave 1M, density,
+  rss-flat): no change is expected, because procs neither tenure nor trace
+  generationally. Major counts must not rise.
+
+### 6.5 A/B plan
+
+- The brief's protocol: 11 extended programs (native AOT `--no-auto-pgo`,
+  `BENDER_NO_PROFILE=1`) and 9 micro rows (perf.ben 8 plus
+  matrix_statistics_loops), native and interpreter, by instructions retired,
+  with peak RSS on the extended rows. Base `master` against each behavior
+  commit (5.4, 5.5, 5.6).
+- Also reported: `gcstats` fiber-minor count and ms, majors, `:old-blocks`,
+  `:rem-peak`, `:rem-sticky`, `:minor-marked`.
+- The kill switch build `BENDER_GC_GENERATIONAL=0` must reproduce `master`'s
+  `gcstats` collection counts exactly on binarytrees 16 (interpreter). That
+  shows the inert commits are inert.
+
+### 6.6 Kill criteria
+
+| | Criterion | Action |
+|---|---|---|
+| K1 | V1 or V2 finds a bypass class that cannot be closed in-tree without changing a public struct contract | stop after 5.3 (the bits, barriers and log stay, all inert) and report the class |
+| K2 | after 5.6, binarytrees peak RSS > 85 MB or merkletrees > 110 MB | do not enable by default. Investigate (pacing, aging, fragmentation) before going on |
+| K3 | panel net instructions negative, or any row > 3% worse without a stated cause | reject the commit (merge gate) |
+| K4 | lru or json-serde instructions > +1% from the barrier alone (5.2 measured inert) | rework the barrier placement before 5.4 |
+| K5 | the million-process gates regress (major count, RSS, scaling) | restrict generational marking to the root fiber and `ev/go` fibers until Step 4 |
+
+---
+
+## 7. Cross-platform constraints
+
+- **Plain C99.** The bits are `int32_t` masks below bit 16, with no `1 << 31`
+  and no sign-bit tricks. `_Static_assert` (already used) pins disjointness.
+  `BENDER_FORCE_INLINE` and `BENDER_LIKELY`/`UNLIKELY` come from the existing
+  macro set, with MSVC fallbacks (gc_alloc_fast.h:90–96).
+- **No atomics and no OS calls** on any new path. The log grows through
+  `bender_realloc`.
+- **Windows.** The barrier's OLD test reads only the header, so the
+  `trimmed_units` fallback of `bender_barrier_page_for` (gc_barrier.c:73–75)
+  is unaffected. Arena decommit never touches old objects' pages while they
+  hold live objects (unchanged rule).
+- **32-bit and arena-off builds.** Nothing depends on the arena or on
+  NaN-boxing. Old lists are plain header lists, and fallback pages keep their
+  directory entries (nursery note 6.7).
+- **The native header** keeps its GCC/clang and MSVC inline spellings
+  (bender-native-alloc.h:63–66). The emitted `mkscr` test uses
+  `BENDER_NA_UNLIKELY`, which is a no-op on MSVC.
+- **GCC and MSVC builds** are not run per change (brief rules), but 5.0 and
+  5.2 touch public headers, so the reviewer runs one GCC build of each.
+
+---
+
+## 8. Staged implementation plan (commit-sized)
+
+Every step: clang `make test < /dev/null`, the targeted suites, and
+`make test-callgraph-golden`. Behavior commits also get the A/B of 6.5.
+`BENDER_GC_GENERATIONAL` (compile-time, default 1 from 5.4) is the only kill
+switch.
+
+| Step | Commit | Behavior | Files |
+|---|---|---|---|
+| 5.0 | Bits: narrow the masks, define OLD, REMEMBERED and AGED, the public `BENDER_GC_TYPE_MASK` and its use in `bender_abstract_is_record`, static asserts | none (nothing sets the bits); golden identical | gc.h, bender.h, bender-native-alloc.h, gc_young_pages.c |
+| 5.1 | Barrier fixes and audit: generic to typed migration, `bender_gc_barrier_object`, the scratch tuple, `SET_UPVALUE`, env proto, `bender_gc_touch`, public `bender_gc_write_barrier`; appendix A filled in | none (no object is old, so every new test is false) | gc_gen_barrier.h (new), gc_young_pages.c, vm.c, fiber.c, ev.c, proc.c, table.c, native_spec.c, native_array_scan.c, gc_census.c, bender.h |
+| 5.2 | Log module `gc_remember.c` (vector, grow, overflow flag, drop, filter, `bender_gc_holder_has_young`), the OLD test in the typed entries, native `mkscr` emission, `bender_native_gc_remember`, ABI bump | none at runtime; golden diff (`mkscr`) | gc_remember.c (new, < 300 lines), gc_internal.h, tools/loop-executor.ben, bender-native-alloc.h, build lists (Makefile, meson.build, amalgamation) |
+| 5.3 | Verifiers V1, V2 and the heap checks; the `debug/page-info :old-object` key; the new suites, with tenure-dependent cases skipped until 5.4 | none | gc_gen_verify.c (new), debug.c, test/ |
+| 5.4 | **Old lists, tenure at majors, generational minors**: the OLD stop, log tracing, root containers, the weak fix, old-list walkers (major sweep, pre-clear, teardown, census, gcstats, heap verify), major drop and rebuild, overflow to major | **yes**: minors stop at old objects; majors tenure | gc_mark.c (split into stamp and children), gc_roots.c, gc_collect.c, gc_collect_scoped.c, gc_sweep.c, gc_sweep_heaps.c, gc_minor_reclaim.c, gc_teardown.c, gc_stats.c, gc_gen_old.c (new: old lists, tenure helper, rebuild) |
+| 5.5 | **Minor tenuring**: the aging page rule (`aging` byte, cursor-to-end, sync), listed AGED, tenure logging, the end-of-minor filter, promotion pacing at fiber minors, disabling page-age pacing | yes | gc_young_age.c (new), gc_young_sweep.c, gc_young_pages.c, gc_sweep.c, gc_collect_scoped.c |
+| 5.6 | **Trigger**: the Step 5 formula, the `gc_minor_blocks` work count for plain fibers; tune the base within 2–4 MiB and the scale within 64–128 by the A/B | yes (schedule only) | vm_gc_gate_impl.h, gc_collect_scoped.c |
+| 5.7 | Cleanup, once 5.6 has been default for a cycle: delete the inert page gate (`bender_gc_minor_skip`, `BENDER_GC_DIRTY_PAGE_ROOT_SCAN`), the barrier's `page->dirty` write and `bender_gc_touch`'s dirty mark | none | gc_census.c, gc_barrier.c |
+
+- **Module sizes.** The new modules stay under 500 lines. gc_mark.c (704
+  lines) grows only by the split of each marker into stamp and children,
+  about 40 lines. If it would pass 800, the children bodies move to a new
+  `gc_mark_children.c` instead. gc_collect_scoped.c (717) gets only call
+  sites. The new logic goes in gc_gen_old.c and gc_young_age.c.
+- **Model tier (AGENTS.md).** 5.0–5.3 are mid tier with review. 5.4 and 5.5
+  are GC-runtime semantics, so they get the strong tier and an independent
+  strong-tier review before merge (nursery note Step 5 "Risk").
+
+---
+
+## 9. What Step 4 (proc and strict fibers) needs from Step 5
+
+1. **Per-owner old storage.** Step 5 files every tenured object on the
+   per-VM old lists. That would be wrong for proc objects: a dead proc's old
+   objects could then be reclaimed only by a major, which breaks the
+   million-process exit-reclaim behavior. Step 4 needs per-proc old lists
+   (or old-object owner tags) so that proc death and `bender_collect_process`
+   can free a proc's old generation. The hook point is `bender_gc_tenurable`
+   plus the old-list head chosen in the tenure helper (gc_gen_old.c).
+2. **A per-owner remembered set for narrow marking.** Strict per-proc
+   collections mark narrowly. A generational per-proc collection would need
+   the log entries relevant to that proc only. The reserved bit 0x20 and the
+   owner field of the holder's page are the candidates: either per-owner log
+   buckets in the style of the xfb buckets, or a filter by owner while tracing
+   the shared log.
+3. **ISOLATED and OLD together.** The export rule (gc_barrier.c:105–170) runs
+   before the generational tail and is unchanged. Step 4 must keep the rule
+   that a strict proc's old object never sits on a shared list.
+4. **Birth flags.** Step 4's per-fiber birth-flags word (`memtype | YOUNG |
+   ISOLATED`) must never include OLD or AGED. A static assert in Step 4.
+5. **Triggers.** Proc fibers keep the live-count term in Step 5. Step 4
+   decides whether they move to the work term, based on the million-process
+   gates.
+6. **Verifiers.** V1 and V2 must learn per-proc old lists. The 5.3 code
+   walks only `ss->old_lists`, through one iterator
+   (`bender_gen_old_foreach`) that Step 4 extends.
+
+---
+
+## 10. Open questions the reviewer must settle
+
+| # | Question | Proposed answer |
+|---|---|---|
+| R1 | Dedupe by a header REMEMBERED bit (narrows the type byte, an inline public-header change) or by page cards (no bit, but large objects have no page and cards need a page scan with per-slot liveness, the minor-skip note's option A cost) | header bit |
+| R2 | Accept the inline `bender_abstract_is_record` mask change with an ABI bump, given no external record users | yes |
+| R3 | Is FUNCDEF tenurable in 5.4 (big win for small programs) on the audit's word that its only post-construction store is the FFI cfunction alias | yes, with V1 green on all suites |
+| R4 | Should abstracts without `gcmark` (no outgoing references, for example `int/s64`) be tenurable, so old tables of them do not stay sticky in the log; this also needs the ev.c generic sites to pass the GC header | not in Step 5; decide from `:rem-sticky` on the panel |
+| R5 | Log cap `max(64 Ki, old_blocks / 4)` and overflow to major | as proposed |
+| R6 | Keep the "full trace while a compiler is active" rule for minors (gc_census.c:237) | keep in 5.4; measure the boot and compile-heavy rows, drop in a later commit if V1 and V2 stay green without it |
+| R7 | Tenure listed objects on the second survival (AGED bit) rather than the first | second survival, uniform with the page aging rule |
+| R8 | Aging applies to every page with live > 0 (not just partially live pages, as nursery note 6.8 words it) | every live page: a fully live page under construction is just as likely to die |
+| R9 | Keep charging young births to the major trigger (`next_collection`), or charge promoted bytes only | keep in 5.6; separate measured change |
+| R10 | Global minors are generational and tenure (owner-0 lists, orphans without aging) | yes |
+| R11 | Nursery base 3 MiB and work scale 96 B | start there and tune in 5.6 within 2–4 MiB and 64–128 B |
+
+---
+
+## Appendix A. Raw-store audit table
+
+Filled in by commit 5.1: one row per hit of the 2.3 grep, classified as
+fresh, permutation, nil or immediate, barriered, never-old container, or
+fixed, with file and line. Known rows at `f4130522f` [C]:
+
+| Site | Class |
+|---|---|
+| vm.c:3288 (scratch tuple `memcpy`) | fixed (2.3 item 1) |
+| tools/loop-executor.ben:719 (`mkscr`) | fixed (item 2) |
+| vm.c:2772 (`SET_UPVALUE` detached) | fixed (item 4) |
+| fiber.c:1308, ev.c:4845, proc.c:3451 (`fiber->env->proto`) | fixed (item 7) |
+| table.c:675 (`table/setproto`, barriered at :679) | barriered (migrated to typed) |
+| array.c:533 (`array/remove` memmove) | permutation |
+| gc_minor_reclaim.c:157, gc_sweep_heaps.c:83 | nil |
+| array.c:378 (bulk push memcpy, barriered at :377) | barriered |
+| tools/native-gen-alloc.ben:51 (young array fill) | fresh |
+| fiber.c:805–1115 (`fiber->data[...]`) | never-old container |
+| parse.c:516, asm.c:1005–1081, corelib.c:427, 496 | fresh (the implementer confirms that no safepoint lies between birth and store) |
+| array.c:409, debug.c:347, 459, marsh.c:1782, table.c:561 | to be classified in 5.1 |
