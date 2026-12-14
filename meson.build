@@ -284,6 +284,7 @@ core_src = [
   'src/core/gc_young_pages.c',
   'src/core/gc_young_sweep.c',
   'src/core/gc_young_verify.c',
+  'src/core/gc_remember.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',

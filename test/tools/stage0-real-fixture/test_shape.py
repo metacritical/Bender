@@ -7,7 +7,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 here = Path(__file__).resolve().parent
-expected = 'f4b4cdbb51b5969f0e82158b0fdfe664690c67d16adfdf9e5cbf2efd3624138e'
+expected = '8a2214df9114aa24d6a50ad3834bfa0247f31d6f73ab9116e1c7c7e195ac6794'
 frozen = (here / 'generated.c').read_bytes()
 assert hashlib.sha256(frozen).hexdigest() == expected
 with tempfile.TemporaryDirectory(prefix='stage0-shape-') as td:

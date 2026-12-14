@@ -44,6 +44,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_gen_barrier.h"
 #endif
 
 /* C2 (AI-authored): on success *page_out is the slot's page -- the page the
@@ -580,6 +581,7 @@ BENDERGC_PRIVATE void bender_slab_free_pages(void) {
     ss->xfb_cap = 0;
     ss->xfb_stuck = 0;
     bender_xfb_buckets_free(ss);
+    bender_gc_rem_free(ss); /* AI-authored (G1 Step 5): the remembered log */
     /* Step 1.3: census resets with the pages (fibers are gone too). */
     bender_free(ss->fibers);
     ss->fibers = NULL;

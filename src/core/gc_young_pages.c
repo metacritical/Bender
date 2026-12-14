@@ -467,6 +467,9 @@ void bender_gc_barrier_array(BenderArray *array, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+#ifndef BENDER_GEN_TEST_DROP_ARRAY_BARRIER
+    bender_gc_gen_barrier(&array->gc, value);
+#endif
     bender_gc_barrier(array, value);
 }
 
@@ -475,6 +478,9 @@ void bender_gc_barrier_table(BenderTable *table, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+#ifndef BENDER_GEN_TEST_DROP_TABLE_BARRIER
+    bender_gc_gen_barrier(&table->gc, value);
+#endif
     bender_gc_barrier(table, value);
 }
 
@@ -483,6 +489,9 @@ void bender_gc_barrier_record(void *header, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+#ifndef BENDER_GEN_TEST_DROP_RECORD_BARRIER
+    bender_gc_gen_barrier((BenderGCObject *) header, value);
+#endif
     bender_gc_barrier(header, value);
 }
 
@@ -493,6 +502,7 @@ void bender_gc_barrier_object(BenderGCObject *object, Bender value) {
         BENDER_GC_WORK_TICK(work_barrier_calls); /* counter parity with the generic entry */
         return;
     }
+    bender_gc_gen_barrier(object, value);
     bender_gc_barrier(object, value);
 }
 

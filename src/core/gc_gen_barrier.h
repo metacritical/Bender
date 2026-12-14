@@ -26,6 +26,7 @@
  * - bender_gc_value_header: the GC header of a heap value, NULL for an
  *   immediate. Shared by the typed barrier entries (gc_young_pages.c), the
  *   minor verifier (gc_verify.c) and the generational verifiers.
+ * - bender_gc_gen_barrier: the OLD test of the typed entries.
  * - bender_gc_gen_barrier_container: the container-level record for raw
  *   stores of several values at once (the scratch tuple, bender_gc_touch).
  *
@@ -85,12 +86,33 @@ BENDER_GEN_INLINE BenderGCObject *bender_gc_value_header(Bender v) {
     }
 }
 
-/* Container-level record (design 2.3 items 1 and the bender_gc_touch row):
+/* gc_remember.c: the remembered log and the child walker. */
+void bender_gc_remember(BenderGCObject *c);
+void bender_gc_rem_drop(void);
+BenderGCObject **bender_gc_rem_detach(size_t *count);
+void bender_gc_rem_filter(BenderGCObject **work, size_t count);
+void bender_gc_rem_free(void *slab_state); /* teardown */
+typedef int (*BenderGenChildFn)(void *ctx, BenderGCObject *holder, BenderGCObject *child);
+int bender_gen_each_child(BenderGCObject *h, BenderGenChildFn fn, void *ctx);
+int bender_gc_holder_has_young(BenderGCObject *h);
+
+/* The generational test of the typed entries (design 2.1): an old,
+ * unremembered container that takes a non-old heap value is logged. Young
+ * and listed-young containers, and already logged ones, pass on the first
+ * test of the flags word. */
+BENDER_GEN_INLINE void bender_gc_gen_barrier(BenderGCObject *c, Bender v) {
+    int32_t cf = c->flags;
+    if (BENDER_GEN_LIKELY((cf & (BENDER_MEM_OLD | BENDER_MEM_REMEMBERED)) != BENDER_MEM_OLD)) return;
+    BenderGCObject *vh = bender_gc_value_header(v);
+    if (NULL != vh && !(vh->flags & BENDER_MEM_OLD)) bender_gc_remember(c);
+}
+
+/* Container-level record (design 2.3 item 1 and the bender_gc_touch row):
  * an old container that took a raw store of several values is logged once,
- * with no per-value test. The remembered log lands in commit 5.2; until then
- * this is empty. */
+ * with no per-value test; the filter drops it if every value is old. */
 BENDER_GEN_INLINE void bender_gc_gen_barrier_container(BenderGCObject *c) {
-    (void) c;
+    if (BENDER_GEN_UNLIKELY((c->flags & (BENDER_MEM_OLD | BENDER_MEM_REMEMBERED)) == BENDER_MEM_OLD))
+        bender_gc_remember(c);
 }
 
 #endif

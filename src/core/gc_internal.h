@@ -375,6 +375,16 @@ typedef struct {
     size_t young_pages, young_resets, young_promoted, young_orphan_pages;
     size_t young_fallback_pages; /* young and reserve pages (not yet listed) with a directory entry */
     size_t young_fallback_returned; /* fallback pages freed past the reserve cap */
+    /* AI-authored (G1 Step 5, gc-generational-step5-design.md section 3.1):
+     * the remembered log (gc_remember.c) and the old lists. Nothing files
+     * an object on the old lists or in the log before Step 5.4. */
+    BenderGCObject **rem;        /* the log: old objects with REMEMBERED set */
+    size_t rem_count, rem_cap;
+    size_t rem_peak;             /* gcstats */
+    uint8_t rem_overflow;        /* the log is incomplete: next collection must be a major */
+    uint8_t rem_detached;        /* a minor holds the detached log (longjmp insurance) */
+    BenderGCObject *old_lists[2];/* 0: objects, 1: strings and symbols */
+    size_t old_blocks, old_bytes, old_large_bytes;
 
 } BenderSlabState;
 

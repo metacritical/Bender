@@ -64,6 +64,11 @@ extern "C" {
 #define BENDER_NA_ARRAY_T3_SLOT 96u
 #define BENDER_NA_ARRAY_T3_CAP 8
 
+/* Log an old array after a raw scratch-tuple copy into it (G1 Step 5;
+ * gc_remember.c). Generated code calls it only when the array's header has
+ * BENDER_NA_MEM_OLD and not BENDER_NA_MEM_REMEMBERED. */
+BENDER_API void bender_native_gc_remember(void *gcobject);
+
 #if defined(__GNUC__) || defined(__clang__)
 #define BENDER_NA_INLINE static inline __attribute__((always_inline, unused))
 #define BENDER_NA_UNLIKELY(x) __builtin_expect(!!(x), 0)

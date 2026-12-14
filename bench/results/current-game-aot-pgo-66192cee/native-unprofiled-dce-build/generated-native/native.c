@@ -1,4 +1,8 @@
 #include <bender.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #include <inttypes.h>
 #include <math.h>
 #include <stdbool.h>
@@ -5216,6 +5220,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(12); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[3] = nxsc_;
   f->stacktop = f->stackstart; }
@@ -9787,6 +9792,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(14); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[5] = nxsc_;
   f->stacktop = f->stackstart; }
@@ -9881,6 +9887,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(27); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[6] = nxsc_;
   f->stacktop = f->stackstart; }
@@ -10446,6 +10453,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(83); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[11] = nxsc_;
   f->stacktop = f->stackstart; }
@@ -10801,6 +10809,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(118); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[13] = nxsc_;
   f->stacktop = f->stackstart; }
@@ -11154,6 +11163,7 @@ NX_TICK();
   int32_t nxn_ = f->stacktop - f->stackstart;
   if (nxn_ < 0 || nxa_->capacity < nxn_) { NX_BOUNDARY(152); }
   for (int32_t nxi_ = 0; nxi_ < nxn_; nxi_++) nxa_->data[nxi_] = f->data[f->stackstart + nxi_];
+  if (BENDER_NA_UNLIKELY((nxa_->gc.flags & (BENDER_NA_MEM_OLD|BENDER_NA_MEM_REMEMBERED)) == BENDER_NA_MEM_OLD)) bender_native_gc_remember(nxa_);
   nxa_->count = nxn_;
   s[15] = nxsc_;
   f->stacktop = f->stackstart; }

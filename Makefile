@@ -483,7 +483,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/record_fast.c \
 				   src/core/gc_young_pages.c \
 				   src/core/gc_young_sweep.c \
-				   src/core/gc_young_verify.c
+				   src/core/gc_young_verify.c \
+				   src/core/gc_remember.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \

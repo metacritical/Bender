@@ -736,6 +736,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -2462,6 +2466,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -16758,6 +16766,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -17499,6 +17511,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -19014,6 +19030,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -20037,6 +20057,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -22144,6 +22168,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -23266,6 +23294,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -26614,6 +26646,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -31878,6 +31914,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -33932,6 +33972,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -38586,6 +38630,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -39141,6 +39189,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -40062,6 +40114,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -41678,6 +41734,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -43278,6 +43338,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -45360,6 +45424,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -47239,6 +47307,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -48370,6 +48442,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -49513,6 +49589,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -58049,6 +58129,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -58992,6 +59076,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -59935,6 +60023,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -60878,6 +60970,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -61816,6 +61912,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -62668,6 +62768,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -63520,6 +63624,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -64372,6 +64480,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -65221,6 +65333,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -66073,6 +66189,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -66925,6 +67045,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -67777,6 +67901,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -68626,6 +68754,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -71787,6 +71919,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -76166,6 +76302,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -76961,6 +77101,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -77806,6 +77950,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -78691,6 +78839,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -79562,6 +79714,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -80627,6 +80783,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -81404,6 +81564,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -82399,6 +82563,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -83494,6 +83662,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -85410,6 +85582,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -88712,6 +88888,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -90203,6 +90383,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -91225,6 +91409,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -96319,6 +96507,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -98279,6 +98471,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -99399,6 +99595,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -100946,6 +101146,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -101965,6 +102169,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -104269,6 +104477,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -105241,6 +105453,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -106792,6 +107008,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -108262,6 +108482,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -109179,6 +109403,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -111834,6 +112062,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -114093,6 +114325,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -115348,6 +115584,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -116164,6 +116404,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -117095,6 +117339,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -120738,6 +120986,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -126680,6 +126932,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -128205,6 +128461,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -132841,6 +133101,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -135553,6 +135817,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -136390,6 +136658,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -139113,6 +139385,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -140777,6 +141053,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -143603,6 +143883,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -144363,6 +144647,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -145277,6 +145565,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -146865,6 +147157,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -147276,6 +147572,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -151617,6 +151917,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -154082,6 +154386,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -156684,6 +156992,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -158636,6 +158948,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -163714,6 +164030,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #include <math.h>
 #include <bender-native-poll.h>
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -165719,6 +166039,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
@@ -167966,6 +168290,10 @@ extern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeComm
 #define laNX_TVEC_PUT lanx_tv_put
 #endif
 #include <bender-native-inline.h>
+#include <bender-native-alloc.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error "regenerate: native alloc ABI changed"
+#endif
 #ifdef __FAST_MATH__
 #error Native executors require strict floating-point semantics
 #endif
