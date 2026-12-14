@@ -38,6 +38,8 @@ def expand_bender(man):
             new.append(e)
             continue
         for n in bender_modes.NAMES:
+            if n == 'bender-aot-native-pgo':
+                continue  # P8 training flow is eight-row only for now (langs.py builder)
             v = bender_modes.VARIANTS[n]
             d = dict(e, lang=n, id=f"{e['benchmark']}/{n}")
             d['note'] = f'{n}: {v["desc"]}'

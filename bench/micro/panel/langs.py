@@ -206,6 +206,28 @@ def b_bender_variant(c, name):
     if v['kind'] == 'interp':
         cmd = [bender] + bender_modes.interp_prefix(name) + [src]
         c.build_cmds[name] = []
+    elif v['kind'] == 'aot-native-pgo':
+        # AI-authored (P8): build, train with two evidence runs against an
+        # isolated cache, rebuild (trains from cache), measure the result.
+        cache = os.path.join(out, name + '-cache')
+        exe_train = os.path.join(out, name + '-perf-train')
+        exe = os.path.join(out, name + '-perf')
+        flags = bender_modes.aot_flags(name)
+        build_env = dict(bender_modes.build_env(name), BENDER_NO_PROFILE='1')
+        train_env = dict(env, XDG_CACHE_HOME=cache)
+        train_env.pop('BENDER_NO_PROFILE', None)
+        train_env.pop('BENDER_JIT', None)
+        cmds = []
+        for exe_i in (exe_train, exe):
+            cmd_i = [bender, '--aot', src] + flags + ['-o', exe_i]
+            c.sh(cmd_i, cwd=out, env=build_env, what=f'bender --aot ({name})')
+            cmds.append({'argv': cmd_i, 'env': build_env, 'cwd': out})
+            if exe_i == exe_train:
+                for _ in range(2):
+                    c.sh([exe_i], cwd=out, env=train_env, what=f'pgo training run ({name})')
+                    cmds.append({'argv': [exe_i], 'env': train_env, 'cwd': out, 'training': True})
+        c.build_cmds[name] = cmds
+        cmd = [exe]
     else:
         exe = os.path.join(out, name + '-perf')
         cmd = [bender, '--aot', src] + bender_modes.aot_flags(name) + ['-o', exe]
