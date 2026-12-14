@@ -558,13 +558,25 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
         BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 0);
         maybe_collect();
         BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 1);
-        /* P10 Phase C: record after successful push + collection, with
-         * argv re-derived from the (possibly moved) fiber stack. Refused
-         * routes above fall back to the VM, which records itself. */
+        /* P10 Phase C: record after successful push + collection. All
+         * pointers re-derived from frame headers after the collection:
+         * C locals (callee_func/caller_func) may dangle if the GC moved
+         * heap objects during maybe_collect. Refused routes above fall
+         * back to the VM, which records itself. */
         if (NULL != bender_vm.profile_table) {
-            bender_profile_call(callee_func, fiber->data + fiber->frame, argc);
-            if (NULL != caller_func && caller_pc >= 0)
-                bender_profile_calledge(caller_func, caller_pc, callee_func);
+            BenderStackFrame *newframe =
+                bender_stack_frame(fiber->data + fiber->frame);
+            BenderFunction *callee_now = newframe->func;
+            if (NULL != callee_now) {
+                bender_profile_call(callee_now, fiber->data + fiber->frame, argc);
+                if (caller_pc >= 0 &&
+                        (uintptr_t) newframe->prevframe >= BENDER_FRAME_SIZE) {
+                    BenderStackFrame *cframe2 = (BenderStackFrame *)
+                        (fiber->data + newframe->prevframe - BENDER_FRAME_SIZE);
+                    if (NULL != cframe2->func)
+                        bender_profile_calledge(cframe2->func, caller_pc, callee_now);
+                }
+            }
         }
         return 1;
     }
