@@ -8,6 +8,7 @@
 
 (import ./native-gen-self :as gen-self)
 (import ./native-gen-alloc :as gen-alloc)
+(import ./native-gen-record :as gen-record)
 (import ./native-gen-ops :as gen-ops)
 (import ./native-gen-exit :as gen-exit)
 (import ./bytecode-compat :as bc)
@@ -83,7 +84,15 @@
 # Container as callee: (container i) / (container :key), exactly bender_in
 # through the pure fast path; anything else (a function value, a method hook,
 # an out-of-range read the VM must report) exits before any effect.
-(defn- emit-container [out k ins]
+# AI-authored (records step 9): the static site table of a record field
+# read with a keyword (tools/native-record-sst.ben, loaded only for programs
+# with records), or nil.
+(defn- record-container-arm [k ins op {:defs defs :self-id self-id}]
+  (when-let [hooks (dyn :native-record-sst)]
+    (when (not= op 'calli)
+      ((hooks :container) ((get defs self-id) :d) k ins op))))
+
+(defn- emit-container [out k ins ctx]
   (def op (bc/canonical-op (ins 0)))
   (def a (get ins 1))
   (def c (get ins 2))
@@ -95,6 +104,10 @@
   (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_; Bender nxarg_[1];")
   (out "if (f->stack_overflowed || f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) NX_BOUNDARY(" (s k) ");")
   (out "nxarg_[0] = " arg ";")
+  (def rec (record-container-arm k ins op ctx))
+  (when rec
+    (out rec)
+    (out "if (nxrh_) {} else"))
   (when (= op 'calli)
     (out "if (bender_checktype(nxcv_, BENDER_ARRAY) && (uint32_t)(" (s z) ") < (uint32_t)bender_unwrap_array(nxcv_)->count) nxco_ = bender_unwrap_array(nxcv_)->data[" (s z) "];")
     (out "else"))
@@ -114,7 +127,7 @@
     (do
       (out "if (f->stack_overflowed || f->stacktop > f->maxstack) NX_BOUNDARY(" (s k) ");")
       (out "if (!bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) {")
-      (gen-alloc/emit-record-ctor out k c)
+      (gen-record/emit-record-ctor out k c)
       (out "} else if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);"))
     (do
       (out "if (f->stack_overflowed || f->stacktop > f->maxstack || !bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) NX_BOUNDARY(" (s k) ");")
@@ -130,8 +143,9 @@
   (def tail (site :tail))
   (cond
     (if tail (= variant :xep) false) (out "NX_BOUNDARY(" (s k) ");")
-    (= kind :container) (if tail (emit-tail-container out k ins) (emit-container out k ins))
+    (= kind :container) (if tail (emit-tail-container out k ins) (emit-container out k ins ctx))
     (= kind :ctor) (gen-alloc/emit-ctor out k (get ins 1) (if tail (get ins 1) (get ins 2)) tail)
+    (= kind :record-ctor) (gen-record/emit-keyed-ctor out k ins site tail)
     tail (emit-light-tail out k ins site ctx)
     (emit-light-call out k ins site ctx)))
 

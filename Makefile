@@ -86,7 +86,7 @@ BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
-	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/native-gen.ben tools/native-gen-select.ben tools/native-gen-self.ben tools/native-gen-alloc.ben tools/native-gen-exit.ben tools/native-gen-frame.ben tools/native-gen-ops.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
+	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/native-gen.ben tools/native-gen-select.ben tools/native-gen-self.ben tools/native-gen-alloc.ben tools/native-gen-record.ben tools/native-record-bindings.ben tools/native-record-sst.ben tools/native-record-facts.ben tools/native-gen-exit.ben tools/native-gen-frame.ben tools/native-gen-ops.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
@@ -482,6 +482,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/record_marshal.c \
 				   src/core/record_fast.c \
 				   src/core/record_native.c \
+				   src/core/gc_young_record.c \
 				   src/core/gc_young_pages.c \
 				   src/core/gc_young_sweep.c \
 				   src/core/gc_young_verify.c \
@@ -2814,6 +2815,9 @@ test-native-record: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-record-frame.sh
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 sh test/suite-native-record-sst.sh
 
 .PHONY: test-tvec
 test-tvec: $(BENDER_TARGET)

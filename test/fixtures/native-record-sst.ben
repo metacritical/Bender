@@ -1,0 +1,205 @@
+# AI-authored fixture for test/suite-native-record-sst.sh (records step 9,
+# docs/internals/records-step9-design.md sections 2.2 and 3): record field
+# sites with a constant keyword, which get static site tables in native code,
+# and every miss the VM must decide. Each -light form keeps a frame per level
+# (a light-frame executor) and does its access as its tail; each -loop form
+# recurses in tail position (a loop executor). The native image must print
+# exactly what the VM prints.
+
+(defrecord A [x y])
+(defrecord B [y x])
+(defrecord N [i :s64 u :u8 f :f32 d :f64 w :s32])
+(defrecord C [x :f64 y :value])
+
+# A 600-byte record: malloc-large, so its :value stores stay on the probe.
+(defrecord Big [x g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16
+  g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35
+  g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54
+  g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73])
+
+(defn x-light [r depth]
+  (if (> depth 0)
+    (let [v (x-light r (- depth 1))] (if (nil? v) nil v))
+    (r :x)))
+
+(defn y-light [r depth]
+  (if (> depth 0)
+    (let [v (y-light r (- depth 1))] (if (nil? v) nil v))
+    (get r :y)))
+
+(defn kx-light [r depth]
+  (if (> depth 0)
+    (let [v (kx-light r (- depth 1))] (if (nil? v) nil v))
+    (:x r)))
+
+(defn nope-light [r depth]
+  (if (> depth 0)
+    (let [v (nope-light r (- depth 1))] (if (nil? v) nil v))
+    (r :nope)))
+
+(defn i-light [r depth]
+  (if (> depth 0)
+    (let [v (i-light r (- depth 1))] (if (nil? v) nil v))
+    (r :i)))
+
+(defn f-light [r depth]
+  (if (> depth 0)
+    (let [v (f-light r (- depth 1))] (if (nil? v) nil v))
+    (r :f)))
+
+(defn d-light [r depth]
+  (if (> depth 0)
+    (let [v (d-light r (- depth 1))] (if (nil? v) nil v))
+    (r :d)))
+
+(defn put-x-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-x-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :x v)))
+
+(defn put-y-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-y-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :y v)))
+
+(defn put-i-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-i-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :i v)))
+
+(defn put-u-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-u-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :u v)))
+
+(defn put-f-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-f-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :f v)))
+
+(defn put-d-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-d-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :d v)))
+
+(defn put-w-light [r v depth]
+  (if (> depth 0)
+    (let [o (put-w-light r v (- depth 1))] (if (nil? o) nil o))
+    (put r :w v)))
+
+(defn x-loop [r depth] (if (> depth 0) (x-loop r (- depth 1)) (r :x)))
+(defn y-loop [r depth] (if (> depth 0) (y-loop r (- depth 1)) (get r :y)))
+(defn put-x-loop [r v depth] (if (> depth 0) (put-x-loop r v (- depth 1)) (put r :x v)))
+(defn put-y-loop [r v depth] (if (> depth 0) (put-y-loop r v (- depth 1)) (put r :y v)))
+
+# Non-tail constructors through module bindings (keyed constructor sites),
+# their errors, and a var binding, which is never admitted.
+(var VA A)
+
+(defn ctor-a-light [x depth]
+  (if (> depth 0)
+    (let [v (ctor-a-light x (- depth 1))] (if (nil? v) nil v))
+    (let [r (A x depth)] [(r :x) (r :y)])))
+
+(defn ctor-n-light [x depth]
+  (if (> depth 0)
+    (let [v (ctor-n-light x (- depth 1))] (if (nil? v) nil v))
+    (let [r (N x 2 3.25 4 5)] [(r :i) (r :f) (r :d)])))
+
+(defn ctor-arity-light [x depth]
+  (if (> depth 0)
+    (let [v (ctor-arity-light x (- depth 1))] (if (nil? v) nil v))
+    (let [r (A x)] r)))
+
+(defn ctor-var-light [x depth]
+  (if (> depth 0)
+    (let [v (ctor-var-light x (- depth 1))] (if (nil? v) nil v))
+    (let [r (VA x 1)] (r :x))))
+
+(defn ctor-tail-light [x depth]
+  (if (> depth 0)
+    (let [v (ctor-tail-light x (- depth 1))] (if (nil? v) nil v))
+    (C x x)))
+
+# A loop over a record field: the loop executors' ladder.
+(defn sum-x [rs]
+  (var acc 0)
+  (for i 0 (length rs)
+    (+= acc ((rs i) :x)))
+  acc)
+
+(defn bump-y [rs]
+  (for i 0 (length rs)
+    (put (rs i) :y (+ 1 ((rs i) :y)))))
+
+(defn- shown [v]
+  (cond
+    (abstract? v) (string (type v))
+    (string? v) (string/format "%q" (peg/replace-all ~(* "0x" (some :h)) "0x?" v))
+    (and (number? v) (not= v v)) "nan"
+    (string/format "%q" v)))
+
+(defn report [tag f]
+  (let [[ok v] (protect (f))]
+    (print tag " " (if ok "ok " "error ") (shown v))))
+
+(defn main [&]
+  (let [a (A 1 2)
+        b (B 3 4)
+        n (N 1 2 3 4 5)
+        c (C 1.5 :v)
+        big (Big ;(range 75))
+        tv (tvec/new :f64 4)
+        rng (math/rng 1)
+        tab @{:x 10 :y 20}]
+    (doseq [[tag r] [["a" a] ["b" b] ["c" c] ["big" big] ["tab" tab] ["rng" rng] ["n" n] ["nil" nil]]]
+      (report (string tag "/x-light") (fn [] (x-light r 3)))
+      (report (string tag "/y-light") (fn [] (y-light r 3)))
+      (report (string tag "/kx-light") (fn [] (kx-light r 3)))
+      (report (string tag "/x-loop") (fn [] (x-loop r 3)))
+      (report (string tag "/y-loop") (fn [] (y-loop r 3)))
+      (report (string tag "/nope-light") (fn [] (nope-light r 3))))
+    (report "tv/x-light" (fn [] (x-light tv 3)))
+    (doseq [[tag r] [["a" a] ["b" b] ["c" c] ["big" big] ["tab" tab] ["rng" rng]]]
+      (report (string tag "/put-x") (fn [] (put-x-light r 7 3)))
+      (report (string tag "/put-x-read") (fn [] (x-light r 3)))
+      (report (string tag "/put-y-arr") (fn [] (put-y-light r @[1 2] 3)))
+      (report (string tag "/put-y-read") (fn [] (y-light r 3)))
+      (report (string tag "/put-y-loop") (fn [] (put-y-loop r "s" 3)))
+      (report (string tag "/put-x-loop") (fn [] (put-x-loop r 9 3)))
+      (report (string tag "/put-x-str") (fn [] (put-x-light r "str" 3)))
+      (report (string tag "/read-after") (fn [] [(x-light r 3) (y-light r 3)])))
+    # Numeric kinds: range, exactness, rounding and NaN.
+    (each [tag f v] [["i-big" put-i-light (math/pow 2 60)]
+                     ["i-ok" put-i-light -12]
+                     ["i-frac" put-i-light 1.5]
+                     ["u-range" put-u-light 300]
+                     ["u-neg" put-u-light -1]
+                     ["u-ok" put-u-light 255]
+                     ["f-huge" put-f-light 1e300]
+                     ["f-third" put-f-light (/ 1 3)]
+                     ["d-nan" put-d-light (/ 0 0)]
+                     ["d-str" put-d-light "s"]
+                     ["w-range" put-w-light 3e9]
+                     ["w-ok" put-w-light -7]]
+      (report tag (fn [] (f n v 3)))
+      (report (string tag "/read") (fn [] [(i-light n 3) (n :u) (f-light n 3) (d-light n 3) (n :w)])))
+    (each [tag f v] [["ctor-a" ctor-a-light 5]
+                     ["ctor-a-arr" ctor-a-light @[1]]
+                     ["ctor-n" ctor-n-light 7]
+                     ["ctor-n-str" ctor-n-light "s"]
+                     ["ctor-n-frac" ctor-n-light 1.5]
+                     ["ctor-n-big" ctor-n-light (math/pow 2 70)]
+                     ["ctor-arity" ctor-arity-light 1]
+                     ["ctor-var" ctor-var-light 2]
+                     ["ctor-tail" ctor-tail-light 2.5]
+                     ["ctor-tail-str" ctor-tail-light "s"]]
+      (report tag (fn [] (let [r (f v 3)] (if (abstract? r) [(type r) (r :x) (r :y)] r)))))
+    (let [rs (map (fn [i] (if (even? i) (A i (* 2 i)) (B (* 3 i) i))) (range 20))]
+      (print "sum-x " (sum-x rs))
+      (bump-y rs)
+      (print "sum-y " (reduce (fn [acc r] (+ acc (r :y))) 0 rs)))
+    (print "big g73 " (big :g73)))
+  (when (= "raise" (get (dyn :args) 1))
+    (flush)
+    (put-u-light (N 1 2 3 4 5) 999 3)))

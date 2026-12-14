@@ -1,0 +1,223 @@
+# tools/native-record-bindings.ben -- AI-authored (records step 9,
+# docs/internals/records-step9-design.md sections 1.2 and 2.2). The record
+# binding table of a program, from bytecode only: every record type the
+# program defines (a `call` of the record/define cfunction whose three pushed
+# arguments are constants, which is what defrecord expands to), with its
+# fields, kinds and the compile-time layout; and the field index the static
+# site tables use (field name -> candidate types, declaration order).
+#
+# The key is parsed by the runtime's own record/define (called here on the
+# same constants), so a malformed field list gives no entry. The layout is
+# the C align-up walk of record_registry.c; native_init checks it against the
+# runtime (bender_record_native_bind), so a mismatch only disables the arms.
+#
+# Loaded with `require` only when the program uses records
+# (callgraph-executors.ben), so programs without records keep their gensym
+# numbering and every emitted byte.
+
+(import ./native-gen-select :as gen-select)
+(import ./bytecode-compat :as bc)
+(import ./callgraph-ctypes :as ctypes)
+
+(def kind-index
+  {:u8 0 :s8 1 :u16 2 :s16 3 :u32 4 :s32 5 :u64 6 :s64 7 :f32 8 :f64 9 :value 10})
+
+# Storage size of a kind; every kind aligns to its size and :value is one
+# 8-byte Bender (NaN-boxed builds; others fail the bind and stay generic).
+(def kind-size [1 1 2 2 4 4 8 8 4 8 8])
+
+(defn- round-up [n a] (* a (math/ceil (/ n a))))
+
+(defn layout
+  "Offsets and payload size of a field kind list (record_registry.c's walk)."
+  [kinds]
+  (let [walk (reduce (fn [acc k]
+                       (let [sz (kind-size k)
+                             off (round-up (acc :end) sz)]
+                         {:offsets [;(acc :offsets) off]
+                          :end (+ off sz)
+                          :align (max (acc :align) sz)}))
+                     {:offsets [] :end 0 :align 1}
+                     kinds)]
+    {:offsets (walk :offsets) :size (round-up (walk :end) (walk :align))}))
+
+(defn- op-of [ins] (bc/canonical-op (ins 0)))
+
+(defn- const-of [code consts pc slot]
+  (when-let [w (gen-select/nearest-writer code pc slot)]
+    (when (= (w 1) 'ldc) [(get consts ((w 2) 2))])))
+
+# The three pushed constants of the call at `pc`: the nearest push3 before it,
+# with no other push in between, each slot written by an `ldc`.
+(defn- pushed-args [code consts pc]
+  (let [back (->> (range (- pc 1) (max -1 (- pc 6)) -1)
+                  (filter (fn [j] (get {'push true 'push2 true 'push3 true} (op-of (code j))))))]
+    (when-let [j (first back)]
+      (let [ins (code j)]
+        (when (= (op-of ins) 'push3)
+          (let [args (map (fn [slot] (const-of code consts j slot)) [(ins 1) (ins 2) (ins 3)])]
+            (when (all identity args) (map first args))))))))
+
+(defn- define-site [d pc]
+  (let [code (d :bytecode)
+        consts (or (d :constants) [])
+        ins (code pc)]
+    (when (= (op-of ins) 'call)
+      (when-let [callee (const-of code consts pc (ins 2))]
+        (when (= (first callee) record/define)
+          (pushed-args code consts pc))))))
+
+# The runtime's parser decides the key; errors give no entry.
+(defn- parse-type [[name fields module]]
+  (when (and (string? name) (string? module) (tuple? fields))
+    (let [[ok t] (protect (record/define name fields module))]
+      (when ok
+        (let [names (tuple ;(map string (record/fields t)))
+              kinds (tuple ;(map kind-index (record/kinds t)))
+              lay (layout kinds)]
+          {:module module :name name :fields names :kinds kinds
+           :offsets (lay :offsets) :size (lay :size)})))))
+
+(defn- def-list [defs]
+  (->> (range (length defs))
+       (map (fn [i] (get defs i)))
+       (filter (fn [info] (and info (get info :d))))
+       (map (fn [info] (info :d)))))
+
+(defn record-types
+  "Every distinct record type the program's bytecode defines, in declaration
+  order (definition id, then PC)."
+  [defs]
+  (let [found (->> (def-list defs)
+                   (mapcat (fn [d] (->> (range (length (or (d :bytecode) [])))
+                                        (map (fn [pc] (define-site d pc)))
+                                        (filter identity))))
+                   (map parse-type)
+                   (filter identity))
+        seen @{}]
+    (let [uniq (filter (fn [t]
+                         (let [k [(t :module) (t :name) (t :fields) (t :kinds)]]
+                           (unless (get seen k) (put seen k true) true)))
+                       found)]
+      (apply array (map (fn [i t] (merge t {:index i})) (range (length uniq)) uniq)))))
+
+(defn- type-key [t] [(t :module) (t :name) (t :fields) (t :kinds)])
+
+(defn- writer-pcs [code slot]
+  (filter (fn [pc] (gen-select/writes-slot? (code pc) slot)) (range (length code))))
+
+# Unit-thunk slots bound to a record type: the slot's record/define call is
+# its last writer (earlier writers only stage the call's arguments).
+(defn- thunk-slot-types [d by-key]
+  (let [code (or (d :bytecode) [])]
+    (reduce (fn [acc pc]
+              (let [args (define-site d pc)
+                    t (when args (parse-type args))
+                    ti (when t (get by-key (type-key t)))
+                    slot (when ti ((code pc) 1))]
+                (if (and ti (all (fn [w] (<= w pc)) (writer-pcs code slot)))
+                  (put acc slot ti)
+                  acc)))
+            @{}
+            (range (length code)))))
+
+(defn ctor-sites
+  "Constructor call sites closed by a module binding (design 1.2 (b)): a
+  `call`/`tcall` whose callee is `ldu dst 0 S` in a definition directly inside
+  a unit thunk (environment 0 is the thunk's frame) where thunk slot S is
+  bound to a record type. Returns a table: definition (its disasm) -> pc ->
+  type index. Only a selection fact: the emitted site guards the callee's
+  descriptor on every call."
+  [defs types]
+  (let [by-key (reduce (fn [acc t] (put acc (type-key t) (t :index))) @{} types)
+        ds (def-list defs)
+        parent (reduce (fn [acc p]
+                         (reduce (fn [acc2 c] (put acc2 c p)) acc (or (p :defs) [])))
+                       @{} ds)
+        roots (filter (fn [d] (nil? (get parent d))) ds)
+        slot-types (reduce (fn [acc d] (put acc d (thunk-slot-types d by-key))) @{} roots)
+        sites @{}]
+    (doseq [d ds]
+      (let [p (get parent d)
+            st (when p (get slot-types p))
+            envs (or (d :environments) [])
+            code (or (d :bytecode) [])]
+        (when (and st (not (empty? st)) (= -1 (get envs 0)))
+          (doseq [pc (range (length code))]
+            (let [ins (code pc)
+                  op (op-of ins)
+                  callee (case op 'call (ins 2) 'tcall (ins 1) nil)
+                  w (when callee (gen-select/nearest-writer code pc callee))
+                  wi (when w (w 2))]
+              (when (and wi (= (w 1) 'ldu) (= 0 (wi 2)))
+                (when-let [ti (get st (wi 3))]
+                  (let [m (or (get sites d) (let [m @{}] (put sites d m) m))] (put m pc ti)))))))))
+    sites))
+
+(defn field-index
+  "Field name -> every [type-index offset kind] that has it, declaration order."
+  [types]
+  (reduce (fn [acc t]
+            (reduce (fn [acc2 i]
+                      (let [f ((t :fields) i)]
+                        (put acc2 f [;(or (get acc2 f) [])
+                                     [(t :index) ((t :offsets) i) ((t :kinds) i)]])))
+                    acc
+                    (range (length (t :fields)))))
+          @{}
+          types))
+
+(defn- c-str [s] (string "\"" (ctypes/emit-c-string-literal s) "\""))
+
+# The embedded conversion text native code shares with the runtime.
+(def- self-file (dyn :current-file))
+(defn- shared [name]
+  (let [path (with-dyns [:current-file self-file]
+               (module/expand-path (string "../src/core/" name) ":cur:/:all:"))
+        alt (with-dyns [:current-file self-file] (module/expand-path name ":cur:/:all:"))
+        [ok text] (protect (slurp (string path)))]
+    (if ok text (slurp (string alt)))))
+
+(defn declarations
+  "The record section of native.c, before any native code: the shared
+  conversions, one guard word, :value-store guard word and descriptor per
+  type, one rooted keyword per field name, and nxr_bind_all for native_init.
+  `fields`: the field names in emission order."
+  [types fields]
+  (let [b @""
+        out (fn [& xs] (buffer/push-string b (string ;xs) "\n"))]
+    (out "#include <bender-native-record.h>\n#include <float.h>\n#include <math.h>")
+    (out (shared "tvec_layout.h"))
+    (out (shared "num_kind.h"))
+    (out "/* AI-authored (records step 9): static site tables. Bound once by")
+    (out " * native_init (nxr_bind_all) before bender_cfuns and the descriptor")
+    (out " * registry, so before any native code is reachable; native_init runs once,")
+    (out " * from the AOT main, before the image thunk and any lane or thread. Plain")
+    (out " * statics suffice; a lazy bind would have to publish release/acquire. */")
+    (doseq [t types]
+      (let [i (t :index)]
+        (out "static uint32_t nxr_gw_" i " = BENDER_RECORD_GUARD_NONE, nxr_gwv_" i
+             " = BENDER_RECORD_GUARD_NONE; static const void *nxr_desc_" i " = NULL;"
+             " static BenderNativeYoungShape nxr_ys_" i " = {-1, 0, 0, 0, 0}; /* "
+             (t :name) " */")))
+    (doseq [[j f] (pairs fields)]
+      (out "static Bender nxr_kw_" j "; /* :" f " (zero bits: no keyword) */"))
+    (out "static void nxr_bind_all(void) {")
+    (doseq [t types]
+      (let [i (t :index)
+            n (length (t :fields))]
+        (out "  { static const char *const fn_[] = {"
+             (if (empty? (t :fields)) "NULL" (string/join (map c-str (t :fields)) ", ")) "};")
+        (out "    static const uint8_t kn_[] = {"
+             (if (empty? (t :kinds)) "0" (string/join (map string (t :kinds)) ", ")) "};")
+        (out "    static const uint32_t on_[] = {"
+             (if (empty? (t :offsets)) "0" (string/join (map string (t :offsets)) ", ")) "};")
+        (out "    int32_t lg_ = 0;")
+        (out "    nxr_gw_" i " = bender_record_native_bind(" (c-str (t :module)) ", " (c-str (t :name))
+             ", " n ", fn_, kn_, on_, " (t :size) "u, &nxr_desc_" i ", &lg_);")
+        (out "    nxr_gwv_" i " = lg_ ? BENDER_RECORD_GUARD_NONE : nxr_gw_" i ";")
+        (out "    bender_native_young_record_shape(nxr_desc_" i ", &nxr_ys_" i "); }")))
+    (doseq [[j f] (pairs fields)]
+      (out "  nxr_kw_" j " = bender_ckeywordv(" (c-str f) "); bender_gcroot(nxr_kw_" j ");"))
+    (out "}")
+    (string b)))

@@ -41,6 +41,14 @@
 
 (defn enabled? [] (if (dyn :native-records) true false))
 
+# AI-authored (records step 9): the static-site-table hooks
+# (tools/native-record-sst.ben), required only for programs with records so
+# others compile nothing more; nil when the program defines no record type.
+(def- sst-path (module/expand-path "native-record-sst.ben" ":cur:/:all:"))
+(defn sst-hooks [defs]
+  (when (program-uses-records? defs)
+    (((get (require (string sst-path)) 'hooks-for) :value) defs)))
+
 (defn declarations [out]
   (if (enabled?)
     (out "extern int bender_record_native_get(Bender, Bender, Bender *);\nextern int bender_record_native_put(Bender, Bender, Bender);")))
@@ -59,11 +67,37 @@
     (string "{ Bender nxrv_; if (bender_record_native_get(s[" c "], s[" z "], &nxrv_)) { s[" a "] = nxrv_; goto L" (+ k 1) "; } NX_BOUNDARY(" k "); }")
     (string "NX_BOUNDARY(" k "); ")))
 
+# AI-authored (records step 9, C5): the static site table of a `get` or
+# `put` with a keyword key slot (tools/native-record-sst.ben), emitted before
+# the site's chain; true when emitted. A `get` hit stores the value and skips
+# the chain (the arm ends in `else`); a `put` hit is the flag nxrh_.
+(defn- sst [which d k]
+  (when-let [hooks (dyn :native-record-sst)]
+    ((hooks which) d k)))
+
+(defn- emit-sst [out text]
+  (if text (do (out text) true) false))
+
+(defn sst-get [out d k] (emit-sst out (sst :loop-get d k)))
+
+(defn sst-put [out d k] (emit-sst out (sst :loop-put d k)))
+
+# AI-authored (records step 9, C5): a call site's record field read with a
+# constant keyword, before the call ladder: a hit polls like JOP_CALL and
+# continues at the next PC; a miss falls into the ladder unchanged.
+(defn call-sst [out d k a argv0]
+  (when-let [hooks (dyn :native-record-sst)
+             arm ((hooks :loop-call) d k argv0)]
+    (out "  {")
+    (out arm)
+    (out "    if (nxrh_) { if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+    (out "      s[" (string a) "] = nxro_; f->stacktop = f->stackstart; goto L" (string (inc k)) "; } }")))
+
 # `put`: a last term in the store chain. The PC is already committed, so
-# the barrier sees this instruction.
-(defn put-term [out]
+# the barrier sees this instruction. `sst`: the site has a site-table arm.
+(defn put-term [out &opt sst]
   (if (enabled?)
-    (out "      !bender_record_native_put(nxds_, nxkey_, nxval_) &&")))
+    (out (if sst "      !nxrh_ &&" "") "      !bender_record_native_put(nxds_, nxkey_, nxval_) &&")))
 
 # Callable records, (n :field): the call ladder's abstract arm. With the
 # typed-vector lowering on too, one arm serves both (a C switch has one

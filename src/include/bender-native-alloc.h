@@ -30,6 +30,7 @@
 #ifndef BENDER_NATIVE_ALLOC_H_defined
 #define BENDER_NATIVE_ALLOC_H_defined
 #include <bender.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -126,6 +127,40 @@ BENDER_NA_INLINE BenderArray *bender_native_young_array(BenderFiber *f, char **y
     a->capacity = cap;
     a->data = (Bender *) ((char *) a + BENDER_NA_ARRAY_INLINE_OFFSET);
     return a;
+}
+
+/* AI-authored (records step 9, C4; docs/internals/records-step9-design.md
+ * section 1.4): the young birth of a record, for generated keyed
+ * constructors. The shape is filled once per record type at image init by
+ * the GC (bender_native_young_record_shape, src/core/gc_young_record.c),
+ * which owns the header policy: the memory type and type-id word, the birth
+ * state (young: no ISOLATED, OLD or AGED bit), the slab class and the charge
+ * bender_record_new makes. cls < 0 means no inline birth for the type (a
+ * malloc-large record, an unbound type). */
+typedef struct BenderNativeYoungShape {
+    int32_t cls;      /* slab class, or -1 */
+    uint32_t slot;    /* the class's slot bytes */
+    uint32_t charge;  /* bender_record_new's major-trigger charge */
+    int32_t flags;    /* header flags before the young bit */
+    uint32_t size;    /* payload bytes */
+} BenderNativeYoungShape;
+
+BENDER_API void bender_native_young_record_shape(const void *desc, BenderNativeYoungShape *out);
+
+/* A young record with a zeroed payload on the fiber `f` whose cursor array
+ * is `ytop` (NfCtx.ytop): the payload, or NULL when the inline path declines
+ * (no cursor, no room, no inline shape); the caller then calls the runtime
+ * constructor. The caller stores every field (birth stores take no barrier). */
+BENDER_NA_INLINE void *bender_native_young_record(BenderFiber *f, char **ytop,
+                                                  const BenderNativeYoungShape *sh) {
+    char *mem;
+    if (NULL == ytop || sh->cls < 0) return NULL;
+    mem = (char *) bender_native_young_bump(&ytop[sh->cls], sh->slot);
+    if (BENDER_NA_UNLIKELY(NULL == mem)) return NULL;
+    if (sh->charge < sh->slot) f->young_credit_major += sh->slot - sh->charge;
+    bender_native_young_header(mem, sh->flags);
+    memset(mem + sizeof(BenderGCObject), 0, sh->size);
+    return mem + sizeof(BenderGCObject);
 }
 
 #ifdef __cplusplus

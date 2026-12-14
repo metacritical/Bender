@@ -31,8 +31,19 @@
   (out "  s[" (s a) "] = nxt_[nxi_];")
   (out "} else NX_BOUNDARY(" (s k) "); }"))
 
-(defn- emit-get [out k a c z]
+# AI-authored (records step 9): the static site table of a record field get
+# or put with a keyword key slot (tools/native-record-sst.ben, loaded only for
+# programs with records), or nil.
+(defn- record-arm [which d k ins]
+  (when-let [hooks (dyn :native-record-sst)]
+    ((hooks which) d k ins)))
+
+(defn- emit-get [out d k ins a c z]
   (out "{ Bender nxds_ = s[" (s c) "]; Bender nxkey_ = s[" (s z) "];")
+  (def rec (record-arm :get d k ins))
+  (when rec
+    (out rec)
+    (out "  if (nxrh_) s[" (s a) "] = nxro_; else"))
   (out "  if (bender_checktype(nxds_, BENDER_ARRAY)) {")
   (out "    BenderArray *nxa_ = bender_unwrap_array(nxds_);")
   (out "    if (bender_checkint(nxkey_)) {")
@@ -91,10 +102,12 @@
 # barrier), buffer byte store and existing-key table store; growth, insertion
 # and every error exit before any mutation. The PC is committed first so a
 # strict-heap barrier panic reports this instruction.
-(defn- emit-put [out k a c z key-expr val-expr]
+(defn- emit-put [out k a c z key-expr val-expr rec]
   (out "{ Bender nxds_ = s[" (s a) "]; Bender nxkey_ = " key-expr "; Bender nxval_ = " val-expr ";")
   (out "  bender_native_set_pc_inline(f, d->bytecode + " (s k) ");")
-  (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+  (when rec (out rec))
+  (out (if rec "  if (!nxrh_ && !NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&"
+         "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&"))
   (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
   (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
   (out "    NX_BOUNDARY(" (s k) ");")
@@ -151,10 +164,10 @@
     (= op 'len) (do (emit-len out k a c) true)
     (= op 'in) (do (emit-in out k a c z false) true)
     (= op 'inim) (do (emit-in out k a c z true) true)
-    (= op 'get) (do (emit-get out k a c z) true)
+    (= op 'get) (do (emit-get out d k ins a c z) true)
     (= op 'geti) (do (emit-geti out k a c z) true)
-    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]")) true)
-    (= op 'puti) (do (emit-put out k a c z (string "bender_wrap_integer(" z ")") (string "s[" c "]")) true)
+    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]") (record-arm :put d k ins)) true)
+    (= op 'puti) (do (emit-put out k a c z (string "bender_wrap_integer(" z ")") (string "s[" c "]") nil) true)
     # Pushes write the argument stack directly, where the bytecode would put
     # them; capacity and maxstack are checked first and a short stack exits at
     # this push so the VM grows it or raises.

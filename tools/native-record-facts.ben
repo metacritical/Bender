@@ -1,0 +1,22 @@
+# tools/native-record-facts.ben -- AI-authored (records step 9,
+# docs/internals/records-step9-design.md section 2.4). The one hook through
+# which facts about a receiver's record type reach the static site tables.
+#
+# v1 uses local facts only: the receiver slot's nearest writer in the same
+# block is a constructor call the binding table closed (a :record-ctor site
+# of type K). Facts only order and narrow a site table; every emitted entry
+# keeps its guard, even for a proven fact (design decision Q5).
+#
+# Later, S2 (docs/internals/static-analysis-handoff.md, "slot is record type
+# R") plugs in here through the facts sidecar, and nowhere else.
+
+(import ./native-gen-select :as gen-select)
+
+(defn record-site-types
+  "nil, or {:keys [type-index ...] :proven bool} for the record held by
+  `slot` at `pc` of definition `d`. `ctor-sites`: the binding table's
+  constructor sites (definition -> pc -> type index)."
+  [ctor-sites d pc slot]
+  (when-let [w (gen-select/nearest-writer (d :bytecode) pc slot)]
+    (when-let [ti (get (get ctor-sites d @{}) (w 0))]
+      {:keys [ti] :proven true})))

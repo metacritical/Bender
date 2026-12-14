@@ -8486,7 +8486,10 @@
       "src/core/gc_gen_verify.c"
       # AI-authored (records step 9): native record binding and site-table
       # support (appended last so no earlier code moves).
-      "src/core/record_native.c"])
+      "src/core/record_native.c"
+      # AI-authored (records step 9): the GC's young record shape for native
+      # keyed constructors.
+      "src/core/gc_young_record.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

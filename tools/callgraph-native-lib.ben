@@ -533,6 +533,9 @@
   (if fib-frame (buffer/push-string cout ((fib-frame 'declaration) :value)) nil)
   (each e recursive-emits (buffer/push-string cout (e :decl)))
   (buffer/push-string cout "void native_init(BenderTable *env) {\n")
+  # AI-authored (records step 9): bind record site tables first, before
+  # bender_cfuns and the descriptor registry make native code reachable.
+  (buffer/push-string cout (native-record-init))
   (each k kernels
     (when (k :protected)
       (def id ((k :protected) :id))

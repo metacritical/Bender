@@ -1,0 +1,189 @@
+# tools/native-record-sst.ben -- AI-authored (records step 9,
+# docs/internals/records-step9-design.md section 2.2). Static site tables:
+# the C text of a record field read or store at a site whose key is a
+# constant keyword, placed before the site's existing path.
+#
+# A site's arm is taken only when the receiver is an abstract, the key is the
+# site's keyword (compared by identity against the keyword native_init bound
+# and rooted: descriptors attach structurally and do not pin keyword
+# constants, so the key is checked at run time), and the receiver's masked
+# header word equals the bound guard word of one of the site's candidate
+# types (at most four, declaration order). Anything else -- another type, an
+# unbound or refused type, a 64-bit integer past 2^53, a rejected numeric
+# store, a heap :value store under a live strict heap, a :value store into a
+# malloc-large record -- leaves the hit flag 0 with nothing changed, and the
+# site's existing path (probe, container path, VM boundary) decides, so the
+# VM's result and errors are kept.
+#
+# Loaded with `require` only for programs that use records.
+
+(import ./native-gen-select :as gen-select)
+(import ./native-record-bindings :as bindings)
+(import ./native-record-facts :as facts)
+(import ./bytecode-compat :as bc)
+
+(def max-candidates 4)
+
+(defn make
+  "SST state for a program's record types (bindings/record-types)."
+  [types]
+  (let [index (bindings/field-index types)
+        order (distinct (mapcat (fn [t] (t :fields)) types))
+        ids (reduce (fn [acc i] (put acc (order i) i)) @{} (range (length order)))]
+    @{:types types :index index :fields order :field-ids ids}))
+
+(defn declarations [st] (bindings/declarations (st :types) (st :fields)))
+
+(defn candidates
+  "The site table of field `f` for the receiver in `slot` at `pc` of `d`:
+  [[type-index offset kind] ...], the types a local fact names first (and
+  only those when more than four types have the field), or nil (no type has
+  the field, or more than four do and no fact narrows them)."
+  [st f &opt d pc slot]
+  (when-let [c (get (st :index) f)]
+    (let [fact (when d (facts/record-site-types (st :ctor-sites) d pc slot))
+          known (if fact (filter (fn [e] (has-value? (fact :keys) (e 0))) c) [])
+          others (filter (fn [e] (not (has-value? known e))) c)
+          ordered [;known ;others]]
+      (if (<= (length ordered) max-candidates) ordered
+        (unless (empty? known) known)))))
+
+# The keyword constant written to `slot` just before `pc`, as a field name.
+# Only a hint for the candidate list: the arm checks the key at run time.
+(defn key-field [d pc slot]
+  (when-let [w (gen-select/nearest-writer (d :bytecode) pc slot)]
+    (when (= (w 1) 'ldc)
+      (let [v (get (or (d :constants) []) ((w 2) 2))]
+        (when (keyword? v) (string v))))))
+
+(defn- guard-test [st f recv key]
+  (string "bender_checktype(" recv ", BENDER_ABSTRACT) && bender_record_native_same_key("
+          key ", nxr_kw_" (get (st :field-ids) f) ")"))
+
+(defn- load-text [kind slot out hit]
+  (cond
+    (= kind 10) (string "memcpy(&" out ", " slot ", sizeof(Bender)); " hit " = 1;")
+    (= kind 9) (string out " = bender_record_native_load_f64(" slot "); " hit " = 1;")
+    (string hit " = num_kind_load(" kind ", " slot ", 0, &" out ");")))
+
+(defn read-arm
+  "C text: when the site hits, `out` holds the field value and `hit` is 1.
+  Declares `hit` (int, 0). nil when the field has no site table."
+  [st f recv key out hit &opt d pc slot]
+  (when-let [cands (candidates st f d pc slot)]
+    (let [arms (map (fn [[ti off kind]]
+                      (string "if (BENDER_RECORD_SST_HIT(nxrg_, nxr_gw_" ti ")) { "
+                              (load-text kind (string "nxrp_ + " off) out hit) " }"))
+                    cands)]
+      (string "int " hit " = 0;\n"
+              "if (" (guard-test st f recv key) ") {\n"
+              "  const char *nxrp_ = (const char *) bender_unwrap_abstract(" recv ");"
+              " uint32_t nxrg_ = bender_record_guard(nxrp_);\n  "
+              (string/join arms "\n  else ") "\n}"))))
+
+(defn- store-text [ti off kind val hit]
+  (let [slot (string "nxrp_ + " off)]
+    (cond
+      (= kind 10) (string "if (BENDER_RECORD_SST_HIT(nxrg_, nxr_gwv_" ti ")) " hit
+                          " = bender_record_native_store_value(nxrp_, " off "u, " val ");")
+      (= kind 9) (string "if (BENDER_RECORD_SST_HIT(nxrg_, nxr_gw_" ti ")) { if (bender_checktype(" val
+                         ", BENDER_NUMBER)) { double nxrd_ = bender_unwrap_number(" val
+                         "); memcpy(" slot ", &nxrd_, sizeof nxrd_); " hit " = 1; } }")
+      (string "if (BENDER_RECORD_SST_HIT(nxrg_, nxr_gw_" ti ")) " hit " = num_kind_store(" kind ", " slot
+              ", 0, " val ") == NUM_KIND_OK;"))))
+
+(defn store-arm
+  "C text: when the site hits, the value is stored (with its barrier) and
+  `hit` is 1; otherwise nothing changed. The caller commits the PC first.
+  Declares `hit`. nil when the field has no site table."
+  [st f recv key val hit &opt d pc slot]
+  (when-let [cands (candidates st f d pc slot)]
+    (let [arms (map (fn [[ti off kind]] (store-text ti off kind val hit)) cands)]
+      (string "int " hit " = 0;\n"
+              "if (" (guard-test st f recv key) ") {\n"
+              "  char *nxrp_ = (char *) bender_unwrap_abstract(" recv ");"
+              " uint32_t nxrg_ = bender_record_guard(nxrp_);\n  "
+              (string/join arms "\n  else ") "\n}"))))
+
+# ---- light-frame hooks (tools/native-gen-frame.ben, native-gen-ops.ben) ----
+
+(defn container-arm
+  "callk / call1 of a record receiver with a keyword: the arm that fills
+  nxco_ (hit flag nxrh_), or nil."
+  [st d k ins op]
+  (let [z (ins 3)
+        f (if (= op 'callk)
+            (let [v (get (or (d :constants) []) z)] (when (keyword? v) (string v)))
+            (key-field d k z))]
+    (when f
+      (read-arm st f "nxcv_" "nxarg_[0]" "nxco_" "nxrh_" d k (ins 2)))))
+
+(defn get-arm
+  "get with a keyword key slot: the arm that fills nxro_ (flag nxrh_), or nil."
+  [st d k ins]
+  (when-let [f (key-field d k (ins 3))]
+    (when-let [arm (read-arm st f "nxds_" "nxkey_" "nxro_" "nxrh_" d k (ins 2))]
+      (string "Bender nxro_;\n" arm))))
+
+(defn put-arm
+  "put with a keyword key slot: the store arm (flag nxrh_), or nil."
+  [st d k ins]
+  (when-let [f (key-field d k (ins 2))]
+    (store-arm st f "nxds_" "nxkey_" "nxval_" "nxrh_" d k (ins 1))))
+
+# ---- loop-executor hooks (tools/loop-executor-record.ben, C5) ----
+
+(defn- ins-at [d k] ((d :bytecode) k))
+
+(defn loop-get-arm
+  "A loop executor's `get` with a keyword key slot: the arm that stores the
+  hit into s[A] and leaves an `else` before the site's chain, or nil."
+  [st d k]
+  (let [ins (ins-at d k)]
+    (when (= 'get (bc/canonical-op (ins 0)))
+      (when-let [arm (get-arm st d k ins)]
+        (string arm "\nif (nxrh_) s[" (ins 1) "] = nxro_; else")))))
+
+(defn loop-put-arm
+  "A loop executor's `put` with a keyword key slot: the store arm (flag
+  nxrh_), or nil."
+  [st d k]
+  (let [ins (ins-at d k)]
+    (when (= 'put (bc/canonical-op (ins 0)))
+      (put-arm st d k ins))))
+
+(defn loop-call-arm
+  "The call ladder's abstract case of a callk / call1 with a keyword: the
+  arm that fills nxro_ (flag nxrh_, declared), or nil."
+  [st d k argv0]
+  (let [ins (ins-at d k)
+        op (bc/canonical-op (ins 0))
+        f (case op
+            'callk (let [v (get (or (d :constants) []) (ins 3))] (when (keyword? v) (string v)))
+            'call1 (key-field d k (ins 3))
+            nil)
+        arm (when f (read-arm st f "nxcallee_" argv0 "nxro_" "nxrh1_" d k (ins 2)))]
+    (when arm
+      (string "    Bender nxro_; int nxrh_ = 0;\n    if (nxargc_ == 1) {\n" arm
+              "\n    nxrh_ = nxrh1_; }"))))
+
+(defn hooks-for
+  "The hooks the emitters read through (dyn :native-record-sst), or nil when
+  the program defines no record type: :declarations (the record section of
+  native.c), :init (native_init's bind call) and the light-frame arms."
+  [defs]
+  (let [types (bindings/record-types defs)]
+    (unless (empty? types)
+      (let [st (make types)
+            ctors (bindings/ctor-sites defs types)]
+        (put st :ctor-sites ctors)
+        {:declarations (declarations st)
+         :ctor-sites ctors
+         :init "    nxr_bind_all();\n"
+         :state st
+         :container (fn [d k ins op] (container-arm st d k ins op))
+         :get (fn [d k ins] (get-arm st d k ins))
+         :put (fn [d k ins] (put-arm st d k ins))
+         :loop-get (fn [d k] (loop-get-arm st d k))
+         :loop-put (fn [d k] (loop-put-arm st d k))
+         :loop-call (fn [d k argv0] (loop-call-arm st d k argv0))}))))

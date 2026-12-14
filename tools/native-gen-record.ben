@@ -1,0 +1,96 @@
+# tools/native-gen-record.ben -- AI-authored (records step 8 and step 9;
+# docs/internals/records-step9-design.md section 1.4). Record construction in
+# light-frame bodies: the dynamic tail constructor (moved verbatim from
+# native-gen-alloc.ben) and the keyed constructor of a call site the binding
+# table closed (:record-ctor, tools/native-record-bindings.ben). Admit before
+# poll (admission has no effects, so a refusal exits at the call and the VM
+# redoes poll and call), poll, construct, root the record in a frame slot, then
+# the VM's GC check (nf_gate). (No gensym-producing macros: this module is
+# always loaded; see native-gen-select.ben.)
+
+(defn- s [x] (string x))
+
+# AI-authored (records): a record type called with its fields in tail
+# position, the pushed values as arguments. Admission proves the VM's call
+# (bender_record_new) cannot raise; anything else exits before any effect
+# and the VM raises with its own message and stack. Poll first, like the
+# array/new-filled constructor, then build with the VM's constructor into
+# nxco_ (the arguments stay rooted on the fiber stack). The record is then
+# rooted in the dead callee slot `c` and the GC check runs, because light
+# callers skip the check after a light call returns.
+(defn emit-record-ctor [out k c]
+  (out "  extern const void *bender_record_native_ctor_admit(Bender, int32_t, const Bender *);")
+  (out "  extern Bender bender_record_native_ctor_new(const void *, int32_t, const Bender *);")
+  (out "  int32_t nxrn_ = f->stacktop - f->stackstart; const Bender *nxra_ = f->data + f->stackstart;")
+  (out "  const void *nxrd_ = bender_record_native_ctor_admit(nxcv_, nxrn_, nxra_);")
+  (out "  if (!nxrd_) NX_BOUNDARY(" (s k) ");")
+  (out "  if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+  (out "  nxco_ = bender_record_native_ctor_new(nxrd_, nxrn_, nxra_);")
+  (out "  s = f->data + f->frame; s[" (s c) "] = nxco_; f->stacktop = f->stackstart;")
+  (out "  nf_gate(cx); s = f->data + f->frame; nxco_ = s[" (s c) "];"))
+
+# The record type `ti` of the program (records step 9 site tables).
+(defn- record-type [ti]
+  (get (((dyn :native-record-sst) :state) :types) ti))
+
+# Numeric validation of the pushed arguments against the statically known
+# kinds (bender_record_native_ctor_admit's scratch stores); "" for an
+# all-:value type. (Only gensym-free forms in this always-loaded module:
+# let, if, map, filter, string/join; see native-gen-select.ben.)
+(defn- validation [{:kinds kinds}]
+  (string/join
+    (map (fn [i]
+           (let [kind (kinds i)]
+             (if (> kind 7)
+               (string " && bender_checktype(nxra_[" i "], BENDER_NUMBER)")
+               (string " && num_kind_store(" kind ", &nxsc_, 0, nxra_[" i "]) == NUM_KIND_OK"))))
+         (filter (fn [i] (not= 10 (kinds i))) (range (length kinds))))))
+
+# One birth store at the bound offset (validated argument; no barrier: the
+# record is new and young).
+(defn- birth-store [i kind off]
+  (let [slot (string "nxyp_ + " off)]
+    (cond
+      (= kind 10) (string "memcpy(" slot ", &nxra_[" i "], sizeof(Bender));")
+      (= kind 9) (string "{ double nxbd_ = bender_unwrap_number(nxra_[" i "]); memcpy(" slot ", &nxbd_, sizeof nxbd_); }")
+      (string "(void) num_kind_store(" kind ", " slot ", 0, nxra_[" i "]);"))))
+
+(defn- birth-stores [{:kinds kinds :offsets offs}]
+  (string/join (map (fn [i] (string "        " (birth-store i (kinds i) (offs i)) "\n"))
+                    (range (length kinds)))))
+
+# `(Name a b ...)` at a call site closed by the binding table: guard the
+# callee's descriptor (a miss takes the dynamic admission), validate, poll,
+# build, root, GC check. A non-record callee, a wrong arity or a rejected
+# argument exits before any effect and the VM raises. `tail`: return the
+# record (rooted in the dead callee slot) instead of storing it.
+(defn emit-keyed-ctor [out k ins {:key ti} tail]
+  (let [t (record-type ti)
+        n (length (t :kinds))
+        c (if tail (ins 1) (ins 2))
+        dst (if tail c (ins 1))
+        valid (validation t)
+        desc (string "nxr_desc_" ti)]
+    (out "{ Bender nxcv_ = s[" (s c) "];")
+    (out "  if (f->stack_overflowed || f->stacktop > f->maxstack || f->stacktop - f->stackstart != " (s n) ") NX_BOUNDARY(" (s k) ");")
+    (out "  { const Bender *nxra_ = f->data + f->stackstart; const void *nxrd_ = NULL;")
+    (out "    if (" desc " && bender_record_native_type_desc(nxcv_) == " desc ") {")
+    (if (= valid "")
+      (out "      nxrd_ = " desc ";")
+      (out "      union { uint64_t u; double f; } nxsc_; (void) nxsc_;\n"
+           "      if (1" valid ") nxrd_ = " desc ";"))
+    (out "    } else nxrd_ = bender_record_native_ctor_admit(nxcv_, " (s n) ", nxra_);")
+    (out "    if (!nxrd_) NX_BOUNDARY(" (s k) ");")
+    (out "    if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
+    (out "    { Bender nxco_;")
+    # AI-authored (records step 9, C4): a hit of the site's own type is born
+    # inline on the young cursor (the GC-owned shape decides; NULL declines)
+    # with its fields stored at the bound offsets; anything else takes the
+    # runtime constructor.
+    (out "      char *nxyp_ = nxrd_ == " desc " ? (char *) bender_native_young_record(f, cx->ytop, &nxr_ys_" (s ti) ") : NULL;")
+    (out "      if (nxyp_) {")
+    (out (birth-stores t) "        nxco_ = bender_wrap_abstract(nxyp_);")
+    (out "      } else nxco_ = bender_record_native_ctor_new(nxrd_, " (s n) ", nxra_);")
+    (out "      s = f->data + f->frame; s[" (s dst) "] = nxco_; f->stacktop = f->stackstart; } }")
+    (out "  nf_gate(cx); s = f->data + f->frame;")
+    (out (if tail (string "  NF_RET_VALUE(s[" (s c) "]); }") "}"))))

@@ -29,6 +29,7 @@ static Bender define_type(const char *src) {
     return out;
 }
 
+#ifdef BENDER_TEST_RECORD_SLOW
 static void test_slow(void) {
     const void *desc = (const void *) 1;
     int32_t large = 7;
@@ -39,6 +40,7 @@ static void test_slow(void) {
     checks++;
 }
 
+#else
 static void test_bind(void) {
     const void *desc = NULL, *desc2 = NULL;
     int32_t large = -1;
@@ -146,6 +148,8 @@ static void test_guard(void) {
     bender_gcunroot(r);
     checks++;
 }
+
+#endif
 
 int main(void) {
     assert(!bender_init());

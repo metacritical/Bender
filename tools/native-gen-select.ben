@@ -86,6 +86,13 @@
 (defn- anf-cfunction? [v]
   (if (cfunction? v) (= (string v) "<cfunction array/new-filled>") false))
 
+# AI-authored (records step 9): the record type index of a constructor call
+# site closed by a module binding, from (dyn :native-record-ctors) (set only
+# for programs with records), or nil.
+(defn- record-ctor-key [d pc]
+  (when-let [t (dyn :native-record-ctors)]
+    (get (get t d @{}) pc)))
+
 # Classify the call-like instruction at `pc`. Returns a table
 # {:kind :self|:const|:ctor|:container :tail bool :target id} or a string
 # (the reason it is not closed).
@@ -110,6 +117,10 @@
         # per-call descriptor guard as a constant.
         (if (= wop 'ldu) (number? (get cmap pc)) false)
         @{:kind :const :tail tail :target (get cmap pc)}
+        # AI-authored (records step 9): a record constructor through a
+        # module binding (tools/native-record-bindings.ben), guarded per call.
+        (record-ctor-key d pc)
+        @{:kind :record-ctor :tail tail :key (record-ctor-key d pc)}
         (function? v)
         (do
           (def tid (get cmap pc))

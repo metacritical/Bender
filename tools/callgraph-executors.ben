@@ -119,6 +119,12 @@
         (put out pc tid))))
   out)
 
+# AI-authored (records step 9): native_init's record bind call, "" when the
+# last emitted program has no record types (callgraph-native-lib.ben).
+(var- record-sst-current nil)
+(defn native-record-init []
+  (if record-sst-current (record-sst-current :init) ""))
+
 (defn emit-executors
   `Select and emit Tier-B executors into cout and write their manifests
   under outdir. Returns the emitted ids. The full tier is the default of
@@ -131,6 +137,7 @@
   # exact duplicate descriptors are emitted once, and the runtime registry
   # resolves attachment by exact validation, never by name.
   (def executors @[])
+  (set record-sst-current nil)
   (def regions (if (array-regions-enabled?) (array-region-module "native-array-regions.ben") nil))
   (def clip (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP"))
                           (array-region-module "native-array-clip.ben") nil) nil))
@@ -537,9 +544,15 @@
     (when (get native-direct-names lnm) (put light-taken id true)))
   (def light-roots @{})
   (each id executors (put light-roots id true))
+  # AI-authored (records step 9): the record binding table (static site
+  # tables, keyed constructors); nil without record types.
+  (def record-sst (record-lower/sst-hooks defs))
+  (def record-ctors-before (dyn :native-record-ctors))
+  (setdyn :native-record-ctors (if record-sst (record-sst :ctor-sites) nil))
   (def light-plan (native-gen/select {:defs defs :call-map call-map :taken light-taken
                                       :roots light-roots
                                       :primitive? loop-executor/primitive-constant?}))
+  (setdyn :native-record-ctors record-ctors-before)
   (def light-set @{})
   (each id (light-plan :ids)
     (def ld ((get defs id) :d))
@@ -567,9 +580,16 @@
   # the light tier's tail record constructor too (native-gen-alloc.ben).
   (def records-used (record-lower/program-uses-records? defs))
   (def records-before (dyn :native-records))
+  # AI-authored (records step 9): record static site tables, bound in
+  # native_init (native-record-init); nil without record types.
+  (set record-sst-current record-sst)
+  (when record-sst (buffer/push-string cout (record-sst :declarations)))
+  (def record-sst-before (dyn :native-record-sst))
+  (setdyn :native-record-sst record-sst)
   (setdyn :native-records records-used)
   (buffer/push-string cout (native-gen/emit-section light-plan defs loop-executor/primitive-constant?))
   (setdyn :native-records records-before)
+  (setdyn :native-record-sst record-sst-before)
   (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
                                        array-region-module))
   (each id executors
@@ -599,6 +619,7 @@
                     :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
                     :native-call-targets (vm-call-targets id ffi-alias-names)
                     :native-records records-used
+                    :native-record-sst record-sst
                     :native-strip-calls (if strip-resolver (strip-resolver id) nil)]
           (loop-executor/emit id (info :d)
                             (get cont-by-key (get executor-keys id))
