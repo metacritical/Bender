@@ -165,7 +165,7 @@ strong-tier review required before implementation, per the handoff.
 | Known-call (`native_known_call.c:19`) | inherits continuation hook via `bender_native_call_enter` delegation | same | same |
 | Pure leaves | existing `bender_native_leaf_observe` (generalized by recorder wrapper) | call+return already | unchanged |
 | Task priming | existing `bender_profile_task_call` | unchanged | unchanged |
-| Region gates: spec, array-scan, fib-rec, fib-frame, rec-admit, private (`native_private.c:112`) | lift = evidence holes only (current function already recorded upstream); decision per site | holes documented | receiver holes change strip/field-read choices (guard-backed, panel-diffed) |
+| Region gates: spec, array-scan, fib-rec, fib-frame, rec-admit, private | keep the existing profile refusals pending per-region accounting and merit | see audit below | some recursive regions bypass exact evidence, including calls beneath the current function |
 | Cfunction fusions: fill, format-fusion | lift freely — VM never profiles these cfunctions; no recorder needed | none needed | perf decision only |
 | Native return pop (`native_return.c:43`) | lift + record return after pop-store (else every continuation bounces at return — decides whether the tier stops churning) | return mask | allocation-on-miss entry creation under recorder wrapper |
 | Auto-JIT leaf (`vm_native_attach.h:210`) | **stay refused** (JIT code records nothing) | — | unchanged |
@@ -200,6 +200,67 @@ double-count; XEP resume must not recount; direct-edge and
 continuation profiled counts exact; worker light-call rows;
 signature-sum validation on the 11-program panel with decision
 diffs documented.
+
+### Six-region admission probe
+
+AI-authored audit at `83d2ec789`. Removing all six refusals together
+produced no instruction improvement over Phase C step 4: binarytrees
+22.73 G profiled / 13.40 G unprofiled (69.6% overhead), LRU
+135.18 G / 91.29 G (48.1%), with matching output in each pair.
+The probe passed four PGO/recorder suites, the 542-case golden and
+known-call checks. Those tests did not compare evidence inside the
+newly admitted regions.
+
+- `native_fib_frame.c` installs and pops child frames directly. The
+  child calls, argument signatures, and returns bypass the boundary
+  recorder; the root's prior observation does not cover them.
+- `native_fib_rec.c` and generated recursion admitted by
+  `native_rec_admit.c` also hide recursive transitions, including
+  successful child calls that remain on the C stack until an exit.
+- `native_array_scan.c` specializes an array `CALL_1`, bypassing
+  the original receiver, and batches the loop's branch sites.
+  Speculative regions (`native_spec.c`) also need a per-opcode
+  comparison wherever generated code handles a profiled site.
+- The private call delegates to `bender_native_call_enter`; the
+  generated private leaf exits at the original return boundary.
+  That shape does not share the recursive paths' hidden calls.
+  A focused private-path comparison would be needed to lift its
+  refusal independently.
+
+None of the six lifts qualified. The original experiment remains
+in `feature/static-analysis` at base `83d2ec789` as a working-tree
+diff, also backed up in the local handoff.
+
+The verified eight-row PGO smoke exposed an actual consumer change.
+`randn!` has 1,200,000 calls in the two-run merged profile, but
+`:receivers[0]` is `nil` at its array `CALL_I`. With no profile,
+`container-read-call?` uses the structural candidate and admits entry PC
+0; a present receiver vector with a hole suppresses that candidate.
+The cold/trained `native.c` diff changes only `nx_13_mask`, from
+`0x1f8c7f07` to `0x1f8c7f06`. In an emission-only ablation, changing
+only that profile slot to `[:array]` restored the bit and changed no
+other generated line. Linking both outputs to the same image C and
+runtime, four alternating whole-process pairs gave 23.749 G →
+23.554 G instructions (−0.82%), 51.29 → 51.91 MiB peak RSS, and
+byte-identical replay stdout. This isolates the cost of the admission
+decision. The native array call bypasses the VM receiver hook, and
+sampling can also miss the site when it runs in the VM. In one
+interpreter-only observation of the same replay, `randn!` recorded
+600,000 calls with `[:array]` at PC 0 and `nil` at PC 6; the merged
+AOT profile showed the opposite receiver coverage at those two PCs.
+
+A second diagnostic reproduces the dump bias without native execution.
+Start profiling, call `(defn once [x] (if x 4 9))` once, and dump.
+Its single visited edge has count 1. Execute 20,000 loop iterations in
+another function and dump again: `once` still has `:calls 1`, but the
+same edge has reported count 16 (`:sampled 16`). The prefix was already
+exact. Adding these fields across profiles cannot recover that prefix
+after scaling. Separately, a loop with fourteen `GET`s and two jump
+events per iteration recorded only one receiver PC in 20,000 iterations.
+Moving the preceding warmup from 20,000 to 20,001 iterations changed the
+one visible PC from 41 to 35. A future change needs distinct prefix
+weights and a sampling scheme that avoids locking to periodic site
+streams. Local probe: `/private/tmp/bender-pgo-panel/build/p10-sample-periodic.ben`.
 
 ## Gates
 

@@ -75,3 +75,35 @@ gated on T2-fix), P10 Phase C step 5 (inline/helper/alias/region
 lifts), P6 C-PGO, P3 JIT profile reads, P5 unboxing/inlining,
 P7 shared facts sidecar, P4 deopt (blocked on Goose #9), P9
 SBCL/Stalin comparison (SBCL now tracked in the panel).
+
+## Follow-up: verified PGO and matrix contracts
+
+The AI-authored panel repair (`c85b5a348`) pairs native PGO with the
+hard no-JIT cold build. The smoke run recorded two observations with
+the same binary and cache, published one replayable workload, and
+installed the image only after the interpreter and candidate emitted
+identical 7,067,134-byte stdout streams. With collection suppressed,
+an explicitly requested PGO arm failed without timing an untrained
+image. A subsequent rebuild reused that workload and re-passed replay
+with the manifest unchanged. The extended suite still has no PGO column.
+
+The current stock matrix port uses ordered CPU linalg. In a separate
+warm-phase diagnostic at the same runtime tip, Bender's median input
+generation took 7.27 ms and product plus first-cell read took 114.76 ms;
+Julia's were 0.97 and 45.28 ms. The host was under load and stock RNG
+streams differ. The multiply phase accounts for most of this observed
+gap. The historical shared-OpenBLAS diagnostic used a different path.
+
+A second diagnostic used the same two prebuilt 1000×1000 Float64
+operands in both languages. Bender's exact CPU product and a Julia
+non-fused increasing-`k` left fold emitted byte-identical 8,000,000-byte
+results. Julia BLAS used a different accumulation order (maximum scaled
+error `4.08e-15` against the exact result). The diagnostic establishes
+the numerical distinction between the stock contracts.
+
+Receipts under `/private/tmp/bender-pgo-panel/build/`: `p8-smoke-stdout/`,
+`p8-no-evidence-both/`, `matrix-stock-*.csv`, and `matrix-matched-*.csv`.
+The shared-input SHA-256 is
+`6877ade4f36e1735e73da3e99cab08257cebfb2f6940b36921e44c0651054edf`;
+the exact product SHA-256 is
+`6cb96c927a2c4a9a863023da4121da6d44e16a0f8d158806d77cfd2d55bab3fc`.
