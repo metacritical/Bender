@@ -321,9 +321,13 @@ static int bender_gen_mark_child(void *ctx, BenderGCObject *holder, BenderGCObje
     return 0;
 }
 
-static void bender_gen_mark_entries(BenderGCObject **entries, size_t n) {
+/* Trace the children of every entry of a log vector. AI-authored (5.4
+ * review fix 2): the vector and its count are re-read on every step, since
+ * marking runs abstract gcmark hooks, which may store through the barrier
+ * and so append to (and reallocate) ss->rem while it is walked. */
+static void bender_gen_mark_entries(BenderGCObject ***entries, const size_t *n) {
 #ifndef BENDER_GEN_TEST_NO_LOG_TRACE
-    for (size_t i = 0; i < n; i++) bender_gen_each_child(entries[i], bender_gen_mark_child, NULL);
+    for (size_t i = 0; i < *n; i++) bender_gen_each_child((*entries)[i], bender_gen_mark_child, NULL);
 #else
     (void) entries;
     (void) n;
@@ -339,9 +343,9 @@ static void bender_gen_mark_entries(BenderGCObject **entries, size_t n) {
 BENDERGC_PRIVATE void bender_gen_minor_mark(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss || !bender_vm.gc_minor_phase) return;
-    bender_gen_mark_entries(ss->rem_work, ss->rem_work_count);
+    bender_gen_mark_entries(&ss->rem_work, &ss->rem_work_count);
     if (!bender_vm.gc_gen_minor) {
-        bender_gen_mark_entries(ss->rem, ss->rem_count);
+        bender_gen_mark_entries(&ss->rem, &ss->rem_count);
         return;
     }
 #ifndef BENDER_GEN_TEST_NO_ROOT_CONTAINER
