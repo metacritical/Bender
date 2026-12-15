@@ -9,6 +9,72 @@
 #pragma STDC FENV_ACCESS ON
 static uint32_t seed = 1776;
 static uint32_t draw(void) { return seed = seed * 1664525u + 1013904223u; }
+
+#ifdef BENDER_DIRECT_X86
+/* glibc FE_ALL_EXCEPT excludes the denormal-operand sticky bit. Read
+ * all six exception bits from each unit independently. */
+static unsigned fp_status(void) {
+    unsigned short x87;
+    unsigned mxcsr;
+    __asm__ volatile("fnstsw %0; stmxcsr %1" : "=m"(x87), "=m"(mxcsr));
+    return ((x87 & 63u) << 8) | (mxcsr & 63u);
+}
+
+static void fp_clear(void) {
+    unsigned mxcsr;
+    __asm__ volatile("fnclex; stmxcsr %0" : "=m"(mxcsr));
+    mxcsr &= ~63u;
+    __asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
+}
+
+static void x86_seed_status(void) {
+    unsigned mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+    mxcsr |= 2u;
+    __asm__ volatile("ldmxcsr %0; fldz; fldz; fdivp; fstp %%st(0)"
+                     : : "m"(mxcsr) : "st");
+    assert(fp_status() == 0x102u);
+}
+
+static void x86_subnormal_refusals(void) {
+    uint32_t words[AJ_MIN_OPS + 1];
+    /* A minimum normal live-in times 0.5 is an exact subnormal, read
+     * by the following add. The other case starts with a subnormal. */
+    words[0] = JOP_MULTIPLY | (1u << 24);
+    for (unsigned i = 1; i < AJ_MIN_OPS; ++i) words[i] = JOP_ADD_IMMEDIATE;
+    words[AJ_MIN_OPS] = JOP_RETURN;
+    BenderFuncDef def = {
+        .bytecode = words, .bytecode_length = AJ_MIN_OPS + 1, .slotcount = 2,
+        .arity = 2, .min_arity = 2, .max_arity = 2
+    };
+    Bender frame[2] = {bender_wrap_number(0x1p-8), bender_wrap_number(0.5)};
+    for (unsigned i = 1; i < AJ_HOT; ++i) assert(!aj_enter(&def, frame));
+    assert(aj_enter(&def, frame) == AJ_MIN_OPS);
+    assert(frame[0].u64 == bender_wrap_number(0x1p-9).u64);
+
+    const uint64_t bias = (uint64_t)BENDER_DOUBLE_OFFSET << 32;
+    const uint64_t rejected[] = {UINT64_C(2), UINT64_C(0x0010000000000000)};
+    for (unsigned i = 0; i < sizeof rejected / sizeof rejected[0]; ++i) {
+        Bender before[2] = {{.u64 = bias + rejected[i]}, bender_wrap_number(0.5)};
+        for (int seeded = 0; seeded < 2; ++seeded) {
+            memcpy(frame, before, sizeof frame);
+            fp_clear();
+            assert(!fp_status());
+            if (seeded) x86_seed_status();
+            unsigned status = fp_status();
+            assert(!aj_enter(&def, frame));
+            assert(fp_status() == status);
+            assert(!memcmp(frame, before, sizeof frame));
+        }
+    }
+    fp_clear();
+    puts("IA-32 warm leaf refused both subnormal cases with frame and sticky bits intact");
+}
+#else
+static unsigned fp_status(void) { return (unsigned)fetestexcept(FE_ALL_EXCEPT); }
+static void fp_clear(void) { feclearexcept(FE_ALL_EXCEPT); }
+#endif
+
 int main(void) {
     unsigned admitted = 0;
     for (unsigned trial = 0; trial < 512; ++trial) {
@@ -19,9 +85,13 @@ int main(void) {
             input[i] = bender_wrap_number(((int)(draw() % 65) - 32) * 0.125);
         }
         input[2] = bender_wrap_number(-0.0);
+#ifdef BENDER_DIRECT_X86
+        input[3] = bender_wrap_number(0x1p-8);
+#else
         input[3] = bender_wrap_number(0x1p-1074);
+#endif
         memcpy(ref, input, sizeof ref);
-        feclearexcept(FE_ALL_EXCEPT);
+        fp_clear();
         for (unsigned k = 0; k < n; ++k) {
             unsigned op = draw() % 3, d = draw() >> 29, a = draw() >> 29, b = draw() >> 29;
             words[k] = (d << 8) | (a << 16) | (b << 24) |
@@ -37,16 +107,17 @@ int main(void) {
             ref[d] = bender_wrap_number(op == 0 ? x + y : op == 1 ? x - y : x * y);
         }
         words[n] = JOP_RETURN | (words[n-1] & 0xff00u);
-        int flags = fetestexcept(FE_ALL_EXCEPT);
+        unsigned flags = fp_status();
         unsigned inputs = 0;
         int count = aj_translate(words, n, 8, 8, &inputs, NULL, code);
         if (!count) continue;
         ++admitted;
         AJLeaf jit = aj_seal(code, count * sizeof(*code));
         assert(jit);
-        feclearexcept(FE_ALL_EXCEPT);
+        fp_clear();
+        assert(aj_guard(inputs, input, 0));
         jit(input);
-        assert(fetestexcept(FE_ALL_EXCEPT) == flags);
+        assert(fp_status() == flags);
         assert(!memcmp(ref, input, sizeof ref));
         munmap((void *)jit, (size_t)sysconf(_SC_PAGESIZE));
         words[n/2] |= 0x80;
@@ -69,6 +140,9 @@ int main(void) {
     assert(!fesetround(FE_DOWNWARD));
     assert(!aj_fp_default());
     assert(!fesetround(FE_TONEAREST));
+#ifdef BENDER_DIRECT_X86
+    x86_subnormal_refusals();
+#endif
     printf("%u whole-frame comparisons passed\n", admitted);
     return 0;
 }

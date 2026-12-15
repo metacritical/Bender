@@ -137,11 +137,16 @@ cdecl, SSE2 and two temporaries plus an XMM2 boxing bias. The guard rejects
 tags before subtracting the high-word bias. The encoder unboxes both
 operands with integer subtraction and reboxes every result before storing;
 `FLT_EVAL_METHOD` must be zero, excluding mixed or extended evaluation.
-The i386 ABI can still pass double returns through ST(0), so the guard also
-checks the x87 control word. The loop test unmasks just the x87 denormal
-trap and verifies that a warm plan declines a preboxed subnormal without
-changing any frame word. Both x86 paths require normal MXCSR controls;
-sticky flags may be set. ARM64 uses D16 for exact integer conversion.
+The i386 ABI can still pass double returns through ST(0), where loading a
+subnormal sets the x87 denormal sticky bit even with the trap masked. The
+guard checks the x87 control word and admits only live-ins that are multiples
+of `2^-8` (including both zero signs). The existing exponent bound then
+keeps every nonzero intermediate at least `2^-1016`. Other IA-32 inputs,
+including ordinary fractional values off that grid, run in the VM.
+The loop test checks refusal of a preboxed subnormal with traps masked and
+refusal of normal inputs with only the x87 denormal trap unmasked. Both x86
+paths require normal MXCSR controls; sticky flags may be set. ARM64 uses
+D16 for exact integer conversion.
 
 `make test-direct-jit-i386` needs a host C compiler, Python 3 and the
 `unicorn==2.1.4` Python package. It exercises the production IA-32 encoder
@@ -150,7 +155,8 @@ stack balance, callee-saved registers and surrounding memory. It does not
 test a 32-bit runtime, compiler installation, OS page protection or speed.
 The earlier raw-double test at `4d680db13` missed the NANBOX_32 bias.
 The boxed oracle fails that revision. The host driver also checks guard
-decisions on tags, both zero signs, the magnitude boundary and nonfinite inputs.
+decisions on tags, both zero signs, the `2^-8` grid, the magnitude boundary
+and nonfinite inputs.
 Native Linux i386 qualification requires a matching SSE2 compiler and C
 library (e.g. a compiler wrapper supplying `-m32 -msse2 -mfpmath=sse`).
 
@@ -162,6 +168,11 @@ CLI with GCC's i686 cross-compiler and SSE2 scalar math, then runs the
 ELF32 CLI with `qemu-i386 -L /usr/i686-linux-gnu`. It compares the leaf
 fixture's output with `--no-jit`, requires actual `backend=x86` entries
 and guard misses, and checks the whole-frame and running-loop oracles.
+The IA-32 frame oracle reads the six sticky bits in x87 status and MXCSR
+separately, since glibc `FE_ALL_EXCEPT` omits the denormal operand bit.
+It also checks that a warmed leaf refuses both a subnormal live-in and
+normal live-ins that would produce and consume an exact subnormal. Refusal
+must preserve the entire frame and both clear and pre-seeded sticky status.
 It requires admission with `-mfpmath=sse` and refusal with
 `-mfpmath=sse+387`, checking the compiler's evaluation method in both
 arms so the negative control cannot silently turn into SSE. To run it on a separate Git

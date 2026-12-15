@@ -74,7 +74,24 @@ static inline int aj_x86_input_ok(uint64_t box, uint64_t limit) {
     const uint64_t bias = (uint64_t)BENDER_DOUBLE_OFFSET << 32;
     /* Reject tags first. Unbias with integer arithmetic: examining a
      * rejected slot must not change the floating-point status flags. */
-    return box >= bias && ((box - bias) & UINT64_C(0x7fffffffffffffff)) <= limit;
+    if (box < bias) return 0;
+    uint64_t magnitude = (box - bias) & UINT64_C(0x7fffffffffffffff);
+    if (!magnitude) return 1;
+    /* An out-of-line i386 unwrap loads into ST(0), where even masked
+     * subnormal operands set the x87 denormal sticky bit. Keep both
+     * live-ins and intermediates normal or zero without touching FP state.
+     *
+     * Require multiples of 2^-8. In aj_encode, count one input unit
+     * per live-in and zero for an integer immediate. Addition/subtraction
+     * take the maximum unit count; multiplication sums it. The exact
+     * result is then a multiple of 2^(-8 * units), and binary64 rounding
+     * preserves that grid. The existing magnitude exponent starts at
+     * 8 or 32 and is at least 8 * units for every operation, so its
+     * 1023 cap admits at most 127 units (minimum quantum 2^-1016). */
+    if (magnitude > limit || magnitude < UINT64_C(0x3f70000000000000)) return 0;
+    unsigned exponent = (unsigned)(magnitude >> 52);
+    unsigned fraction_bits = 52 + (1023 - 8) - exponent;
+    return !(magnitude & ((UINT64_C(1) << fraction_bits) - 1));
 }
 #else
 enum { AJ_CODE_WORDS = (8 + 16 * 5 + 23 * AJ_OPS + 4) / 4 };
