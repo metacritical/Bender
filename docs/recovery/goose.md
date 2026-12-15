@@ -23,13 +23,54 @@ bash bench/micro/extended/records-compare.sh "$PWD" check nbody </dev/null
 bash bench/micro/extended/records-compare.sh "$PWD" bench nbody </dev/null
 ```
 
-Focused strip and native-record checks passed. The comparison script
-discards stdout; verify output separately against the extended oracles
-before trusting its counters. Repeat bench three times and log both
-variants in native and VM modes. Require **≤33G native nbody-records**,
-proof the strips executed, no changed numerical answers and an explanation
-for any >3% instruction or RSS increase. Repeat with binarytrees,
-merkletrees and LRU. C6 does not depend on B2.
+**Native N-body gate passed at `b85271481`.** The 2026-12-15 AI-run
+comparison used a clean `baa58271b` control, rather than the earlier
+169.6G historical reading. Both toolchains used the same inputs and byte
+oracles on Darwin arm64, one thread, lanes off, no profiling or JIT.
+All 32 outputs matched: four implementations × two compilers × one
+1,000-step check and three 8,000,000-step bench runs. Whole-process medians:
+
+| Native implementation | Instructions base → tip | Peak RSS bytes base → tip |
+|---|---:|---:|
+| Records | 171,484,013,115 → 29,992,951,531 | 11,534,336 → 11,567,104 |
+| Array | 27,440,709,860 → 27,466,066,438 | 11,616,256 → 11,517,952 |
+| Raw typed vectors | 770,712,984,859 → 771,087,243,153 | 11,583,488 → 11,370,496 |
+| Experimental columns | 803,435,425,458 → 803,587,692,392 | 11,993,088 → 11,960,320 |
+
+Records used **82.51% fewer instructions** at **+0.28% peak RSS**.
+All three readings were below the 33G limit. Each control moved by less
+than 0.1% in instructions. These are counters, not elapsed-time results.
+
+The quick `records-compare.sh` above discards stdout. For the checked
+comparison, use the separate harness from `c8c0761c5` as below. It selects
+each binary's own tools and the same fixture library for both sides.
+This does not require merging columns. Start from the repository root
+with fresh paths, Python 3.10+, a host C compiler and macOS `/usr/bin/time -l`:
+
+```sh
+root="$PWD/../c6-replay"
+mkdir "$root" || exit 1
+git worktree add --detach "$root/runner" c8c0761c5
+git worktree add --detach "$root/base" baa58271b
+git worktree add --detach "$root/tip" b85271481
+for arm in base tip; do
+  make -C "$root/$arm" -j2 NATIVE_EXECUTORS=1 </dev/null || exit 1
+  for size in check bench; do
+    repeats=1
+    if [ "$size" = bench ]; then repeats=3; fi
+    python3 -B "$root/runner/bench/micro/columns/measure.py" --mode native --suite nbody \
+      --bender "$root/$arm/build/bender" --size "$size" --repeats "$repeats" \
+      </dev/null >"$root/$arm-$size.json" || exit 1
+  done
+done
+```
+
+The original four JSON receipts are in the local recovery directory under
+`addenda/c6-b85271481/`. Inspect `trials` and `medians` for `records`;
+the harness's columns limits are unrelated to C6. Next witness strip
+entries in a separate diagnostic pass, run VM controls, and compare
+binarytrees, merkletrees and LRU. Require independent review, full tests
+and matched integration gates. C6 does not depend on B2.
 
 ## 3
 
