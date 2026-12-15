@@ -111,6 +111,34 @@ PC. Consecutive `push3; push2` can have separate scoped and global minor
 checks, with a different saved PC after the first exit. Compare the
 saved frame PC, original resume PC and pending arguments separately.
 
+**AI-authored follow-up `0e1d4e73f`** stages `59cd4b436` on `ab7a70b4d`.
+`29996091d` uses bit 2 in the existing frame contract for record writers
+with explicit pushes. Bit 1 still means a light frame. Keep the saved
+frame PC separate from the VM resume PC. Review cleared `NEXT`, partial
+strip exits, in-place latch refill, light VM exits and inline tail return
+at `a09c3721b`. Its `-O0` runtime passed 11 allowlist tests, native
+records, nine call-edge sites, GCC syntax checks and both verifier arenas.
+Do not promote its staging merge `60b299fae`: all six N-body strips
+compiled but the first `advance` nest never ran.
+
+`f2f8bd6c2` uses physical C-frame room instead of the logical safety
+margin and preserves the VM push for a fused tvec read at capacity 15.
+`a8470e50a` and `59cd4b436` preserve light `array/new-filled` header
+growth in record images. VM and both light entries collect at CALL PC 3
+with capacity 16 → 40 or 20 → 20. Both focused suites passed normally
+and with arena 0/1 verifiers; the live N-body probe requires 1,000
+executions of each outer `advance` loop, exact energies and zero refusals.
+Non-record binarytrees C matched `baa58271b` including three constructor
+sites. Check inline tail **entry** growth independently of return, then
+run the optimized gates and remeasure the panel. Rerun `make
+NATIVE_EXECUTORS=1 test-native-record </dev/null` and consult
+`git show 59cd4b436:docs/internals/records-step9-design.md`.
+
+Hold `3a88e3bb1` separately. Review found a destination-prefix write on
+format failure, a missing second CALL interrupt check and a forward jump
+past a result overwrite. Reconcile its prospective GC pressure predicate
+with 5.6's cached minor threshold before testing a combined runtime.
+
 ## 3
 
 **Stopped by design §11.** Preserve `cluster2/integration` at `c8c0761c5`.
@@ -205,6 +233,15 @@ checks in both modes. The broader deopt signoff is still open. Verify pending
 arguments across arithmetic, `pwrite`, branch joins, arity and zero-arg
 stack emptiness. Inspect emitted C for the two reproducers, then full tests,
 goldens, matched instructions/RSS and independent review.
+
+`3c0ee3a31` passed optimized deopt, call edges and inline. Its expanded
+goldens failed: 40 stdout differences and three `cg-struct` C files
+that initialized an unused `:double`. `20067073a` rolls back the literal
+pool on rejected kernels and dispatch groups. All 40 affected cases and
+`cg-struct.plain` now match the `583e03b40` artifacts; the `table-open`
+and `Point/set-*` refusal diagnostics still differ. Review them against
+`git show 20067073a:docs/internals/tier-a-deopt-replay.md`. Focused
+lifetime, struct and array checks passed 61/61, 42/42 and 65/65.
 
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
