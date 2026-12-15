@@ -21,6 +21,13 @@ int main(void) {
     assert(!aj_x86_input_ok(UINT64_C(0x0000fffeffffffff), bound));
     assert(aj_x86_input_ok(UINT64_C(0x0000ffff00000000), bound));
     assert(aj_x86_input_ok(UINT64_C(0x8000ffff00000000), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x0000ffff00000001), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x8000ffffffffffff), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x0010ffff00000000), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x3f70fffeffffffff), bound));
+    assert(aj_x86_input_ok(UINT64_C(0x3f70ffff00000000), bound));
+    assert(aj_x86_input_ok(UINT64_C(0xbf70ffff00000000), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x3f70ffff00000001), bound));
     assert(aj_x86_input_ok(UINT64_C(0xc070ffff00000000), bound));
     assert(!aj_x86_input_ok(UINT64_C(0xc070ffff00000001), bound));
     assert(!aj_x86_input_ok(UINT64_C(0x7ff0ffff00000000), bound));
