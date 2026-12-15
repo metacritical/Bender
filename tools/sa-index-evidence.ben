@@ -3,6 +3,8 @@
 (def- i32-min -2147483648)
 (def- i32-max 2147483647)
 (def- conditionals {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+(def- simple-fallthroughs
+  {'noop true 'ldi true 'ldc true 'ldn true 'ldf true 'ldt true 'movn true 'movf true})
 
 (defn- integer-fact? [fact] (= :i32 (get fact 0)))
 (defn- tuple-fact? [fact] (= :tuple (get fact 0)))
@@ -111,6 +113,62 @@
         (join-at-pc states work pc (inc pc) state))))
   states)
 
+(defn- forward-region? [code start end target-end]
+  # Check syntactic successors, even of branches the fact walk cannot reach.
+  (nil? (find
+    (fn [pc]
+      (def [op a b] (code pc))
+      (def successors
+        (cond
+          (= op 'jmp) [(+ pc a)]
+          (conditionals op) [(inc pc) (+ pc b)]
+          (simple-fallthroughs op) [(inc pc)]
+          (or (= op 'ret) (= op 'retn)) []))
+      (or (nil? successors) (find |(not (< pc $ target-end)) successors)))
+    (range start end))))
+
+(defn- induction-evidence [d pc]
+  (def code (d :bytecode))
+  (def header (- pc 3))
+  (def update-pc (inc pc))
+  (def backedge (+ pc 2))
+  (def exit (+ pc 3))
+  (unless (and (pos? header) (< exit (length code))) (break nil))
+  (def [_ dst base index] (code pc))
+  (def [len-op limit len-base] (code header))
+  (def [lt-op test lhs rhs] (code (inc header)))
+  (unless (and (= 'len len-op) (= len-base base)
+               (= 'lt lt-op) (= lhs index) (= rhs limit)
+               (= (code (dec pc)) (tuple 'jmpno test 4))
+               (= (code update-pc) (tuple 'addim index index 1))
+               (= (code backedge) '(jmp -5))
+               (not= base index)
+               (not (or (= base limit) (= index limit) (= base test) (= index test) (= limit test)
+                        (= base dst) (= index dst))))
+    (break nil))
+  # The only entry from the prefix is through LEN; the exit cannot reenter.
+  # Refuse marked words because disasm hides their breakpoint bit in :bytecode.
+  (unless (and (forward-region? code 0 header (inc header))
+               (forward-region? code exit (length code) (length code))
+               (not (find |(>= (mod $ 256) 128) (d :bytecode-words))))
+    (break nil))
+  # Slice at LEN so we see only initial entries, before widening the latch.
+  (def entry ((slot-facts-by-pc (array/slice code 0 (inc header)) (d :constants)) header))
+  (def start (get entry index))
+  (def receiver (get entry base))
+  (when (and (integer-fact? start) (= (start 1) (start 2)) (tuple-fact? receiver))
+    (def initial (start 1))
+    (def extent (receiver 1))
+    (when (<= 0 initial (dec extent) (dec i32-max))
+      # IN cannot fail on [initial, extent - 1]. The sole update and latch
+      # advance that interval to [initial + 1, extent], including the last
+      # increment before the header's false edge.
+      {:header-pc header :update-pc update-pc :backedge-pc backedge :exit-pc exit
+       :initial initial :step 1 :limit-exclusive extent
+       :read-range {:min initial :max (dec extent)}
+       :updated-range {:min (inc initial) :max extent}
+       :exit-index extent :overflow-free true})))
+
 (defn report
   `Report tuple bounds evidence at original strict IN PCs in a live function.`
   [fun]
@@ -132,10 +190,11 @@
      {:pc pc :word (get-in d [:bytecode-words pc]) :source-position (get-in d [:sourcemap pc])
       :receiver-slot base-slot :index-slot index-slot
       :tuple-length (when (tuple-fact? base) (base 1))
-      :index (when (integer-fact? index)
-               {:min (index 1) :max (index 2) :integral true :signed-width 32
-                :nonnegative (<= 0 (index 1)) :negative-zero false})
-      :decision (cond
+       :index (when (integer-fact? index)
+                {:min (index 1) :max (index 2) :integral true :signed-width 32
+                 :nonnegative (<= 0 (index 1)) :negative-zero false})
+       :induction (when (bounded? base index) (induction-evidence d pc))
+       :decision (cond
                   captures? :unsupported-captures
                   (nil? state) :unreachable
                   (not (tuple-fact? base)) :unknown-tuple-length
