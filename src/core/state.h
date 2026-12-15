@@ -160,6 +160,9 @@ struct BenderVM {
     /* Launcher-owned, call-free numeric leaf tier. No executable-memory
      * backend resides in the VM archive's interpreter object. */
     int (*auto_jit_entry)(BenderFuncDef *, Bender *);
+#ifdef BENDER_JIT_LOOP_PROBE
+    int (*auto_jit_loop)(const uint32_t *, unsigned, unsigned, Bender *);
+#endif
 
     /* AI-authored Tier-A leaf fallback authority. Current-VM only, rooted once
      * lazily; never copied into worker registry serialization. */

@@ -1,8 +1,10 @@
 """AI-authored actual compilation, fallback, and hard-off artifact checks."""
+import argparse
 import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -11,19 +13,67 @@ VM = ROOT / "build/bender"
 SRC = ROOT / "test/fixtures/auto-jit.ben"
 
 
-def main(out):
+def check_linked_policy(out, cc, call):
+    flags = [*cc, "-O2", "-std=c99", "-Isrc/include", "-Isrc/conf"]
+    fixture = "test/c/test-direct-jit-link.c"
+    auto = out / "auto.o"
+    explicit = out / "explicit.o"
+    call([*flags, "-c", fixture, "-o", auto])
+    call([*flags, "-DTEST_EXPLICIT_DIRECT", "-c", fixture, "-o", explicit])
+
+    def link(launcher, runtime):
+        exe = out / f"{launcher.stem}-{runtime.stem}"
+        call([*cc, launcher, runtime, "-lpthread", "-o", exe])
+        return exe
+
+    runtime = out / "direct.o"
+    call([*flags, "-c", "src/core/execmem.c", "-o", runtime])
+    auto_exe = link(auto, runtime)
+    call([auto_exe, "bound"])
+    call([auto_exe, "forbid"])
+    exe = link(explicit, runtime)
+    call([exe, "bound"])
+    call([exe, "unbound"], BENDER_JIT="off")
+    try:
+        call([exe, "forbid"])
+    except subprocess.CalledProcessError as err:
+        assert err.returncode == 1 and "rejected by the linked runtime" in err.stderr, err
+    else:
+        raise AssertionError("explicit startup accepted a refused binding")
+
+    for name, policy in (("no-jit", "-DBENDER_NO_JIT"), ("fast-math", "-ffast-math"),
+                         ("commit-probe", "-DBENDER_NATIVE_COMMIT_PROBE=1")):
+        runtime = out / (name + ".o")
+        call([*flags, policy, "-c", "src/core/execmem.c", "-o", runtime])
+        call([link(auto, runtime), "unbound"])
+        try:
+            link(explicit, runtime)
+        except subprocess.CalledProcessError as err:
+            assert "bender_auto_jit_bind_direct" in err.stderr, err.stderr
+        else:
+            raise AssertionError("explicit launcher linked with " + policy + " runtime")
+    print("linked runtime acceptance, explicit refusal, and auto fallback passed")
+
+
+def main(out, linked_only):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_NO_PROFILE="1",
                BENDER_JIT_REPORT="1", XDG_CACHE_HOME=str(out / "cache"))
 
     def call(cmd, **extra):
         return subprocess.run(cmd, cwd=ROOT, env={**env, **extra}, capture_output=True,
-                              text=True, check=True, timeout=120)
+                              stdin=subprocess.DEVNULL, text=True, check=True, timeout=120)
 
-    cc = os.environ.get("CC", "cc")
-    call([cc, "-O2", "-std=c99", "-ffp-contract=off", "-Isrc/include", "-Isrc/conf",
-          "test/c/test-auto-jit.c", "build/libbender.a", "-o", out / "frames"])
-    print(call([out / "frames"]).stdout.strip())
+    cc = shlex.split(os.environ.get("CC", "cc"))
+    check_linked_policy(out, cc, call)
+    if linked_only:
+        return
+    for case in ["test-auto-jit", "test-auto-jit-race", "test-direct-loop"]:
+        call([*cc, "-O2", "-std=c99", "-ffp-contract=off", "-frounding-math",
+              "-Isrc/include", "-Isrc/conf", f"test/c/{case}.c", "build/libbender.a",
+              "-lm", "-lpthread", "-ldl", "-o", out / case])
+        result = call([out / case])
+        print(result.stdout.strip() or result.stderr.strip())
     expected = "10891264\n"
     def check(cmd, active, **extra):
         p = call(cmd, **extra)
@@ -36,6 +86,18 @@ def main(out):
 
     check([VM, SRC], True)
     check([VM, "--no-jit", SRC], False)
+    machine = re.search(r"backend=(arm64|x86_64|x86) ", call([VM, SRC]).stderr)[1]
+    exe = out / "explicit"
+    call([VM, "--aot", SRC, "--jit=" + machine, "-o", exe])
+    check([exe], True)
+    for other in {"arm64", "x86", "x86_64"} - {machine}:
+        wrong = out / ("wrong-" + other)
+        try:
+            call([VM, "--aot", SRC, "--jit=" + other, "-o", wrong])
+        except subprocess.CalledProcessError as err:
+            assert "Explicit direct JIT backend" in err.stderr and not wrong.exists(), err.stderr
+        else:
+            raise AssertionError("accepted mismatched ABI: " + other)
     for label, flags in (("plain", []), ("native", ["--native"]), ("pgo", ["--native", "--pgo", ""])):
         for on in (True, False):
             exe = out / f"{label}-{on}"
@@ -79,7 +141,11 @@ def main(out):
 
 
 if __name__ == "__main__":
-    if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
-        raise SystemExit("auto JIT execution checks require arm64 macOS")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linked-only", action="store_true",
+                        help="run the standalone launcher/runtime linkage check without a built Bender")
+    args = parser.parse_args()
+    if platform.system() not in {"Darwin", "Linux"}:
+        raise SystemExit("direct JIT checks require a supported desktop build")
     with tempfile.TemporaryDirectory(prefix="bender-auto-jit-") as tmp:
-        main(Path(tmp))
+        main(Path(tmp), args.linked_only)
