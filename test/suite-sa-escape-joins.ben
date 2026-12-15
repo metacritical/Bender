@@ -117,4 +117,13 @@
   (asm {:arity 1 :bytecode (array/concat @['(mkarr 1)] (array/new-filled 256 '(push 1))
                                          (array/new-filled 64 '(jmpif 0 1)) '[(retn)])}))
 (refused crowded :branch-budget)
+# A wide arm creates 1000 transient facts, all absent on the taken
+# edge. Only the joined live facts should survive into the 63 snapshots.
+(def sparse-code @['(mkarr 1) '(jmpno 0 1001)])
+(for i 2 1002 (array/push sparse-code (tuple 'movf 0 i)))
+(for i 0 63 (array/push sparse-code (tuple 'jmpif 0 (- 63 i))))
+(array/concat sparse-code '[(len 2 1) (ret 2)])
+(def sparse (asm {:arity 1 :bytecode sparse-code}))
+(accepted sparse 1065 'len)
+(assert (= 0 (sparse true) (sparse false)) "both VM paths through a wide join")
 (end-suite)

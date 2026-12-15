@@ -89,8 +89,12 @@
   (defn join [saved]
     (def [other args prior-use] saved)
     (unless (deep= pending args) (break (refuse :pending-join)))
-    (each slot (keys slots)
-      (unless (= (slots slot) (other slot)) (put slots slot nil)))
+    # Rebuild instead of deleting: table/clone copies tombstones and the
+    # old capacity, which a small join could otherwise carry to every split.
+    (def common @{})
+    (eachp [slot fact] other
+      (when (= fact (slots slot)) (put common slot fact)))
+    (set slots common)
     (unless (= prior-use last-use) (set last-use :divergent))
     nil)
   (defn branch [ins]

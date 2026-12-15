@@ -68,6 +68,9 @@ with `:divergent-last-use`. Reading a candidate as a condition is a use.
 Each frame allows at most 64 reached branches and 16,384 units of snapshot
 storage, charged cumulatively as one plus the number of slot facts and
 pending arguments per jump, then refuses with `:branch-budget`.
+Joins rebuild the common facts in a fresh table. Thus snapshots cannot
+inherit storage for deleted facts from a wider predecessor. The budget
+counts abstract entries, not bytes or hash-table slack.
 
 ## What the report means
 
@@ -170,7 +173,7 @@ for suite in test/suite-sa-escape-evidence.ben test/suite-sa-escape-joins.ben \
 done
 ```
 
-The forward-join extension passed 107/107 join assertions, 268/268
+The forward-join extension passed 112/112 join assertions, 268/268
 escape-evidence assertions and 65/65 separate inventory assertions in each configuration,
 with no skips, using the `baa58271b` runtime
 (`/private/tmp/bender-resume-base/build/bender`).
