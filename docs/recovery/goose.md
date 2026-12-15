@@ -303,8 +303,21 @@ oracle printer. `2b1570b71` refuses library-only samples before registering
 a callable kernel, drops their literals and pairs boolean C inputs/results
 with real boolean VM values. The AI-authored
 `test/suite-native-standalone-samples.ben` compiled, ran and byte-compared
-the remaining mixed grid (9/9 ordinary and verified). Recheck standalone
-golden diagnostics separately from the native-library artifacts.
+the remaining mixed grid (9/9 ordinary and verified). Both optimized full
+suites passed at `2b1570b71`. The expanded golden command returned 2:
+40 stdout differences relative to `583e03b40`, with matching generated
+files, status and stderr. Four were `Point/set-x` or `Point/set-y` refusals
+and 36 were added `table-open` reports (`thunk` and `make-lru`). Do not
+apply this classification to later compiler changes.
+
+All 48 `2b1570b71` bench-size pairs vs `583e03b40` matched output.
+Geometric mean instruction / peak RSS changes were −0.136% / −0.499%
+native and −0.029% / −1.599% VM. VM OpenSimplex alone exceeded +3%:
+11,943,936 → 13,320,192 bytes (+11.52%), with slightly fewer instructions
+and no collections. `src/`, Makefile and Meson were identical but the
+compiler binary hashes differed. Recheck five matched rounds using
+`834482ced:bench/micro/extended/gc-qualification.py` with `--size bench
+--only opensimplex` before attributing the peak.
 
 **AI-authored fallback registration repair.** `d2654d271` on `2b1570b71`
 reproduces a conflicting `sq` registration. The integer call returned 81
@@ -435,9 +448,38 @@ arithmetic alias and ABI checks. Callgraph passed 265/265.
 final boxed result. A child `get` can return nil before the parent adds
 10, and `put` at `(+ i 8)` can grow the VM fixture where raw code must
 decline. Require actual successful samples: `(+ i 0.5)` needs a fractional
-seed, and integer `(- i 1)` can also leave the grid. Recheck these cases
-before crediting coverage. Require independent review, the optimized
-native/PGO, full and golden gates, plus paired instructions and RSS.
+seed, and integer `(- i 1)` can also leave the grid. `9ce4be664` adds
+fractional seeds and rejects unexpected VM errors and fixture growth.
+Joint `ce6fc41b5` still accepted four guards failing on `(get a (- i 2))`
+inside a conditional whose boxed result was always 200. `2f32c04a5`
+requires an actual native numeric sample per guarded numeric kernel. It
+prints all rows, diagnoses every uncovered kernel on stderr and exits 1.
+Successful neighboring kernels cannot hide the failure.
+
+**AI-authored joint correction `cc198631c`.** `87bb509c7` extends return
+compatibility to tail core calls and shaped fields. With `:returns :long`,
+`(math/sqrt 2)` truncated to 1 and a field containing 2.75 returned 2.
+Both now agree with the VM; compatible controls still execute natively.
+A boxed parent could reenter a `[:double] -> :f32` identity wrapper,
+turning the invalid `1.00000001` into key 1. Decline mixed float32
+wrappers in both directions. A wholly float32 signature still explicitly
+requests binary32 arithmetic. The `-O0` joint run passed rounding 36/36
+and standalone 38/38 normally and in both verifier arenas, plus callgraph
+265/265, dispatch 63/63, authority 70/70, ABI 18/18, arithmetic aliases
+148/148 and signed zero 34/34. Run each with
+`NATIVE_EXECUTORS=1 BENDER_TOOLS="$PWD/tools" timeout 210s ./build/bender --no-jit test/suite-native-inferred-rounding.ben </dev/null`
+or substitute `test/suite-native-standalone-samples.ben`. The frozen
+`ce6fc41b5` run predates both fixes. Require fresh independent review,
+optimized native/PGO, full and golden gates, paired instructions and RSS.
+
+Review then found an explicit `ret` still accepting a `:u64` as a number.
+At `9b251ef33` the AI-run helper and its relay both returned `:number`
+instead of `:core/u64`, and a predicate declared `:double` returned 1
+instead of true. `7c0b5363c` disallows both conversions in the common
+return proof. Explicit `int/to-number` remains native. All 36 focused
+runs passed, including rounding 37/37 in all three configurations.
+Use `7b8b65da9` for the [lexical registration correction](analysis.md#s1)
+and repeat the independent result-family review before integration.
 
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes

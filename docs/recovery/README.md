@@ -12,8 +12,8 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 |---|---|---|
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Qualify the 128-task headroom candidate on uninstrumented churn, wave and density. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1/S2 with Tier A at `5500969fb` | Review same-file macro expansion evidence and measure wider masks. |
-| [Profiles and direct JIT](profiles.md) | Private P10 numeric drain at `b7634247d`, independent JIT at `ff6c3c5de` | Measure optimized same-image costs and repeat JIT peak-memory outliers. |
+| [Static analysis and idioms](analysis.md) | S1/S2 with Tier A at `7b8b65da9` | Qualify lexical declaration registration and wider masks. |
+| [Profiles and direct JIT](profiles.md) | Private P10 branches at `e4c1cc201`, independent JIT at `5e77ad90d` | Measure optimized same-image costs and repeat JIT peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -117,7 +117,12 @@ All are separate from the integration target `master`.
 | `cluster2/s1-constructor-order` | `19f9d0721` | `bender-s1-constructor-order` | Match compiler dictionary order for evaluated constructors. |
 | `cluster2/s1-macro-constructor` | `e2b2ad026` | `bender-s1-macro-constructor` | Preserve compiler head expansions with their positions. |
 | `cluster2/tier-a-index-width` | `5500969fb` | `bender-tier-a-index-width` | Require compatible tail reads and refuse indexed raw paths through a float32 ABI. |
-| `cluster2/compiler-guard-check` | `5500969fb` | `bender-compiler-guard-check` | Joint compiler. Standalone sample coverage still under review. |
+| `cluster2/standalone-index-oracle` | `9ce4be664` | `bender-standalone-index-oracle` | Fractional seeds, error and fixture-growth checks. |
+| `cluster2/compiler-joint-qualify` | `ce6fc41b5` | `bender-compiler-joint-qualify` | Frozen before the tail and live-grid fixes. |
+| `cluster2/standalone-live-grid` | `2f32c04a5` | `bender-standalone-live-grid` | Require successful native samples independently for each numeric kernel. |
+| `cluster2/tier-a-tail-result` | `87bb509c7` | `bender-tier-a-tail-result` | Core and shaped tail returns, mixed float32 reentry. |
+| `cluster2/s1-stateful-scope` | `ed3bd62c3` | `bender-s1-stateful-scope` | Mutable dependencies, bounded declaration scan, expansion reuse and lexical `do`. |
+| `cluster2/compiler-guard-check` | `7b8b65da9` | `bender-compiler-guard-check` | Joint compiler with return-kind and lexical registration fixes; combined gates remain. |
 | `cluster2/compiler-executor-recheck` | `4a9fc20e0` | `bender-compiler-executor-recheck` | Frozen compiler for the bounded executor rerun. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
@@ -133,6 +138,9 @@ All are separate from the integration target `master`.
 | `cluster2/p10-image-check` | `f9c6111c4` | `bender-p10-image-check` | Frozen optimized gate and same-image cost comparisons. |
 | `cluster2/p10-numeric-drain` | `b7634247d` | `bender-p10-numeric-drain` | Numeric signature reuse at `f41a9310d` and a forced cache collision. |
 | `cluster2/p10-numeric-check` | `b7634247d` | `bender-p10-numeric-check` | Frozen optimized comparison for the private drain. |
+| `cluster2/p10-group-bind` | `1bb3d263c` | `bender-p10-group-bind` | Grouped binding with independent per-occurrence guards. |
+| `cluster2/p10-schedule` | `a472dee37` | `bender-p10-schedule` | Observe read-only prefixes; the VM still owns every schedule store. |
+| `cluster2/p10-branch-events` | `e4c1cc201` | `bender-p10-branch-events` | Forward branches in private numeric helpers, not yet OpenSimplex. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `goose/k5-worker-budget` | `7a0f89400` | `bender-k5-worker-budget` | Five rounds of seven budget arms plus busy-inbox witnesses. |
 | `goose/k5-headroom` | `b6c6b5a20` | `bender-k5-headroom` | Remaining headroom, PID root fix and FIFO progress gate. |
@@ -144,7 +152,8 @@ All are separate from the integration target `master`.
 | `cluster2/jit-runtime` | `30bc22fe7` | `bender-jit-runtime` | JIT on `1312793a5`, independent of S1/S2. Separate builds in `bender-jit-runtime-{arm,x64,vm}`. |
 | `cluster2/jit-master-check` | `ff6c3c5de` | `bender-jit-master-check` | Same runtime on `ac29d8960`, delayed publication and private IA-32 logs. |
 | `cluster2/jit-i386-image` | `d08aa344e` | `bender-jit-i386-image` | ELF32 target-generated AOT image tests; runtime gate pending. |
-| `cluster2/offline-integration` | `8fc2d4aed` | `bender-offline-integration` | P6/P9 tools and Goose #8/#12 audits only. |
+| `cluster2/jit-integration-6556` | `5e77ad90d` | `bender-jit-integration-6556` | Independent staging; verify memory and ELF32 gates before integrating. |
+| `cluster2/offline-integration` | `655628cba` | `bender-offline-integration` | P6/P9 tools, Goose #8/#12 audits and subsequent recovery notes; base of this update. |
 | `cluster2/i2-leaf` | `0fc3ea9a9` | recreate from ref | Negative instruction result. |
 
 ## Qualification and integration

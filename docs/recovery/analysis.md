@@ -212,6 +212,52 @@ plain/native same-file macro checks. The 100-second golden attempt
 at `e2b2ad026` timed out. Require full goldens and independent review.
 Do not rerun user macros or use this diagnostic as proof of a live callee.
 
+**Independent review at `e2b2ad026`.** The previous constructor cases
+were repaired, but these three checks still matter on the joint compiler:
+
+```clojure
+(var gate false)
+(defmacro choose [] (if gate '(print (candidate new-target))
+                            '(print (candidate old-target))))
+(defn old-target [] 42)
+(defn new-target [] 99)
+(defn candidate [callback] (callback))
+(set gate true)
+(choose)
+```
+
+The sequential VM prints 99. Without `-d`, `BENDER_SA_REPORT=2` on
+`tools/callgraph.ben` at `ce6fc41b5` still reported `sa-gained 2 0 def:1`
+(`old-target`), `top=0`. Unknown macro state must widen rather than
+authorize a stale singleton. A second source,
+`(defmacro template [] '(compwhen (do (eprint "S1-EXPANSION") true) 0)) (template)`,
+prints once in the VM but twice during registration. Count expansions,
+not just resulting forms. Finally, a direct `sa-repeated-unit-binding?`
+probe with 20,000 `:private` attributes in a single `def` returned false.
+Charge declaration metadata against the same 16,384-visit budget.
+
+`a24cdf4f9` repairs the three cases by marking copied mutable dependencies
+unstable, reusing the compiler expansions and budgeting attributes. The
+joint `7c0b5363c` passed CFA 555/555, types 260/260, facts 31/31 and
+destructuring 13/13 normally and in both verifier arenas, plus 66 AOT
+macro checks. Independent review found a new standalone oracle regression:
+
+```clojure
+(defn kernel ^long [^long x] (+ x 1))
+(defmacro block [] '(do (defn kernel ^long [^long x] (+ x 2)) 0))
+(block)
+(printf "%j" (kernel 5))
+```
+
+The VM prints 6. Splicing the lexical `do` overwrites the outer entry in
+`all-defn-forms`; `native.c` is unchanged, but `expected.txt` advances
+each row by one. Require the original `-2, 0, 1, 2, 4` and compare the
+actual compiled samples before integrating.
+`ed3bd62c3` preserves the lexical block. Its `native.c` and `expected.txt`
+matched `ce6fc41b5` byte for byte on the reproducer, and CFA 555/555
+and plain/native AOT macro checks 66/66 passed. Joint staging `7b8b65da9`
+combines the correction with the numeric return repair.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`

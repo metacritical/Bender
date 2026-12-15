@@ -229,6 +229,52 @@ same image. The observed arm was still 133.61× its unprofiled control.
 All 317,695 complete iterations and identical profiles and C were
 verified. Use the optimized paired command above before judging speed.
 
+**AI-authored grouped binding `1bb3d263c`.** Repeated occurrences of
+one captured handle share its descriptor, arity and signature check.
+Validate each parent, PC, edge, capture and frame limit before publishing
+the group. The repeated-site negative control needs both sets of rooted
+closures; initializing the peers after the early return crashed the test.
+Normal and both verifier arenas passed 260 repeated pairs, 254 compression
+drains, return observation and both swaps. GCC-16 syntax passed. Sol
+review found no scoped blocker. One forced-continuation `-O0` check pair
+measured 39,579,689,148 → 32,588,617,740 profiled instructions (−17.66%)
+and 13,107,200 → 13,205,504 bytes RSS (+0.75%). Both profiles and C
+matched over 317,695 full iterations. At 121.08× unprofiled instructions
+this is far from the P10 target; it is not an optimized measurement.
+
+**AI-authored schedule prefixes `a472dee37`.** Keep the real `put` at PC
+67, GC checkpoint, increment and latch in the VM. An observed root prefix
+from PC 24 publishes the pending word and index and drains 33 events
+before the store. The harness checks the original destination is still nil
+or just beyond the current array. Normal and both verifier arenas matched
+381 pre-store exits (48 before VM growth), 446 compression iterations,
+27,243 cache hits, four misses and all 13 profile fields. Interrupts
+matched at PCs 27, 66, 69, 101, 102 and 142 with a major before resuming.
+GCC-16 compiled the harness object and checked the VM. Eight default
+and dispatch-only emissions matched `1bb3d263c`. Independent Sol review
+cleared the prefix and requested stronger first-slice coverage.
+
+One forced-continuation `-O0` check pair matched the reference profile
+and generated C, recording 238,271/238,272 schedule prefixes and
+317,695/317,696 complete compression iterations. Check the two 99–100%
+coverage gates independently. Observed vs refused profiling cost
+39,673,576,787 → 31,266,693,942 instructions (−21.19%) and 13,090,816 →
+13,139,968 bytes RSS (+0.38%). The observed run still cost 116.49×
+unprofiled instructions. OpenSimplex remained a no-entry control with
+matching output, profiles and generated files. See
+`git show a472dee37:docs/internals/p10-strip-shadow.md` for exact reruns.
+
+**AI-authored helper branches `e4c1cc201`.** Reserve the longest
+forward path by adding each event cost to the maximum successor cost in
+reverse PC order. Commit only the observed arm after the outer return.
+Normal and both verifier arenas passed 260 VM/native pairs, 19 polls,
+early returns, flipped-branch refusal, nil lookup replay and oversized
+refusal. The SHA fixture also checks prefix counts before resuming the
+three interrupted schedule slices. GCC-16 VM syntax and twelve paired
+emissions (default, dispatch-only, private) matched the previous build.
+OpenSimplex still requires proof for exact math C calls, frame growth
+and numeric captures. Preserve the no-entry control until that point.
+
 ### Rerun
 
 ```sh
@@ -360,6 +406,10 @@ refusals. Do not count the earlier aborted suites as passes.
 own `--aot -c` output under QEMU. Compare explicit x86, auto, runtime
 opt-out and hard-off to the VM and reject an x86-64 launcher. Both shell
 layers and the fixed-path guard passed. Require the actual image run.
+`5e77ad90d` stages it on `655628cba` with only recovery notes and
+`todos.md` differing from `d08aa344e`. `src/`, `tools/`, Makefile and
+Meson match `30bc22fe7`. Check both the target CLI and the peak repeats
+below before integration.
 
 The `30bc22fe7` whole-process panel passed all 48 output pairs versus
 `baa58271b` with JIT disabled. Geometric mean instructions / RSS changed
