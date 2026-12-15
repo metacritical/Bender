@@ -128,8 +128,12 @@ The SysV x86-64 path uses XMM8 for a destructive RHS alias. IA-32 uses
 cdecl, SSE2 and two temporaries plus an XMM2 boxing bias. The guard rejects
 tags before subtracting the high-word bias. The encoder unboxes both
 operands with integer subtraction and reboxes every result before storing;
-an x87 VM build is ineligible. Both require normal MXCSR controls; sticky
-flags may be set. ARM64 uses D16 for exact integer conversion.
+`FLT_EVAL_METHOD` must be zero, excluding mixed or extended evaluation.
+The i386 ABI can still pass double returns through ST(0), so the guard also
+checks the x87 control word. The loop test unmasks just the x87 denormal
+trap and verifies that a warm plan declines a preboxed subnormal without
+changing any frame word. Both x86 paths require normal MXCSR controls;
+sticky flags may be set. ARM64 uses D16 for exact integer conversion.
 
 `make test-direct-jit-i386` needs a host C compiler, Python 3 and the
 `unicorn==2.1.4` Python package. It exercises the production IA-32 encoder

@@ -10,6 +10,10 @@
 enum { AJ_OPS = 32 };
 #include <bender-jit-direct.h>
 int main(void) {
+    assert(aj_x87_default(0x037f));
+    for (unsigned bit = 0; bit < 13; ++bit) {
+        if (bit != 6 && bit != 7) assert(!aj_x87_default(0x037f ^ (1u << bit)));
+    }
     /* Literal NANBOX_32 words, including a tag payload that would look
      * like a subnormal if it were reinterpreted as a double. */
     uint64_t bound = UINT64_C(0x4070000000000000);

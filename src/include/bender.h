@@ -365,6 +365,9 @@ extern "C" {
 /* Allow for custom pointer alignment as well */
 /* AI-authored: shared launcher and VM direct-JIT ABI admission. i386
  * requires SSE2 scalar math throughout the VM, not x87 intermediates. */
+#if defined(__i386__) && defined(__SSE2_MATH__)
+#include <float.h>
+#endif
 #if defined(BENDER_FFI_JIT) && !defined(BENDER_BOOTSTRAP) && !defined(__FAST_MATH__) && \
     (defined(__GNUC__) || defined(__clang__)) && !defined(__arm64e__) && \
     ((defined(__APPLE__) && TARGET_OS_OSX && !TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST) || \
@@ -373,7 +376,8 @@ extern "C" {
 #define BENDER_DIRECT_ARM64 1
 #elif defined(__x86_64__) && defined(BENDER_NANBOX_64) && defined(__SSE2_MATH__)
 #define BENDER_DIRECT_X64 1
-#elif defined(__i386__) && defined(BENDER_NANBOX_32) && defined(__SSE2_MATH__)
+#elif defined(__i386__) && defined(BENDER_NANBOX_32) && defined(__SSE2_MATH__) && \
+      defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
 #define BENDER_DIRECT_X86 1
 #endif
 #endif

@@ -54,6 +54,18 @@ int main(void) {
     assert(!fesetround(FE_DOWNWARD));
     refused(w, AJ_OPS, 8, frame);
     assert(!fesetround(FE_TONEAREST));
+#ifdef BENDER_DIRECT_X86
+    /* Leave MXCSR alone. Construct the subnormal before enabling the
+     * x87 denormal trap, and compare the refused frame as bytes. */
+    frame[1] = bender_wrap_number(0x1p-1074);
+    unsigned short control;
+    __asm__ volatile("fnstcw %0" : "=m"(control));
+    unsigned short trap = control & ~2u;
+    __asm__ volatile("fnclex; fldcw %0" : : "m"(trap) : "memory");
+    refused(w, AJ_OPS, 8, frame);
+    __asm__ volatile("fldcw %0" : : "m"(control) : "memory");
+    frame[1] = saved;
+#endif
     assert(aj_loop(w, AJ_OPS, 8, frame) == 16);
     assert(bender_unwrap_number(frame[2]) == 2 && bender_unwrap_number(frame[3]) == -126);
     for (unsigned i = 0; i < 8; ++i)

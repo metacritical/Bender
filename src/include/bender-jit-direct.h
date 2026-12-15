@@ -65,6 +65,11 @@ static int aj_fp_default(void) {
 #endif
 /* 22 entry bytes, at most 31 per op, RET and alignment padding. */
 enum { AJ_CODE_WORDS = (22 + 31 * AJ_OPS + 4) / 4 };
+static inline int aj_x87_default(unsigned short control) {
+    /* Masked exceptions, extended precision, nearest, affine infinity
+     * control off. Ignore reserved bits, including bit 6. */
+    return (control & 0x1f3fu) == 0x033fu;
+}
 static inline int aj_x86_input_ok(uint64_t box, uint64_t limit) {
     const uint64_t bias = (uint64_t)BENDER_DOUBLE_OFFSET << 32;
     /* Reject tags first. Unbias with integer arithmetic: examining a
@@ -146,6 +151,13 @@ static int aj_finish(AJEmitter *p, uint32_t *out) {
 }
 static int aj_fp_default(void) {
     unsigned mxcsr;
+#ifdef BENDER_DIRECT_X86
+    /* A modular i386 VM can return doubles in ST(0) even with SSE2
+     * evaluation. Do not skip x87 traps at that ABI boundary. */
+    unsigned short control;
+    __asm__ volatile("fnstcw %0" : "=m"(control));
+    if (!aj_x87_default(control)) return 0;
+#endif
     __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
     /* Ignore sticky status only. Require nearest, masked traps, no DAZ/FTZ. */
     return (mxcsr & ~63u) == 0x1f80u;
