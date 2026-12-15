@@ -302,6 +302,33 @@ executed bytecode after commit-time validation. Measure validation costs
 before attributing the regression. Both observed arms still exceeded
 100× unprofiled instructions. Keep production refusal.
 
+Independent Sol review cleared the private floor proof and requested
+live refusal coverage. `f555a1255` tests one missing C-frame slot, an
+infinite capture and multiplication overflow in generated code. The
+first case grows the stack in the VM. All three preserve the result,
+12 polls and profile evidence normally and in both verifier arenas.
+
+**AI-authored bounded span experiment `95370977f`.** Retain both
+validation passes, replacing the per-word switch with an opcode table.
+Count pushes in a wide accumulator: unclassified words cost 255, greater
+than any legal argument count. Tests include a breakpoint, an omitted
+call, a 256-push span and a 1,023-word silent span. The shadow, return and
+swap checks passed normally and in both verifier arenas, plus GCC syntax.
+Use only `build/span/frozen-{opensimplex,sha256}/results.json`; a concurrent
+rebuild invalidated the earlier comparison. The frozen `-O0` smoke pairs
+kept the same event counts, profile bytes within each image, and generated
+C. Across worktrees only source path prefixes differed in the profiles.
+
+| Workload | Profiled instructions, refused → observed | Peak RSS change |
+|---|---:|---:|
+| OpenSimplex | 38,589,478,271 → 40,735,370,322 (+5.56%) | +0.69% |
+| SHA-256 | 39,991,530,931 → 31,311,185,332 (−21.71%) | +2.05% |
+
+The smaller OpenSimplex regression is still above the 3% threshold.
+`8b7922711` combines the span experiment with the live controls. Run the
+optimized four-pair commands above in this clean checkout before deciding
+on the table. Keep every build separate from its timed processes.
+
 ### Rerun
 
 ```sh
