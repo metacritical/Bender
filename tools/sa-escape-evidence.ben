@@ -60,7 +60,9 @@
   (defn step [ins]
       (set op (when (tuple? ins) (ins 0)))
       # The disassembler can decode a breakpoint-marked instruction as its base op.
-      (when (not (zero? (band 0x80 (words pc)))) (break (refuse :breakpoint)))
+      # Words are unsigned; a negative immediate can set bit 31. Inspect
+      # just the opcode byte without coercing the whole word to signed i32.
+      (when (>= (mod (words pc) 256) 128) (break (refuse :breakpoint)))
       (cond
         (or (= op 'ldn) (= op 'ldt) (= op 'ldf) (= op 'ldi))
         (put slots (ins 1) scalar)

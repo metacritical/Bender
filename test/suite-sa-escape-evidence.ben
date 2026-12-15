@@ -37,6 +37,31 @@
 (gccollect)
 (assert (= 3 (local-array)) "VM agrees with the documented positive witness")
 
+# Negative immediates have unsigned words above INT32_MAX. The breakpoint
+# marker is in the low byte, independent of the immediate's sign.
+(defn negative-literal [] (length @[-1]))
+(def word (get-in (disasm negative-literal) [:bytecode-words 0]))
+(assert (> word 2147483647) "negative immediate sets the high bit")
+(assert (= :local-only ((escape/analyze negative-literal) :decision)) "high bit is not a breakpoint")
+(debug/fbreak negative-literal 0)
+(def marked (disasm negative-literal))
+(assert (= :breakpoint ((escape/analyze negative-literal) :reason)) "marked negative immediate refuses")
+(assert (deep= marked (disasm negative-literal)) "analysis leaves the marker intact")
+(debug/unfbreak negative-literal 0)
+(assert (= 1 (negative-literal)) "the original VM read is still valid")
+
+# A pending argument is a value snapshot. The second argument and the
+# call result reuse registers that held the first argument and callee.
+(defn choose-first [x _] x)
+(def pending-copy
+  (asm {:constants [choose-first]
+        :bytecode '[(mkarr 0) (push 0) (ldi 0 9) (ldc 1 0) (call1 1 1 0) (ret 1)]}))
+(def pending-report (escape/analyze pending-copy))
+(assert (= :returned-allocation (pending-report :reason)) "the pushed array survives slot overwrite")
+(assert (= '(0) (get-in pending-report [:summary :calls 0 :candidate-arguments]))
+        "call1 appends its argument after the earlier push")
+(assert (deep= @[] (pending-copy)) "VM returns the original array")
+
 # Keep the root words and the callee's name, while swapping the exact constant.
 (def namesake (asm '{:name "read-length" :arity 1 :bytecode [(ret 0)]}))
 (def alternate (asm (merge (disasm local-array) {:constants [namesake]})))

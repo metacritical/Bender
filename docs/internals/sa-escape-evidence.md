@@ -61,7 +61,11 @@ are identical.
 The positive verdict is about references in the modeled bytecode on normal
 execution. It is not evidence that allocation failure, runtime stack
 checks or interrupt polls, debugging/profiling, frame materialization, or GC
-behavior can be elided. The suite exercises actual VM identity and mutation,
+behavior can be elided. In particular, a stack-limit error can expose the
+pending candidate to `debug/arg-stack` even in a chain that normally
+returns only its length. An active breakpoint refuses the walk. Inspect
+bit 7 of the low opcode byte; a negative immediate can set bit 31 without
+setting a breakpoint. The suite exercises actual VM identity and mutation,
 heap retention, error payloads, and a suspended frame across explicit
 `gccollect`. There are no placement, allocation-count, or peak-RSS claims.
 
