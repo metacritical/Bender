@@ -6,7 +6,7 @@ Every performance item is measured against the quiet panel at `c1c493ca2` (2026-
 
 Legend: `[x]` done on local `master` · `[~]` partial, branch only or stopped · `[ ]` open. **Branch only** means implemented but unmerged. **Waiting** means a prerequisite or decision is outstanding. **Stopped** means a measured gate failed; see the conditions for reopening.
 
-## Status tree — 2026-12-15
+## Status tree — 2026-12-16
 
 AI-authored audit through the offline tooling integration `8fc2d4aed`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
 
@@ -94,6 +94,7 @@ Independent now:
   - [~] `e1a3ca94a` cuts producer proxy pressure 192→160 bytes. Check majors against both controls. Same-thread VM switches now restore keywords and weak tasks (`04956685d`) and strong mailbox roots (`4aac4cd3c`); `3008ecbbe` checks unlink after wakeup. Repeat Linux and optimized gates together.
   - [~] `5c9117237` stages the linked scoped nursery checks. [Routed buffer experiment](docs/recovery/gc.md#spawn) `04772e4dd` cut growth calls to 6 for the 16K wave and 16 for density. Measure optimized million-process costs and producer majors before enabling.
   - [~] `aaba1e58f` verifies three repacks on four gated requests. `bccad4275` isolates the local serial registry; `aad71550d` isolates pending batches and cuts two spawn envelopes to one. Qualify the combined runtime.
+  - [~] `afaad8e10` retires unsent PIDs; `42f732f8e` releases eager capture claims. Hold joint `680b8cdde`: narrow GC, nested routing and closed-channel failures reproduced. `0bc61ce14` passes all three regressions; repeat integrated gates.
   - [~] `17d2710fa`, `ff4dfd4b9`: PID exhaustion leaked a proc root. [Fault injection and queue retention](docs/recovery/gc.md#spawn) passed four stack/spawn combinations normally and verified. Included in the K5 candidate.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 `run_vm` inlining guard (`1c1441ccb`, `94629e2ab`): `make test-run-vm-inline` runs in `make test` on Clang and detects helper calls that previously cost 4–5% instructions.
@@ -142,6 +143,7 @@ Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [x] P1. Ordinary runs record reusable profiles; the third build of unchanged sources uses PGO automatically (merged `8ce584543`).
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
 - [~] P10. Cheap profiling, target +10–15% instructions. Phases A/B landed (`8d3c91de8`, `b1dd8d2e6`) and Phase C covers light-frame, continuation, and known-call boundaries through `50e0cd8fa`. At runtime `83d2ec789`, matched AOT collection overhead was +72.50% on binarytrees, +48.74% on LRU, and 2.490× geometric mean over 11 extended workloads. Profile admission of helper-bearing strips is the largest measured gap (opensimplex and SHA-256); require exact nested-call evidence and original-PC exit handling before lifting it. Fix the exact-prefix weight and periodic-site sampling bias, and compare downstream decisions. See `docs/internals/pgo-cheap-profiling.md` for the full paired results and path counters.
+  - [~] Optimized check-size SHA-256 saved 3.69% of profiled instructions at `f9c6111c4` and 10.98% at `b7634247d`, still 71.98× profiling off at the latter. All 32 timed profiles per revision matched, including OpenSimplex no-entry controls.
   - [x] Exact known-call regression across parking and GC (`2ac69bba3`, `a8f80c595`), helper-strip cost isolation (`2af872170`) and guarded admission at unobserved receiver PCs (`5bba67732`).
   - [~] `cluster2/p10-sampling`: exact 4,096-event prefix then one weighted event per 16. Bench-size VM +53.20% and AOT 2.508× predate the `2c9e057e1` fast path (+38.50% check-size VM). Shadow oracle `baa64b11a` covered all 16 sample positions. Per-VM cache/clock `2949ca647` and session/weak-stop fix `f2c720ef0` passed two-heap, GC callback and profile checks. Qualify live helper recording, full-size downstream decisions and cost.
   - [~] P10: private `1ddd73b23` recorded 238,271/238,272 schedule prefixes, 317,695/317,696 compression iterations and 1,048,575/1,048,576 OpenSimplex pixels with identical profiles and C. Path-local validation cut profiled instructions 1.19% and 25.33% in single `-O0` OpenSimplex and SHA pairs. `b9c2265a2` adds fixed-buffer checks. [Remaining work](docs/recovery/profiles.md#p10): compare optimized `4c4cfb655`, `d99b52a85` event spans and `67d3a05c2` sampling against profiling off. Keep production refusal.

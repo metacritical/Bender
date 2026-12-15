@@ -213,8 +213,35 @@ profile with the reference outside the timed process. The AI-run
 forced-continuation `-O0` smoke pair had 317,695 full header drains out
 of 317,696, identical profile bytes and identical downstream C. The
 runner rejected 1, 314,519 and 317,697 full iterations and a replaced
-profile. Frozen `f9c6111c4` receipts need these checks applied before
-use. This tests a private path; production entry remains closed.
+profile. This tests a private path; production entry remains closed.
+
+**AI-run optimized `f9c6111c4` check-size control.** Both verifier
+arenas, VM swaps, inline, GC reentry, GCC-16, 16 focused suites and all
+542 goldens against `1233314bd` passed. Four pairs per setting:
+
+| Workload | Continuations | Profiled candidate / profiled base, instructions | Profiled / off, candidate instructions | Profiled candidate / profiled base, peak RSS |
+|---|---|---:|---:|---:|
+| SHA-256 | default | 0.9631 | 77.88 | 0.9994 |
+| SHA-256 | forced | 0.9631 | 77.61 | 1.0012 |
+| OpenSimplex | default | 0.9999 | 39.95 | 1.0028 |
+| OpenSimplex | forced | 1.0000 | 39.97 | 0.9959 |
+
+The `509c00914` post-check compared all 32 timed profiles with their
+respective references byte for byte. In each setting both untimed
+profiles also matched, as did downstream C. Each enabled SHA trial
+covered 317,695 of 317,696 compression iterations. OpenSimplex was a
+no-entry control at this revision. See `bender-p10-image-check/build/qualify-f9c6/`
+(`postcheck-509c.json` plus the four `results.json` files). These
+figures predate the schedule, pixel, span and sample-clock changes.
+
+**AI-run optimized numeric drain `b7634247d`.** The focused, VM-inline,
+swap, GC reentry and two verifier checks passed. The same four-pair
+check-size comparison saved 10.98% / 10.99% of profiled SHA-256
+instructions (default / forced continuations); RSS +0.25% / −0.31%.
+Profiling still cost 71.98× / 71.71× the unprofiled candidate. OpenSimplex
+remained a no-entry control at 39.96× / 39.94×. Within each setting all
+ten profiles and both downstream C digests matched. Receipts:
+`bender-p10-numeric-check/build/qualify-b763/`.
 
 **AI-authored private numeric drain.** `f41a9310d` reuses preflighted
 cache lines and matching signatures only within the synchronous drain.

@@ -173,7 +173,13 @@ All are separate from the integration target `master`.
 | `goose/k5-linux-check` | `e26bcd15e` | `bender-k5-linux-check` | Linux checks on the staged K5 runtime. |
 | `goose/k5-handle-layout` | `e1a3ca94a` | `bender-k5-handle-layout` | Compact handle charge and proxy lifetime. |
 | `goose/k5-vm-state` | `70e4833a5` | `bender-k5-vm-state` | Same-thread VM-switch correction and regression. |
-| `goose/k5-heap-handles` | `04956685d` | `bender-k5-heap-handles` | Joint staging for heap ownership and producer pressure; separate mailbox roots under investigation. |
+| `goose/k5-heap-handles` | `04956685d` | `bender-k5-heap-handles` | Earlier joint staging, before parked mailbox root isolation. |
+| `goose/k5-registry-heap` | `bccad4275` | `bender-k5-registry-heap` | Heap-local registry and lane 0 count. |
+| `goose/k5-batch-heap` | `afaad8e10` | `bender-k5-batch-heap` | Heap-local batches and PID retirement. |
+| `goose/k5-batch-claims` | `42f732f8e` | `bender-k5-batch-claims` | Eager capture rollback and inline teardown. |
+| `goose/k5-saved-wire-check` | `680b8cdde` | `bender-k5-saved-wire-check` | Joint modular controls. Hold after narrow GC and reentry failures; optimized control at `bender-k5-saved-wire-opt`. |
+| `goose/k5-batch-reentry` | `0bc61ce14` | `bender-k5-batch-reentry` | Scoped empty-array, nested routing and closed-ctl fixes. |
+| `goose/c6-cost-audit` | `448c6bd31` | `bender-c6-cost-audit` | Shared live pressure predicate and frame ABI 5; needs review and optimized comparisons. |
 | `goose/spawn-init-fault` | `ff4dfd4b9` | `bender-spawn-init-fault` | Includes the PID exhaustion root fix and scheduler-only retention check. |
 | `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
 | `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |

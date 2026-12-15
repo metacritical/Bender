@@ -320,7 +320,41 @@ make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 test-proc-spawn-vm-state \
 The four targets and six batch-related suites passed normally and in
 both verifier arenas. The fixture uses real threaded channels without a
 running pool. It does not establish that a live pool can change heaps.
-Combine with the scoped corrections for Linux and optimized gates.
+
+**AI-authored abandonment checks.** `afaad8e10` retires PID reservations
+for unsent entries before teardown. The test preserves a delivered PID
+and a newer generation occupying a recycled slot. At that revision three
+pending eager buffers could still hold a threaded object forever.
+`42f732f8e` records actual unsafe pointer transfers per buffer, rolls
+back a partial pack separately from nested marshals, transfers claims
+on success and releases unsent claims at inline teardown. With and
+without a source registry entry, the object now finalizes exactly once.
+The ten focused suites ran in ordinary mode and both verifier arenas.
+Run `suite-lane-code-cache.ben` with the default batch size 1: 75/75.
+Forced size 8 bypasses its code-cache protocol and failed the same 20
+assertions on both `afaad8e10` and `42f732f8e`. GCC-16 modular checks
+passed with events enabled. The disabled-event fixture skips; disabling
+events for the runtime gave the same 52 errors in both revisions.
+
+**Hold `680b8cdde`.** `28cc3970b` joins the wire branch and `42f732f8e`;
+`680b8cdde` also includes `9289cb5a2`. Its modular nursery build passed
+the scoped positive and missing-barrier controls, the four spawn targets,
+eight suites in three modes and modular GCC-16. Independent Sol review
+then identified three failures reproduced on this exact revision: the
+empty cached array was swept by a real narrow fiber minor, a nested
+spawn in a custom marshal was sent to the outer destination, and a
+closed channel left the snapshot rooted and flushing guard set. The
+optimized `goose/k5-saved-wire-opt` results are historical controls only.
+
+**AI-authored correction `0bc61ce14`.** Narrow fiber minors mark the
+reusable array and the snapshot during a retry. A nested routed spawn
+uses the ordinary sender. A failed flush clears the guard, root, pending
+PIDs and transit claims before raising. Periodic polling precedes PID
+reservation. Reproduce with the four targets above, including the new
+`narrow`, `nested` and `closed` cases. The `-O0` build, all four targets
+and ten focused suites passed normally and in both verifier arenas;
+busy inbox/FIFO and GCC-16 also passed. Review and qualify this descendant
+before integrating. See `bender-k5-batch-reentry/build/reentry-proof/`.
 
 **Heap ownership correction.** At `e26bcd15e`, after saving VM A and
 initializing B on the same thread, B looked up `:proc-self` as nil

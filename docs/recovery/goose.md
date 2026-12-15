@@ -171,9 +171,16 @@ in retired instructions / peak RSS: native −5.73% / −0.06%, VM +0.04% /
 instructions (−82.13%, RSS +0.57%), below the 33G target. **Hold C6**:
 native instructions rose for record Merkle trees (+11.15%), record LRU
 (+14.85%) and integer parsing (+5.76%); ordinary native LRU RSS rose
-4.02%. The GC counters matched in all four cases. Inspect emitted
-checkpoints and repeat the RSS comparison before integration. Receipts:
+4.02%. The GC counters matched in all four cases. Receipts:
 `bender-c6-return-check/build/qualification-d2c5e1222/pairs/`.
+
+Independent AI review compared generated C. `cal-hash` gained a
+pre-store pressure check, pre-call pressure and capacity checks, and a
+return gate with stack reload. The two LRU entry variants together gained
+61 static pressure checks (32 stores, 18 pushes and 11 call edges).
+Measure a cheaper live check at the same PCs. Integer parsing emitted
+identical native C; page faults rose from 6 to 36 on the candidate.
+That is a correlation only. Repeat parse and ordinary LRU in both orders.
 
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`
@@ -358,9 +365,13 @@ Geometric mean instruction / peak RSS changes were −0.136% / −0.499%
 native and −0.029% / −1.599% VM. VM OpenSimplex alone exceeded +3%:
 11,943,936 → 13,320,192 bytes (+11.52%), with slightly fewer instructions
 and no collections. `src/`, Makefile and Meson were identical but the
-compiler binary hashes differed. Recheck five matched rounds using
+compiler binary hashes differed. Five AI-run matched rounds using
 `834482ced:bench/micro/extended/gc-qualification.py` with `--size bench
---only opensimplex` before attributing the peak.
+--only opensimplex` did not reproduce the increase. All ten pairs matched
+output, with the original binary/library hashes and zero collections.
+VM peak RSS changed −0.56% at the median (−1.12% to −0.11%), native
++0.82% (−2.11% to +2.87%). Median instructions changed +0.001% VM and
+−0.005% native. See `bender-tier-a-samples/build/tier-a-2b15/peak-recheck/`.
 
 **AI-authored fallback registration repair.** `d2654d271` on `2b1570b71`
 reproduces a conflicting `sq` registration. The integer call returned 81
@@ -468,8 +479,13 @@ The joint `-O0` check passed `suite-callgraph.ben` 265/265, standalone
 verifier arenas also passed standalone, rounding 29/29, array result
 66/66, exact integer 43/43, arithmetic aliases 148/148 and Tier-A
 rollback. `bc3f84e9f` reached the disabled control but timed out at 400 s
-before reporting a sanitizer result. Rerun the entire executor matrix
-in a clean candidate build and retain the trace and per-mode logs:
+before reporting a sanitizer result. The AI-run matrix at `4a9fc20e0`
+finished in 515.80 s after a 13.90 s build. Both budget modes, portable,
+no-interrupt, census, disabled and sanitized (ASan/UBSan) passed, including
+mixed frames. See `bender-compiler-executor-recheck/build/executor-4a9f/`.
+This explains why 400 s was insufficient for a comparable run, without
+qualifying the earlier or later compiler. Rerun the entire matrix on
+the final candidate and retain the trace and per-mode logs:
 
 ```sh
 make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 </dev/null
