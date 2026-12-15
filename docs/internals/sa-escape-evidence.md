@@ -43,6 +43,32 @@ which overwrites the copy with the lookup result. The ordinary VM returns
 `:last-modeled-use {:pc 9 :op get}`. The suite also checks hits with
 `in`, `inim`, and `geti`, plus `len` and an allocation with no uses.
 
+## Forward joins
+
+The AI-authored `choose-copy` witness in `test/suite-sa-escape-joins.ben`
+allocates at PC 2. `jmpno` at PC 3 targets PC 6; the other arm jumps
+from PC 5 to PC 7. Both arms copy the array, and `len` at PC 7 consumes
+the joined alias. Both VM calls return 1. `:branches` records the original
+PC, opcode and target of each reached jump, including unconditional jumps.
+Calls on different arms are inventoried by PC, not as a runtime sequence.
+
+The diagnostic explores both outcomes of `jmpif`, `jmpno`, `jmpni` and
+`jmpnn`. An unconditional `jmp` discards fallthrough. All targets must be
+strictly forward and in the frame; the one root constructor must precede
+any reached branch in that frame. A return with outstanding targets refuses
+(`:control-flow`), so a completed frame has one common exit. A callee uses
+its own edge inventory, snapshots and exit. No loop is unrolled.
+
+At a join only slot facts identical on every incoming edge survive,
+including parameter origins and function constant indices. Differing dead
+slots are harmless; a later use without a new definition refuses. Pending
+arguments must agree in length, order and modeled values (`:pending-join`).
+Different last uses must be superseded by a common use or the frame refuses
+with `:divergent-last-use`. Reading a candidate as a condition is a use.
+Each frame allows at most 64 reached branches and 16,384 units of snapshot
+storage, charged cumulatively as one plus the number of slot facts and
+pending arguments per jump, then refuses with `:branch-budget`.
+
 ## What the report means
 
 - Each analyzed frame identifies its source, name, original words, exit PC and
@@ -64,7 +90,7 @@ which overwrites the copy with the lookup result. The ordinary VM returns
   allocations. A second reached constructor of either kind, or a reached
   constructor in a callee, refuses. Non-function inputs have no bytecode
   inventory.
-- The straight-line slot and pending-argument walk follows a fresh root
+- The slot and pending-argument walk follows a fresh root
   array through moves and calls, and follows a fresh table through moves
   within its root frame. `mkarr` may consume only proven scalars.
   `mktab` may consume only paired scalar keys and values. `len` may read
@@ -127,11 +153,12 @@ payloads, and suspended frames across explicit `gccollect`.
 
 ## Reproduce
 
-Both suites are discovered by `make test`. To run them against an already
+All three suites are discovered by `make test`. To run them against an already
 built Bender, from the checkout root (set `BENDER` to the binary):
 
 ```sh
-for suite in test/suite-sa-escape-evidence.ben test/suite-compile-escape-report.ben; do
+for suite in test/suite-sa-escape-evidence.ben test/suite-sa-escape-joins.ben \
+             test/suite-compile-escape-report.ben; do
   env NATIVE_EXECUTORS=1 BENDER_TOOLS="$PWD/tools" BENDER_NO_PROFILE=1 \
     timeout 120s "$BENDER" --no-jit "$suite" </dev/null || exit
   for arena in 0 1; do
@@ -143,7 +170,7 @@ for suite in test/suite-sa-escape-evidence.ben test/suite-compile-escape-report.
 done
 ```
 
-The table extension passed 268/268 escape-evidence assertions and the separate
-inventory passed 65/65 compile-escape-report assertions in each configuration,
+The forward-join extension passed 107/107 join assertions, 268/268
+escape-evidence assertions and 65/65 separate inventory assertions in each configuration,
 with no skips, using the `baa58271b` runtime
 (`/private/tmp/bender-resume-base/build/bender`).

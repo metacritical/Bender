@@ -17,7 +17,6 @@
     (or (= op 'res) (= op 'prop) (= op 'cncl)) :suspension
     (or (= op 'err) (= op 'tchck)) :exception
     (or (= op 'eq) (= op 'neq) (= op 'eqim) (= op 'neqim) (= op 'cmp)) :identity-or-compare
-    (or (= op 'jmp) (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn)) :control-flow
     true :unsupported-op))
 
 (defn- analyze-frame [subject inputs ancestors budget]
@@ -32,8 +31,12 @@
   (def table-sites (tuple ;(seq [[k ins] :pairs code
                                  :when (and (tuple? ins) (= 'mktab (ins 0)))]
                               k)))
-  (def slots @{})
+  (var slots @{})
   (def calls @[])
+  (def branches @[])
+  (def targets @{})
+  (var reachable true)
+  (var snapshot-room 16384)
   (var site nil)
   (var table-site nil)
   (var last-use nil)
@@ -48,6 +51,7 @@
       (put summary :table-allocation-sites table-sites)
       (put summary :table-allocation-site-count (length table-sites))
       (put summary :table-allocation-pc table-site))
+    (unless (empty? branches) (put summary :branches (tuple ;branches)))
     (table/to-struct summary))
   (defn note-use [value]
     (when (= :candidate (value :kind))
@@ -60,6 +64,8 @@
     (cond
       (nil? value) (refuse :unproven-slot)
       (not (empty? pending)) (refuse :pending-at-return)
+      (not (empty? targets)) (refuse :control-flow)
+      (= :divergent last-use) (refuse :divergent-last-use)
       true (report {:pc pc :op op :effects :modeled :argument-retention :none
                      :result-alias (get value :parameter :none) :result-kind (value :kind)
                      :last-modeled-use last-use})))
@@ -77,6 +83,38 @@
   (def root? (empty? ancestors))
   (def active (merge ancestors {subject true}))
 
+  # All edges go forward, so all incoming states are available when we
+  # reach a target PC. Retain only facts common to every predecessor. In
+  # particular, :constant and :parameter must match, not just :kind.
+  (defn join [saved]
+    (def [other args prior-use] saved)
+    (unless (deep= pending args) (break (refuse :pending-join)))
+    (each slot (keys slots)
+      (unless (= (slots slot) (other slot)) (put slots slot nil)))
+    (unless (= prior-use last-use) (set last-use :divergent))
+    nil)
+  (defn branch [ins]
+    (def conditional? (not= op 'jmp))
+    (def target (+ pc (ins (if conditional? 2 1))))
+    # The single root allocation must dominate every split and exit.
+    (unless (and (< pc target (length code)) (or (not root?) site table-site))
+      (break (refuse :control-flow)))
+    (when conditional?
+      (def test (slots (ins 1)))
+      (unless test (break (refuse :unproven-slot)))
+      (note-use test))
+    (set snapshot-room (- snapshot-room (+ 1 (length slots) (length pending))))
+    (when (or (neg? snapshot-room) (>= (length branches) 64))
+      (break (refuse :branch-budget)))
+    (array/push branches {:pc pc :op op :target target})
+    # Keep the taken edge separate from the fallthrough, including when
+    # several branches feed the same target before its first instruction.
+    (def saved (get targets target @[]))
+    (array/push saved [(table/clone slots) (array/slice pending) last-use])
+    (put targets target saved)
+    (set reachable conditional?)
+    nil)
+
   (defn step [ins]
       (set op (when (tuple? ins) (ins 0)))
       # The disassembler can decode a breakpoint-marked instruction as its base op.
@@ -84,6 +122,9 @@
       # just the opcode byte without coercing the whole word to signed i32.
       (when (>= (mod (words pc) 256) 128) (break (refuse :breakpoint)))
       (cond
+        (or (= op 'jmp) (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn))
+        (break (branch ins))
+
         (or (= op 'ldn) (= op 'ldt) (= op 'ldf) (= op 'ldi))
         (put slots (ins 1) scalar)
 
@@ -195,7 +236,18 @@
   (var outcome nil)
   (eachp [k ins] code
     (set pc k)
-    (set outcome (step ins))
+    (when-let [incoming (targets pc)]
+      (put targets pc nil)
+      (set op (when (tuple? ins) (ins 0)))
+      (each saved incoming
+        (if reachable
+          (do (set outcome (join saved)) (when outcome (break)))
+          (do
+            (set slots (saved 0))
+            (set pending (saved 1))
+            (set last-use (saved 2))
+            (set reachable true)))))
+    (when (and reachable (not outcome)) (set outcome (step ins)))
     (when outcome (break)))
   (or outcome (refuse :missing-return)))
 

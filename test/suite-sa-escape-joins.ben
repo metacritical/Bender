@@ -1,0 +1,120 @@
+# AI-authored S5 forward control-flow and alias join regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/sa-escape-evidence :as escape)
+(start-suite)
+
+(defn accepted [f pc op]
+  (def r (escape/analyze f))
+  (assert (= :none (r :live-authority)) "diagnostics cannot authorize placement")
+  (assert (= :local-only (r :decision)) "every path stays local")
+  (assert (= :none (get-in r [:summary :argument-retention])) "no path retains the argument")
+  (assert (= {:pc pc :op op} (get-in r [:summary :last-modeled-use]))
+          "the common final read supersedes branch-local uses")
+  (r :summary))
+
+(defn refused [f reason]
+  (def r (escape/analyze f))
+  (assert (= :refused (r :decision)) "an unsupported path blocks the proof")
+  (assert (= reason (r :reason)) "specific refusal")
+  (assert (= :unknown (get-in r [:summary :effects])) "no completed effects on refusal")
+  (assert (nil? (get-in r [:summary :last-modeled-use])) "no single use on refusal")
+  (r :summary))
+
+(defn choose-copy [flag]
+  (def a @[1])
+  (def b (if flag a a))
+  (length b))
+(def summary (accepted choose-copy 7 'len))
+(assert (= '({:pc 3 :op jmpno :target 6} {:pc 5 :op jmp :target 7}) (summary :branches))
+        "original conditional and unconditional edges")
+(assert (= 1 (choose-copy false) (choose-copy true)) "both VM arms use the fresh array")
+
+# Several jumps and fallthrough reach the same PC. Clobber a dead slot
+# on just one path. Inspect each reachable instruction even if its edge
+# would never be taken for the concrete condition.
+(def multi
+  (asm '{:arity 2 :bytecode [(mktab 2) (jmpni 0 4) (jmpnn 1 3)
+                             (movn 3 2) (ldn 3) (geti 2 2 0) (ret 2)]}))
+(def multi-report (accepted multi 5 'geti))
+(assert (= '(5 5) (tuple ;(map |($ :target) (multi-report :branches))))
+        "each taken edge retains its own snapshot")
+(each args [[nil nil] [true 1] [1 nil]]
+  (assert (nil? (multi ;args)) "VM executes each incoming route"))
+(debug/fbreak multi 3)
+(refused multi :breakpoint)
+(debug/unfbreak multi 3)
+(def bypass (asm '{:bytecode [(mkarr 0) (jmp 2) (err 0) (len 1 0) (ret 1)]}))
+(accepted bypass 3 'len)
+(assert (= 0 (bypass)) "unconditional jump skips a dead exception")
+
+(defn consume [x] (length x))
+(defn expose [x] x)
+(defn choose-call [left right]
+  (asm {:arity 1 :constants [left right]
+        :bytecode '[(mkarr 1) (jmpif 0 3) (ldc 2 0) (jmp 2) (ldc 2 1)
+                    (call1 3 2 1) (ret 3)]}))
+(def different (choose-call consume expose))
+(refused different :unresolved-target)
+(assert (= 0 (different false)) "one callee reads the array")
+(assert (array? (different true)) "the other returns it")
+(def same
+  (asm {:arity 1 :constants [consume]
+        :bytecode '[(mkarr 1) (jmpif 0 4) (push 1) (ldn 1) (jmp 3) (push 1) (ldi 1 2)
+                    (ldc 2 0) (tcall 2)]}))
+(def same-report (accepted same 8 'tcall))
+(assert (= '(0) (get-in same-report [:calls 0 :candidate-arguments]))
+        "identical pending values survive different source clobbers")
+(assert (= 0 (same false) (same true)) "VM uses each saved array")
+(def mismatch
+  (asm {:arity 1 :constants [expose]
+        :bytecode '[(mkarr 1) (ldi 2 7) (jmpif 0 3) (push 1) (jmp 2) (push 2)
+                    (ldc 2 0) (tcall 2)]}))
+(refused mismatch :pending-join)
+(assert (and (= 7 (mismatch true)) (array? (mismatch false))) "differing snapshots can escape")
+(refused (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (push 1) (retn)]}) :pending-join)
+
+(defn caller [callee]
+  (asm {:arity 1 :constants [callee]
+        :bytecode '[(mkarr 1) (push2 0 1) (ldc 2 0) (tcall 2)]}))
+(defn reader [flag a] (def b (if flag a a)) (length b))
+(def direct (caller reader))
+(def direct-report (accepted direct 3 'tcall))
+(assert (= 2 (length (get-in direct-report [:calls 0 :callee :branches])))
+        "callee has its own edge inventory")
+(assert (= 0 (direct false) (direct true)) "VM reaches both arms in the child")
+(defn choose-param [flag a] (def b (if flag a flag)) b)
+(def indirect (caller choose-param))
+(def failed (refused indirect :callee-refused))
+(assert (= :unproven-slot (get-in failed [:calls 0 :callee :refusal]))
+        "different parameter origins cannot establish a result alias")
+(assert (and (array? (indirect true)) (false? (indirect false))) "only one arm returns the candidate")
+(defn choose-alias [flag a b] (def x (if flag a b)) x)
+(def aliases
+  (asm {:arity 1 :constants [choose-alias]
+        :bytecode '[(mkarr 1) (push3 0 1 1) (ldc 2 0) (tcall 2)]}))
+(def ambiguous (refused aliases :callee-refused))
+(assert (= :unproven-slot (get-in ambiguous [:calls 0 :callee :refusal]))
+        "even two candidate parameters have distinct formal origins")
+(assert (and (array? (aliases false)) (array? (aliases true))) "both arms return the allocation")
+
+(def divergent (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (len 2 1) (retn)]}))
+(refused divergent :divergent-last-use)
+(def escapes (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (ldn 1) (ret 1)]}))
+(refused escapes :unproven-slot)
+(assert (and (array? (escapes true)) (nil? (escapes false))) "no implicit alias on a one-sided overwrite")
+(refused (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (err 1) (retn)]}) :exception)
+(refused (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (sig 2 1 3) (retn)]}) :suspension)
+(refused (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (puti 0 1 0) (retn)]}) :heap-store)
+(refused (asm '{:arity 1 :bytecode [(jmpif 0 2) (mkarr 1) (retn)]}) :control-flow)
+(refused (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 -1) (retn)]}) :control-flow)
+(refused (asm '{:arity 1 :bytecode [(mkarr 1) (jmpif 0 2) (retn) (ret 1)]}) :control-flow)
+(defn many [n]
+  (asm {:arity 1 :bytecode (array/concat @['(mkarr 1)] (array/new-filled n '(jmpif 0 1))
+                                         '[(len 2 1) (ret 2)])}))
+(accepted (many 64) 65 'len)
+(refused (many 65) :branch-budget)
+(def crowded
+  (asm {:arity 1 :bytecode (array/concat @['(mkarr 1)] (array/new-filled 256 '(push 1))
+                                         (array/new-filled 64 '(jmpif 0 1)) '[(retn)])}))
+(refused crowded :branch-budget)
+(end-suite)
