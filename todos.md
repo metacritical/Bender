@@ -89,7 +89,7 @@ Independent now:
   - [x] Inline young record births (`432554e94`, also #2).
   - [ ] Follow-ups: Step 0 marker TLS hoist; inline native tuple births; register caching across births (#13).
 - [~] #13 Top-pointer caching: per-class `young_top` + inline native bump landed with G1 Step 2 (`93fdd9c70`); caching `top` in a register across several births not done.
-- [~] Process spawn — **Branch only:** `goose/yield-resume` through `862580032` repairs remote supervisor delivery, yielded listener lifetime, nested scheduler panic cleanup and dead local PID retirement. Three embedding modes and lane 0/11 checks passed. Combined candidate `cb3c4c8da` needs its own full suites and million-process measurements. Quiet target ≤0.7 μs/local spawn, routed no slower.
+- [~] Process spawn — **Branch only:** `goose/yield-resume` through `862580032` repairs remote supervisor delivery, yielded listener lifetime, nested scheduler panic cleanup and dead local PID retirement. Combined `cb3c4c8da` passed full normal/verifier suites, 542 goldens and seven process output checks. [K5 remains blocked](docs/recovery/gc.md#spawn): 200K churn peak RSS 3.39× control, routed wave majors 29→31. Quiet target ≤0.7 μs/local spawn, routed no slower.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 `run_vm` inlining guard (`1c1441ccb`, `94629e2ab`): `make test-run-vm-inline` runs in `make test` on Clang and detects helper calls that previously cost 4–5% instructions.
 - [~] #2 C-layout records (`defrecord`), Step 9 C6 outstanding

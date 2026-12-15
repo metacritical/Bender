@@ -135,11 +135,35 @@ negative test for an abstract with a mark callback.
 `862580032` covers remote supervisor delivery, listener release after
 yield, driven-root unwind on panic (`c51dd1314`) and generation-checked
 retirement of a dead local PID. Never retire a remote handle as local.
-`cb3c4c8da` combines this with `5eb227fd8`. Focused lane 0/11, embedding,
-smoke and golden checks passed; verify full normal/verifier results
-separately. Compare **against `834482ced`** to isolate spawn, then against
-`baa58271b` for deployment. Use the `--processes` command above with
-each separately built baseline.
+`cb3c4c8da` combines this with `5eb227fd8`. The 2026-12-15 AI-run
+qualification passed all 26 commands: build, verifier smoke including
+embedding, ten suites each at lanes 0/11, 542 byte-identical goldens
+against `baa58271b`, normal and verifier `make NATIVE_EXECUTORS=1
+TEST_JOBS=6 test </dev/null`, and the seven-case process comparison.
+These results precede the separate first-use race and ASan fixture fixes.
+
+**K5 blocked.** One whole-process pair per row against `834482ced`
+isolates the spawn changes. RSS is the process peak, not retained memory.
+All seven output witnesses passed. No quiet-time claim.
+
+| Workload | Instructions Δ | Peak MiB base → tip | Majors base → tip |
+|---|---:|---:|---:|
+| RSS-flat 100K | −19.86% | 51.19 → 80.78 | 36 → 13 |
+| RSS-flat 200K | −21.99% | 26.75 → 90.61 | 92 → 20 |
+| RSS-flat 400K | −22.89% | 26.94 → 80.88 | 181 → 32 |
+| Spawn/exit 200K | −12.09% | 354.97 → 276.00 | 3 → 3 |
+| Local wave 1M | −20.45% | 1784.36 → 1370.50 | 4 → 4 |
+| Routed wave 1M | −17.35% | 2057.00 → 1631.73 | 29 → 31 |
+| Density 1M | −36.74% | 1812.06 → 1397.75 | 31 → 32 |
+
+Repeat the `--processes` command above with a separately built `834482ced`
+control, then against `baa58271b` for deployment. Prioritize five matched
+churn pairs. Compare major cadence, backlog, live workers and retired PIDs
+at the same spawn/kill boundaries. The lower major count and higher peak
+occur together; causation is unproven. Isolate PID retirement from driven
+root lifetime before changing policy. Check routed and density major
+counts again. Receipts are in the local recovery directory under
+`addenda/spawn-cb3c4c8da/`, separately checksummed from the first snapshot.
 
 ```sh
 make NATIVE_EXECUTORS=1 test-ev-embed-lifetime </dev/null
