@@ -162,7 +162,47 @@ Independent static review cleared the admitted release path but identified
 two qualification issues. The root and helpers must occupy distinct lines
 of the 64-line direct-mapped profile cache for the positive drain assertion.
 `BENDER_DEBUG` can replace stack storage even when the frame fits; decline
-the private batch there. Address both before crediting optimized results.
+the private batch there. `81e4176c9` checks both. `1233314bd` combines
+the change with `6e42db5c3`. The rebuilt `-O0` runtime passed both VM
+swaps, the strip diagnostics and direct return cases; the latter two
+also passed both verifier arenas.
+
+**AI-authored compression pilot `6bf0db76f`.** The read-only `process-block`
+loop at PCs 80–142 now executes with 15 call/return pairs, eight receiver
+reads and two branches per iteration. The private buffer holds 40 events.
+Full committed latches can reopen after publishing the header and draining;
+the cold block went from 32 to 63 native iterations out of 64. The
+`test-p10-strip-shadow` harness now compiles the real benchmark's C and
+invokes its original definitions through a factory. It checks four blocks
+and one error (254 full drains), interrupted PCs 101/102/142, failed read
+at 101, VM error at 105, 2,696 polls on the uninterrupted block and all 13
+profile fields. Both GC/heap/old-holder verifier arenas passed, including
+the return-side tests. GCC-16 compiled the generated harness object.
+Default and dispatch-only C matched `1233314bd` on both fixtures, SHA-256
+and OpenSimplex. The latter still admits no observed strip. The SHA-256
+schedule writes remain outside the pilot. The factory detaches captures;
+verify actual coverage on a complete AOT image before inferring savings.
+
+**AI-run complete image `f9c6111c4`.** At `6bf0db76f` the image opened
+322,660 batches and drained none: the top-level lexical environment was
+still on the running stack. The private loader, binder and drain now
+accept a strict same-fiber ancestor after checking frame links, owning
+environment, slot count and non-overlap. The tests reject invalid
+offsets and other fibers and compare numeric evidence bit for bit.
+The `-O0` runtime passed normal and both verifier arenas, GCC-16 harness
+object compilation and eight byte-identical default/dispatch-only C
+comparisons. With profile-selected continuations the SHA-256 check
+recorded 317,695 complete compression iterations, 322,659 drains and
+12,712,764 events. Both profiles and downstream C matched byte for byte;
+OpenSimplex passed as a no-entry control. The unoptimized paired smoke
+test showed essentially flat profiled instructions. Do not infer a speedup.
+
+On arm64 macOS with Clang and Python 3, run in a clean optimized build:
+`make NATIVE_EXECUTORS=1 check-profile-strip SAMPLING_OUT=build/sha-check ARGS='--pairs 4' </dev/null`.
+Repeat with fresh output directories for `STRIP_BENCHMARK=opensimplex`,
+`ARGS='--pairs 4 --profile-continuations'` and `SAMPLING_SIZE=bench`.
+The probe counts successful drains and refuses to credit an empty SHA
+run. It tests a private path; production entry remains closed.
 
 ### Rerun
 
@@ -286,8 +326,10 @@ goldens and Clang PGO passed. Both full runs stopped at
 uses the private container work directory instead; the guard and both
 shell syntax checks passed. Relative to `30bc22fe7`, it changes only
 the race test, policy runner, Linux runner and recovery/checklist files.
-Rerun both full suites, direct policy and Linux IA-32 on that staging.
-Do not count the earlier aborted suites as passes.
+The AI-run `ff6c3c5de` optimized build, direct policy and both full
+suites returned zero. The corrected Linux IA-32 rerun also passed: 512
+whole-frame comparisons, loop resume at PC 16, and cold and stale
+refusals. Do not count the earlier aborted suites as passes.
 
 `d08aa344e` extends `test-direct-jit-linux-i386` to run the target CLI's
 own `--aot -c` output under QEMU. Compare explicit x86, auto, runtime

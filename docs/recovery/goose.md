@@ -357,6 +357,40 @@ individually with `./build/bender --no-jit` before the complete gates.
 Review generated changes, check kernel and executor coverage and measure
 costs. The candidate has earlier S1 ancestry; it is not a joint signoff.
 
+**AI-authored corrections after independent review.** The review of
+`c7f7b3dd5` found that the surviving closure can belong to a *nested*
+definition. In `52c184d5a`, require the source and position of the root
+`clo` to match the unique top-level declaration. `6c0fa3646` carries the
+refused names through `native-entry-boxed.txt` and publishes the original
+at its definition. The nested call and later `eval` give 81 and 102,
+including same-line controls. `40eaca856` stages these fixes with S1;
+the fresh `-O0` build and 14 focused suites passed, including entry
+authority 70/70, array results 66/66 and callgraph 265/265.
+
+`b3f44d6e6` prevents user `get`, `put` or `curenv` bindings from
+intercepting compiler-generated publication. It also keeps declaration
+metadata and separates the installer registry key from a hinted entry
+named `dispatch-set-boxed`. Dispatch 51/51, authority 52/52 and plain
+and PGO executor checks passed normally and in both verifier arenas.
+Follow-up `f151d4084` covers plain hinted descriptors and the imported
+installer homonym (dispatch 63/63 on the compatible runtime). A mechanical
+merge calls a removed helper; `5692f55a1` consults the proven entry ID.
+
+For inferred integer `x`, `(+ (+ x 1) (- 0 x))` at `2^53` returned 1
+instead of the VM's 0. `e64a91eae` rounds unhinted additions, subtractions
+and products at each operation. A product can lose precision even with
+an input below `2^53`. The regression passed 15/15 and checks actual hits,
+the raw caller and explicit hint ABI. A widened intermediate can lose an
+integer-only raw edge: classify the generated diffs and measure coverage.
+`bc3f84e9f` combines all three corrections. Rebuild there before running
+`test/suite-native-{entry-authority,dispatch,inferred-rounding}.ben`
+individually, then the complete native/PGO, golden, verifier and cost gates.
+Independent review confirmed the unhinted rounding fix but found two
+remaining cases. A return-only `:double` hint still computes 1 instead
+of 0. Both `(get a (+ i 1))` and `(a (+ i 1))` lost native hits because
+the index is now inferred as `:double`. Require the guarded numeric path
+and real native hits before crediting computed-index coverage.
+
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
 in reverse order. After success, publish the first unexecuted original PC

@@ -175,6 +175,19 @@ types 260/260 and facts 31/31 passed normally on the compatible runtime.
 Include this change in the optimized, verifier, linalg, golden and panel
 gates. A pass at `04c4f5b70` alone cannot qualify it.
 
+The AI-run `8185b346a` follow-up passed all 784 assertions in each arena
+with GC, heap and old-holder verification. `51c9b03ac` stages this on
+`6e42db5c3`. `40eaca856` adds [entry-site selection](goose.md#9) and
+passed CFA, types and facts on a fresh `-O0` build. `bc3f84e9f` includes
+the later descriptor and rounding changes. Recheck that joint compiler;
+independent review found two further stale singletons. The compiler
+sorts dictionary constructor keys, whereas S1 used storage order. Put
+`(upscope (def defn (fn [& args] nil)) 0)` at `:a` and the apparent
+declaration with the `handler` write at `:b`. CLI `-d` prints `42 99`;
+S1 still claims only `old-target`. A mutable constructor in a matching
+`:or` default with `defn-` has the same problem. Regress both and verify
+stock, quoted, scoped and unmatched-default controls.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
