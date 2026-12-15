@@ -206,6 +206,29 @@ workers survive at low queue depth, trace their roots. Otherwise measure
 the smallest effective scheduling change against wave, fairness, delivery
 and stop progress before proposing a production policy.
 
+**AI-run 200K probe at `f92f1dfee`.** All 15 witnesses passed. Medians
+of five runs per arm; queue, registered count, live blocks and next
+threshold are sampled at each run's largest worker survivor count.
+Instructions and RSS are whole-process measurements including diagnostics.
+
+| Arm | Instructions | RSS MiB | Worker majors | Queue | Registered | Live blocks | Next threshold (bytes) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | 6,718,185,347 | 91.359 | 13 | 8,163 | 8,164 | 49,109 | 54,481,920 |
+| Old producer poll | 7,741,888,522 | 26.484 | 69 | 4 | 5 | 155 | 4,353,024 |
+| 256 builds | 6,745,409,700 | 30.828 | 47 | 510 | 511 | 3,191 | 7,461,888 |
+
+All final worker collections had 140 live blocks. At the peaks, registration
+tracked queued work plus the anchor. Restoring the poll costs 15.24%
+more instructions; 256 builds costs 0.41% more. A drain starting just
+below the limit still admits a whole additional budget. `16c954d7a`
+adds 64/128 and remaining-headroom experiments and a busy-inbox witness.
+Run the same Make target there with a fresh `GC_OUT`; use
+`ARGS='--arms standard poll small'` to restrict it to these controls.
+Do not infer a production budget or a leak fix from instrumented 200K
+alone. Repeat uninstrumented 100K/200K/400K, wave and density pairs.
+Scoped-mode, TSan full/global/narrow, four young-page ASan variants and
+promotion route/aging/gate passed on `f92f1dfee`.
+
 ```sh
 make NATIVE_EXECUTORS=1 test-ev-embed-lifetime </dev/null
 for lanes in 0 11; do

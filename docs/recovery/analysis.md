@@ -67,6 +67,44 @@ AI-authored cases in `test/suite-sa-cfa.ben` passed (168 CFA, 260 type,
   Missing the implicit rest tuple leaves only `modeled` at `1:5`.
   This also fails at `583e03b40`. Seed implicit arguments before propagation.
 
+**Branch-only correction.** `7714aba76` seeds optional nil, tuple rest
+and keyword rest in both slots and capture cells. Known reflective core
+values, including aliases, suppress singleton publication across the image.
+`3870b04cd` allows only a direct local closure or self-call proof when
+the sole reflective use is a leaf returning the length of `curenv`.
+The two probes above independently reproduced the old gains and now
+report no gains; the VM still prints `42 99`. AI-run checks passed
+251 CFA, 260 types and 31 facts assertions. Compare
+`git show 3870b04cd:docs/internals/sa-cfa-validation.md`.
+
+The cost is substantial: `native-executor` now has **110 TOP, zero
+singletons, zero gains** in three rounds. The fixture can invoke values
+from environment lookups. Do not restore the earlier 23 gains by treating
+those lookups as passive. Investigate provenance for untouched lexical
+cells, reflection hidden behind opaque code, CLI macro replacement and
+the separate walk map before relying on this candidate for entry cost.
+
+**Independent review rejected `3870b04cd`.** A harmless environment
+length read does not rule out another core wrapper modifying bindings.
+The following CLI probe prints `99`; S1 instead claims `local`. The
+equivalent non-tail call followed by 16 increments prints `115`, but
+the false target causes `native-entry-admit/worth` to drop the entry bit.
+
+```clojure
+(defn env-size [] (length (curenv)))
+(assert (> (env-size) 0))
+(defmacro choose-callee [] ~(fn local [i] 42))
+(import* "review-mock" :prefix "" :loader
+  (fn [_ _] @{'choose-callee @{:macro true :value (fn [] ~'[99])}}))
+(defn candidate [] (def cb (choose-callee)) (cb 0))
+(printf "%j" (candidate))
+```
+
+Also exercise `--no-jit -d` with `handler` redefined from a function
+to `@[99]` between two calls. Direct `eval` can correctly set S1 TOP
+but still leak a walk-only target through `vm-call-targets`. Test the
+actual cost consumer, including an unnamed direct call.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`

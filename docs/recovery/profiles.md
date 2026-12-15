@@ -10,7 +10,7 @@ that sequence whenever recording, profile schema or backend policy changes.
 **Target:** +10–15% retired instructions for collection with equivalent
 specialization decisions or explicitly measured differences. The target is
 unmet. Start with `git show 95c3af4d4:docs/internals/pgo-cheap-profiling.md`
-and `git show 95c3af4d4:docs/internals/p10-strip-shadow.md`.
+and `git show 7ec6430ba:docs/internals/p10-strip-shadow.md`.
 
 ### What is saved
 
@@ -73,7 +73,9 @@ Before any normal emitter can opt in:
    15 and 30 slots require growth at the first push and child frame
    respectively. VM and native refusal each collect once and interrupt
    at child PC 2. The diagnostic passed normally and in verifier arenas
-   0/1 at `-O0`. Prove any additional unbound pushes before expanding it.
+   0/1 at `-O0`. At 32 credits the 30-slot case refuses and collects;
+   31 slots permit three trees with no collection. Prove any additional
+   unbound pushes before expanding it.
 2. **Fallback.** `f801ce019` exercises real entry refusal (`-1`).
    Exiting to PC 2 alone lost the PC 3 branch on immediate native reentry.
    The disposable profiled executor now allows only the header and one
@@ -81,13 +83,29 @@ Before any normal emitter can opt in:
    In `tools/native-loop-strip.ben` and `tools/loop-executor.ben` ensure
    cold/colliding lines, absent signatures/edges, changed identity and due
    GC reach observation-preserving dispatch at the first unexecuted PC.
-   Fill the 32-event buffer naturally, including a root branch at capacity.
-3. **Completeness.** A balanced batch can omit a receiver or branch.
-   Prove event coverage and finite payload eligibility before commit.
-   Test two closures sharing a definition but differing in captures,
-   rebinding, external interrupt and refill. A late validation error must
+   `0979ada05` fills 29 of 32 events naturally; the fifth tree refuses
+   before pushes. Still test a root branch with no slot available.
+3. **Completeness.** `6d3476afb` validates observed paths and finite
+   arguments/results by bits before accepting the tree. `4b0863660`
+   checks the detached parent capture against the exact closure; peers
+   sharing definitions gave 6 and 8 on the VM. `0979ada05` requires
+   independent continuations and reserves a latch before its poll.
+   Generalize only with proven silent spans, rooted identities and
+   non-reentrant polls. A late validation error must
    never replay a committed helper. Compare every bucket, tag mask,
    numeric range, signature and poll with an independent VM run.
+
+`7ec6430ba` handles both empty header refusal and `-1` after a successful
+latch (five credits, seven committed events, resume PC 2). The private
+fixture passed budgets 1–13 and an external request at PC 10 retaining
+one credit. The owned scheduler turn expires once, parks or refills in
+the VM, and resumes through nine polls. The strip never carries a live
+batch through refill. Normal and verifier arenas 0/1 passed with the
+matching `0979ada05` runtime at `-O0`. Review cleared the five-credit
+case. `5479e6726` validates the interrupted frame before inspecting it
+and clarifies that refill accounts for the second task run in place;
+the same three checks passed. General emitter admission and the cost
+target remain open.
 
 ### Rerun
 
@@ -104,11 +122,10 @@ for suite in profile profile-sampling profile-stop-suspended profile-def-reuse p
 done
 ```
 
-On `fc0798c6e` also run `make
-NATIVE_EXECUTORS=1 test-auto-profile-vm-swap </dev/null`. Allow a bounded
-retry longer than 240 seconds for known-call: an earlier run timed out
-after three variants. Require counted, portable, non-NaN-boxed and
-sanitized coverage, plus GCC and inline.
+On `fc0798c6e` both swaps, seven focused suites, strip shadow,
+GC reentrancy, inline and the two verifier arenas passed. The 1,200-second
+known-call retry passed after an earlier 240-second timeout. Require
+counted, portable, non-NaN-boxed and sanitized coverage, plus GCC and inline.
 
 For costs, first compare the **same** AOT image with and without the new
 admission on SHA-256 and OpenSimplex when implemented. Before the fast

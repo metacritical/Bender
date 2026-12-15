@@ -86,6 +86,31 @@ before mutation; never replay an already stored value or collect with
 unpublished strip-local roots. The new local field-site analysis still
 needs the requested Opus signoff.
 
+`e08fc7499` guards the strip before borrowing roots and returns pressured
+boxed stores to the VM before mutation. The AI-authored regression also
+checks an earlier array store, fused C call, rejected numeric store and
+next-PC native re-entry. Review found that explicit pushes can collect
+first. With one credit, `early-push2` on this revision interrupted at
+the call without collecting. A pre-push VM exit collected with saved
+frame PC 3 instead of 0: the interpreter's push does not commit its PC.
+`92faab2d1` publishes the boxed arguments, checks GC, invalidates cached
+verdicts after collection and resumes in the VM at the following word.
+The tests check all three widths, caller identity, pending values, credit,
+continuation and re-entry. They passed normally and in both verifier
+arenas using the `b85271481` runtime. Rerun §8.3 of
+`git show 92faab2d1:docs/internals/records-step9-design.md`. Check light
+frames separately, minor pressure, scheduler refill and the opt-in
+format-fusion path (pressure can rise between formatting and mutation).
+Repeat the N-body gate on the combined correction.
+
+**Keep `92faab2d1` out of master.** Review found additional saved-PC
+cases outside the single-major fixtures: `(string (r :real) n)` executes
+a `callk` that commits in the VM but not on a boxed record hit. A push
+requiring capacity growth exits through a boundary that commits the push
+PC. Consecutive `push3; push2` can have separate scoped and global minor
+checks, with a different saved PC after the first exit. Compare the
+saved frame PC, original resume PC and pending arguments separately.
+
 ## 3
 
 **Stopped by design §11.** Preserve `cluster2/integration` at `c8c0761c5`.
