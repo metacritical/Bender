@@ -2868,10 +2868,17 @@ test-native-tvec: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-tvec.sh
 
+# AI-authored: profiled inline tail-entry collection and stack-capacity parity.
+.PHONY: test-native-record-tail-capacity
+test-native-record-tail-capacity: $(if $(BENDER_RUNTIME_BUILD),,$(NATIVE_TEST_RUNTIME))
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'test-native-record-tail-capacity requires a local native executor runtime' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 BENDER_RUNTIME_BUILD='$(BENDER_RUNTIME_BUILD)' CC='$(HOSTCC)' sh test/suite-native-record-tail-capacity.sh </dev/null
+
 # AI-authored (records step 8): record field access in native executors;
 # suite-native-record-frame.sh: records in function-level (light) code.
 .PHONY: test-native-record
-test-native-record: $(NATIVE_TEST_RUNTIME)
+test-native-record: $(NATIVE_TEST_RUNTIME) test-native-record-tail-capacity
 	@test -n '$(NATIVE_RUNTIME)' || { echo 'test-native-record requires the native executor runtime (not NATIVE_EXECUTORS=0)' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-record does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \

@@ -131,32 +131,40 @@
   (out "static const BenderNativeCode *nf_code_" (s id) "(void) { return &" tag "_code; }")
   (string b))
 
-# AI-authored: keep earlier pushes and calls on paths to a light record
-# store in VM order, even in a caller with no stores of its own. Follow
-# only edges for calls that can take the light calling convention.
+# AI-authored: the caller and every helper reachable across a light edge
+# must agree on who owns return GC. A helper with no stores can itself
+# grow the stack calling another helper before returning to a writer.
+# Use representative ids, just like emit-callee's descriptor guard.
 (defn- store-gc-defs [plan defs]
   (def affected @{})
   (if (record-lower/enabled?)
     (do
+      (def edges @{})
+      (def work @[])
       (def ids (plan :ids))
-      (def rep (plan :rep))
       (var i 0)
       (while (< i (length ids))
-        (def id (ids i))
-        (if (record-lower/store-gc-sensitive? ((defs id) :d)) (put affected id true))
+        (put edges (ids i) @[])
         (++ i))
-      (var changed true)
-      (while changed
-        (set changed false)
-        (set i 0)
-        (while (< i (length ids))
-          (def id (ids i))
-          (if (if (affected id) false
-                (some (fn [site] (if (= :const (site :kind))
-                                  (get affected (rep (site :target)))))
-                      (values (((plan :info) id) :calls))))
-            (do (put affected id true) (set changed true)))
-          (++ i)))))
+      (set i 0)
+      (while (< i (length ids))
+        (def id (ids i))
+        (if (record-lower/store-gc-sensitive? ((defs id) :d)) (array/push work id))
+        (def sites (values (((plan :info) id) :calls)))
+        (var j 0)
+        (while (< j (length sites))
+          (def site (sites j))
+          (when (= :const (site :kind))
+            (def target ((plan :rep) (site :target)))
+            (array/push (edges id) target)
+            (array/push (edges target) id))
+          (++ j))
+        (++ i))
+      (while (not (empty? work))
+        (def id (array/pop work))
+        (unless (affected id)
+          (put affected id true)
+          (array/concat work (edges id))))))
   affected)
 
 # The whole light-frame section of native.c.

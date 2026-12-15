@@ -1,0 +1,14 @@
+# AI-authored pure callees with different physical frame requirements.
+(defn capacity-leaf [x]
+  (def a (+ x 1))
+  (def b (+ x 2))
+  (def c (+ x 3))
+  (def d (+ x 4))
+  (def e (+ x 5))
+  (def f (+ x 6))
+  (def g (+ x 7))
+  (def h (+ x 8))
+  (+ (+ (+ a b) (+ c d)) (+ (+ e f) (+ g h))))
+
+# The outer replacement fits, but the ordinary nested call can still grow.
+(defn capacity-nested [x] (+ (capacity-leaf x) 1))
