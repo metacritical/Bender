@@ -561,3 +561,62 @@ decoder use, planner refusal, and boxed result.
 Local arm64 qualification admitted six `nbody-records` strips (one in
 `offset-momentum`, three in `advance`, two in `energy`). The ≤ 33 G target
 from §5.3 remains to be measured.
+
+### 8.3 Collection at record stores
+
+The AI-authored C5/C6 correction preserves the VM's collection point:
+`JOP_PUT` performs the store, commits the store PC, and checks allocation
+pressure before dispatching the next instruction. A record `callk` has
+a poll but no collection check. A successful record store can be the
+first GC checkpoint in a frame entered with pending pressure.
+
+In record-enabled executors whose bytecode has a keyed `put`, the general
+strip invocation tests `bender_native_gc_due()` once. A due result falls
+through into boxed execution before borrowing payload pointers or
+reserving polls. No instruction admitted into a strip changes the
+pressure or thresholds; in-place quantum refill does not collect. The
+opt-in resident typed-vector rewriter uses the same entry guard when it
+would otherwise run ahead of a boxed checkpoint in such a function. The
+boxed emitter checks at the original `put`, `puti`, scratch-array
+construction, and potentially allocating call PCs, before any native
+fast path or operand effect. This also preserves an earlier array store
+or call that would collect before the record store. On a due result,
+`NX_BOUNDARY` transfers directly to the VM at the original PC. The VM
+dispatches that instruction once, with its original poll, error and
+collection order; subsequent native entry starts at the next dispatched
+PC and evaluates pressure again at its next checkpoint. No collection
+runs with unboxed strip values or borrowed pointers live.
+
+The focused test attaches the generated executor to a real fiber and
+charges the major threshold immediately before resuming it. A finalizer
+observes the committed PC, boxed frame and already-stored value during
+collection. It sees a store at PC 7 in `two-calls`, an earlier array
+`puti` in `early-index-store` and an earlier C function call in
+`early-call`. It also covers a dynamic record key, an invalid numeric
+store, budget-2 and budget-3 interrupts, and forced native re-entry at
+the instruction after the collection. The unpressured tests retain
+their independent strip-entry and latch-root checks.
+
+To rerun from the repository root with a matching native-executor
+`bender`, `bender.h` and `libbender.a` already built:
+
+```sh
+logs="$(mktemp -d "${TMPDIR:-/tmp}/record-store-gc.XXXXXXXX")"
+runtime=/absolute/path/to/matching/build
+env NATIVE_EXECUTORS=1 BENDER_RUNTIME_BUILD="$runtime" BENDER_AOT_TEST_ROOT="$logs" \
+  timeout 45s sh test/suite-native-record-strip.sh </dev/null >"$logs/fixed.log" 2>&1
+```
+
+Repeat with `BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1` in the environment
+for heap verification. To reproduce the parent failure with the same
+tracked fixture and runner, set `BENDER_RECORD_STRIP_TOOLS` to the
+absolute `tools` directory of a `b85271481` checkout. The parent reports
+zero collections before the first native latch interrupt; the VM arm
+of the same test already observed collection at PC 7. The runner removes
+its generated C and executable on exit. For normal project builds
+`make NATIVE_EXECUTORS=1 test-native-record </dev/null` includes this test.
+
+This correction is scoped to loop executors and their general strips.
+The light-frame store emitter is outside this change. The focused test
+forces the major trigger and emits N-body without running it; it does
+not measure performance or exercise scheduler-owned refill under pressure.

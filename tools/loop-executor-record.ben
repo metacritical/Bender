@@ -41,6 +41,25 @@
 
 (defn enabled? [] (if (dyn :native-records) true false))
 
+# AI-authored: a keyed put in a record-enabled image can hit the record
+# probe even without an SST entry. In those definitions preserve earlier
+# VM checks as well, including array stores in a mixed record loop.
+(defn store-gc-sensitive? [d]
+  (if (enabled?)
+    (find (fn [ins] (= 'put (ins 0))) (d :bytecode))))
+
+(def- call-ops '{call true callk true call1 true calli true})
+
+(defn guard-gc-checkpoint [out op k callee]
+  (def due "BENDER_NA_UNLIKELY(bender_native_gc_due())")
+  # Container calls have a poll but no GC check. A keyword callee can
+  # resolve to a function in the VM.
+  (def test (cond
+    (has-value? '[put puti mkscr] op) due
+    (get call-ops op)
+    (string "bender_checktypes(s[" callee "], BENDER_TFLAG_FUNCTION | BENDER_TFLAG_CFUNCTION | BENDER_TFLAG_KEYWORD) && " due)))
+  (if test (out "if (" test ") { NX_BOUNDARY(" (string k) "); }")))
+
 # AI-authored (records step 9): the static-site-table hooks
 # (tools/native-record-sst.ben), required only for programs with records so
 # others compile nothing more; nil when the program defines no record type.

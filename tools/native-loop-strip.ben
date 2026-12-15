@@ -838,8 +838,12 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 
 (defn emit
   "Call site at the header label inside the executor."
-  [out p tag]
+  [out p tag &opt store-gc-sensitive]
   (out guard-condition)
+  # AI-authored: refusal only; the boxed path runs through the first due
+  # original checkpoint in order. Inside a strip there are no allocations
+  # or pressure-changing calls, including at an in-place quantum refill.
+  (if store-gc-sensitive (out "if (!bender_native_gc_due())"))
   (out "{ uint64_t nxls_c_[3] = {0, 0, 0};")
   (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ", &nxpc_);")
   # nxls_c_[2]: executor entries of in-place quantum refills (the resumed
