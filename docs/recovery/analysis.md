@@ -484,12 +484,27 @@ verifier arenas. The isolated tree's exact-integer suite passed 35/35
 and both native integer scripts passed on the `baa58271b` runtime.
 The 43/43 exact-integer result was on the larger compiler branch.
 
+**AI-authored register shift diagnostic.** `b92f6e7de` and `8f4887f0d`
+isolate the [u32 report](../internals/sa-u32-evidence.md) from
+`786fb50b7` and `73a3a223a`. At PC 2, word 66072, 2³²−1 shifted
+right logically by `-1` yields `1` after masking the count to 31.
+Parameters require live guards. Independent Sol review found a suffix
+jump that revisited a previously proven site with 2³² and
+raised at that same PC. A second case returned `2` instead of the first
+visit's `4`. The correction follows both successor paths and withholds
+facts on reentry or an unknown transfer. Sol recheck passed 16 additional
+probes. The shift and index suites passed 192/192 and 96/96 normally and
+in both verifier arenas on the source-matching `baa58271b` runtime.
+The isolated staging also passed the existing native exact-integer
+(35/35), ranges and operations controls. These exercise existing native
+code; the new report is diagnostic only.
+
 **Integer and range facts.** Seed exact constants and proven loop induction
 variables in the existing bytecode walk. Model signedness, integrality,
 width and possible overflow separately. Join ranges conservatively, widen
 backedges and reject unsound narrowing across NaN, infinity, negative zero,
-fractional values, overflow or conversion boundaries. Next extend the
-[bounds report](goose.md#10) to one guarded u32 operation. Use
+fractional values, overflow or conversion boundaries. Next prove one
+overflow-free induction update and its [bounds](goose.md#10) on all paths. Use
 `make NATIVE_EXECUTORS=1 test-native-int-ranges test-native-int-ops </dev/null`
 and `test/suite-native-kernel-int-exact.ben`. Add endpoint, negative,
 2³¹/2³², 2⁵³ and wraparound tests before removing a check.

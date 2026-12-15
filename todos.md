@@ -27,7 +27,7 @@ starting revision, dependencies, next action and verification criteria:
 | Area | Done on master | Partial or branch only | Not started or waiting |
 |---|---|---|---|
 | 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), spawn, #2, #3, #7–13 | G1 Steps 3b, 4, 5.7; G2 |
-| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets; S4 tuple bounds and S5 array escape reports | S1–S5 | S6–S9 |
+| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets; S4 tuple bounds and u32 shift reports; S5 array escape report | S1–S5 | S6–S9 |
 | 2. Profiles and idioms | P1, P2, P6 probe, P8 replay, P9 audit; P10 A/B and C1–4; I1 | P3, P4, P6, P7, P9, P10, I2 | P5, I3 |
 | 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
 | 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
@@ -129,7 +129,7 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
   - [x] Typed-vector runtime class, nil returns, unknown tail calls and ABI signature census (`d99b7ef84`). Diagnostic only.
   - [~] `cluster2/s2-qualified` through `ab2db9c42` models fresh reads, callable containers, opaque callbacks, late parameters, rest frames, signal payloads and separate entry classes. Reflected calls through `curenv` now widen entry evidence; `record/define` returns `:core/record-type`. Passed 260 type and 31 facts checks. Diagnostic only; CFG shape/union work and guarded consumers remain open.
 - [~] S3. [Polyvariant specialisation](docs/recovery/analysis.md#s3): offline census and I1 runner at `67786de95` include S2 push correction `7cd7c9927`. All eleven check outputs matched; none of 70 eligible definitions met the dominant-with-alternative rule. Inspect caller contexts and alternate inputs. Generation waits for P4.
-- [~] S4. [Tuple-bounds diagnostic](docs/internals/sa-index-evidence.md) `09bed9d7d` passed 96/96 normally and in both verifier arenas. No code generation. Next: guarded u32 evidence, general BCE and overflow-free loops.
+- [~] S4. [Tuple bounds](docs/internals/sa-index-evidence.md) `09bed9d7d` and [u32 shifts](docs/internals/sa-u32-evidence.md) `8f4887f0d` passed 96/96 and 192/192 normally and in both verifier arenas. Revisited shift sites refuse evidence. Next: overflow-free loops, general BCE and live guards.
 - [~] S5. [Escape diagnostic](docs/internals/sa-escape-evidence.md) `7bb8c35c0` + `05f6d9fc2` passed 74/74 normally and in both verifier arenas. Next: control flow, callee joins and exceptional exits before placement decisions.
 - [ ] S6. Closure analysis: lambda lifting, closure flattening, dead-capture removal.
 - [ ] S7. Effect and purity analysis (reordering, CSE and LICM across calls).
