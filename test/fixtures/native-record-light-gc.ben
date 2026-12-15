@@ -69,6 +69,12 @@
   (def result (r :real))
   (+ result (length items)))
 
+(defn filled-before-store [r value]
+  (def items (array/new-filled 3 value))
+  (put r :real value)
+  (def result (r :real))
+  (+ result (length items)))
+
 (defn select-light-frames [r key value array n]
   (for i 0 n
     (sst-store r value)
@@ -79,12 +85,13 @@
     (call-into-store r)
     (push-into-store r value)
     (mkarr-before-store r value)
-    (len-mkarr-before-store r value array)))
+    (len-mkarr-before-store r value array)
+    (filled-before-store r value)))
 
 {:make-record make-record :sst-store sst-store :generic-store generic-store
  :push-before-store push-before-store :index-before-store index-before-store
  :call-before-store call-before-store :next-field-value next-field-value
  :call-into-store call-into-store :push-into-store push-into-store
  :mkarr-before-store mkarr-before-store :len-mkarr-before-store len-mkarr-before-store
- :make-vector make-vector
+ :make-vector make-vector :filled-before-store filled-before-store
  :select-light-frames select-light-frames}
