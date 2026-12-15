@@ -175,7 +175,10 @@ normal live-ins that would produce and consume an exact subnormal. Refusal
 must preserve the entire frame and both clear and pre-seeded sticky status.
 It requires admission with `-mfpmath=sse` and refusal with
 `-mfpmath=sse+387`, checking the compiler's evaluation method in both
-arms so the negative control cannot silently turn into SSE. To run it on a separate Git
+arms so the negative control cannot silently turn into SSE. The AI-authored
+ELF32 link check also pairs the SSE launcher with both runtime objects:
+explicit direct selection must bind against SSE and fail to link against
+the mixed-mode runtime, while auto may fall back to the VM. To run it on a separate Git
 archive, pass the extracted source directory to
 `sh test/direct-jit-linux-i386.sh /path/to/source`.
 At `de1e600f6`, Debian GCC 14.2.0 and QEMU 10.0.13 passed all 512

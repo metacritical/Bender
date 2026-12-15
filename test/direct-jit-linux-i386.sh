@@ -58,6 +58,26 @@ for math in sse sse+387; do
     fi
 done
 
+# AI-authored: same ELF32 ABI, different evaluation mode in the runtime.
+# An explicit SSE launcher needs the direct binding; auto may stay boxed.
+compile() {
+    timeout 30 i686-linux-gnu-gcc $flags -std=c99 -O2 -Isrc/include -Isrc/conf "$@"
+}
+compile -c test/c/test-direct-jit-link.c -DTEST_EXPLICIT_DIRECT -o explicit.o
+compile -c test/c/test-direct-jit-link.c -o auto.o
+compile -c src/core/execmem.c -o direct.o
+compile -mfpmath=sse+387 -c src/core/execmem.c -o mixed.o
+compile explicit.o direct.o -lpthread -o compatible
+timeout 30 qemu-i386 -L /usr/i686-linux-gnu ./compatible bound
+compile auto.o mixed.o -lpthread -o fallback
+timeout 30 qemu-i386 -L /usr/i686-linux-gnu ./fallback unbound
+if compile explicit.o mixed.o -lpthread -o mismatch 2>mismatch.log; then
+    echo "explicit IA-32 launcher linked with a mixed-mode runtime" >&2
+    exit 1
+fi
+grep 'bender_auto_jit_bind_direct' mismatch.log
+echo "IA-32 compatible binding, mixed-mode auto fallback and explicit refusal passed"
+
 export BENDER_NO_PROFILE=1 BENDER_JIT_REPORT=1
 for mode in on off; do
     set --
