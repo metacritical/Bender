@@ -134,10 +134,43 @@ run the optimized gates and remeasure the panel. Rerun `make
 NATIVE_EXECUTORS=1 test-native-record </dev/null` and consult
 `git show 59cd4b436:docs/internals/records-step9-design.md`.
 
-Hold `3a88e3bb1` separately. Review found a destination-prefix write on
-format failure, a missing second CALL interrupt check and a forward jump
-past a result overwrite. Reconcile its prospective GC pressure predicate
-with 5.6's cached minor threshold before testing a combined runtime.
+**AI-authored nested and inline checkpoints.** `fc634f6a9` propagates
+store sensitivity both ways over light call edges. A tail allocation
+returns through the light chain; the first non-tail caller pops, roots
+the result, checks GC and reloads its frame. `b4bafcd1a` covers physical
+replacement and nested call capacity at profiled inline tail entry.
+`69b20575a` reproduces three failures on `59cd4b436`. With `7d3a91746`,
+the growing second call collects at leaf PC 0 with two polls left and
+neither result published. Array and record tail constructors collect at
+writer CALL PC 1 with one poll left and the result rooted. The probes
+witness real internal entry. All three scripts (light GC, strip, tail
+capacity) passed normally and with both verifier arenas. Sol review
+cleared the scoped code changes for qualification. `566376360` stages
+this on `ac29d8960`. `e776e4943` adds test-only `21b160d6c`: both IEPs
+entered through one intervening tail hop, no VM fallback before collection,
+same rooted result checkpoint in all three configurations. Carry this
+test forward; repeat optimized gates and the paired panel.
+
+**AI-authored format candidate, separate from C6.** `2ae71ca25` protects
+spare destination bytes on errors and observes both CALL polls. `cbb583e79`
+refuses scratch reuse (`mkscr`) and failed-frame inspection (`err`) before
+the elided result dies. It admits the buffer length/compare path with a
+live number guard. A blanket 20-byte bound per decimal still declined
+100,000/100,000 print calls. Counting actual digits restored 98,989 hits.
+`0917738a2` uses integer classification before polling: the earlier helper
+raised `FE_INVALID` on a signaling NaN even with one credit remaining.
+`29f493b2a` combines this with `02a4bcfad` using `gc_minor_extra` and gave
+98,148 print hits. Both runs matched all 1,177,795 independently checked
+bytes (SHA-256 `4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808`).
+The 15-case differential matched with 5,003 hits in each. These are
+coverage counts from `-O0` runtimes; repeat optimized instruction/RSS,
+sanitizer and full gates before promotion. GCC-16 syntax checks passed.
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 test-native-leaf-call check-native-format-fusion </dev/null
+# On the GC 5.6 combination:
+make NATIVE_EXECUTORS=1 CFLAGS=-O0 test-vm-gc-gate-policy test-vm-gc-gate-live test-vm-gc-gate-global test-gc-scoped-mode </dev/null
+```
 
 ## 3
 
@@ -242,6 +275,15 @@ pool on rejected kernels and dispatch groups. All 40 affected cases and
 and `Point/set-*` refusal diagnostics still differ. Review them against
 `git show 20067073a:docs/internals/tier-a-deopt-replay.md`. Focused
 lifetime, struct and array checks passed 61/61, 42/42 and 65/65.
+
+Both `583e03b40` and `20067073a` emitted standalone C with missing
+`BenderKeyword` and literal storage, then passed `false` to the numeric
+oracle printer. `2b1570b71` refuses library-only samples before registering
+a callable kernel, drops their literals and pairs boolean C inputs/results
+with real boolean VM values. The AI-authored
+`test/suite-native-standalone-samples.ben` compiled, ran and byte-compared
+the remaining mixed grid (9/9 ordinary and verified). Recheck standalone
+golden diagnostics separately from the native-library artifacts.
 
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes

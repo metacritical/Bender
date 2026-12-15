@@ -225,6 +225,18 @@ Use `make NATIVE_EXECUTORS=1 test-direct-jit </dev/null` in each native
 build tree. Check the remaining architecture and full-suite receipts before
 integrating this branch.
 
+**AI-run follow-up.** ARM64 TSan passed the natural and delayed races;
+the latter recorded one plan, 65,289 entries and eight workers. On
+`30bc22fe7`, Unicorn, QEMU ELF32 runtime and link checks, both ABI
+probes, VM-only debugger and superop checks, installation, GCC, 542
+goldens and Clang PGO passed. Both full runs stopped at
+`test-no-fixed-tmp`: the IA-32 runner used a fixed apt log. `ff6c3c5de`
+uses the private container work directory instead; the guard and both
+shell syntax checks passed. Relative to `30bc22fe7`, it changes only
+the race test, policy runner, Linux runner and recovery/checklist files.
+Rerun both full suites, direct policy and Linux IA-32 on that staging.
+Do not count the earlier aborted suites as passes.
+
 **Still missing:** connect JIT observations to P7 using the same P1/P2
 key, workload attribution, per-VM clock and invalidation as AOT. Test
 stale profiles, redefinition and worker publication before expanding

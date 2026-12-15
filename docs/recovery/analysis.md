@@ -121,6 +121,21 @@ The staged tree passed 318 CFA, 260 type and 31 fact checks with
 runtime. It still gives 110 TOP and no gains on `native-executor`.
 Measure stable-callee and panel costs before integrating.
 
+**AI-authored CLI and macro follow-up.** `29c9db2ef` (`6fb7aa505` staged)
+visits top-scope expressions inside initializers and operands and bounds
+immutable struct inspection, including prototypes. Plain `{:x 1}` no
+longer discards an unrelated lexical singleton. Raw syntax alone misses
+a macro that expands to an `upscope` rebind. `bb65acd38` (`d8a16302a`
+staged) retains existing head expansions before `do` splicing and checks
+only matching destructuring defaults. The staged diagnostics passed
+412 CFA, 260 type and 31 fact assertions with the verified `583e03b40`
+runtime. Keep S1 diagnostic-only. For `ambient-macro-rebind` in
+`test/suite-sa-cfa.ben`, change the invocation to
+`(def ignored (replace-handler))` or `(upscope (replace-handler))`.
+At `d8a16302a` both still print `42 99` with `--no-jit -d` while
+`BENDER_SA_REPORT=2` prints `sa-gained 2 5 def:1`. Widen when a nested
+macro's effect cannot be proved without another expansion.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
