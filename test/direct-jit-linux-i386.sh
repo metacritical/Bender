@@ -5,9 +5,12 @@ exec </dev/null
 
 source=${1:-"$(dirname "$0")/.."}
 root=$(CDPATH='' cd "$source" && pwd)
-exec docker run --rm --pull=never --cpus=2 \
+# AI-authored: macOS /bin/sh can end a $(...) substitution at a case
+# pattern's ')' even inside a quoted heredoc. Send the script literally;
+# consume it in the container before giving the test commands empty stdin.
+exec docker run -i --rm --pull=never --cpus=2 \
     --mount "type=bind,src=$root,dst=/source,readonly" \
-    ruby:3.4 sh -ec "$(cat <<'CONTAINER'
+    ruby:3.4 sh -ec 'script=$(cat); exec sh -ec "$script" </dev/null' <<'CONTAINER'
 export LC_ALL=C
 export DEBIAN_FRONTEND=noninteractive
 work=$(mktemp -d)
@@ -168,4 +171,3 @@ for witness in test-auto-jit test-direct-loop; do
     timeout 30 qemu-i386 -L /usr/i686-linux-gnu "build/$witness"
 done
 CONTAINER
-)"
