@@ -102,6 +102,56 @@ if grep -q '^auto-jit:' leaf-off.log; then
 fi
 printf 'Leaf JIT and --no-jit both produced %s\n' "$(cat leaf-on.out)"
 
+# Generate images with the target CLI itself, including its own registry
+# and boxed layout. The host only drives the cross compiler and QEMU.
+export BENDER_TOOLS="$work/tools"
+for mode in explicit auto off wrong; do
+    case "$mode" in
+        explicit) policy=--jit=x86 ;;
+        auto) policy=--jit=auto ;;
+        off) policy=--no-jit ;;
+        wrong) policy=--jit=x86_64 ;;
+    esac
+    image="build/image-$mode"
+    timeout 90 qemu-i386 -L /usr/i686-linux-gnu build/bender --aot \
+        test/fixtures/auto-jit.ben -c "$policy" -o "$image"
+    if [ "$mode" = wrong ]; then
+        if compile "$image.c" build/bender.o -lm -lpthread -ldl -o "$image" 2>wrong.log; then
+            echo 'ELF32 accepted a generated x86-64 launcher' >&2
+            exit 1
+        fi
+        grep 'Explicit direct JIT backend does not match' wrong.log
+        test ! -e "$image"
+        continue
+    fi
+    compile "$image.c" build/bender.o -lm -lpthread -ldl -o "$image"
+    i686-linux-gnu-readelf -h "$image" >elf-image
+    grep -Eq 'Class: +ELF32$' elf-image
+    grep -Eq 'Machine: +Intel 80386$' elf-image
+    timeout 30 qemu-i386 -L /usr/i686-linux-gnu "$image" >"$image.out" 2>"$image.log"
+    cmp leaf-off.out "$image.out"
+    if [ "$mode" = off ]; then
+        grep -q '^#define BENDER_IMAGE_FORBID_JIT 1$' "$image.c"
+        if grep -q 'bender-auto-jit.h' "$image.c" || grep -q '^auto-jit:' "$image.log"; then
+            echo 'hard-off image included or started the direct backend' >&2
+            exit 1
+        fi
+    else
+        if [ "$mode" = explicit ]; then
+            grep -q '^#define BENDER_JIT_REQUIRE_X86 1$' "$image.c"
+        fi
+        grep -E '^auto-jit: compiled=1 entries=[1-9][0-9]* guard-misses=2 denied=0 workers=0 worker-entries=0 backend=x86 ' "$image.log"
+        BENDER_JIT=off timeout 30 qemu-i386 -L /usr/i686-linux-gnu "$image" \
+            >"$image.off.out" 2>"$image.off.log"
+        cmp leaf-off.out "$image.off.out"
+        if grep -q '^auto-jit:' "$image.off.log"; then
+            echo 'runtime opt-out was ignored by an ELF32 image' >&2
+            exit 1
+        fi
+    fi
+    echo "IA-32 AOT image $mode matched the VM"
+done
+
 # Use the existing loop comparison with the cross-compiled CLI behind QEMU.
 mv build/bender build/bender-i386
 cat >build/bender <<'EOF'

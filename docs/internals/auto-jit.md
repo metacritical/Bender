@@ -181,7 +181,13 @@ It requires admission with `-mfpmath=sse` and refusal with
 arms so the negative control cannot silently turn into SSE. The AI-authored
 ELF32 link check also pairs the SSE launcher with both runtime objects:
 explicit direct selection must bind against SSE and fail to link against
-the mixed-mode runtime, while auto may fall back to the VM. To run it on a separate Git
+the mixed-mode runtime, while auto may fall back to the VM. The same
+target runs `--aot -c` under the ELF32 CLI and cross-links the resulting
+launchers to that build's runtime. Explicit x86 and auto must execute
+the dynamically created leaf, honor `BENDER_JIT=off`, and agree with
+the hard-off image and the VM. A generated x86-64 launcher must fail to
+compile for IA-32. These are emulated correctness checks, not timings.
+To run it on a separate Git
 archive, pass the extracted source directory to
 `sh test/direct-jit-linux-i386.sh /path/to/source`.
 At `de1e600f6`, Debian GCC 14.2.0 and QEMU 10.0.13 passed all 512
