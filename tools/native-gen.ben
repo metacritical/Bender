@@ -12,6 +12,7 @@
 (import ./native-gen-ops :as gen-ops)
 (import ./native-gen-exit :as gen-exit)
 (import ./loop-executor-plan :as lp)
+(import ./loop-executor-record :as record-lower)
 
 (defn- s [x] (string x))
 
@@ -82,7 +83,9 @@
   (def tag (string "nx_" id))
   (def code (d :bytecode))
   (def n (length code))
-  (def ictx {:self-id id :defs (ctx :defs) :rep (ctx :rep) :info info})
+  (def sensitive ((ctx :store-gc) id))
+  (def ictx {:self-id id :defs (ctx :defs) :rep (ctx :rep) :info info
+             :store-gc-sensitive sensitive :defer-pc (record-lower/defer-pc? d sensitive)})
   (out (gen-ops/helpers code))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
@@ -102,7 +105,7 @@
   # bypasses this preamble on resume, so pods are never recounted there;
   # func comes from the pushed frame header).
   (out "if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_call(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, s, " (s (d :arity)) ");")
-  (out (gen-exit/prologue :iep))
+  (out (gen-exit/prologue :iep (ictx :defer-pc)))
   (gen-frame/emit-body out d :iep ictx)
   (out gen-exit/epilogue)
   (out "}")
@@ -112,7 +115,7 @@
   (out tag "_entries++;")
   (out "if (!bender_native_frame_enter(cx, f, BENDER_NATIVE_FRAME_VERSION, (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
   (out "s = f->data + f->frame;")
-  (out (gen-exit/prologue :xep))
+  (out (gen-exit/prologue :xep (ictx :defer-pc)))
   (out "switch (*pc - d->bytecode) {")
   (each k (range n) (out "case " (s k) ": goto L" (s k) ";"))
   (out "default: return BENDER_NATIVE_VM; }")
@@ -124,9 +127,37 @@
                                  (length (or (d :constants) []))]) ",") ","
        (s (length (mask-words n))) ","
        (if (some |(if (get lp/shifts ($ 0)) true (get lp/bitwise-im ($ 0))) code) "2" "0")
-       ",NULL,1};")
+       (if (ictx :defer-pc) ",NULL,1 | BENDER_NATIVE_DEFER_PC};" ",NULL,1};"))
   (out "static const BenderNativeCode *nf_code_" (s id) "(void) { return &" tag "_code; }")
   (string b))
+
+# AI-authored: keep earlier pushes and calls on paths to a light record
+# store in VM order, even in a caller with no stores of its own. Follow
+# only edges for calls that can take the light calling convention.
+(defn- store-gc-defs [plan defs]
+  (def affected @{})
+  (if (record-lower/enabled?)
+    (do
+      (def ids (plan :ids))
+      (def rep (plan :rep))
+      (var i 0)
+      (while (< i (length ids))
+        (def id (ids i))
+        (if (record-lower/store-gc-sensitive? ((defs id) :d)) (put affected id true))
+        (++ i))
+      (var changed true)
+      (while changed
+        (set changed false)
+        (set i 0)
+        (while (< i (length ids))
+          (def id (ids i))
+          (if (if (affected id) false
+                (some (fn [site] (if (= :const (site :kind))
+                                  (get affected (rep (site :target)))))
+                      (values (((plan :info) id) :calls))))
+            (do (put affected id true) (set changed true)))
+          (++ i)))))
+  affected)
 
 # The whole light-frame section of native.c.
 (defn emit-section [plan defs primitive?]
@@ -135,7 +166,8 @@
   (when (not (empty? ids))
     (buffer/push-string b preamble)
     (buffer/push-string b (prototypes ids))
-    (def ctx {:defs defs :rep (plan :rep) :primitive? primitive?})
+    (def ctx {:defs defs :rep (plan :rep) :primitive? primitive?
+              :store-gc (store-gc-defs plan defs)})
     (each id ids
       (buffer/push-string b (emit-light id ((get defs id) :d) (get (plan :info) id) ctx)))
     (buffer/push-string b postamble))

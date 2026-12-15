@@ -81,6 +81,13 @@
   [cx t]
   (if (keyword? t) (not (nil? ((cx :kw) t))) false))
 
+(defn constant-handle?
+  "True when type state t carries constant pool entry k."
+  [cx t k]
+  (if (handle-kw? cx t)
+    (deep= (((cx :handles) ((cx :kw) t)) :src) [:k k])
+    false))
+
 (defn retry-num
   "A handle used as a number: remember it and re-plan (its load then
   yields :num)."

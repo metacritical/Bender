@@ -1,0 +1,147 @@
+# AI-authored C6: guarded numeric record fields in general loop strips.
+# All field metadata comes from the existing, eagerly bound record SST.
+# Keep this module gensym-free: other strip programs load it too.
+(import ./native-loop-strip-array :as lsa)
+(import ./native-loop-strip-call :as lsc)
+(import ./native-loop-strip-recv :as recv)
+
+(def- f64-kind 9) # TV_F64 in the runtime's numeric kind table.
+(defn- check [ok reason] (if ok nil (error reason)))
+
+(defn- key-constant [cx pc slot]
+  # This is a candidate only. pass checks the actual reaching handle at
+  # the store, including joins and back edges.
+  (def rows (cx :rows))
+  (var q (- pc 1))
+  (var found nil)
+  (while (>= q (cx :H))
+    (def row (rows q))
+    (if (has-value? (row :defs) slot)
+      (do (if (= 'ldc (row :op)) (set found ((row :args) 1)))
+          (break)))
+    (-- q))
+  found)
+
+(defn scan
+  "Classify record sites by syntax and choose a common layout for each slot."
+  [cx]
+  (def hooks (dyn :native-record-sst))
+  (if hooks
+    (do
+      (def st (hooks :state))
+      (def rows (cx :rows))
+      (def constants ((cx :d) :constants))
+      (def sites @{})
+      (def shapes @{})
+      (var pc (cx :H))
+      (while (<= pc (cx :L))
+        (def row (rows pc))
+        (def args (row :args))
+        (def op (row :op))
+        (def k (cond (= op 'callk) (args 2)
+                     (= op 'put) (key-constant cx pc (args 1))))
+        (if (if (nil? k) false (keyword? (get constants k)))
+          (do
+            (def r (args (if (= op 'put) 0 1)))
+            (def f (string (constants k)))
+            (def candidates (get (st :index) f))
+            (check (if candidates (<= 1 (length candidates) 4) false) :record-candidates)
+            (def [_ offset kind] (candidates 0))
+            (check (<= 0 kind f64-kind) :record-value-field)
+            (var i 0)
+            (def ids @[])
+            (while (< i (length candidates))
+              (def [id off knd] (candidates i))
+              (check (if (= offset off) (= kind knd) false) :record-layout-conflict)
+              (if (if (shapes r) (has-value? (shapes r) id) true) (array/push ids id))
+              (++ i))
+            (check (not (empty? ids)) :record-shape-conflict)
+            (put shapes r ids)
+            (put sites pc {:receiver r :store (= op 'put) :constant k
+                           :field ((st :field-ids) f) :offset offset :kind kind})))
+        (++ pc))
+      (if (empty? sites) nil {:sites sites :shapes shapes}))))
+
+(defn receivers [records out]
+  (if records
+    (lsc/each-key (records :shapes)
+      (fn [slot]
+        (check (nil? (out slot)) :record-receiver-conflict)
+        (put out slot :rec)))))
+
+(defn pass [cx st pc row need]
+  (def site (((cx :records) :sites) pc))
+  (def r (site :receiver))
+  (need st r :rec)
+  (if (site :store)
+    (do
+      (def args (row :args))
+      (def kw (st (args 1)))
+      (check (lsc/constant-handle? cx kw (site :constant)) :record-key-state)
+      (need st (args 2) :num)
+      nil)
+    :num))
+
+(defn- payload [slot] (string "nxls_rp" slot "_"))
+
+(defn- guard [out p slot value miss]
+  (def shapes (((p :records) :shapes) slot))
+  (out "  if (!bender_checktype(" value ", BENDER_ABSTRACT)) " miss ";")
+  (out "  char *nxls_rtmp_ = (char *)bender_unwrap_abstract(" value ");")
+  (out "  uint32_t nxls_rg_ = bender_record_guard(nxls_rtmp_);")
+  (out "  if (" (string/join (map (fn [id] (string "nxls_rg_ != nxr_gw_" id)) shapes) " && ") ") " miss ";"))
+
+(defn entry [out p]
+  (def records (p :records))
+  (def seen @{})
+  (lsc/each-key (records :sites)
+    (fn [pc]
+      (def site ((records :sites) pc))
+      (def k (site :constant))
+      (if (seen k) nil
+        (do (put seen k true)
+            (out "if (!bender_record_native_same_key(d->constants[" (string k) "], nxr_kw_"
+                 (string (site :field)) ")) NXLS_RETURN(-1);")))))
+  (lsc/each-key (records :shapes)
+    (fn [slot]
+      (def ref (recv/ref-local slot))
+      (out "char *" (payload slot) ";")
+      (if (= :rec ((p :guards) slot))
+        (do (out "Bender " ref " = s[" (string slot) "]; {")
+            (guard out p slot ref "NXLS_RETURN(-1)")
+            (out "  " (payload slot) " = nxls_rtmp_; }"))
+        (out "Bender " ref " = bender_wrap_nil(); " (payload slot) " = NULL;"))
+      (out "(void)" ref ";"))))
+
+(defn emit-ref-read [out p pc row local xb]
+  (def dst ((row :args) 0))
+  (lsa/emit-ref-read out p pc row local xb
+    (fn [] (guard out p dst "nxls_el_" (string "goto " xb)))
+    (fn [] (out "  " (recv/ref-local dst) " = nxls_el_; " (payload dst) " = nxls_rtmp_;"))))
+
+(defn emit [out p pc row local xb]
+  (def site (((p :records) :sites) pc))
+  (def kind (site :kind))
+  (def field (string (payload (site :receiver)) " + " (site :offset)))
+  (def args (row :args))
+  (out "{")
+  (if (site :store)
+    (do
+      (def v (local (args 2) :num))
+      (if (= f64-kind kind)
+        (out "  memcpy(" field ", &" v ", sizeof(double));")
+        (out "  if (num_kind_store(" (string kind) ", " field ", 0, bender_wrap_number("
+             v ")) != NUM_KIND_OK) goto " xb ";")))
+    (do
+      (def dst (local (args 0) :num))
+      (if (= f64-kind kind)
+        (do (out "  double nxls_rd_; memcpy(&nxls_rd_, " field ", sizeof nxls_rd_);")
+            (out "  nxls_rd_ = bender_record_native_f64_safe(nxls_rd_);"))
+        (do (out "  Bender nxls_rv_;")
+            (out "  if (!num_kind_load(" (string kind) ", " field ", 0, &nxls_rv_)) goto " xb ";")
+            (out "  double nxls_rd_ = bender_unwrap_number(nxls_rv_);")))
+      (lsa/charge-call out p xb)
+      (out "  " dst " = nxls_rd_;")))
+  (out "}")
+  # Only a site with a possible failure has an exit-before label.
+  (if (= f64-kind kind) (if (site :store) false (nil? (p :reach))) true))

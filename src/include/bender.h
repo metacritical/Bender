@@ -1462,13 +1462,13 @@ typedef struct BenderNativeCode {
      * operand guards (src/core/util.h; else a pre-effect VM exit). */
     uint32_t shift_boundary_contract;
     const uint64_t *known_capture_mask; /* proven plain-call sites; same mask length */
-    /* AI-authored (general native tier, Step 1). 0 (default): none. 1: a
-     * light-frame descriptor (bender-native-frame.h). Its executor lowers
-     * lds anywhere in the body (the current function object, exactly the
-     * VM's JOP_LOAD_SELF) and runs the light-frame protocol; the registry
-     * admits JOP_LOAD_SELF words for it. Any other value is refused. */
+    /* AI-authored: zero by default; reject unknown bits. LIGHT_FRAME
+     * implements bender-native-frame.h and lowers LOAD_SELF at any PC.
+     * DEFER_PC keeps the dispatch PC separate from the last VM commit. */
     uint32_t frame_contract;
 } BenderNativeCode;
+#define BENDER_NATIVE_LIGHT_FRAME 1u
+#define BENDER_NATIVE_DEFER_PC 2u
 /* Explicitly attach one structurally matching descriptor to a function.
  * The caller must keep the descriptor and its referenced metadata immutable
  * and live for process lifetime, including referenced code and owning DSOs.

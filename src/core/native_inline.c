@@ -41,6 +41,7 @@
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
+#include "native_registry_internal.h"
 #include "superops.h"
 #endif
 
@@ -125,19 +126,20 @@ BENDER_API int bender_native_tail_return_ok(BenderFiber *f) {
     return NULL != tail_return_cpc(f);
 }
 
-/* Return `value` from the current frame, exactly as JOP_RETURN of the
- * tail-called callee would: (the tail call replaced this frame, so the
- * callee's return pops it) pop the frame, store into the caller's call
- * destination, resume after the call word, then JOP_RETURN's GC check --
- * after the store, so `value` is rooted by the caller's frame. Only valid
- * after bender_native_tail_return_ok with nothing changed since. */
+/* AI-authored: pop the frame the inline tail call replaces and store the
+ * result in the caller. During JOP_RETURN's GC check the result is rooted and
+ * the saved PC stays at CALL. The local continuation is CALL+1.
+ * Legacy callers also commit CALL+1 after GC; reacquire the stack frame
+ * because collection can move it. Only valid immediately after
+ * bender_native_tail_return_ok succeeds. */
 BENDER_API void bender_native_tail_return(BenderFiber *f, Bender value, uint32_t **pc) {
     uint32_t *cpc = tail_return_cpc(f);
-    BenderStackFrame *frame = bender_stack_frame(f->data + f->frame);
-    BenderStackFrame *cframe = (BenderStackFrame *)(f->data + frame->prevframe - BENDER_FRAME_SIZE);
     bender_fiber_popframe(f);
     (f->data + f->frame)[(*cpc >> 8) & 0xFF] = value;
-    cframe->pc = cpc + 1;
     *pc = cpc + 1;
     bender_native_maybe_collect();
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (bender_native_defers_pc(f)) return;
+#endif
+    bender_fiber_frame(f)->pc = cpc + 1;
 }

@@ -158,7 +158,10 @@
                         ndef_->native_verified_epoch != bender_vm.native_epoch) && \
                         !bender_native_revalidate(ndef_)) break; \
                 uint32_t *npc = pc; \
-                vm_commit(); \
+                /* Opt-in executors commit their own VM-visible effects. \
+                 * Entry at a pure word must not change the saved PC that \
+                 * a subsequent argument push exposes to collection. */ \
+                if (!(ndef_->native_code->frame_contract & BENDER_NATIVE_DEFER_PC)) vm_commit(); \
                 BenderNativeStep result = bender_native_trampoline(fiber, ndef_, &npc); \
                 pc = npc; \
                 stack = fiber->data + fiber->frame; \
@@ -169,7 +172,7 @@
                 func = bender_stack_frame(stack)->func; \
                 vm_native_attach(); \
                 native_here += native_here; \
-                vm_commit(); \
+                if (result != BENDER_NATIVE_VM || !bender_native_defers_pc(fiber)) vm_commit(); \
                 if (result == BENDER_NATIVE_VM) { \
                     bender_vm.native_vm_exits++; \
                     bender_vm.native_exit_opcodes[*pc & 0xFF]++; \

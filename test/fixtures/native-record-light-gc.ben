@@ -1,0 +1,90 @@
+# AI-authored fixture for the light-frame store safepoint differential.
+(defrecord PressureRecord [real :f64 small :u8])
+
+(defn make-record [] (PressureRecord 0 0))
+
+(defn sst-store [r value]
+  (put r :real value)
+  (def result (r :real))
+  result)
+
+(defn generic-store [r key value]
+  (put r key value)
+  (def result (r :real))
+  result)
+
+(defn push-before-store [r value]
+  # Give the push a nonzero PC, distinct from the last VM commit.
+  (def values [(+ value 0) value])
+  (put r :real value)
+  (def result (r :real))
+  (+ result (length values)))
+
+(defn index-before-store [r array value]
+  (put array 0 value)
+  (put r :real value)
+  (def result (r :real))
+  result)
+
+(defn next-field-value [r]
+  (put r :real 1)
+  (def result (r :real))
+  (+ result 2))
+
+(defn call-before-store [r]
+  (def value (next-field-value r))
+  (put r :real value)
+  (def result (r :real))
+  result)
+
+(defn call-into-store [r]
+  (def value (next-field-value r))
+  (def result (r :real))
+  (+ value result))
+
+(defn push-into-store [r value]
+  (def stored (sst-store r value))
+  (def result (r :real))
+  (+ stored result))
+
+(defn mkarr-before-store [r value]
+  (def first (+ value 0))
+  (def previous (r :real))
+  # Exactly eight items force the light emitter to leave MKARR to the VM.
+  (def items @[first value previous value first value first value])
+  (put r :real value)
+  (def result (r :real))
+  (+ result (length items)))
+
+(defn make-vector [] (tvec/new :f64 3))
+
+(defn len-mkarr-before-store [r value vector]
+  (def first (+ value 0))
+  (def previous (r :real))
+  # Abstract LENGTH also exits light code, but the VM's tvec probe makes no
+  # saved-PC commit. It must not change what the later collector sees.
+  (def width (length vector))
+  (def items @[first value previous width first value width value])
+  (put r :real value)
+  (def result (r :real))
+  (+ result (length items)))
+
+(defn select-light-frames [r key value array n]
+  (for i 0 n
+    (sst-store r value)
+    (generic-store r key value)
+    (push-before-store r value)
+    (index-before-store r array value)
+    (call-before-store r)
+    (call-into-store r)
+    (push-into-store r value)
+    (mkarr-before-store r value)
+    (len-mkarr-before-store r value array)))
+
+{:make-record make-record :sst-store sst-store :generic-store generic-store
+ :push-before-store push-before-store :index-before-store index-before-store
+ :call-before-store call-before-store :next-field-value next-field-value
+ :call-into-store call-into-store :push-into-store push-into-store
+ :mkarr-before-store mkarr-before-store :len-mkarr-before-store len-mkarr-before-store
+ :make-vector make-vector
+ :select-light-frames select-light-frames}

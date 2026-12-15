@@ -1,0 +1,182 @@
+# AI-authored record loop strip input. The C gate drives independent VM and
+# native fibers with the same bytecode and a controlled remaining poll budget.
+(defrecord Numeric [real :f64 reduced :f32 small :u8 wide :s64 unsigned :u64])
+(defrecord Same [real :f64])
+(defrecord Other [other :f64])
+(defrecord Boxed [boxed :value])
+(defrecord ClashA [ambiguous :f64])
+(defrecord ClashB [padding :f64 ambiguous :f64])
+
+(defn make-numeric [] (Numeric 0 0 0 0 0))
+(defn make-same [] (Same 8))
+(defn make-other [] (Other 17))
+
+(defn one-call [r n]
+  (var result 0)
+  (for i 0 n (set result (r :real)))
+  result)
+
+(defn two-calls [a b n]
+  (var result 0)
+  (for i 0 n
+    (put a :real (+ (a :real) 1))
+    (set result (b :real)))
+  result)
+
+(defn from-array [rs n]
+  (var total 0)
+  (for i 0 n
+    (def r (rs i))
+    (+= total (r :real)))
+  total)
+
+(defn retained [rs initial n]
+  (var r initial)
+  (for i 0 n
+    (set r (rs i))
+    (put rs i 0)
+    (put r :real (r :real)))
+  r)
+
+(defn rounded [r value n]
+  (var result 0)
+  (for i 0 n
+    (put r :reduced value)
+    (set result (r :reduced)))
+  result)
+
+(defn narrow-write [r value n]
+  (for i 0 n
+    # Distinguish abandoning the prefix from replaying the whole iteration.
+    (put r :real (+ (r :real) 1))
+    (put r :small value))
+  (r :real))
+
+(defn wide-read [r n]
+  (var result 0)
+  (for i 0 n (set result (r :wide)))
+  result)
+
+(defn unsigned-read [r n]
+  (var result 0)
+  (for i 0 n (set result (r :unsigned)))
+  result)
+
+# The read beyond the latch is the only use of r after the mixed join.
+(defn mixed-exit [rs initial enter take-record leave]
+  (var r initial)
+  (while enter
+    (if take-record
+      (do
+        (set r (rs 0))
+        (r :real))
+      (set r 0))
+    (if leave (break)))
+  (def out (r :real))
+  out)
+
+# Refusals are planner assertions in the runner.
+(defn boxed-field [r n]
+  (var result 0)
+  (for i 0 n (set result (r :boxed)))
+  result)
+
+(defn ambiguous-layout [r n]
+  (var result 0)
+  (for i 0 n (set result (r :ambiguous)))
+  result)
+
+(defn mixed-receiver [r n]
+  (var result 0)
+  (for i 0 n (set result (+ (r :real) (r i))))
+  result)
+
+(defn moved-record [r replacement n]
+  (var s r)
+  (var result 0)
+  (for i 0 n
+    (if (< i 1) (set s replacement))
+    (set result (s :real)))
+  result)
+
+(defn changed-key [r alternate n]
+  (for i 0 n
+    (var k :real)
+    (if (< i 1) (set k alternate))
+    (put r k i))
+  (r :real))
+
+(defn reject-first [r value n]
+  (var result 0)
+  (for i 0 n
+    (put r :small value)
+    (set result (r :real)))
+  result)
+
+(defn early-index-store [rs n]
+  (var result 0)
+  (for i 0 n
+    (def r (rs 0))
+    (put rs 0 0)
+    (put r :real (+ (r :real) 1))
+    (set result (r :real)))
+  result)
+
+(defn early-call [r n]
+  (for i 0 n
+    (def absent (not i))
+    (put r :real (if absent 2 1)))
+  (def result (r :real))
+  result)
+
+# A one-argument call can fuse into call1. Array construction instead
+# keeps the single push, while string takes two or three explicit slots.
+(defn early-push [r n]
+  (for i 0 n (put r :real (length @[i])))
+  (r :real))
+
+(defn early-push2 [r n]
+  (for i 0 n (put r :real (length (string i n))))
+  (r :real))
+
+(defn early-push3 [r n]
+  (for i 0 n (put r :real (length (string i n i))))
+  (r :real))
+
+(defn read-before-push [r n]
+  (for i 0 n (put r :real (length (string (r :real) n))))
+  (r :real))
+
+(defn next-before-push [r n]
+  (for i 0 n (put r :real (length (string (next "x" nil) n))))
+  (r :real))
+
+(defn strip-before-push [r n]
+  (for i 0 n (put r :real (+ (r :real) 1)))
+  (length (string 0 n)))
+
+(defn strip-fma-push [r n]
+  (for i 0 n (put r :real (math/fma (r :real) n i)))
+  (r :real))
+
+(defn consecutive-push [r n]
+  (for i 0 n (put r :real (length (string i n i n i))))
+  (r :real))
+
+(defn push-child [i n]
+  (var x i)
+  (for j 0 n (++ x))
+  (- x n))
+
+(defn return-then-push [r callee n]
+  (for i 0 n
+    (def x (callee i n))
+    # Enough pending arguments to grow a stack that just fits the child.
+    (put r :real (length (string x n i n i n i n i n i n i n i))))
+  (r :real))
+
+[one-call two-calls from-array retained rounded narrow-write wide-read unsigned-read mixed-exit
+ boxed-field ambiguous-layout mixed-receiver moved-record changed-key
+ reject-first early-index-store early-call make-numeric make-same make-other
+ early-push early-push2 early-push3 read-before-push consecutive-push
+ push-child return-then-push next-before-push strip-before-push strip-fma-push]
