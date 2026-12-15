@@ -1,0 +1,93 @@
+# AI-authored VM oracle for the three-argument boot reduce.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# Nil and false are ordinary elements and accumulators. A left fold must
+# pass back each callback's exact result and keep visiting the array.
+(let [calls @[]
+      result (reduce (fn [acc item]
+                       (array/push calls [acc item])
+                       item)
+                     :init @[nil false :last])]
+  (assert (= :last result) "reduce returns the final callback result")
+  (assert (deep= @[[:init nil] [nil false] [false :last]] calls)
+          "reduce visits in order and passes nil and false through"))
+
+# An aliased range is an ordinary mutable array. Rewrite its next element
+# and append enough values to outgrow the original backing storage.
+(let [xs (range 1 3)
+      seen @[]
+      result (reduce (fn [acc item]
+                       (array/push seen item)
+                       (when (= item 1)
+                         (put xs 1 20)
+                         (array/push xs 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17))
+                       (+ acc item))
+                     0 xs)]
+  (assert (= 171 result) "reduce includes changed and appended elements")
+  (assert (deep= @[1 20 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17] seen)
+          "reduce rereads the live array and visits appended elements exactly once"))
+
+(let [seen @[]
+      after @[]]
+  (assert-error-value "reduce propagates the callback error" "fold stopped"
+    (reduce (fn [acc item]
+              (array/push seen [acc item])
+              (when (= item 2) (error "fold stopped"))
+              (array/push after item)
+              (+ acc item))
+            0 (range 1 4)))
+  (assert (deep= @[[0 1] [1 2]] seen) "reduce stops at the throwing callback")
+  (assert (deep= @[1] after) "only the completed callback reaches its trailing effect"))
+
+# Alter the array from the resumer before the first callback returns.
+(let [xs @[2 3 4]
+      seen @[]
+      worker (fiber/new
+              (fn []
+                (reduce (fn [acc item]
+                          (array/push seen [:enter acc item])
+                          (def reply (if (= item 2) (yield [:paused acc item]) 0))
+                          (array/push seen [:leave reply])
+                          (+ acc item reply))
+                        0 xs)))]
+  (assert (= [:paused 0 2] (resume worker)) "callback yield reaches the resumer")
+  (assert (= :pending (fiber/status worker)) "reduce remains suspended in the callback")
+  (assert (deep= @[[:enter 0 2]] seen) "no further callback or trailing effect before resume")
+  (put xs 1 30)
+  (array/pop xs)
+  (assert (= 42 (resume worker 10)) "resume value feeds the callback and the fold")
+  (assert (= :dead (fiber/status worker)) "reduce completes after the shortened array")
+  (assert (deep= @[[:enter 0 2] [:leave 10] [:enter 12 30] [:leave 0]] seen)
+          "resume neither replays effects nor visits the removed element"))
+
+(let [init @{:seed true}
+      calls @[]
+      callback (fn [acc item] (array/push calls [acc item]))]
+  (assert (= init (reduce callback init @[])) "empty array returns the identical initializer")
+  (assert (= nil (reduce callback nil (range 0))) "empty one-argument range returns nil init")
+  (assert (= false (reduce callback false (range 3 3))) "empty two-argument range returns false init")
+  (assert (= :init (reduce callback :init (range 1 4 0))) "zero-step range runs no callbacks")
+  (assert (empty? calls) "empty folds never call the reducer"))
+
+(let [events @[]]
+  (def range :shadow (fn [end]
+                       (array/push events [:range end])
+                       @[:custom :values]))
+  (def result (reduce (fn [acc item] (array/push events [:callback item]) (inc acc))
+                      0 (range 5)))
+  (assert (= 2 result) "boot reduce accepts the shadowed range's actual result")
+  (assert (deep= @[[:range 5] [:callback :custom] [:callback :values]] events)
+          "shadowed range runs once before either callback"))
+
+(let [events @[]]
+  (def reduce :shadow (fn [_callback init items]
+                        (array/push events [init (tuple/slice items)])
+                        :custom-reduce))
+  (def result (reduce (fn [acc item] (array/push events [:callback acc item]))
+                      (do (array/push events :init) :seed) (range 2)))
+  (assert (= :custom-reduce result) "shadowed reduce controls the fold")
+  (assert (deep= @[:init [:seed (tuple 0 1)]] events)
+          "shadowed reduce sees the eager range and need not invoke the callback"))
+
+(end-suite)
