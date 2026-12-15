@@ -778,3 +778,27 @@ The tests in §8.3 include the following comparisons:
   At capacity 15 the native ladder skipped the collection at the next
   `PUT`. Refuse fused abstract calls without argument room before the
   poll. The observer checks the committed field value 7 and one credit.
+
+#### Light-frame checkpoint cost (AI-authored)
+
+Record-sensitive light entries use frame ABI 5 to acquire addresses of
+the current VM's pressure fields. Each existing checkpoint reads them
+live, with the same major, scoped-minor and global-minor tests as
+`maybe_collect` (`src/include/bender-native-gc-gate.h`). Pressure-oracle
+builds use the original runtime probes. The emitter still hands a due
+push/store to the VM at the same PC, and retains physical capacity and
+poll ordering on call entry. On return it publishes the value at the
+caller's saved `CALL`, then reloads the stack after any collection.
+
+The focused differential is in `test/suite-native-record-light-gc.sh`.
+With an executor-enabled runtime built at `-O0`, run:
+
+```sh
+mkdir -p build/record-check
+BENDER_AOT_TEST_ROOT="$PWD/build/record-check" CFLAGS=-O0 \
+  timeout 40s sh test/suite-native-record-light-gc.sh </dev/null
+```
+
+With a runtime and harness both compiled with `-DBENDER_GC_PRESSURE_ORACLE=1`,
+set `BENDER_GC_PRESSURE_ORACLE=1` to check the actual diagnostic hook in
+isolation.

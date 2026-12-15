@@ -18,6 +18,11 @@ export BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_RECURSIVE=0
     --emit-native-lib "$root/generated" </dev/null >"$root/emit.log" 2>&1 ||
     { cat "$root/emit.log" >&2; exit 1; }
 
+if [ "$tools" = tools ]; then
+    grep -q 'bender_native_frame_enter_gc(cx,' "$root/generated/native.c"
+    grep -q 'if (nf_return_checkpoint(cx)) s = f->data + f->frame;' "$root/generated/native.c"
+fi
+
 # Test-only witness for actual generated internal entries. A descriptor
 # being attached does not by itself prove an inline call took that entry.
 awk '{ print }
@@ -51,7 +56,10 @@ for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     fi
 done
 
-"${CC:-cc}" -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS \
+if [ "$(uname -s)" = Darwin ]; then
+    set -- "$@" -framework Metal -framework Foundation -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph
+fi
+"${CC:-cc}" -std=c99 ${CFLAGS:--O2} -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS \
     -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core "$@" \
     test/native-record-light-gc.c "$runtime/libbender.a" -lm -lpthread -ldl \
     -o "$root/check" </dev/null

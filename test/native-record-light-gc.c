@@ -156,6 +156,75 @@ static const BenderAbstractType observer = {
     .name = "test/record-light-gc", .gc = observe_collection,
 };
 
+/* Read the same live fields again after changing each pressure/threshold.
+ * Detached fixture fiber: only the pure view reads these synthetic values. */
+static void check_live_gc_view(void) {
+    NfCtx cx;
+    BenderFiber f = {0};
+    assert(!bender_native_frame_enter_gc(&cx, &f, 4, sizeof(cx)));
+    assert(!bender_native_frame_enter_gc(&cx, &f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx) - 1));
+    assert(bender_native_frame_enter_gc(&cx, &f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
+#if BENDER_GC_PRESSURE_ORACLE
+    assert(!cx.gc.next_collection); /* keep the legacy probes and their hooks */
+    const char *oracle = getenv("BENDER_GC_PRESSURE_ORACLE");
+    if (oracle && !strcmp(oracle, "1")) {
+        const size_t interval = bender_vm.gc_interval;
+        const size_t live = bender_vm.gc_major_live_blocks;
+        bender_vm.gc_interval = 0;
+        bender_vm.gc_major_live_blocks = 0;
+        bender_vm.pressure_epoch_seen = 0;
+        assert(nf_checkpoint_due(&cx));
+        assert(bender_vm.pressure_epoch_seen); /* legacy "native" safe-point hook ran */
+        bender_vm.gc_interval = interval;
+        bender_vm.gc_major_live_blocks = live;
+    }
+#else
+    const size_t major_limit = 32 + 1024;
+    const size_t scoped_limit = ((size_t)8 << 20) + 8 + 96;
+    const size_t global_limit = 8 + 2 * 256;
+    assert(cx.gc.next_collection == &bender_vm.next_collection);
+    const size_t pressure = bender_vm.next_collection;
+    const size_t interval = bender_vm.gc_interval;
+    const size_t major_blocks = bender_vm.gc_major_live_blocks;
+    const size_t minor_threshold = bender_vm.gc_minor_threshold;
+    const size_t young = bender_vm.gc_young_bytes;
+    const size_t blocks = bender_vm.block_count;
+
+    bender_vm.gc_interval = 32;
+    bender_vm.gc_major_live_blocks = 1;
+    bender_vm.gc_minor_threshold = 8;
+    bender_vm.block_count = 2;
+    bender_vm.next_collection = major_limit - 1;
+    bender_vm.gc_young_bytes = global_limit - 1;
+    f.gc_minor_blocks = 1;
+    f.gc_nursery_bytes = scoped_limit - 1;
+    assert(!nf_checkpoint_due(&cx));
+    assert(!nf_return_checkpoint(&cx));
+
+    ++bender_vm.next_collection;
+    assert(nf_checkpoint_due(&cx)); /* 32 + 1024, inclusive */
+    ++bender_vm.gc_interval;
+    assert(!nf_checkpoint_due(&cx));
+
+    ++f.gc_nursery_bytes;
+    assert(nf_checkpoint_due(&cx)); /* 8 MiB + 8 + 96, inclusive */
+    ++f.gc_minor_blocks;
+    assert(!nf_checkpoint_due(&cx));
+
+    ++bender_vm.gc_young_bytes;
+    assert(nf_checkpoint_due(&cx)); /* 8 + 2 * 256, inclusive */
+    ++bender_vm.block_count;
+    assert(!nf_checkpoint_due(&cx));
+
+    bender_vm.next_collection = pressure;
+    bender_vm.gc_interval = interval;
+    bender_vm.gc_major_live_blocks = major_blocks;
+    bender_vm.gc_minor_threshold = minor_threshold;
+    bender_vm.gc_young_bytes = young;
+    bender_vm.block_count = blocks;
+#endif
+}
+
 static BenderNativeStep enter(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     const int incoming = (int)(*pc - d->bytecode);
     if (witness.collections && witness.first_after < 0) witness.first_after = incoming;
@@ -164,7 +233,7 @@ static BenderNativeStep enter(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
         /* Drive the emitted IEP on the actual, already-installed frame
          * without introducing a VM call-entry collection before the test. */
         NfCtx cx;
-        assert(bender_native_frame_enter(&cx, f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
+        assert(bender_native_frame_enter_gc(&cx, f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
         witness.inline_entries++;
         (void)witness.test->inline_body(&cx, d);
         assert(cx.status && cx.exitpc);
@@ -382,6 +451,17 @@ int main(int argc, char **argv) {
     puts("record light GC: skipped (requires interrupt polls)");
 #else
     bender_init();
+#if BENDER_GC_PRESSURE_ORACLE
+    /* The forced-pressure differentials below adjust allocator counters
+     * directly; with the oracle active, check its actual hook in isolation. */
+    const char *oracle = getenv("BENDER_GC_PRESSURE_ORACLE");
+    if (oracle && !strcmp(oracle, "1")) {
+        check_live_gc_view();
+        bender_deinit();
+        puts("record light GC: runtime pressure-oracle hook preserved");
+        return 0;
+    }
+#endif
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     nxr_bind_all();
@@ -393,6 +473,7 @@ int main(int argc, char **argv) {
         bender_deinit();
         return 0;
     }
+    check_live_gc_view();
     const TestCase cases[] = {
         {"sst-store", &SST_CODE, SST_IEP, JOP_PUT, 2, 0, 7, 7},
         {"generic-store", &GENERIC_CODE, GENERIC_IEP, JOP_PUT, 3, 0, 7, 7},

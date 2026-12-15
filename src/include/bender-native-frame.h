@@ -28,6 +28,9 @@
 #include <bender-native-inline.h>
 #include <bender-native-poll.h>
 #include <bender-native-alloc.h>
+#ifndef BENDER_NATIVE_GC_GATE_H_defined
+#include <bender-native-gc-gate.h>
+#endif
 #include <string.h>
 
 #ifdef __cplusplus
@@ -39,8 +42,9 @@ extern "C" {
  * Step 2) adds NfCtx.ytop and covers BENDER_NATIVE_ALLOC_ABI 1
  * (bender-native-alloc.h). Version 3 (AI-authored, G1 Step 5) covers
  * BENDER_NATIVE_ALLOC_ABI 2: the generational header bits. Version 4
- * (AI-authored, P10 Phase C) adds NfCtx.profilep. */
-#define BENDER_NATIVE_FRAME_VERSION 4u
+ * (AI-authored, P10 Phase C) adds NfCtx.profilep. Version 5 adds the
+ * opt-in view of live GC pressure. */
+#define BENDER_NATIVE_FRAME_VERSION 5u
 BENDER_API uint32_t bender_native_frame_version(void);
 
 /* One depth constant for every platform (decision recorded in the design
@@ -60,6 +64,15 @@ BENDER_API uint32_t bender_native_frame_version(void);
 #define NF_UNLIKELY(x) (x)
 #endif
 
+typedef struct NfGcView {
+    const size_t *next_collection; /* NULL selects the runtime diagnostic path */
+    const size_t *gc_interval;
+    const size_t *gc_major_live_blocks;
+    const size_t *gc_minor_threshold;
+    const size_t *gc_young_bytes;
+    const size_t *block_count;
+} NfGcView;
+
 typedef struct NfCtx {
     BenderFiber *f;                 /* current fiber; stable within a chain */
     BenderVM *vm;                   /* this thread's VM, read once per entry */
@@ -73,10 +86,12 @@ typedef struct NfCtx {
     char **ytop;                    /* f->young_top when inline young births are
                                        exactly the runtime's, else NULL
                                        (bender-native-alloc.h) */
+    NfGcView gc;
 } NfCtx;
 
 /* Exported runtime half (src/core/native_frame.c). */
 BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t version, uint32_t size);
+BENDER_API int bender_native_frame_enter_gc(NfCtx *cx, BenderFiber *f, uint32_t version, uint32_t size);
 /* AI-authored (P10 Phase C): boundary recording for native frames running
  * during profiling (vm.c). No-ops when profiling is inactive. */
 BENDER_API void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc);
@@ -105,6 +120,31 @@ BENDER_NATIVE_INLINE_FN int nf_poll(NfCtx *cx, uint32_t *pc) {
  * some real frame's slots. Callers re-derive their stack pointer after. */
 BENDER_NATIVE_INLINE_FN void nf_gate(NfCtx *cx) {
     bender_native_gc_gate_vm(cx->vm, cx->f);
+}
+
+#define BENDER_NF_GC_READ(view, field) (*(view)->field)
+BENDER_NATIVE_INLINE_FN int nf_gc_due_live(NfCtx *cx) {
+    return BENDER_GC_GATE_DUE(BENDER_NF_GC_READ, &cx->gc, cx->f);
+}
+#undef BENDER_NF_GC_READ
+
+/* The original runtime probe also runs the pressure oracle when enabled. */
+BENDER_NATIVE_INLINE_FN int nf_checkpoint_due(NfCtx *cx) {
+    if (NF_UNLIKELY(!cx->gc.next_collection)) return bender_native_gc_due();
+    return nf_gc_due_live(cx);
+}
+
+/* The caller has already published the result at the saved CALL PC.
+ * Return true if the caller needs to reload its slots. Diagnostic builds
+ * retain the original return gate and always reload. */
+BENDER_NATIVE_INLINE_FN int nf_return_checkpoint(NfCtx *cx) {
+    if (NF_UNLIKELY(!cx->gc.next_collection)) {
+        nf_gate(cx);
+        return 1;
+    }
+    if (!NF_UNLIKELY(nf_gc_due_live(cx))) return 0;
+    bender_native_maybe_collect();
+    return 1;
 }
 
 /* The common refusals a call site makes before it may change anything:

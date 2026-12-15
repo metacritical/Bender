@@ -81,6 +81,25 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
     /* Nursery Step 2: generated code bumps the fiber's young cursors inline
      * only when that is exactly the runtime's birth (gc_young_pages.c). */
     cx->ytop = bender_young_native_cursor(f);
+    cx->gc.next_collection = NULL;
+    return 1;
+}
+
+/* Opt in only where the emitter already preserves the record checkpoints.
+ * This view stores addresses, never a snapshot of counts or thresholds. */
+BENDER_API int bender_native_frame_enter_gc(NfCtx *cx, BenderFiber *f, uint32_t version, uint32_t size) {
+    if (!bender_native_frame_enter(cx, f, version, size)) return 0;
+#if !BENDER_GC_PRESSURE_ORACLE
+    BenderVM *vm = cx->vm;
+    cx->gc = (NfGcView) {
+        .next_collection = &vm->next_collection,
+        .gc_interval = &vm->gc_interval,
+        .gc_major_live_blocks = &vm->gc_major_live_blocks,
+        .gc_minor_threshold = &vm->gc_minor_threshold,
+        .gc_young_bytes = &vm->gc_young_bytes,
+        .block_count = &vm->block_count
+    };
+#endif
     return 1;
 }
 

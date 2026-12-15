@@ -47,7 +47,7 @@
 (defn- guard-light-call-gc [out k td ctx base]
   (if (ctx :store-gc-sensitive)
     (out "if (NF_UNLIKELY(f->capacity - " base " < " (s (td :slotcount))
-         " + BENDER_FRAME_SIZE || bender_native_gc_due())) NX_BOUNDARY(" (s k) ");")))
+         " + BENDER_FRAME_SIZE || nf_checkpoint_due(cx))) NX_BOUNDARY(" (s k) ");")))
 
 # A non-tail light call: the callee's frame is pushed, its internal entry runs,
 # the caller pops, stores the result and runs the VM's GC check. Every pointer
@@ -76,7 +76,7 @@
   # Publish the result before collection and reload the potentially moved
   # frame. Legacy light callees still check their own tail allocations.
   (out "  nf_pop(cx); s = f->data + f->frame; s[" (s a) "] = nrv_;"
-       (if (ctx :store-gc-sensitive) " nf_gate(cx); s = f->data + f->frame;" "") " } }"))
+       (if (ctx :store-gc-sensitive) " if (nf_return_checkpoint(cx)) s = f->data + f->frame;" "") " } }"))
 
 # tcall to a known light callee (internal entry only): the frame is replaced
 # in place and flagged TAILCALL, the callee's body runs as a C tail position,
