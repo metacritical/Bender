@@ -145,6 +145,27 @@
   (assert (pos? (s :old-blocks)) "objects are old")
   (assert (pos? (s :tenured)) "objects were tenured"))
 
+# Aging (Step 5.5): a tree built on young pages is not tenured by its first
+# generational minor, and is by its second.
+(let [tree (map (fn [i] @[i (string "leaf" i)]) (range 3000))]
+  (debug/collect-fiber (fiber/current))
+  (assert (= false (old-object? tree)) "one minor does not tenure a young tree")
+  (assert (= false (old-object? (tree 2999))) "one minor does not tenure its leaves")
+  (debug/collect-fiber (fiber/current))
+  (assert (old-object? tree) "a second minor tenures the tree")
+  (assert (old-object? (tree 2999)) "a second minor tenures its leaves")
+  (churn!)
+  (minors!)
+  (assert (= "leaf2999" ((tree 2999) 1)) "the tenured tree is intact"))
+
+# A holder tenured at a minor while its child is still young keeps the child.
+(let [holder @[]]
+  (debug/collect-fiber (fiber/current))
+  (array/push holder @[:late-child])
+  (debug/collect-fiber (fiber/current))
+  (assert (old-object? holder) "the holder is tenured on its second minor")
+  (survives! "a child stored between the holder's minors" (fn [] (holder 0)) @[:late-child]))
+
 # The OLD stop: a minor does not re-mark a large old tree.
 (let [tree (tenure! (map (fn [i] @[i (string i)]) (range 20000)))
       before ((gcstats) :minor-marked)]

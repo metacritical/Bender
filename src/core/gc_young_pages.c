@@ -167,6 +167,7 @@ static BenderSlabPage *bender_young_claim(BenderSlabState *ss, BenderFiber *req,
     page->isolated = 0;
     page->kind = BENDER_PAGE_YOUNG;
     page->visit = 0;
+    page->aging = 0;
     page->marked = 0;
     page->mark_cycle = 0;
     page->recount = 0;
@@ -195,6 +196,9 @@ BENDERGC_PRIVATE void bender_young_sync(BenderFiber *f) {
         char *top = f->young_top[cls];
         if (NULL == top) continue;
         BenderSlabPage *p = bender_young_top_page(top);
+        /* AI-authored (G1 Step 5.5): an aging cursor page's top marks it full;
+         * its extent is its bump, already charged. */
+        if (p->aging) continue;
         int32_t ext = (int32_t) (top - (char *) BENDER_SLAB_SLOTS(p));
         if (ext == p->bump) continue;
         size_t d = (size_t) (ext - p->bump);
@@ -272,6 +276,7 @@ BENDERGC_PRIVATE void bender_young_page_to_reserve(BenderSlabState *ss, BenderSl
     p->kind = BENDER_PAGE_RESERVE;
     p->owner_prev = NULL;
     p->cursor = 0;
+    p->aging = 0;
     p->bump = 0;
     p->visit = 0;
     ss->young_pages--;
@@ -344,7 +349,7 @@ static void bender_young_each_page(BenderSlabState *ss, BenderYoungPageFn fn, vo
         for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
             BenderSlabPage *p = bender_young_top_page(f->young_top[i]);
             if (NULL == p) continue;
-            fn(ss, p, (size_t) (f->young_top[i] - (char *) BENDER_SLAB_SLOTS(p)), ctx);
+            fn(ss, p, p->aging ? (size_t) p->bump : (size_t) (f->young_top[i] - (char *) BENDER_SLAB_SLOTS(p)), ctx);
             for (p = p->owner_prev; NULL != p; p = p->owner_prev) fn(ss, p, (size_t) p->bump, ctx);
         }
     }

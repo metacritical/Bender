@@ -291,9 +291,12 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
      * heap's immediate free. */
     BenderSweepPageCache pc = {0, NULL};
     int page_query = is_minor || 0 != only_owner;
-    /* AI-authored (G1 Step 5.4): a major tenures this list's tenurable
-     * survivors (design 4.6 step 4); bender_sweep_kind decides per list. */
+    /* AI-authored (G1 Step 5.4, 5.5): a major tenures this list's tenurable
+     * survivors (design 4.6 step 4; bender_sweep_kind decides per list); a
+     * generational minor ages them on their first survival (AGED) and
+     * tenures them on their second (design 4.3, 4.5). */
     int tenure = bender_gen_sweep_tenure && !is_minor;
+    int age = is_minor && bender_vm.gc_gen_minor;
     while (NULL != current) {
         BenderGCObject *next = current->data.next;
         if (heap_kind == 0) {
@@ -309,9 +312,17 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
         if (current->flags & BENDER_MEM_DISABLED) {
             previous = current;
         } else if (bender_gc_reachable(current) BENDER_NP_SWEEP_REACHABLE(current)) {
-            if (tenure && bender_gc_tenurable(current)) {
-                /* Unlink and file on the old list, stamp intact: the
-                 * old-list sweep that follows zeroes it. */
+            if ((tenure || age) && bender_gc_tenurable(current)) {
+#ifndef BENDER_GEN_TEST_NO_AGING
+                if (age && !(current->flags & BENDER_MEM_AGED)) {
+                    current->flags = (current->flags & ~BENDER_MEM_EPOCH_MASK) | BENDER_MEM_AGED;
+                    previous = current;
+                    current = next;
+                    continue;
+                }
+#endif
+                /* Unlink and file on the old list. A major keeps the stamp
+                 * for its old-list sweep; a minor's tenure zeroes it. */
                 if (NULL != previous) {
                     previous->data.next = next;
                 } else {

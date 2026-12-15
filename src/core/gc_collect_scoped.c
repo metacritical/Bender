@@ -238,9 +238,12 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
-    /* AI-authored (G1 Step 5.4, design 3.2): the log is incomplete, or a
-     * minor holding it never finished: this collection runs as a major. */
-    if (bender_gen_minor_due()) {
+    /* AI-authored (G1 Step 5.4, 5.5, design 3.2 and 5.1): the log is
+     * incomplete, a minor holding it never finished, or (generational) the
+     * old generation outgrew its pacing limit: this collection runs as a
+     * major. */
+    ss = (BenderSlabState *) bender_vm.slab_state;
+    if (bender_gen_minor_due() || (NULL != ss && ss->gen_on && bender_gc_promotion_due())) {
         bender_fiber_minor_last_kind = 0;
         bender_collect();
         bender_fiber_minor_reset(f);
