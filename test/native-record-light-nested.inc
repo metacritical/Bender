@@ -45,7 +45,20 @@ static void nested_iep_enter(NfCtx *cx, BenderFuncDef *d) {
         assert(fiber->capacity == nested.capacity);
         assert(bender_vm.quantum_remaining == nested.budget - 1);
     }
-    if (nested.leaf && d == nested.leaf->def) nested.leaf_entries++;
+    if (nested.leaf && d == nested.leaf->def) {
+        nested.leaf_entries++;
+        if (nested.test->kind != NESTED_GROWTH) {
+            /* A real light tail hop replaces the helper in place. It
+             * must retain the writer as the constructor's caller. */
+            BenderStackFrame *frame = bender_fiber_frame(fiber);
+            assert(nested.helper_entries == 1 && fiber->frame == nested.helper_base);
+            assert(frame->func == nested.leaf && frame->pc == d->bytecode);
+            assert(frame->prevframe == nested.writer_base);
+            assert(frame->flags & BENDER_STACKFRAME_TAILCALL);
+            assert(fiber->capacity == nested.capacity);
+            assert(bender_vm.quantum_remaining == nested.budget - 2);
+        }
+    }
 }
 
 static int nested_collect(void *data, size_t size) {
@@ -56,6 +69,7 @@ static int nested_collect(void *data, size_t size) {
     assert(fiber == nested.fiber);
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     const int growth = nested.test->kind == NESTED_GROWTH;
+    const int tail_hop = !growth && nested.leaf != NULL;
     BenderFunction *expected = growth ? nested.leaf : nested.writer;
     if (frame->func != expected)
         fprintf(stderr, "%s (%s): collector saw %s with %d polls left and %d helper IEP entries; expected %s\n",
@@ -64,7 +78,7 @@ static int nested_collect(void *data, size_t size) {
                 bender_vm.quantum_remaining, nested.helper_entries,
                 (const char *)expected->def->name);
     assert(frame->func == expected);
-    assert(bender_vm.quantum_remaining == nested.budget - 2);
+    assert(bender_vm.quantum_remaining == nested.budget - 2 - tail_hop);
     assert(fiber->stacktop == fiber->stackstart);
     Bender value;
     assert(bender_record_native_get(nested.record, nested.key, &value));
@@ -106,7 +120,10 @@ static int nested_collect(void *data, size_t size) {
         assert(nested.helper_entries == 1);
         /* A VM tail fallback would collect in the right frame by itself.
          * Require the pressured tail constructor to stay on its IEP path. */
-        if (!growth) assert(nested.vm_exits == 0);
+        if (!growth) {
+            assert(nested.vm_exits == 0);
+            assert(nested.leaf_entries == (nested.leaf != NULL));
+        }
     }
     nested.collections++;
     return 0;
@@ -138,12 +155,16 @@ static Bender run_nested(Bender bindings, const NestedCase *test, BenderNativeCo
     nested.leaf = test->leaf ? lookup(bindings, test->leaf) : NULL;
     nested.writer->def->native_code = nested.helper->def->native_code = NULL;
     if (nested.leaf) nested.leaf->def->native_code = NULL;
+    const int growth = test->kind == NESTED_GROWTH;
+    const int tail_hop = !growth && nested.leaf != NULL;
     nested.writer_pc = first_nested_call(nested.writer->def, JOP_CALL_1);
-    nested.helper_pc = first_nested_call(nested.helper->def, nested.leaf ? JOP_CALL_1 : JOP_TAILCALL);
-    if (nested.leaf) {
+    nested.helper_pc = first_nested_call(nested.helper->def, growth ? JOP_CALL_1 : JOP_TAILCALL);
+    if (growth) {
         assert(nested.writer_pc == 1 && nested.helper_pc == 1);
         assert((nested.writer->def->bytecode[0] & 0x7Fu) == JOP_LOAD_UPVALUE);
         assert((nested.helper->def->bytecode[0] & 0x7Fu) == JOP_LOAD_UPVALUE);
+    } else if (tail_hop) {
+        (void)first_nested_call(nested.leaf->def, JOP_TAILCALL);
     }
 
     assert(bender_pcall(lookup(bindings, "make-record"), 0, NULL, &nested.record, NULL) == BENDER_SIGNAL_OK);
@@ -152,15 +173,20 @@ static Bender run_nested(Bender bindings, const NestedCase *test, BenderNativeCo
     nested.small = bender_ckeywordv("small");
     nested.fill = bender_wrap_integer(7);
     Bender args[] = {nested.record, nested.fill};
-    BenderFiber *fiber = bender_fiber(nested.writer, 64, nested.leaf ? 1 : 2, args);
+    BenderFiber *fiber = bender_fiber(nested.writer, 64, growth ? 1 : 2, args);
     assert(fiber);
     bender_gcroot(bender_wrap_fiber(fiber));
     nested.writer_base = fiber->frame;
     nested.helper_base = fiber->stackstart;
     nested.capacity = nested.helper_base + nested.helper->def->slotcount + BENDER_FRAME_SIZE;
-    if (!nested.leaf) {
-        /* Two tail arguments fit; in the array case so does the C header. */
-        nested.capacity += 2 + (test->kind == ARRAY_TAIL ? BENDER_FRAME_SIZE : 0);
+    if (!growth) {
+        const BenderFunction *ctor = tail_hop ? nested.leaf : nested.helper;
+        /* Both the outgoing hop argument and the constructor's two
+         * arguments fit. For arrays, leave room for the C header too. */
+        int ctor_top = nested.helper_base + ctor->def->slotcount + BENDER_FRAME_SIZE;
+        ctor_top += 2 + (test->kind == ARRAY_TAIL ? BENDER_FRAME_SIZE : 0);
+        if (tail_hop) nested.capacity++;
+        if (nested.capacity < ctor_top) nested.capacity = ctor_top;
     } else if (!pressured) {
         /* A roomy control witnesses both genuine internal entries. */
         nested.capacity += nested.leaf->def->slotcount + BENDER_FRAME_SIZE;
@@ -189,7 +215,7 @@ static Bender run_nested(Bender bindings, const NestedCase *test, BenderNativeCo
 
     nested.fiber = fiber;
     nested.collections = nested.helper_entries = nested.leaf_entries = nested.vm_exits = 0;
-    nested.budget = nested.leaf ? 4 : 3;
+    nested.budget = growth || nested.leaf ? 4 : 3;
     bender_vm.quantum = 1;
     bender_vm.quantum_inherit = nested.budget;
     if (descriptor) record_light_iep_probe = nested_iep_enter;
@@ -205,12 +231,14 @@ static Bender run_nested(Bender bindings, const NestedCase *test, BenderNativeCo
     assert(bender_vm.quantum_remaining == 0);
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     assert(frame->func == nested.writer && (*frame->pc & 0x7Fu) == JOP_CALL_K);
-    if (pressured)
+    if (pressured) {
+        const char *witness = "";
+        if (descriptor) witness = tail_hop ? "; both helper IEPs entered" : "; helper IEP entered";
         printf("%s (%s): collected at %s PC %d with %d polls left%s\n", test->name,
                descriptor ? "XEP/IEP" : "VM",
-               nested.leaf ? test->leaf : test->writer,
-               nested.leaf ? 0 : nested.writer_pc, nested.budget - 2,
-               descriptor ? "; helper IEP entered" : "");
+               growth ? test->leaf : test->writer,
+               growth ? 0 : nested.writer_pc, nested.budget - 2 - tail_hop, witness);
+    }
     nested.fiber = NULL;
     bender_vm.quantum_inherit = 8;
     assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
@@ -229,6 +257,8 @@ static void nested_record_light_gc(Bender bindings, const char *selected) {
          &GROW_WRITER_CODE, &GROW_MIDDLE_CODE, &GROW_LEAF_CODE, NESTED_GROWTH, 4},
         {"array-tail", "nested-array-writer", "nested-array-tail", NULL,
          &ARRAY_WRITER_CODE, &ARRAY_TAIL_CODE, NULL, ARRAY_TAIL, 3},
+        {"array-tail-hop", "nested-array-hop-writer", "nested-array-hop", "nested-array-tail",
+         &HOP_WRITER_CODE, &ARRAY_HOP_CODE, &ARRAY_TAIL_CODE, ARRAY_TAIL, 3},
         {"record-tail", "nested-record-writer", "nested-record-tail", NULL,
          &RECORD_WRITER_CODE, &RECORD_TAIL_CODE, NULL, RECORD_TAIL, 7},
     };
