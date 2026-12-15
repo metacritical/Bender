@@ -91,6 +91,7 @@ static void field_value(Bender actual, Bender expected, const char *field) {
 }
 
 #include "native-record-store-gc.inc"
+#include "native-record-tail-pc.inc"
 
 static void poll_cases(BenderTable *env) {
     Bender a = make(env, "make-numeric"), b = make(env, "make-numeric");
@@ -281,6 +282,7 @@ int main(int argc, char **argv) {
     fpcr_case(env);
     number_cases(env);
     record_store_gc_cases(env);
+    tail_pc_cases(env);
     bender_deinit();
     puts("record strip: VM parity, guard misses, cold exits, and body/latch interrupts passed");
 #else
