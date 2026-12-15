@@ -232,9 +232,8 @@ static Bender cfun_fiber_minor(int32_t argc, Bender *argv) {
     return bender_wrap_nil();
 }
 
-/* AI-authored Step 5.5 fixture. Keep the liveness assertions independent
- * of the policy: Step 5.4 lists the survivor on the first minor; Step 5.5
- * will leave it on the closed young page until the second. */
+/* AI-authored Step 5.5 fixture. Exercise a closed cursor with dead slots,
+ * then a child born one minor later whose only root is its old parent. */
 static Bender cfun_partial_cursor(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
@@ -262,17 +261,35 @@ static Bender cfun_partial_cursor(int32_t argc, Bender *argv) {
     for (int i = 0; i < 16; i++) bender_array_push(dead, bender_wrap_table(bender_table(0)));
 
     bender_collect_fiber_minor(f);
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (ss->gen_on) {
+        REQUIRE(page->aging && page->cursor && page->kind == BENDER_PAGE_YOUNG);
+        REQUIRE((live->gc.flags & BENDER_MEM_YOUNG) && !bender_gc_reachable(&live->gc));
+        int32_t extent = page->bump;
+        size_t blocks = bender_vm.block_count;
+        bender_young_sync(f);
+        REQUIRE(page->bump == extent);
+        REQUIRE(blocks == bender_vm.block_count);
+    }
     REQUIRE(NULL == bender_native_young_array(f, top, 2, size));
     BenderArray *fresh = bender_array(2);
-    Bender fresh_root = bender_wrap_array(fresh);
-    bender_gcroot(fresh_root);
-    bender_array_push(fresh, root);
+    bender_array_push(fresh, bender_wrap_integer(73));
+    bender_array_push(live, bender_wrap_array(fresh));
     bender_collect_fiber_minor(f);
+    if (ss->gen_on) {
+        REQUIRE(live->gc.flags & BENDER_MEM_OLD);
+        REQUIRE(live->gc.flags & BENDER_MEM_REMEMBERED);
+        REQUIRE(!(fresh->gc.flags & BENDER_MEM_OLD));
+        REQUIRE(!(live->gc.flags & BENDER_MEM_EPOCH_MASK));
+        bender_collect_fiber_minor(f);
+        REQUIRE(fresh->gc.flags & BENDER_MEM_OLD);
+        REQUIRE(!(live->gc.flags & BENDER_MEM_REMEMBERED));
+    }
     bender_collect();
-    REQUIRE(bender_unwrap_array(fresh->data[0]) == live);
+    REQUIRE(live->count == 2 && bender_unwrap_array(live->data[1]) == fresh);
+    REQUIRE(fresh->count == 1 && bender_unwrap_integer(fresh->data[0]) == 73);
     REQUIRE(bender_slab_page_for(live) == page);
-    REQUIRE(live->count == 1 && bender_unwrap_integer(live->data[0]) == 42);
-    bender_gcunroot(fresh_root);
+    REQUIRE(bender_unwrap_integer(live->data[0]) == 42);
     bender_gcunroot(root);
     return bender_wrap_nil();
 }
