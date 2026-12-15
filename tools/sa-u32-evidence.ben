@@ -1,0 +1,96 @@
+# AI-authored S4 diagnostic for the register-form unsigned right shift (SRU).
+
+(def- u32 {:signedness :unsigned :width 32 :min 0 :max 4294967295})
+(def- i32 {:signedness :signed :width 32 :min -2147483648 :max 2147483647})
+
+(def- live-requirements
+  {:site :same-live-definition-frame-pc-and-unmarked-word
+   :debugger :no-breakpoint-or-stepping
+   :operands {:lhs (table/to-struct (merge u32 {:type :number :integral true :negative-zero false}))
+              :rhs (table/to-struct (merge i32 {:type :number :integral true :negative-zero false}))}
+   :reads :snapshot-both-current-slots-before-writing-destination
+   :lifetime :revalidate-after-calls-polls-suspension-or-reentry
+   :success :box-logical-u32-shift-by-low-five-count-bits-and-advance-one-pc
+   :miss :execute-original-pc-with-frame-and-operands-untouched})
+
+(defn- exact-integer [value domain]
+  {:status :exact :min value :max value :integral true :negative-zero false
+   :signedness (domain :signedness) :width (domain :width)})
+
+(defn- operand [fact domain]
+  (case (get fact 0)
+    :parameter {:status :live-required :parameter (fact 1)}
+    :literal
+    (let [value (fact 1)]
+      (cond
+        (not (number? value)) {:status :non-number}
+        (not (< (- math/inf) value math/inf)) {:status :nonfinite}
+        (and (zero? value) (neg? (/ 1.0 value))) {:status :negative-zero}
+        (not (<= (domain :min) value (domain :max))) {:status :out-of-range}
+        (not= value (math/trunc value)) {:status :fractional}
+        (exact-integer value domain)))
+    {:status :unknown-slot}))
+
+(defn- shift-evidence [slots lhs-slot rhs-slot]
+  (def lhs (operand (slots lhs-slot) u32))
+  (def rhs (operand (slots rhs-slot) i32))
+  (def lhs-status (lhs :status))
+  (def rhs-status (rhs :status))
+  (def both-exact? (and (= lhs-status :exact) (= rhs-status :exact)))
+  (def masked-count (when both-exact? (mod (rhs :min) 32)))
+  {:lhs lhs :rhs rhs
+   :decision (cond
+               both-exact? :u32-shift-proven
+               (and (or (= lhs-status :exact) (= lhs-status :live-required))
+                    (or (= rhs-status :exact) (= rhs-status :live-required)))
+               :requires-live-operands
+               true :unproven-operands)
+   # With a u32 dividend, division by this power of two is exact before floor.
+   :masked-count masked-count
+   :result (when both-exact?
+             (exact-integer (math/floor (/ (lhs :min) (math/pow 2 masked-count))) u32))})
+
+(defn- frame-refusal [d]
+  # The decoded opcode hides the breakpoint bit. The low byte of the unsigned
+  # word identifies it without mistaking a negative immediate for a marker.
+  (def breakpoint (find-index |(>= (mod $ 256) 128) (d :bytecode-words)))
+  (cond
+    (not (nil? breakpoint)) {:decision :breakpoint :blocking-pc breakpoint}
+    (or (not (empty? (d :environments))) (not (empty? (d :defs))))
+    {:decision :unsupported-captures}
+    (or (not (= (d :arity) (d :min-arity) (d :max-arity)))
+        (d :vararg) (d :structarg) (d :namedargs))
+    {:decision :unsupported-arity}))
+
+(defn report
+  `Report original-PC evidence for register SRU in a live Bender function.`
+  [fun]
+  (def d (disasm fun))
+  (def constants (d :constants))
+  (def slots @{})
+  (def sites @[])
+  (var refusal (frame-refusal d))
+  (unless refusal
+    (for i 0 (d :arity) (put slots i [:parameter i])))
+  (eachp [pc [op a b c]] (d :bytecode)
+    (when (= op 'sru)
+      (def site {:pc pc :word (get-in d [:bytecode-words pc])
+                 :source-position (get-in d [:sourcemap pc])
+                 :opcode op :destination-slot a :lhs-slot b :rhs-slot c})
+      (array/push sites (table/to-struct (merge site (or refusal (shift-evidence slots b c))))))
+    # Every other instruction ends the modeled prefix. In particular, even
+    # SRU can call a method, and a later site must not inherit its facts.
+    (unless refusal
+      (case op
+        'noop nil
+        'ldi (put slots a [:literal b])
+        'ldc (put slots a [:literal (constants b)])
+        'ldn (put slots a [:literal nil])
+        'ldt (put slots a [:literal true])
+        'ldf (put slots a [:literal false])
+        'movn (put slots a (slots b))
+        'movf (put slots b (slots a))
+        (set refusal {:decision :unsupported-prefix :blocking-pc pc :blocking-opcode op}))))
+  {:schema "bender-sa-u32-evidence-v1" :live-authority :none
+   :name (d :name) :source (d :source)
+   :live-requirements live-requirements :sites (tuple ;sites)})

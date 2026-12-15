@@ -1,0 +1,228 @@
+# AI-authored S4 register SRU diagnostic and interpreter witnesses.
+(import ./helper :prefix "" :exit true)
+(import ../tools/sa-u32-evidence :as evidence)
+(start-suite)
+
+(defn site [fun]
+  (def sites ((evidence/report fun) :sites))
+  (assert (= 1 (length sites)) "fixture contains one register SRU")
+  (first sites))
+
+(defn shift-max []
+  (var shift-count -1)
+  (brushift 4294967295 shift-count))
+
+(def report (evidence/report shift-max))
+(def row (site shift-max))
+(def pc (row :pc))
+(def d (disasm shift-max))
+(assert (= :u32-shift-proven (row :decision)) "source function yields a proven register SRU")
+(assert (and (deep= ['sru (row :destination-slot) (row :lhs-slot) (row :rhs-slot)]
+                   (get-in d [:bytecode pc]))
+             (= (row :word) (get-in d [:bytecode-words pc]))
+             (deep= (row :source-position) (get-in d [:sourcemap pc]))
+             (tuple? (row :source-position)))
+        "report identifies the source instruction and its original PC, word, and slots")
+(assert (= :none (report :live-authority)) "diagnostic only")
+(def requirements (report :live-requirements))
+(assert (= :same-live-definition-frame-pc-and-unmarked-word (requirements :site)) "site must match live")
+(assert (= :execute-original-pc-with-frame-and-operands-untouched (requirements :miss))
+        "a guard miss preserves the original frame and PC")
+(assert (deep= {:type :number :signedness :unsigned :width 32 :min 0 :max 4294967295
+                :integral true :negative-zero false}
+               (get-in requirements [:operands :lhs])) "live lhs guard is u32")
+(assert (deep= {:type :number :signedness :signed :width 32 :min -2147483648 :max 2147483647
+                :integral true :negative-zero false}
+               (get-in requirements [:operands :rhs])) "live count guard is i32")
+(assert (= 31 (row :masked-count)) "negative shift count is masked only after validation")
+(assert (= 1 (get-in row [:result :min]) (shift-max)) "source positive witness agrees with the VM")
+
+(var expansions 0)
+(defmacro shift-once [value shift-count]
+  (++ expansions)
+  ~(brushift ,value ,shift-count))
+(defn expanded-shift []
+  (var shift-count 1)
+  (shift-once 2147483648 shift-count))
+(assert (= 1 expansions) "source macro ran when the fixture was compiled")
+(assert (= :u32-shift-proven ((site expanded-shift) :decision)) "expanded bytecode is sufficient")
+(assert (= 1 expansions) "report does not replay source macros")
+
+# Force SRU (rather than SRUIM) so both boxed input values reach the VM check.
+(defn constant-shift [lhs rhs]
+  (asm {:constants [lhs rhs] :bytecode '[(ldc 0 0) (ldc 1 1) (sru 0 0 1) (ret 0)]}))
+
+(each [lhs rhs masked-count expected]
+      [[0 0 0 0] [2147483647 0 0 2147483647] [2147483648 0 0 2147483648]
+       [4294967295 0 0 4294967295] [4294967295 1 1 2147483647] [2147483648 31 31 1]
+       [4294967295 32 0 4294967295] [4294967295 33 1 2147483647] [4294967295 -1 31 1]
+       [4294967295 -32 0 4294967295] [4294967295 -2147483648 0 4294967295]
+       [4294967295 2147483647 31 1] [1 31 31 0]]
+  (def f (constant-shift lhs rhs))
+  (def r (site f))
+  (def result (r :result))
+  (def actual (f))
+  (assert (= :u32-shift-proven (r :decision)) "in-domain operands are exact")
+  (assert (= masked-count (r :masked-count)) "masked count matches its expected value")
+  (assert (and (= expected actual (result :min) (result :max))
+               (= :unsigned (result :signedness)) (= 32 (result :width))
+               (result :integral) (false? (result :negative-zero))
+               (or (not (zero? actual)) (pos? (/ 1.0 actual))))
+          "exact u32 result agrees with VM, including positive zero"))
+
+(each [bad status]
+      [[-1 :out-of-range] [-2147483648 :out-of-range] [4294967296 :out-of-range]
+       [9007199254740991 :out-of-range] [9007199254740992 :out-of-range]
+       [0.5 :fractional] [math/inf :nonfinite] [(- math/inf) :nonfinite] [math/nan :nonfinite]]
+  (def f (constant-shift bad 1))
+  (def r (site f))
+  (assert (and (= :unproven-operands (r :decision)) (= status (get-in r [:lhs :status]))
+               (nil? (r :result))) "unsupported lhs yields no result")
+  (assert-error "VM rejects invalid unsigned lhs" (f)))
+
+(each [bad status]
+      [[-2147483649 :out-of-range] [2147483648 :out-of-range] [4294967295 :out-of-range]
+       [4294967296 :out-of-range] [9007199254740992 :out-of-range]
+       [1.5 :fractional] [math/inf :nonfinite] [math/nan :nonfinite]]
+  (def f (constant-shift 4294967295 bad))
+  (def r (site f))
+  (assert (and (= :unproven-operands (r :decision)) (= status (get-in r [:rhs :status]))
+               (nil? (r :masked-count)) (nil? (r :result)))
+          "invalid count cannot become valid by truncation or masking")
+  (assert-error "VM rejects invalid signed rhs" (f)))
+
+(each [lhs rhs key expected] [[-0.0 1 :lhs 0] [4294967295 -0.0 :rhs 4294967295]]
+  (def f (constant-shift lhs rhs))
+  (def r (site f))
+  (def actual (f))
+  (assert (and (= :unproven-operands (r :decision)) (= :negative-zero (get-in r [key :status]))
+               (nil? (r :result))) "S4 conservatively excludes negative zero on either operand")
+  (assert (and (= expected actual) (or (not (zero? actual)) (pos? (/ 1.0 actual))))
+          "the original VM accepts negative zero and returns an unsigned result"))
+
+(defn dynamic-shift [lhs shift-count]
+  (brushift lhs shift-count))
+
+(def dynamic (site dynamic-shift))
+(assert (and (= :requires-live-operands (dynamic :decision)) (nil? (dynamic :result))
+             (deep= {:status :live-required :parameter 0} (dynamic :lhs))
+             (deep= {:status :live-required :parameter 1} (dynamic :rhs)))
+        "parameters are provenance only; a successful call cannot turn them into static facts")
+(assert (= 2147483648 (dynamic-shift 2147483648 0)) "VM succeeds with in-domain parameters")
+
+(defn error-at-site [lhs rhs error-fragment]
+  (def f (fiber/new (fn [] (dynamic-shift lhs rhs)) :e))
+  (def message (resume f))
+  (assert (and (= :error (fiber/status f)) (string/find error-fragment message)
+               (= (dynamic :pc) (get-in (debug/stack f) [0 :pc])))
+          "failure is raised by the original SRU"))
+
+(error-at-site 4294967296 2147483648 "out of range for 32-bit unsigned integers")
+(error-at-site 4294967295 2147483648 "rhs must be valid 32-bit signed integer")
+(error-at-site :opaque 0 "could not find method :>>>")
+
+(def overloaded
+  @{:>>> (fn [self shift-count]
+           (assert (= :requires-live-operands ((site dynamic-shift) :decision))
+                   "report inside an overload does not read the active invocation")
+           (dynamic-shift (self :value) shift-count))
+    :value 4294967295})
+(assert (= 2147483647 (dynamic-shift overloaded 1)) "VM overload can reenter the same definition")
+(assert (= :non-number (get-in (site (constant-shift overloaded 1)) [:lhs :status]))
+        "a literal table with an overload supplies no numeric fact")
+
+(def alias-shift
+  (asm {:constants [4294967295]
+        :bytecode '[(ldc 0 0) (movf 0 300) (movn 1 300) (ldi 0 1) (sru 0 1 0) (ret 0)]}))
+(def alias-row (site alias-shift))
+(assert (and (= :u32-shift-proven (alias-row :decision))
+             (= (alias-row :destination-slot) (alias-row :rhs-slot))
+             (= 4294967295 (get-in alias-row [:lhs :min]))
+             (= 1 (get-in alias-row [:rhs :min]))
+             (= 2147483647 (get-in alias-row [:result :min]) (alias-shift)))
+        "copy keeps its value after the source slot is overwritten; destination aliases rhs")
+
+(def all-slots-alias (asm {:bytecode '[(ldi 0 33) (sru 0 0 0) (ret 0)]}))
+(assert (= 16 (get-in (site all-slots-alias) [:result :min]) (all-slots-alias))
+        "both reads use the pre-write value even when all slots coincide")
+
+(defn overflowing-input []
+  (var value 4294967295)
+  (++ value)
+  (var shift-count 0)
+  (brushift value shift-count))
+(def overflow (site overflowing-input))
+(assert (and (= :unsupported-prefix (overflow :decision)) (= 'addim (overflow :blocking-opcode)))
+        "the report does not infer a u32 by wrapping an arithmetic update")
+(assert-error "VM rejects 2^32 produced by the update" (overflowing-input))
+
+(defn branch-shift [choose shift-count]
+  (var value (if choose 2147483648 4294967296))
+  (brushift value shift-count))
+(assert (= :unsupported-prefix ((site branch-shift) :decision)) "branch paths are unsupported")
+(assert (= 1073741824 (branch-shift true 1)) "VM in-range branch")
+(assert-error "other branch can reach the shift with an invalid lhs" (branch-shift false 1))
+
+(defn alias-write [items shift-count]
+  (def alias items)
+  (put alias 0 4294967296)
+  (brushift (in items 0) shift-count))
+(def data @[4294967295])
+(assert (= :unsupported-prefix ((site alias-write) :decision)) "an alias write ends the proof")
+(assert-error "VM reads the post-write lhs" (alias-write data 1))
+(assert (= 4294967296 (data 0)) "fallback must preserve the alias effect")
+
+(defn callback-shift [callback shift-count]
+  (def value (callback))
+  (brushift value shift-count))
+(assert (= :unsupported-prefix ((site callback-shift) :decision)) "call boundary ends the proof")
+(assert (= 1 (callback-shift (fn [] (dynamic-shift 4294967295 30)) 1))
+        "callback can run another SRU before returning")
+
+(defn suspended-shift [shift-count]
+  (yield :paused)
+  (brushift 4294967295 shift-count))
+(assert (= :unsupported-prefix ((site suspended-shift) :decision)) "suspension ends the proof")
+(def suspended (fiber/new suspended-shift))
+(assert (= :paused (resume suspended 1)) "VM suspends before the operation")
+(assert (= 2147483647 (resume suspended)) "VM resumes and executes the operation")
+
+(defn make-capture [value] (fn [shift-count] (brushift value shift-count)))
+(def captured (make-capture 4294967295))
+(assert (= :unsupported-captures ((site captured) :decision)) "upvalues are unsupported")
+(assert (= 2147483647 (captured 1)) "VM can shift a captured value")
+(defn optional-shift [value &opt shift-count] (brushift value shift-count))
+(assert (= :unsupported-arity ((site optional-shift) :decision)) "optional entry frame is unsupported")
+(defn immediate-shift [value] (brushift value 1))
+(assert (and (some |(= 'sruim ($ 0)) (disasm immediate-shift :bytecode))
+             (empty? ((evidence/report immediate-shift) :sites))) "immediate form is outside scope")
+
+(def two-shifts
+  (asm {:bytecode '[(ldi 0 8) (ldi 1 1) (sru 0 0 1) (sru 0 0 1) (ret 0)]}))
+(def two-sites ((evidence/report two-shifts) :sites))
+(assert (and (= :u32-shift-proven (get-in two-sites [0 :decision]))
+             (= :unsupported-prefix (get-in two-sites [1 :decision]))
+             (= 2 (get-in two-sites [1 :blocking-pc]))
+             (= 2 (two-shifts)))
+        "the first SRU is a candidate; later sites cannot inherit its facts")
+
+(assert (> (get-in d [:bytecode-words 0]) 2147483647) "negative immediate has high word bit set")
+(each breakpoint [0 pc (inc pc)]
+  (debug/fbreak shift-max breakpoint)
+  (def marked (disasm shift-max))
+  (def marked-row (site shift-max))
+  (assert (and (= :breakpoint (marked-row :decision)) (= breakpoint (marked-row :blocking-pc))
+               (nil? (marked-row :result)) (deep= marked (disasm shift-max)))
+          "active marker at prefix, site or successor blocks evidence and remains installed")
+  (when (= pc breakpoint)
+    (def stopped (fiber/new shift-max :d))
+    (resume stopped)
+    (assert (and (= :debug (fiber/status stopped)) (= pc (get-in (debug/stack stopped) [0 :pc])))
+            "VM stops at the active original-PC breakpoint")
+    (debug/unfbreak shift-max breakpoint)
+    (assert (= 1 (resume stopped)) "original VM shift resumes with its operands intact"))
+  (unless (= pc breakpoint) (debug/unfbreak shift-max breakpoint)))
+(assert (and (= :u32-shift-proven ((site shift-max) :decision)) (= 1 (shift-max)))
+        "fresh report after clearing the marker sees the original site")
+
+(end-suite)
