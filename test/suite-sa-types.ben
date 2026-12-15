@@ -66,6 +66,25 @@
        "(defn candidate [x] :ok)\n(printf \"%j %j\" (candidate 1) (candidate :atom))"
        ":ok :ok" @[@[:keyword :number]] @[:keyword] "false")
 
+# AI-authored: the compiler reuses pushed registers for the call result,
+# printf format and C function. None of those is an argument to candidate.
+(check "literal-push2"
+       "(defn candidate [x y] y)\n(printf \"%j\" (candidate 1 :key))"
+       ":key" @[@[:number] @[:keyword]] @[:keyword] "true")
+(check "literal-push3"
+       "(defn candidate [x y z] y)\n(printf \"%j\" (candidate 1 nil 3))"
+       "nil" @[@[:number] @[:nil] @[:number]] @[:nil] "false")
+(check "literal-push3-join"
+       "(defn candidate [x y z] y)\n(printf \"%j %j\" (candidate 1 :key 3) (candidate 7 8 9))"
+       ":key 8" @[@[:number] @[:keyword :number] @[:number]] @[:keyword :number] "false")
+(check "literal-push3-branch"
+       ``
+       (defn candidate [x y z] x)
+       (defn choose [f] (candidate (if f :key 5) 1 2))
+       (printf "%j %j" (choose true) (choose false))
+       ``
+       ":key 5" @[:top :top :top] :top "false")
+
 (check "mixed-return"
        "(defn candidate [flag] (if flag 1 nil))\n(printf \"%j %j\" (type (candidate true)) (type (candidate false)))"
        ":number :nil" nil @[:nil :number] "false")

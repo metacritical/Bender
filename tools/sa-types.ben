@@ -165,22 +165,23 @@
           (= t :core/record-type) :core/record-type
           true :top)))
 
-# A call destination can reuse an argument's register. When the literal
-# load immediately precedes its push in branch-free code, snapshot the
-# class there instead of importing the later result into the argument.
+# AI-authored: push2/push3 can follow several adjacent literal loads.
+# A different literal destination cannot change this slot. Stop at every
+# other opcode and never step across a branch or an earlier slot writer.
 (def- st-linear @{})
+(def- st-literals {'ldi :number 'ldt :bool 'ldf :bool 'ldn :nil 'ldc :constant})
 (defn- st-pushed [d pc slot]
   (def code (d :bytecode))
-  (def prev (get code (dec pc)))
-  (if (and prev (= slot (get prev 1)) (get st-linear code))
-    (case (prev 0)
-      'ldi :number
-      'ldt :bool
-      'ldf :bool
-      'ldn :nil
-      'ldc (st-const-class d (prev 2))
-      slot)
-    slot))
+  (var result slot)
+  (when (get st-linear code)
+    (for i 0 (min pc 3)
+      (def ins (code (- pc i 1)))
+      (def cls (st-literals (ins 0)))
+      (unless cls (break))
+      (when (= slot (ins 1))
+        (set result (if (= cls :constant) (st-const-class d (ins 2)) cls))
+        (break))))
+  result)
 
 (defn- st-pending-from [d j scanned acc]
   (let [code (or (d :bytecode) @[])]
