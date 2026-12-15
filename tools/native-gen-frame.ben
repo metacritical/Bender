@@ -72,11 +72,11 @@
   (out "if (nr_) NF_EXIT(" (s k) ", " (unwind-code k) ");")
   (out "{ Bender nrv_ = nf_" (s tid) "(cx, ndef_);")
   (out "  if (NF_UNLIKELY(cx->status)) NF_UNWOUND();")
-  # No GC check here: every allocation in a light body is followed by its own
-  # check (nf_gate), so nothing can have become due inside the callee without
-  # having been collected there. Collection timing may differ from the VM's
-  # (design 2.3); allocation accounting does not.
-  (out "  nf_pop(cx); s = f->data + f->frame; s[" (s a) "] = nrv_; } }"))
+  # The non-tail caller owns the check even across multiple tail hops.
+  # Publish the result before collection and reload the potentially moved
+  # frame. Legacy light callees still check their own tail allocations.
+  (out "  nf_pop(cx); s = f->data + f->frame; s[" (s a) "] = nrv_;"
+       (if (ctx :store-gc-sensitive) " nf_gate(cx); s = f->data + f->frame;" "") " } }"))
 
 # tcall to a known light callee (internal entry only): the frame is replaced
 # in place and flagged TAILCALL, the callee's body runs as a C tail position,
@@ -129,14 +129,14 @@
 
 # With records in the program, a tail call that is no container read may be
 # a record constructor, `(Name a b ...)` (gen-alloc/emit-record-ctor).
-(defn- emit-tail-container [out k ins]
+(defn- emit-tail-container [out k ins caller-gate]
   (def c (get ins 1))
   (out "{ Bender nxcv_ = s[" (s c) "]; Bender nxco_;")
   (if (dyn :native-records)
     (do
       (out "if (f->stack_overflowed || f->stacktop > f->maxstack) NX_BOUNDARY(" (s k) ");")
       (out "if (!bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) {")
-      (gen-record/emit-record-ctor out k c)
+      (gen-record/emit-record-ctor out k c caller-gate)
       (out "} else if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);"))
     (do
       (out "if (f->stack_overflowed || f->stacktop > f->maxstack || !bender_native_container_call_fast(nxcv_, f->stacktop - f->stackstart, f->data + f->stackstart, &nxco_)) NX_BOUNDARY(" (s k) ");")
@@ -150,11 +150,12 @@
   (def op (bc/canonical-op (ins 0)))
   (def kind (site :kind))
   (def tail (site :tail))
+  (def caller-gate (if tail (ctx :store-gc-sensitive)))
   (cond
     (if tail (= variant :xep) false) (out "NX_BOUNDARY(" (s k) ");")
-    (= kind :container) (if tail (emit-tail-container out k ins) (emit-container out k ins ctx))
-    (= kind :ctor) (gen-alloc/emit-ctor out k (get ins 1) (if tail (get ins 1) (get ins 2)) tail)
-    (= kind :record-ctor) (gen-record/emit-keyed-ctor out k ins site tail)
+    (= kind :container) (if tail (emit-tail-container out k ins caller-gate) (emit-container out k ins ctx))
+    (= kind :ctor) (gen-alloc/emit-ctor out k (get ins 1) (if tail (get ins 1) (get ins 2)) tail caller-gate)
+    (= kind :record-ctor) (gen-record/emit-keyed-ctor out k ins site tail caller-gate)
     tail (emit-light-tail out k ins site ctx)
     (emit-light-call out k ins site ctx)))
 
