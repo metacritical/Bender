@@ -8,7 +8,7 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 
 | Work | Read first | First unresolved decision |
 |---|---|---|
-| [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Explain Fibonacci and 400K RSS; verify the first-use race fix in the combined build. |
+| [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Investigate transient 200K retention and combined churn RSS; verify the first-use race fix in the combined build. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and independently recheck both shape repairs before expanding deopt. |
 | [Static analysis and idioms](analysis.md) | S1 and S2 are separate branches | Reconcile the CFA implementations and validate against live calls before consuming facts. |
 | [Profiles and direct JIT](profiles.md) | P10 collector and automatic destination are siblings after `2949ca647` | Close admission and fallback gaps; use P8 to verify downstream decisions. |

@@ -78,10 +78,11 @@ completed output/witness check. Read individual rows before deciding:
   sums fell 28.82%/28.13%. Native tree instructions rose 3.01–6.45%
   alongside minor counts rising 10→98/99 and 15→153. Isolate survivor
   stamping; preserve the RSS gain when changing cadence.
-* **K3 unresolved.** Native Fibonacci +4,996,290 instructions (+5.00%);
+* **K3 initial outlier.** Native Fibonacci +4,996,290 instructions (+5.00%);
   identical `6765`, five majors, zero minors, 956,016 promoted bytes,
-  11,869 tenured blocks. Repeat five matched pairs with
-  `ARGS='--only perf-recursion_fibonacci'`. If still >3%, alternate warmed
+  11,869 tenured blocks. Five matched repeats with
+  `ARGS='--only perf-recursion_fibonacci'` did not reproduce it. If a
+  >3% regression recurs, alternate warmed
   retained images ABBA, repeat both arms with `BENDER_NATIVE_FORCE_DEOPT=1`,
   then count recursive admission, guard refusals and VM exits. Vary repeat
   count while keeping five majors. Separate constant startup from per-call
@@ -89,10 +90,37 @@ completed output/witness check. Read individual rows before deciding:
 * **K5 unresolved.** All seven output pairs passed. RSS-flat 400K rose
   29.58→51.61 MiB while 100K fell 47.47→27.09. Both ended at 139 worker
   blocks, 16 pages, one PID, but transient live blocks reached 18,077 vs
-  269. Repeat five times with `ARGS='--processes --only rss-flat-100000
+  269. Reproduce the five repeats with `ARGS='--processes --only rss-flat-100000
   rss-flat-200000 rss-flat-400000'`. Align peaks with spawn/kill buckets,
   queue depth, major count and retained pages. If regression persists apply
   the design's root/`ev/go` restriction until Step 4, then remeasure.
+
+### GC-only repeats
+
+The AI-run 2026-12-15 follow-up compared `834482ced` to `baa58271b`
+without the spawn branch. All 25 pairs passed the runner. Percentages are
+medians of five individual tip/base changes; the initial panel is excluded.
+
+| Case | Instructions Δ | Peak RSS Δ | Range of peak RSS changes |
+|---|---:|---:|---:|
+| Fibonacci native | +0.03% | +0.43% | −1.01% to +1.31% |
+| Fibonacci VM | +0.41% | +0.26% | −0.67% to +1.34% |
+| RSS-flat 100K | −0.23% | −8.94% | −9.19% to −8.17% |
+| RSS-flat 200K | −0.52% | −8.80% | −9.32% to +72.99% |
+| RSS-flat 400K | −0.60% | −8.65% | −10.54% to −8.48% |
+
+Native Fibonacci instruction changes ranged from −2.55% to +0.29%.
+The 400K spike disappeared in these five repeats, but the 200K outlier
+had 75 majors versus 92 in the paired control. In
+`addenda/gc-repeats-834482ced/gc-repeat-rss-1/rss-flat-200000-process-tip.err`,
+worker lane 1 major 59 retained 18,049 blocks on 862 pages, raising
+`threshold_after` from 4,355,072 to 22,676,480 bytes. Major 60 followed
+12,468 spawns later and retained 157 blocks; major 61 repeated the spike.
+The other four 200K tips peaked at 157–325 post-major worker blocks.
+All five ended at 139 blocks and 16 pages. Inspect queue and root ownership
+around spawns 141,099–156,127 before changing thresholds. This isolates a
+transient pattern, not its cause. Do not substitute these GC-only repeats
+for the [combined spawn comparison](#spawn).
 
 **Combine only after attribution.** Start from `cb3c4c8da`; inspect
 `git log --left-right --cherry-mark cb3c4c8da...8e7bb75ca` and the
