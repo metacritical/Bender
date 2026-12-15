@@ -1697,6 +1697,34 @@ false for proc and strict fibers; a global minor walks only global lists.
 The broader rule in item 3 therefore does not age a live proc's lists
 when another fiber collects.
 
+#### Step 5.5 standalone measurements (agent-generated)
+
+At runtime `71b6d8815` versus `7fdc7aa3c`, the same generated image
+and native sources were linked against the respective static archives,
+with JIT and automatic PGO off. All 66 runs (three alternating pairs per
+extended workload) matched both the expected output and each other within
+each workload. The sum of the eleven median instruction counts was
+212.902 G → 212.572 G (−0.16%). Binarytrees and merkletrees were −1.07%
+and −1.31%; LRU and JSON were −0.03% and +0.14%. JSON peaked at
+61.67 → 81.66 MiB resident and 71.98 → 82.69 MiB footprint. RSS varied
+under load; the footprint increase also appears in the earlier control
+above. The generated C and executables were cleared.
+
+The first process-scale comparison ran under mismatched memory pressure.
+The 1M wave at `BENDER_LANES=0` returned 1M and recorded four majors
+in both builds, but instructions rose 22.037 → 57.515 G while page
+reclaims rose 149,457 → 2,480,053 and involuntary context switches
+2,678 → 572,294. RSS dropped 1,772 → 827 MiB while peak footprint
+remained 1,792 → 1,765 MiB. Do not treat this RSS drop as a saving
+or use the unmatched runs to pass K5. Receipts under
+`/private/tmp/bender-pgo-admission/build/`: `g155-native-merit/`,
+`g155-k5-baseline/` and `g155-k5-candidate/`.
+
+The GCC 16 amalgamation syntax check, 542 byte-identical goldens and
+VM inline gate passed. With `BENDER_GC_GENERATIONAL=0`, interpreter
+binarytrees 16 matched expected stdout and both builds reported 3 majors,
+2 global minors, 10 fiber minors and 0 proc collections.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
