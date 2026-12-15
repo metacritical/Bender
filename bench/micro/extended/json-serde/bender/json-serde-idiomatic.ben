@@ -4,9 +4,8 @@
 # source order).  Parsing is a set of mutually recursive functions that thread
 # the index through tail calls and return [value next-index] (destructured
 # with `let`); serialization is a pure function from value to string built
-# with `string/join` and `map`.  No `var`/`set`/`while`/`for`.  The only mutable
-# thing is the local buffer used while decoding a string with escapes (a
-# Clojure StringBuilder).
+# with `string/join` and `map`. No `var`/`set`/`while`/`for`. Local arrays build
+# tuples in linear time, and a local buffer decodes strings with escapes.
 # Usage: bender json-serde-idiomatic.ben NAME N     (reads NAME.json from the cwd)
 
 (declare parse-value)
@@ -65,32 +64,32 @@
 (defn parse-array-items [s j acc]
   (let [[v nj] (parse-value s j)
         j (skip-ws s nj)
-        acc (conj acc v)]
+        acc (array/push acc v)]
     (if (= (get s j) 44)
       (parse-array-items s (skip-ws s (inc j)) acc)
-      [acc (inc j)])))
+      [(vec acc) (inc j)])))
 
 (defn parse-array [s i]
   (let [j (skip-ws s (inc i))]
     (if (= (get s j) 93)
       [[] (inc j)]
-      (parse-array-items s j []))))
+      (parse-array-items s j @[]))))
 
 (defn parse-object-items [s j acc]
   (let [[k nj] (parse-string s j)
         j (skip-ws s (inc (skip-ws s nj)))   # skip ':'
         [v nj2] (parse-value s j)
         j (skip-ws s nj2)
-        acc (conj acc [k v])]
+        acc (array/push acc [k v])]
     (if (= (get s j) 44)
       (parse-object-items s (skip-ws s (inc j)) acc)
-      [{:pairs acc} (inc j)])))
+      [{:pairs (vec acc)} (inc j)])))
 
 (defn parse-object [s i]
   (let [j (skip-ws s (inc i))]
     (if (= (get s j) 125)
       [{:pairs []} (inc j)]
-      (parse-object-items s j []))))
+      (parse-object-items s j @[]))))
 
 (defn parse-value [s i]
   (let [c (get s i)]
@@ -109,10 +108,10 @@
 (defn format-number [x]
   (if (and (= x (math/floor x)) (< (math/abs x) 1e15))
     (string/format "%d" x)
-    (or (->> ["%.15g" "%.16g"]
-             (map (fn [f] (string/format f x)))
-             (filter (fn [r] (= (scan-number r) x)))
-             first)
+    (or (some (fn [f]
+                (let [result (string/format f x)]
+                  (when (= (scan-number result) x) result)))
+              ["%.15g" "%.16g"])
         (string/format "%.17g" x))))
 
 (defn escape-byte [c]

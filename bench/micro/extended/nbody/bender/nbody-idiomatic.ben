@@ -1,9 +1,8 @@
 # AI-authored (agent-generated) idiomatic Clojure-style port of nbody.ben (task I1).
 # Same physics and output.  Bodies are immutable `Body` records (unboxed :f64
 # fields); `advance` is a pure function from the old body tuple to a new one:
-# each body's new velocity is a `reduce` over the other bodies (the
-# contributions arrive in the same order as the pairwise loop of the original,
-# so results match), then positions are updated with `mapv`.  No `var`/`set`/`for`.
+# nested `reduce`s update both velocities for each unordered pair in the
+# original order, then `mapv` moves the bodies. No `var`/`set`/`for`.
 # Usage: bender nbody-idiomatic.ben N
 
 (def PI 3.141592653589793)
@@ -37,28 +36,27 @@
          (* 5.15138902046611451e-5 SOLAR-MASS))])
 
 (defn offset-momentum [bodies]
-  (let [px (reduce (fn [s b] (+ s (* (b :vx) (b :mass)))) 0.0 bodies)
-        py (reduce (fn [s b] (+ s (* (b :vy) (b :mass)))) 0.0 bodies)
-        pz (reduce (fn [s b] (+ s (* (b :vz) (b :mass)))) 0.0 bodies)
+  (let [[px py pz] (reduce (fn [[px py pz] {:keys [vx vy vz mass]}]
+                            [(+ px (* vx mass)) (+ py (* vy mass)) (+ pz (* vz mass))])
+                          [0.0 0.0 0.0]
+                          bodies)
         {:keys [x y z mass]} (first bodies)]
     (into [(Body x y z
                  (- (/ px SOLAR-MASS)) (- (/ py SOLAR-MASS)) (- (/ pz SOLAR-MASS))
                  mass)]
           (rest bodies))))
 
-# Velocity of `bi` after the pull of `bj` over time dt.
-(defn pull [dt {:keys [x y z vx vy vz mass] :as bi} bj]
-  (let [dx (- x (bj :x))
-        dy (- y (bj :y))
-        dz (- z (bj :z))
+(defn pull-pair [dt bodies i j]
+  (let [{:keys [x y z vx vy vz mass]} (bodies i)
+        {:x jx :y jy :z jz :vx jvx :vy jvy :vz jvz :mass jm} (bodies j)
+        dx (- x jx)
+        dy (- y jy)
+        dz (- z jz)
         dsq (+ (* dx dx) (* dy dy) (* dz dz))
-        mag (/ dt (* dsq (math/sqrt dsq)))
-        bm (bj :mass)]
-    (Body x y z
-          (- vx (* dx bm mag))
-          (- vy (* dy bm mag))
-          (- vz (* dz bm mag))
-          mass)))
+        mag (/ dt (* dsq (math/sqrt dsq)))]
+    (assoc bodies
+           i (Body x y z (- vx (* dx jm mag)) (- vy (* dy jm mag)) (- vz (* dz jm mag)) mass)
+           j (Body jx jy jz (+ jvx (* dx mass mag)) (+ jvy (* dy mass mag)) (+ jvz (* dz mass mag)) jm))))
 
 (defn move [dt {:keys [x y z vx vy vz mass]}]
   (Body (+ x (* dt vx)) (+ y (* dt vy)) (+ z (* dt vz)) vx vy vz mass))
@@ -66,10 +64,9 @@
 (defn advance [dt bodies]
   (let [n (length bodies)]
     (->> (range n)
-         (mapv (fn [i]
-                 (reduce (fn [b j] (if (= i j) b (pull dt b (bodies j))))
-                         (bodies i)
-                         (range n))))
+         (reduce (fn [bs i]
+                   (reduce (fn [bs j] (pull-pair dt bs i j)) bs (range (inc i) n)))
+                 bodies)
          (mapv (fn [b] (move dt b))))))
 
 (defn energy [bodies]

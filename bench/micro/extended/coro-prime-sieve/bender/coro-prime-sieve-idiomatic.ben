@@ -13,8 +13,9 @@
       (cons p (sieve (filter (fn [v] (not= 0 (% v p))) (rest s)))))))
 
 (defn main [& _]
-  (let [n (scan-number (get (dyn :args) 1 "100"))]
-    (doseq [p (take n (sieve (ints 2)))]
-      (print p))))
+  (let [n (scan-number (get (dyn :args) 1 "100"))
+        primes (sieve (ints 2))]
+    (dotimes [i n]
+      (print (get primes i)))))
 
 (os/exit (do (main) 0))

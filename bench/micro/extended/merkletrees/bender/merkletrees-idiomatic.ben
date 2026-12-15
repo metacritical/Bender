@@ -36,22 +36,23 @@
           0
           (range iterations)))
 
+(defn print-check [description depth tree]
+  (print (string description " tree of depth " depth
+                 "\t root hash: " (get-hash tree)
+                 " check: " (check tree))))
+
 (defn main [& _]
   (let [n (scan-number (get (dyn :args) 1 "10"))
         min-depth 4
         max-depth (max (+ min-depth 2) n)
         stretch-depth (inc max-depth)
-        stretch (cal-hash (make-tree stretch-depth))
-        long-lived (cal-hash (make-tree max-depth))]
-    (print (string "stretch tree of depth " stretch-depth
-                   "\t root hash: " (get-hash stretch)
-                   " check: " (check stretch)))
-    (doseq [d (range min-depth (inc max-depth) 2)]
-      (let [iterations (blshift 1 (+ (- max-depth d) min-depth))]
-        (print (string iterations "\t trees of depth " d
-                       "\t root hash sum: " (hash-sum d iterations)))))
-    (print (string "long lived tree of depth " max-depth
-                   "\t root hash: " (get-hash long-lived)
-                   " check: " (check long-lived)))))
+        stretch (cal-hash (make-tree stretch-depth))]
+    (print-check "stretch" stretch-depth stretch)
+    (let [long-lived (make-tree max-depth)]
+      (doseq [d (range min-depth (inc max-depth) 2)]
+        (let [iterations (blshift 1 (+ (- max-depth d) min-depth))]
+          (print (string iterations "\t trees of depth " d
+                         "\t root hash sum: " (hash-sum d iterations)))))
+      (print-check "long lived" max-depth (cal-hash long-lived)))))
 
 (os/exit (do (main) 0))
