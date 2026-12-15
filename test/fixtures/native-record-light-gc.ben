@@ -99,6 +99,15 @@
   (def value (r :real))
   value)
 
+(defn nested-array-hop [v]
+  (nested-array-tail v))
+
+(defn nested-array-hop-writer [r v]
+  (def result (nested-array-hop v))
+  (put r :real (length result))
+  (def value (r :real))
+  value)
+
 (defn nested-record-tail [v]
   (PressureRecord v 0))
 
@@ -122,6 +131,7 @@
     (filled-before-store r value)
     (nested-growth-writer r)
     (nested-array-writer r value)
+    (nested-array-hop-writer r value)
     (nested-record-writer r value)))
 
 {:make-record make-record :sst-store sst-store :generic-store generic-store
@@ -132,6 +142,7 @@
  :make-vector make-vector :filled-before-store filled-before-store
  :nested-growth-writer nested-growth-writer :nested-growth-middle nested-growth-middle
  :nested-growth-leaf nested-growth-leaf :nested-array-tail nested-array-tail
- :nested-array-writer nested-array-writer :nested-record-tail nested-record-tail
+ :nested-array-writer nested-array-writer :nested-array-hop nested-array-hop
+ :nested-array-hop-writer nested-array-hop-writer :nested-record-tail nested-record-tail
  :nested-record-writer nested-record-writer
  :select-light-frames select-light-frames}
