@@ -136,6 +136,18 @@ At `d8a16302a` both still print `42 99` with `--no-jit -d` while
 `BENDER_SA_REPORT=2` prints `sa-gained 2 5 def:1`. Widen when a nested
 macro's effect cannot be proved without another expansion.
 
+`6d117e3d1` (`bede25523` staged) tags retained expansions by position,
+widens unresolved nested user macros, and handles missing/misaligned
+records. The two examples above now report TOP. The staged tree passed
+432 CFA, 260 type and 31 facts checks under verification. **Still held:**
+independent AI review reproduced three more `42 99` false singletons.
+Use `ambient-macro-rebind` with a callback that calls the handler on 99:
+`(compwhen true (defrecord handler [value]))` (read `:value` on return);
+a macro-built 64-bucket pattern with `:keys`, `:as` and an executable
+`:or` default on `:as` whose iteration order changes on rebuild; and
+`(keyword "keys\x00")`, which the compiler treats as `:keys`. Do not
+infer compiler iteration order from a rehashed analysis form.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
@@ -144,7 +156,10 @@ use the Make variable. All 48 bench-size kernel pairs vs `baa58271b` and
 44 check-size idiomatic pairs passed output checks. The only >3% increase
 was VM LRU RSS (33,669,120 → 35,143,680 bytes, +4.38%); instructions
 were +0.032%, all recorded collector counts matched, and `src/` was
-identical. Repeat before attribution.
+identical. Five further matched bench-size LRU repeats passed. VM peak
+RSS median −0.10% (range −5.60% to +1.56%), native −2.29% (−5.92% to
++4.86%); median instructions −0.003% and −0.001% respectively. The VM
+increase did not recur. This does not qualify later mask changes.
 
 All 44 full-size idiomatic panel pairs at `583e03b40` also matched
 stdout SHA-256. Geometric mean changes (instructions / peak RSS) were

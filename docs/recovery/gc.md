@@ -229,6 +229,19 @@ alone. Repeat uninstrumented 100K/200K/400K, wave and density pairs.
 Scoped-mode, TSan full/global/narrow, four young-page ASan variants and
 promotion route/aging/gate passed on `f92f1dfee`.
 
+**Early spawn panic, AI-authored follow-up on `16c954d7a`.** `17d2710fa`
+reproduces a leaked proc root on PID exhaustion and delays rooting until
+allocation succeeds. Exhaustion unlocks the shard before raising, with
+no intervening collector safepoint on success. `ff4dfd4b9` tests the
+scheduled child's weak lifetime before the caller roots the handle for
+retirement inspection. It uses `-iquote` to avoid shadowing glibc's
+`<features.h>` and fails if Perl cannot launch the test. Run
+`make NATIVE_EXECUTORS=1 test-proc-spawn-init-fault </dev/null`.
+Local/isolated × private/shared stacks passed normally and verified on
+macOS with compatible `f92f1dfee` bootstrap objects; a missing `RUN`
+wrapper failed as required. Repeat from a clean build with the chosen
+K5 budget, including the wider lane, heap and process gates.
+
 ```sh
 make NATIVE_EXECUTORS=1 test-ev-embed-lifetime </dev/null
 for lanes in 0 11; do

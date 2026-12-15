@@ -110,7 +110,21 @@ target remain open.
 The AI-run optimized `abecfd332` control passed both VM swaps and strip
 shadow normally and in verifier arenas 0/1, GC reentrancy, VM-inline,
 GCC syntax and 15 PGO, profile, pool, lane, event and thread suites.
-This predates the additional channel observations and scheduler fixes.
+The same gates passed at `6d3476afb`, before the exact closure,
+continuation and scheduler fixes.
+
+**Opt-in boxed pilot.** `d3edc057c` adds the generated entry gate
+`BENDER_NATIVE_PROFILE_DISPATCH=1`. Without a proven provider it exits
+to the VM on every profiled entry. The unmodified image lost branch
+counts before the change. Afterward 261 runs (4,176 eligible ticks)
+matched the VM across sampling, branches, signatures, ranges, receivers
+and call edges. `eea6755d3` restores the gensym sequence and passes
+outline counters through the normal flush, including `-1` after a
+successful prefix. The new 29-op/three-edge check failed before repair.
+Normal and both verifier arenas passed. Disabled fixture, SHA-256 and
+OpenSimplex C matched `5479e6726` byte for byte. The event provider is
+still fixture-only. Test a finalizer starting a profile during return-side
+GC: the direct continuation can jump past the entry guard to a branch.
 
 ### Rerun
 
@@ -236,6 +250,14 @@ shell syntax checks passed. Relative to `30bc22fe7`, it changes only
 the race test, policy runner, Linux runner and recovery/checklist files.
 Rerun both full suites, direct policy and Linux IA-32 on that staging.
 Do not count the earlier aborted suites as passes.
+
+The `30bc22fe7` whole-process panel passed all 48 output pairs versus
+`baa58271b` with JIT disabled. Geometric mean instructions / RSS changed
+−0.069% / −0.003% native and +0.010% / +2.356% VM. No instruction
+increase exceeded 0.32%. Recheck VM Nsieve peak 58,163,200 → 83,345,408
+bytes (+43.30%) and native LRU 32,391,168 → 35,028,992 (+8.14%) over
+five pairs each. Major and minor counts matched on both outliers.
+These are regression controls, not direct-JIT throughput measurements.
 
 **Still missing:** connect JIT observations to P7 using the same P1/P2
 key, workload attribution, per-VM clock and invalidation as AOT. Test

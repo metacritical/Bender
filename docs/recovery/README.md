@@ -12,8 +12,8 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 |---|---|---|
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Compare tighter worker build budgets against the three 200K controls; require delivery and stop progress. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; CLI and macro fixes through `d8a16302a` | Cover nested macro calls, measure wider masks and recover precision without trusting mutable environment lookups. |
-| [Profiles and direct JIT](profiles.md) | P10 diagnostic through `5479e6726`, independent JIT at `ff6c3c5de` | Rerun full suites with private test logs. Close general profile admission and fallback gaps. |
+| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; CLI and macro fixes through `bede25523` | Check stock macro effects, destructuring order and embedded NUL keys before measuring wider masks. |
+| [Profiles and direct JIT](profiles.md) | P10 diagnostic through `eea6755d3`, independent JIT at `ff6c3c5de` | Check direct returns during profile activation, rerun JIT full suites and repeat peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -77,8 +77,9 @@ All are separate from the integration target `master`.
 | `goose/c6-push-gc` | `92faab2d1` | `bender-c6-push-gc` | Single-major push checks pass; additional saved-PC cases outstanding. |
 | `goose/c6-saved-pc` | `e776e4943` | `bender-c6-saved-pc` | Nested light calls, inline tail capacity and multi-hop return witnesses. |
 | `goose/c6-master-check` | `566376360` | `bender-c6-master-check` | `7d3a91746` on `ac29d8960`; include the extra test at `21b160d6c` before integration. |
-| `goose/format-push-pressure` | `0917738a2` | `bender-format-push-pressure` | Pressure, both polls, scratch reuse, failed frames, pre-poll FP and print differential. |
-| `goose/g156-format-check` | `29f493b2a` | `bender-g156-format-check` | Format repairs on `02a4bcfad` with cached GC thresholds. |
+| `goose/format-push-pressure` | `826586f02` | `bender-format-push-pressure` | Pressure, both polls, scratch reuse, failed frames, pre-poll FP and print differential. |
+| `goose/g156-format-check` | `f11ab39ff` | `bender-g156-format-check` | Format repairs on `02a4bcfad` with cached GC thresholds. |
+| `goose/format-master-check` | `4e330f456` | `bender-format-master-check` | Isolated format staging on `dd5673f94`, without 5.6. |
 | `cluster2/integration` | `c8c0761c5` | `bender-cluster2` | Preserved rejected columns experiment. **Do not integrate wholesale.** |
 | `cluster2/qualified` | `a34e62850` | `bender-c2-qualified` | Columns-free S2, P6/P7/P9 and Goose audits. |
 | `cluster2/s2-qualified` | `5df8c4353` | `bender-qualification-notes` | Selected S2 fixes integrated at `43858b2f7`; recovery checklist retained. |
@@ -91,9 +92,9 @@ All are separate from the integration target `master`.
 | `cluster2/s1-callable-joins` | `2f6115629` | `bender-s1-callable-joins` | Rejected: fixes lookup and overload alternatives but misses indirect redefinition and rest inputs. |
 | `cluster2/s1-open-inputs` | `7714aba76` | `bender-s1-open-inputs` | Widen known reflective images and seed implicit arguments. |
 | `cluster2/s1-reflection-precision` | `3870b04cd` | `bender-s1-reflection-precision` | Rejected: `import*` can replace a macro outside the passive-read proof. |
-| `cluster2/s1-cli-scope` | `bb65acd38` | `bender-s1-cli-scope` | Bounded reflector scan, scope-preserving expansion records and matching defaults. |
+| `cluster2/s1-cli-scope` | `6d117e3d1` | `bender-s1-cli-scope` | Position-tagged expansion records and conservative unresolved user macro handling. |
 | `cluster2/s1-master-check` | `91c245a11` | `bender-s1-master-check` | Earlier CLI changes and regenerated entry masks. |
-| `cluster2/s1-syntax-check` | `d8a16302a` | `bender-s1-syntax-check` | Diagnostic staging; nested macro invocations still produce false singletons. |
+| `cluster2/s1-syntax-check` | `bede25523` | `bender-s1-syntax-check` | Diagnostic staging; three macro and destructuring counterexamples remain. |
 | `cluster2/goose9-p4` | `fd87bf2c5` | `bender-c2-deopt` | Unsafe shape inference; follow-up in `bender-ta-shape-lifetime`. |
 | `cluster2/tier-a-shape-lifetime` | `b3b05cfc6` | `bender-ta-shape-lifetime` | Focused repair on `fd87bf2c5`; independent recheck and full gates pending. |
 | `cluster2/p10-sampling` | `95c3af4d4` | `bender-c2-p10` | Private diagnostic on `f2c720ef0`; no production bypass. |
@@ -101,13 +102,16 @@ All are separate from the integration target `master`.
 | `cluster2/tier-a-store-proof` | `3c0ee3a31` | `bender-tier-a-store-proof` | Constructor PC remapping, CFG store proof and missing-slot correction. |
 | `cluster2/tier-a-golden` | `20067073a` | `bender-tier-a-golden` | Remove literals from rejected candidates; 40 diagnostic differences remain. |
 | `cluster2/tier-a-samples` | `2b1570b71` | `bender-tier-a-samples` | Standalone sample fixtures and result printer follow-up. |
+| `cluster2/boxed-install` | `d2654d271` | `bender-boxed-install` | Keep the current closure on failed VM-owned fallback registration. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
 | `cluster2/p10-effect-owner` | `0e7457b0a` | `bender-p10-effect-owner` | Workload-owned replay verdicts, worker handoffs and shared-channel observations. |
 | `cluster2/p10-stack-proof` | `0979ada05` | `bender-p10-stack-proof` | Physical stack, precommit validation, closure identity and latch reservations. |
 | `cluster2/p10-scheduler` | `5479e6726` | `bender-p10-scheduler` | Header retry, external suspension and scheduler refill diagnostic. |
+| `cluster2/p10-observation` | `eea6755d3` | `bender-p10-observation` | Opt-in boxed profile dispatch and strip work counters. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `goose/k5-worker-budget` | `16c954d7a` | `bender-k5-worker-budget` | Additional budget arms and busy-inbox witness; experimental only. |
+| `goose/spawn-init-fault` | `ff4dfd4b9` | `bender-spawn-init-fault` | Includes the PID exhaustion root fix and scheduler-only retention check. |
 | `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
 | `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |
 | `cluster2/jit-combined` | `4efa1ccee` | `bender-jit-combined` | Superseded: includes rejected `75e8dd963`. |

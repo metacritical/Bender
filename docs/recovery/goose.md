@@ -166,7 +166,16 @@ The 15-case differential matched with 5,003 hits in each. These are
 coverage counts from `-O0` runtimes; repeat optimized instruction/RSS,
 sanitizer and full gates before promotion. GCC-16 syntax checks passed.
 
+`826586f02` fixes a second FP problem: Clang's x86-64 unsigned conversion
+raised `FE_INEXACT` when sizing `%d` with `7` before a first-CALL park.
+Signed conversion and negation are exact within the validated ±2⁵³ domain.
+The Rosetta regression failed on the parent and passed after the fix.
+The differential and print counts above repeated on `826586f02` and
+`f11ab39ff` (with 5.6); the latter passed the GC policy, dispatch and
+scoped-mode controls. Use `4e330f456` for the isolated optimized gates.
+
 ```sh
+make NATIVE_EXECUTORS=1 test-native-format-x64 </dev/null  # macOS Intel or Rosetta, Apple Clang
 make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 test-native-leaf-call check-native-format-fusion </dev/null
 # On the GC 5.6 combination:
 make NATIVE_EXECUTORS=1 CFLAGS=-O0 test-vm-gc-gate-policy test-vm-gc-gate-live test-vm-gc-gate-global test-gc-scoped-mode </dev/null
@@ -285,11 +294,23 @@ with real boolean VM values. The AI-authored
 the remaining mixed grid (9/9 ordinary and verified). Recheck standalone
 golden diagnostics separately from the native-library artifacts.
 
+**AI-authored fallback registration repair.** `d2654d271` on `2b1570b71`
+reproduces a conflicting `sq` registration. The integer call returned 81
+but the dynamic `1.5` call reached a stale closure and returned 777 instead
+of 2.25. The installer returns the current boxed closure on refusal and
+the wrapper on success. A bare call shifted later capture slots, refusing
+executors 5 and 6; the final constant-true `if` reserves the slot first.
+The dispatch suite failed 28/29 on the parent, passed 29/29 after repair.
+Plain and PGO kernel/executor coexistence and dispatch passed normally
+and in verifier arenas 0/1; joint dispatch 27/27 and signed-zero AOT
+34/34 passed normally. This changes generated installer code: requalify
+goldens relative to `2b1570b71` and review other routes to raw targets.
+
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
 in reverse order. After success, publish the first unexecuted original PC
 and exact boxed frame, pending arguments, roots and poll state. Never
-replay committed child work. Check the return of raw target installation.
+replay committed child work. Require a valid fallback on every raw edge.
 Compare allocation timing, GC pressure and fresh identity across repeated
 calls. Force misses before allocation, after each store, after callback or
 redefinition, before return and at interrupt. Require the mutant matrix in
