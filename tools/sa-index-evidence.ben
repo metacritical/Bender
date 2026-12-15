@@ -1,0 +1,144 @@
+# AI-authored S4 diagnostic for strict indexed reads of immutable tuples.
+
+(def- i32-min -2147483648)
+(def- i32-max 2147483647)
+(def- conditionals {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+
+(defn- integer-fact? [fact] (= :i32 (get fact 0)))
+(defn- tuple-fact? [fact] (= :tuple (get fact 0)))
+
+(defn- literal [value]
+  (cond
+    (tuple? value) [:tuple (length value)]
+    # Numeric equality identifies the two zero signs; their reciprocals differ.
+    (and (number? value) (<= i32-min value i32-max) (= value (math/trunc value))
+         (or (not (zero? value)) (pos? (/ 1.0 value))))
+    [:i32 value value]))
+
+(defn- merge-fact [old incoming backedge?]
+  (cond
+    (= old incoming) old
+    (and (integer-fact? old) (integer-fact? incoming))
+    [:i32 (if (and backedge? (< (incoming 1) (old 1))) i32-min (min (old 1) (incoming 1)))
+          (if (and backedge? (> (incoming 2) (old 2))) i32-max (max (old 2) (incoming 2)))]))
+
+(defn- join-at-pc [states work pc target incoming]
+  (def old (states target))
+  (if old
+    (let [joined @{}]
+      (eachp [slot fact] old
+        (when-let [merged (merge-fact fact (incoming slot) (<= target pc))]
+          (put joined slot merged)))
+      (unless (deep= old joined)
+        (put states target joined)
+        (array/push work target)))
+    (do
+      (put states target incoming)
+      (array/push work target))))
+
+(defn- bounded? [base index]
+  (and (tuple-fact? base) (integer-fact? index) (<= 0 (index 1)) (< (index 2) (base 1))))
+
+(defn- branch-state [state predicate test-slot less?]
+  (unless (and predicate (= test-slot (predicate 0))) (break state))
+  (def slot (predicate 1))
+  (def left (state slot))
+  (def right (state (predicate 2)))
+  (def low (if less? (left 1) (max (left 1) (right 1))))
+  (def high (if less? (min (left 2) (dec (right 2))) (left 2)))
+  (when (<= low high)
+    (def refined (table/clone state))
+    (put refined slot [:i32 low high])
+    refined))
+
+(defn- slot-facts-by-pc [code constants]
+  (def states @{0 @{}})
+  (def work @[0])
+  (while (not (empty? work))
+    (def pc (array/pop work))
+    (def state (table/clone (states pc)))
+    (def predicate (state :lt))
+    (put state :lt nil)
+    (def [op a b c] (code pc))
+    (cond
+      (= op 'jmp)
+      (join-at-pc states work pc (+ pc a) state)
+
+      (conditionals op)
+      (do
+        # The comparison token is valid only for the next instruction.
+        (def refine (when (or (= op 'jmpif) (= op 'jmpno)) predicate))
+        (when-let [taken (branch-state state refine a (= op 'jmpif))]
+          (join-at-pc states work pc (+ pc b) taken))
+        (when-let [fallthrough (branch-state state refine a (= op 'jmpno))]
+          (join-at-pc states work pc (inc pc) fallthrough)))
+
+      (or (= op 'ret) (= op 'retn) (= op 'tcall)) nil
+
+      (< (inc pc) (length code))
+      (do
+        (case op
+          'noop nil
+          'ldi (put state a (literal b))
+          'ldc (put state a (literal (constants b)))
+          'ldn (put state a nil)
+          'ldf (put state a nil)
+          'ldt (put state a nil)
+          'movn (put state a (state b))
+          'movf (put state b (state a))
+          'len (let [base (state b)]
+                 (if (tuple-fact? base)
+                   (put state a (literal (base 1)))
+                   (table/clear state)))
+          'lt (if (and (integer-fact? (state b)) (integer-fact? (state c)))
+                (do
+                  (put state a nil)
+                  (when (and (not= a b) (not= a c)) (put state :lt [a b c])))
+                (table/clear state))
+          # Widen at the backedge, then the loop's lt guard can bound this
+          # update again. A possible i32 overflow gives no integer fact.
+          'addim (let [index (state b)]
+                   (if (and (= c 1) (integer-fact? index) (<= 0 (index 1))
+                            (< (index 2) i32-max))
+                     (put state a [:i32 (inc (index 1)) (inc (index 2))])
+                     (table/clear state)))
+          'in (if (bounded? (state b) (state c))
+                (put state a nil)
+                (table/clear state))
+          # Includes any write, unsupported arithmetic/conversion, call
+          # and signal. No slot facts cross a potential effect or error.
+          (table/clear state))
+        (join-at-pc states work pc (inc pc) state))))
+  states)
+
+(defn report
+  `Report tuple bounds evidence at original strict IN PCs in a live function.`
+  [fun]
+  (def d (disasm fun))
+  (def code (d :bytecode))
+  (def sites (seq [[pc ins] :pairs code :when (= 'in (ins 0))] pc))
+  (def captures? (or (not (empty? (d :environments))) (not (empty? (d :defs)))))
+  (def states
+    (when (and (not captures?) (not (empty? sites)))
+      (slot-facts-by-pc code (d :constants))))
+  {:schema "bender-sa-index-evidence-v1" :live-authority :none
+   :name (d :name) :source (d :source)
+   :sites
+   (tuple ;(seq [pc :in sites
+                 :let [[_ _ base-slot index-slot] (code pc)]]
+     (def state (get states pc))
+     (def base (get state base-slot))
+     (def index (get state index-slot))
+     {:pc pc :word (get-in d [:bytecode-words pc]) :source-position (get-in d [:sourcemap pc])
+      :receiver-slot base-slot :index-slot index-slot
+      :tuple-length (when (tuple-fact? base) (base 1))
+      :index (when (integer-fact? index)
+               {:min (index 1) :max (index 2) :integral true :signed-width 32
+                :nonnegative (<= 0 (index 1)) :negative-zero false})
+      :decision (cond
+                  captures? :unsupported-captures
+                  (nil? state) :unreachable
+                  (not (tuple-fact? base)) :unknown-tuple-length
+                  (not (integer-fact? index)) :unknown-i32-index
+                  (bounded? base index) :tuple-bounds-proven
+                  :else :range-not-in-bounds)}))})

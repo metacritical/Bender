@@ -1,0 +1,78 @@
+# S4 tuple index evidence
+
+The AI-authored `tools/sa-index-evidence.ben` implements the first diagnostic
+in [S4](../recovery/analysis.md#s4): check the strict `IN` in a counted loop
+over an immutable literal tuple. `report` takes a Bender function and
+inspects its original `disasm` bytecode. It runs independently of native
+inference and does not affect bytecode, check emission, or execution.
+
+```clojure
+(import ./tools/sa-index-evidence :as index-evidence)
+
+(defn last-item []
+  (def items '(:a :b :c))
+  (var i 0)
+  (var item nil)
+  (while (< i (length items))
+    (set item (in items i))
+    (++ i))
+  item)
+
+(pp (index-evidence/report last-item))
+```
+
+The `IN` site reports `:tuple-bounds-proven`, tuple length `3`, and index
+interval `[0, 2]` inclusive. The report carries the original zero-based PC,
+encoded word, source position when available, receiver and index slots, and
+one decision per dynamic `in`. The `:live-authority` field is `:none`.
+
+## Evidence
+
+- **Extent:** `ldc` can identify an immutable tuple with an exact length.
+  Copies preserve this fact; a join keeps it only when every incoming path has
+  the same known extent. Tuple identity and element values are irrelevant.
+- **Index:** `ldi` and `ldc` can establish exact signed-32-bit integer
+  endpoints. Numbers outside that width, fractions, NaN, infinities, and
+  negative zero are unknown. A valid signed integer may still be negative or
+  out of bounds. `addim` by `1` carries a nonnegative integer interval only
+  when its maximum is strictly below `INT32_MAX`, so the update is exact
+  without overflow or wraparound.
+- **Control flow:** Slots join at original PCs. Known integer intervals
+  form a hull; an unknown incoming slot discards its fact. At a backedge an
+  expanding endpoint widens to the corresponding signed-32-bit limit. A
+  proven integer `lt` consumed immediately by `jmpif`/`jmpno` can refine its
+  left operand on each edge. A path that skips the comparison contributes no
+  predicate. In this loop, `len` establishes the right operand and the true
+  edge bounds the read and the subsequent increment on every iteration.
+
+The strict tuple path in `src/core/value.c` checks for a signed-32-bit integer
+key in `[0, length)`. The report records that condition separately from the
+integer fact. An empty loop can report `:unreachable`; an unreachable site is
+not a bounds proof. The diagnostic ignores profile observations, parameter
+types, mutable receivers, conversions, other index opcodes, and most
+arithmetic. It declines functions with nested definitions or upvalue
+environments. Calls, writes, signals, and other unsupported instructions
+clear facts, so the walk may miss valid reads. It makes no claims about
+debugger intervention or native backing storage.
+
+## Reproduce
+
+With a native-executor-enabled Bender binary, run from the repository root:
+
+```sh
+NATIVE_EXECUTORS=1 BENDER_NO_PROFILE=1 BENDER_TOOLS="$PWD/tools" \
+  timeout 180s ./build/bender --no-jit test/suite-sa-index-evidence.ben </dev/null
+```
+
+For a verifier run, add `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1
+BENDER_HEAP_VERIFY=1` to the environment. Set `BENDER_GC_ARENA=0` or `1` to
+select the allocator. The suite checks the loop, joins,
+strict-read endpoints and VM results, signed and unsigned width boundaries,
+floating-point edge cases, rejected overflow, and invalidation across
+slot writes, callbacks, aliased mutation, captures, and suspension.
+
+The suite's two-arm tuple loop reports PC `9`, word `33620794`, receiver
+slot `1`, index slot `2`, exact extent `3`, and interval `[0, 2]`. At
+implementation time the suite passed 96/96 normally and with all three
+verifiers in both arena modes, using the prebuilt compiler-guard-check
+binary from `820cc570e` (same runtime sources).

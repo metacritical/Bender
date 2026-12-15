@@ -1,0 +1,161 @@
+# AI-authored S4 diagnostic and VM witnesses.
+(import ./helper :prefix "" :exit true)
+(import ../tools/sa-index-evidence :as evidence)
+(start-suite)
+
+(defn site [fun]
+  (def sites ((evidence/report fun) :sites))
+  (assert (= 1 (length sites)) "fixture contains one strict dynamic IN")
+  (first sites))
+
+(defn proven? [row]
+  (= :tuple-bounds-proven (row :decision)))
+
+(defn last-item [choose]
+  (def items (if choose '(:a :b :c) '(:x :y :z)))
+  (var i 0)
+  (var item nil)
+  (while (< i (length items))
+    (set item (in items i))
+    (++ i))
+  item)
+
+(def row (site last-item))
+(def live (disasm last-item))
+(def pc (row :pc))
+(assert (proven? row) "induction loop across a join of equal tuple extents")
+(assert (= (row :tuple-length) 3) "immutable receiver extent")
+(assert (deep= {:min 0 :max 2 :integral true :signed-width 32
+                :nonnegative true :negative-zero false}
+               (row :index)) "backedge widens, true guard recovers the inclusive range")
+(assert (and (= 'in (get-in live [:bytecode pc 0]))
+             (= (row :word) (get-in live [:bytecode-words pc]))
+             (deep= (row :source-position) (get-in live [:sourcemap pc])))
+        "evidence identifies the original instruction and source position")
+(assert (= :none ((evidence/report last-item) :live-authority)) "diagnostic only")
+(assert (and (= :c (last-item true)) (= :z (last-item false))) "VM agrees on both entry paths")
+
+(defn empty-loop []
+  (def items '())
+  (var i 0)
+  (var item nil)
+  (while (< i (length items))
+    (set item (in items i))
+    (++ i))
+  item)
+(assert (= :unreachable ((site empty-loop) :decision)) "empty tuple has no successful loop edge")
+(assert (nil? (empty-loop)) "the empty loop runs no read in the VM")
+
+# Use actual VM instructions to force strict IN even when the key is constant.
+(defn constant-read [index]
+  (asm {:constants ['(:a :b :c) index]
+        :bytecode '[(ldc 0 0) (ldc 1 1) (in 2 0 1) (ret 2)]}))
+
+(each [index decision expected]
+      [[0 :tuple-bounds-proven :a] [2 :tuple-bounds-proven :c]
+       [-1 :range-not-in-bounds nil] [3 :range-not-in-bounds nil]
+       [-2147483648 :range-not-in-bounds nil] [2147483647 :range-not-in-bounds nil]
+       [2147483648 :unknown-i32-index nil] [4294967295 :unknown-i32-index nil]
+       [4294967296 :unknown-i32-index nil] [9007199254740992 :unknown-i32-index nil]
+       [1.5 :unknown-i32-index nil] [(/ 1 0) :unknown-i32-index nil]
+       [(/ -1 0) :unknown-i32-index nil] [(/ 0 0) :unknown-i32-index nil]
+       [-0.0 :unknown-i32-index :a]]
+  (def read-at (constant-read index))
+  (assert (= decision ((site read-at) :decision)) (string/format "evidence for %.17g" index))
+  (if expected
+    (assert (= expected (read-at)) (string/format "VM result for %.17g" index))
+    (assert-error (string/format "VM rejects %.17g" index) (read-at))))
+
+(defn overflowing-update []
+  (def idx 2147483647)
+  (var i idx)
+  (++ i)
+  (in '(:a) i))
+(assert (some |(= 'addim ($ 0)) (disasm overflowing-update :bytecode)) "fixture exercises the update")
+(assert (not (proven? (site overflowing-update))) "adding one at i32 max does not wrap")
+(assert-error "VM rejects the post-increment key" (overflowing-update))
+
+(defn joined-index [choose]
+  (def i (if choose 0 2))
+  (in '(:a :b :c) i))
+(assert (proven? (site joined-index)) "join takes the hull of both known indices")
+(assert (= 2 (get-in (site joined-index) [:index :max])) "join keeps the larger endpoint")
+
+(defn unknown-arm [choose key]
+  (def i (if choose 0 key))
+  (in '(:a :b :c) i))
+(assert (= :unknown-i32-index ((site unknown-arm) :decision)) "unknown incoming arm removes the fact")
+(assert (= :a (unknown-arm true 99)) "known arm succeeds")
+(assert-error "unknown arm can fail" (unknown-arm false 99))
+
+(defn bypass-guard [bypass?]
+  (def i (if bypass? 3 0))
+  (def items '(:a :b :c))
+  (if (or bypass? (< i (length items))) (in items i) :skipped))
+(assert (not (proven? (site bypass-guard))) "bypass edge cannot inherit the comparison")
+(assert (= :a (bypass-guard false)) "comparison path succeeds")
+(assert-error "bypass can reach the length endpoint" (bypass-guard true))
+
+(defn untyped-guard [key]
+  (def items '(:a :b :c))
+  (if (< key (length items)) (in items key) :skipped))
+(assert (not (proven? (site untyped-guard))) "an upper comparison alone proves neither integrality nor sign")
+(assert-error "a fractional key may pass the comparison" (untyped-guard 0.5))
+(assert-error "a negative key may pass the comparison" (untyped-guard -1))
+
+(defn overwrite-index [overwrite?]
+  (def items '(:a :b :c))
+  (var i 0)
+  (var item nil)
+  (while (< i (length items))
+    (when overwrite? (set i 3))
+    (set item (in items i))
+    (++ i))
+  item)
+(assert (not (proven? (site overwrite-index))) "a body edge overwrites the guarded counter")
+(assert (= :c (overwrite-index false)) "unmodified counter succeeds")
+(assert-error "overwrite path fails at IN" (overwrite-index true))
+
+(defn mixed-receivers [choose]
+  (def items (if choose '(:a) '(:b :c)))
+  (var i 0)
+  (in items i))
+(assert (= :unknown-tuple-length ((site mixed-receivers) :decision)) "different extents do not join")
+
+(defn callback-read [callback]
+  (def items '(:a))
+  (var i 0)
+  (callback)
+  (in items i))
+(assert (not (proven? (site callback-read))) "calls invalidate previous slot facts")
+(assert (= :a (callback-read (fn [] :noop))) "VM still performs the read after a harmless call")
+
+(defn alias-write [items]
+  (var i 0)
+  (def alias items)
+  (put alias 1 :extended)
+  (in items i))
+(def mutable @[:a])
+(assert (not (proven? (site alias-write))) "a mutable receiver and aliased resize are unsupported")
+(assert (nil? ((site alias-write) :index)) "a write discards the previously known index")
+(assert (and (= :a (alias-write mutable)) (= 2 (length mutable))) "VM keeps aliased growth")
+
+(defn suspended-read []
+  (def items '(:a))
+  (var i 0)
+  (yield :pause)
+  (in items i))
+(assert (not (proven? (site suspended-read))) "a suspension invalidates previous slot facts")
+(def suspended (fiber/new suspended-read))
+(assert (= :pause (resume suspended)) "VM suspension occurs before the read")
+(assert (= :a (resume suspended)) "VM resumes and reads the tuple")
+
+(defn nested-capture []
+  (var i 0)
+  (def set-index (fn [] (set i 3)))
+  (set-index)
+  (in '(:a :b :c) i))
+(assert (= :unsupported-captures ((site nested-capture) :decision)) "captured writable locals refuse analysis")
+(assert-error "capture can change the key before the read" (nested-capture))
+
+(end-suite)
