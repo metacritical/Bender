@@ -14,7 +14,7 @@ AI-authored audit of local `master` through `dcb3e29de`. Parent tickets stay par
 |---|---|---|---|
 | 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), #2, #3, #7, #8, #10, #13 | G1 Steps 3b, 4, 5.7; G2, #9, #11, #12 |
 | 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets | S1, S2 | S3–S9 |
-| 2. Profiles and idioms | P1, P2; P8 eight-row replay; P10 A/B and C1–4 | P3, P8, P9, P10; I1 branch only | P4–P7, I2–I3 |
+| 2. Profiles and idioms | P1, P2, P8 replay; P10 A/B and C1–4; I1 | P3, P9, P10, I2 | P4–P7, I3 |
 | 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
 | 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
 | 5. Earlier items | — | — | E1–E4 |
@@ -104,7 +104,8 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
   - [ ] Validate facts for direct calls, inlining and executor selection; selective k-CFA.
 - [~] S2. Interprocedural type and shape inference.
   - [x] Tier-A verdict census (`65e96f96a`), slot type sets (`0a8f1b8dc`), captures and container elements (`63935c190`), constructor and cell flow through `aa0d41a04`.
-  - [ ] Validate typed-vector classification and ABI eligibility; finish shapes, nil-unions and guarded consumers.
+  - [x] Typed-vector runtime class, nil returns, unknown tail calls and ABI signature census (`d99b7ef84`). Diagnostic only.
+  - [ ] Finish shapes, nil-unions and guarded consumers.
 - [ ] S3. Polyvariant specialisation: copies per argument-type combination, size budget, generic fallback.
 - [ ] S4. Range and integer-width analysis (general BCE, u32/i32, overflow-free loops).
 - [ ] S5. Escape and lifetime analysis, whole-program (stack / scalar replacement, region and arena inference).
@@ -122,8 +123,9 @@ Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
-- [~] I1. **Branch only:** all 11 idiomatic extended ports and gap report (`bench/idiomatic-i1`, `263e4e944`). Review and integrate alongside the imperative ports.
-- [ ] I2. Close the gap in the compiler: `doseq`/`dotimes`/`reduce` over `range` become counted native loops; `map`/`filter`/`->>` chains fuse into one loop (moved up from E2); closures passed to `reduce`/`map` are inlined (S1, S6); `if-let`/destructuring cost nothing.
+- [x] I1. All 11 idiomatic extended ports, audited runner and [gap report](docs/internals/idiomatic-gap.md) (`67dbe8e8e`, `9fc61c526`, `8c146b1d3`). All 88 check/bench VM/native runs passed across both styles.
+- [~] I2. Close the gap in the compiler: `doseq`/`dotimes`/`reduce` over `range` become counted native loops; `map`/`filter`/`->>` chains fuse into one loop (moved up from E2); closures passed to `reduce`/`map` are inlined (S1, S6); `if-let`/destructuring cost nothing.
+  - [x] Boot `reduce` VM oracle and return-route audit (`402e768df`). Iterator-only entry remains boxed; no speedup claimed.
 - [ ] I3. Rewrite the existing benchmark ports, tests and examples Clojure-style once I2 closes the gap (part of E3).
 
 Using the facts (AOT and JIT alike):
@@ -131,9 +133,9 @@ Using the facts (AOT and JIT alike):
 - [ ] P5. Profile- and analysis-driven code generation: unboxing, inlining, specialisation choices.
 - [ ] P6. C-level PGO: clang `-fprofile-generate`/`-fprofile-use` from the same training runs.
 - [ ] P7. Analysis and profile results feed both AOT and JIT through one interface.
-- [~] P8. Verified training and cold/trained comparisons.
+- [x] P8. Verified training and cold/trained comparison harnesses (`c85b5a348`, `615bcdae1`, `7573a25b8`).
   - [x] Eight-row panel (`c85b5a348`, `decddb885`): verify two replayable observations, cache publication and installation on build three before comparison with hard no-JIT cold.
-  - [ ] Extended panel: verify training and replay separately for each entry.
+  - [x] Extended replay (`93191b10d`, `f36d52df0`, `7573a25b8`): all 11 isolated check-size workflows installed on build three, all 22 cold/trained outputs passed. See [rerun commands](bench/micro/panel/README.md#extended-pgo). Full-size performance comparisons remain a measurement task.
 - [~] P9. Compare against Stalin and SBCL.
   - [x] SBCL included in the milestone panels (`7fdc7aa3c`); two multithreaded extended entries skipped.
   - [ ] Continue SBCL coverage and check for a working Stalin build before porting benchmarks.
@@ -187,6 +189,6 @@ Using the facts (AOT and JIT alike):
 
 Remaining dependency order (2026-12-15):
 1. Goose: G1 5.6 → 5.7 after its default cycle → Step 4 → #7 → G2 with Step 3b → #2 C6 → #3 → conditional #8 Form A → #11 → #12 → #10 → #9.
-2. Finish S1/S2 validation and P10 recording before expanding consumers. P4 needs #9. Complete P8 with verified extended replay.
+2. Finish S1/S2 validation and P10 recording before expanding consumers. P4 needs #9. Use P8 for full-size extended comparisons.
 3. Continue S3, P3–P7, S4–S9 and P9; I1 → I2 → I3. Native B2, B8, B6, B4 and B7 can proceed alongside as facts become available.
 4. Measure throughout. Keep Benchmarks Game and equivalent million-process comparisons separate from micro and extended panels. E items last.
