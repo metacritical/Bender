@@ -39,6 +39,15 @@
       (out "if (ndef_->native_code != nf_code_" (s tid) "()) NX_BOUNDARY(" (s k) ");")))
   [tid td])
 
+# AI-authored: the VM also checks after pushing/replacing a Bender frame.
+# Refuse before polling if that check could collect, including pressure a
+# stack grow could add. The clear path can still enter without a collector
+# (and without carrying its borrowed stack pointer through one).
+(defn- guard-light-call-gc [out k td ctx base]
+  (if (ctx :store-gc-sensitive)
+    (out "if (NF_UNLIKELY(f->capacity - " base " < " (s (td :slotcount))
+         " + BENDER_FRAME_SIZE || bender_native_gc_due())) NX_BOUNDARY(" (s k) ");")))
+
 # A non-tail light call: the callee's frame is pushed, its internal entry runs,
 # the caller pops, stores the result and runs the VM's GC check. Every pointer
 # into the value stack is re-derived afterwards.
@@ -50,6 +59,7 @@
   (def [tid td] (emit-callee out k c site ctx))
   (def arity (td :arity))
   (def slots (td :slotcount))
+  (guard-light-call-gc out k td ctx "f->stackstart")
   (cond
     (= op 'call1)
     (if (= arity 1)
@@ -74,6 +84,7 @@
   (def c (get ins 1))
   (out "{")
   (def [tid td] (emit-callee out k c site ctx))
+  (guard-light-call-gc out k td ctx "f->frame")
   (out "if (f->stacktop - f->stackstart != " (s (td :arity)) ") NX_BOUNDARY(" (s k) ");")
   (out "int nr_ = nf_tail_enter(cx, nfn_, " (s (td :arity)) ", " (s (td :slotcount)) ", d->bytecode + " (s k) ");")
   (out "if (nr_) NF_EXIT(" (s k) ", " (unwind-code k) ");")
@@ -163,7 +174,7 @@
       (= op 'mkarr) (gen-alloc/emit-make out k (get ins 1) 'mkarr)
       (= op 'mktup) (gen-alloc/emit-make out k (get ins 1) 'mktup)
       (get calls k) (emit-call-op out k ins (get calls k) variant ctx)
-      (if (gen-ops/emit-op out d k ins) nil
+      (if (gen-ops/emit-op out d k ins (ctx :store-gc-sensitive)) nil
         (out "NX_BOUNDARY(" (s k) "); /* unsupported op */")))
     (++ k))
   # Control must not fall off the end of the body.
