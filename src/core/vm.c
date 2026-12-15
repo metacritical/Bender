@@ -3624,10 +3624,14 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
             break;
         case JOP_JUMP_IF:
         case JOP_JUMP_IF_NOT:
+        case JOP_JUMP_IF_NIL:
+        case JOP_JUMP_IF_NOT_NIL:
             nexta = pc + 1;
             nextb = pc + ES;
             break;
     }
+    /* A branch to its fallthrough still has just one bytecode word to save. */
+    if (nextb == nexta) nextb = NULL;
     if (nexta) {
         olda = *nexta;
         *nexta |= 0x80;
@@ -3641,6 +3645,8 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
 #ifdef BENDER_NATIVE_EXECUTORS
     bender_vm.native_stepping++;
     bender_native_gate_refresh();
+#elif defined(BJ_NOT_STEPPING)
+    vm_jit_step_depth++;
 #endif
     BenderSignal signal = bender_continue(fiber, in, out);
 #ifdef BENDER_NATIVE_EXECUTORS
@@ -3648,6 +3654,8 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
      * count, and the gate must not stay closed by a negative count. */
     if (bender_vm.native_stepping > 0) bender_vm.native_stepping--;
     bender_native_gate_refresh();
+#elif defined(BJ_NOT_STEPPING)
+    vm_jit_step_depth--;
 #endif
 
     /* Restore */

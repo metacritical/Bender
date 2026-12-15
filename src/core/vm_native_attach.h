@@ -196,7 +196,10 @@
 #ifdef BENDER_NATIVE_EXECUTORS
 #define BJ_NOT_STEPPING (!bender_vm.native_stepping)
 #else
-#define BJ_NOT_STEPPING 1
+/* AI-authored: a step also owns any frame/fiber entered by its resume.
+ * Keep its depth on the thread so VM save/load cannot replace it. */
+static BENDER_THREAD_LOCAL int vm_jit_step_depth;
+#define BJ_NOT_STEPPING (!vm_jit_step_depth)
 #endif
 static inline int bj_leaf_head(uint32_t op) {
     switch (op & 255u) {

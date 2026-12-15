@@ -2325,6 +2325,8 @@ test-native-private-call: $(NATIVE_TEST_RUNTIME)
 	 CC='$(HOSTCC)' sh test/suite-native-private-call.sh
 
 .PHONY: test-direct-jit test-direct-jit-i386 test-direct-jit-loop
+# With a fresh build, use `make -j2 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=0 test-direct-jit-loop`
+# to exercise debugger admission in the direct JIT without the AOT executor.
 test-direct-jit-loop: $(BENDER_TARGET)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1" >&2; exit 1; }
 	$(PYTHON) -B test/direct-jit-loop.py $(ARGS)

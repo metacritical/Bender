@@ -20,8 +20,41 @@
     (when (>= i n) (break)))
   x)
 
+# This leaf has the same calling convention as work but no non-arithmetic
+# instructions before its return.
+(def leaf-work
+  (asm '{:arity 2 :bytecode [(addim 0 0 1) (addim 0 0 1) (addim 0 0 1) (addim 0 0 1)
+                            (addim 0 0 1) (addim 0 0 1) (addim 0 0 1) (addim 0 0 1)
+                            (ret 0)]}))
+
+(defn step-work [target n expected]
+  (def caller
+    (asm ~{:constants [,target]
+           :bytecode [(ldc 0 0) (ldi 1 0) (ldi 2 ,n) (push2 1 2) (call 0 0) (ret 0)]}))
+  (debug/fbreak caller 4)
+  (def fib (fiber/new caller :d))
+  (resume fib)
+  (assert (= :debug (fiber/status fib)))
+  (assert (= 4 (get-in (debug/stack fib) [0 :pc])))
+  (debug/unfbreak caller 4)
+  # Step over the call. Its temporary breakpoint is in the caller, so the
+  # callee's unmodified bytecode would be eligible for the JIT.
+  (debug/step fib)
+  (assert (= :debug (fiber/status fib)))
+  (assert (= 5 (get-in (debug/stack fib) [0 :pc])))
+  (assert (= expected (resume fib)))
+  (assert (= :dead (fiber/status fib)))
+  # An ordinary call in the same process must still use the JIT.
+  (assert (= expected (caller)))
+  # The leaf warms up on calls, whereas work warms up on backedges.
+  (when (= target leaf-work)
+    (repeat 255 (assert (= expected (caller)))))
+  (print expected))
+
 (def mode (os/getenv "DIRECT_CASE"))
 (case mode
+  "step-loop" (step-work work 4096 32768)
+  "step-leaf" (step-work leaf-work 0 8)
   "cross" (printf "%.0f" (work 4294963200 1024))
   "short" (print (short-work 0 4096))
   "measure-short" (print (short-work 0 1000000))

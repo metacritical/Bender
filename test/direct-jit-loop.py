@@ -41,6 +41,15 @@ def check():
         if case == "cross":
             assert "guard-misses=511 " in log, log
         print(case, result, actual)
+    for case, expected, loops, leaves in (("step-loop", "32768", 3840, 0),
+                                         ("step-leaf", "8", 0, 1)):
+        oracle, _, _ = run(case, hard=True)
+        result, actual, log = run(case)
+        assert result == oracle == expected, (case, result, oracle, expected)
+        assert actual == (loops, loops * 17), (case, actual, log)
+        report = re.search(r"^auto-jit: compiled=\d+ entries=(\d+) ", log, re.M)
+        assert report and int(report[1]) == loops + leaves, (case, log)
+        print(case, result, actual, f"leaf entries={leaves}")
     assert run("normal", BENDER_NATIVE_FORCE_DEOPT="1")[:2] == ("32768", (0, 0))
     assert run("normal", BENDER_JIT_LOOPS="0")[:2] == ("32768", None)
 
