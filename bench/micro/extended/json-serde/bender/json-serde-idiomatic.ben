@@ -1,0 +1,151 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of json-serde.ben (task I1).
+# Same workload and output as the original (same JSON model: null -> :null,
+# arrays -> immutable tuples, objects -> {:pairs [[key value] ...]} keeping
+# source order).  Parsing is a set of mutually recursive functions that thread
+# the index through tail calls and return [value next-index] (destructured
+# with `let`); serialization is a pure function from value to string built
+# with `string/join` and `map`. No `var`/`set`/`while`/`for`. Local arrays build
+# tuples in linear time, and a local buffer decodes strings with escapes.
+# Usage: bender json-serde-idiomatic.ben NAME N     (reads NAME.json from the cwd)
+
+(declare parse-value)
+
+(defn ws? [c] (or (= c 32) (= c 10) (= c 13) (= c 9)))
+
+(defn skip-ws [s i]
+  (if (ws? (get s i)) (skip-ws s (inc i)) i))
+
+(defn utf8-push [buf cp]
+  (cond
+    (< cp 0x80) (buffer/push-byte buf cp)
+    (< cp 0x800) (buffer/push-byte buf (bor 0xC0 (brshift cp 6))
+                                   (bor 0x80 (band cp 0x3F)))
+    :else (buffer/push-byte buf (bor 0xE0 (brshift cp 12))
+                            (bor 0x80 (band (brshift cp 6) 0x3F))
+                            (bor 0x80 (band cp 0x3F)))))
+
+(def simple-escapes {110 10 116 9 114 13 98 8 102 12})
+
+(defn string-end [s j]
+  (let [c (get s j)]
+    (if (or (= c 34) (= c 92)) j (string-end s (inc j)))))
+
+# Slow path: decode escapes into buf until the closing quote.
+(defn parse-escaped [s j buf]
+  (let [c (get s j)]
+    (cond
+      (= c 34) [(string buf) (inc j)]
+      (= c 92) (let [e (get s (inc j))]
+                 (if (= e 117)
+                   (do (utf8-push buf (scan-number (string "0x" (string/slice s (+ j 2) (+ j 6)))))
+                       (parse-escaped s (+ j 6) buf))
+                   (do (buffer/push-byte buf (get simple-escapes e e))
+                       (parse-escaped s (+ j 2) buf))))
+      :else (do (buffer/push-byte buf c)
+                (parse-escaped s (inc j) buf)))))
+
+(defn parse-string [s i]
+  (let [start (inc i)
+        j (string-end s start)]
+    (if (= (get s j) 34)
+      [(string/slice s start j) (inc j)]
+      (parse-escaped s j (buffer (string/slice s start j))))))
+
+(defn number-end [s j]
+  (let [c (get s j)]
+    (if (and c (or (<= 48 c 57) (= c 45) (= c 43) (= c 46) (= c 101) (= c 69)))
+      (number-end s (inc j))
+      j)))
+
+(defn parse-number [s i]
+  (let [j (number-end s i)]
+    [(scan-number (string/slice s i j)) j]))
+
+(defn parse-array-items [s j acc]
+  (let [[v nj] (parse-value s j)
+        j (skip-ws s nj)
+        acc (array/push acc v)]
+    (if (= (get s j) 44)
+      (parse-array-items s (skip-ws s (inc j)) acc)
+      [(vec acc) (inc j)])))
+
+(defn parse-array [s i]
+  (let [j (skip-ws s (inc i))]
+    (if (= (get s j) 93)
+      [[] (inc j)]
+      (parse-array-items s j @[]))))
+
+(defn parse-object-items [s j acc]
+  (let [[k nj] (parse-string s j)
+        j (skip-ws s (inc (skip-ws s nj)))   # skip ':'
+        [v nj2] (parse-value s j)
+        j (skip-ws s nj2)
+        acc (array/push acc [k v])]
+    (if (= (get s j) 44)
+      (parse-object-items s (skip-ws s (inc j)) acc)
+      [{:pairs (vec acc)} (inc j)])))
+
+(defn parse-object [s i]
+  (let [j (skip-ws s (inc i))]
+    (if (= (get s j) 125)
+      [{:pairs []} (inc j)]
+      (parse-object-items s j @[]))))
+
+(defn parse-value [s i]
+  (let [c (get s i)]
+    (cond
+      (= c 123) (parse-object s i)
+      (= c 91) (parse-array s i)
+      (= c 34) (parse-string s i)
+      (= c 116) [true (+ i 4)]
+      (= c 102) [false (+ i 5)]
+      (= c 110) [:null (+ i 4)]
+      :else (parse-number s i))))
+
+(defn parse [s]
+  (first (parse-value s (skip-ws s 0))))
+
+(defn format-number [x]
+  (if (and (= x (math/floor x)) (< (math/abs x) 1e15))
+    (string/format "%d" x)
+    (or (some (fn [f]
+                (let [result (string/format f x)]
+                  (when (= (scan-number result) x) result)))
+              ["%.15g" "%.16g"])
+        (string/format "%.17g" x))))
+
+(defn escape-byte [c]
+  (cond
+    (= c 34) "\\\""
+    (= c 92) "\\\\"
+    (= c 10) "\\n"
+    (= c 9) "\\t"
+    (= c 13) "\\r"
+    (< c 32) (string/format "\\u%04x" c)
+    :else (string/from-bytes c)))
+
+(defn quote-string [s]
+  (str "\"" (string/join (map escape-byte s) "") "\""))
+
+(defn serialize [v]
+  (cond
+    (= v :null) "null"
+    (= v true) "true"
+    (= v false) "false"
+    (number? v) (format-number v)
+    (string? v) (quote-string v)
+    (struct? v) (str "{"
+                     (string/join (map (fn [[k val]] (str (quote-string k) ":" (serialize val)))
+                                       (v :pairs))
+                                  ",")
+                     "}")
+    :else (str "[" (string/join (map serialize v) ",") "]")))
+
+(defn main [& _]
+  (let [name (get (dyn :args) 1 "sample")
+        n (scan-number (get (dyn :args) 2 "10"))
+        text (slurp (string name ".json"))]
+    (print (serialize (parse text)))
+    (print (serialize (mapv (fn [_] (parse text)) (range n))))))
+
+(os/exit (do (main) 0))

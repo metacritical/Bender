@@ -1,0 +1,37 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of spectral-norm.ben (task I1).
+# Same algorithm (10 iterations of AtAu, power method) and output.  Vectors are
+# immutable tuples built with `mapv`; sums are `reduce` over `range`.  No type
+# hints, no `var`/`set`/`for`.
+# Usage: bender spectral-norm-idiomatic.ben N
+
+(defn A [i j]
+  (let [t (+ i j)]
+    (/ 1.0 (+ (/ (* t (+ t 1)) 2) i 1))))
+
+(defn Au [n v]
+  (mapv (fn [i]
+          (reduce (fn [s j] (+ s (* (A i j) (v j)))) 0.0 (range n)))
+        (range n)))
+
+(defn Atu [n v]
+  (mapv (fn [i]
+          (reduce (fn [s j] (+ s (* (A j i) (v j)))) 0.0 (range n)))
+        (range n)))
+
+(defn AtAu [n v]
+  (->> v (Au n) (Atu n)))
+
+(defn dot [a b]
+  (reduce + 0.0 (map * a b)))
+
+(defn main [& _]
+  (let [n (scan-number (get (dyn :args) 1 "100"))
+        u0 (vec (replicate n 1.0))
+        [u v] (get (iterate (fn [[u _]]
+                                (let [v (AtAu n u)]
+                                  [(AtAu n v) v]))
+                              [u0 nil])
+                     10)]
+    (print (string/format "%.9f" (math/sqrt (/ (dot u v) (dot v v)))))))
+
+(os/exit (do (main) 0))

@@ -1,0 +1,93 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of opensimplex.ben (task I1).
+# Same algorithm and output (OpenSimplex 2D noise, 1024x1024 maps per pass).
+# Differences in style only: the permutation table is an immutable tuple built
+# by `reduce` and passed as an argument (no global mutated by `put`); `noise2`
+# is a pure function whose extra-vertex choice is an `if`/`cond` returning a
+# destructured tuple instead of five `set`s; the grid sums are nested `reduce`s
+# over `range`.  No numeric hints, no `var`/`set`/`for`.
+# Usage: bender opensimplex-idiomatic.ben PASSES
+
+(def STRETCH -0.211324865405187)
+(def SQUISH 0.366025403784439)
+(def NORM 47.0)
+(def GRAD [5 2 2 5 -5 2 -2 5 5 -2 2 -5 -5 -2 -2 -5])
+
+(def MUL (int/u64 "6364136223846793005"))
+(def INC (int/u64 "1442695040888963407"))
+
+(defn lcg-step [s] (+ (* s MUL) INC))
+
+(defn seed-perm [seed]
+  (let [s0 (get (iterate lcg-step (int/u64 seed)) 3)]
+    (first
+      (reduce
+        (fn [[perm src s] k]
+          (let [i (- 255 k)
+                s (lcg-step s)
+                # (int64)s + 31, remainder by i+1; `mod` is floored, equal to C's
+                # remainder after its fix-up
+                r (int/to-number (mod (+ (int/s64 s) (int/s64 31)) (+ i 1)))]
+            [(assoc perm i (src r)) (assoc src r (src i)) s]))
+        [(vec (replicate 256 0)) (vec (range 256)) s0]
+        (range 256)))))
+
+(defn contrib [perm xi yi dx dy]
+  (let [a (- 2.0 (* dx dx) (* dy dy))]
+    (if (<= a 0.0)
+      0.0
+      (let [g (band (perm (band (+ (perm (band xi 255)) yi) 255)) 14)
+            a (* a a)]
+        (* a a (+ (* (GRAD g) dx) (* (GRAD (+ g 1)) dy)))))))
+
+# Choose the extra vertex, and the (possibly shifted) base vertex, for the
+# simplex containing the point.  Returns [xb yb dx0 dy0 ex ey edx edy].
+(defn pick-vertices [xb yb dx0 dy0 fx fy]
+  (let [sum (+ fx fy)]
+    (if (<= sum 1)
+      (let [z (- 1 sum)]
+        (cond
+          (not (or (> z fx) (> z fy)))
+          [xb yb dx0 dy0 (+ xb 1) (+ yb 1) (- dx0 1 (* 2 SQUISH)) (- dy0 1 (* 2 SQUISH))]
+          (> fx fy)
+          [xb yb dx0 dy0 (+ xb 1) (- yb 1) (- dx0 1) (+ dy0 1)]
+          :else
+          [xb yb dx0 dy0 (- xb 1) (+ yb 1) (+ dx0 1) (- dy0 1)]))
+      (let [z (- 2 sum)
+            [ex ey edx edy]
+            (cond
+              (not (or (< z fx) (< z fy))) [xb yb dx0 dy0]
+              (> fx fy) [(+ xb 2) yb (- dx0 2 (* 2 SQUISH)) (- dy0 (* 2 SQUISH))]
+              :else [xb (+ yb 2) (- dx0 (* 2 SQUISH)) (- dy0 2 (* 2 SQUISH))])]
+        [(+ xb 1) (+ yb 1) (- dx0 1 (* 2 SQUISH)) (- dy0 1 (* 2 SQUISH)) ex ey edx edy]))))
+
+(defn noise2 [perm x y]
+  (let [so (* (+ x y) STRETCH)
+        xs (+ x so)
+        ys (+ y so)
+        xb (math/floor xs)
+        yb (math/floor ys)
+        sq (* (+ xb yb) SQUISH)
+        dx0 (- x (+ xb sq))
+        dy0 (- y (+ yb sq))
+        [bx by bdx bdy ex ey edx edy] (pick-vertices xb yb dx0 dy0 (- xs xb) (- ys yb))]
+    (/ (+ 0.0
+          (contrib perm (+ xb 1) yb (- dx0 1 SQUISH) (- dy0 0 SQUISH))
+          (contrib perm xb (+ yb 1) (- dx0 0 SQUISH) (- dy0 1 SQUISH))
+          (contrib perm bx by bdx bdy)
+          (contrib perm ex ey edx edy))
+       NORM)))
+
+(defn pass-total [p]
+  (let [perm (seed-perm p)]
+    (reduce (fn [t y]
+              (reduce (fn [t x] (+ t (noise2 perm (/ x 64.0) (/ y 64.0))))
+                      t
+                      (range 1024)))
+            0.0
+            (range 1024))))
+
+(defn main [& _]
+  (let [passes (scan-number (get (dyn :args) 1 "1"))]
+    (print (string/format "%.6f" (reduce (fn [total p] (+ total (pass-total p))) 0.0 (range passes))))))
+
+(os/exit (do (main) 0))

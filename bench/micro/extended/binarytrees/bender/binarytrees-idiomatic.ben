@@ -1,0 +1,39 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of binarytrees.ben (task I1).
+# Same algorithm and output; written the way a Clojure programmer would: an
+# immutable `defrecord` node, destructuring, `reduce` over `range`, `doseq`,
+# tail calls for iteration, no `var`/`set`/`while`/`for`.
+# Usage: bender binarytrees-idiomatic.ben N
+
+(defrecord Node [l r])
+
+(defn bottom-up-tree [depth]
+  (if (zero? depth)
+    (Node nil nil)
+    (Node (bottom-up-tree (dec depth)) (bottom-up-tree (dec depth)))))
+
+(defn item-check [{:keys [l r]}]
+  (if l
+    (+ 1 (item-check l) (item-check r))
+    1))
+
+(defn check-trees [depth iterations]
+  (reduce (fn [acc _] (+ acc (item-check (bottom-up-tree depth))))
+          0
+          (range iterations)))
+
+(defn main [& _]
+  (let [n (scan-number (get (dyn :args) 1 "10"))
+        min-depth 4
+        max-depth (max min-depth n)
+        stretch-depth (inc max-depth)]
+    (print (string "stretch tree of depth " stretch-depth
+                   "\t check: " (item-check (bottom-up-tree stretch-depth))))
+    (let [long-lived (bottom-up-tree max-depth)]
+      (doseq [d (range min-depth (inc max-depth) 2)]
+        (let [iterations (blshift 1 (+ (- max-depth d) min-depth))]
+          (print (string iterations "\t trees of depth " d
+                         "\t check: " (check-trees d iterations)))))
+      (print (string "long lived tree of depth " max-depth
+                     "\t check: " (item-check long-lived))))))
+
+(os/exit (do (main) 0))

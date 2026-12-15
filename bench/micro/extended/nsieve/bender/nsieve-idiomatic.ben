@@ -1,0 +1,25 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of nsieve.ben (task I1).
+# Same algorithm and output.  The flag buffer is a mutable local (Clojure would
+# use a transient / boolean-array here); everything else is `reduce`/`doseq`
+# over `range` with no `var`/`set`/`while`/`for`.
+# Usage: bender nsieve-idiomatic.ben M
+
+(defn nsieve [m]
+  (let [flags (buffer/new-filled m 1)
+        cross-out! (fn [i]
+                     (doseq [j (range (* 2 i) m i)]
+                       (put flags j 0)))
+        n-primes (reduce (fn [cnt i]
+                           (if (= 1 (flags i))
+                             (do (cross-out! i) (inc cnt))
+                             cnt))
+                         0
+                         (range 2 m))]
+    (print (string/format "Primes up to %8d %8d" m n-primes))))
+
+(defn main [& _]
+  (let [m (scan-number (get (dyn :args) 1 "4"))]
+    (dotimes [i 3]
+      (nsieve (blshift 10000 (- m i))))))
+
+(os/exit (do (main) 0))

@@ -1,0 +1,21 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of coro-prime-sieve.ben (task I1).
+# The classic Clojure form of the "chain of filters, one per prime found,
+# pulled on demand" sieve: a lazy sequence instead of fibers.  The demand-driven
+# structure is the same (every number is pulled through one filter per smaller
+# prime until a filter rejects it), but the mechanism is cached lazy seqs, not
+# fiber/resume/yield: the original's coroutine primitive has no Clojure-style
+# spelling, and `core.async`-style channels do not exist in Bender.
+# Usage: bender coro-prime-sieve-idiomatic.ben N
+
+(defn sieve [s]
+  (lazy-seq
+    (let [p (first s)]
+      (cons p (sieve (filter (fn [v] (not= 0 (% v p))) (rest s)))))))
+
+(defn main [& _]
+  (let [n (scan-number (get (dyn :args) 1 "100"))
+        primes (sieve (ints 2))]
+    (dotimes [i n]
+      (print (get primes i)))))
+
+(os/exit (do (main) 0))

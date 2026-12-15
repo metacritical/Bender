@@ -1,0 +1,86 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of lru.ben (task I1).
+# Same workload and output: hash table key -> node plus an intrusive doubly
+# linked list (`head` least recently used, `tail` most).  Entry/Cache are
+# `defrecord`s; helper functions use `if-let`/`when-let`/`cond` and
+# destructuring; iteration is a tail call carrying the two LCG seeds and the
+# hit/miss counters.  The list links and the cache header ARE mutated in
+# place (`put` on records): Bender has no persistent maps, so an immutable
+# update of a 1000-entry key table per operation would be O(size), and a
+# Clojure programmer would reach for a mutable LinkedHashMap here too.
+# Usage: bender lru-idiomatic.ben SIZE N
+
+(def LCG-A 1103515245)
+(def LCG-C 12345)
+
+(defrecord Entry [key value prev next])
+(defrecord Cache [size map head tail len])
+
+(defn lcg-next [seed]
+  (let [lo (band seed 0xFFFF)
+        hi (brshift seed 16)
+        t (+ (* (% (* LCG-A hi) 32768) 65536) (* LCG-A lo) LCG-C)]
+    (% t 2147483648)))
+
+(defn make-lru [size] (Cache size @{} nil nil 0))
+
+(defn unlink [lru {:keys [prev next] :as node}]
+  (if prev (put prev :next next) (put lru :head next))
+  (if next (put next :prev prev) (put lru :tail prev))
+  (put node :prev nil)
+  (put node :next nil))
+
+(defn push-back [lru node]
+  (let [tail (lru :tail)]
+    (put node :prev tail)
+    (put node :next nil)
+    (if tail (put tail :next node) (put lru :head node))
+    (put lru :tail node)))
+
+(defn touch [lru node]
+  (unless (= node (lru :tail))
+    (unlink lru node)
+    (push-back lru node)))
+
+(defn lru-get [lru key]
+  (when-let [node (get (lru :map) key)]
+    (touch lru node)
+    (node :value)))
+
+(defn evict-oldest [lru]
+  (let [old (lru :head)]
+    (unlink lru old)
+    (put (lru :map) (old :key) nil)
+    (put lru :len (dec (lru :len)))))
+
+(defn lru-put [lru key value]
+  (if-let [node (get (lru :map) key)]
+    (do (put node :value value)
+        (touch lru node))
+    (do
+      (when (= (lru :len) (lru :size))
+        (evict-oldest lru))
+      (let [fresh (Entry key value nil nil)]
+        (put (lru :map) key fresh)
+        (push-back lru fresh)
+        (put lru :len (inc (lru :len)))))))
+
+(defn run [lru modulus i n seed0 seed1 hit missed]
+  (if (= i n)
+    [hit missed]
+    (let [seed0 (lcg-next seed0)
+          n0 (% seed0 modulus)
+          _ (lru-put lru n0 n0)
+          seed1 (lcg-next seed1)
+          n1 (% seed1 modulus)]
+      (if (nil? (lru-get lru n1))
+        (run lru modulus (inc i) n seed0 seed1 hit (inc missed))
+        (run lru modulus (inc i) n seed0 seed1 (inc hit) missed)))))
+
+(defn main [& _]
+  (let [size (scan-number (get (dyn :args) 1 "100"))
+        n (scan-number (get (dyn :args) 2 "1000"))
+        [hit missed] (run (make-lru size) (* size 10) 0 n 0 1 0 0)]
+    (print hit)
+    (print missed)))
+
+(os/exit (do (main) 0))

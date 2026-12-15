@@ -1,0 +1,60 @@
+# AI-authored (agent-generated) idiomatic Clojure-style port of fannkuch-redux.ben (task I1).
+# Same algorithm (count-down rotation driver, alternating-sign checksum, flip
+# counting) and output, but purely functional: permutations and counters are
+# immutable tuples, every flip/rotation builds a new tuple with `mapv`, and the
+# driver is a tail-recursive function carrying its state as arguments.
+# Usage: bender fannkuch-redux-idiomatic.ben N
+
+# Reverse the first k+1 elements of perm.
+(defn flip [perm k]
+  (mapv (fn [i] (if (<= i k) (perm (- k i)) (perm i)))
+        (range (length perm))))
+
+(defn count-flips
+  ([perm] (count-flips perm 0))
+  ([perm flips]
+   (let [k (perm 0)]
+     (if (zero? k)
+       flips
+       (count-flips (flip perm k) (inc flips))))))
+
+# Rotate the first r+1 elements left by one.
+(defn rotate-left [perm r]
+  (let [p0 (perm 0)]
+    (mapv (fn [i] (cond (< i r) (perm (inc i))
+                        (= i r) p0
+                        :else (perm i)))
+          (range (length perm)))))
+
+# count[k] = k+1 for k in 1..r-1 (the "count-down" refill).
+(defn refill [cnt r]
+  (reduce (fn [c k] (assoc c k (inc k))) cnt (range 1 r)))
+
+# Next permutation in the count-down order, as [perm count r], or nil at the end.
+(defn next-perm [perm cnt r n]
+  (when (< r n)
+    (let [perm (rotate-left perm r)
+          c (dec (cnt r))
+          cnt (assoc cnt r c)]
+      (if (pos? c)
+        [perm cnt r]
+        (next-perm perm cnt (inc r) n)))))
+
+(defn fannkuch [n]
+  (letfn [(go [perm cnt r sign maxflips checksum]
+            (let [cnt (refill cnt r)
+                  flips (count-flips perm)
+                  maxflips (max maxflips flips)
+                  checksum (+ checksum (* sign flips))]
+              (if-let [[perm cnt r] (next-perm perm cnt 1 n)]
+                (go perm cnt r (- sign) maxflips checksum)
+                [checksum maxflips])))]
+    (go (vec (range n)) (vec (replicate n 0)) n 1 0 0.0)))
+
+(defn main [& _]
+  (let [n (scan-number (get (dyn :args) 1 "7"))
+        [checksum maxflips] (fannkuch n)]
+    (print checksum)
+    (print (string "Pfannkuchen(" n ") = " maxflips))))
+
+(os/exit (do (main) 0))
