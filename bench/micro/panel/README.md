@@ -91,8 +91,8 @@ the "Build status" section; they do not fail the run.
   matrix source calls its built-in CPU linalg, not that adapter. Configured
   libraries and thread limits still need verification for any measured arm.
 - Bender: the repo's own `build/bender` (a plain `make`, no make variables or environment flags: the default build is
-  what is measured), with six execution configurations in both suites and a seventh for eight-row PGO
-  (`--langs bender-all` selects all seven; the old name `bender` means `bender-aot-native`).
+  what is measured), with seven execution configurations. Extended PGO is opt-in via
+  `--langs bender-aot-native-pgo` or `--langs bender-all`. The old name `bender` means `bender-aot-native`.
   AI-authored definitions: `panel/bender_modes.py`; the exact
   build/run commands and environment of every variant are recorded per suite in `results.json` under `bender_modes`.
   "JIT on" means Bender's automatic arm64 tier (`src/include/bender-auto-jit.h`, docs/internals/auto-jit.md): it is
@@ -108,19 +108,19 @@ the "Build status" section; they do not fail the run.
   | `bender-jit` | none; `build/bender FILE.ben` | `BENDER_JIT` unset |
   | `bender-aot` | `build/bender --aot FILE.ben --no-auto-pgo --no-jit -o EXE` (plain VM image, no `--native`; `-o` without `-c` lets the CLI compile and link it) | `BENDER_JIT=off` |
   | `bender-aot-jit` | `build/bender --aot FILE.ben --no-auto-pgo -o EXE` | `BENDER_JIT` unset |
-  | `bender-aot-native` | `build/bender --aot FILE.ben --native --no-auto-pgo --no-jit [-c -o IMG + cc link in the extended suite]` | `BENDER_JIT=off` |
-  | `bender-aot-native-jit` | same without `--no-jit` | `BENDER_JIT` unset |
+  | `bender-aot-native` | `build/bender --aot FILE.ben --native --no-auto-pgo --no-jit -o EXE` | `BENDER_JIT=off` |
+  | `bender-aot-native-jit` | native with `--no-auto-pgo` and JIT enabled (extended: emit C, then link) | `BENDER_JIT` unset |
   | `bender-aot-native-pgo` | `--native --no-jit`, three builds with two replayable observations | `BENDER_JIT=off` |
 
-  The PGO column pairs with `bender-aot-native`. Its builds and observations share a
-  fresh cache and executable path. Observations use an empty stdin file and
+  The PGO column pairs with `bender-aot-native`. The AI-authored shared gate uses a
+  fresh cache and executable path for each entry in each panel invocation. Both
+  native no-JIT arms now use the AOT driver's linker in the extended suite. Observations use an empty stdin file and
   `perf.ben --pgo-replay`, which prints check values without elapsed times and
   sends the print workload's formatted bytes to stdout instead of a file.
   That makes both results and print bytes available to the compiler's exact
   stdout comparison. The third build must merge both observations, publish a manifest, and install the
-  verified image before timing can start. Build logs and the manifest path are
-  recorded in `results.json`. Timing uses the ordinary benchmark invocation.
-  Extended PGO still needs per-workload training.
+  verified image before timing can start. Timing uses the ordinary benchmark invocation.
+  See [extended PGO](#extended-pgo) for per-entry verification and rerun commands.
 
   In the default build the interpreter and plain-AOT columns run the executor-free VM (`build/bender`,
   `build/libbender-vm.a`) and the `--native` columns link `build/libbender.a`, which has the native executor tier
@@ -147,7 +147,8 @@ the "Build status" section; they do not fail the run.
     bench-all            entry point (sh -> python3 panel/run.py)
     panel/run.py         CLI, orchestration, suites, results output
     panel/langs.py       per-language build/run recipes, patch staging, versions
-    panel/measure.py     spin, single-thread env, run with peak RSS
+  panel/measure.py     spin, single-thread env, run with peak RSS
+  panel/pgo.py         isolated builds, observation provenance, trained-image enrollment
     panel/analyze.py     tables, ratios, geomeans, invalid flags
     panel/fetch-deps.sh  dSFMT v2.2.4 (sha256-checked); lua-sci and lua-xsys at pinned commits
     panel/spin.c, openblas64-adapter.c
@@ -195,6 +196,54 @@ return `(results_dict, markdown_tables)`. `ctx` provides `repo`, `out`, `build`,
 Bender), `stage/sh/tool` helpers, `measure.run_once(cmd, env, spin_bin)` (returns rc, stdout, wall,
 `rss_bytes`) and `analyze`. The results dict is stored under `results.json["suites"]["extended"]`
 and the markdown is printed and written to `table.md` after the eight-row tables.
+
+### Extended PGO
+
+Run from the repository root. The Python regression uses generated fixtures and
+requires no compiler, benchmark executable, or prior panel data.
+
+```sh
+python3 -B -m unittest discover -s bench/micro/panel -p test_pgo.py
+```
+
+For actual qualification, build `build/bender` and its native library with `make`
+and have `cc` on `PATH`. Run the cold and trained arms together:
+
+```sh
+bench/micro/bench-all --suites extended --smoke --no-build-bender \
+  --langs bender-aot-native,bender-aot-native-pgo --out "${TMPDIR:-/tmp}/p8-smoke"
+```
+
+Smoke trains with the manifest's check-size arguments and sets the minimum call
+count to zero only during those two observations. A normal run uses the bench
+arguments and the compiler's default collection thresholds. On a confirmed
+quiet machine, add Julia on `PATH` for the wall-time panel:
+
+```sh
+bench/micro/bench-all --suites extended --blocks 5 --no-build-bender \
+  --langs julia,bender-aot-native,bender-aot-native-pgo --out "${TMPDIR:-/tmp}/p8-panel"
+```
+
+The entry's working directory and arguments carry through collection and compiler
+replay, including the data directories for JSON and SHA. Each of the first two
+builds must produce one new observation whose output matches the manifest and whose
+record identifies the current source content, source path, executable, and replayable
+workload. Build three must report that it consumed both observations and installed
+an executable, publish a fresh manifest with local profile and oracle files, and
+produce an oracle that matches both observations byte for byte. The installed
+image then goes through the usual check-size preflight and timed output checks.
+A requested extended PGO entry that fails any of these gates has no summary
+timing and makes the panel exit nonzero.
+
+`results.json` records per-entry `pgo_training` under `suites.extended`: the
+separate build/collection commands, logs, evidence paths, output digests,
+published manifest, installed image digest, and the measurement command.
+Look under `status` and `failed_pgo` for refusals. On a busy host, use retired
+instructions and peak RSS from `/usr/bin/time -l` on macOS with the recorded
+command and environment; reserve wall-time claims for a quiet host. The
+extended panel's table retains its median convention; raw valid Julia samples
+are under `suites.extended.results["<benchmark>/julia"].samples` if a comparison
+calls for Julia's fastest pass.
 
 ## TODO
 

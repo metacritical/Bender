@@ -16,7 +16,8 @@ not match the expected output invalidates the sample.  Entries with single_threa
 import hashlib, json, math, os, re, shlex, shutil, statistics, subprocess, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'panel'))
-import bender_modes  # noqa: E402
+import bender_modes, pgo  # noqa: E402
+from langs import BuildError  # noqa: E402
 
 EXT = os.path.dirname(os.path.abspath(__file__))
 
@@ -24,7 +25,7 @@ EXT = os.path.dirname(os.path.abspath(__file__))
 LANG_KEYS = {'c': ['c'], 'rust': ['rust'], 'zig': ['zig'], 'go': ['go'], 'swift': ['swift'], 'sbcl': ['sbcl'],
              'javascript': ['js'], 'luajit': ['luajit'], 'lua': ['lua'], 'python': ['python'], 'java': ['java'],
              'julia': ['julia'], 'haxe': ['haxe_hlc', 'haxe_hl'], 'fortran': ['fortran']}
-LANG_KEYS.update({n: [n] for n in bender_modes.NAMES})   # six Bender configurations, one column each
+LANG_KEYS.update({n: [n] for n in bender_modes.NAMES})
 KEY_LABEL = {'js': 'javascript', 'haxe_hlc': 'haxe', 'haxe_hl': 'haxe-jit'}   # column label per manifest key
 KEY_PANEL = {k: p for p, ks in LANG_KEYS.items() for k in ks}
 
@@ -38,8 +39,6 @@ def expand_bender(man):
             new.append(e)
             continue
         for n in bender_modes.NAMES:
-            if n == 'bender-aot-native-pgo':
-                continue  # P8 training flow is eight-row only for now (langs.py builder)
             v = bender_modes.VARIANTS[n]
             d = dict(e, lang=n, id=f"{e['benchmark']}/{n}")
             d['note'] = f'{n}: {v["desc"]}'
@@ -47,6 +46,9 @@ def expand_bender(man):
             if v['kind'] == 'interp':
                 d['build'] = []
                 d['run'] = '{bender}/build/bender ' + ''.join(a + ' ' for a in bender_modes.interp_prefix(n)) + '{srcs} {args}'
+            elif n in (bender_modes.COLD_NATIVE, bender_modes.PGO):
+                d['build'] = [f'{{bender}}/build/bender --aot {{srcs}} {flags} -o {{bin}}']
+                d['run'] = '{bin} {args}'
             elif v['kind'] == 'aot':
                 d['build'] = [f'(builtin cd {{bender}} && BENDER_TOOLS={{bender}}/tools ./build/bender --aot {{srcs}} {flags} -o {{bin}})']
                 d['run'] = '{bin} {args}'
@@ -118,25 +120,27 @@ def tool_missing(x, key):
         return 'hl.h not found (install HashLink / set EXT_HL_INCLUDE)'
     if key == 'haxe_hl' and not os.path.exists(x.sub('{hl}')):
         return 'hl VM not built (run with --build-hl; HashLink is built from source)'
-    if key.startswith('bender') and not os.path.exists(os.path.join(x.ctx.repo, 'build/bender')):
+    if key.startswith('bender') and not os.path.exists(x.sub('{bender}/build/bender')):
         return 'build/bender missing'
     return None
 
 
 def verify(man, e, size, stdout):
     b = man['benchmarks'][e['benchmark']]
-    want = open(os.path.join(EXT, b['expected'][size])).read()
+    with open(os.path.join(EXT, b['expected'][size]), encoding='utf-8') as expected:
+        want = expected.read()
     kind = e.get('check_override') or b['cmp']
     if kind == 'md5-lines':
-        raw = stdout.encode('utf-8', 'replace').split(b'\n')[:2]
-        return '\n'.join(hashlib.md5(l).hexdigest() for l in raw) + '\n' == want
+        raw = stdout.encode('utf-8').split(b'\n')
+        return (len(raw) == 3 and raw[-1] == b''
+                and '\n'.join(hashlib.md5(l).hexdigest() for l in raw[:2]) + '\n' == want)
     if kind == 'numeric':
         gl, wl = stdout.split(), want.split()
         if len(gl) != len(wl):
             return False
         for g, w in zip(gl, wl):
             try:
-                if abs(float(g) - float(w)) > b.get('tol', 1e-9):
+                if not abs(float(g) - float(w)) <= b.get('tol', 1e-9):
                     return False
             except ValueError:
                 if g != w:
@@ -204,7 +208,8 @@ def tables(med, benches, cols, smoke, analyze=None):
 
 def run(ctx):
     log, M = ctx.log, ctx.measure
-    man = json.load(open(os.path.join(EXT, 'manifest.json')))
+    with open(os.path.join(EXT, 'manifest.json')) as manifest:
+        man = json.load(manifest)
     bender_cmds = expand_bender(man)
     out_root = os.path.join(ctx.out, 'extended')
     os.makedirs(out_root, exist_ok=True)
@@ -227,16 +232,25 @@ def run(ctx):
             log(f'[ext] setup (builds HashLink hl from source): {cmd}')
             subprocess.run(['/bin/bash', '-c', cmd])
             x.vars['hl'] = x.sub('{hl}')
+    make_error = None
     if any(l.startswith('bender') for l in wanted) and getattr(ctx, 'build_bender', True):
         log('[ext] make -C repo (default build; no-op when up to date)')
         r = subprocess.run(['make', '-C', ctx.repo, '-j2'], capture_output=True, text=True)
         if r.returncode:
-            notes.append('bender make failed: ' + (r.stdout + r.stderr)[-300:])
+            make_error = 'bender make failed: ' + (r.stdout + r.stderr)[-300:]
+            notes.append(make_error)
     ents = [e for e in man['entries'] if e['lang'] in keys and (include_mt or e.get('single_thread', True))]
     skipped_mt = [e['id'] for e in man['entries'] if e['lang'] in keys and not e.get('single_thread', True) and not include_mt]
-    live = []
+    live, native_argv, training = [], {}, {}
+    size = 'check' if ctx.smoke else 'bench'
+
+    def run_env(e, v):
+        env = {k: x.sub(val, **v) for k, val in e['env'].items()}
+        env.update(e.get('bender_env', {}))
+        return env
+
     for k in keys:
-        why = tool_missing(x, k)
+        why = (make_error if k == bender_modes.PGO else None) or tool_missing(x, k)
         if why:
             status[label(k)] = f'skipped: {why}'
             log(f'[ext] {label(k)} skipped: {why}')
@@ -250,15 +264,46 @@ def run(ctx):
             status[e['id']] = 'disabled: ' + e['disabled']
             continue
         v = x.ev(e)
-        shutil.rmtree(v['out'], ignore_errors=True)
+        # Keep the private PGO receipts across runs in the same panel directory.
+        if e['lang'] != bender_modes.PGO:
+            shutil.rmtree(v['out'], ignore_errors=True)
         os.makedirs(v['out'], exist_ok=True)
         log(f'[ext] build {e["id"]}')
         err = None
-        for c in e['build']:
-            r = subprocess.run(['/bin/bash', '-c', x.sub(c, **v)], cwd=v['out'], capture_output=True, text=True)
-            if r.returncode:
-                err = 'build failed: ' + (r.stderr or r.stdout)[-300:].replace('\n', ' ')
-                break
+        if e['lang'] in (bender_modes.COLD_NATIVE, bender_modes.PGO):
+            bender = x.sub('{bender}/build/bender')
+            cwd = x.sub(e['cwd'], **v)
+            env = run_env(e, v)
+            flags = bender_modes.aot_flags(e['lang'])
+            build_env = {**env, 'BENDER_TOOLS': x.sub('{bender}/tools')}
+            try:
+                if e['lang'] == bender_modes.PGO:
+                    def output_ok(stdout):
+                        return verify(man, e, size, stdout.decode('utf-8'))
+
+                    exe, workflow = pgo.train(
+                        ctx, bender=bender, source=v['srcs'], out=v['out'], executable='app',
+                        args=man['benchmarks'][e['benchmark']][size], cwd=cwd, env=build_env,
+                        flags=flags, verify=output_ok, smoke=ctx.smoke,
+                    )
+                    env['XDG_CACHE_HOME'] = workflow[-1]['env']['XDG_CACHE_HOME']
+                    training[e['id']] = {
+                        'size': size, 'steps': workflow,
+                        'run': {'argv': [exe, *man['benchmarks'][e['benchmark']][size]],
+                                'env': {**M.SINGLE_THREAD_ENV, **env}, 'cwd': cwd},
+                    }
+                else:
+                    exe = v['bin']
+                    ctx.sh([bender, '--aot', v['srcs'], *flags, '-o', exe], cwd=cwd, env=build_env)
+                native_argv[e['id']] = [exe]
+            except (OSError, BuildError, UnicodeError, pgo.TrainingError) as exc:
+                err = f'build failed: {exc}'
+        else:
+            for c in e['build']:
+                r = subprocess.run(['/bin/bash', '-c', x.sub(c, **v)], cwd=v['out'], capture_output=True, text=True)
+                if r.returncode:
+                    err = 'build failed: ' + (r.stderr or r.stdout)[-300:].replace('\n', ' ')
+                    break
         e_status = err or 'built'
         if not err:
             live.append(e)
@@ -269,12 +314,16 @@ def run(ctx):
     def run_entry(e, size, spin):
         v = x.ev(e)
         b = man['benchmarks'][e['benchmark']]
-        cmd = x.sub(e['run'], args=' '.join(shlex.quote(a) for a in b[size]), **v)
+        if e['id'] in native_argv:
+            cmd = native_argv[e['id']] + b[size]
+        else:
+            cmd = shlex.split(x.sub(e['run'], args=' '.join(shlex.quote(a) for a in b[size]), **v))
         cwd = x.sub(e['cwd'], **v)
         os.makedirs(cwd, exist_ok=True)
-        env = {k: x.sub(val, **v) for k, val in e['env'].items()}
-        env.update(e.get('bender_env') or {})   # None value = variable removed (JIT on)
-        r = M.run_once(shlex.split(cmd), env, spin, cwd=cwd, timeout=1800)
+        env = run_env(e, v)
+        if e['id'] in training:
+            env = training[e['id']]['run']['env']
+        r = M.run_once(cmd, env, spin, cwd=cwd, timeout=1800)
         ok = r['rc'] == 0 and verify(man, e, size, r['stdout'])
         return {'ms': r['wall_s'] * 1000.0, 'rss_mb': (r['rss_bytes'] or 0) / 2**20, 'ok': ok, 'rc': r['rc'],
                 'stderr_tail': r['stderr_tail']}
@@ -289,8 +338,8 @@ def run(ctx):
             log(f'[ext] {e["id"]}: CHECK FAILED')
         else:
             status[e['id']] = 'verified'
-    size = 'check' if ctx.smoke else 'bench'
-    benches = [b for b in man['benchmarks'] if any(e['benchmark'] == b for e in live)]
+    pgo_entries = [e for e in ents if e['lang'] == bender_modes.PGO]
+    benches = [b for b in man['benchmarks'] if any(e['benchmark'] == b for e in live + pgo_entries)]
     if ctx.smoke:
         for e in live:
             results[e['id']]['samples'].append(run_entry(e, 'check', None) if results[e['id']]['warmup_ok'] else
@@ -311,12 +360,14 @@ def run(ctx):
     cols = []
     for p in ctx.langs:
         for k in LANG_KEYS.get(p, []):
-            if any(e['lang'] == k for e in live) and label(k) not in cols:
+            if (k == bender_modes.PGO or any(e['lang'] == k for e in live)) and label(k) not in cols:
                 cols.append(label(k))
     med = {'ms': {}, 'rss': {}}
     lab_of = {e['id']: label(e['lang']) for e in live}
     for e in live:
         ok = [s for s in results[e['id']]['samples'] if s['ok']]
+        if e['lang'] == bender_modes.PGO and len(ok) != len(results[e['id']]['samples']):
+            continue
         if ok:
             med['ms'][(e['benchmark'], lab_of[e['id']])] = statistics.median(s['ms'] for s in ok)
             med['rss'][(e['benchmark'], lab_of[e['id']])] = statistics.median(s['rss_mb'] for s in ok)
@@ -332,7 +383,8 @@ def run(ctx):
     bad = [(i, s) for i, s in status.items() if '/' in i and s not in ('verified',)]
     md += [f'- {i}: {s}' for i, s in bad]
     wrong = [i for i, r in results.items() if r['samples'] and any(not s['ok'] for s in r['samples'])]
-    md += [f'- {i}: WRONG OUTPUT in a timed run (sample excluded)' for i in wrong]
+    md += [f'- {i}: WRONG OUTPUT in a timed run ({"row withheld" if i in training else "sample excluded"})'
+           for i in wrong]
     if skipped_mt:
         md.append('- not run (multi-threaded upstream, use --include-mt): ' + ', '.join(skipped_mt))
     md.append('')
@@ -348,7 +400,15 @@ def run(ctx):
             if g:
                 md.append(f'- {c}: ' + ', '.join(g))
         md.append('')
+    failed_pgo = [
+        i for i in (e['id'] for e in pgo_entries)
+        if (i not in results or not results[i]['warmup_ok'] or not results[i]['samples']
+            or any(not s['ok'] for s in results[i]['samples']))
+    ]
+    if bender_modes.PGO in wanted and not pgo_entries:
+        failed_pgo.append(bender_modes.PGO)
     res = {'bender_commands': {k: v for k, v in bender_cmds.items() if k in cols}, 'size': size, 'columns': cols, 'status': status, 'results': results, 'gaps': gaps, 'versions': versions,
+           'pgo_training': training, 'failed_pgo': failed_pgo,
            'median_ms': {f'{b}/{c}': v for (b, c), v in med['ms'].items()},
            'median_rss_mib': {f'{b}/{c}': v for (b, c), v in med['rss'].items()}}
     return res, '\n'.join(md) + '\n'
