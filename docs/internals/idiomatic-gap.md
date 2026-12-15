@@ -116,7 +116,37 @@ These are build receipts (`native-lib`, `native-skip`, and
 emitted executor was attached or entered during the run. Zero-arity
 thunks commonly report `zero-arity: no ABI inputs`.
 
-## Candidate explanations to recheck at bench size
+## Bench-size baseline (AI-authored measurement)
+
+All 44 manifest checks passed at `0c1574b44`, using the native-executor
+build from the check run. One whole process per cell, JIT and auto-PGO
+off. Rerun with `bench-idiomatic` above. Receipts including `results.tsv`:
+`/private/tmp/bender-c2-i1/build/idiomatic-bench-0c1574b44/`.
+Each pair is imperative → idiomatic. Instructions are billions retired;
+ratios use unrounded counts. This is a diagnostic, not a wall-time result.
+
+| Workload | Native G | VM G | Native ratio | VM ratio | Native peak MiB | VM peak MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| binarytrees | 12.46 → 42.56 | 22.59 → 42.19 | 3.41× | 1.87× | 113.3 → 55.2 | 104.9 → 48.3 |
+| merkletrees | 13.42 → 57.10 | 24.68 → 56.74 | 4.25× | 2.30× | 143.1 → 112.5 | 143.2 → 99.9 |
+| nbody | 27.49 → 3025.02 | 294.20 → 3004.48 | 110.04× | 10.21× | 10.8 → 83.6 | 11.5 → 83.4 |
+| spectral-norm | 8.01 → 420.65 | 217.54 → 417.11 | 52.50× | 1.92× | 10.8 → 29.4 | 11.4 → 30.4 |
+| fannkuch-redux | 10.84 → 781.61 | 55.06 → 767.12 | 72.13× | 13.93× | 10.7 → 27.2 | 11.5 → 27.5 |
+| nsieve | 10.09 → 255.72 | 69.46 → 292.73 | 25.34× | 4.21× | 77.7 → 686.0 | 71.6 → 723.2 |
+| lru | 91.18 → 122.90 | 93.14 → 114.90 | 1.35× | 1.23× | 32.5 → 26.8 | 31.9 → 26.2 |
+| coro-prime-sieve | 1.07 → 5.59 | 1.06 → 5.58 | 5.23× | 5.26× | 35.8 → 39.3 | 36.7 → 40.0 |
+| json-serde | 11.96 → 43.79 | 14.73 → 37.25 | 3.66× | 2.53× | 88.4 → 247.4 | 90.0 → 246.6 |
+| sha256 | 20.07 → 710.49 | 651.34 → 780.18 | 35.39× | 1.20× | 39.5 → 30.2 | 34.5 → 31.6 |
+| opensimplex | 4.64 → 172.69 | 116.21 → 168.09 | 37.20× | 1.45× | 13.1 → 23.6 | 12.0 → 24.6 |
+
+N-body and Fannkuch already have double-digit gaps in the VM. In contrast,
+spectral norm, SHA and OpenSimplex are within 2× in the VM but exceed
+35× native. Prioritize real callback entry and return counts there. Check
+Nsieve's materialized indices separately: a faster iterator retaining the
+input array cannot remove its allocation. These cross-port ratios are not
+compiler A/B deltas.
+
+## Candidate explanations to isolate
 
 * Eager `range` allocates indices even where the imperative loop keeps
   only a counter. Nsieve and the outer N-body step reduction can keep
