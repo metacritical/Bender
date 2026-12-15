@@ -708,7 +708,8 @@ static inline int nx_checkint(Bender x) {
         (def vals (case op 'push [a] 'push2 [a c] [a c z]))
         (out "NX_TICK();")
         (out "if (f->stacktop + " (string n) " > f->maxstack || f->stacktop + " (string n) " > f->capacity) { NX_BOUNDARY(" (string k) "); }")
-        (each v vals (out "f->data[f->stacktop++] = s[" (string v) "];")))
+        (each v vals (out "f->data[f->stacktop++] = s[" (string v) "];"))
+        (if store-gc-sensitive (record-lower/after-push out k)))
 
       # Native scratch-tuple construction. The compiler reserves a frame
       # slot that becomes a reusable array after the first VM execution. Only

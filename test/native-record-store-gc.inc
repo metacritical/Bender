@@ -10,9 +10,10 @@ typedef struct {
 
 static struct {
     BenderFiber *fiber;
+    BenderFunction *caller;
     Bender record, key;
     BenderArray *array;
-    int count, pc, budget;
+    int count, pc, budget, pending;
     double real;
     int array_overwritten;
 } store_gc;
@@ -25,7 +26,10 @@ static int store_gc_finalize(void *data, size_t size) {
     assert(f == store_gc.fiber);
     BenderStackFrame *frame = bender_fiber_frame(f);
     Bender real;
-    assert(f->stacktop == f->stackstart);
+    assert(frame->func == store_gc.caller);
+    store_gc.pending = f->stacktop - f->stackstart;
+    for (int i = 0; i < store_gc.pending; ++i)
+        equal_value(f->data[f->stackstart + i], bender_wrap_integer(i == 1));
     assert(bender_record_native_get(store_gc.record, store_gc.key, &real));
     store_gc.count++;
     store_gc.pc = (int)(frame->pc - frame->func->def->bytecode);
@@ -47,13 +51,19 @@ typedef struct {
 } StoreGcNative;
 
 static BenderNativeExecutor store_gc_execute;
-static int store_gc_entries, store_gc_after_collection;
+static int store_gc_entries, store_gc_after_collection, store_gc_exit;
 
 static BenderNativeStep store_gc_entry(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     store_gc_entries++;
     if (store_gc.count && store_gc_after_collection < 0)
         store_gc_after_collection = (int)(*pc - d->bytecode);
-    return store_gc_execute(f, d, pc);
+    int before = store_gc.count;
+    BenderNativeStep step = store_gc_execute(f, d, pc);
+    if (!before && store_gc.count) {
+        assert(step == BENDER_NATIVE_VM);
+        store_gc_exit = (int)(*pc - d->bytecode);
+    }
+    return step;
 }
 
 static void store_gc_resume(BenderFiber *fiber, const StoreGcCase *c, Bender *out) {
@@ -76,7 +86,7 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     BenderArray *array = NULL;
     if (c->code == &REJECT_CODE) args[1] = bender_wrap_integer(-1);
     if (c->code == &CHANGED_KEY_CODE) args[1] = bender_ckeywordv("real");
-    if (c->code == &CALL_CODE) args[1] = args[2];
+    if (c->argc == 2) args[1] = args[2];
     if (c->code == &INDEX_CODE) {
         array = bender_array_n(&record, 1);
         args[0] = bender_wrap_array(array);
@@ -102,9 +112,11 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
         native->code.region_mask = &native->mask;
         store_gc_entries = 0;
         store_gc_after_collection = -1;
+        store_gc_exit = -1;
         assert(bender_native_register(fn, &native->code));
     }
     store_gc.fiber = fiber;
+    store_gc.caller = fn;
     store_gc.record = record;
     store_gc.key = bender_ckeywordv("real");
     store_gc.array = array;
@@ -126,15 +138,25 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
         assert(bender_vm.quantum_remaining == c->budget);
         equal_value(bender_get(record, bender_ckeywordv("small")), bender_wrap_integer(0));
     } else {
-        if (store_gc.count != 1 || store_gc.pc != pc)
+        int pending = c->store_op == JOP_PUSH ? 1 : c->store_op == JOP_PUSH_2 ? 2 :
+                      c->store_op == JOP_PUSH_3 ? 3 : 0;
+        /* Push checks GC without vm_commit(). These fixtures have not
+         * committed a word yet. The pending arguments distinguish the
+         * checkpoint; the next executor entry proves the dispatch PC. */
+        int saved = pending ? 0 : pc;
+        if (store_gc.count != 1 || store_gc.pc != saved || store_gc.pending != pending)
             fprintf(stderr, "%s (%s, budget %d): collections=%d, first PC=%d, wanted PC=%d\n",
                     c->name, native ? "native" : "VM", c->budget, store_gc.count,
-                    store_gc.pc, pc);
-        assert(store_gc.count == 1 && store_gc.pc == pc);
+                    store_gc.pc, saved);
+        assert(store_gc.count == 1 && store_gc.pc == saved);
+        assert(store_gc.pending == pending);
         assert(store_gc.budget == c->budget - c->polls_before_store);
         assert(store_gc.real == c->record_at_collection);
         assert(store_gc.array_overwritten == (array != NULL));
-        if (native) assert(store_gc_after_collection == pc + 1);
+        if (native) {
+            assert(store_gc_exit == (pending ? pc + 1 : -1));
+            assert(store_gc_after_collection == pc + (pending ? 2 : 1));
+        }
     }
     store_gc.fiber = NULL;
     store_gc_resume(fiber, c, &out);
@@ -150,6 +172,9 @@ static void record_store_gc_cases(BenderTable *env) {
         {"two-calls", &TWO_CODE, 3, 2, JOP_PUT, 1, JOP_CALL_K, BENDER_SIGNAL_INTERRUPT, 1, 1},
         {"early-index-store", &INDEX_CODE, 2, 4, JOP_PUT_INDEX, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
         {"early-call", &CALL_CODE, 2, 2, JOP_CALL_1, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
+        {"early-push2", &PUSH2_CODE, 2, 1, JOP_PUSH_2, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
+        {"early-push3", &PUSH3_CODE, 2, 1, JOP_PUSH_3, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 3},
+        {"early-push", &PUSH_CODE, 2, 1, JOP_PUSH, 0, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
         {"changed-key", &CHANGED_KEY_CODE, 3, 8, JOP_PUT, 0, 0, BENDER_SIGNAL_OK, 0, 0},
         {"reject-first", &REJECT_CODE, 3, 3, JOP_PUT, 0, 0, BENDER_SIGNAL_ERROR, 0, 0},
     };

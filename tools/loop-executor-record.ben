@@ -60,6 +60,14 @@
     (string "bender_checktypes(s[" callee "], BENDER_TFLAG_FUNCTION | BENDER_TFLAG_CFUNCTION | BENDER_TFLAG_KEYWORD) && " due)))
   (if test (out "if (" test ") { NX_BOUNDARY(" (string k) "); }")))
 
+# PUSH checks pressure after publishing all arguments but does not commit
+# its PC. A pre-push NX_BOUNDARY would commit that PC in the trampoline.
+# Use the boxed post-effect gate to collect and invalidate cached verdicts,
+# then dispatch the next word in the VM without touching borrowed slots.
+(defn after-push [out k]
+  (out "if (BENDER_NA_UNLIKELY(bender_native_gc_due())) {"
+       " NX_FLUSH(); bender_native_alias_after_call(); NX_BOUNDARY(" (string (+ k 1)) "); }"))
+
 # AI-authored (records step 9): the static-site-table hooks
 # (tools/native-record-sst.ben), required only for programs with records so
 # others compile nothing more; nil when the program defines no record type.

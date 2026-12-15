@@ -17,8 +17,11 @@ export BENDER_JIT=off
 "$bender" --no-jit test/native-record-strip-decode.ben </dev/null
 
 emit() {
-    "$bender" --no-jit "$tools/callgraph.ben" "$1" --emit-native-lib "$root/$2" </dev/null > "$root/$2.log" 2>&1 ||
-        { cat "$root/$2.log" >&2; return 1; }
+    # Descriptor lines and planner diagnostics use separate buffered streams.
+    # Merge only after exit, so a flush cannot split a name mid-line.
+    "$bender" --no-jit "$tools/callgraph.ben" "$1" --emit-native-lib "$root/$2" </dev/null > "$root/$2.log" 2>"$root/$2.err" ||
+        { cat "$root/$2.log" "$root/$2.err" >&2; return 1; }
+    cat "$root/$2.err" >>"$root/$2.log"
 }
 emit "$fixture" fixture
 
@@ -38,7 +41,8 @@ done
 key=$(awk '/^static Bender nxr_kw_[0-9]+; \/\* :real / {sub(/;$/, "", $3); print $3}' "$root/fixture/native.c")
 test -n "$key"
 set -- "$@" "-DREAL_KEY=$key"
-for entry in MIXED_EXIT:mixed-exit CHANGED_KEY:changed-key; do
+for entry in MIXED_EXIT:mixed-exit CHANGED_KEY:changed-key \
+    PUSH:early-push PUSH2:early-push2 PUSH3:early-push3; do
     id=$(awk -v name="${entry#*:}" '$1 == "native-executor" && $3 == name {print $2}' "$root/fixture.log")
     test -n "$id" || { cat "$root/fixture.log" >&2; exit 1; }
     set -- "$@" "-D${entry%:*}_CODE=nx_${id}_code"

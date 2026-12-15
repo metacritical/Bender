@@ -129,6 +129,21 @@
   (def result (r :real))
   result)
 
+# A one-argument call can fuse into call1. Array construction instead
+# keeps the single push, while string takes two or three explicit slots.
+(defn early-push [r n]
+  (for i 0 n (put r :real (length @[i])))
+  (r :real))
+
+(defn early-push2 [r n]
+  (for i 0 n (put r :real (length (string i n))))
+  (r :real))
+
+(defn early-push3 [r n]
+  (for i 0 n (put r :real (length (string i n i))))
+  (r :real))
+
 [one-call two-calls from-array retained rounded narrow-write wide-read unsigned-read mixed-exit
  boxed-field ambiguous-layout mixed-receiver moved-record changed-key
- reject-first early-index-store early-call make-numeric make-same make-other]
+ reject-first early-index-store early-call make-numeric make-same make-other
+ early-push early-push2 early-push3]

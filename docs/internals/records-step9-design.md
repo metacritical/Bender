@@ -587,6 +587,20 @@ collection order; subsequent native entry starts at the next dispatched
 PC and evaluates pressure again at its next checkpoint. No collection
 runs with unboxed strip values or borrowed pointers live.
 
+There is a separate boxed rule for `push`, `push2` and `push3`. Even with
+spare stack space, the VM checks GC **after** publishing the arguments,
+without `vm_commit()`. In the `early-push*` fixtures the saved frame PC
+is still 0 at the first collection. A pre-push boundary incorrectly
+changed it to 3. Instead, after the capacity guard and boxed stack writes,
+the AI-authored emitter uses the existing post-effect collection and
+epoch-invalidation helper, then exits to the VM at the next word. It
+does not read cached slots after collection. The observer checks the
+caller, pending argument count and values, saved PC and undebited poll
+credit. The executor wrapper checks the continuation and next native
+entry. With the `e08fc7499` tools and this runner, `early-push2` reaches
+the call interrupt before collecting. The one-credit test also covers
+the single push before array construction and the three-argument call.
+
 The focused test attaches the generated executor to a real fiber and
 charges the major threshold immediately before resuming it. A finalizer
 observes the committed PC, boxed frame and already-stored value during
