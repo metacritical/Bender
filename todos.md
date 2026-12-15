@@ -101,7 +101,7 @@ Independent now:
   - [~] Step 9: native typed field access. C6 remains open; it uses the existing loop strips and does not require B2.
     - [x] Step 9 C1–C5 + C7 landed (`e11608eef`, `432554e94`, Clojure-style refactor `f11e88e4f`, docs `66a2511fa`; design §8): static site tables for constant-keyword field reads/stores in light frames and loop executors, non-tail/tail constructors through module bindings (`lru-put` now light), inline young record births (GC-owned shape). Native A/B (interleaved minima): binarytrees-records 16.39G→11.78G, merkletrees-records 28.54G→17.29G, lru-records 99.60G→76.71G, nbody-records 355.6G→169.6G; array ports and all other rows unchanged, RSS unchanged. C5's micro kill criterion fired (217 vs ≤120 instructions/iteration; residual is the boxed loop executor) — kept: VM-exact, tested, net positive. `(:field r)` keyword-callee sites not covered.
     - [~] C6: six nbody-records strips admitted on `goose/c6-check` through `b85271481`. Live receiver, layout, mixed-join, FP and interrupt checks passed. [Matched native bench](docs/recovery/goose.md#2): 171.484G→29.993G instructions (−82.51%, target ≤33G), peak RSS +0.28%. Broader record workloads, independent review and integration gates remain.
-      - [~] `e08fc7499` restores loop-store GC handoff; `92faab2d1` adds earlier boxed push checks. Focused major-pressure tests pass; resolve saved-PC cases, qualify light frames and remeasure.
+      - [~] [Checkpoint candidate](docs/recovery/goose.md#2) `0e1d4e73f`: separate saved and dispatch PCs, preserve stack growth, and verify both N-body `advance` strips run. Finish inline tail-entry coverage, full gates and remeasurement.
     - Design (AI-authored, reviewed): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap; nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G).
 - [~] #3 Packed columns (`defcolumns`)
   - [x] Design merged (`8d47858c6`, `docs/internals/defcolumns-design.md`).
@@ -110,7 +110,7 @@ Independent now:
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
 - [ ] #11 Escape analysis / object elimination: local (intraprocedural) escape analysis first; whole-program version is 2.S5
-- [~] #9 Destination passing + safe deopt: shared exit contract with P4. [Tier-A repairs](docs/recovery/goose.md#9) through `3c0ee3a31` address replay, pushed operands, field widths and constructor identity. 164 focused checks passed normally and under verification. Independent signoff and full gates pending.
+- [~] #9 Destination passing + safe deopt: shared exit contract with P4. [Tier-A repairs](docs/recovery/goose.md#9) through `20067073a` address replay, pushed operands, field widths, constructor identity and unused literals. 168 focused checks passed. Review the 40 diagnostic changes and finish full gates and independent signoff.
 - [~] #12 Compact closure captures: [local audit](docs/internals/goose12-local-captures.md) (`df5b0e3da`, `8fc2d4aed`) found 151/151 environment descriptors used across 22 sources; debugger observability blocks blind removal. No local rewrite justified. Whole-program work is S6.
 - [~] #10 Bounds-check elimination: whole-nest loops done; general BCE uses 2.S4 ranges
 
@@ -119,7 +119,7 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).
   - [x] 0-CFA diagnostics (`164bf58cf`) and singleton entry-cost hint (`6a206849a`). The hint does not prove a direct call is safe.
-  - [~] S1/S2 combined at `583e03b40`. [Writable cells and callable joins](docs/recovery/analysis.md#s1) through `2f6115629` miss indirect redefinition and implicit rest arguments. `3870b04cd` fixes both probes but fails `import*` macro replacement; `native-executor` reports 110 TOP and zero gains. Fix CLI and walk-only hints before integration.
+  - [~] S1/S2 combined at `583e03b40`. [CLI and loader corrections](docs/recovery/analysis.md#s1) staged at `898c31ef6`: 609 verifier assertions passed, both definite-call entry hints removed, 13 linalg masks regenerated. `native-executor` still reports 110 TOP and zero gains. Measure the widened masks and recover precision.
 - [~] S2. Interprocedural type and shape inference.
   - [x] Tier-A verdict census (`65e96f96a`), slot type sets (`0a8f1b8dc`), captures and container elements (`63935c190`), constructor and cell flow through `aa0d41a04`.
   - [x] Typed-vector runtime class, nil returns, unknown tail calls and ABI signature census (`d99b7ef84`). Diagnostic only.
@@ -140,7 +140,7 @@ Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
   - [~] `cluster2/p10-sampling`: exact 4,096-event prefix then one weighted event per 16. Bench-size VM +53.20% and AOT 2.508× predate the `2c9e057e1` fast path (+38.50% check-size VM). Shadow oracle `baa64b11a` covered all 16 sample positions. Per-VM cache/clock `2949ca647` and session/weak-stop fix `f2c720ef0` passed two-heap, GC callback and profile checks. Qualify live helper recording, full-size downstream decisions and cost.
   - [~] P10: suspended stop `fc0798c6e`, workload effects `0e7457b0a`, private diagnostic through `7ec6430ba` (precommit coverage, closures, header retry and owned refill). [Remaining work](docs/recovery/profiles.md#p10): general fallback and admission, optimized qualification and matched costs. Keep production refusal.
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
-  - [~] Direct backends (owner request). ARM64, Rosetta x86-64 and QEMU ELF32 IA-32 passed 512 frame comparisons each at `e4bff5513`. [Independent candidate `30bc22fe7`](docs/recovery/profiles.md#p3) covers linked runtime capability, disabled dispatch and x87 status without the held S1 changes. Loops remain opt-in: nine operations regressed, 17 cut instructions 14.30%. Full qualification remains open.
+  - [~] Direct backends (owner request). ARM64, Rosetta x86-64 and QEMU ELF32 IA-32 passed 512 frame comparisons each at `e4bff5513`. [Independent staging `b34d97391`](docs/recovery/profiles.md#p3) includes the `30bc22fe7` runtime and verifies delayed publication on ARM64 and Rosetta. Loops remain opt-in: nine operations regressed, 17 cut instructions 14.30%. Full qualification remains open.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
 - [x] I1. All 11 idiomatic extended ports, audited runner and [gap report](docs/internals/idiomatic-gap.md) (`67dbe8e8e`, `9fc61c526`, `8c146b1d3`). All 88 check/bench VM/native runs passed across both styles.

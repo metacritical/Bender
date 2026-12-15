@@ -107,6 +107,11 @@ and clarifies that refill accounts for the second task run in place;
 the same three checks passed. General emitter admission and the cost
 target remain open.
 
+The AI-run optimized `abecfd332` control passed both VM swaps and strip
+shadow normally and in verifier arenas 0/1, GC reentrancy, VM-inline,
+GCC syntax and 15 PGO, profile, pool, lane, event and thread suites.
+This predates the additional channel observations and scheduler fixes.
+
 ### Rerun
 
 ```sh
@@ -205,6 +210,20 @@ Use `30bc22fe7` instead: `42fcf5e40` on `1312793a5`, then the same
 dispatch repair. Runtime, JIT, launcher and backend tests match `b0dd68054`.
 Requalify the final revision, including VM-only stepping in a separate
 `NATIVE_EXECUTORS=0` tree, native Linux/Intel, AOT images and workload costs.
+
+`4a57fc6eb` stages the same runtime on `ab7a70b4d`. The `30bc22fe7`
+Rosetta publication test aborted once; 30 isolated reruns passed. Delaying
+RX sealing reproduced `hits > 0`: a contender can legally complete all
+65,536 attempts in the VM while the publisher is descheduled. `b34d97391`
+changes only the test and runner. It runs natural contention and a delayed
+case that holds sealing until all seven contenders finish. After publication
+all eight workers must execute the correct result and reject a colliding
+plan without mutation. The revised `test/auto-jit-policy.py` passed with
+matching ARM64 and Rosetta builds: 512 frame comparisons each, both
+publication scenarios, four worker routes, AOT, PGO and hard-off images.
+Use `make NATIVE_EXECUTORS=1 test-direct-jit </dev/null` in each native
+build tree. Check the remaining architecture and full-suite receipts before
+integrating this branch.
 
 **Still missing:** connect JIT observations to P7 using the same P1/P2
 key, workload attribution, per-VM clock and invalidation as AOT. Test

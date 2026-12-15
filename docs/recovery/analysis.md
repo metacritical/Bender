@@ -105,6 +105,22 @@ to `@[99]` between two calls. Direct `eval` can correctly set S1 TOP
 but still leak a walk-only target through `vm-call-targets`. Test the
 actual cost consumer, including an unnamed direct call.
 
+**AI-authored follow-up staged at `898c31ef6`.** `339ab43ac` stops
+feeding both walk and S1 definite-call hints into generic Tier-B entry
+admission. The active-eval mask expands from `0x1` to `0x3f8f` with
+the same result (`105`). `ab6c22097` covers loader aliases and repeated
+destructured bindings. `7ab6bd7ca` regenerates 13 linalg masks (+182
+entry bits; no other generated changes). These form `91c245a11`.
+Review found a second round of CLI counterexamples: `upscope`, the
+second `&` in `[& &]`, an `import*` identity in a tuple, and bracket
+data mistaken for a declaration. `b3baad452` follows binding syntax,
+limits the indexed constant scan to 16,384 visits and depth 32 and
+widens opaque or exhausted cases to TOP. See its `test/suite-sa-cfa.ben`.
+The staged tree passed 318 CFA, 260 type and 31 fact checks with
+`--no-jit`, GC, heap and old-holder verification using the `583e03b40`
+runtime. It still gives 110 TOP and no gains on `native-executor`.
+Measure stable-callee and panel costs before integrating.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
@@ -114,6 +130,12 @@ use the Make variable. All 48 bench-size kernel pairs vs `baa58271b` and
 was VM LRU RSS (33,669,120 → 35,143,680 bytes, +4.38%); instructions
 were +0.032%, all recorded collector counts matched, and `src/` was
 identical. Repeat before attribution.
+
+All 44 full-size idiomatic panel pairs at `583e03b40` also matched
+stdout SHA-256. Geometric mean changes (instructions / peak RSS) were
+−0.0109% / +0.1345% native original, +0.0089% / +0.1144% native
+idiomatic, −0.0030% / +0.4438% VM original and −0.0005% / +0.3271%
+VM idiomatic. No increase exceeded 3%. These data predate the mask change.
 
 Compare emitted files across the full fixture and workload sets.
 Compare real CLI sequential compilation to whole-unit analysis. Exercise
