@@ -159,7 +159,11 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     {
         assert(bender_continue(fiber, bender_wrap_nil(), &out) == c->signal);
     }
-    if (grow) assert(fiber->capacity > capacity);
+    if (grow && fiber->capacity <= capacity) {
+        fprintf(stderr, "%s (%s): missing VM growth at capacity %d; collections=%d\n",
+                c->name, native ? "native" : "VM", capacity, store_gc.count);
+        assert(fiber->capacity > capacity);
+    }
     if (native) assert(store_gc_entries > 0);
 
     if (c->signal == BENDER_SIGNAL_ERROR) {
@@ -173,8 +177,9 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
         /* Push checks GC without vm_commit(). Locate the last VM commit
          * independently of where native execution entered or exited. */
         int saved = pending ? 0 : pc;
-        if (c->code == &READ_PUSH_CODE || c->code == &NEXT_PUSH_CODE || c->code == &STRIP_PUSH_CODE) {
-            uint32_t op = c->code == &READ_PUSH_CODE ? JOP_CALL_K :
+        if (c->code == &READ_PUSH_CODE || c->code == &FMA_PUSH_CODE ||
+            c->code == &NEXT_PUSH_CODE || c->code == &STRIP_PUSH_CODE) {
+            uint32_t op = c->code == &READ_PUSH_CODE || c->code == &FMA_PUSH_CODE ? JOP_CALL_K :
                           c->code == &NEXT_PUSH_CODE ? JOP_NEXT : owned ? JOP_JUMP : JOP_PUT;
             saved = pc;
             while (saved > 0 && (fn->def->bytecode[saved] & 0x7F) != op) --saved;
@@ -357,12 +362,13 @@ static void record_store_gc_cases(BenderTable *env) {
         {"two-calls", &TWO_CODE, 3, 3, JOP_PUT, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 1, 1},
         {"two-calls", &TWO_CODE, 3, 2, JOP_PUT, 1, JOP_CALL_K, BENDER_SIGNAL_INTERRUPT, 1, 1},
         {"early-index-store", &INDEX_CODE, 2, 4, JOP_PUT_INDEX, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
-        {"early-call", &CALL_CODE, 2, 2, JOP_CALL_1, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
         {"early-push2", &PUSH2_CODE, 2, 1, JOP_PUSH_2, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
         {"early-push3", &PUSH3_CODE, 2, 1, JOP_PUSH_3, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 3},
         {"early-push", &PUSH_CODE, 2, 1, JOP_PUSH, 0, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
         {"read-before-push", &READ_PUSH_CODE, 2, 2, JOP_PUSH_2, 1, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
         {"next-before-push", &NEXT_PUSH_CODE, 2, 1, JOP_PUSH_2, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
+        {"strip-fma-push", &FMA_PUSH_CODE, 2, 6, JOP_PUSH_3, 1, 0, BENDER_SIGNAL_OK, 0, 0},
+        {"early-call", &CALL_CODE, 2, 2, JOP_CALL_1, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
         /* Three credits force a header refusal after one completed
          * iteration; five reach the strip's ordinary forward exit. */
         {"strip-before-push", &STRIP_PUSH_CODE, 2, 3, JOP_PUSH_2, 2, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 1, 2},
@@ -379,16 +385,18 @@ static void record_store_gc_cases(BenderTable *env) {
         int strip = cases[i].code == &STRIP_PUSH_CODE;
         int probe = cases[i].budget != 3;
         unsigned long exits = STRIP_PUSH_PROBE[probe];
-        Bender expected = store_gc_run(env, &cases[i], NULL, strip);
+        int grow = strip || cases[i].code == &FMA_PUSH_CODE;
+        Bender expected = store_gc_run(env, &cases[i], NULL, grow);
         bender_gcroot(expected);
-        Bender actual = store_gc_run(env, &cases[i], &descriptors[i], strip);
+        Bender actual = store_gc_run(env, &cases[i], &descriptors[i], grow);
         if (strip) assert(STRIP_PUSH_PROBE[probe] == exits + 1);
         equal_value(actual, expected);
         bender_gcunroot(expected);
-        if (cases[i].code == &PUSH2_CODE) {
-            static StoreGcNative growth;
+        if (cases[i].code == &PUSH2_CODE || cases[i].code == &CALL_CODE) {
+            /* One slot fits the fused argument, but not its VM C frame. */
+            static StoreGcNative growth[2];
             expected = store_gc_run(env, &cases[i], NULL, 1);
-            equal_value(store_gc_run(env, &cases[i], &growth, 1), expected);
+            equal_value(store_gc_run(env, &cases[i], &growth[cases[i].code == &CALL_CODE], 1), expected);
         }
     }
     puts("record store GC: original PC, effect, roots, polls and next-PC re-entry passed");

@@ -63,14 +63,23 @@
     (out "if (!bender_checktype(s[" (string receiver) "], BENDER_ABSTRACT))"
          " bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")))
 
-(defn guard-gc-checkpoint [out op k callee]
+(defn guard-gc-checkpoint [out op k callee inline-site]
   (def due "BENDER_NA_UNLIKELY(bender_native_gc_due())")
   # Container calls have a poll but no GC check. A keyword callee can
-  # resolve to a function in the VM.
+  # resolve to a function in the VM. Charge stack growth in the VM: an
+  # elided call can need a header even if all its arguments already fit.
+  # Include the fused argument, a simple body's eight argument slots and
+  # nested C header, or the larger inline-tree/helper bound when present.
+  (def headroom (get inline-site :headroom))
   (def test (cond
     (has-value? '[put puti mkscr] op) due
     (get call-ops op)
-    (string "bender_checktypes(s[" callee "], BENDER_TFLAG_FUNCTION | BENDER_TFLAG_CFUNCTION | BENDER_TFLAG_KEYWORD) && " due)))
+    (string "bender_checktypes(s[" callee "], BENDER_TFLAG_FUNCTION | BENDER_TFLAG_CFUNCTION | BENDER_TFLAG_KEYWORD) && ("
+            due " || f->capacity - f->stacktop < BENDER_FRAME_SIZE" (if (= op 'call) "" " + 1")
+            " || (bender_checktype(s[" callee "], BENDER_FUNCTION) && ("
+            (if headroom (string "f->capacity - f->stackstart < " headroom " + BENDER_FRAME_SIZE || ") "")
+            "f->capacity - f->stackstart < (int64_t)bender_unwrap_function(s[" callee
+            "])->def->slotcount + 2 * BENDER_FRAME_SIZE + 8)))")))
   (if test (out "if (" test ") { NX_BOUNDARY(" (string k) "); }")))
 
 # PUSH checks pressure after publishing all arguments without committing.

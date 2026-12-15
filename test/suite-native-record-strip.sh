@@ -28,7 +28,8 @@ emit "$fixture" fixture
 set -- "-DNATIVE_EXECUTOR_C=\"$root/fixture/native.c\""
 for entry in ONE:one-call TWO:two-calls ARRAY:from-array RETAINED:retained ROUND:rounded \
     NARROW:narrow-write WIDE:wide-read UNSIGNED:unsigned-read REJECT:reject-first \
-    INDEX:early-index-store CALL:early-call STRIP_PUSH:strip-before-push; do
+    INDEX:early-index-store CALL:early-call STRIP_PUSH:strip-before-push \
+    FMA_PUSH:strip-fma-push; do
     label=${entry%%:*}
     name=${entry#*:}
     header=$(awk -v name="$name" '$1 == "loop-strip" && $2 == name && $4 == "admitted" {

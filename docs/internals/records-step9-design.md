@@ -727,3 +727,15 @@ The tests in §8.3 include the following comparisons:
   header refusal (three credits) from an ordinary forward exit (five).
   Both expose saved PC 6. In an owned turn, two credits expire at PC 8;
   both refill settings expose PC 8 at growth with one fresh poll spent.
+* Inline tail return at `baf4010a6` keeps `CALL` through collection for
+  both caller contracts. The finalizer checks the result in the caller's
+  destination; only legacy frames then advance to `CALL+1`. The next 15
+  arguments force growth after the return.
+* At `546cae8b8`, a clear pressure gate and valid `maxstack` did not
+  prove physical room. With only one spare slot, `early-call` omitted
+  C-frame growth at `not`, and `strip-fma-push` skipped growth at
+  `push3` (capacity 16, no native collection). The boxed call ladder
+  now checks frame room, and outlined calls check the planner's nested
+  headroom and any `math/fma` site before admission. With one byte left
+  until major pressure, the FMA case collects after publishing `0 1 0`
+  and before the call poll, with the last record lookup saved at PC 3.

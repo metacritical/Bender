@@ -155,6 +155,10 @@
   (for i 0 n (put r :real (+ (r :real) 1)))
   (length (string 0 n)))
 
+(defn strip-fma-push [r n]
+  (for i 0 n (put r :real (math/fma (r :real) n i)))
+  (r :real))
+
 (defn consecutive-push [r n]
   (for i 0 n (put r :real (length (string i n i n i))))
   (r :real))
@@ -175,4 +179,4 @@
  boxed-field ambiguous-layout mixed-receiver moved-record changed-key
  reject-first early-index-store early-call make-numeric make-same make-other
  early-push early-push2 early-push3 read-before-push consecutive-push
- push-child return-then-push next-before-push strip-before-push]
+ push-child return-then-push next-before-push strip-before-push strip-fma-push]
