@@ -1,0 +1,241 @@
+# Profile collection, trained execution and direct JIT
+
+AI-authored handoff. Use the [branch map](README.md) to restore named
+revisions. P1/P2 landed at `8ce584543`: two replayable observations,
+installation on the third build, with source/tool/target identity. Retest
+that sequence whenever recording, profile schema or backend policy changes.
+
+## P10
+
+**Target:** +10–15% retired instructions for collection with equivalent
+specialization decisions or explicitly measured differences. The target is
+unmet. Start with `git show 95c3af4d4:docs/internals/pgo-cheap-profiling.md`
+and `git show 95c3af4d4:docs/internals/p10-strip-shadow.md`.
+
+### What is saved
+
+* `c533f3247` fixes prefix weighting and periodic bias. Record 4,096 exact
+  eligible events, then one position per block of 16 using fmix32 and
+  weight 16. Reset the clock with the profile. `2c9e057e1` reduced
+  check-size profiled instructions 4.35% and RSS 0.28%; collection
+  overhead still +38.50%. This is not a bench-size result.
+* `2949ca647` moves cache, counters and clock with the VM heap. A parked
+  heap used to return `calls=1`, weighted edges 4095 instead of 4096.
+  The two-heap oracle now gets 4096, 4112 and 1 after reset. Save/load
+  requires the latest quiescent snapshot and exclusive ownership.
+* `f2c720ef0` uses the saturating generation issuer; token zero disables
+  deferred events. Stop detaches before callbacks and roots the retiring
+  table across the final major. A callback-started profile survives.
+  Avoid weak function materialization during active collection. Test the
+  `BENDER_PROFILE_STOP_SUSPENDED=0` override separately: skipping the
+  final major while suspended can invalidate that guarantee.
+* `c78e3bd8b` on **another branch** from `2949ca647` moves automatic
+  destinations and workload metadata to `vm_auto_profile.c`. Before the
+  fix A could publish to parked B's destination. Both swap tests passed
+  there. Reconcile `vm.c`, `state.h`, boot amalgamation, Make and Meson
+  with the session change. The process-wide side-effect marker still
+  allows cross-VM replayability contamination; test two armed VMs plus
+  worker attribution before changing that marker.
+* `95c3af4d4` adds the private numeric-strip recorder in
+  `src/core/profile_strip.{h,inc}` and an instrumented fixture. The
+  ordinary helper still refuses profiling. The live tests passed 21
+  cases each in normal and verifier arenas 0/1, covering all 16 sample
+  positions. VM-swap and inline passed too. This is diagnostic evidence.
+
+### Protocol and remaining independent review findings
+
+The instrumented driver branches at PC 3, pushes at 5, calls at 7, polls
+at latch 10 and exits at 11. The outer helper calls at 1, the child reads
+at 2, both return at 4. Three iterations produce 22 events, 16 eligible
+ticks and 12 polls. Exact successful/late failure/exhaustion/interrupt
+prefixes are 22/8/8/6. A reset after publication invalidates the old batch.
+Compare same-image descriptor presence for native call-edge subtotals.
+
+Require a warm cache line, numeric signature, initialized call-edge slot,
+rooted exact closure, valid code epoch, generation, cycle and current fiber.
+Reserve whole trees before effects, discard children on late failure,
+publish the first unexecuted original PC and drain the committed prefix
+once. Record call before call-edge. Branch and receiver use the site
+clock; returns do not. `PUT`/`PUT_INDEX` are not receiver events.
+
+Before any normal emitter can opt in:
+
+1. **Stack growth.** `native_strip_call.c` checks logical headroom.
+   Also prove physical `fiber->capacity` through the deepest boxed call,
+   including argument pushes. `fiber.c` growth charges `next_collection`
+   and may cross the VM call safepoint. Test just below pressure with a
+   deliberately small stack. Refuse before the first push if uncertain.
+2. **Fallback.** Exercise real entry refusal (`-1`) rather than forcing
+   `native_stepping`. The boxed executor may omit branch observations.
+   In `tools/native-loop-strip.ben` and `tools/loop-executor.ben` ensure
+   cold/colliding lines, absent signatures/edges, changed identity and due
+   GC reach observation-preserving dispatch at the first unexecuted PC.
+   Fill the 32-event buffer naturally, including a root branch at capacity.
+3. **Completeness.** A balanced batch can omit a receiver or branch.
+   Prove event coverage and finite payload eligibility before commit.
+   Test two closures sharing a definition but differing in captures,
+   rebinding, external interrupt and refill. A late validation error must
+   never replay a committed helper. Compare every bucket, tag mask,
+   numeric range, signature and poll with an independent VM run.
+
+### Rerun
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 </dev/null
+make NATIVE_EXECUTORS=1 test-profile-vm-swap test-gc-reentrant test-p10-strip-shadow </dev/null
+for arena in 0 1; do
+  BENDER_GC_ARENA=$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 \
+    make NATIVE_EXECUTORS=1 test-p10-strip-shadow test-profile-vm-swap </dev/null || exit 1
+done
+make NATIVE_EXECUTORS=1 test-native-known-call </dev/null
+for suite in profile profile-sampling profile-stop-suspended profile-def-reuse profile-uaf profile-merge dev-profile-cheap; do
+  BENDER_NO_PROFILE=1 ./build/bender "test/suite-$suite.ben" </dev/null || exit 1
+done
+```
+
+On `c78e3bd8b` and the eventual combined tree also run `make
+NATIVE_EXECUTORS=1 test-auto-profile-vm-swap </dev/null`. Allow a bounded
+retry longer than 240 seconds for known-call: an earlier run timed out
+after three variants. Require counted, portable, non-NaN-boxed and
+sanitized coverage, plus GCC and inline.
+
+For costs, first compare the **same** AOT image with and without the new
+admission on SHA-256 and OpenSimplex when implemented. Before the fast
+path, bench VM cost was +53.20%; AOT 2.508× over eleven, 1.267× excluding
+SHA-256 (70.65×) and OpenSimplex (41.67×). Helper refusal accounted for
+about 71% and 69% of their increases. Then on macOS:
+
+```sh
+base="$PWD/../p10-control"
+git worktree add --detach "$base" 0c1574b44
+make -C "$base" -j2 NATIVE_EXECUTORS=1 </dev/null
+make NATIVE_EXECUTORS=1 check-profile-sampling SAMPLING_BASE="$base/build/bender" \
+  SAMPLING_OUT=build/sample-vm SAMPLING_SIZE=bench ARGS='--pairs 4' </dev/null
+make NATIVE_EXECUTORS=1 check-profile-sampling SAMPLING_BASE="$base/build/bender" \
+  SAMPLING_OUT=build/sample-aot SAMPLING_SIZE=bench ARGS='--pairs 4 --aot' </dev/null
+```
+
+Use fresh directories for each repeat with `--profile-continuations`
+added. Compare artifacts and profile rows; investigate the previously
+changed spectral-norm `main` mask bits 38–40 and 42–44. Check numerical
+answers, observed guard decisions and [P8](#p8) trained replay. Report
+collection off/on and changed runtime cost separately.
+
+## P3
+
+**Direct JIT and shared feedback.** Restore `e4bff5513` and read its
+`docs/internals/auto-jit.md`. `src/include/bender-jit-direct.h` and
+`bender-jit-loop.h` validate existing bytecode, `bender-auto-jit.h`
+selects a backend, `src/core/vm_native_attach.h` controls dispatch. Keep
+verified AOT first, automatic JIT on supported targets, explicit selection,
+hard `--no-jit`, and offline-only iOS/Switch with VM fallback. `BENDER_JIT=off`
+alone does not deny executable-memory FFI. LLVM ORC is research only.
+
+The pilot covers numeric leaves of 8–32 operations, ≤8 slots, eight shared
+plans and threshold 256. Running loops are opt-in, 16–32 arithmetic PCs;
+the VM keeps the branch and original poll. Nine operations regressed;
+17 saved 14.30% instructions at +0.14% RSS over six pairs. Revalidate
+complete words, boundary, slot bindings, live values, FP controls, debugger
+state and first unexecuted PC. Refusal writes nothing. Preserve NaN boxing,
+signed zero, FP order and flags. IA-32 must reject tags, remove/restore
+`BENDER_DOUBLE_OFFSET`, require SSE2, `FLT_EVAL_METHOD == 0`, normal
+MXCSR and default x87 controls.
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit test-direct-jit-loop test-run-vm-inline </dev/null
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-loop ARGS='--pairs 6 --out build/jit-cost' </dev/null
+make NATIVE_EXECUTORS=1 test-direct-jit-i386 </dev/null
+make NATIVE_EXECUTORS=1 test-direct-jit-linux-i386 </dev/null
+# In a different clean checkout on Apple Silicon with Rosetta:
+make -j2 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 CC="$PWD/test/cc-macos-x64.sh" test-direct-jit test-direct-jit-loop test-run-vm-inline </dev/null
+```
+
+Use a JIT-enabled desktop with Python 3, `nm` and matching compiler. Cost
+probe needs macOS counters. Encoder test needs `unicorn==2.1.4`. ELF32
+requires Docker, local Debian trixie `ruby:3.4` and package network access.
+`qemu-i386` is user-mode execution under a Linux kernel, not native timing.
+At `1df51a670`, 512 ELF32 frame comparisons, debugger and x87 refusal
+passed; leaf `10891264`, 3,841 entries, two misses, loops 3,840/257 blocks.
+`e4bff5513` makes mixed-mode refusal mandatory. ARM64 and Rosetta passed
+512 frames each plus publication and four worker routes at `c7998173b`.
+Requalify the final revision, including VM-only stepping in a separate
+`NATIVE_EXECUTORS=0` tree, native Linux/Intel, AOT images and workload costs.
+
+**Still missing:** connect JIT observations to P7 using the same P1/P2
+key, workload attribution, per-VM clock and invalidation as AOT. Test
+stale profiles, redefinition and worker publication before expanding
+opcode coverage. Measure compile/map time separately from warm execution.
+
+## P4
+
+Use [Goose #9](goose.md#9), including the two concrete shape regressions
+and review matrix. Keep one exit description for pre-effect rollback and
+post-effect continuation. First consumers: guarded arrays and records.
+Check receiver, layout, callee and alias identities against the live frame.
+Force every guard to fail in both AOT and JIT, compare VM-visible effects
+and polling, then obtain independent signoff before enabling the route.
+
+## P5
+
+After S3/P4/P7, emit a decision report for one hot polymorphic site:
+static alternatives, hot signatures, guard cost, fallback and rejected
+choices. Compare boxed, inlined and unboxed variants on identical input.
+Train on one distribution and evaluate another plus a redefined callee.
+Keep generic entry and cold exception paths. Require correct live guards,
+actual hit/miss evidence and lower total instructions including exits on
+both the training and held-out workload.
+
+## P6
+
+`5df8c4353` contains the offline Clang probe; see
+`docs/internals/clang-pgo-probe.md` there. Eight probe and ten panel tests
+passed. Two six-entry `nsieve 4` observations merged to twelve with
+verified branch weights, identical outputs and unsupported-tool fallback.
+Use Python 3.10+, matching Clang/`llvm-profdata` and fresh output:
+
+```sh
+make NATIVE_EXECUTORS=1 test-panel-clang-pgo test-panel-pgo </dev/null
+make -j2 NATIVE_EXECUTORS=1 check-panel-clang-pgo PGO_PROBE_OUT=build/clang-fresh </dev/null
+```
+
+Extend `bench/micro/panel/clang_pgo.py` from that probe to verified P8
+observations. Keep the runtime archive fixed, reject stale, incompatible
+or missing data, inspect profile-use diagnostics and verify outputs before
+publication. Compare untrained, Bender PGO and Bender+Clang PGO; report
+offline build, training and execution separately before driver integration.
+
+## P7
+
+`af19c963b` on the columns-free line provides diagnostic snapshots only.
+Read `5df8c4353:docs/internals/sa-facts.md`. On that tree use
+`BENDER_FACTS_REPORT=1 ./build/bender tools/callgraph.ben app.ben </dev/null`
+with an actual source, then repeat with `--profile profile.jdn` from the
+same program. `test/suite-sa-facts.ben` passed 31 checks. Build one
+versioned query interface keyed by definition and original PC. Keep
+possible, observed and live guarded facts distinct. Reject stale source,
+PC, layout and target mismatches. Require AOT and JIT to agree on queries
+and fallback under missing, conflicting, sampled and invalidated data.
+
+## P8
+
+**Harness landed; full measurements open.** `7573a25b8` verified eleven
+isolated workflows, 22 outputs, 22 observation hashes and 142 focused
+assertions. Reproduce with `make NATIVE_EXECUTORS=1 test-panel-pgo </dev/null`
+and `make NATIVE_EXECUTORS=1 bench-panel-pgo-smoke ARGS='--out build/p8-smoke' </dev/null`.
+For full-size [extended PGO](../../bench/micro/panel/README.md#extended-pgo),
+use the bench inputs and ordinary thresholds, preserve working directories,
+verify both replayable observations and third-build installation, and
+compare hard-off cold against trained images. Retain hashes, profiles and
+decision diffs. Follow [D2](followups.md#d2) for timing.
+
+## P9
+
+On `5df8c4353`, run `make NATIVE_EXECUTORS=1 check-p9-comparators </dev/null`
+with Python 3 and SBCL on PATH. `docs/internals/p9-comparators.md` records
+nine stock serial rows, two labelled serial variants and a four-worker
+Fannkuch check. Stock threaded spectral norm saw `sysconf(84) == -1`;
+do not report the serial variant as that program. Time serial rows with
+identical inputs, startup boundary and worker count. No runnable Stalin
+was found. First establish compiler version and a working build/run smoke
+test, then port and verify each output before timing. Report unavailable
+rows explicitly, never as zeros in an aggregate.

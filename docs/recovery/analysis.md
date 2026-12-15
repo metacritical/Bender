@@ -1,0 +1,187 @@
+# Analysis and idiomatic Bender
+
+AI-authored recovery plan. Read the [design](../internals/static-analysis-design.md)
+and [qualification rules](README.md). S1/S2 are diagnostics; the landed
+S1 entry-cost hint cannot authorize a direct call. A static set describes
+possible values; a profile describes observed values; only a valid proof
+or a live guard authorizes a narrower operation. Unknown widens to TOP.
+Do not interpret an unfinished fixed point as an empty set of callers.
+
+## S1
+
+**Validate targets.** On `cluster2/s1-validation` at `b8cdd9f3a`, read
+`docs/internals/sa-cfa-validation.md`. `tools/sa-cfa.ben` now widens opaque
+callbacks, redefinitions and unfinished convergence. The suite passed
+88/88, including a chain of 70 calls. Full tests, VM-inline and goldens
+passed on this branch. The `native-executor` fixture lost 27 gained
+edges (29→2); three focused emission comparisons were byte-identical.
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 </dev/null
+BENDER_TOOLS="$PWD/tools" BENDER_NO_PROFILE=1 ./build/bender --no-jit test/suite-sa-cfa.ben </dev/null
+BENDER_TOOLS="$PWD/tools" BENDER_NO_PROFILE=1 BENDER_SA_REPORT=2 \
+  ./build/bender --no-jit tools/callgraph.ben test/fixtures/sa-cfa-branch-join.ben </dev/null
+```
+
+Compare `e9d9eb5fe` and the candidate site by site. Trace every lost
+target to a register join, explicit escape or unsupported operation.
+Compare real CLI sequential compilation to whole-unit analysis. Exercise
+aliased `setdyn`, indirect heap mutation, method overload dispatch, spreads
+and changed module bindings. Augmented walk agreement alone is not a VM
+oracle. Recover precision selectively with context-sensitive analysis at
+hot, genuinely polymorphic sites; bound recursion and expose budget misses.
+Require every witnessed target in the reported set, including pressure and
+budget controls, before measuring effects on executor selection.
+
+## S2
+
+**Recover from `5df8c4353`, not the columns-bearing ancestry.** It extends
+`a34e62850` with `31a84ad28` and `ab2db9c42`, selective copies of
+`e17d7ef56` and `87dde08c2`. `tools/sa-types.ben`, `sa-literal-shapes.ben`,
+`sa-cfa.ben` and `sa-facts.ben` model fresh field reads, callable
+containers, missing keys, opaque callers, rest and keyword-rest frames,
+signal payloads and entry classes separate from register contents.
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 </dev/null
+for t in sa-types sa-facts; do
+  BENDER_TOOLS="$PWD/tools" BENDER_NO_PROFILE=1 ./build/bender "test/suite-$t.ben" </dev/null || exit 1
+done
+make NATIVE_EXECUTORS=1 test-install-aot </dev/null
+```
+
+260 type and 31 facts checks passed after selective integration. A
+reflected `candidate` obtained from `curenv` can run with a string after
+a tuple-only direct call or a keyword after boolean-only evidence. The
+earlier singleton in both reports was unsound. Keep aliases of actual
+reflectors conservative without penalizing a user function named `curenv`.
+`record/define` returns `:core/record-type`, not `:function`.
+
+Next merge S1 and S2 in a scratch branch, inspecting overlapping CFA edits.
+Run all three suites, track every precision loss and compare the emitted
+files, including installed `BENDER_TOOLS` lookup. Extend shape snapshots
+to general CFG joins: retain only fields with valid provenance on every
+incoming edge; model missing/nil separately; invalidate on possible escape
+or mutation. Keep bottom during direct-call convergence and widen unresolved
+entries at the end. Validate branches, recursive calls, variable arity,
+shared cells, resumed fibers and container-as-callee paths with VM witnesses.
+
+## S3
+
+**Polyvariant specialization.** After S1/S2 and [P7](profiles.md#p7),
+first report candidate copies by definition, arity and argument classes.
+Use I1 hot sites with one dominant signature and a real cold alternative.
+Set a per-definition and whole-build limit, deduplicate recursive requests,
+and stop at a generic boxed version. Record the reason for every clone or
+refusal. Require [P4](profiles.md#p4) exits before emitting. Test alternate
+types, stale training, changed captures and recursion over budget; compare
+VM result bits, errors, deopt counts and instructions with cloning disabled.
+
+## S4
+
+**Integer and range facts.** Seed exact constants and proven loop induction
+variables in the existing bytecode walk. Model signedness, integrality,
+width and possible overflow separately. Join ranges conservatively, widen
+backedges and reject unsound narrowing across NaN, infinity, negative zero,
+fractional values, overflow or conversion boundaries. Start with a report
+for one [bounds check](goose.md#10), then a guarded u32 operation. Use
+`make NATIVE_EXECUTORS=1 test-native-int-ranges test-native-int-ops </dev/null`
+and `test/suite-native-kernel-int-exact.ben`. Add endpoint, negative,
+2³¹/2³², 2⁵³ and wraparound tests before removing a check.
+
+## S5
+
+**Interprocedural escape.** Start from [#11](goose.md#11) and S1 call sets.
+Summarize argument retention, result aliases, captured cells and heap
+stores. Join every possible callee and iterate recursive components; an
+opaque callback, spawn, native boundary or unresolved target must escape.
+Compare summaries to a corpus with one explicit escape at a time, including
+exceptions and suspended frames. Only then choose scalar, stack or region
+placement with original-PC materialization. Require heap/old-holder
+verification under forced GC, identity and mutation parity, and measured
+reductions in births and peak RSS.
+
+## S6
+
+**Closure layout.** The [#12 census](goose.md#12) rejects the local
+shortcut. Classify each capture as immutable value, shared writable cell
+or unknown. Find nonescaping closures whose callers are proven by S1/S5;
+start with one `reduce` callback. Model capture rebinding and transitive
+upvalues before lifting or flattening. Test two closures sharing a cell,
+two instances of one definition with different values, debugger access,
+marshal and resume after GC. Run `test-native-captured-state` and
+`test/suite-fiber-capture.ben`. Require an actual drop in closure storage
+or calls and identical generic fallback behavior.
+
+## S7
+
+**Effects.** Begin with diagnostics for reads/writes by location, allocation,
+exceptions, yield, polling, dynamic lookup, external effects and unknown
+callbacks. Combine over S1 call sets and recursion. Treat an unmodeled
+operation as potentially effectful. Identify one redundant expression or
+loop invariant with no interfering alias, using S8. Add counters for
+callback order, an error on an untaken path, a mutation and a yielding
+callee. Do not hoist a trap, allocation, poll or observable FP operation.
+Require trace, frame PC, result bits and ordering parity before CSE/LICM.
+
+## S8
+
+**Aliasing and mutation.** Assign allocation identities to fresh containers
+and propagate through moves, arguments, returns, captures and shaped reads.
+Join may-alias sets at branches; kill immutable assumptions after stores,
+resizes, escape or reentry. Distinguish immutable backing from an immutable
+binding to a mutable array. Probe two parameters referencing the same
+object, nested aliases, branch-only writes and replaced backing storage.
+Use `test/suite-native-array-{result,store}.ben` and the [shape lifetime
+oracle](goose.md#9). Require a witnessed refusal or invalidation for each
+mutant before selecting unboxed layouts.
+
+## S9
+
+**Constants and dead code.** Use S1/S2 joins, S7 effects and S8 mutation
+facts. Propagate only values stable across all incoming edges. Preserve
+dynamic bindings, reflective access, identity, exceptions, debugger PCs,
+GC-visible allocations and polls. Begin with a report of removable
+branches, then one pure scalar case. Check both CLI and AOT with a
+shadowing/redefinition case, an effectful unused result and an unreachable
+throw. Inspect emission and DCE manifests, require all VM observations and
+explain every changed golden. No second IR.
+
+## I2
+
+**Close the idiomatic gap in the compiler.** I1 measured 88 successful
+style/mode/size executions. In the [gap report](../internals/idiomatic-gap.md),
+native ratios included nbody 110.04×, Fannkuch 72.13×, spectral norm 52.50×,
+OpenSimplex 37.20×, SHA-256 35.39× and Nsieve 25.34×. Prioritize a hot
+region with a demonstrated entry, not an isolated tiny callback.
+
+* The [boot reduce oracle](../internals/idiomatic-reduce-preflight.md)
+  passed 22 cases. An iterator-only entry displaces at most four opcodes
+  per callback. `0fc3ea9a9` made a separate arithmetic leaf 10.10% worse
+  in instructions and 1.36% worse in RSS. Keep both off.
+* Trace `doseq`, `dotimes` and `reduce` over `range` to original bytecode.
+  Guard actual bindings and callback identity; form a counted loop only
+  if it includes enough callback work. Then try `map`/`filter`/`->>`
+  fusion and eliminate redundant `if-let` and destructuring work.
+* Compare nil/false accumulators, empty inputs, mutation, growth/shrink,
+  throw cutoff, yield and hidden shadows against the VM. Check callback
+  count/order, short circuit, allocation pressure and poll fairness.
+
+```sh
+BENDER_NO_PROFILE=1 ./build/bender --no-jit test/suite-idiomatic-reduce.ben </dev/null
+make NATIVE_EXECUTORS=1 test-idiomatic-runner </dev/null
+make NATIVE_EXECUTORS=1 check-idiomatic ARGS='--log-dir build/idiom-check' </dev/null
+make NATIVE_EXECUTORS=1 bench-idiomatic ARGS='--log-dir build/idiom-bench' </dev/null
+```
+
+Compare all eleven pairs and both modes with [D2](followups.md#d2).
+Require measured convergence to the imperative ports without source hints.
+
+## I3
+
+**Wait for I2.** Keep the old ports as controls until the idiomatic versions
+meet the same oracles and performance. Convert one benchmark, example or
+test at a time, preserving inputs, operations, output formatting, error
+behavior and coverage. Rerun both idiomatic targets and `make
+NATIVE_EXECUTORS=1 test </dev/null` each batch. Keep the paired manifest
+reproducible; coordinate self-hosted changes with [E3](followups.md#e3).

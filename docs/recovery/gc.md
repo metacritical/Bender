@@ -1,0 +1,195 @@
+# Garbage collection and process spawn
+
+AI-authored recovery notes. [Branch map and common gates](README.md).
+Start with the [GC module map](../internals/gc-module-map.md), [nursery
+design](../internals/gc-nursery-design.md) and [generational design §6.6](../internals/gc-generational-step5-design.md#66-kill-criteria).
+
+## G1
+
+**Landed boundary:** unlisted nursery pages, per-class bump allocation,
+generational minors and second-survival tenure through `dcb3e29de`. The 5.5
+verification covered 290 suites/examples, barrier mutants and ASan. It does
+not certify the next pacing policy. Keep the generational kill switch and
+both arena settings as controls.
+
+### 3a
+
+`a2e621240` admits young tables and function environments. The old
+`suite-native-fiber` failure was fixed at `4e8a3b7f0`; the remaining failure
+is fresh-claim attribution in `test/suite-process-heaps.ben` near line 44.
+Run that suite first with `BENDER_LANES=0` and `11`. Trace the table's
+allocation owner, transfer to the claiming fiber, cursor synchronization
+and later promotion in `gc_young_alloc.h` and `gc_young_pages.c`. Include
+a preexisting shared table as a negative control. Require correct ownership
+and lifetime through minor, major and owner death before repeating the
+neutral performance comparison. Do not weaken the owner assertion.
+
+### 3b
+
+Wait for [G2](#g2). Start buffers separately from callback-bearing
+abstracts. Identify backing storage, growth, external-memory charging and
+release paths in `src/core/` and give each an explicit eligibility rule.
+Keep unsupported owners on the listed path. Test empty, grown, spilled,
+surviving, dead and resurrected cases; require exactly one teardown and
+matching live/charged bytes in both arenas, including failed construction.
+
+### 4
+
+After Step 5, extend the proven nursery path to proc and strict fibers.
+Audit ownership in `proc_spawn.c`, `fiber.c`, `gc_collect_scoped.c` and
+`gc_teardown.c`. Publish cursors before a switch or collection; never
+inherit an old process's slots, log or page ownership on PID reuse.
+Exercise `suite-proc-strict-recycle.ben`, `suite-gc-strict-slot-reuse.ben`,
+`suite-process-heaps.ben` and `suite-gc-proc-chain-depth.ben` under
+`test/`, then require the [spawn](#spawn) fences and K5 again.
+
+## 5.6
+
+**Do first.** Recover the measured candidate `834482ced` and its evidence
+with `git show 8e7bb75ca:docs/internals/gc-qualification.md`. The old
+`74e566d9c` is a reproducer only. `gc_trigger.h` and `vm_gc_gate_impl.h`
+must saturate arithmetic, use 3 MiB plus work for full scoped pacing
+and retain 8 MiB plus live pressure in global mode. Tenure and pacing are
+independent. Keep cross-fiber remembered roots, reread relocated callback
+vectors, prune OLD containers only when logs cover their young children,
+and drain pending weak lists after quarantine.
+
+From a fresh candidate on macOS with Python 3.10+, command line developer
+tools, `/usr/bin/time -l` and at least 3 GB free for process tests:
+
+```sh
+base="$PWD/../gc-55"
+git worktree add --detach "$base" baa58271b
+make -C "$base" -j2 NATIVE_EXECUTORS=1 </dev/null
+make -j2 NATIVE_EXECUTORS=1 </dev/null
+make NATIVE_EXECUTORS=1 test-nursery-pacing-policy test-nursery-pacing-variants </dev/null
+make NATIVE_EXECUTORS=1 test-vm-gc-gate-live test-vm-gc-gate-global test-gc-xfb-asan </dev/null
+make NATIVE_EXECUTORS=1 check-gc-pair GC_BASE="$base" GC_OUT=build/gc-kernels </dev/null
+make NATIVE_EXECUTORS=1 check-gc-pair GC_BASE="$base" GC_OUT=build/gc-procs ARGS=--processes </dev/null
+```
+
+Use **new output directories** each time. `results.json` indicates a
+completed output/witness check. Read individual rows before deciding:
+
+* **K2 passed at `834482ced`.** Native trees 117.08→66.69 MiB and Merkle
+  trees 142.83→85.77 MiB, below the design's 85/110 MB limits. Across
+  48 pairs summed instructions fell 3.03%. Thirty extended pairs fell
+  3.07%, or 3.82% excluding record variants. Native/VM extended peak
+  sums fell 28.82%/28.13%. Native tree instructions rose 3.01–6.45%
+  alongside minor counts rising 10→98/99 and 15→153. Isolate survivor
+  stamping; preserve the RSS gain when changing cadence.
+* **K3 unresolved.** Native Fibonacci +4,996,290 instructions (+5.00%);
+  identical `6765`, five majors, zero minors, 956,016 promoted bytes,
+  11,869 tenured blocks. Repeat five matched pairs with
+  `ARGS='--only perf-recursion_fibonacci'`. If still >3%, alternate warmed
+  retained images ABBA, repeat both arms with `BENDER_NATIVE_FORCE_DEOPT=1`,
+  then count recursive admission, guard refusals and VM exits. Vary repeat
+  count while keeping five majors. Separate constant startup from per-call
+  work. Two extra admission instructions alone do not account for the gap.
+* **K5 unresolved.** All seven output pairs passed. RSS-flat 400K rose
+  29.58→51.61 MiB while 100K fell 47.47→27.09. Both ended at 139 worker
+  blocks, 16 pages, one PID, but transient live blocks reached 18,077 vs
+  269. Repeat five times with `ARGS='--processes --only rss-flat-100000
+  rss-flat-200000 rss-flat-400000'`. Align peaks with spawn/kill buckets,
+  queue depth, major count and retained pages. If regression persists apply
+  the design's root/`ev/go` restriction until Step 4, then remeasure.
+
+**Combine only after attribution.** Start from `cb3c4c8da`; inspect
+`git log --left-right --cherry-mark cb3c4c8da...8e7bb75ca` and the
+separate `02a4bcfad` race fix. Review `399fae1aa` (evidence),
+`8e7bb75ca` (ASan fixture) and `02a4bcfad` for selective integration.
+`5eb227fd8` is already present. Run the following on the combined tree:
+
+```sh
+make NATIVE_EXECUTORS=1 test-gc-scoped-mode test-gc-scoped-mode-tsan </dev/null
+make NATIVE_EXECUTORS=1 test-gc-young-pages test-gc-young-pages-asan </dev/null
+make NATIVE_EXECUTORS=1 test-gc-promotion-route test-gc-promotion-aging test-gc-promotion-gate </dev/null
+BENDER_GC_SCOPED_FULLROOTS=0 make NATIVE_EXECUTORS=1 test-gc-promotion-aging test-gc-promotion-gate </dev/null
+```
+
+TSan reproduced the first-use race on the parent and passed corrected
+full/global/narrow modes. Windows and Plan 9 runtime coverage is pending.
+ASan poisoning must force zero inline births; normal builds require >900
+per 1,000. Historical `suite-quantum-auto.ben:58` passed 63/63 isolated;
+`test-tvec.c:209` hit `t_big <= limit` under verification. Rerun both
+independently on the new tip if seen. Require full ordinary/verifier
+suites, GCC, inline, goldens and all paired gates on that tip.
+
+## 5.7
+
+Wait for one documented default cycle with 5.6 enabled. Inventory each
+page gate and dirty write against all minor, major, scoped, global and
+kill-switch readers. Remove only proven inert writes in small patches.
+Run barrier mutants plus `test-gc-gen-barrier`, nursery, page-cache parity
+and the entire 5.6 matrix. A missed OLD→young edge or changed fallback
+schedule blocks removal.
+
+**Tenure follow-up:** handle proc handles and abstracts with no `gcmark`
+separately. Audit indirect roots, external ownership and finalization
+before adding either eligibility bit in `gc_gen_old.c`. Require second
+survival, late-child mutation, major reset, remote PID lifetime and a
+negative test for an abstract with a mark callback.
+
+## Spawn
+
+`862580032` covers remote supervisor delivery, listener release after
+yield, driven-root unwind on panic (`c51dd1314`) and generation-checked
+retirement of a dead local PID. Never retire a remote handle as local.
+`cb3c4c8da` combines this with `5eb227fd8`. Focused lane 0/11, embedding,
+smoke and golden checks passed; verify full normal/verifier results
+separately. Compare **against `834482ced`** to isolate spawn, then against
+`baa58271b` for deployment. Use the `--processes` command above with
+each separately built baseline.
+
+```sh
+make NATIVE_EXECUTORS=1 test-ev-embed-lifetime </dev/null
+for lanes in 0 11; do
+  for name in proc-spawn-panic proc-lazy-sup proc-yield-exit process-heaps interrupt; do
+    BENDER_LANES=$lanes BENDER_NO_PROFILE=1 ./build/bender "test/suite-$name.ben" </dev/null || exit 1
+  done
+done
+```
+
+Include shared/private stacks, cancellation, lane shutdown and nested panic.
+The language panic fixture reaches late copy failure; use controlled fault
+injection for the earlier zero-init path instead of exhausting 2²⁴ slots.
+In [spawn parity](../internals/spawn-parity-design.md) the unfenced wave
+can include outstanding construction. Separate spawn, ready fence,
+traversal, shutdown, density and RSS-flat. Batch size and poll cadence
+are confounded; leave eager batching opt-in. At `834482ced` local/routed
+wave and density instruction deltas were −10.75%, +0.57%, +1.86%;
+major counts 4/29/31. These are GC controls, not proof of the spawn target.
+Require ≤0.7 µs/local process at 1M and routed no slower on a quiet host.
+
+## G2
+
+Implement [nursery §6.5](../internals/gc-nursery-design.md#65-finalizers-and-abstract-types-g2)
+with 3b. Account for dead resource owners on visited nursery pages and
+listed objects. Clear weak entries, unlink before callbacks, quarantine
+storage until return and direct new allocations to fresh cursors. Exercise
+allocating, reentrant and failing finalizers, fallback pages and a later
+major. Check once-only release, callback order, no premature reuse and
+pressure accounting with `make NATIVE_EXECUTORS=1 test-gc-reentrant
+test-gc-gen-barrier </dev/null`, ASan, verifier and paired panels.
+
+## 7
+
+Scoped arenas wait for Step 5. Rerun the [scope probe](../internals/goose-scoped-arenas-design.md)
+at the new marking cost. Start with a single compiler-proven loop and
+allocation allowlist. Reject escapes at stores and validate at all exits,
+including panic, yield and interrupt, before bulk reset. Force an older
+holder, callback and retained result in negative tests. Stop if binarytrees
+gains **both** <3% instructions and <8% quiet time. Check Merkle trees,
+JSON and LRU for displaced work.
+
+## 13
+
+`93fdd9c70` landed per-class tops and native inline small arrays. Three
+distinct experiments remain: hoist marker TLS where no VM swap is possible;
+inline eligible tuple births with exact header/hash and rooting; cache a
+top across adjacent same-class births. Inspect `gc_mark.c`, `gc_young_alloc.h`
+and `src/include/bender-native-alloc.h`. Publish before any slow path, poll,
+GC, callback or exit; reload after reentry. Force a page boundary between
+births. Compare disassembly, allocation counters and VM values with
+`test-gc-alloc-fast-parity`, `test-gc-young-pages`, `test-run-vm-inline`
+and matched tree/JSON counters. Keep each experiment independently reversible.
