@@ -22,7 +22,7 @@ def main(out):
                               text=True, check=True, timeout=120)
 
     cc = shlex.split(os.environ.get("CC", "cc"))
-    for case in ["test-auto-jit", "test-auto-jit-race"]:
+    for case in ["test-auto-jit", "test-auto-jit-race", "test-direct-loop"]:
         call([*cc, "-O2", "-std=c99", "-ffp-contract=off", "-frounding-math",
               "-Isrc/include", "-Isrc/conf", f"test/c/{case}.c", "build/libbender.a",
               "-lm", "-lpthread", "-ldl", "-o", out / case])

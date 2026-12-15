@@ -30,9 +30,18 @@ static void aj_slot(AJEmitter *p, unsigned s, int store) {
 static void aj_math(AJEmitter *p, unsigned op, unsigned a, unsigned b, unsigned c, int immediate) {
     static const uint32_t ops[] = {0x1e602800, 0x1e603800, 0x1e600800};
     if (immediate) {
-        /* MOVZ/MOVN W9, #imm16; SCVTF D16, W9. An int8 converts exactly. */
-        *(*p)++ = c < 128 ? 0x52800009u | (c << 5) : 0x12800009u | ((255u - c) << 5);
-        *(*p)++ = 0x1e620130u;
+        /* FMOV D16,#imm for directly representable small integers.
+         * Else MOVZ/MOVN W9,#imm16; SCVTF D16,W9. Both are exact. */
+        unsigned magnitude = c < 128 ? c : 256u - c;
+        if (magnitude && magnitude <= 31) {
+            unsigned power = 31u - (unsigned)__builtin_clz(magnitude);
+            unsigned fpimm = (c >= 128 ? 128u : 0u) | (((power + 7u) & 7u) << 4)
+                           | ((magnitude << (4u - power)) & 15u);
+            *(*p)++ = 0x1e601010u | (fpimm << 13);
+        } else {
+            *(*p)++ = c < 128 ? 0x52800009u | (c << 5) : 0x12800009u | ((255u - c) << 5);
+            *(*p)++ = 0x1e620130u;
+        }
         c = 16;
     }
     *(*p)++ = ops[op] | (c << 16) | (b << 5) | a;

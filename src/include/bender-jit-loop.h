@@ -1,0 +1,52 @@
+/* AI-authored direct JIT experiment: called at a taken backedge target,
+ * after its VM poll. No PC translation table or secondary IR. */
+#ifndef BENDER_JIT_LOOP_H
+#define BENDER_JIT_LOOP_H
+BENDER_API void bender_auto_jit_bind_loop(int (*)(BenderFuncDef *, Bender *),
+                                         int (*)(const uint32_t *, unsigned, unsigned, Bender *));
+static uint64_t aj_loop_entries, aj_loop_ops;
+static void aj_loop_report(void) {
+    fprintf(stderr, "direct-loop: entries=%llu ops=%llu\n",
+            (unsigned long long)AJ_READ(aj_loop_entries), (unsigned long long)AJ_READ(aj_loop_ops));
+}
+static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,
+                                                     unsigned slots, Bender *frame, unsigned id) {
+    /* Never cross the original latch. target[n] is still in the function
+     * and is matched as part of the plan, but is always executed by the VM.
+     * A breakpoint bit makes an opcode fail this full-byte match. */
+    unsigned n = 0;
+    while (n < distance && n < AJ_OPS) {
+        switch (target[n] & 255u) {
+            case JOP_ADD: case JOP_SUBTRACT: case JOP_MULTIPLY:
+            case JOP_ADD_NUM: case JOP_SUBTRACT_NUM: case JOP_MULTIPLY_NUM:
+            case JOP_ADD_IMMEDIATE: case JOP_SUBTRACT_IMMEDIATE: case JOP_MULTIPLY_IMMEDIATE:
+                ++n;
+                continue;
+            default: break;
+        }
+        break;
+    }
+    return n >= 16 && aj_prepare(target, n, slots, slots, frame, 1, id);
+}
+static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
+    if (distance < 16 || slots > 8) return 0;
+    /* Select a slot without scanning the block. A collision can only cost
+     * admission: the complete words and exit boundary must still match. */
+    unsigned id = ((target[0] ^ target[AJ_MIN_OPS - 1]) * UINT32_C(2654435761)) >> 29;
+    AJPlan *p = aj_plans + id;
+    if (__atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE) != AJ_READY) {
+        if (!aj_prepare_loop(target, distance, slots, frame, id)) return 0;
+    }
+    /* All live-ins, including loop-carried temporaries, are checked as
+     * boxed inputs, regardless of their entry types in earlier iterations. */
+    if (!p->loop || p->len > distance || p->slots != slots ||
+        memcmp(target, p->words, (p->len + 1) * sizeof(*target)) ||
+        !aj_guard(p->inputs, frame, 1)) return 0;
+    int completed = aj_execute(p, frame);
+    if (completed && aj_reporting) {
+        AJ_COUNT(aj_loop_entries);
+        __atomic_fetch_add(&aj_loop_ops, (uint64_t)completed, __ATOMIC_RELAXED);
+    }
+    return completed;
+}
+#endif

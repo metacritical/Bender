@@ -5,6 +5,7 @@
 #include <math.h>
 #include <fenv.h>
 #if defined(BENDER_DIRECT_JIT)
+#define aj_translate(w,n,a,s,i,d,c) aj_encode(w,n,a,s,i,d,c,0)
 #pragma STDC FENV_ACCESS ON
 static uint32_t seed = 1776;
 static uint32_t draw(void) { return seed = seed * 1664525u + 1013904223u; }

@@ -2742,14 +2742,14 @@ vm_native_slow:
     VM_OP(JOP_JUMP)
     vm_backedge_poll(DS <= 0);
     vm_profile_edge(1);
-    pc += DS;
+    vm_jump_to(DS);
     vm_next();
 
     VM_OP(JOP_JUMP_IF)
     if (bender_truthy(stack[A])) {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     } else {
         vm_profile_edge(0);
         pc++;
@@ -2763,7 +2763,7 @@ vm_native_slow:
     } else {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     }
     vm_next();
 
@@ -2771,7 +2771,7 @@ vm_native_slow:
     if (bender_checktype(stack[A], BENDER_NIL)) {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     } else {
         vm_profile_edge(0);
         pc++;
@@ -2785,7 +2785,7 @@ vm_native_slow:
     } else {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     }
     vm_next();
 
@@ -4906,6 +4906,9 @@ void bender_deinit_for_exit(void) {
 
 static void bender_deinit_impl(int for_exit) {
     bender_vm.auto_jit_entry = NULL;
+#ifdef BENDER_JIT_LOOP_PROBE
+    bender_vm.auto_jit_loop = NULL;
+#endif
     bender_native_activation_v2_deinit(); BN_VM_END();
     bender_poll_v2_generation_clear();
 #ifdef BENDER_ALLOC_COUNT

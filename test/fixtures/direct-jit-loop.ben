@@ -1,0 +1,40 @@
+# AI-authored running-loop witnesses. One invocation, 17 or nine arithmetic
+# PCs per iteration, then the VM's comparison, branch/poll and return.
+(defn work [seed n]
+  (var x seed)
+  (var i 0)
+  (while true
+    (set x (+ (- (+ (- (+ (- (+ (- x 1) 2) 3) 4) 5) 6) 7) 8))
+    (set x (- (+ (- (+ (- (+ (- (+ x 8) 7) 6) 5) 4) 3) 2) 1))
+    (++ i)
+    (when (>= i n) (break)))
+  (assert (= x (+ seed (* n 8))))
+  x)
+
+(defn short-work [seed n]
+  (var x seed)
+  (var i 0)
+  (while true
+    (set x (+ (- (+ (- (+ (- (+ (- x 1) 2) 3) 4) 5) 6) 7) 8))
+    (++ i)
+    (when (>= i n) (break)))
+  x)
+
+(def mode (os/getenv "DIRECT_CASE"))
+(case mode
+  "cross" (printf "%.0f" (work 4294963200 1024))
+  "short" (print (short-work 0 4096))
+  "measure-short" (print (short-work 0 1000000))
+  "profile" (do
+    (debug/profile-start)
+    (def result (work 0 4096))
+    (debug/profile-stop)
+    (print result))
+  "quantum" (do
+    (ev/timeslice true)
+    (def done (ev/chan 2))
+    (ev/go (fn [] (ev/give done (work 1 100000))))
+    (ev/go (fn [] (ev/give done (work 2 20000))))
+    (print (ev/take done) ":" (ev/take done)))
+  "measure" (print (work 0 1000000))
+  (print (work 0 4096)))

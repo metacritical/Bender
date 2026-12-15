@@ -52,7 +52,7 @@ enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256 };
 typedef void (*AJLeaf)(Bender *);
 typedef struct {
     uint32_t words[AJ_OPS + 1];
-    unsigned inputs, dirty, len, arity, slots, calls;
+    unsigned inputs, dirty, len, arity, slots, calls, loop;
 #ifdef AJ_USE_C
     AJCLeaf run;
     void *backend_owner;
@@ -80,11 +80,12 @@ static uint64_t aj_compile_ns;
 
 /* Validate dataflow from numeric parameters. Only fixed-offset in-frame
  * loads/stores, signed byte constants, scalar arithmetic and return. */
-static int aj_translate(const uint32_t *w, unsigned n, unsigned arity, unsigned slots,
-                        unsigned *inputs, unsigned *writes, uint32_t *out) {
+static int aj_encode(const uint32_t *w, unsigned n, unsigned arity, unsigned slots,
+                     unsigned *inputs, unsigned *writes, uint32_t *out, unsigned loop) {
     unsigned live = 0, dirty = 0, used = 0;
     unsigned exp[8] = {8, 8, 8, 8, 8, 8, 8, 8};
     if (!n || n > AJ_OPS || slots > 8 || arity > slots) return 0;
+    if (loop) for (unsigned i = 0; i < slots; ++i) exp[i] = 32;
     AJEmitter emit = aj_begin(out);
     for (unsigned k = 0; k < n; ++k) {
         uint32_t v = w[k], op;
@@ -102,7 +103,7 @@ static int aj_translate(const uint32_t *w, unsigned n, unsigned arity, unsigned 
         }
         unsigned a = (v >> 8) & 255u, b = (v >> 16) & 255u, c = v >> 24;
         if (a >= slots || b >= slots || (!immediate && c >= slots)) return 0;
-        /* |arg| <= 2^8 at entry. Prove all intermediate boxes stay finite,
+        /* |arg| <= 2^8 at leaf entry, 2^32 for a loop. Bound intermediates,
          * including round-to-nearest at the representable power-of-two
          * bound. This admits long chains without speculative partial writes. */
         unsigned rhs = immediate ? 7 : exp[c];
@@ -120,8 +121,8 @@ static int aj_translate(const uint32_t *w, unsigned n, unsigned arity, unsigned 
         live |= (1u << a) | used;
         dirty |= 1u << a;
     }
-    if ((w[n] & 255u) != JOP_RETURN || (w[n] >> 8) >= slots ||
-        !(live & (1u << (w[n] >> 8)))) return 0;
+    if (!loop && ((w[n] & 255u) != JOP_RETURN || (w[n] >> 8) >= slots ||
+                  !(live & (1u << (w[n] >> 8))))) return 0;
     if (writes) *writes = dirty;
     for (unsigned s = 0; dirty; ++s, dirty >>= 1) {
         if (dirty & 1u) aj_slot(&emit, s, 1);
@@ -152,41 +153,46 @@ static AJLeaf aj_seal(const uint32_t *code, size_t bytes) {
 }
 #endif
 
-static int aj_enter(BenderFuncDef *d, Bender *slots) {
-    if (d->bytecode_length <= AJ_MIN_OPS || d->bytecode_length > AJ_OPS + 1 ||
-        (unsigned)d->slotcount > 8 || (unsigned)d->arity > (unsigned)d->slotcount ||
-        d->min_arity != d->arity || d->max_arity != d->arity ||
-        d->environments_length || d->defs_length || d->constants_length || d->named_args_count ||
-        (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
-                     BENDER_FUNCDEF_FLAG_NAMEDARGS | BENDER_FUNCDEF_FLAG_STRUCTARG))) return 0;
-    const uint32_t *w = d->bytecode;
-    unsigned n = (unsigned)d->bytecode_length - 1, arity = (unsigned)d->arity;
-    if ((w[n] & 255u) != JOP_RETURN) return 0;
-    uint32_t hash = w[0] * UINT32_C(2654435761) + w[n-1] * UINT32_C(2246822519) + n;
-    unsigned id = hash >> 29;
-    unsigned phase = __atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE);
-    if (phase != AJ_READY && (phase != AJ_EMPTY || AJ_READ(aj_blocked))) return 0;
-    AJPlan *p = phase == AJ_READY ? aj_plans + id : aj_warm + id;
-    uint32_t code[AJ_CODE_WORDS];
-    size_t size = (n + 1) * sizeof(*w);
-    if (p->len != n || p->arity != arity || p->slots != (unsigned)d->slotcount ||
-        memcmp(w, p->words, size)) {
-        /* Never evict or make published code writable again. */
-        unsigned inputs, writes;
-        if (p->run || !aj_translate(w, n, arity, d->slotcount, &inputs, &writes, code)) return 0;
-        memcpy(p->words, w, size);
-        p->len = n; p->arity = arity; p->slots = d->slotcount;
-        p->inputs = inputs; p->dirty = writes; p->calls = 0;
-    }
-    /* The plan's finite-intermediate proof assumes |input| <= 256. */
-    for (unsigned bits = p->inputs, s = 0; bits; bits >>= 1, ++s) {
-        if ((bits & 1u) && (slots[s].u64 & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x4070000000000000)) {
+static inline int aj_guard(unsigned bits, Bender *slots, unsigned loop) {
+    const uint64_t limit = loop ? UINT64_C(0x41f0000000000000) : UINT64_C(0x4070000000000000);
+    for (; bits; bits &= bits - 1) {
+        unsigned s = (unsigned)__builtin_ctz(bits);
+        if ((slots[s].u64 & UINT64_C(0x7fffffffffffffff)) > limit) {
             if (aj_reporting) AJ_COUNT(aj_misses);
             return 0;
         }
     }
-    if (!aj_fp_default()) return 0;
-    if (!p->run) {
+    return aj_fp_default();
+}
+
+static void aj_note_entry(void) {
+    AJ_COUNT(aj_entries);
+    if (!pthread_equal(aj_owner, pthread_self())) {
+        AJ_COUNT(aj_worker_entries);
+        if (!aj_counted_worker) { aj_counted_worker = 1; AJ_COUNT(aj_workers); }
+    }
+}
+
+/* Only a cold plan needs encoder storage or thread-local warmup state. */
+static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, unsigned arity,
+                                                unsigned count_slots, Bender *slots, unsigned loop,
+                                                unsigned id) {
+    unsigned phase = __atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE);
+    if (phase != AJ_EMPTY || AJ_READ(aj_blocked)) return 0;
+    AJPlan *p = aj_warm + id;
+    uint32_t code[AJ_CODE_WORDS];
+    size_t size = (n + 1) * sizeof(*w);
+    if (p->len != n || p->arity != arity || p->slots != count_slots || p->loop != loop ||
+        memcmp(w, p->words, size)) {
+        /* Never evict or make published code writable again. */
+        unsigned inputs, writes;
+        if (p->run || !aj_encode(w, n, arity, count_slots, &inputs, &writes, code, loop)) return 0;
+        memcpy(p->words, w, size);
+        p->len = n; p->arity = arity; p->slots = count_slots; p->loop = loop;
+        p->inputs = inputs; p->dirty = writes; p->calls = 0;
+    }
+    if (!aj_guard(p->inputs, slots, loop)) return 0;
+    {
         if (++p->calls < AJ_HOT) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
@@ -198,7 +204,7 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
             ? aj_c_compile(source, &p->backend_owner) : NULL;
 #else
         unsigned inputs;
-        int count = aj_translate(p->words, n, arity, p->slots, &inputs, NULL, code);
+        int count = aj_encode(p->words, n, arity, p->slots, &inputs, NULL, code, loop);
         AJLeaf codeptr = count ? aj_seal(code, (size_t)count * sizeof(*code)) : NULL;
 #endif
         if (aj_reporting)
@@ -214,6 +220,10 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
         AJ_COUNT(aj_published);
         __atomic_store_n(&aj_phase[id], AJ_READY, __ATOMIC_RELEASE);
     }
+    return 1;
+}
+
+static inline int aj_execute(AJPlan *p, Bender *slots) {
 #ifdef AJ_USE_C
     /* Use actual double objects in generated C, not a type-punned VM
      * frame. No pointer, cell or object from the VM crosses this ABI. */
@@ -230,15 +240,33 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
 #else
     p->run(slots);
 #endif
-    if (aj_reporting) {
-        AJ_COUNT(aj_entries);
-        if (!pthread_equal(aj_owner, pthread_self())) {
-            AJ_COUNT(aj_worker_entries);
-            if (!aj_counted_worker) { aj_counted_worker = 1; AJ_COUNT(aj_workers); }
-        }
-    }
-    return (int)n; /* materialized frame; the original VM RETURN still runs */
+    if (aj_reporting) aj_note_entry();
+    return (int)p->len; /* materialized frame, resume at first unexecuted PC */
 }
+
+static int aj_enter(BenderFuncDef *d, Bender *slots) {
+    if (d->bytecode_length <= AJ_MIN_OPS || d->bytecode_length > AJ_OPS + 1 ||
+        (unsigned)d->slotcount > 8 || (unsigned)d->arity > (unsigned)d->slotcount ||
+        d->min_arity != d->arity || d->max_arity != d->arity ||
+        d->environments_length || d->defs_length || d->constants_length || d->named_args_count ||
+        (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
+                     BENDER_FUNCDEF_FLAG_NAMEDARGS | BENDER_FUNCDEF_FLAG_STRUCTARG))) return 0;
+    unsigned n = (unsigned)d->bytecode_length - 1;
+    if ((d->bytecode[n] & 255u) != JOP_RETURN) return 0;
+    const uint32_t *w = d->bytecode;
+    unsigned id = (w[0] * UINT32_C(2654435761) + w[n-1] * UINT32_C(2246822519) + n) >> 29;
+    AJPlan *p = aj_plans + id;
+    if (__atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE) != AJ_READY) {
+        if (!aj_prepare(w, n, d->arity, d->slotcount, slots, 0, id)) return 0;
+    }
+    if (p->loop || p->len != n || p->arity != (unsigned)d->arity || p->slots != (unsigned)d->slotcount ||
+        memcmp(w, p->words, (n + 1) * sizeof(*w)) || !aj_guard(p->inputs, slots, 0)) return 0;
+    return aj_execute(p, slots);
+}
+
+#if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
+#include <bender-jit-loop.h>
+#endif
 
 static void aj_report(void) {
     fprintf(stderr, "auto-jit: compiled=%u entries=%llu guard-misses=%llu denied=%d workers=%u worker-entries=%llu backend=%s compile-ns=%llu\n",
@@ -255,6 +283,13 @@ static void bender_auto_jit_start(void) {
     if (report && !strcmp(report, "1")) { aj_reporting = 1; atexit(aj_report); }
     bender_auto_jit_bind(bender_config_current(), sizeof(BenderFuncDef),
                          offsetof(BenderFuncDef, bytecode), aj_enter);
+#if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
+    const char *loops = getenv("BENDER_JIT_LOOPS");
+    if (loops && !strcmp(loops, "1")) {
+        if (aj_reporting) atexit(aj_loop_report);
+        bender_auto_jit_bind_loop(aj_enter, aj_loop);
+    }
+#endif
 }
 #else
 #define bender_auto_jit_start() ((void)0)

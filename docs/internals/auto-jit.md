@@ -137,8 +137,48 @@ test a 32-bit runtime, compiler installation, OS page protection or speed.
 Native Linux i386 qualification requires a matching SSE2 compiler and C
 library (e.g. a compiler wrapper supplying `-m32 -msse2 -mfpmath=sse`).
 
-With
-`BENDER_JIT_REPORT=1` an auto launcher prints successful compilations, native
+On Apple Silicon with Rosetta, use a separate clean checkout and
+`make -j4 NATIVE_EXECUTORS=1 CC="$PWD/test/cc-macos-x64.sh" test-direct-jit`
+to compile the x86-64 bootstrap, runtime, launcher and AOT images. At
+`5b3bc2870` both ARM64 and Rosetta x86-64 passed 512 whole-frame checks,
+eight-thread publication, four worker routes and the image policy tests.
+This is execution evidence, not a native Intel throughput measurement.
+
+### AI-authored running-loop probe
+
+`DIRECT_JIT_LOOPS=1` builds an experimental source launcher and runtime.
+The additional callback is absent from ordinary builds. Even on that
+build `BENDER_JIT_LOOPS=1` is required to activate it. A taken backward
+branch first pays the original poll and remains responsible for scheduling.
+The hook at the target can execute 16–32 arithmetic instructions, stopping
+before any unsupported opcode or the latch. AOT, full profiling, stepping,
+breakpoints, hard-off and sandbox policy retain priority. On each entry
+the hook compares all words and the boundary, checks the slot count,
+checks live input bits (finite and at most 2^32 in magnitude) and rejects
+non-default FP controls. The bound propagation starts at exponent 32.
+No calls, memory effects outside the frame, backward jumps or safepoints
+occur in the block. A guard refusal writes nothing; success materializes
+every modified slot and advances to the first unexecuted PC.
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit test-direct-jit-loop
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-loop ARGS="--pairs 6 --out build/loop-cost-fresh"
+```
+
+The second command needs macOS `/usr/bin/time -l` and a fresh directory.
+It alternates on/off within the same probe binary, including process startup,
+disabling telemetry for measurement after counting real entries separately.
+ARM64 results on the one-million-iteration fixture: nine arithmetic PCs
+cost **+72.59%** instructions when rescanned each time, then **+15.39%**
+with cold compilation split out, ready-plan lookup before scanning and
+direct FP immediates. The current threshold excludes that case (−0.25%
+instructions, −0.41% peak RSS). Seventeen arithmetic PCs executed 999,744
+native blocks, **−14.30%** instructions, +0.14% peak RSS. Receipts:
+`build/loop-cost-{1,2,3}`. These are fixture results; broader coverage,
+off-build overhead and end-to-end gains remain to be measured. The probe
+does not compile a whole control-flow graph or skip VM polls.
+
+With `BENDER_JIT_REPORT=1` an auto launcher prints successful compilations, native
 entries, input guard misses, and platform denial at process exit. A strict
 no-JIT artifact has no such reporter.
 

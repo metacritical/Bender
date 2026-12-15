@@ -17,6 +17,10 @@ static volatile BenderAtomicInt execmem_forbidden;
 #ifdef BENDER_DIRECT_JIT
 typedef int (*BJEntry)(BenderFuncDef *, Bender *);
 static BJEntry execmem_compiler;
+#ifdef BENDER_JIT_LOOP_PROBE
+typedef int (*BJLoop)(const uint32_t *, unsigned, unsigned, Bender *);
+static BJLoop execmem_loop;
+#endif
 #endif
 
 /* Called before bender_init by hard-off launchers. No runtime enable API. */
@@ -34,13 +38,31 @@ int bender_execmem_permitted(void) {
 }
 
 void bender_execmem_init_vm(void) {
+#ifdef BENDER_JIT_LOOP_PROBE
+    bender_vm.auto_jit_loop = NULL;
+#endif
 #ifdef BENDER_DIRECT_JIT
     bender_vm.auto_jit_entry = bender_atomic_load(&execmem_forbidden) ? NULL :
                                __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
+#ifdef BENDER_JIT_LOOP_PROBE
+    if (bender_vm.auto_jit_entry)
+        bender_vm.auto_jit_loop = __atomic_load_n(&execmem_loop, __ATOMIC_ACQUIRE);
+#endif
 #else
     bender_vm.auto_jit_entry = NULL;
 #endif
 }
+
+#if defined(BENDER_JIT_LOOP_PROBE) && defined(BENDER_DIRECT_JIT)
+/* AI-authored opt-in diagnostic. The leaf compiler has already checked
+ * its runtime ABI. A different launcher may not replace its loop hook. */
+BENDER_API void bender_auto_jit_bind_loop(BJEntry owner, BJLoop loop) {
+    if (!owner || !loop || bender_vm.auto_jit_entry != owner || !bender_execmem_permitted()) return;
+    BJLoop empty = NULL;
+    __atomic_compare_exchange_n(&execmem_loop, &empty, loop, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+    bender_execmem_init_vm();
+}
+#endif
 
 BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
                                      int (*entry)(BenderFuncDef *, Bender *)) {

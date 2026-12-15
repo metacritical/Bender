@@ -217,6 +217,29 @@ static inline int bj_leaf_head(uint32_t op) {
 #else
 #define vm_auto_jit_leaf() ((void)0)
 #endif
+
+/* AI-authored loop experiment. Only taken backedges after their original
+ * poll and profile hook. Leave the entire target to AOT when attachment
+ * is pending; no VM locals are borrowed across a call or allocation. */
+#if defined(BENDER_JIT_LOOP_PROBE) && defined(BJ_NOT_STEPPING)
+#ifdef BENDER_NATIVE_EXECUTORS
+#define BJ_NO_PENDING_AOT (!native_here)
+#else
+#define BJ_NO_PENDING_AOT 1
+#endif
+#define vm_jump_to(offset) do { \
+    int32_t delta_ = (offset); \
+    pc += delta_; \
+    if (delta_ <= -16 && bender_vm.auto_jit_loop && BJ_NO_PENDING_AOT && \
+        !func->def->native_code && bj_leaf_head(*pc) && !bender_vm.profile_table && \
+        !bender_vm.sandbox_flags && !bender_native_force_deopt && BJ_NOT_STEPPING && \
+        !fiber->stack_overflowed && !(func->gc.flags & BENDER_FUNCFLAG_TRACE) && \
+        !(fiber->flags & BENDER_FIBER_BREAKPOINT) && (unsigned)func->def->slotcount <= 8) \
+        pc += bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
+} while (0)
+#else
+#define vm_jump_to(offset) (pc += (offset))
+#endif
 #define vm_attach_next() vm_native_attach(); vm_auto_jit_leaf(); vm_next()
 #define vm_attach_pcnext() vm_native_reenter(); vm_pcnext()
 /* Every taken jump polls on a backward offset, as before; it also probes. */
