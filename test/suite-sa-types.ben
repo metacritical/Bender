@@ -1,0 +1,105 @@
+# AI-authored: compare the S2 signature report with values from the VM.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def temp-dir (or (os/getenv "TMPDIR") (os/getenv "TEMP") "/tmp"))
+(def root (scratch-dir (string temp-dir "/bender-sa-types")))
+(def tools (or (os/getenv "BENDER_TOOLS") (string (os/cwd) "/tools")))
+(def child-env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_SA_TYPES_REPORT" "2"}))
+
+(defn run [args]
+  (def out (string root "/stdout"))
+  (with [file (file/open out :w)]
+    (def status (os/execute [(dyn :executable) ;args] :ep (merge @{} child-env {:out file})))
+    (assert (= 0 status) (string "subprocess succeeded: " args)))
+  (string/trim (slurp out)))
+
+(defn check [probe source vm-output params ret compatible]
+  (def file (string root "/" probe ".ben"))
+  (spit file source)
+  (assert (= vm-output (run [file])) (string probe ": VM values"))
+  (def report (run [(string tools "/callgraph.ben") file]))
+  (def line (find (fn [s] (and (string/has-prefix? "sa-types2-def " s)
+                              (string/find " candidate params=" s)))
+                  (string/split "\n" report)))
+  (def suffix (string (when params (string/format " params=%j" params))
+                      (string/format " ret=%j abi-compatible=%s" ret compatible)))
+  (assert (and line (string/has-suffix? suffix (string/trimr line)))
+          (string probe ": expected" suffix ", got " line))
+  (assert (string/find (string " abi2-compatible=" (if (= "true" compatible) 1 0) " ") report)
+          (string probe ": count agrees with the per-def verdict")))
+
+# Cover both tail and ordinary constructor calls. The abstract class is
+# shared across all kinds, including the integer kind in tvec/new.
+(each [probe body] [["double-array" "(double-array n)"]
+                   ["float-array" "(let [v (float-array n)] v)"]
+                   ["tvec-new" "(tvec/new :s32 n)"]]
+  (check probe (string "(defn candidate [n] " body ")\n"
+                       "(printf \"%j\" (type (candidate 1)))\n")
+         ":core/tvec" @[@[:number]] @[:core/tvec] "false"))
+
+(check "boxed-array"
+       "(defn candidate [n] (array/new n))\n(printf \"%j\" (type (candidate 1)))"
+       ":array" @[@[:number]] @[:array] "true")
+
+(check "typed-vector-param"
+       ``
+       (defn candidate [v] (length v))
+       (def typed (double-array 1))
+       (printf "%j %j" (candidate typed) (type typed))
+       ``
+       "1 :core/tvec" @[@[:core/tvec]] @[:number] "false")
+
+(check "u64-singleton"
+       "(defn candidate [n] (int/u64 n))\n(printf \"%j\" (type (candidate 1)))"
+       ":core/u64" @[@[:number]] @[:u64] "false")
+
+(check "nil-param"
+       "(defn candidate [x] x)\n(printf \"%j\" (candidate nil))"
+       "nil" @[@[:nil]] @[:nil] "false")
+
+(check "nil-return"
+       "(defn candidate [x] nil)\n(printf \"%j\" (type (candidate 1)))"
+       ":nil" @[@[:number]] @[:nil] "true")
+
+(check "mixed-param"
+       "(defn candidate [x] :ok)\n(printf \"%j %j\" (candidate 1) (candidate :atom))"
+       ":ok :ok" @[@[:keyword :number]] @[:keyword] "false")
+
+(check "mixed-return"
+       "(defn candidate [flag] (if flag 1 nil))\n(printf \"%j %j\" (type (candidate true)) (type (candidate false)))"
+       ":number :nil" nil @[:nil :number] "false")
+
+(check "mixed-containers"
+       ``
+       (defn candidate [flag] (if flag (double-array 1) (array/new 1)))
+       (printf "%j %j" (type (candidate true)) (type (candidate false)))
+       ``
+       ":core/tvec :array" nil @[:array :core/tvec] "false")
+
+(check "unknown-tail"
+       "(defn candidate [f flag] (if flag 1 (f)))\n(printf \"%j\" (candidate (fn [] :opaque) false))"
+       ":opaque" nil :top "false")
+
+# A named walk edge can still point to the old function after a set.
+# Preserve the known numeric path, but don't claim a singleton return.
+(check "mutable-binding"
+       ``
+       (var make (fn make [n] n))
+       (defn candidate [flag] (if flag 1 (make 2)))
+       (set make (fn [n] :changed))
+       (printf "%j" (candidate false))
+       ``
+       ":changed" nil :top "false")
+
+(check "rebound-vector-constructor"
+       ``
+       (var double-array double-array)
+       (defn candidate [n] (double-array n))
+       (def before (type (candidate 1)))
+       (set double-array array/new)
+       (printf "%j %j" before (type (candidate 1)))
+       ``
+       ":core/tvec :array" @[@[:number]] :top "false")
+
+(end-suite)

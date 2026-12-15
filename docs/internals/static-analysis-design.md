@@ -425,6 +425,35 @@ TOP callee ⇒ destination TOP + §4.5 escape for reachable values).
 Hints: candidates only (§3); `pfixed` freezing remains solely in the
 legacy `infer.ben` path until consumers switch.
 
+### 5.7 S2 diagnostic report
+
+The agent-implemented first slice reports the runtime class `:core/tvec`
+for `double-array`, `float-array`, and `tvec/new`. These vectors have no
+boxed-array allocation-site summary in S2. Vector kinds and element
+reads are still unmodeled. A mutable constructor binding does not inherit
+the core constructor's class from its name. Resolved function calls
+contribute only when the walk and S1 agree on a singleton target; an
+unresolved tail call contributes TOP to the return, and `retn` adds `:nil`.
+
+With `BENDER_SA_TYPES_REPORT=1`, the `sa-types2` summary separates
+singleton, mixed, and unknown classes. `abi2-compatible` (formerly
+`abi2-ready`) counts complete-analysis signatures with a nonempty,
+fixed-arity frame and singleton classes supported by the Tier-A boundary
+types. For example, `:nil` can be returned but cannot be passed, while
+`:core/tvec` and `:u64` do not qualify in either position. Duplicate and
+dynamically tainted definitions are excluded from this count.
+`BENDER_SA_TYPES_REPORT=2` also prints each definition's class sets and
+boundary verdict. These are flow-insensitive summaries of modeled sites:
+slot reuse can widen them, and coverage of captures, mutation, and callers
+outside the analyzed image remains incomplete. A compatible signature
+does not establish legal lowering or eliminate any native guard.
+
+Run the agent-authored VM comparisons from the checkout root:
+
+```sh
+BENDER_TOOLS="$PWD/tools" ./build/bender test/suite-sa-types.ben < /dev/null
+```
+
 ## 6. Pipeline, facts format, publication, budgets
 
 ### 6.1 Placement and gensym discipline
