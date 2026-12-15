@@ -2,7 +2,7 @@
  * sees another's VM frames. All contend for the same immutable code slot. */
 #include <bender-auto-jit.h>
 #include <assert.h>
-#ifdef BENDER_AUTO_JIT_MAC
+#ifdef BENDER_DIRECT_JIT
 enum { THREADS = 8 };
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gate = PTHREAD_COND_INITIALIZER;
@@ -26,11 +26,13 @@ static void *worker(void *unused) {
     unsigned hits = 0;
     for (unsigned i = 0; i < 65536; ++i) {
         Bender s[3];
-        s[0].number = i % 64; s[1].number = 0.5; s[2].number = -1;
+        s[0] = bender_wrap_number(i % 64);
+        s[1] = bender_wrap_number(0.5);
+        s[2] = bender_wrap_number(-1);
         if (aj_enter(&d, s)) {
             ++hits;
-            assert(s[2].number == i % 64 + 4);
-        } else assert(s[2].number == -1);
+            assert(bender_unwrap_number(s[2]) == i % 64 + 4);
+        } else assert(bender_unwrap_number(s[2]) == -1);
     }
     assert(hits > 0);
     /* The colliding shape must not execute the old instructions. */
