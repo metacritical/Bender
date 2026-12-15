@@ -139,11 +139,11 @@ Dependency order (2026-12-14):
 
 **G1 Step 5.5 — minor tenuring.** AI-authored work on `perf/gc-g1-step55`,
 in `/private/tmp/bender-pgo-admission`, based on local `master` `7fdc7aa3c`.
-First pin cursor closure, refill, and survivor identity in the young-page
-fixture. Then wire aging and exact promotion for plain-fiber pages, followed
-by aging of sweepable listed objects and remembered-log filtering. Retain the
-Step 5.4 fallback for non-generational and inexact sweeps. Qualify with the
-verifier and ASan suites, GC kill-switch, K4/K5, a GCC build, and matched
+The candidate combines Opus-authored `ccec31a9c` with the cursor baseline
+at `71b6d8815`. Fixture `68be52fa1` checks cursor closure, promotion and
+remembered-set removal after a late child survives solely through its
+parent. All eight arena / stamp-log / generational combinations passed.
+Qualify with the verifier and ASan suites, GC kill-switch, K4/K5, a GCC build, and matched
 instructions/RSS before review and integration.
 
 After 5.5, finish the Goose sequence above, starting with 5.6 and 5.7.

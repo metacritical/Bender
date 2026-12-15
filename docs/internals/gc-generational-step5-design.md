@@ -590,7 +590,8 @@ The order is unchanged from the nursery note 6.4:
    - marked and tenurable: AGED clear, so set AGED and keep; AGED set, so
      **tenure** it (4.5);
    - marked and never-old: keep it, as today.
-   Objects the sweep may not free (foreign, mixed) are untouched.
+   The implementation differs for marked objects on a swept list (C.14,
+   item 3): the owner filter controls freeing, not aging.
 4. The end-of-minor filter (3.3), then `bender_stamp_log_end`, then Step 3's
    finalizer drain when Step 3 lands.
 
@@ -1675,6 +1676,26 @@ Commands and raw receipts are in
    slots one more minor, which with the 8 MiB plain-fiber nursery of the
    base trigger doubles the nursery's residency. 5.6's smaller nursery is
    the intended fix.
+
+#### Independent fixture on the integrated candidate
+
+The AI-authored fixture at `68be52fa1` exercises the page path in
+addition to the listed-object test. A live array shares a page with a
+dead sibling that owns spilled storage. After a minor, syncing the sealed
+cursor leaves the extent and block count unchanged. The next native bump
+must decline. A child then born into the next generation of allocations
+has only the parent as a root. The second minor tenures and remembers the
+parent, the third tenures the child and removes the parent from the log,
+and a major preserves both identities and values. All eight combinations
+of arena, stamp logging, and generational collection passed; the disabled
+build checks reachability without imposing the new aging policy.
+
+The active `bender_sweep_fiber_owned` path delegates to
+`bender_sweep_proc_owned` for the collecting fiber only. The old census
+loop in that function is disabled. `bender_gen_minor_begin` is passed
+false for proc and strict fibers; a global minor walks only global lists.
+The broader rule in item 3 therefore does not age a live proc's lists
+when another fiber collects.
 
 ## Appendix B. Changelog
 
