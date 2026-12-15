@@ -766,3 +766,15 @@ The tests in §8.3 include the following comparisons:
   headroom and any `math/fma` site before admission. With one byte left
   until major pressure, the FMA case collects after publishing `0 1 0`
   and before the call poll, with the last record lookup saved at PC 3.
+* At `a09c3721b` the AI-run 1,000-step N-body probe showed all six
+  strips admitted but zero exits from the first `advance` nest. The
+  conservative logical bound (`argc + 8`) exceeded its physical slack.
+  For C-only sites use the largest argument count, including FMA, plus
+  `BENDER_FRAME_SIZE`; retain the nested bound for Bender calls. The
+  tracked probe now requires both outer `advance` strips to execute
+  1,000 times each and compares the two energy lines byte for byte.
+* With `BENDER_NATIVE_TVEC=1`, `early-vector` exposed another elided
+  growth: `CALL_I` on a tvec physically pushes its argument in the VM.
+  At capacity 15 the native ladder skipped the collection at the next
+  `PUT`. Refuse fused abstract calls without argument room before the
+  poll. The observer checks the committed field value 7 and one credit.

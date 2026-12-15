@@ -1,5 +1,8 @@
 #!/bin/sh
 # AI-authored light-frame GC check; the runtime may be built in another tree.
+# NATIVE_EXECUTORS=1 BENDER_RUNTIME_BUILD=/path/to/build BENDER_AOT_TEST_ROOT=/path/to/scratch \
+#   timeout 40s sh test/suite-native-record-light-gc.sh </dev/null
+# Use BENDER_RECORD_LIGHT_GC_TOOLS=/path/to/a09c3721b/tools for the parent failure.
 set -eu
 : "${BENDER_AOT_TEST_ROOT:?set a private scratch root}"
 root=$(mktemp -d "$BENDER_AOT_TEST_ROOT/native-record-light-gc-XXXXXXXX")
@@ -18,7 +21,7 @@ set -- "-DNATIVE_EXECUTOR_C=\"$root/generated/native.c\""
 for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     INDEX:index-before-store CALL:call-before-store INTO:call-into-store \
     PUSH_INTO:push-into-store LEAF:next-field-value \
-    MKARR:mkarr-before-store LEN_MKARR:len-mkarr-before-store; do
+    MKARR:mkarr-before-store LEN_MKARR:len-mkarr-before-store FILLED:filled-before-store; do
     label=${entry%%:*}
     name=${entry#*:}
     id=$(awk -v name="$name" '$1 == "native-executor" && $3 == name && $4 == "light" {print $2}' "$root/emit.log")
