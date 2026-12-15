@@ -139,7 +139,7 @@ macro's effect cannot be proved without another expansion.
 `6d117e3d1` (`bede25523` staged) tags retained expansions by position,
 widens unresolved nested user macros, and handles missing/misaligned
 records. The two examples above now report TOP. The staged tree passed
-432 CFA, 260 type and 31 facts checks under verification. **Still held:**
+432 CFA, 260 type and 31 facts checks under verification. At that revision
 independent AI review reproduced three more `42 99` false singletons.
 Use `ambient-macro-rebind` with a callback that calls the handler on 99:
 `(compwhen true (defrecord handler [value]))` (read `:value` on return);
@@ -147,6 +147,18 @@ a macro-built 64-bucket pattern with `:keys`, `:as` and an executable
 `:or` default on `:as` whose iteration order changes on rebuild; and
 `(keyword "keys\x00")`, which the compiler treats as `:keys`. Do not
 infer compiler iteration order from a rehashed analysis form.
+
+`c5ca4d24b` now reports TOP on all three. It checks stock binding and
+scope macros by identity, considers all possibly applicable defaults
+and widens ambiguous embedded-NUL markers. No macro is rerun. Unused
+defaults and lexical controls retain their singletons. The AI-run CLI
+probes printed `42 99`; CFA 447, types 260, facts 31 and destructuring
+13 passed normally and under verification with the `583e03b40` runtime.
+The earlier optimized `91c245a11` passed 542 byte-identical goldens vs
+`583e03b40`, linalg freshness and identity (84 descriptors), entry cost,
+VM-inline, GCC amalgamation and verified analysis. The focused golden
+attempt at `c5ca4d24b` timed out. Repeat the full gate there before
+attributing either the earlier results or mask performance to it.
 
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,

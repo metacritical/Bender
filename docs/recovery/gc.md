@@ -229,6 +229,23 @@ alone. Repeat uninstrumented 100K/200K/400K, wave and density pairs.
 Scoped-mode, TSan full/global/narrow, four young-page ASan variants and
 promotion route/aging/gate passed on `f92f1dfee`.
 
+**Worker headroom candidate.** `7a0f89400` records five AI-run rounds
+at `16c954d7a`. All 35 cases passed. Median 200K peak MiB: standard
+76.25, producer poll 26.39, fixed 64 builds 27.56, remaining headroom
+128 tasks 28.03. The last retired 0.46–1.69% fewer instructions than
+standard in each pair. Fixed 64 had one +3.42% pair. All seven arms
+delivered a message, fired a timer and received `:lane-stop` with 512
+tasks still runnable. These probes exercise the stalled-queue escape.
+
+`b6c6b5a20` combines that headroom with the PID repair below. An active
+batch can finish past the limit. `make NATIVE_EXECUTORS=1 test-k5-inbox
+</dev/null` uses Perl and bounds both the simple and FIFO cases to 20 s.
+At `-O0` the worker completed 4,096 affinity spawns ahead of the ping;
+the peak queue reached 639 vs 4,607 in the historical control. Both
+stopped at 512. This proves progress for this workload, not latency.
+Require uninstrumented paired counters vs both baselines, the sanitizer
+and full-suite checks, and the routed and density major-count gates.
+
 **Early spawn panic, AI-authored follow-up on `16c954d7a`.** `17d2710fa`
 reproduces a leaked proc root on PID exhaustion and delays rooting until
 allocation succeeds. Exhaustion unlocks the shard before raising, with

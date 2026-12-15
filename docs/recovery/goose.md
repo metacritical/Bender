@@ -306,6 +306,18 @@ and in verifier arenas 0/1; joint dispatch 27/27 and signed-zero AOT
 34/34 passed normally. This changes generated installer code: requalify
 goldens relative to `2b1570b71` and review other routes to raw targets.
 
+Independent AI review found the environment still exposed the rejected
+wrapper. An alias obtained via `curenv` before the definition and a lookup
+after it both returned 777. `455b738da` keeps the `native/<name>` C
+registry identity but omits that environment binding for entry wrappers
+needing boxed originals. The lexical installer picks the callable. Both
+lookups now fall back to `sq` and produce 2.25. Dispatch went from 29/30
+to 30/30. Plain and PGO coexistence, deopt, imports, cross-VM marshalling
+and a standalone embedding smoke passed. The non-entry and standalone
+bindings remain public. For manual AOT builds define `BENDER_AOT_NATIVE_INIT`
+on **both** C files. Inspect the split registry deltas separately from
+the earlier installer-only diff. Raw-call redefinition is still open.
+
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
 in reverse order. After success, publish the first unexecuted original PC

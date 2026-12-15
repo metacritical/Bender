@@ -10,7 +10,7 @@ that sequence whenever recording, profile schema or backend policy changes.
 **Target:** +10–15% retired instructions for collection with equivalent
 specialization decisions or explicitly measured differences. The target is
 unmet. Start with `git show 95c3af4d4:docs/internals/pgo-cheap-profiling.md`
-and `git show 7ec6430ba:docs/internals/p10-strip-shadow.md`.
+and `git show 33072e887:docs/internals/p10-strip-shadow.md`.
 
 ### What is saved
 
@@ -111,7 +111,9 @@ The AI-run optimized `abecfd332` control passed both VM swaps and strip
 shadow normally and in verifier arenas 0/1, GC reentrancy, VM-inline,
 GCC syntax and 15 PGO, profile, pool, lane, event and thread suites.
 The same gates passed at `6d3476afb`, before the exact closure,
-continuation and scheduler fixes.
+continuation and scheduler fixes. `7ec6430ba` subsequently passed the
+optimized controls, both arenas, GCC and 16 focused suites including
+quantum refill. This precedes the entry/return changes below.
 
 **Opt-in boxed pilot.** `d3edc057c` adds the generated entry gate
 `BENDER_NATIVE_PROFILE_DISPATCH=1`. Without a proven provider it exits
@@ -122,15 +124,34 @@ and call edges. `eea6755d3` restores the gensym sequence and passes
 outline counters through the normal flush, including `-1` after a
 successful prefix. The new 29-op/three-edge check failed before repair.
 Normal and both verifier arenas passed. Disabled fixture, SHA-256 and
-OpenSimplex C matched `5479e6726` byte for byte. The event provider is
-still fixture-only. Test a finalizer starting a profile during return-side
-GC: the direct continuation can jump past the entry guard to a branch.
+OpenSimplex C matched `5479e6726` byte for byte. `2af8acbff` reproduces
+a finalizer starting profiling at return GC. The direct continuation
+skipped the next branch. Reentering via the trampoline at `CALL+1`
+fixes it. `ccdb64564` combines both fixes; six return cases and the
+strip trial passed normally and in both verifier arenas with a compatible
+archive and the corrected return translation unit.
+
+**AI-authored private emitter `33072e887`.** A separate generated scalar
+outline uses detached numeric helper captures and fixed event counts.
+`test-p10-strip-shadow` compiles it directly without the Python rewriter.
+The VM seeds the first iteration. The following 15 events, 260 full
+drains and 4,176 total ticks match the VM projection. Also passed: real
+guard failure at a nonnumeric read (only the branch survives), growth,
+13 poll budgets, both refill settings and a 28-event capacity exit at
+the header. The old instrumented arm separately exits after 29 events.
+Clang normal and both verifier arenas passed with the compatible
+`0979ada05` runtime. GCC-16 compiled the generated harness to an object;
+linking it to the Clang archive failed on `___emutls_v.bender_vm`.
+Use a matching compiler/runtime. Default and dispatch-only C matched
+`ccdb64564` for the fixture, SHA-256 and OpenSimplex. The latter two have
+zero observed strips. Before widening admission, handle repeated sites,
+branching helpers and nested loops. A write requires a separate proof.
 
 ### Rerun
 
 ```sh
 make -j2 NATIVE_EXECUTORS=1 </dev/null
-make NATIVE_EXECUTORS=1 test-profile-vm-swap test-gc-reentrant test-p10-strip-shadow </dev/null
+make NATIVE_EXECUTORS=1 test-profile-vm-swap test-gc-reentrant test-p10-strip-shadow test-p10-return-observation </dev/null
 for arena in 0 1; do
   BENDER_GC_ARENA=$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 \
     make NATIVE_EXECUTORS=1 test-p10-strip-shadow test-profile-vm-swap test-auto-profile-vm-swap </dev/null || exit 1
@@ -250,6 +271,11 @@ shell syntax checks passed. Relative to `30bc22fe7`, it changes only
 the race test, policy runner, Linux runner and recovery/checklist files.
 Rerun both full suites, direct policy and Linux IA-32 on that staging.
 Do not count the earlier aborted suites as passes.
+
+`d08aa344e` extends `test-direct-jit-linux-i386` to run the target CLI's
+own `--aot -c` output under QEMU. Compare explicit x86, auto, runtime
+opt-out and hard-off to the VM and reject an x86-64 launcher. Both shell
+layers and the fixed-path guard passed. Require the actual image run.
 
 The `30bc22fe7` whole-process panel passed all 48 output pairs versus
 `baa58271b` with JIT disabled. Geometric mean instructions / RSS changed

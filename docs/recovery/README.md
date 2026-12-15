@@ -10,10 +10,10 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 
 | Work | Read first | First unresolved decision |
 |---|---|---|
-| [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Compare tighter worker build budgets against the three 200K controls; require delivery and stop progress. |
+| [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Qualify the 128-task headroom candidate on uninstrumented churn, wave and density. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; CLI and macro fixes through `bede25523` | Check stock macro effects, destructuring order and embedded NUL keys before measuring wider masks. |
-| [Profiles and direct JIT](profiles.md) | P10 diagnostic through `eea6755d3`, independent JIT at `ff6c3c5de` | Check direct returns during profile activation, rerun JIT full suites and repeat peak-memory outliers. |
+| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; CLI and macro fixes through `c5ca4d24b` | Review conservative macro handling and measure wider masks. |
+| [Profiles and direct JIT](profiles.md) | P10 diagnostic through `33072e887`, independent JIT at `ff6c3c5de` | Broaden generated coverage, rerun JIT full suites and repeat peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -94,7 +94,7 @@ All are separate from the integration target `master`.
 | `cluster2/s1-reflection-precision` | `3870b04cd` | `bender-s1-reflection-precision` | Rejected: `import*` can replace a macro outside the passive-read proof. |
 | `cluster2/s1-cli-scope` | `6d117e3d1` | `bender-s1-cli-scope` | Position-tagged expansion records and conservative unresolved user macro handling. |
 | `cluster2/s1-master-check` | `91c245a11` | `bender-s1-master-check` | Earlier CLI changes and regenerated entry masks. |
-| `cluster2/s1-syntax-check` | `bede25523` | `bender-s1-syntax-check` | Diagnostic staging; three macro and destructuring counterexamples remain. |
+| `cluster2/s1-syntax-check` | `c5ca4d24b` | `bender-s1-syntax-check` | Diagnostic staging; three macro and destructuring regressions fixed. |
 | `cluster2/goose9-p4` | `fd87bf2c5` | `bender-c2-deopt` | Unsafe shape inference; follow-up in `bender-ta-shape-lifetime`. |
 | `cluster2/tier-a-shape-lifetime` | `b3b05cfc6` | `bender-ta-shape-lifetime` | Focused repair on `fd87bf2c5`; independent recheck and full gates pending. |
 | `cluster2/p10-sampling` | `95c3af4d4` | `bender-c2-p10` | Private diagnostic on `f2c720ef0`; no production bypass. |
@@ -103,14 +103,17 @@ All are separate from the integration target `master`.
 | `cluster2/tier-a-golden` | `20067073a` | `bender-tier-a-golden` | Remove literals from rejected candidates; 40 diagnostic differences remain. |
 | `cluster2/tier-a-samples` | `2b1570b71` | `bender-tier-a-samples` | Standalone sample fixtures and result printer follow-up. |
 | `cluster2/boxed-install` | `d2654d271` | `bender-boxed-install` | Keep the current closure on failed VM-owned fallback registration. |
+| `cluster2/boxed-registry` | `455b738da` | `bender-boxed-registry` | Also close early/late environment access to the stale entry wrapper. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
 | `cluster2/p10-effect-owner` | `0e7457b0a` | `bender-p10-effect-owner` | Workload-owned replay verdicts, worker handoffs and shared-channel observations. |
 | `cluster2/p10-stack-proof` | `0979ada05` | `bender-p10-stack-proof` | Physical stack, precommit validation, closure identity and latch reservations. |
 | `cluster2/p10-scheduler` | `5479e6726` | `bender-p10-scheduler` | Header retry, external suspension and scheduler refill diagnostic. |
-| `cluster2/p10-observation` | `eea6755d3` | `bender-p10-observation` | Opt-in boxed profile dispatch and strip work counters. |
+| `cluster2/p10-observation` | `ccdb64564` | `bender-p10-observation` | Opt-in boxed dispatch, strip work counters and profile activation at return. |
+| `cluster2/p10-emitted` | `33072e887` | `bender-p10-emitted` | Private compiler-emitted nested helper recording with real VM comparison. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
-| `goose/k5-worker-budget` | `16c954d7a` | `bender-k5-worker-budget` | Additional budget arms and busy-inbox witness; experimental only. |
+| `goose/k5-worker-budget` | `7a0f89400` | `bender-k5-worker-budget` | Five rounds of seven budget arms plus busy-inbox witnesses. |
+| `goose/k5-headroom` | `b6c6b5a20` | `bender-k5-headroom` | Remaining headroom, PID root fix and FIFO progress gate. |
 | `goose/spawn-init-fault` | `ff4dfd4b9` | `bender-spawn-init-fault` | Includes the PID exhaustion root fix and scheduler-only retention check. |
 | `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
 | `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |
@@ -118,6 +121,7 @@ All are separate from the integration target `master`.
 | `cluster2/jit-dispatch-integration` | `b0dd68054` | `bender-jit-dispatch-integration` | Superseded: includes unqualified S1/S2 through `6a87539be`. |
 | `cluster2/jit-runtime` | `30bc22fe7` | `bender-jit-runtime` | JIT on `1312793a5`, independent of S1/S2. Separate builds in `bender-jit-runtime-{arm,x64,vm}`. |
 | `cluster2/jit-master-check` | `ff6c3c5de` | `bender-jit-master-check` | Same runtime on `ac29d8960`, delayed publication and private IA-32 logs. |
+| `cluster2/jit-i386-image` | `d08aa344e` | `bender-jit-i386-image` | ELF32 target-generated AOT image tests; runtime gate pending. |
 | `cluster2/offline-integration` | `8fc2d4aed` | `bender-offline-integration` | P6/P9 tools and Goose #8/#12 audits only. |
 | `cluster2/i2-leaf` | `0fc3ea9a9` | recreate from ref | Negative instruction result. |
 
