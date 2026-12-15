@@ -2,6 +2,7 @@
 
 (def- scalar {:kind :scalar})
 (def- candidate {:kind :candidate})
+(def- table-candidate {:kind :candidate :allocation-kind :table})
 (def- opaque {:kind :opaque})
 
 (defn- constant-kind [value]
@@ -27,18 +28,27 @@
   # Inventory original PCs independently of where the modeled walk stops.
   (def sites (tuple ;(seq [[k ins] :pairs code
                            :when (and (tuple? ins) (= 'mkarr (ins 0)))]
-                       k)))
+                        k)))
+  (def table-sites (tuple ;(seq [[k ins] :pairs code
+                                 :when (and (tuple? ins) (= 'mktab (ins 0)))]
+                              k)))
   (def slots @{})
   (def calls @[])
   (var site nil)
+  (var table-site nil)
   (var last-use nil)
   (var pending @[])
   (var pc nil)
   (var op nil)
   (defn report [fields]
-    (table/to-struct (merge {:source (d :source) :name (d :name) :words (tuple ;words)
-                             :allocation-sites sites :allocation-site-count (length sites)
-                             :allocation-pc site :calls (tuple ;calls)} fields)))
+    (def summary (merge {:source (d :source) :name (d :name) :words (tuple ;words)
+                         :allocation-sites sites :allocation-site-count (length sites)
+                         :allocation-pc site :calls (tuple ;calls)} fields))
+    (unless (empty? table-sites)
+      (put summary :table-allocation-sites table-sites)
+      (put summary :table-allocation-site-count (length table-sites))
+      (put summary :table-allocation-pc table-site))
+    (table/to-struct summary))
   (defn note-use [value]
     (when (= :candidate (value :kind))
       (set last-use {:pc pc :op op})))
@@ -100,20 +110,36 @@
           (each value pushed (note-use value))
           (array/concat pending pushed))
 
-        (= op 'mkarr)
+        (or (= op 'mkarr) (= op 'mktab))
         (do
-          (unless (and root? (nil? site)) (break (refuse :additional-allocation)))
-          (set site pc)
+          (unless (and root? (nil? site) (nil? table-site))
+            (break (refuse :additional-allocation)))
+          (def table-constructor? (= op 'mktab))
+          (if table-constructor? (set table-site pc) (set site pc))
+          (when (and table-constructor? (not (zero? (mod (length pending) 2))))
+            (break (refuse :unpaired-table-entry)))
           (unless (all |(= :scalar ($ :kind)) pending)
             (break (refuse :unproven-element)))
           (set pending @[])
-          (put slots (ins 1) candidate))
+          (put slots (ins 1) (if table-constructor? table-candidate candidate)))
 
         (= op 'len)
         (do
           (def receiver (slots (ins 2)))
           (unless (= :candidate (get receiver :kind))
             (break (refuse :unproven-length-receiver)))
+          (note-use receiver)
+          (put slots (ins 1) scalar))
+
+        (or (= op 'get) (= op 'in) (= op 'geti) (= op 'inim))
+        (do
+          (def receiver (slots (ins 2)))
+          (unless (= table-candidate receiver) (break (refuse :unsupported-op)))
+          (when (or (= op 'get) (= op 'in))
+            (unless (= :scalar (get (slots (ins 3)) :kind))
+              (break (refuse :unproven-table-key))))
+          # The fresh table has no prototype or writes. A lookup can only
+          # return a scalar constructor value or nil, including on a miss.
           (note-use receiver)
           (put slots (ins 1) scalar))
 
@@ -127,6 +153,8 @@
             (array/push pending arg))
           (def args pending)
           (set pending @[])
+          (when (some |(= table-candidate $) args)
+            (break (refuse :table-call-argument)))
           (def child (analyze-frame (constants ci) args active budget))
           (def forwarded @[])
           (eachp [i value] args
@@ -172,17 +200,19 @@
   (or outcome (refuse :missing-return)))
 
 (defn analyze
-  `Inventory original mkarr sites and classify a single fresh root array.
-   Modeled frames report their own last use of that array. Exact ldc function
-   objects are the only analyzed call targets. The report carries no placement
-   or execution authority.`
+  `Inventory original mkarr and mktab sites and classify one fresh root
+   allocation. Arrays may cross calls to exact ldc function objects; tables
+   stay within the root frame. Completed frames report their own last use.
+   The report carries no placement or execution authority.`
   [subject]
   (def summary (if (function? subject)
                  (analyze-frame subject (array/new-filled (disasm subject :arity) opaque) {} @[64])
                  {:refusal :unproven-function :effects :unknown
                   :argument-retention :unknown :result-alias :unknown}))
   (def reason (or (summary :refusal)
-                  (when (nil? (summary :allocation-pc)) :no-fresh-array)
+                  (when (and (nil? (summary :allocation-pc))
+                             (nil? (summary :table-allocation-pc)))
+                    (if (summary :table-allocation-sites) :no-fresh-table :no-fresh-array))
                   (when (= :candidate (summary :result-kind)) :returned-allocation)))
   {:decision (if reason :refused :local-only) :reason reason
    :summary summary :live-authority :none})
