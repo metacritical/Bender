@@ -2,6 +2,9 @@
 
 (def- u32 {:signedness :unsigned :width 32 :min 0 :max 4294967295})
 (def- i32 {:signedness :signed :width 32 :min -2147483648 :max 2147483647})
+(def- fallthrough-ops
+  {'noop true 'ldi true 'ldc true 'ldn true 'ldt true 'ldf true 'movn true 'movf true})
+(def- conditional-jumps {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
 
 (def- live-requirements
   {:site :same-live-definition-frame-pc-and-unmarked-word
@@ -62,22 +65,50 @@
         (d :vararg) (d :structarg) (d :namedargs))
     {:decision :unsupported-arity}))
 
+(defn- suffix-refusal [code site-pc]
+  # Prefix facts hold on entry to the site. They describe all visits only
+  # if no successor path can revisit the site or a part of its prefix.
+  (def pending @[(inc site-pc)])
+  (def visited @{})
+  (var refusal nil)
+  (while (and (not refusal) (not (empty? pending)))
+    (def pc (array/pop pending))
+    (unless (visited pc)
+      (put visited pc true)
+      (def [op a b] (get code pc))
+      (def successors
+        (cond
+          (or (= op 'ret) (= op 'retn)) []
+          (= op 'jmp) [(+ pc a)]
+          (conditional-jumps op) [(+ pc b) (inc pc)]
+          (fallthrough-ops op) [(inc pc)]))
+      (def target (when successors (find |(not (< site-pc $ (length code))) successors)))
+      (cond
+        (and target (<= target site-pc))
+        (set refusal {:decision :suffix-reentry :blocking-pc pc :blocking-opcode op :target-pc target})
+        (or (nil? successors) target)
+        (set refusal {:decision :unsupported-suffix :blocking-pc pc :blocking-opcode op})
+        (array/concat pending successors))))
+  refusal)
+
 (defn report
   `Report original-PC evidence for register SRU in a live Bender function.`
   [fun]
   (def d (disasm fun))
+  (def code (d :bytecode))
   (def constants (d :constants))
   (def slots @{})
   (def sites @[])
   (var refusal (frame-refusal d))
   (unless refusal
     (for i 0 (d :arity) (put slots i [:parameter i])))
-  (eachp [pc [op a b c]] (d :bytecode)
+  (eachp [pc [op a b c]] code
     (when (= op 'sru)
       (def site {:pc pc :word (get-in d [:bytecode-words pc])
                  :source-position (get-in d [:sourcemap pc])
                  :opcode op :destination-slot a :lhs-slot b :rhs-slot c})
-      (array/push sites (table/to-struct (merge site (or refusal (shift-evidence slots b c))))))
+      (def facts (or refusal (suffix-refusal code pc) (shift-evidence slots b c)))
+      (array/push sites (table/to-struct (merge site facts))))
     # Every other instruction ends the modeled prefix. In particular, even
     # SRU can call a method, and a later site must not inherit its facts.
     (unless refusal

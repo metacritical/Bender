@@ -200,11 +200,85 @@
 (def two-shifts
   (asm {:bytecode '[(ldi 0 8) (ldi 1 1) (sru 0 0 1) (sru 0 0 1) (ret 0)]}))
 (def two-sites ((evidence/report two-shifts) :sites))
-(assert (and (= :u32-shift-proven (get-in two-sites [0 :decision]))
+(assert (and (= :unsupported-suffix (get-in two-sites [0 :decision]))
+             (= 3 (get-in two-sites [0 :blocking-pc]))
              (= :unsupported-prefix (get-in two-sites [1 :decision]))
              (= 2 (get-in two-sites [1 :blocking-pc]))
              (= 2 (two-shifts)))
-        "the first SRU is a candidate; later sites cannot inherit its facts")
+        "an unmodeled second SRU can dispatch; neither site can use facts across the other")
+
+(def invalid-revisit
+  (asm {:constants [4294967296]
+        :bytecode '[(ldi 0 8) (ldi 1 1) (sru 0 0 1) (ldc 0 0) (jmp -2) (ret 0)]}))
+(def revisited (site invalid-revisit))
+(assert (and (= :suffix-reentry (revisited :decision))
+             (= 4 (revisited :blocking-pc)) (= 'jmp (revisited :blocking-opcode))
+             (= 2 (revisited :pc) (revisited :target-pc))
+             (nil? (revisited :lhs)) (nil? (revisited :result)))
+        "a suffix jump invalidates entry-only facts for the same original PC")
+(def failed-revisit (fiber/new invalid-revisit :e))
+(def revisit-error (resume failed-revisit))
+(def revisit-frame (first (debug/stack failed-revisit)))
+(assert (and (= :error (fiber/status failed-revisit))
+             (string/find "out of range for 32-bit unsigned integers" revisit-error)
+             (= 2 (revisit-frame :pc)) (= 4294967296 (get-in revisit-frame [:slots 0])))
+        "the VM accepts the first visit and rejects the overwritten lhs on the second")
+
+(def valid-revisit
+  (asm {:bytecode '[(ldi 0 8) (ldi 1 1) (ldt 2) (sru 0 0 1)
+                    (jmpno 2 3) (ldf 2) (jmpnn 2 -3) (ret 0)]}))
+(def valid-revisited (site valid-revisit))
+(assert (and (= :suffix-reentry (valid-revisited :decision))
+             (= 6 (valid-revisited :blocking-pc)) (= 'jmpnn (valid-revisited :blocking-opcode))
+             (= 3 (valid-revisited :pc) (valid-revisited :target-pc))
+             (nil? (valid-revisited :result)))
+        "a conditional backedge also invalidates the result, even with in-range operands")
+(assert (= 2 (valid-revisit)) "the second visit computes 2 after the first computed 4")
+
+(def prefix-revisit
+  (asm {:arity 1 :bytecode '[(ldt 3) (movn 1 0) (ldi 2 1) (sru 1 1 2)
+                            (jmpno 3 3) (ldf 3) (jmp -4) (ret 1)]}))
+(def prefix-revisited (site prefix-revisit))
+(assert (and (= :suffix-reentry (prefix-revisited :decision))
+             (= 2 (prefix-revisited :target-pc)) (= 3 (prefix-revisited :pc))
+             (nil? (prefix-revisited :lhs)) (= 2 (prefix-revisit 8)))
+        "a jump into the prefix can reach SRU without reloading every operand")
+
+(def forward-only
+  (asm {:arity 1
+        :bytecode '[(ldi 1 8) (ldi 2 1) (sru 1 1 2)
+                    (jmpif 0 3) (jmp 3) (jmp -3) (noop) (ret 1)]}))
+(assert (= 4 (get-in (site forward-only) [:result :min]) (forward-only true) (forward-only false))
+        "both reachable suffix paths go forward; an unreachable backedge does not block evidence")
+
+(def suffix-loop
+  (asm {:bytecode '[(ldi 0 8) (ldi 1 1) (sru 0 0 1) (ldt 2)
+                    (jmpno 2 3) (ldf 2) (jmp -2) (ret 0)]}))
+(assert (= 4 (get-in (site suffix-loop) [:result :min]) (suffix-loop))
+        "a cycle confined to the suffix cannot revisit SRU")
+
+(defn suspend-after-shift []
+  (var shift-count 1)
+  (def result (brushift 4294967295 shift-count))
+  (yield :paused)
+  result)
+(def suspend-after (site suspend-after-shift))
+(assert (and (= :unsupported-suffix (suspend-after :decision))
+             (= 'sig (suspend-after :blocking-opcode))
+             (nil? (suspend-after :result)))
+        "an unmodeled suffix suspension blocks evidence")
+(def paused-after (fiber/new suspend-after-shift))
+(assert (= :paused (resume paused-after)) "the VM suspends after the shift")
+(assert (= 2147483647 (resume paused-after)) "the VM can still return the original result")
+
+(def tail-after-shift
+  (asm {:arity 1 :bytecode '[(ldi 1 8) (ldi 2 1) (sru 1 1 2) (tcall 0)]}))
+(def tail-after (site tail-after-shift))
+(assert (and (= :unsupported-suffix (tail-after :decision))
+             (= 'tcall (tail-after :blocking-opcode))
+             (nil? (tail-after :result))
+             (= :tail (tail-after-shift (fn [] :tail))))
+        "an opaque suffix tail transfer is not treated as a return")
 
 (assert (> (get-in d [:bytecode-words 0]) 2147483647) "negative immediate has high word bit set")
 (each breakpoint [0 pc (inc pc)]

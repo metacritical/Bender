@@ -54,6 +54,17 @@ The VM accepts it, so this restriction only denies evidence.
   marker anywhere in the function blocks evidence; the original unsigned
   word's low byte distinguishes the marker from a negative immediate.
   `sruim` and other opcodes have no rows.
+- Prefix facts must hold on every visit to the original SRU PC. From the
+  next PC the report walks the reachable suffix, following both edges of
+  each conditional and the target of each unconditional jump. Returns
+  end a path; the same literal loads, copies and no-ops as in the prefix
+  have only a fallthrough edge. An edge to the site or any earlier PC
+  yields `:suffix-reentry` with the blocking PC, opcode and target PC.
+  Any other reachable instruction, including a call, suspension, tail
+  transfer or another shift, yields `:unsupported-suffix`. Either refusal
+  withholds all operand and result facts. Forward-only paths and loops
+  confined to the modeled suffix can still qualify; unreachable edges do
+  not count.
 
 ## Live requirements
 
@@ -88,11 +99,16 @@ for suite in test/suite-sa-u32-evidence.ben test/suite-sa-index-evidence.ben; do
 done
 ```
 
-The u32 suite passed 174/174 and the tuple index suite passed 96/96 in
+The u32 suite passed 192/192 and the tuple index suite passed 96/96 in
 each mode. Tests compare exact results, signed and unsigned endpoints,
 negative zero, fractional and nonfinite inputs, 2³¹/2³²/2⁵³, overflow and
 masking, original-PC errors, slot and mutable aliases, overload reentry,
 callbacks, suspension, macro expansion count and active breakpoints.
+One suffix regression shifts `8` successfully at PC `2`, then jumps back
+with `2³²` and errors at the same PC. A separate finite conditional revisit
+shifts `8` to `4` on its first visit and `4` to `2` on its second. Both
+sites refuse evidence. Forward-only paths and a finite loop that stays
+strictly after the shift retain the exact result `4`.
 This qualifies only diagnostic evidence and VM witnesses. Native range
 and shift parity gates, analysis of joins and arithmetic, live guarding,
 and check removal remain outside this change.
