@@ -187,12 +187,7 @@
 
 /* Only the two function-call frame-entry paths use vm_attach_next. Keep
  * ordinary return, GC, interrupt and resume handling in the VM. */
-#if defined(BENDER_DIRECT_JIT) && \
-    !defined(BENDER_NO_JIT) && !defined(BENDER_NO_FFI_JIT) && \
-    !defined(BENDER_BOOTSTRAP) && !defined(BENDER_DEBUG) && !defined(BENDER_TTFX_SITE_PROFILE) && \
-    !defined(BENDER_CALLPROF) && !defined(BENDER_OPCODE_HISTOGRAM) && !defined(BENDER_NATIVE_V2_TEST) && \
-    !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && \
-    !defined(BENDER_GC_PRESSURE_ORACLE) && !defined(__FAST_MATH__)
+#ifdef BENDER_DIRECT_JIT
 #ifdef BENDER_NATIVE_EXECUTORS
 #define BJ_NOT_STEPPING (!bender_vm.native_stepping)
 #else

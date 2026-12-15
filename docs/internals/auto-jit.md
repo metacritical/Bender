@@ -36,7 +36,10 @@ An explicit direct launcher fails to link against a runtime compiled without the
 direct tier. If the linked runtime refuses its VM binding at startup, the launcher
 reports an error before running the app. Auto still falls back to the VM.
 
-Run the AI-authored linked-policy regression with
+The VM entry paths and binding symbol share the admission checks in
+`bender.h`. A runtime built with `NATIVE_COMMIT_PROBE=1` must observe
+the original PCs; it therefore also refuses direct binding. Run the
+AI-authored linked-policy regression with
 `python3 -I test/auto-jit-policy.py --linked-only` on a supported desktop target.
 It uses the host C compiler (`CC`, default `cc`) and does not need a Bender build.
 The same regression runs as part of `make test-direct-jit`.

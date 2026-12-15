@@ -41,7 +41,8 @@ def check_linked_policy(out, cc, call):
     else:
         raise AssertionError("explicit startup accepted a refused binding")
 
-    for name, policy in (("no-jit", "-DBENDER_NO_JIT"), ("fast-math", "-ffast-math")):
+    for name, policy in (("no-jit", "-DBENDER_NO_JIT"), ("fast-math", "-ffast-math"),
+                         ("commit-probe", "-DBENDER_NATIVE_COMMIT_PROBE=1")):
         runtime = out / (name + ".o")
         call([*flags, policy, "-c", "src/core/execmem.c", "-o", runtime])
         call([link(auto, runtime), "unbound"])
