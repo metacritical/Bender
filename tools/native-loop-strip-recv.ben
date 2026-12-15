@@ -68,11 +68,11 @@
   out)
 
 (defn containers
-  "Container analysis of region [h, l]. `base`: receiver slot -> :arr/:seq
-  (put receivers :arr); `read-op?` / `write-op?`: element ops. Returns
-  {:kind slot -> :arr/:seq, :rw receiver -> true (written in the region),
+  "Container analysis of region [h, l]. `base`: receiver slot -> :arr/:seq/:rec;
+  `read-op?` / `write-op?`: array ops; `record-sites`: PC -> guarded field op.
+  Returns {:kind slot -> :arr/:seq/:rec, :rw receiver -> true (written in the region),
    :cread read PC -> kind (a container read), :moved slot -> true}."
-  [rows h l base read-op? write-op?]
+  [rows h l base read-op? write-op? &opt record-sites]
   (def kind (table/clone base))
   (def moved @{})
   (var changed true)
@@ -100,7 +100,11 @@
     (++ pc))
   (defn recv-uses [row]
     (def op (row :op))
-    (if (read-op? op) [((row :args) 1)] (if (write-op? op) [((row :args) 0)] [])))
+    (def site (if record-sites (record-sites (row :pc)) nil))
+    (cond site [(site :receiver)]
+          (read-op? op) [((row :args) 1)]
+          (write-op? op) [((row :args) 0)]
+          []))
   (def live (live-kind rows h l recv-uses))
   (def cread @{})
   (set pc h)
@@ -112,6 +116,6 @@
     (++ pc))
   @{:kind kind :rw rw :cread cread :moved moved})
 
-(defn container? [t] (if (= t :arr) true (= t :seq)))
+(defn container? [t] (if (= t :arr) true (if (= t :seq) true (= t :rec))))
 
 (defn ref-local [slot] (string "nxls_r" slot "_"))
