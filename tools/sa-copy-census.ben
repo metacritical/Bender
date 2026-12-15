@@ -1,0 +1,193 @@
+# AI-authored S3 diagnostic. See docs/internals/sa-copy-census.md.
+
+(def- prefix "facts-v1 ")
+(def- max-exact 9007199254740991)
+(def- copy-limit 2)
+(def- hot-count 16)
+
+(defn- natural? [value limit]
+  (and (number? value) (<= 0 value limit) (= value (math/trunc value))))
+
+(defn- classes? [value]
+  (and (tuple? value) (all keyword? value)))
+
+(defn- class-set? [value]
+  (or (= :top value) (classes? value)))
+
+(defn- snapshot? [snapshot]
+  (unless (struct? snapshot) (break false))
+  (def key (snapshot :key))
+  (def facts (snapshot :facts))
+  (unless (and (tuple? key) (= 7 (length key)) (struct? facts)) (break false))
+  (def [source line name arity slots flags words] key)
+  (def may (facts :may))
+  (and (string? source) (string? name) (natural? line max-exact) (pos? line)
+       (natural? arity max-exact) (natural? slots max-exact) (>= slots arity)
+       (has-value? [0 0x20000000 0x40000000 0x60000000] flags)
+       (tuple? words) (pos? (length words)) (all |(natural? $ 0xFFFFFFFF) words)
+       (tuple? (facts :observed))
+       (or (nil? may)
+           (and (struct? may) (tuple? (may :params)) (= arity (length (may :params)))
+                (all class-set? (may :params)) (class-set? (may :return))))))
+
+(defn- observation? [row arity]
+  (unless (struct? row) (break false))
+  (def calls (row :calls))
+  (def histogram (row :signatures))
+  (unless (and (natural? calls max-exact) (pos? calls)) (break false))
+  (when (or (nil? histogram) (= :open histogram)) (break true))
+  (unless (and (tuple? histogram) (<= 1 (length histogram) 8) (<= arity 8))
+    (break false))
+  (def seen @{})
+  (var remaining calls)
+  (each entry histogram
+    (unless (and (tuple? entry) (= 2 (length entry))) (break))
+    (def [classes hits] entry)
+    (unless (and (classes? classes) (= arity (length classes))
+                 (natural? hits remaining) (pos? hits) (not (seen classes)))
+      (break))
+    (put seen classes true)
+    (-= remaining hits))
+  (and (zero? remaining) (= (length seen) (length histogram))))
+
+(defn- read-snapshots [path]
+  (def snapshots @[])
+  (with [input (file/open path :r)]
+    (unless input (error (string "cannot open " path)))
+    (var line-number 0)
+    (while (def line (file/read input :line))
+      (++ line-number)
+      (when (string/has-prefix? prefix line)
+        (def forms (try (parse-all (string/slice line (length prefix))) ([_] [])))
+        (def snapshot (first forms))
+        (unless (and (= 1 (length forms)) (snapshot? snapshot)
+                     (all |(observation? $ (get-in snapshot [:key 3]))
+                          (get-in snapshot [:facts :observed])))
+          (error (string path ":" line-number ": invalid facts-v1 snapshot")))
+        (array/push snapshots snapshot))))
+  snapshots)
+
+(defn- signature-refusal [hits calls alternative?]
+  (cond
+    (not alternative?) :no-observed-alternative
+    (< hits hot-count) :below-hot-count
+    (< hits (- calls (div calls 4))) :not-dominant
+    nil))
+
+(defn- record-evidence [definition row]
+  (def histogram (row :signatures))
+  (cond
+    (nil? histogram) (put (definition :refusals) :missing-histogram true)
+    (= :open histogram) (put (definition :refusals) :open-histogram true)
+    (each [classes hits] histogram
+      (def signatures (definition :signatures))
+      (def signature (or (signatures classes)
+                         @{:classes classes :max-count 0 :refusals @{}}))
+      (put signatures classes signature)
+      (put signature :max-count (max hits (signature :max-count)))
+      (def calls (row :calls))
+      (def reason (signature-refusal hits calls (> (length histogram) 1)))
+      (if reason
+        (put (signature :refusals) reason true)
+        (let [best (signature :support)]
+          (when (or (nil? best) (> hits (best :count))
+                    (and (= hits (best :count)) (< calls (best :calls))))
+            (put signature :support {:count hits :calls calls
+                                     :alternative-calls (- calls hits)})))))))
+
+(defn- collect-definitions [snapshots]
+  (def definitions @{})
+  (each snapshot snapshots
+    (def key (snapshot :key))
+    (def facts (snapshot :facts))
+    (def may (facts :may))
+    (def definition (or (definitions key)
+                        @{:key key :key-order (string/format "%j" key)
+                          :may may :words (length (key 6))
+                          :refusals @{} :signatures @{} :planned-words 0 :copies 0}))
+    (put definitions key definition)
+    (unless (= (definition :may) may)
+      (put (definition :refusals) :conflicting-static-facts true)
+      (put definition :may nil))
+    (each row (facts :observed)
+      (put definition :has-observations true)
+      (record-evidence definition row)))
+  (each definition (values definitions)
+    (unless (definition :has-observations)
+      (put (definition :refusals) :no-observations true)))
+  (sort-by |($ :key-order) (values definitions)))
+
+(defn- requests [definitions]
+  (def ranked @[])
+  (each definition definitions
+    (each signature (values (definition :signatures))
+      (when-let [support (signature :support)]
+        (array/push ranked
+          [[(- (support :count)) (definition :key-order) (string/format "%j" (signature :classes))]
+           definition signature]))))
+  (sort-by first ranked))
+
+(defn- plan [definitions total-limit def-limit]
+  (var total 0)
+  (each [_ definition signature] (requests definitions)
+    (def words (definition :words))
+    (def reason
+      (cond
+        (get-in definition [:refusals :conflicting-static-facts]) :conflicting-static-facts
+        (>= (definition :copies) copy-limit) :per-definition-copy-limit
+        (> words (- def-limit (definition :planned-words))) :per-definition-word-limit
+        (> words (- total-limit total)) :total-word-limit
+        nil))
+    (if reason
+      (put signature :planning-refusal reason)
+      (do
+        (+= total words)
+        (put definition :planned-words (+ (definition :planned-words) words))
+        (put definition :copies (+ (definition :copies) 1)))))
+  total)
+
+(defn- definition-report [definition]
+  (def key (definition :key))
+  (def signatures (sort-by |(string/format "%j" ($ :classes))
+                           (values (definition :signatures))))
+  {:key key :arity (key 3) :may (definition :may)
+   :generic :retained :words-per-copy (definition :words)
+   :planned-words (definition :planned-words) :planned-copies (definition :copies)
+   :refusals (tuple ;(sorted (keys (definition :refusals))))
+   :signatures
+   (tuple ;(seq [signature :in signatures]
+     (def support (signature :support))
+     (def refusal (signature :planning-refusal))
+     (def planned (and support (not refusal)))
+     {:classes (signature :classes) :observed-max-count (signature :max-count)
+      :support support :decision (if planned :potential-copy :generic)
+      :reasons (cond planned [:hot-dominant-with-observed-alternative]
+                     refusal [refusal]
+                     (tuple ;(sorted (keys (signature :refusals)))))}))})
+
+(defn census
+  `Read one callgraph stdout capture and return a diagnostic copy census.`
+  [path &opt total-limit def-limit]
+  (default total-limit 4096)
+  (default def-limit 256)
+  (unless (and (natural? total-limit max-exact) (natural? def-limit max-exact))
+    (error "word limits must be nonnegative integers"))
+  (def definitions (collect-definitions (read-snapshots path)))
+  (def words (plan definitions total-limit def-limit))
+  {:schema "bender-sa-copy-census-v1" :live-authority :none
+   :refusals (if (empty? definitions) [:no-snapshots] [])
+   :budget {:total-word-limit total-limit :per-definition-word-limit def-limit
+            :per-definition-copy-limit copy-limit :planned-words words}
+   :definitions (tuple ;(map definition-report definitions))})
+
+(defn main [& args]
+  (unless (<= 2 (length args) 4)
+    (eprint "usage: bender tools/sa-copy-census.ben FACTS-STDOUT [TOTAL-WORDS [PER-DEF-WORDS]]")
+    (os/exit 2))
+  (try
+    (do
+      (def limits (map |(or (scan-number $) :invalid) (tuple/slice args 2)))
+      (print (string/format "%j" (census (args 1) ;limits))))
+    ([err]
+      (eprint "sa-copy-census: " err)
+      (os/exit 2))))

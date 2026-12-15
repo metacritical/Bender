@@ -1,0 +1,172 @@
+# AI-authored regression for the opt-in S3 census.
+(import ./helper :prefix "" :exit true)
+(import ../tools/sa-copy-census :as copy)
+(start-suite)
+
+(def root (scratch-dir (string (or (os/getenv "TMPDIR") "/tmp") "/bender-sa-copy-census")))
+(def capture (string root "/facts.txt"))
+(def tools (or (os/getenv "BENDER_TOOLS") (string (os/cwd) "/tools")))
+(def child-env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_FACTS_REPORT" "1"}))
+
+(defn row [classes hits alternative cold-count]
+  {:calls (+ hits cold-count)
+   :signatures (tuple (tuple classes hits) (tuple alternative cold-count))})
+
+(defn snapshot [name words observations &opt may]
+  {:key (tuple "app.ben" 1 name 1 1 0 words)
+   :facts {:may may :observed (tuple ;observations)}})
+
+(defn write-facts [snapshots]
+  (with [out (file/open capture :w)]
+    (file/write out "unrelated callgraph output\n")
+    (each s snapshots (file/write out (string/format "facts-v1 %j\n" s)))))
+
+(defn definition [report name]
+  (find |(= name (get-in $ [:key 2])) (report :definitions)))
+
+(defn signature [entry classes]
+  (find |(= classes ($ :classes)) (entry :signatures)))
+
+(defn decision [report name class]
+  (get (signature (definition report name) (tuple class)) :decision))
+
+(defn reasons [report name class]
+  (get (signature (definition report name) (tuple class)) :reasons))
+
+(def may {:params '((:number :keyword)) :return :top})
+(def words '(1 2 3))
+(def number-row (row '(:number) 36 '(:nil) 4))
+(def string-row (row '(:string) 28 '(:nil) 2))
+(def keyword-row (row '(:keyword) 24 '(:nil) 4))
+(def hot (snapshot "hot" words [number-row number-row string-row keyword-row] may))
+(def peer (snapshot "peer" '(1 2) [number-row]))
+(def cold (snapshot "cold" words
+  [(row '(:number) 10 '(:nil) 1)
+   (row '(:number) 10 '(:nil) 1)
+   (row '(:string) 16 '(:nil) 6)
+   {:calls 100 :signatures '(((:symbol) 100))}
+   {:calls 100 :signatures :open}
+   {:calls 100}]))
+(def unseen (snapshot "unseen" words [] may))
+(write-facts [peer hot cold unseen hot])
+(def ordinary (copy/census capture))
+(def hot-def (definition ordinary "hot"))
+(assert (= :potential-copy (decision ordinary "hot" :number)) "hot majority can request a copy")
+(assert (= '(:hot-dominant-with-observed-alternative) (reasons ordinary "hot" :number))
+        "a proposed copy explains why it was proposed")
+(assert (= {:count 36 :calls 40 :alternative-calls 4}
+           (get (signature hot-def '(:number)) :support))
+        "repeated rows and snapshots neither make more copies nor inflate the support")
+(assert (= :potential-copy (decision ordinary "hot" :string))
+        "observed classes outside the S2 may-set stay visible as candidates")
+(assert (= may (hot-def :may)) "the observed lane does not widen the S2 may-set")
+(assert (= '(:per-definition-copy-limit) (reasons ordinary "hot" :keyword))
+        "the third otherwise qualified signature gets the boxed version")
+(assert (= 2 (hot-def :planned-copies)) "repeated signatures share one copy per definition")
+(assert (= 6 (hot-def :planned-words)) "two copies cost the full original word count each")
+(assert (= 8 (get-in ordinary [:budget :planned-words])) "generic originals are not charged")
+(assert (all |(= :retained ($ :generic)) (ordinary :definitions))
+        "every definition keeps generic fallback")
+(assert (= :none (ordinary :live-authority)) "a census never grants live authority")
+(assert (= '(:below-hot-count) (reasons ordinary "cold" :number))
+        "repeated low-count observations never create hot evidence")
+(assert (= '(:not-dominant) (reasons ordinary "cold" :string))
+        "a large enough count still needs a 75 percent share")
+(assert (= '(:no-observed-alternative) (reasons ordinary "cold" :symbol))
+        "neither another row nor an open row supplies a real alternate in the same row")
+(assert (= '(:missing-histogram :open-histogram) (get (definition ordinary "cold") :refusals))
+        "absent and open histograms have distinct reasons")
+(assert (= '(:no-observations) (get (definition ordinary "unseen") :refusals))
+        "static-only evidence does not request copies")
+
+(def tight (copy/census capture 5 3))
+(assert (= :potential-copy (decision tight "hot" :number)) "tied requests use the full key")
+(assert (= :potential-copy (decision tight "peer" :number)) "an exact-budget fit is accepted")
+(assert (= '(:per-definition-word-limit) (reasons tight "hot" :string))
+        "per-definition words cap distinct qualifying copies")
+(def tighter (copy/census capture 3 3))
+(assert (= '(:total-word-limit) (reasons tighter "peer" :number))
+        "definitions share one total budget in global rank order")
+(def smallest (copy/census capture 2 3))
+(assert (= '(:total-word-limit) (reasons smallest "hot" :number))
+        "a request exceeding the total budget is refused")
+(assert (= :potential-copy (decision smallest "peer" :number))
+        "refusing an oversized request leaves room for a later smaller definition")
+(write-facts [unseen cold (snapshot "hot" words [keyword-row string-row number-row] may) peer])
+(assert (= (string/format "%j" ordinary) (string/format "%j" (copy/census capture)))
+        "reordering rows and definitions and dropping duplicate evidence leaves identical output")
+(assert (= (string/format "%j" tighter) (string/format "%j" (copy/census capture 3 3)))
+        "budget losers are order-independent too")
+(write-facts [hot (snapshot "hot" words [number-row])])
+(def conflict (copy/census capture))
+(assert (= '(:conflicting-static-facts) (reasons conflict "hot" :number))
+        "conflicting copies of one definition key are conservatively refused")
+
+# Full argument vectors stay correlated and ordered; zero-arity cannot have a
+# different argument-class vector. A homonym with different words is distinct.
+(def joint {:key '("app.ben" 1 "hot" 2 2 0 (1))
+            :facts {:observed (tuple (row '(:number :string) 16 '(:string :number) 5))}})
+(def nullary {:key '("app.ben" 1 "nullary" 0 0 0 (1))
+              :facts {:observed '({:calls 60 :signatures ((() 60))})}})
+(write-facts [hot (snapshot "hot" '(9) [number-row]) joint nullary])
+(def mixed (copy/census capture))
+(assert (= 4 (length (mixed :definitions))) "full definition keys separate homonyms")
+(def paired (find |(= 2 ($ :arity)) (mixed :definitions)))
+(assert (= :potential-copy (get (signature paired '(:number :string)) :decision))
+        "16 of 21 passes the dominance threshold for a complete argument vector")
+(assert (nil? (signature paired '(:number :number))) "no Cartesian product of classes")
+(assert (= '(:no-observed-alternative)
+           (get (signature (definition mixed "nullary") '()) :reasons))
+        "zero arity has no alternative vector")
+
+(spit capture "unrelated output\n")
+(assert (= '(:no-snapshots) ((copy/census capture) :refusals)) "missing report is explicit")
+(each bad ["(error \"never execute this\")" "nil nil"
+           (string/format "%j" (snapshot "bad" words [{:calls 2 :signatures '(((:number) 1))}]))
+           (string/format "%j" (snapshot "bad" words [{:calls 1 :signatures '(((:number :nil) 1))}]))]
+  (spit capture (string "facts-v1 " bad "\n"))
+  (assert-error "malformed snapshots fail closed" (copy/census capture)))
+
+# Run the real writer once on a recursive function. The synthetic profile
+# gives P7 realistic row shapes without collecting a large profile.
+(def src (string root "/app.ben"))
+(def profile (string root "/profile.jdn"))
+(def cli-output (string root "/census.jdn"))
+(spit src `
+(defn countdown [x] (if (and (number? x) (> x 0)) (countdown (- x 1)) x))
+(countdown 5)
+(countdown :cold)
+`)
+(def vm-function (get-in (dofile src :exit true) ['countdown :value]))
+(def live (disasm vm-function))
+(def profile-id [src (get-in live [:sourcemap 0 0]) "countdown"])
+(def generation (div (band (live :flags) 0x60000000) 0x20000000))
+(spit profile (string/format "%j"
+  [[profile-id @{:calls 40 :codegen generation
+                 :signatures @[@[@[:number] 39] @[@[:keyword] 1]]}]
+   [profile-id @{:calls 40 :codegen generation
+                 :signatures @[@[@[:number] 38] @[@[:keyword] 2]]}]
+   [profile-id @{:calls 99 :codegen (mod (+ generation 1) 4)
+                 :signatures @[@[@[:string] 98] @[@[:keyword] 1]]}]]))
+(with [out (file/open capture :w)]
+  (assert (zero? (os/execute [(dyn :executable) "--no-jit" (string tools "/callgraph.ben")
+                              src "--profile" profile] :ep (merge @{} child-env {:out out})))
+          "callgraph writes a real facts-v1 capture"))
+(def from-writer (copy/census capture))
+(def recursive (definition from-writer "countdown"))
+(assert (= :potential-copy (get (signature recursive '(:number)) :decision))
+        "one entry signature for recursive evidence")
+(assert (= 39 (get-in (signature recursive '(:number)) [:support :count]))
+        "recursive observations use the strongest single row")
+(assert (nil? (signature recursive '(:string))) "P7 has already dropped stale codegen rows")
+(assert (and (= 0 (vm-function 5)) (= :cold (vm-function :cold)))
+        "the generic VM function still handles the hot and alternate arguments")
+(with [out (file/open cli-output :w)]
+  (assert (zero? (os/execute [(dyn :executable) "--no-jit" (string tools "/sa-copy-census.ben")
+                              capture "0" "1000"] :ep (merge @{} child-env {:out out})))
+          "the opt-in CLI reads ordinary callgraph output"))
+(def cli-report (parse (slurp cli-output)))
+(assert (= '(:total-word-limit) (reasons cli-report "countdown" :number))
+        "a zero CLI budget leaves the recursive request generic")
+
+(end-suite)
