@@ -179,6 +179,7 @@ def main():
     parser.add_argument("--processes", action="store_true")
     parser.add_argument("--only", nargs="+")
     args = parser.parse_args()
+    args.out = args.out.resolve()  # time -o runs in the workload's working directory
     repos = {"base": args.base.resolve(), "tip": ROOT}
     receipt = {label: provenance(repo) for label, repo in repos.items()}
     rows = list(processes() if args.processes else panel(args.size))
