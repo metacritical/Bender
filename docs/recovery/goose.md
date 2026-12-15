@@ -159,9 +159,12 @@ the direct return bypassed the trampoline's observation hook. Disabling
 direct edges restored the witness. `1d4d46814` includes the multi-hop test;
 `d2c5e1222` adds a separate `BENDER_NATIVE_EDGE_RETURN_GC_HOOK` and checks
 both routes. The focused overlay passed (VM 8, native 11, direct 6).
-Rerun `make NATIVE_EXECUTORS=1 test-native-return-gc </dev/null` including
-budget 1, portable, non-NaN-boxed, no-interrupt and sanitizer variants.
-Require the actual optimized tree, both full suites and the paired panel.
+The matching `d2c5e1222` build passed the focused tests, light checks in
+both verifier arenas, GCC and `make NATIVE_EXECUTORS=1 test-native-return-gc </dev/null`.
+All 12 runs (default, budget 1, portable, non-NaN-boxed, no-interrupt and
+sanitized, each with and without direct edges) observed VM 8 and native
+11. Direct observations were 6 except no-interrupt (8), and zero in every
+trampoline control. Require both full suites and the paired panel.
 
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`

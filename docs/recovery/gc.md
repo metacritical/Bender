@@ -293,9 +293,35 @@ failed against `70e4833a5`: after abandonment a new track reopened the
 weak list. The list now stays closed. At `-O0`, VM switching, PID faults,
 driver lifetime and 202 suite assertions passed normally and with both
 verifier arenas. Private stacks, both FIFO cases and wide GCC syntax
-passed. Check the separate **strong** `proc/recv` mailbox park list
-before qualification. A yielded task in the weak list does not exercise
-that root. Repeat Linux and optimized gates on the final joint revision.
+passed.
+
+**Strong mailbox roots.** At `04956685d` both B's global and scoped
+collection marked a `proc/recv` receiver parked on saved heap A. Tearing
+down B and collecting on A crashed; the explicit root fallback passed.
+`4aac4cd3c` stores the separate strong list in the VM. Sol cleared the
+runtime scope. `3008ecbbe` pins fairness off for the one-post test and
+checks the list is empty after wakeup. `test-proc-spawn-vm-state` passed
+all six cases normally and in both verifier arenas even with an inherited
+`BENDER_SCHED_FAIRTICK=1`. The event-disabled fixture compiled and skipped.
+Repeat Linux and optimized gates on the final joint revision.
+
+**AI-authored nursery checks on the same branch.** Both `04956685d` and
+`4aac4cd3c` missed the two tenured chains in the debug census (9 slots,
+454 errors). `b14e78d17` counts 11,676 slots on that second collection in
+both arenas and makes the modular event inventory see `BenderTask`.
+The minor walk still expected stamps on OLD objects (23,302 errors).
+`15622fa55` walks both chains independently of the remembered log, requires
+OLD headers to stay unstamped during a generational minor, checks young
+children and blocks minor reclamation reports on pages with OLD slots.
+The isolated one-tuple page had been reported wholly dead.
+
+Run `make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 test-gc-nursery-census test-gc-nursery-generations test-gc-nursery-ledger </dev/null`
+on `goose/k5-parked-heap` with the default generational configuration.
+The positive tests passed in both arenas; omitting log tracing exposed
+`array element <- old list`, removing the OLD stop produced a stamped OLD
+diagnostic, and all three ledger mutants were rejected. These checks
+qualify the debug oracle only. Use the branch's
+`docs/internals/nursery-c1b-mark-oracle-design.md` for the invariant.
 
 **Early spawn panic, AI-authored follow-up on `16c954d7a`.** `17d2710fa`
 reproduces a leaked proc root on PID exhaustion and delays rooting until

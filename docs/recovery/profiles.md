@@ -408,6 +408,20 @@ verifier arenas. Each mode observed 446 full SHA drains, 381 schedule
 prefixes, 27,243 hits and four misses. Require new same-image costs,
 coverage and downstream comparisons before selecting the experiment.
 
+**AI-authored private sample clock `67d3a05c2`.** After preflight, an
+unselected call edge, receiver or branch advances the active heap's tick
+once without entering its recorder. The ordinary recorder still handles
+the first 4,096 eligible events, every selected tick and the next-block
+hash. Returns and floor witnesses never consume ticks. Numeric calls still
+update signature counts on every hit. `test-p10-strip-shadow` moves the
+last exact tick through all 16 positions in a native drain, then compares
+the next VM evidence; the first selected tick (4111) falls in that VM
+run. Separate sampled trials cover every selected position in a drain.
+Sol review cleared this scope. At `-O0` the shadow, return and both swap
+tests passed normally and in both verifier arenas with the same SHA counts
+as `d99b52a85`. GCC-16 syntax passed. Compare optimized costs against
+`d99b52a85` before crediting any speedup.
+
 ### Rerun
 
 ```sh
