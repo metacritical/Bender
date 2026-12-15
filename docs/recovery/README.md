@@ -179,7 +179,11 @@ All are separate from the integration target `master`.
 | `goose/k5-batch-claims` | `42f732f8e` | `bender-k5-batch-claims` | Eager capture rollback and inline teardown. |
 | `goose/k5-saved-wire-check` | `680b8cdde` | `bender-k5-saved-wire-check` | Joint modular controls. Hold after narrow GC and reentry failures; optimized control at `bender-k5-saved-wire-opt`. |
 | `goose/k5-batch-reentry` | `0bc61ce14` | `bender-k5-batch-reentry` | Scoped empty-array, nested routing and closed-ctl fixes. |
-| `goose/c6-cost-audit` | `448c6bd31` | `bender-c6-cost-audit` | Shared live pressure predicate and frame ABI 5; needs review and optimized comparisons. |
+| `goose/k5-pack-rollback` | `fac970888` | `bender-k5-pack-rollback` | Nested channel rollback and strict sender correction. |
+| `goose/c6-cost-audit` | `448c6bd31` | `bender-c6-cost-audit` | Shared live pressure predicate. Hold: mixed ABI 4/5 linkage and release assertions. |
+| `cluster2/s4-hoisted-bound` | `8f17bd5ea` | `bender-s4-hoisted-bound` | Tuple induction with a hoisted limit. |
+| `cluster2/s5-forward-joins` | `6cbdab284` | `bender-s5-forward-joins` | Compact forward joins and pending argument checks. |
+| `cluster2/s45-forward-check` | `f4ef79a8e` | `bender-s45-forward-check` | Joint five-suite diagnostic check. |
 | `goose/spawn-init-fault` | `ff4dfd4b9` | `bender-spawn-init-fault` | Includes the PID exhaustion root fix and scheduler-only retention check. |
 | `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
 | `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |

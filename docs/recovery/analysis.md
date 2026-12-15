@@ -509,6 +509,14 @@ and 192/192 shift checks normally and in both verifier arenas. Native
 integer exact (35/35), ranges and operations passed using the matching
 `baa58271b` build in `build/` (the exact suite calls `./build/bender`).
 
+**Hoisted limit.** `8f17bd5ea` also accepts a latch to `lt` immediately
+after `len`. Every entry must execute `len`, and `in` cannot overwrite
+the hoisted limit. The VM counterexample for a clobbered limit exits at
+1 rather than 3. Recomputing `len` each time still permits that alias.
+Independent Sol review cleared the diagnostic. Joint `f4ef79a8e` passed
+195/195 index and 192/192 shift assertions normally and in verifier
+arenas 0 and 1. These results do not authorize removing a bounds check.
+
 **Integer and range facts.** Seed exact constants and proven loop induction
 variables in the existing bytecode walk. Model signedness, integrality,
 width and possible overflow separately. Join ranges conservatively, widen
@@ -547,6 +555,19 @@ clobber. The alias is read at PC 7 and overwritten by a miss at PC 9.
 Writes, passing the table to a call and unknown keys refuse. Sol review
 cleared the normal-path diagnostic. Joint `8d9ae34f0` passed 268/268
 and 65/65 normally and in both verifier arenas. No live authority.
+
+**Forward joins.** `660f8f95f` models both successors after the fresh
+allocation, and forward edges in exact callees. Only matching facts,
+including formal origins and loaded function indices, survive. Pending
+arguments must agree and divergent uses need a later common read. At
+`choose-copy` both paths reach `len` at PC 7. Sol review found that a
+wide predecessor could leave 1,000 dead slot facts' worth of storage
+in each later clone. `6cbdab284` rebuilds the intersection in a fresh
+table. Independent review cleared the correction. At `f4ef79a8e` the
+AI-run `suite-sa-escape-joins.ben` passed 112/112 alongside the 268/268
+escape and 65/65 inventory suites in all three configurations. Follow
+the [rerun instructions](../internals/sa-escape-evidence.md#reproduce).
+Multiple exits, loops and differing call targets still refuse.
 
 Next extend [#11](goose.md#11) and use S1 call sets.
 Summarize argument retention, result aliases, captured cells and heap

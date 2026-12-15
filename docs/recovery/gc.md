@@ -353,8 +353,23 @@ PIDs and transit claims before raising. Periodic polling precedes PID
 reservation. Reproduce with the four targets above, including the new
 `narrow`, `nested` and `closed` cases. The `-O0` build, all four targets
 and ten focused suites passed normally and in both verifier arenas;
-busy inbox/FIFO and GCC-16 also passed. Review and qualify this descendant
-before integrating. See `bender-k5-batch-reentry/build/reentry-proof/`.
+busy inbox/FIFO and GCC-16 also passed. See
+`bender-k5-batch-reentry/build/reentry-proof/`. **Hold this revision**:
+independent review found two more cases, reproduced in
+`bender-k5-pack-rollback/build/pack-proof/parent.log`.
+
+**AI-authored channel rollback `fac970888`.** A failed nested send
+leaked a threaded reference. A strict sender exposed a rejected entry
+in a shared batch after retiring its PID. The channel now uses the
+marshal signal boundary to release partial claims and raw buffers.
+Strict senders copy through the channel after older entries flush.
+The batch-state fixture covers nine references across inline and
+overflow storage, an independent marshal, a successful retry, a narrow
+minor during a full-channel poll and closed-channel claim cleanup.
+All ten fixture cases, VM swaps, embedding, PID faults and ten related
+suites passed in normal and both verifier modes. GCC-16 and the inbox
+and FIFO checks passed. Require independent review, Linux, sanitizer
+and optimized gates on this descendant before integration.
 
 **Heap ownership correction.** At `e26bcd15e`, after saving VM A and
 initializing B on the same thread, B looked up `:proc-self` as nil

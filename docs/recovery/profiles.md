@@ -243,6 +243,18 @@ remained a no-entry control at 39.96× / 39.94×. Within each setting all
 ten profiles and both downstream C digests matched. Receipts:
 `bender-p10-numeric-check/build/qualify-b763/`.
 
+**AI-run optimized schedule and pixel pilot `8b7922711`.** The focused,
+inline, GC reentry, swap, verifier and GCC-16 checks passed. In each of
+four check-size panels the ten profiles and both emitted C hashes
+matched. Against profiling on without the private path, SHA-256 retired
+22.31% / 22.32% fewer instructions (default / forced), still 63.11× /
+62.93× profiling off. **OpenSimplex regressed 27.25% in both settings**,
+to 51.28× / 51.30× profiling off. RSS changed less than 0.6% in all four
+comparisons. The pixel path now runs (1,048,575 pixels and 37,234,944
+events), unlike the earlier no-entry control. Compare later span and
+sampling changes before deciding whether to retain this path. See
+`bender-p10-floor-qualify/build/qualify-8b79/`. Keep production closed.
+
 **AI-authored private numeric drain.** `f41a9310d` reuses preflighted
 cache lines and matching signatures only within the synchronous drain.
 The first 63 calls and every 64th tick use the VM recorder; other numeric
