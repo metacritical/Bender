@@ -153,8 +153,7 @@
   (when-let [width (if store-gc-sensitive (get push-widths op))]
     (out "if (NF_UNLIKELY(f->capacity - f->stacktop < " (s width)
          " || (int64_t) f->maxstack - f->stacktop < " (s width)
-         " || bender_native_gc_due())) { cx->exitpc = d->bytecode + " (s k)
-         "; cx->status = NF_UNWIND_VM; NF_LEAVE(); }"))
+         " || bender_native_gc_due())) NX_BOUNDARY(" (s k) ");"))
   (cond
     (= op 'noop) true
     (= op 'ldn) (do (out "s[" (s a) "] = bender_wrap_nil();") true)

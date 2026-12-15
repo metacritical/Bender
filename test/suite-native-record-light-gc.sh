@@ -17,7 +17,8 @@ export BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_RECURSIVE=0
 set -- "-DNATIVE_EXECUTOR_C=\"$root/generated/native.c\""
 for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     INDEX:index-before-store CALL:call-before-store INTO:call-into-store \
-    PUSH_INTO:push-into-store LEAF:next-field-value; do
+    PUSH_INTO:push-into-store LEAF:next-field-value \
+    MKARR:mkarr-before-store LEN_MKARR:len-mkarr-before-store; do
     label=${entry%%:*}
     name=${entry#*:}
     id=$(awk -v name="$name" '$1 == "native-executor" && $3 == name && $4 == "light" {print $2}' "$root/emit.log")

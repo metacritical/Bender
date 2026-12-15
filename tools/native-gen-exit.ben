@@ -1,15 +1,15 @@
 # tools/native-gen-exit.ben -- AI-authored (general native tier, Step 1).
 # The C macro environment shared by the two instantiations of a light-frame
 # body, and the text of the exits. Step 1 has no register promotion, so an
-# exit stub is only: commit the innermost frame's PC, set the unwind status,
-# leave. (The full stubs that box C locals arrive with Step 2.)
+# exit stub only publishes the dispatch PC and unwind status. Legacy exits
+# and interrupts also commit the frame PC. (The full stubs that box C locals
+# arrive with Step 2.)
 #
 # One body text is emitted twice from the same generator:
 #   :iep  Bender nf_N(NfCtx *cx, BenderFuncDef *d)
 #         the internal entry, called by a light call site that already pushed
 #         the callee frame; returns the result in a register and leaves the
-#         frame for its caller to pop. An exit commits the frame and returns
-#         nil with cx->status set.
+#         frame for its caller to pop. An exit returns nil with cx->status set.
 #   :xep  BenderNativeStep nx_N(BenderFiber *f, BenderFuncDef *d, uint32_t **pc)
 #         the VM entry (the descriptor's executor): enterable at any PC,
 #         because every tagged value lives in its frame slot. A ret leaves to
@@ -19,14 +19,21 @@
 # text refers to the variant only through the macros defined here.
 
 # `leave`: what an unwound exit does next in each variant.
-(defn prologue [variant]
+(defn prologue [variant &opt defer-pc]
   (def leave
     (if (= variant :iep)
       "return bender_wrap_nil()"
       "do { *pc = cx->exitpc; return cx->status == NF_UNWIND_INTERRUPT ? BENDER_NATIVE_INTERRUPT : BENDER_NATIVE_VM; } while (0)"))
   (string
     "#define NF_LEAVE() " leave "\n"
-    "#define NF_EXIT(K, WHY) do { nf_exit(cx, d->bytecode + (K), (WHY)); NF_LEAVE(); } while (0)\n"
+    # AI-authored: an opted-in VM exit dispatches the unexecuted operation;
+    # only the VM knows whether and when that operation commits its PC.
+    (if defer-pc
+      (string
+        "#define NF_EXIT(K, WHY) do { uint32_t nfwhy_ = (WHY); uint32_t *nfpc_ = d->bytecode + (K); "
+        "if (nfwhy_ == NF_UNWIND_VM) { cx->exitpc = nfpc_; cx->status = nfwhy_; } "
+        "else nf_exit(cx, nfpc_, nfwhy_); NF_LEAVE(); } while (0)\n")
+      "#define NF_EXIT(K, WHY) do { nf_exit(cx, d->bytecode + (K), (WHY)); NF_LEAVE(); } while (0)\n")
     "#define NF_UNWOUND() NF_LEAVE()\n"
     (if (= variant :iep)
       (string "#define NF_RET(K, SLOT) do { Bender nfrv_ = s[SLOT]; if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_return(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, nfrv_); return nfrv_; } while (0)\n"
