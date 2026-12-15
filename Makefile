@@ -849,6 +849,11 @@ test-allocator-policy-model:
 	done
 
 # AI-authored untimed GC gate checks; synthetic state, no runtime linked.
+.PHONY: check-gc-pair
+check-gc-pair:
+	@test -n "$(GC_BASE)" && test -n "$(GC_OUT)" || { echo "set GC_BASE and GC_OUT" >&2; exit 1; }
+	$(PYTHON) -B bench/micro/extended/gc-qualification.py --base "$(GC_BASE)" --out "$(GC_OUT)" $(ARGS)
+
 .PHONY: test-vm-gc-gate-policy
 test-vm-gc-gate-policy:
 	@mkdir -p build/vm-gc-gate-policy
