@@ -15,9 +15,10 @@ active Xcode SDK and discovers the tools via `xcrun`. Use a new `--out`
 directory for every invocation. Commands below run from the probe checkout.
 
 ```sh
-python3 -B -m unittest discover -s bench/micro/panel -p clang_pgo_test.py
+make test-panel-clang-pgo
+make -j4 NATIVE_EXECUTORS=1 check-panel-clang-pgo PGO_PROBE_OUT=build/clang-pgo-fresh
 
-donor=/private/tmp/bender-cluster2
+donor="$PWD"
 out=$(mktemp -d "${TMPDIR:-/tmp}/bender-p6.XXXXXX")
 python3 -B bench/micro/panel/clang_pgo.py --repo "$donor" \
   --p8 "$donor/build/p8-newline" --out "$out/retained"
@@ -27,7 +28,8 @@ python3 -B bench/micro/panel/clang_pgo.py --repo "$donor" \
   --out "$out/unsupported"
 ```
 
-The retained run requires the original `results.json`, the nsieve
+The first two Make commands work from a clean checkout. The optional
+retained run requires the original `results.json`, the nsieve
 observations and build logs, and the published cache at the paths in the
 receipt. The retained executable is optional because panel cleanup may have
 removed it. When it exists, the probe verifies its recorded digest and

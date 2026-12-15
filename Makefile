@@ -1891,6 +1891,14 @@ test-game-work-policy:
 	$(PYTHON) -B bench/benchmarksgame/test_game_work_policy.py
 
 # AI-authored stock micro, Game, and extended row coverage (no timing).
+.PHONY: test-panel-clang-pgo check-panel-clang-pgo
+test-panel-clang-pgo:
+	$(PYTHON) -B -m unittest discover -s bench/micro/panel -p clang_pgo_test.py
+
+PGO_PROBE_OUT?=build/clang-pgo-fresh
+check-panel-clang-pgo: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	$(PYTHON) -B bench/micro/panel/clang_pgo.py --repo "$(CURDIR)" --fresh-p8 --out "$(PGO_PROBE_OUT)"
+
 .PHONY: check-p9-comparators
 check-p9-comparators:
 	$(PYTHON) -B bench/micro/extended/p9-check-comparators.py $(ARGS)
