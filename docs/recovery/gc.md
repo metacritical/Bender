@@ -296,6 +296,32 @@ reports the same 353 attribute diagnostics on the parent. Compare
 optimized builds against `5c9117237` before crediting changes in
 instructions, RSS or major count. Keep the wire experiment separate.
 
+`aaba1e58f` checks the closure shape independently. With the worker gated,
+four calls produced seven packs: ordinary, tail and cancelled calls
+parked, then the last call completed immediately. The 16K wave and
+density growth counts repeated. Optimized builds must use separate
+checkouts for `5c9117237` and `aaba1e58f`, not the debug replay binaries.
+
+**AI-authored heap ownership fixes.** At `5c9117237`, VM B looked up A's
+parked process by numeric serial. Moving just the registry left lane 0's
+aggregate count too high after B's teardown. `bccad4275` saves the rooted
+table with its VM and subtracts remaining slot-0 entries before reset.
+The VM-switch test now requires 1 → 2 → 1 → 0 and heap-local enumeration.
+Independent Sol review cleared the quiescent case. `aad71550d` then
+fixed an unrelated threaded push in B flushing A's pending spawn and
+removed one unused five-field tuple per batched spawn. The default
+remains unbatched. Rerun on `goose/k5-batch-heap`:
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 test-proc-spawn-vm-state \
+  test-proc-spawn-batch-state test-proc-spawn-init-fault test-ev-embed-lifetime </dev/null
+```
+
+The four targets and six batch-related suites passed normally and in
+both verifier arenas. The fixture uses real threaded channels without a
+running pool. It does not establish that a live pool can change heaps.
+Combine with the scoped corrections for Linux and optimized gates.
+
 **Heap ownership correction.** At `e26bcd15e`, after saving VM A and
 initializing B on the same thread, B looked up `:proc-self` as nil
 and `ev/all-tasks` saw A's parked proc. Both controls aborted. `70e4833a5`

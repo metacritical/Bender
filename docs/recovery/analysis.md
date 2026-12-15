@@ -499,12 +499,22 @@ The isolated staging also passed the existing native exact-integer
 (35/35), ranges and operations controls. These exercise existing native
 code; the new report is diagnostic only.
 
+**AI-authored induction diagnostic.** `fbedda1ce` identifies the contiguous
+`len`, `lt`, `jmpno`, `in`, `addim`, `jmp` loop. At the two-arm PC 9
+witness it reports reads [0, 2], updates [1, 3] and exit index 3. It
+checks every entry, including the last increment, and rejects alternate
+entries, extra writers, suffix reentry and marked words. Independent Sol
+review cleared the scoped proof. Joint `8d9ae34f0` passed 157/157 index
+and 192/192 shift checks normally and in both verifier arenas. Native
+integer exact (35/35), ranges and operations passed using the matching
+`baa58271b` build in `build/` (the exact suite calls `./build/bender`).
+
 **Integer and range facts.** Seed exact constants and proven loop induction
 variables in the existing bytecode walk. Model signedness, integrality,
 width and possible overflow separately. Join ranges conservatively, widen
 backedges and reject unsound narrowing across NaN, infinity, negative zero,
-fractional values, overflow or conversion boundaries. Next prove one
-overflow-free induction update and its [bounds](goose.md#10) on all paths. Use
+fractional values, overflow or conversion boundaries. Next generalize
+the unit-step proof and its [bounds](goose.md#10) to more loop shapes. Use
 `make NATIVE_EXECUTORS=1 test-native-int-ranges test-native-int-ops </dev/null`
 and `test/suite-native-kernel-int-exact.ben`. Add endpoint, negative,
 2³¹/2³², 2⁵³ and wraparound tests before removing a check.
@@ -530,6 +540,13 @@ last use; its syntactic inventory still includes unreachable sites.
 Sol review cleared this diagnostic. The AI-run evidence and separate
 compile-inventory suites passed 127/127 and 65/65 normally and in both
 verifier arenas. A final read does not establish that the object is dead.
+
+`6880c6919` adds original `mktab` sites separately from the array
+inventory. A scalar-only table built at PC 3 survives a copy and source
+clobber. The alias is read at PC 7 and overwritten by a miss at PC 9.
+Writes, passing the table to a call and unknown keys refuse. Sol review
+cleared the normal-path diagnostic. Joint `8d9ae34f0` passed 268/268
+and 65/65 normally and in both verifier arenas. No live authority.
 
 Next extend [#11](goose.md#11) and use S1 call sets.
 Summarize argument retention, result aliases, captured cells and heap

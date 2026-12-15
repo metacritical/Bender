@@ -164,8 +164,16 @@ both verifier arenas, GCC and `make NATIVE_EXECUTORS=1 test-native-return-gc </d
 All 12 runs (default, budget 1, portable, non-NaN-boxed, no-interrupt and
 sanitized, each with and without direct edges) observed VM 8 and native
 11. Direct observations were 6 except no-interrupt (8), and zero in every
-trampoline control. The normal full suite passed. Require the verified
-full suite and the paired panel.
+trampoline control. Both full suites passed. In the AI-run bench-size
+panel against `baa58271b` all 48 pairs matched. Geometric mean changes
+in retired instructions / peak RSS: native −5.73% / −0.06%, VM +0.04% /
++0.27%. Native N-body records fell from 171,500,715,705 to 30,641,616,484
+instructions (−82.13%, RSS +0.57%), below the 33G target. **Hold C6**:
+native instructions rose for record Merkle trees (+11.15%), record LRU
+(+14.85%) and integer parsing (+5.76%); ordinary native LRU RSS rose
+4.02%. The GC counters matched in all four cases. Inspect emitted
+checkpoints and repeat the RSS comparison before integration. Receipts:
+`bender-c6-return-check/build/qualification-d2c5e1222/pairs/`.
 
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`
@@ -561,8 +569,9 @@ the exit audit, including forced deopt and refill on/off, before enabling.
 
 ## 10
 
-**General bounds elimination** extends existing whole-nest proofs. Start
-with [S4](analysis.md#s4) on one indexed loop. Prove integrality, sign,
+**General bounds elimination** extends existing whole-nest proofs.
+The [S4](analysis.md#s4) diagnostic at `fbedda1ce` proves the final unit
+increment in one immutable tuple loop. Prove integrality, sign,
 extent and stable backing on every path. Break the proof on alias writes,
 resize, callback, overflow, yield or reentry. Keep source-PC bounds and
 error behavior on the cold path. Test −1, zero, last, length, fractional,
@@ -576,9 +585,10 @@ measure QSort and Nsieve against unchanged controls.
 **Local escape first.** The AI-authored [S5 report](analysis.md#s5) at
 `05f6d9fc2` handles one fresh `mkarr` and tracks copies, pushed arguments
 and length reads. `73548c726` counts original array sites and reports
-the last modeled use within each completed frame. The
-existing `compile/escape-report` remains an inventory. Next cover tables in
-`tools/infer.ben`; track aliases, reads and final use within one function.
+the last modeled use within each completed frame. `6880c6919` adds
+one fresh table with scalar entries and frame-local lookups. The
+existing `compile/escape-report` remains an inventory. Next measure
+eligible sites separately from syntactic counts in `tools/infer.ben`.
 Reject returned, captured, stored, identity-observed, yielded or unknown
 call arguments. Start by reporting eligible sites and counts. Only replace
 fields with scalars where allocation observability, GC seams and every
