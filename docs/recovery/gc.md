@@ -122,11 +122,10 @@ around spawns 141,099–156,127 before changing thresholds. This isolates a
 transient pattern, not its cause. Do not substitute these GC-only repeats
 for the [combined spawn comparison](#spawn).
 
-**Combine only after attribution.** Start from `cb3c4c8da`; inspect
-`git log --left-right --cherry-mark cb3c4c8da...8e7bb75ca` and the
-separate `02a4bcfad` race fix. Review `399fae1aa` (evidence),
-`8e7bb75ca` (ASan fixture) and `02a4bcfad` for selective integration.
-`5eb227fd8` is already present. Run the following on the combined tree:
+**Combined investigation only.** `69332199d` joins `cb3c4c8da`,
+`399fae1aa` (evidence), `8e7bb75ca` (ASan fixture) and `02a4bcfad`
+(first-use race). `5eb227fd8` was already present. `f92f1dfee` adds
+the [backlog probe](#spawn). Qualify that combined tree:
 
 ```sh
 make NATIVE_EXECUTORS=1 test-gc-scoped-mode test-gc-scoped-mode-tsan </dev/null
@@ -192,6 +191,20 @@ occur together; causation is unproven. Isolate PID retirement from driven
 root lifetime before changing policy. Check routed and density major
 counts again. Receipts are in the local recovery directory under
 `addenda/spawn-cb3c4c8da/`, separately checksummed from the first snapshot.
+
+At 200K in the combined run, lane 1 major 9 left 49,205 blocks and a
+54.58 MB threshold. Major 10 came 37,376 builds later. The old `baa58271b`
+100K control also had the 18,049-block spike. The original spawn bisect
+identified `f02166edf` (fewer producer kernel polls). Faster production
+can leave more legitimately live workers at a mid-drain major, inflating
+the next threshold. Test this before attributing the peak to dead roots.
+On `goose/k5-backlog` run `make -j2 NATIVE_EXECUTORS=1 check-k5-backlog
+GC_OUT=build/k5-first </dev/null` on macOS. Compare five rotated 200K
+rounds with current pacing, the old poll and a 256-build drain. Check
+unfinished, registered and queued counts at each major. If completed
+workers survive at low queue depth, trace their roots. Otherwise measure
+the smallest effective scheduling change against wave, fairness, delivery
+and stop progress before proposing a production policy.
 
 ```sh
 make NATIVE_EXECUTORS=1 test-ev-embed-lifetime </dev/null

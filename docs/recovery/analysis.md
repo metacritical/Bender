@@ -23,8 +23,14 @@ BENDER_TOOLS="$PWD/tools" BENDER_NO_PROFILE=1 BENDER_SA_REPORT=2 \
   ./build/bender --no-jit tools/callgraph.ben test/fixtures/sa-cfa-branch-join.ben </dev/null
 ```
 
-Compare `e9d9eb5fe` and the candidate site by site. Trace every lost
-target to a register join, explicit escape or unsupported operation.
+**Writer follow-up.** The combined `583e03b40` inherited a lost result:
+the `loop` macro returns nil even with a valued `break`. `75e8dd963` saves
+the nearest writer before breaking. The new `reused-callee` oracle failed
+twice at the parent (93/95), then passed (95/95) alongside 260 type and
+31 facts assertions. `native-executor` went from 2 to 23 gained reports.
+The six other historical labels represented stale registers or container
+calls; see `git show 75e8dd963:docs/internals/sa-cfa-validation.md`.
+Compare emitted files across the full fixture and workload sets.
 Compare real CLI sequential compilation to whole-unit analysis. Exercise
 aliased `setdyn`, indirect heap mutation, method overload dispatch, spreads
 and changed module bindings. Augmented walk agreement alone is not a VM
@@ -57,9 +63,9 @@ earlier singleton in both reports was unsound. Keep aliases of actual
 reflectors conservative without penalizing a user function named `curenv`.
 `record/define` returns `:core/record-type`, not `:function`.
 
-Next merge S1 and S2 in a scratch branch, inspecting overlapping CFA edits.
-Run all three suites, track every precision loss and compare the emitted
-files, including installed `BENDER_TOOLS` lookup. Extend shape snapshots
+`583e03b40` combines S1 and S2. Relative to the S1 tip, the CFA module
+adds only S2's open-parameter query. Track every precision loss and
+compare emitted files, including installed `BENDER_TOOLS` lookup. Extend shape snapshots
 to general CFG joins: retain only fields with valid provenance on every
 incoming edge; model missing/nil separately; invalidate on possible escape
 or mutation. Keep bottom during direct-call convergence and widen unresolved

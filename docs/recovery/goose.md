@@ -72,6 +72,13 @@ entries in a separate diagnostic pass, run VM controls, and compare
 binarytrees, merkletrees and LRU. Require independent review, full tests
 and matched integration gates. C6 does not depend on B2.
 
+Sol's read-only review found no C6-specific blocker but identified an
+inherited parity issue: the VM may collect after a successful record
+`put` (`src/core/vm_tvec.h`), while both C5's boxed ladder and C6 omit
+the check. Force pressure at the store and compare the original-PC
+continuation and collection order, not just publication at the latch.
+The new local field-site analysis still needs the requested Opus signoff.
+
 ## 3
 
 **Stopped by design §11.** Preserve `cluster2/integration` at `c8c0761c5`.
@@ -119,7 +126,12 @@ bodies matched byte-for-byte. Subsequent fixes through `fd87bf2c5`
 guard pushed-slot lifetime, hidden arguments, callable container indexes,
 `:u64` allocation and branch boundaries. That revision still has two bugs.
 
-**Resume from `b3b05cfc6`.** In `tools/infer.ben` and
+**Resume from `0460f3036`.** It merges `b3b05cfc6` onto `583e03b40`
+and adds the original mixed-literal `tail-get` alongside the bound-value
+positive case. On the parent repair the original suite passed 29/30:
+the reused field-value slot prevented native admission, but the result
+matched the VM. Keep this as an explicit negative case until a sound
+snapshot proves both admission and field values. In `tools/infer.ben` and
 `tools/callgraph-tier-a*.ben`, check the per-PC alias proof for `movn`
 and `movf` and kill keyword evidence on register writes and block changes.
 `test/suite-native-shape-lifetime.ben` runs the same assembled definition
@@ -139,7 +151,7 @@ for t in native-shape-lifetime native-struct-shape native-array-result native-ar
   BENDER_TOOLS="$PWD/tools" BENDER_NO_PROFILE=1 ./build/bender --no-jit "test/suite-$t.ben" </dev/null || exit 1
 done
 make NATIVE_EXECUTORS=1 test-native-tier-a-deopt test-native-call-edges </dev/null
-make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=fd87bf2c5 </dev/null
+make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=583e03b40 </dev/null
 ```
 
 Agent-reported focused results at `b3b05cfc6`: 48 shape, 30 struct, 64
@@ -186,7 +198,7 @@ validated summaries to [S5](analysis.md#s5).
 
 **Local dead-capture removal stopped.** At `668225ffc` every one of 151
 descriptors in 22 sources was used; zero orphan bits. Debuggers can
-observe captures. On `5df8c4353`, read `docs/internals/goose12-local-captures.md`
+observe captures. From `8fc2d4aed`, read `docs/internals/goose12-local-captures.md`
 and run `make NATIVE_EXECUTORS=1 test-local-capture-audit </dev/null` plus
 `BENDER_NO_PROFILE=1 ./build/bender test/suite-local-captures.ben </dev/null`.
 The original checks passed 13/13 and 33/33. Reopen with [S6](analysis.md#s6)

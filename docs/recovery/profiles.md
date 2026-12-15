@@ -26,14 +26,15 @@ and `git show 95c3af4d4:docs/internals/p10-strip-shadow.md`.
 * `f2c720ef0` uses the saturating generation issuer; token zero disables
   deferred events. Stop detaches before callbacks and roots the retiring
   table across the final major. A callback-started profile survives.
-  Avoid weak function materialization during active collection. Test the
-  `BENDER_PROFILE_STOP_SUSPENDED=0` override separately: skipping the
-  final major while suspended can invalidate that guarantee.
-* `c78e3bd8b` on **another branch** from `2949ca647` moves automatic
+  Avoid weak function materialization during active collection.
+  `BENDER_PROFILE_STOP_SUSPENDED=0` reproduced an unjudged `:func` in the
+  peg callback (4/5 assertions). `fc0798c6e` removes that bypass and tests
+  it in a fresh child alongside an ordinary successful stop.
+* `c78e3bd8b` from `2949ca647` moves automatic
   destinations and workload metadata to `vm_auto_profile.c`. Before the
   fix A could publish to parked B's destination. Both swap tests passed
-  there. Reconcile `vm.c`, `state.h`, boot amalgamation, Make and Meson
-  with the session change. The process-wide side-effect marker still
+  there. `3c56480f4` reconciles `vm.c`, `state.h`, boot amalgamation,
+  Make and Meson with `95c3af4d4`. The process-wide side-effect marker still
   allows cross-VM replayability contamination; test two armed VMs plus
   worker attribution before changing that marker.
 * `95c3af4d4` adds the private numeric-strip recorder in
@@ -93,7 +94,7 @@ for suite in profile profile-sampling profile-stop-suspended profile-def-reuse p
 done
 ```
 
-On `c78e3bd8b` and the eventual combined tree also run `make
+On `fc0798c6e` also run `make
 NATIVE_EXECUTORS=1 test-auto-profile-vm-swap </dev/null`. Allow a bounded
 retry longer than 240 seconds for known-call: an earlier run timed out
 after three variants. Require counted, portable, non-NaN-boxed and
@@ -123,7 +124,7 @@ collection off/on and changed runtime cost separately.
 
 ## P3
 
-**Direct JIT and shared feedback.** Restore `e4bff5513` and read its
+**Direct JIT and shared feedback.** Restore `4efa1ccee` and read its
 `docs/internals/auto-jit.md`. `src/include/bender-jit-direct.h` and
 `bender-jit-loop.h` validate existing bytecode, `bender-auto-jit.h`
 selects a backend, `src/core/vm_native_attach.h` controls dispatch. Keep
@@ -156,8 +157,22 @@ requires Docker, local Debian trixie `ruby:3.4` and package network access.
 `qemu-i386` is user-mode execution under a Linux kernel, not native timing.
 At `1df51a670`, 512 ELF32 frame comparisons, debugger and x87 refusal
 passed; leaf `10891264`, 3,841 entries, two misses, loops 3,840/257 blocks.
-`e4bff5513` makes mixed-mode refusal mandatory. ARM64 and Rosetta passed
-512 frames each plus publication and four worker routes at `c7998173b`.
+`e4bff5513` passed 512 frames each on ARM64, Rosetta x86-64 and QEMU
+ELF32 including mixed-mode refusal. Independent review then found two
+gaps. `d2bb32bee` enforces explicit direct selection at link and startup,
+while auto still permits VM fallback. `206aacfdf` requires IA-32 live-ins
+on the `2^-8` grid to keep all admitted nonzero intermediates normal.
+The new oracle compares all six sticky bits of x87 and MXCSR separately;
+glibc `FE_ALL_EXCEPT` omitted the denormal bit. `42fcf5e40` tests an SSE
+launcher against an actual mixed SSE/x87 runtime object. `c7595babc`
+combines those changes with S1/S2 and the offline tooling.
+At that revision a `NATIVE_COMMIT_PROBE=1` runtime could still bind
+without dispatching. `4efa1ccee` makes dispatch and the required binding
+symbol share the architecture and instrumentation gate in `bender.h`.
+The AI-authored `python3 -I test/auto-jit-policy.py --linked-only`
+regression failed on the parent and passed on ARM64 and Rosetta x86-64
+after the change. Sol cleared this blocker by inspection; run all three
+architecture gates before integrating.
 Requalify the final revision, including VM-only stepping in a separate
 `NATIVE_EXECUTORS=0` tree, native Linux/Intel, AOT images and workload costs.
 
@@ -187,7 +202,7 @@ both the training and held-out workload.
 
 ## P6
 
-`5df8c4353` contains the offline Clang probe; see
+`f8e5af8f7` on the offline integration branch contains the Clang probe; see
 `docs/internals/clang-pgo-probe.md` there. Eight probe and ten panel tests
 passed. Two six-entry `nsieve 4` observations merged to twelve with
 verified branch weights, identical outputs and unsupported-tool fallback.
@@ -230,7 +245,7 @@ decision diffs. Follow [D2](followups.md#d2) for timing.
 
 ## P9
 
-On `5df8c4353`, run `make NATIVE_EXECUTORS=1 check-p9-comparators </dev/null`
+From `e1cb559a5`, run `make NATIVE_EXECUTORS=1 check-p9-comparators </dev/null`
 with Python 3 and SBCL on PATH. `docs/internals/p9-comparators.md` records
 nine stock serial rows, two labelled serial variants and a four-worker
 Fannkuch check. Stock threaded spectral norm saw `sysconf(84) == -1`;

@@ -1,17 +1,19 @@
 # Resume the Bender performance work — 2026-12-15
 
 AI-authored handoff under the owner's priorities. Start with the [task tree](../../todos.md).
-The last implementation on local `master` at this checkpoint is
-`baa58271b7b4913d5a6a3ed4ff1856ff05a7e54a`. The recovery commit adds
-documentation only. The first engineering task is [G1 5.6](gc.md#56).
+The implementation baseline for comparisons is `baa58271b7b4913d5a6a3ed4ff1856ff05a7e54a`.
+The offline tooling through `8fc2d4aed` descends from the recovery notes
+at `ff4ce38ef`. The columns-free compiler candidate `583e03b40` contains
+the same probes plus S1/S2 and P7. A candidate merge is not a master merge.
+The first engineering task is [G1 5.6](gc.md#56).
 Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 
 | Work | Read first | First unresolved decision |
 |---|---|---|
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Investigate transient 200K retention and combined churn RSS; verify the first-use race fix in the combined build. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and independently recheck both shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1 and S2 are separate branches | Reconcile the CFA implementations and validate against live calls before consuming facts. |
-| [Profiles and direct JIT](profiles.md) | P10 collector and automatic destination are siblings after `2949ca647` | Close admission and fallback gaps; use P8 to verify downstream decisions. |
+| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; writer follow-up `75e8dd963` | Validate against live calls before consuming facts. |
+| [Profiles and direct JIT](profiles.md) | P10 combined at `3c56480f4`, JIT repairs through `4efa1ccee` | Close admission and fallback gaps; use P8 to verify downstream decisions. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -20,7 +22,9 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 On the original machine the local snapshot is in
 `$HOME/Bender-Recovery/2026-12-15/`. Copy the directory as a unit for
 off-machine recovery. `bender.bundle` contains Git history and named task
-branches; `refs.txt` records their exact tips. Run in a new directory:
+branches; `refs.txt` records their initial tips. Follow `LATEST.md` for
+the cumulative update and its additional refs. The original snapshot
+alone predates the combined branches. To inspect the initial checkpoint:
 
 ```sh
 save="$HOME/Bender-Recovery/2026-12-15"
@@ -71,13 +75,21 @@ All are separate from the integration target `master`.
 | `goose/c6-check` | `b85271481` | `bender-c6-check` | Records candidate. |
 | `cluster2/integration` | `c8c0761c5` | `bender-cluster2` | Preserved rejected columns experiment. **Do not integrate wholesale.** |
 | `cluster2/qualified` | `a34e62850` | `bender-c2-qualified` | Columns-free S2, P6/P7/P9 and Goose audits. |
-| `cluster2/s2-qualified` | `5df8c4353` | `bender-qualification-notes` | Above plus selected S2 fixes and older checklist edits. Resolve `todos.md` against this handoff. |
-| `cluster2/s1-validation` | `b8cdd9f3a` | `bender-c2-s1` | Independent `tools/sa-cfa.ben` changes. |
+| `cluster2/s2-qualified` | `5df8c4353` | `bender-qualification-notes` | Selected S2 fixes integrated at `43858b2f7`; recovery checklist retained. |
+| `cluster2/s1-validation` | `b8cdd9f3a` | `bender-c2-s1` | Integrated at `583e03b40`. |
+| `cluster2/merge-qualified` | `583e03b40` | `bender-merge-qualified` | S1/S2, P6/P7/P9 and Goose #8/#12 evidence. |
+| `cluster2/s1-writer` | `75e8dd963` | `bender-s1-writer` | Reused-register precision follow-up. |
 | `cluster2/goose9-p4` | `fd87bf2c5` | `bender-c2-deopt` | Unsafe shape inference; follow-up in `bender-ta-shape-lifetime`. |
 | `cluster2/tier-a-shape-lifetime` | `b3b05cfc6` | `bender-ta-shape-lifetime` | Focused repair on `fd87bf2c5`; independent recheck and full gates pending. |
 | `cluster2/p10-sampling` | `95c3af4d4` | `bender-c2-p10` | Private diagnostic on `f2c720ef0`; no production bypass. |
-| `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only; reconcile VM/build lists. |
-| `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Includes Linux runner; `bender-c2-x64` is an older Rosetta check. |
+| `cluster2/tier-a-qualification` | `0460f3036` | `bender-tier-a-qualification` | Combined diagnostics and shape repair with original literal regression. |
+| `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
+| `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
+| `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
+| `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
+| `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |
+| `cluster2/jit-combined` | `4efa1ccee` | `bender-jit-combined` | JIT repairs plus `75e8dd963`; Rosetta checkout `bender-jit-combined-x64`, opt-in ARM loops `bender-jit-loops-arm`. |
+| `cluster2/offline-integration` | `8fc2d4aed` | `bender-offline-integration` | P6/P9 tools and Goose #8/#12 audits only. |
 | `cluster2/i2-leaf` | `0fc3ea9a9` | recreate from ref | Negative instruction result. |
 
 ## Qualification and integration
