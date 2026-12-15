@@ -1,0 +1,18 @@
+# AI-authored diagnostic: read the census as data and count decisions per I1 port.
+(defn main [_ & reports]
+  (print "benchmark,definitions,unobserved,one-vector,multiple-vectors,copies,words")
+  (each path reports
+    (def report (parse (slurp path)))
+    (assert (and (= "bender-sa-copy-census-v1" (report :schema))
+                 (= :none (report :live-authority))) (string "bad census: " path))
+    (def defs (report :definitions))
+    (def absent (count |(has-value? ($ :refusals) :no-observations) defs))
+    (def single (count |(= 1 (length ($ :signatures))) defs))
+    (def multi (count |(> (length ($ :signatures)) 1) defs))
+    (assert (and (pos? (+ single multi)) (= (length defs) (+ absent single multi)))
+            (string "missing or incomplete histogram coverage: " path))
+    (def parts (string/split "/" (string/replace-all "\\" "/" path)))
+    (printf "%s,%d,%d,%d,%d,%d,%d" (parts (- (length parts) 2))
+            (length defs) absent single multi
+            (reduce + 0 (map |($ :planned-copies) defs))
+            (get-in report [:budget :planned-words]))))

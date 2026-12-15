@@ -1971,6 +1971,13 @@ bench-panel-pgo-smoke: $(NATIVE_TEST_RUNTIME)
 check-idiomatic bench-idiomatic: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/micro/extended/idiomatic-compare.py "$(CURDIR)" \
 		$(if $(filter check-idiomatic,$@),check,bench) $(ARGS)
+
+# AI-authored I1 profile and S3 diagnostic panel, without AOT or timings.
+S3_BENDER ?= $(BENDER_TARGET)
+.PHONY: check-sa-copy-census
+check-sa-copy-census: $(S3_BENDER)
+	$(PYTHON) -B bench/micro/extended/sa-copy-panel.py "$(S3_BENDER)" $(ARGS)
+
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
