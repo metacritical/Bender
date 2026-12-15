@@ -22,6 +22,8 @@
 (assert (= :local-only ((escape/analyze local-only) :decision)) "a local length read also proves")
 (assert (= :none (positive :live-authority)) "the report grants no live authority")
 (assert (original-pc? local-array (root :allocation-pc) 'mkarr) "site is an original bytecode PC")
+(assert (= '(4) (root :allocation-sites)) "inventory records the original allocation PC")
+(assert (= 1 (root :allocation-site-count)) "one syntactic site in the root")
 (each [subject summary] [[local-array root] [read-length reader] [relay forwarded]]
   (assert (= (tuple ;((disasm subject) :bytecode-words)) (summary :words))
           "the summary names the actual original words")
@@ -34,6 +36,12 @@
 (assert (= 0 (forwarded :result-alias)) "relay forwards the argument as its result")
 (assert (= :none (reader :result-alias)) "length cuts the result alias")
 (assert (= :scalar (root :result-kind)) "root returns only a scalar")
+(each summary [reader forwarded]
+  (assert (= '() (summary :allocation-sites)) "forwarding does not create a site")
+  (assert (= 0 (summary :allocation-site-count)) "callee counts only its own sites"))
+(assert (= {:pc 7 :op 'tcall} (root :last-modeled-use)) "tail forwarding is the caller's last use")
+(assert (= {:pc 2 :op 'len} (reader :last-modeled-use)) "a use of the returned alias belongs to the reader")
+(assert (= {:pc 0 :op 'ret} (forwarded :last-modeled-use)) "returning an alias is a use")
 (gccollect)
 (assert (= 3 (local-array)) "VM agrees with the documented positive witness")
 
@@ -49,6 +57,32 @@
 (assert (deep= marked (disasm negative-literal)) "analysis leaves the marker intact")
 (debug/unfbreak negative-literal 0)
 (assert (= 1 (negative-literal)) "the original VM read is still valid")
+(def marked-pc (get-in (escape/analyze negative-literal) [:summary :allocation-pc]))
+(debug/fbreak negative-literal marked-pc)
+(def marked-site ((escape/analyze negative-literal) :summary))
+(assert (= :breakpoint (marked-site :refusal)) "a breakpoint at the site refuses")
+(assert (= (tuple marked-pc) (marked-site :allocation-sites)) "the marked base opcode is still inventoried")
+(assert (nil? (marked-site :last-modeled-use)) "the marked instruction has no modeled final use")
+(debug/unfbreak negative-literal marked-pc)
+
+# Unreachable bytecode contributes to the syntax inventory, not the walk.
+(def unused-array (asm '{:bytecode [(mkarr 0) (retn) (mkarr 0) (retn)]}))
+(def unused-report (escape/analyze unused-array))
+(def unused (unused-report :summary))
+(assert (= '(0 2) (unused :allocation-sites)) "a site after a return is inventoried")
+(assert (= 2 (unused :allocation-site-count)) "the count is syntactic, not a runtime allocation count")
+(assert (= 0 (unused :allocation-pc)) "only the reached allocation is the candidate")
+(assert (= :local-only (unused-report :decision)) "unreachable sites do not change the local verdict")
+(assert (nil? (unused :last-modeled-use)) "creating an array is not a use of its result")
+(assert (nil? (unused-array)) "VM returns without using the array")
+
+# Copying is a use even if both aliases are subsequently overwritten.
+(each move ['(movf 0 1) '(movn 1 0)]
+  (def copy-only (asm {:bytecode ['(mkarr 0) move '(ldi 0 9) '(ldi 1 8) '(ret 0)]}))
+  (def copy-summary ((escape/analyze copy-only) :summary))
+  (assert (= {:pc 1 :op (move 0)} (copy-summary :last-modeled-use))
+          "the copy reads the candidate; the clobbers and scalar return do not")
+  (assert (= 9 (copy-only)) "VM returns the scalar after both aliases are overwritten"))
 
 # A pending argument is a value snapshot. The second argument and the
 # call result reuse registers that held the first argument and callee.
@@ -60,7 +94,41 @@
 (assert (= :returned-allocation (pending-report :reason)) "the pushed array survives slot overwrite")
 (assert (= '(0) (get-in pending-report [:summary :calls 0 :candidate-arguments]))
         "call1 appends its argument after the earlier push")
+(assert (= {:pc 5 :op 'ret} (get-in pending-report [:summary :last-modeled-use]))
+        "the returned call1 alias is still a use in the root")
 (assert (deep= @[] (pending-copy)) "VM returns the original array")
+
+# Multi-push snapshots survive clobbers. A forwarding PC is a use even
+# when the callee ignores the array. Each frame gets its own observation.
+(defn discard-two [_ _] 42)
+(def tail-snapshots
+  (asm {:constants [discard-two]
+        :bytecode '[(mkarr 0) (movf 0 1) (push2 0 1) (ldi 1 9) (ldc 0 0) (tcall 0)]}))
+(def tail-summary ((escape/analyze tail-snapshots) :summary))
+(assert (= '(0 1) ((first-edge tail-summary) :candidate-arguments))
+        "push2 saved both copies before the source slots were clobbered")
+(assert (= {:pc 5 :op 'tcall} (tail-summary :last-modeled-use)) "tailcall consumes the saved copies")
+(assert (= :modeled ((child tail-summary) :effects)) "the ignoring callee completes the model")
+(assert (nil? ((child tail-summary) :last-modeled-use)) "passing a value is not reading it in the callee")
+(assert (= 42 (tail-snapshots)) "VM runs the tail call with the saved arguments")
+
+(defn read-third [_ _ x] (length x))
+(def call-snapshots
+  (asm {:constants [read-third]
+        :bytecode '[(ldi 1 9) (push 1) (mkarr 0) (movn 2 0) (push3 1 1 2)
+                    (ldi 2 8) (ldc 0 0) (call 0 0) (ret 0)]}))
+(def call-summary ((escape/analyze call-snapshots) :summary))
+(assert (= '(2) ((first-edge call-summary) :candidate-arguments))
+        "push3 saved the candidate even though its source is no longer an alias at the call")
+(assert (= {:pc 7 :op 'call} (call-summary :last-modeled-use)) "call consumes the snapshot before the scalar return")
+(assert (= 1 (call-snapshots)) "VM reads the nonempty array passed in argument two")
+
+(def pending-return
+  (asm '{:bytecode [(mkarr 0) (push 0) (ldi 0 9) (ret 0)]}))
+(def pending-return-summary ((escape/analyze pending-return) :summary))
+(assert (= :pending-at-return (pending-return-summary :refusal)) "a scalar return does not finish the model with pending arguments")
+(assert (nil? (pending-return-summary :last-modeled-use)) "a pending snapshot is not evidence of a completed use")
+(assert (= 9 (pending-return)) "VM can return a scalar even when the model refuses")
 
 # Keep the root words and the callee's name, while swapping the exact constant.
 (def namesake (asm '{:name "read-length" :arity 1 :bytecode [(ret 0)]}))
@@ -75,6 +143,9 @@
 (assert (= :returned-allocation (returned :reason)) "a forwarded result can escape at the root")
 (assert (= :none (get-in returned [:summary :argument-retention])) "a result is not a heap store")
 (assert (= 0 (get (child (returned :summary)) :result-alias)) "tailcall forwards the alias")
+(def returned-use (get-in returned [:summary :last-modeled-use]))
+(assert (and (= 'tcall (returned-use :op)) (original-pc? returned-array (returned-use :pc) 'tcall))
+        "a fully modeled root can report a tail use even though its returned alias escapes")
 (def one (returned-array))
 (def two (returned-array))
 (gccollect)
@@ -90,6 +161,7 @@
 (assert (= '({:operand 2 :parameter 1 :candidate true}) (heap :possible-stores))
         "the stored value is the second formal argument, not the holder")
 (assert (= :unknown (heap :result-alias)) "there is no result proof after a refused operation")
+(assert (nil? (heap :last-modeled-use)) "a potentially retaining store refuses final-use evidence")
 (def vm-holder @[])
 (assert (nil? (heap-escape vm-holder)) "retention does not require a returned reference")
 (gccollect)
@@ -106,6 +178,9 @@
 (def mutation ((escape/analyze mutate-alias) :summary))
 (assert (= :mutation (get-in mutation [:calls 1 :callee :refusal]))
         "writing through a forwarded alias refuses even without a recognized store of that alias")
+(assert (nil? (mutation :last-modeled-use)) "an earlier proven call does not certify the refused caller")
+(assert (= {:pc 0 :op 'ret} ((child mutation) :last-modeled-use))
+        "the completed child still reports its own local observation")
 (assert (= 1 (mutate-alias)) "the VM executes the mutation and returns the length")
 
 (defn capture-local [] (var x @[1]) (fn [] (set x @[2])))
@@ -148,9 +223,25 @@
                         [branching :control-flow] [two-allocations :additional-allocation]]
   (def failure (escape/analyze subject))
   (assert (= reason (failure :reason)) "unproven behavior refuses")
+  (assert (nil? (get-in failure [:summary :last-modeled-use])) "refusal suppresses last modeled use")
   (assert (= :unknown (get-in failure [:summary :effects])) "refusal preserves unknown effects")
   (assert (= :unknown (get-in failure [:summary :argument-retention]))
-          "an unknown effect never gets a no-retention summary"))
+           "an unknown effect never gets a no-retention summary"))
+(def multiple ((escape/analyze two-allocations) :summary))
+(assert (= 2 (multiple :allocation-site-count)) "both sites are counted despite refusal at the second")
+(assert (= (multiple :pc) (get-in multiple [:allocation-sites 1])) "the second site is inventoried at its original PC")
+(assert (= 1 (two-allocations)) "VM can still return a scalar from two allocations")
+(assert (= 1 (branching true)) "one branch only reads the length")
+(assert (deep= @[1] (branching false)) "the other branch returns the array")
+(defn child-allocation [_] (length @[2]))
+(defn caller-allocation [] (child-allocation @[1]))
+(def caller-sites ((escape/analyze caller-allocation) :summary))
+(def callee-sites (child caller-sites))
+(assert (= 1 (caller-sites :allocation-site-count) (callee-sites :allocation-site-count))
+        "each frame inventories its own allocation independently")
+(assert (= :additional-allocation (callee-sites :refusal)) "a callee allocation is outside the model")
+(assert (nil? (callee-sites :last-modeled-use)) "inventory does not certify a refused callee")
+(assert (= 1 (caller-allocation)) "VM executes both allocations")
 (assert (= :unproven-arity (get (child ((escape/analyze optional-root) :summary)) :refusal))
         "the direct target must have fixed arity")
 (assert (= :callee-refused ((escape/analyze recurse-root) :reason)) "recursive chains refuse")

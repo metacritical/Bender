@@ -24,15 +24,24 @@
   (def words (d :bytecode-words))
   (def code (d :bytecode))
   (def constants (d :constants))
+  # Inventory original PCs independently of where the modeled walk stops.
+  (def sites (tuple ;(seq [[k ins] :pairs code
+                           :when (and (tuple? ins) (= 'mkarr (ins 0)))]
+                       k)))
   (def slots @{})
   (def calls @[])
   (var site nil)
+  (var last-use nil)
   (var pending @[])
   (var pc nil)
   (var op nil)
   (defn report [fields]
     (table/to-struct (merge {:source (d :source) :name (d :name) :words (tuple ;words)
+                             :allocation-sites sites :allocation-site-count (length sites)
                              :allocation-pc site :calls (tuple ;calls)} fields)))
+  (defn note-use [value]
+    (when (= :candidate (value :kind))
+      (set last-use {:pc pc :op op})))
   (defn refuse [reason &opt stores]
     (report {:refusal reason :pc pc :op op :result-alias :unknown
              :effects :unknown :argument-retention (if stores :may-retain :unknown)
@@ -42,7 +51,8 @@
       (nil? value) (refuse :unproven-slot)
       (not (empty? pending)) (refuse :pending-at-return)
       true (report {:pc pc :op op :effects :modeled :argument-retention :none
-                    :result-alias (get value :parameter :none) :result-kind (value :kind)})))
+                     :result-alias (get value :parameter :none) :result-kind (value :kind)
+                     :last-modeled-use last-use})))
 
   (when (get ancestors subject) (break (refuse :recursive-target)))
   (when (zero? (budget 0)) (break (refuse :call-budget)))
@@ -80,12 +90,14 @@
           (def from (if (= op 'movn) 2 1))
           (def value (slots (ins from)))
           (unless value (break (refuse :unproven-slot)))
+          (note-use value)
           (put slots (ins (- 3 from)) value))
 
         (or (= op 'push) (= op 'push2) (= op 'push3))
         (do
           (def pushed (map |(slots $) (slice ins 1)))
           (unless (all identity pushed) (break (refuse :unproven-slot)))
+          (each value pushed (note-use value))
           (array/concat pending pushed))
 
         (= op 'mkarr)
@@ -99,8 +111,10 @@
 
         (= op 'len)
         (do
-          (unless (= :candidate (get (slots (ins 2)) :kind))
+          (def receiver (slots (ins 2)))
+          (unless (= :candidate (get receiver :kind))
             (break (refuse :unproven-length-receiver)))
+          (note-use receiver)
           (put slots (ins 1) scalar))
 
         (or (= op 'call) (= op 'call1) (= op 'tcall))
@@ -116,7 +130,9 @@
           (def child (analyze-frame (constants ci) args active budget))
           (def forwarded @[])
           (eachp [i value] args
-            (when (= :candidate (value :kind)) (array/push forwarded i)))
+            (when (= :candidate (value :kind))
+              (array/push forwarded i)
+              (note-use value)))
           (array/push calls {:pc pc :op op :constant ci :candidate-arguments (tuple ;forwarded)
                              :callee child})
           (when (child :refusal) (break (refuse :callee-refused)))
@@ -139,7 +155,11 @@
           (break (if (empty? stores) (refuse :mutation) (refuse :heap-store stores))))
 
         (= op 'sig) (break (refuse (if (= 1 (ins 3)) :exception :suspension)))
-        (= op 'ret) (break (result (slots (ins 1))))
+        (= op 'ret)
+        (do
+          (def value (slots (ins 1)))
+          (when value (note-use value))
+          (break (result value)))
         (= op 'retn) (break (result scalar))
         (= op 'noop) nil
         true (break (refuse (refusal-reason op))))
@@ -152,9 +172,10 @@
   (or outcome (refuse :missing-return)))
 
 (defn analyze
-  `Classify a single fresh root array in the supplied function's original
-   bytecode. Exact ldc function objects are the only analyzed call targets.
-   The report carries no placement or execution authority.`
+  `Inventory original mkarr sites and classify a single fresh root array.
+   Modeled frames report their own last use of that array. Exact ldc function
+   objects are the only analyzed call targets. The report carries no placement
+   or execution authority.`
   [subject]
   (def summary (if (function? subject)
                  (analyze-frame subject (array/new-filled (disasm subject :arity) opaque) {} @[64])
