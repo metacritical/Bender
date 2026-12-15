@@ -521,6 +521,16 @@ inspection. The low-byte fix passed 74/74 plus the separate inventory's
 still expose a pending argument via `debug/arg-stack`. No placement
 authority follows from the normal-path verdict.
 
+`73548c726` adds a per-frame inventory of original `mkarr` PCs and
+`:last-modeled-use` in completed frames. The root allocation at PC 4
+is forwarded at PC 7. `relay` reads its alias at `ret` PC 0, and
+`read-length` consumes the returned alias at `len` PC 2. Pending
+arguments survive source-slot overwrites. A refused frame withholds its
+last use; its syntactic inventory still includes unreachable sites.
+Sol review cleared this diagnostic. The AI-run evidence and separate
+compile-inventory suites passed 127/127 and 65/65 normally and in both
+verifier arenas. A final read does not establish that the object is dead.
+
 Next extend [#11](goose.md#11) and use S1 call sets.
 Summarize argument retention, result aliases, captured cells and heap
 stores. Join every possible callee and iterate recursive components; an

@@ -164,7 +164,8 @@ both verifier arenas, GCC and `make NATIVE_EXECUTORS=1 test-native-return-gc </d
 All 12 runs (default, budget 1, portable, non-NaN-boxed, no-interrupt and
 sanitized, each with and without direct edges) observed VM 8 and native
 11. Direct observations were 6 except no-interrupt (8), and zero in every
-trampoline control. Require both full suites and the paired panel.
+trampoline control. The normal full suite passed. Require the verified
+full suite and the paired panel.
 
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`
@@ -574,7 +575,8 @@ measure QSort and Nsieve against unchanged controls.
 
 **Local escape first.** The AI-authored [S5 report](analysis.md#s5) at
 `05f6d9fc2` handles one fresh `mkarr` and tracks copies, pushed arguments
-and length reads. Reuse that report for site counts and final use. The
+and length reads. `73548c726` counts original array sites and reports
+the last modeled use within each completed frame. The
 existing `compile/escape-report` remains an inventory. Next cover tables in
 `tools/infer.ben`; track aliases, reads and final use within one function.
 Reject returned, captured, stored, identity-observed, yielded or unknown

@@ -280,6 +280,22 @@ live. Sol cleared the layout. Compare three routed/density pairs with
 each of `b6c6b5a20`, `baa58271b` and `834482ced` using the process runner
 above. Do not tune worker headroom to mask producer pressure.
 
+**AI-authored routed buffer experiment.** `1dd79711b` replays observed
+marshal writes with alternative initial capacities. `04772e4dd` tries
+28 bytes for a code-cached spawn without captured environments and 56
+with captures. At 16,384 requests plus sink/fences, the actual growth
+counts versus a 10-byte replay were 6 vs 32,775 (wave) and 16 vs 16,408
+(density). Requested buffer capacity was 918,024 vs 950,788 bytes
+(−3.45%) and 461,160 vs 461,160 bytes. No spawn parked in these probes.
+Run `make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 check-k5-wire-pressure GC_OUT=build/wire-16k </dev/null`
+on a clean macOS checkout of `goose/k5-wire-reserve` with a fresh output
+path. The branch also passed six spawn and lane suites normally and in
+both verifier arenas, the busy inbox and heap switches. GCC-16 modular
+`-Werror` and ordinary amalgamation syntax passed; strict amalgamation
+reports the same 353 attribute diagnostics on the parent. Compare
+optimized builds against `5c9117237` before crediting changes in
+instructions, RSS or major count. Keep the wire experiment separate.
+
 **Heap ownership correction.** At `e26bcd15e`, after saving VM A and
 initializing B on the same thread, B looked up `:proc-self` as nil
 and `ev/all-tasks` saw A's parked proc. Both controls aborted. `70e4833a5`
@@ -322,6 +338,21 @@ The positive tests passed in both arenas; omitting log tracing exposed
 diagnostic, and all three ledger mutants were rejected. These checks
 qualify the debug oracle only. Use the branch's
 `docs/internals/nursery-c1b-mark-oracle-design.md` for the invariant.
+
+**Scoped correction.** `a67527b55` reproduced `ledger unexpected first-stamp`
+when a process minor traced a young child through an unrooted remembered
+array. `f7bf5e377` independently queues children without rooting the
+holder. Remembered holders also contribute OLD siblings. Sol review
+cleared that change and found an inherited diagnostic destination could
+hide the mutant output. `492d36a1c` isolates stderr and corrects the
+narrow-mode fixture: the global minor still traverses the child because
+the dirty-page scan is unavailable. `test-gc-diag-log`, census, generation
+and ledger controls passed in both arenas. The linked scoped regression
+passed with both library layouts; its missing-barrier control fails with
+`missing dispatch` even without the remembered bit. Staging `5c9117237`
+also passed a clean modular build and 13 spawn/driver cases. Use a fresh
+checkout for each `BENDER_NO_AMALG=0` and `1` run with
+`make -j2 NATIVE_EXECUTORS=1 CFLAGS='-O0 -DBENDER_NURSERY_COUNT=1' test-gc-nursery-scoped </dev/null`.
 
 **Early spawn panic, AI-authored follow-up on `16c954d7a`.** `17d2710fa`
 reproduces a leaked proc root on PID exhaustion and delays rooting until
