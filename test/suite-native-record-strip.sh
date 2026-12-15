@@ -9,8 +9,10 @@ export BENDER_NO_PROFILE=1 BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_RECURSIVE=0
 export BENDER_NATIVE_LOOP_STRIP=1 BENDER_NATIVE_LOOP_STRIP_ARRAYS=1 BENDER_NATIVE_LOOP_STRIP_LOG=1
 export BENDER_QUANTUM_REFILL=0
 
+./build/bender test/native-record-strip-decode.ben </dev/null
+
 emit() {
-    ./build/bender tools/callgraph.ben "$1" --emit-native-lib "$root/$2" > "$root/$2.log" 2>&1 ||
+    ./build/bender tools/callgraph.ben "$1" --emit-native-lib "$root/$2" </dev/null > "$root/$2.log" 2>&1 ||
         { cat "$root/$2.log" >&2; return 1; }
 }
 emit "$fixture" fixture
@@ -30,9 +32,13 @@ done
 key=$(awk '/^static Bender nxr_kw_[0-9]+; \/\* :real / {sub(/;$/, "", $3); print $3}' "$root/fixture/native.c")
 test -n "$key"
 set -- "$@" "-DREAL_KEY=$key"
+mixed_id=$(awk '$1 == "native-executor" && $3 == "mixed-exit" {print $2}' "$root/fixture.log")
+test -n "$mixed_id"
+set -- "$@" "-DMIXED_EXIT_CODE=nx_${mixed_id}_code"
 
 for entry in boxed-field:record-value-field ambiguous-layout:record-layout-conflict \
-    mixed-receiver:record-receiver-conflict moved-record:operand-type changed-key:type-join; do
+    mixed-receiver:record-receiver-conflict moved-record:operand-type changed-key:type-join \
+    mixed-exit:type-join; do
     grep -Eq "^loop-strip ${entry%:*} [0-9.]+ refused ${entry#*:}( |$)" "$root/fixture.log" ||
         { cat "$root/fixture.log" >&2; exit 1; }
 done
@@ -54,4 +60,4 @@ grep -q 'nxls_rp[0-9]' "$root/nbody/native.c"
     -Ibuild -Isrc/include -Isrc/conf -iquote src/core "$@" \
     test/native-record-strip.c build/libbender.a \
     -lm -lpthread -ldl -o "$root/check"
-"$root/check" "$fixture"
+"$root/check" "$fixture" </dev/null

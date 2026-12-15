@@ -539,15 +539,24 @@ retire the original instruction or mutate its destination; the shared cold
 exit publishes the current state and resumes boxed execution at that PC.
 
 **Focused gate:** With `build/bender`, `build/bender.h`, and `build/libbender.a`
-from a native-executor build, run
+from a native-executor build, use `make NATIVE_EXECUTORS=1 test-native-record`
+or run the C6 gate directly:
 `BENDER_AOT_TEST_ROOT="$(mktemp -d)" sh test/suite-native-record-strip.sh`.
 The runner checks positive and negative planner verdicts and emits nbody
 without compiling or timing it. On arm64 nanbox with GCC/Clang and interrupt
 polls, a small C harness compares VM and native results, remaining budgets,
 and error/interrupt PCs. It covers NaN bit patterns, `:f32` rounding and
-overflow, integer range exits, aliasing, receiver/key guard misses, and
-collection after a budget 3 latch publishes a record whose array element
-was overwritten. It also exercises a budget 2 latch.
+overflow, integer range exits, aliasing, receiver/key and FPCR guard misses,
+and a runtime record with the same name but a different layout. It exercises
+budget 2 and 3 latches, including collection after a budget 3 latch publishes
+a record whose array element was overwritten. With only two polls available
+for a two-call loop, the boxed body interrupts at the second `callk`.
+
+The decoder treats `callk`'s receiver as a slot use even outside the strip.
+The mixed-join fixture relies on that use to keep the record live and refuse
+the strip. A local mutation omitting the use admitted the region and returned
+the stale field value `17` instead of `42`; the tracked gate checks the
+decoder use, planner refusal, and boxed result.
 
 Local arm64 qualification admitted six `nbody-records` strips (one in
 `offset-momentum`, three in `advance`, two in `energy`). The ≤ 33 G target

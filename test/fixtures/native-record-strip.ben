@@ -62,6 +62,19 @@
   (for i 0 n (set result (r :unsigned)))
   result)
 
+# The read beyond the latch is the only use of r after the mixed join.
+(defn mixed-exit [rs initial enter take-record leave]
+  (var r initial)
+  (while enter
+    (if take-record
+      (do
+        (set r (rs 0))
+        (r :real))
+      (set r 0))
+    (if leave (break)))
+  (def out (r :real))
+  out)
+
 # Refusals are planner assertions in the runner.
 (defn boxed-field [r n]
   (var result 0)
@@ -93,6 +106,6 @@
     (put r k i))
   (r :real))
 
-[one-call two-calls from-array retained rounded narrow-write wide-read unsigned-read
+[one-call two-calls from-array retained rounded narrow-write wide-read unsigned-read mixed-exit
  boxed-field ambiguous-layout mixed-receiver moved-record changed-key
  make-numeric make-same make-other]

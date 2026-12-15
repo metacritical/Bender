@@ -49,9 +49,12 @@
     (= fmt :br) (array/push uses a)
     (or (= op 'put) (= op 'puti) (= op 'setu) (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha) (= op 'ret) (= op 'err) (= op 'tcall) (= op 'tchck)) (set uses slots)
     (or (= op 'ldn) (= op 'ldt) (= op 'ldf) (= op 'ldi) (= op 'ldc) (= op 'lds) (= op 'ldu) (= op 'clo)) (array/push defs (if (= fmt :s) wide a))
+    # CALL_K's B is a receiver read even at boxed PCs beyond a strip exit.
+    # C selects a constant, so it is never a slot use.
+    (= fmt :ssc) (do (array/push uses b) (array/push defs a))
     true (do (array/push defs (if (= fmt :s) wide a))
       (if (= fmt :ss) (array/push uses e))
-      (if (or (= fmt :sss) (= fmt :ssi) (= fmt :ssu) (= fmt :ssc)) (array/push uses b))
+      (if (or (= fmt :sss) (= fmt :ssi) (= fmt :ssu)) (array/push uses b))
       (if (= fmt :sss) (array/push uses c))))
   (def successors @[])
   (if (= op 'jmp) (array/push successors (+ pc (args 0)))
