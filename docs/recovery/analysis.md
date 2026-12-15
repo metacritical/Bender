@@ -496,7 +496,17 @@ and `test/suite-native-kernel-int-exact.ben`. Add endpoint, negative,
 
 ## S5
 
-**Interprocedural escape.** Start from [#11](goose.md#11) and S1 call sets.
+**Interprocedural escape.** The AI-authored [S5 diagnostic](../internals/sa-escape-evidence.md)
+at `7bb8c35c0` plus `05f6d9fc2` follows one fresh array through straight-line
+calls to exact function constants. A forwarded alias can be consumed by a
+length read; returning that alias from the root refuses. On `7bb8c35c0`
+the valid word 4294901803 in `(length @[-1])` threw during breakpoint
+inspection. The low-byte fix passed 74/74 plus the separate inventory's
+65/65 normally and in verifier arenas 0 and 1. A stack-limit error can
+still expose a pending argument via `debug/arg-stack`. No placement
+authority follows from the normal-path verdict.
+
+Next extend [#11](goose.md#11) and use S1 call sets.
 Summarize argument retention, result aliases, captured cells and heap
 stores. Join every possible callee and iterate recursive components; an
 opaque callback, spawn, native boundary or unresolved target must escape.

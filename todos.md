@@ -10,7 +10,7 @@ Legend: `[x]` done on local `master` · `[~]` partial, branch only or stopped ·
 
 AI-authored audit through the offline tooling integration `8fc2d4aed`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
 
-**13 of 56 top-level tickets landed; 24 partial or held, 19 open or waiting.**
+**13 of 56 top-level tickets landed; 26 partial or held, 17 open or waiting.**
 These counts exclude nested checkboxes. [Recover the work](docs/recovery/README.md)
 from a fresh checkout or the local bundle. Each remaining ticket below has a
 starting revision, dependencies, next action and verification criteria:
@@ -26,8 +26,8 @@ starting revision, dependencies, next action and verification criteria:
 
 | Area | Done on master | Partial or branch only | Not started or waiting |
 |---|---|---|---|
-| 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), spawn, #2, #3, #7–10, #12, #13 | G1 Steps 3b, 4, 5.7; G2, #11 |
-| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets; S4 tuple-bounds report | S1–S4 | S5–S9 |
+| 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), spawn, #2, #3, #7–13 | G1 Steps 3b, 4, 5.7; G2 |
+| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets; S4 tuple bounds and S5 array escape reports | S1–S5 | S6–S9 |
 | 2. Profiles and idioms | P1, P2, P6 probe, P8 replay, P9 audit; P10 A/B and C1–4; I1 | P3, P4, P6, P7, P9, P10, I2 | P5, I3 |
 | 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
 | 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
@@ -112,7 +112,7 @@ Independent now:
   - [~] [Stopped at the §11 gate](docs/internals/defcolumns-gate.md). Use explicit typed vectors. `cluster2/integration` preserves the AI-authored builder, freeze, slices, marshal, pools and million-row stress through `36fdc6e7c`. VM append cost 41.86× raw typed vectors (limit 2.5×); direct feature builder cost 1.686× records instructions and 1.039× peak RSS (limits 0.90× and 1.00×).
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
-- [ ] #11 Escape analysis / object elimination: local (intraprocedural) escape analysis first; whole-program version is 2.S5
+- [~] #11 Local escape analysis: S5 tracks one fresh array through copies and length reads at `05f6d9fc2`. Next: site counts, final use and tables. Object elimination remains open.
 - [~] #9 Destination passing + safe deopt: shared exit contract with P4. [Tier-A repairs](docs/recovery/goose.md#9) through `20067073a` address replay, pushed operands, field widths, constructor identity and unused literals. 168 focused checks passed. Review the 40 diagnostic changes and finish full gates and independent signoff.
   - [~] [Callable authority](docs/recovery/goose.md#9) staged at `820cc570e`: exact declarations, VM bytecode samples independent of C eligibility, numeric operand and tail guards, no raw abstract-to-float widening or mixed float32 wrappers. Standalone 89/89, rounding 47/47, callgraph 265/265. Resolve executor timeout, review raw edges, classify goldens and run full cost gates.
 - [~] #12 Compact closure captures: [local audit](docs/internals/goose12-local-captures.md) (`df5b0e3da`, `8fc2d4aed`) found 151/151 environment descriptors used across 22 sources; debugger observability blocks blind removal. No local rewrite justified. Whole-program work is S6.
@@ -130,7 +130,7 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
   - [~] `cluster2/s2-qualified` through `ab2db9c42` models fresh reads, callable containers, opaque callbacks, late parameters, rest frames, signal payloads and separate entry classes. Reflected calls through `curenv` now widen entry evidence; `record/define` returns `:core/record-type`. Passed 260 type and 31 facts checks. Diagnostic only; CFG shape/union work and guarded consumers remain open.
 - [~] S3. [Polyvariant specialisation](docs/recovery/analysis.md#s3): offline census and I1 runner at `67786de95` include S2 push correction `7cd7c9927`. All eleven check outputs matched; none of 70 eligible definitions met the dominant-with-alternative rule. Inspect caller contexts and alternate inputs. Generation waits for P4.
 - [~] S4. [Tuple-bounds diagnostic](docs/internals/sa-index-evidence.md) `09bed9d7d` passed 96/96 normally and in both verifier arenas. No code generation. Next: guarded u32 evidence, general BCE and overflow-free loops.
-- [ ] S5. Escape and lifetime analysis, whole-program (stack / scalar replacement, region and arena inference).
+- [~] S5. [Escape diagnostic](docs/internals/sa-escape-evidence.md) `7bb8c35c0` + `05f6d9fc2` passed 74/74 normally and in both verifier arenas. Next: control flow, callee joins and exceptional exits before placement decisions.
 - [ ] S6. Closure analysis: lambda lifting, closure flattening, dead-capture removal.
 - [ ] S7. Effect and purity analysis (reordering, CSE and LICM across calls).
 - [ ] S8. Alias and mutation analysis (never-mutated arrays and tables as immutable or unboxed layouts).

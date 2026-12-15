@@ -87,4 +87,6 @@ done
 ```
 
 The first run used `/private/tmp/bender-compiler-guard-check/build/bender`.
-All three configurations passed 66/66 assertions with no skips.
+All three configurations passed 66/66 assertions with no skips. After the
+unsigned-word fix, all three passed 74/74 on the `baa58271b` runtime, whose
+`src/` matches the `b817a4b88` integration base.

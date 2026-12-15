@@ -569,7 +569,10 @@ measure QSort and Nsieve against unchanged controls.
 
 ## 11
 
-**Local escape first.** Inventory a single fresh `mkarr` or table in
+**Local escape first.** The AI-authored [S5 report](analysis.md#s5) at
+`05f6d9fc2` handles one fresh `mkarr` and tracks copies, pushed arguments
+and length reads. Reuse that report for site counts and final use. The
+existing `compile/escape-report` remains an inventory. Next cover tables in
 `tools/infer.ben`; track aliases, reads and final use within one function.
 Reject returned, captured, stored, identity-observed, yielded or unknown
 call arguments. Start by reporting eligible sites and counts. Only replace
