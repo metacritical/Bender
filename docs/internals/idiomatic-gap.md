@@ -14,9 +14,9 @@ From the repository root:
 
 ```sh
 make -j4 NATIVE_EXECUTORS=1
-python3 -B bench/micro/extended/test_idiomatic_compare.py
-bench/micro/extended/idiomatic-compare.sh "$PWD" check --log-dir build/idiomatic-check
-bench/micro/extended/idiomatic-compare.sh "$PWD" bench --log-dir build/idiomatic-bench
+make test-idiomatic-runner
+make NATIVE_EXECUTORS=1 check-idiomatic ARGS="--log-dir build/idiomatic-check"
+make NATIVE_EXECUTORS=1 bench-idiomatic ARGS="--log-dir build/idiomatic-bench"
 ```
 
 The fixture tests require Python 3.8+ and do not build Bender. The real

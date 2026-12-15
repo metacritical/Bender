@@ -752,6 +752,11 @@ clean-benchmark-builds:
 test-benchmark-build-cleanup:
 	$(PYTHON) -B bench/micro/panel/test_clean_builds.py
 
+.PHONY: test-idiomatic-runner check-idiomatic bench-idiomatic
+test-idiomatic-runner:
+	$(PYTHON) -B bench/micro/extended/test_idiomatic_compare.py
+test-parallel-group: test-idiomatic-runner
+
 # This fixture requires an external watchdog to verify natural clean exit.
 .PHONY: test-lane-stop
 test-lane-stop: $(BENDER_TARGET)
@@ -1931,6 +1936,10 @@ test-matrix-fill: $(BENDER_TARGET)
 # targets below rebuild them in the requested mode instead of trusting a
 # leftover archive from another mode.
 NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+
+check-idiomatic bench-idiomatic: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/micro/extended/idiomatic-compare.py "$(CURDIR)" \
+		$(if $(filter check-idiomatic,$@),check,bench) $(ARGS)
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
