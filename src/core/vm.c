@@ -2742,14 +2742,14 @@ vm_native_slow:
     VM_OP(JOP_JUMP)
     vm_backedge_poll(DS <= 0);
     vm_profile_edge(1);
-    pc += DS;
+    vm_jump_to(DS);
     vm_next();
 
     VM_OP(JOP_JUMP_IF)
     if (bender_truthy(stack[A])) {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     } else {
         vm_profile_edge(0);
         pc++;
@@ -2763,7 +2763,7 @@ vm_native_slow:
     } else {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     }
     vm_next();
 
@@ -2771,7 +2771,7 @@ vm_native_slow:
     if (bender_checktype(stack[A], BENDER_NIL)) {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     } else {
         vm_profile_edge(0);
         pc++;
@@ -2785,7 +2785,7 @@ vm_native_slow:
     } else {
         vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
-        pc += ES;
+        vm_jump_to(ES);
     }
     vm_next();
 
@@ -3624,10 +3624,14 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
             break;
         case JOP_JUMP_IF:
         case JOP_JUMP_IF_NOT:
+        case JOP_JUMP_IF_NIL:
+        case JOP_JUMP_IF_NOT_NIL:
             nexta = pc + 1;
             nextb = pc + ES;
             break;
     }
+    /* A branch to its fallthrough still has just one bytecode word to save. */
+    if (nextb == nexta) nextb = NULL;
     if (nexta) {
         olda = *nexta;
         *nexta |= 0x80;
@@ -3641,6 +3645,8 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
 #ifdef BENDER_NATIVE_EXECUTORS
     bender_vm.native_stepping++;
     bender_native_gate_refresh();
+#elif defined(BJ_NOT_STEPPING)
+    vm_jit_step_depth++;
 #endif
     BenderSignal signal = bender_continue(fiber, in, out);
 #ifdef BENDER_NATIVE_EXECUTORS
@@ -3648,6 +3654,8 @@ BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out) {
      * count, and the gate must not stay closed by a negative count. */
     if (bender_vm.native_stepping > 0) bender_vm.native_stepping--;
     bender_native_gate_refresh();
+#elif defined(BJ_NOT_STEPPING)
+    vm_jit_step_depth--;
 #endif
 
     /* Restore */
@@ -4906,6 +4914,9 @@ void bender_deinit_for_exit(void) {
 
 static void bender_deinit_impl(int for_exit) {
     bender_vm.auto_jit_entry = NULL;
+#ifdef BENDER_JIT_LOOP_PROBE
+    bender_vm.auto_jit_loop = NULL;
+#endif
     bender_native_activation_v2_deinit(); BN_VM_END();
     bender_poll_v2_generation_clear();
 #ifdef BENDER_ALLOC_COUNT
