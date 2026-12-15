@@ -72,8 +72,13 @@ def main(out, linked_only):
         call([*cc, "-O2", "-std=c99", "-ffp-contract=off", "-frounding-math",
               "-Isrc/include", "-Isrc/conf", f"test/c/{case}.c", "build/libbender.a",
               "-lm", "-lpthread", "-ldl", "-o", out / case])
-        result = call([out / case])
-        print(result.stdout.strip() or result.stderr.strip())
+        for args in ([[], ["delay"]] if case == "test-auto-jit-race" else [[]]):
+            try:
+                result = call([out / case, *args])
+            except subprocess.CalledProcessError as error:
+                print(error.stderr)
+                raise
+            print(result.stdout.strip() or result.stderr.strip())
     expected = "10891264\n"
     def check(cmd, active, **extra):
         p = call(cmd, **extra)
