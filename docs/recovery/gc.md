@@ -45,6 +45,12 @@ Exercise `suite-proc-strict-recycle.ben`, `suite-gc-strict-slot-reuse.ben`,
 
 ## 5.6
 
+The [comparison runner](../internals/gc-qualification.md) is available
+independently of the runtime at `7a56b8382`. The AI-run smoke check at
+`56e5d9411` used the same `baa58271b` compiler and archive on both sides.
+Nsieve and print passed in native and VM modes, as did the separate 100K
+RSS-flat registry and PID witness. This checks the runner, not GC 5.6 costs.
+
 **Do first.** Recover the measured candidate `834482ced` and its evidence
 with `git show 8e7bb75ca:docs/internals/gc-qualification.md`. The old
 `74e566d9c` is a reproducer only. `gc_trigger.h` and `vm_gc_gate_impl.h`
@@ -368,8 +374,18 @@ overflow storage, an independent marshal, a successful retry, a narrow
 minor during a full-channel poll and closed-channel claim cleanup.
 All ten fixture cases, VM swaps, embedding, PID faults and ten related
 suites passed in normal and both verifier modes. GCC-16 and the inbox
-and FIFO checks passed. Require independent review, Linux, sanitizer
-and optimized gates on this descendant before integration.
+and FIFO checks passed. The 16K wire replay saw six wave and 16 density
+growth calls; four backpressured requests produced seven packs.
+
+**Hold `e2630ca40` (joint staging).** Independent Sol review identified
+two additional paths. A select writer can hold one channel lock while
+its marshal callback takes another because channel claim tracking also
+suppresses eager batching. Separate the guards or pack outside the lock.
+A closed or full send currently decodes unpublished bytes for cleanup.
+A throwing decoder can strand the lock, in-flight reference and later
+claims. Test both refusal paths and preserve the ownership of duplicated
+file and stream handles when discarding a pack. Then repeat Linux,
+sanitizer and optimized gates on the corrected descendant.
 
 **Heap ownership correction.** At `e26bcd15e`, after saving VM A and
 initializing B on the same thread, B looked up `:proc-self` as nil

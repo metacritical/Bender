@@ -9,11 +9,11 @@ From the candidate checkout:
 ```sh
 base="$PWD/../bender-gc-baseline"
 git worktree add --detach "$base" baa58271b
-make -C "$base" -j4 NATIVE_EXECUTORS=1
-make -j4 NATIVE_EXECUTORS=1
-make check-gc-pair GC_BASE="$base" GC_OUT=build/gc-smoke ARGS="--size check --only nsieve perf-print_to_file"
-make check-gc-pair GC_BASE="$base" GC_OUT=build/gc-panel
-make check-gc-pair GC_BASE="$base" GC_OUT=build/gc-processes ARGS=--processes
+make -C "$base" -j4 NATIVE_EXECUTORS=1 </dev/null
+make -j4 NATIVE_EXECUTORS=1 </dev/null
+make NATIVE_EXECUTORS=1 check-gc-pair GC_BASE="$base" GC_OUT=build/gc-smoke ARGS="--size check --only nsieve perf-print_to_file" </dev/null
+make NATIVE_EXECUTORS=1 check-gc-pair GC_BASE="$base" GC_OUT=build/gc-panel </dev/null
+make NATIVE_EXECUTORS=1 check-gc-pair GC_BASE="$base" GC_OUT=build/gc-processes ARGS=--processes </dev/null
 ```
 
 Use a new output directory per invocation. `--only` accepts exact names.

@@ -362,6 +362,16 @@ rounding 47/47, exact integer 43/43, hinted export 96/96 and callgraph
 optimized tests. The queued runs at `ce6fc41b5` and `72f871f4d` were
 superseded before any build started; neither is a pass or failure.
 
+**Expanded comparison, hold `820cc570e`.** The optimized build, focused
+checks, two verifier arenas and GCC passed. Against `583e03b40` the
+expanded golden log reports 247 mismatched cases, including 174 stdout
+diffs and 111 diffs between two `gen/native.c` files (overlapping counts).
+Five statuses changed: `cg-arrbad.native` gained emission; `hx-duplicate.native`,
+`hx-profile-caller.native`, `hx-profile-ambiguous.prof-native` and
+`hx-profile-wrong-line.prof-native` now report no emittable functions.
+Audit those admission decisions and the remaining generated differences
+before promotion. Raw receipt: `bender-compiler-boxed-qualify/build/qualify-820c/golden.log`.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
@@ -392,7 +402,10 @@ budget controls, before measuring effects on executor selection.
 
 ## S2
 
-**Recover from `5df8c4353`, not the columns-bearing ancestry.** It extends
+**Diagnostic integration.** `7998c1d08` on the master line includes the
+S2 fixes from `5df8c4353` and the push-time correction below. The only
+addition to the existing S1 module is `sa-open-parameters`, a query for
+S2. Generation does not consult the new reports. The earlier `5df8c4353` extends
 `a34e62850` with `31a84ad28` and `ab2db9c42`, selective copies of
 `e17d7ef56` and `87dde08c2`. `tools/sa-types.ben`, `sa-literal-shapes.ben`,
 `sa-cfa.ben` and `sa-facts.ben` model fresh field reads, callable
@@ -448,13 +461,22 @@ refusal. Require [P4](profiles.md#p4) exits before emitting. Test alternate
 types, stale training, changed captures and recursion over budget; compare
 VM result bits, errors, deopt counts and instructions with cloning disabled.
 
-**AI-authored diagnostic, branch only.** `efcb3e626` introduced the
+**AI-authored diagnostic.** `efcb3e626` introduced the
 offline census. Independent review found that `(:number)` and `[:number]`
 could falsely supply two alternatives. `289084523` rejects bracket tuples
 and non-VM signature tags. Sol cleared the correction. `67786de95`
 combines it with `7cd7c9927` and the `5d9cb95a4` manifest runner.
 The joint checkout passed census 58/58 in three modes, S2 280/280 and
-P7 31/31 normally. Rerun on that branch with Python 3 and Make:
+P7 31/31 normally. Selective integration at `1d9329979` reproduced all
+three counts normally and in both GC verifier arenas with the matching
+`baa58271b` runtime. The eleven census reports matched `67786de95` after
+normalizing the two checkout roots. `56e5d9411` adds installed-tool
+coverage. The AI-run installation test passed both discovery modes,
+including the installed P7 report and census. Callgraph passed 265/265,
+the native entry-cost test passed and all 542 default golden cases
+were byte-identical against `7d1598f21`. This comparison covers the
+selective integration, not the held compiler changes at `820cc570e`.
+Rerun from the checkout root with Python 3 and Make:
 
 ```sh
 make -j2 NATIVE_EXECUTORS=1 </dev/null
@@ -469,7 +491,7 @@ tuples, 44 structs and 44 strings. None reached 75% of 584 calls.
 Zero copies qualified. Retain the two-copy, 256-word per-definition and
 4,096-word build limits. Next inspect caller contexts and other inputs;
 P7 does not identify caller PCs or prove live closures. See
-`git show 67786de95:docs/internals/sa-copy-panel.md`.
+[the panel instructions](../internals/sa-copy-panel.md).
 
 ## S4
 

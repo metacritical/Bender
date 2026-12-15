@@ -182,6 +182,14 @@ Measure a cheaper live check at the same PCs. Integer parsing emitted
 identical native C; page faults rose from 6 to 36 on the candidate.
 That is a correlation only. Repeat parse and ordinary LRU in both orders.
 
+**Live pressure check.** `448c6bd31` inlines the same pressure test at
+the existing checkpoints. Its interim entry symbol cannot link to ABI 4.
+Regenerate those artifacts with `b4b042b45`, which uses the existing
+entry symbol and enforces assertions after caller flags. Both ABI 4/5
+mixes linked and fell back to the VM. Independent Sol review cleared
+the correction. The combined staging point `8d4400263` still needs
+optimized qualification against both `d2c5e1222` and `baa58271b`.
+
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`
 refuses scratch reuse (`mkscr`) and failed-frame inspection (`err`) before

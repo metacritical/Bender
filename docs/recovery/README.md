@@ -180,7 +180,10 @@ All are separate from the integration target `master`.
 | `goose/k5-saved-wire-check` | `680b8cdde` | `bender-k5-saved-wire-check` | Joint modular controls. Hold after narrow GC and reentry failures; optimized control at `bender-k5-saved-wire-opt`. |
 | `goose/k5-batch-reentry` | `0bc61ce14` | `bender-k5-batch-reentry` | Scoped empty-array, nested routing and closed-ctl fixes. |
 | `goose/k5-pack-rollback` | `fac970888` | `bender-k5-pack-rollback` | Nested channel rollback and strict sender correction. |
-| `goose/c6-cost-audit` | `448c6bd31` | `bender-c6-cost-audit` | Shared live pressure predicate. Hold: mixed ABI 4/5 linkage and release assertions. |
+| `goose/k5-rollback-check` | `e2630ca40` | `bender-k5-rollback-check` | Hold for select locking and refused-send cleanup. |
+| `goose/c6-cost-audit` | `b4b042b45` | `bender-c6-cost-audit` | Mixed ABI 4/5 linkage and release assertions corrected. |
+| `goose/c6-live-gates-check` | `8d4400263` | `bender-c6-live-gates-check` | Live pressure predicate staged for optimized checks. |
+| `cluster2/merge-offline-facts` | `56e5d9411` | `bender-merge-offline-facts` | S2, P7, S3, installed census and paired GC runner. |
 | `cluster2/s4-hoisted-bound` | `8f17bd5ea` | `bender-s4-hoisted-bound` | Tuple induction with a hoisted limit. |
 | `cluster2/s5-forward-joins` | `6cbdab284` | `bender-s5-forward-joins` | Compact forward joins and pending argument checks. |
 | `cluster2/s45-forward-check` | `f4ef79a8e` | `bender-s45-forward-check` | Joint five-suite diagnostic check. |

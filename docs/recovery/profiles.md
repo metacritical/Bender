@@ -673,8 +673,8 @@ offline build, training and execution separately before driver integration.
 
 ## P7
 
-`af19c963b` on the columns-free line provides diagnostic snapshots only.
-Read `5df8c4353:docs/internals/sa-facts.md`. On that tree use
+`fef07e3fe` brings the diagnostic snapshots from `af19c963b` to master.
+Read [the snapshot format](../internals/sa-facts.md). Use
 `BENDER_FACTS_REPORT=1 ./build/bender tools/callgraph.ben app.ben </dev/null`
 with an actual source, then repeat with `--profile profile.jdn` from the
 same program. `test/suite-sa-facts.ben` passed 31 checks. Build one

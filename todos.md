@@ -8,7 +8,7 @@ Legend: `[x]` done on local `master` · `[~]` partial, branch only or stopped ·
 
 ## Status tree — 2026-12-16
 
-AI-authored audit through the offline tooling integration `8fc2d4aed`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
+AI-authored audit through the offline tooling integration `56e5d9411`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
 
 **13 of 56 top-level tickets landed; 26 partial or held, 17 open or waiting.**
 These counts exclude nested checkboxes. [Recover the work](docs/recovery/README.md)
@@ -27,13 +27,14 @@ starting revision, dependencies, next action and verification criteria:
 | Area | Done on master | Partial or branch only | Not started or waiting |
 |---|---|---|---|
 | 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), spawn, #2, #3, #7–13 | G1 Steps 3b, 4, 5.7; G2 |
-| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets; S4 tuple bounds and u32 shift reports; S5 array escape report | S1–S5 | S6–S9 |
-| 2. Profiles and idioms | P1, P2, P6 probe, P8 replay, P9 audit; P10 A/B and C1–4; I1 | P3, P4, P6, P7, P9, P10, I2 | P5, I3 |
+| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 type and shape reports; S3 copy census; S4 tuple bounds and u32 shifts; S5 escape reports | S1–S5 | S6–S9 |
+| 2. Profiles and idioms | P1, P2, P6 probe, P7 snapshots, P8 replay, P9 audit; P10 A/B and C1–4; I1 | P3, P4, P6, P7, P9, P10, I2 | P5, I3 |
 | 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
 | 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
 | 5. Earlier items | — | — | E1–E4 |
 
 **Next: G1 Step 5.6.** Qualify the nursery trigger against the merged 5.5 baseline. Step 5.7 waits for a full cycle with 5.6 enabled by default.
+The [paired GC and process runner](docs/internals/gc-qualification.md) is on master through `7a56b8382`.
 
 ### Reproduce the checks
 
@@ -94,7 +95,7 @@ Independent now:
   - [~] `e1a3ca94a` cuts producer proxy pressure 192→160 bytes. Check majors against both controls. Same-thread VM switches now restore keywords and weak tasks (`04956685d`) and strong mailbox roots (`4aac4cd3c`); `3008ecbbe` checks unlink after wakeup. Repeat Linux and optimized gates together.
   - [~] `5c9117237` stages the linked scoped nursery checks. [Routed buffer experiment](docs/recovery/gc.md#spawn) `04772e4dd` cut growth calls to 6 for the 16K wave and 16 for density. Measure optimized million-process costs and producer majors before enabling.
   - [~] `aaba1e58f` verifies three repacks on four gated requests. `bccad4275` isolates the local serial registry; `aad71550d` isolates pending batches and cuts two spawn envelopes to one. Qualify the combined runtime.
-  - [~] `afaad8e10` retires unsent PIDs; `42f732f8e` releases eager capture claims. `0bc61ce14` fixes narrow GC, nested routing and closed channels. `fac970888` adds nested rollback and strict-sender checks; repeat integrated gates.
+  - [~] `afaad8e10` retires unsent PIDs; `42f732f8e` releases eager capture claims. `0bc61ce14` fixes narrow GC, nested routing and closed channels. `fac970888` adds nested rollback and strict-sender checks. Hold `e2630ca40` for select lock ordering and refused-send cleanup.
   - [~] `17d2710fa`, `ff4dfd4b9`: PID exhaustion leaked a proc root. [Fault injection and queue retention](docs/recovery/gc.md#spawn) passed four stack/spawn combinations normally and verified. Included in the K5 candidate.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 `run_vm` inlining guard (`1c1441ccb`, `94629e2ab`): `make test-run-vm-inline` runs in `make test` on Clang and detects helper calls that previously cost 4–5% instructions.
@@ -107,6 +108,7 @@ Independent now:
     - [x] Step 9 C1–C5 + C7 landed (`e11608eef`, `432554e94`, Clojure-style refactor `f11e88e4f`, docs `66a2511fa`; design §8): static site tables for constant-keyword field reads/stores in light frames and loop executors, non-tail/tail constructors through module bindings (`lru-put` now light), inline young record births (GC-owned shape). Native A/B (interleaved minima): binarytrees-records 16.39G→11.78G, merkletrees-records 28.54G→17.29G, lru-records 99.60G→76.71G, nbody-records 355.6G→169.6G; array ports and all other rows unchanged, RSS unchanged. C5's micro kill criterion fired (217 vs ≤120 instructions/iteration; residual is the boxed loop executor) — kept: VM-exact, tested, net positive. `(:field r)` keyword-callee sites not covered.
     - [~] C6: six nbody-records strips admitted on `goose/c6-check` through `b85271481`. Live receiver, layout, mixed-join, FP and interrupt checks passed. [Matched native bench](docs/recovery/goose.md#2): 171.484G→29.993G instructions (−82.51%, target ≤33G), peak RSS +0.28%. Broader record workloads, independent review and integration gates remain.
       - [~] [Checkpoint candidate](docs/recovery/goose.md#2) `d2c5e1222`: all 12 return-GC runs, both full suites and 48 output pairs passed. Native N-body records 30.64G. Resolve record Merkle trees/LRU and integer parsing instruction increases; repeat LRU RSS.
+      - [~] `b4b042b45` fixed both ABI 4/5 linkage directions and release assertions. Independent review cleared the correction. Qualify the live pressure predicate at `8d4400263` before promotion.
       - [~] [Format pressure and polls](docs/recovery/goose.md#2) `826586f02`, GC 5.6 combination `f11ab39ff`: x86-64 first-poll FP status fixed; 98,989 and 98,148 fused calls per 100K, exact print bytes. `4e330f456` passed both full suites, 542 goldens and 48 paired outputs. Native print instructions +9.42%; qualify the signed decimal follow-up `e6fe12b99` and repeat seven RSS outliers.
     - Design (AI-authored, reviewed): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap; nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G).
 - [~] #3 Packed columns (`defcolumns`)
@@ -117,7 +119,7 @@ Independent now:
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
 - [~] #11 Local escape analysis: S5 inventories array and table sites and tracks frame-local last uses at `6880c6919`. Next: eligible-site counts. Object elimination remains open.
 - [~] #9 Destination passing + safe deopt: shared exit contract with P4. [Tier-A repairs](docs/recovery/goose.md#9) through `20067073a` address replay, pushed operands, field widths, constructor identity and unused literals. 168 focused checks passed. Review the 40 diagnostic changes and finish full gates and independent signoff.
-  - [~] [Callable authority](docs/recovery/goose.md#9) staged at `820cc570e`: exact declarations, VM bytecode samples independent of C eligibility, numeric operand and tail guards, no raw abstract-to-float widening or mixed float32 wrappers. Standalone 89/89, rounding 47/47, callgraph 265/265. Resolve executor timeout, review raw edges, classify goldens and run full cost gates.
+  - [~] [Callable authority](docs/recovery/goose.md#9) staged at `820cc570e`: exact declarations, VM bytecode samples independent of C eligibility, numeric operand and tail guards, no raw abstract-to-float widening or mixed float32 wrappers. Standalone 89/89, rounding 47/47, callgraph 265/265. Review raw edges and [247 expanded golden differences](docs/recovery/analysis.md#s1); finish executor and cost gates on the final tip.
 - [~] #12 Compact closure captures: [local audit](docs/internals/goose12-local-captures.md) (`df5b0e3da`, `8fc2d4aed`) found 151/151 environment descriptors used across 22 sources; debugger observability blocks blind removal. No local rewrite justified. Whole-program work is S6.
 - [~] #10 Bounds-check elimination: whole-nest loops done; general BCE uses 2.S4 ranges
 
@@ -130,8 +132,9 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
 - [~] S2. Interprocedural type and shape inference.
   - [x] Tier-A verdict census (`65e96f96a`), slot type sets (`0a8f1b8dc`), captures and container elements (`63935c190`), constructor and cell flow through `aa0d41a04`.
   - [x] Typed-vector runtime class, nil returns, unknown tail calls and ABI signature census (`d99b7ef84`). Diagnostic only.
-  - [~] `cluster2/s2-qualified` through `ab2db9c42` models fresh reads, callable containers, opaque callbacks, late parameters, rest frames, signal payloads and separate entry classes. Reflected calls through `curenv` now widen entry evidence; `record/define` returns `:core/record-type`. Passed 260 type and 31 facts checks. Diagnostic only; CFG shape/union work and guarded consumers remain open.
-- [~] S3. [Polyvariant specialisation](docs/recovery/analysis.md#s3): offline census and I1 runner at `67786de95` include S2 push correction `7cd7c9927`. All eleven check outputs matched; none of 70 eligible definitions met the dominant-with-alternative rule. Inspect caller contexts and alternate inputs. Generation waits for P4.
+  - [x] S2 diagnostics through `7998c1d08`: fresh reads, callable containers, opaque callbacks, rest frames, signal payloads, separate entry classes and push-time literals. Passed 280 type checks. General CFG joins and guarded consumers remain open.
+- [~] S3. [Polyvariant specialisation](docs/recovery/analysis.md#s3): inspect caller contexts and alternate inputs. Generation waits for P4.
+  - [x] [Offline census and I1 runner](docs/internals/sa-copy-panel.md) `1d9329979`, installed census `56e5d9411`. All eleven outputs matched; none of 70 eligible definitions met the dominant-with-alternative rule.
 - [~] S4. [Tuple induction](docs/internals/sa-index-evidence.md) through `8f17bd5ea` accepts a hoisted limit. Index 195/195 and [u32 shifts](docs/internals/sa-u32-evidence.md) 192/192 passed normally and in both verifier arenas. Next: broader loop shapes, general BCE and live guards.
 - [~] S5. [Escape diagnostic](docs/internals/sa-escape-evidence.md) through `6cbdab284` passed 268/268 plus 112/112 forward-join checks normally and in both verifier arenas. Next: multiple exits, callee joins and exceptional paths before placement decisions.
 - [ ] S6. Closure analysis: lambda lifting, closure flattening, dead-capture removal.
@@ -165,7 +168,7 @@ Using the facts (AOT and JIT alike):
   - [x] [Offline Clang probe](docs/internals/clang-pgo-probe.md) (`aa8e97a4b`, `f8e5af8f7`): nsieve verified profile consumption and unsupported-tool fallback.
   - [ ] Performance and production integration.
 - [~] P7. Analysis and profile results feed both AOT and JIT through one interface.
-  - [~] **Branch only:** Diagnostic [compiler snapshots](docs/recovery/profiles.md#p7) (`af19c963b`): separate S2 may-sets and observed signatures, matched against live disassembly. Production consumers remain open.
+  - [x] Diagnostic [compiler snapshots](docs/recovery/profiles.md#p7) (`fef07e3fe` through `7998c1d08`): separate S2 may-sets and observed signatures, matched against live disassembly. Production consumers remain open.
 - [x] P8. Verified training and cold/trained comparison harnesses (`c85b5a348`, `615bcdae1`, `7573a25b8`).
   - [x] Eight-row panel (`c85b5a348`, `decddb885`): verify two replayable observations, cache publication and installation on build three before comparison with hard no-JIT cold.
   - [x] Extended replay (`93191b10d`, `f36d52df0`, `7573a25b8`): all 11 isolated check-size workflows installed on build three, all 22 cold/trained outputs passed. See [rerun commands](bench/micro/panel/README.md#extended-pgo). Full-size performance comparisons remain a measurement task.
