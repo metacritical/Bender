@@ -1,0 +1,49 @@
+# AI-authored P7 diagnostic. See docs/internals/sa-facts.md.
+(defn- disassembly-key [d]
+  (def line (get-in d [:sourcemap 0 0]))
+  (def words (d :bytecode-words))
+  (when (and (string? (d :name)) (string? (d :source)) (number? line) (> line 0)
+             (indexed? words) (pos? (length words))
+             (= (d :arity) (d :min-arity) (d :max-arity))
+             (not (d :vararg)) (not (d :structarg)) (not (d :namedargs)))
+    (tuple (d :source) line (d :name) (d :arity) (d :slotcount)
+           (band (d :flags) 0x60000000) (tuple ;words))))
+
+(defn- immutable-copy [value]
+  (cond
+    (indexed? value) (tuple ;(map immutable-copy value))
+    (table? value)
+    (let [copy @{}]
+      (eachp [k v] value (put copy k (immutable-copy v)))
+      (table/to-struct copy))
+    value))
+
+(defn- observation [row arity]
+  (def sig (row :signatures))
+  (when (and (not (row :stale-codegen)) (pos? (row :calls))
+             (or (nil? sig) (= :open sig)
+                  (all (fn [entry] (= arity (length (entry 0)))) sig)))
+    {:calls (row :calls) :signatures (immutable-copy sig)
+     :from (immutable-copy (row :from)) :type-from (immutable-copy (row :type-from))}))
+
+(defn lookup
+  `Match a compiler or live disassembly to a diagnostic snapshot.
+   This key does not bind constants, closure identity or mutable state.`
+  [snapshot d]
+  (when-let [k (disassembly-key d)]
+    (when (= k (get snapshot :key)) (get snapshot :facts))))
+
+(defn report
+  `Print snapshots using callgraph's validated, identity-filtered profile index.`
+  [defs name-ids index may]
+  (eachp [id info] defs
+    (def d (info :d))
+    (def name (info :name))
+    (def ids (get name-ids name []))
+    (when (and (not (info :name-duplicate)) (= 1 (length ids)) (= id (first ids))
+               (= name (d :name))
+               (= (info :source) (d :source)))
+      (when-let [k (disassembly-key d)]
+        (def rows (keep |(observation $ (d :arity)) (get index name [])))
+        (def snapshot {:key k :facts {:may (may id) :observed (tuple ;rows)}})
+        (print "facts-v1 " (string/format "%j" snapshot))))))

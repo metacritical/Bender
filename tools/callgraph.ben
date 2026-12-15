@@ -117,3 +117,6 @@
 (when (os/getenv "BENDER_SA_REPORT") (sa-report (os/getenv "BENDER_SA_REPORT")))
 (import ./sa-types :prefix "" :fresh true)
 (when (os/getenv "BENDER_SA_TYPES_REPORT") (sa-types-report) (sa-types2-report))
+(when (= "1" (os/getenv "BENDER_FACTS_REPORT"))
+  (def facts (require "./sa-facts" :fresh true))
+  ((get-in facts ['report :value]) defs name-ids profile-index sa-type-may))

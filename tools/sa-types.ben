@@ -3,8 +3,8 @@
 # classes. Part 2 (powerset): flow-insensitive per-slot type SETS beside
 # infer (design docs/internals/static-analysis-design.md section 5,
 # constants, params via call sites, returns, captures and container sites).
-# Diagnostics only: imported last by the driver, prints only under
-# BENDER_SA_TYPES_REPORT.
+# Diagnostics only: imported after native emission. The P7 snapshot also
+# reads the powerset under BENDER_FACTS_REPORT.
 (import ./callgraph-state :prefix "")
 (import ./callgraph-walk :prefix "")
 (import ./callgraph-ctypes :as abi)
@@ -438,6 +438,17 @@
     # The emitter's :u64 is an internal domain, not a wrapper type.
     (and (= 1 (length classes)) (not= :u64 cls)
          (or (get allowed cls) (get infer/numeric-types cls)))))
+
+(defn sa-type-may
+  `Copy the S2 type sets for the P7 diagnostic snapshot.`
+  [id]
+  (st-run)
+  (unless (or (st-box :incomplete) (get tainted id))
+    (defn classes [cs] (if (empty? cs) :top (tuple ;cs)))
+    (def arity (get-in defs [id :d :arity]))
+    {:params (tuple ;(seq [i :range [0 arity]]
+                       (classes (st-classes (st-slotset id i) (get st-top (st-key id i))))))
+     :return (classes (st-classes (get st-ret id) (get st-rettop id)))}))
 
 (defn sa-types2-report []
   (st-run)

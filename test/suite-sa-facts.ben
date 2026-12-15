@@ -1,0 +1,112 @@
+# AI-authored: compare the compiler-side P7 report with a live FuncDef.
+(import ./helper :prefix "" :exit true)
+(import ../tools/sa-facts :as facts)
+(start-suite)
+
+(def root (scratch-dir (string (or (os/getenv "TMPDIR") "/tmp") "/bender-sa-facts")))
+(def child-env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(defn callgraph [enabled & args]
+  (def output (string root "/stdout"))
+  (def errors (string root "/stderr"))
+  (def status
+    (with [out (file/open output :w)]
+      (with [err (file/open errors :w)]
+        (os/execute [(dyn :executable) "tools/callgraph.ben" ;args] :ep
+          (merge @{} child-env {"BENDER_FACTS_REPORT" enabled :out out :err err})))))
+  (when (not= 0 status) (error (slurp errors)))
+  (string/split "\n" (slurp output)))
+
+(def prefix "facts-v1 ")
+(defn fact-line? [line] (string/has-prefix? prefix line))
+(defn snapshots [lines name]
+  (seq [line :in lines :when (fact-line? line)
+        :let [snapshot (parse (string/slice line (length prefix)))]
+        :when (= name (get-in snapshot [:key 2]))]
+    snapshot))
+
+(def src (string root "/app.ben"))
+(def other (string root "/other.ben"))
+(def source
+  ``
+  (defn candidate [x] x)
+  (candidate 7)
+  (candidate :other)
+  (defn homonym [x] x)
+  (homonym 1)
+  (defn optional [&opt x] x)
+  (optional 1)
+  ``)
+(spit src source)
+(spit other "(defn homonym [x] x)\n(homonym 1)\n")
+(def live (disasm (get-in (dofile src :exit true) ['candidate :value])))
+
+(def plain (callgraph "1" src))
+(assert (deep= (filter |(not (fact-line? $)) plain) (callgraph "0" src))
+        "the report is opt-in and only appends snapshot lines")
+(def candidates (snapshots plain "candidate"))
+(assert (= 1 (length candidates)) "one compiler snapshot for a unique fixed-arity function")
+(def snapshot (first candidates))
+(def live-facts (facts/lookup snapshot live))
+(def static (get live-facts :may))
+(assert (deep= {:params '((:keyword :number)) :return '(:keyword :number)} static)
+        "the live disassembly matches the compiler snapshot and its S2 may-sets")
+(assert (empty? (get live-facts :observed)) "no observations before loading a profile")
+(assert (empty? (snapshots plain "optional")) "optional arity is outside the snapshot scope")
+
+# Isolate each identity change while leaving the rest of the descriptor intact.
+(def changed-words (array ;(live :bytecode-words)))
+(put changed-words 0 (bxor (first changed-words) 1))
+(each [field changes]
+      [["source" {:source other}]
+       ["name" {:name "homonym"}]
+       ["line" {:sourcemap [[(+ 1 (get-in live [:sourcemap 0 0])) 1]]}]
+       ["arity" {:arity 2 :min-arity 2 :max-arity 2}]
+       ["slots" {:slotcount (+ 1 (live :slotcount))}]
+       ["codegen" {:flags (bxor (live :flags) 0x20000000)}]
+       ["words" {:bytecode-words changed-words}]]
+  (assert (nil? (facts/lookup snapshot (merge live changes)))
+          (string "lookup rejects different " field)))
+
+(assert (= 1 (length (snapshots plain "homonym"))) "homonym is eligible by itself")
+(def ambiguous (callgraph "1" src other))
+(assert (= 2 (length (filter |(string/find " homonym arity " $) ambiguous)))
+        "both homonyms reach the registry")
+(assert (empty? (snapshots ambiguous "homonym")) "ambiguous names have no snapshot")
+
+(def profile (string root "/profile.jdn"))
+(def site-line (get-in live [:sourcemap 0 0]))
+(def generation (div (band (live :flags) 0x60000000) 0x20000000))
+(defn profile-row [file line evidence]
+  [[file line "candidate"] (merge @{:calls 1 :codegen generation} evidence)])
+(def fresh (profile-row src site-line
+  {:signatures @[@[@[:string] 1]] :params @[@[:string]]
+   :from :worker :type-from @[@{:string @[:worker]}]}))
+(defn with-profile [rows]
+  (spit profile (string/format "%j" rows))
+  (def reports (snapshots (callgraph "1" src "--profile" profile) "candidate"))
+  (assert (= 1 (length reports)) "profile filtering preserves the candidate snapshot")
+  (def lanes (facts/lookup (first reports) live))
+  (assert (= static (get lanes :may)) "profile evidence does not alter the S2 may lane")
+  (get lanes :observed))
+
+(def observations
+  (with-profile
+    [fresh
+     (profile-row src site-line {:codegen (mod (+ generation 1) 4) :signatures [[[:nil] 1]]})
+     (profile-row src site-line {:calls 2 :signatures [[[:string] 1] [[:string :nil] 1]]})
+     (profile-row src site-line {:calls 0 :signatures []})]))
+(assert (= '({:calls 1 :signatures (((:string) 1)) :from :worker :type-from ({:string (:worker)})})
+           observations)
+        "only the fresh positive-call row with the right signature arity contributes")
+
+(def open-rows (with-profile [(profile-row src site-line {:signatures :open})
+                             (profile-row src site-line {})]))
+(assert (and (= 2 (length open-rows)) (= :open (get-in open-rows [0 :signatures]))
+             (nil? (get-in open-rows [1 :signatures])))
+        "open and absent histograms stay distinct")
+
+(each [file line] [[other site-line] [src (+ site-line 1)]]
+  (assert (empty? (with-profile [fresh (profile-row file line {:signatures [[[:nil] 1]]})]))
+          "a source or line mismatch drops the whole name bucket"))
+
+(end-suite)
