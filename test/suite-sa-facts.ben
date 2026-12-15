@@ -109,4 +109,15 @@
   (assert (empty? (with-profile [fresh (profile-row file line {:signatures [[[:nil] 1]]})]))
           "a source or line mismatch drops the whole name bucket"))
 
+# A direct numeric call is not exhaustive when the same function is
+# handed to a callback runner. Exercise the snapshot without a type report.
+(spit src `
+(defn candidate [k] (let [a @[k]] (a 0)))
+(candidate 0)
+(map candidate [:surprise])
+`)
+(def callback (first (snapshots (callgraph "1" src) "candidate")))
+(assert (= {:params '(:top) :return :top} (get-in callback [:facts :may]))
+        "callback input and dependent container read remain open in P7")
+
 (end-suite)

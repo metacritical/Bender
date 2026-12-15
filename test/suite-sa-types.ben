@@ -141,4 +141,32 @@
 (check-read "nested-read" "(let [a @[k] xs @[a] b (xs 0)] (put b 0 :x) (get a 0))"
             ":x :x" @[:keyword] true)
 
+(check "late-parameter"
+       "(defn source [] 7)\n(defn candidate [k] (get @[k] 0))\n(def result (candidate (source)))"
+       "" @[@[:number]] @[:number] "true")
+(check "indirect-caller"
+       ``
+       (defn candidate [k] (let [a @[k]] (a 0)))
+       (defn wrap [f] (f :surprise))
+       (printf "%j %j" (candidate 0) (wrap candidate))
+       ``
+       "0 :surprise" @[:top] :top "false")
+(check "opaque-caller"
+       ``
+       (defn candidate [k] (get @[k] 0))
+       (printf "%j %j" (candidate 0) (first (map candidate [:surprise])))
+       ``
+       "0 :surprise" @[:top] :top "false")
+(check "stored-caller"
+       ``
+       (defn candidate [k] (get @[k 1] k))
+       (def a @[nil])
+       (put a 0 candidate)
+       (printf "%j %j" (candidate 0) ((get a 0) 4))
+       ``
+       "0 nil" @[:top] :top "false")
+(check "no-known-caller"
+       "(defn candidate [k] (get @[k 1] k))"
+       "" @[:top] :top "false")
+
 (end-suite)

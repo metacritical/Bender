@@ -463,6 +463,43 @@
     (sa-compute-singletons)
     (set sa-done true)))
 
+# AI-authored diagnostic only. S2 binds parameters only on walk edges
+# confirmed by S1. A function passed as data can have additional callers
+# (including callbacks inside opaque library code). Use the whole slot
+# summary, not just the last lexical writer, across branches and moves.
+(defn sa-open-parameters []
+  (sa-run)
+  (def open @{})
+  (def bound @{})
+  (defn expose [objects &opt except]
+    (when (dictionary? objects)
+      (eachk obj objects
+        (when (string/has-prefix? "def:" obj)
+          (def tid (scan-number (string/slice obj 4)))
+          (unless (= tid except) (put open tid true))))))
+  (eachp [id info] defs
+    (def d (info :d))
+    (eachp [pc ins] (d :bytecode)
+      (def op (ins 0))
+      (cond
+        (or (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha))
+        (for i 1 (length ins) (expose (sa-slotset id (ins i))))
+        (or (= op 'ret) (= op 'setu)) (expose (sa-slotset id (ins 1)))
+        (= op 'put) (do (expose (sa-slotset id (ins 2)))
+                        (expose (sa-slotset id (ins 3))))
+        (= op 'puti) (expose (sa-slotset id (ins 2)))
+        (or (= op 'call) (= op 'tcall) (get call-superops op))
+        (do
+          (def wid (get-in call-map [id pc]))
+          (def direct (when (and (number? wid) (= wid (get-in sa-single-map [id pc]))) wid))
+          (when direct (put bound direct true))
+          (expose (sa-slotset id (ins (if (= op 'tcall) 1 2))) direct)
+          (when (= op 'call1) (expose (sa-slotset id (ins 3))))
+          (when (= op 'callk) (expose (sa-const-objs id d (ins 3))))))))
+  (eachp [id info] defs
+    (when (or (sa-box :incomplete) (not (bound id))) (put open id true)))
+  open)
+
 (defn- sa-classify [o]
   (cond (string/find "def:" o) :def
         (string/find "core:" o) :core

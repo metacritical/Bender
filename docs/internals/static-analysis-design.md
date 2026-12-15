@@ -454,6 +454,17 @@ refuses that shape rather than treating stored values as exhaustive.
 Branches, unknown writes, spreads, escapes through calls and scratch
 reuse prevent a closed-read claim. Unmodeled container reads widen to
 TOP. General CFG, interprocedural and escaped shapes are still open.
+
+For the S2 and `facts-v1` diagnostics, a parameter with no classes yet
+is bottom during direct-call propagation. A read of that parameter waits
+for its callers instead of permanently widening on the first pass.
+Before propagation, `sa-open-parameters` seeds TOP for functions without
+a confirmed direct caller, for possible indirect calls and for functions
+passed as values, returned or stored. For example `(candidate 0)` does
+not prove a numeric parameter if `(map candidate [:surprise])` also runs.
+This conservative veto uses S1 slot summaries and can lose precision on
+slot reuse. It neither authorizes new call edges nor proves that arbitrary
+external bindings are closed. No production consumer relies on it.
 The VM comparisons live in `test/suite-sa-types.ben`.
 
 With `BENDER_SA_TYPES_REPORT=1`, the `sa-types2` summary separates
