@@ -157,8 +157,23 @@ probes printed `42 99`; CFA 447, types 260, facts 31 and destructuring
 The earlier optimized `91c245a11` passed 542 byte-identical goldens vs
 `583e03b40`, linalg freshness and identity (84 descriptors), entry cost,
 VM-inline, GCC amalgamation and verified analysis. The focused golden
-attempt at `c5ca4d24b` timed out. Repeat the full gate there before
-attributing either the earlier results or mask performance to it.
+attempt at `c5ca4d24b` timed out. Repeat the full gate on the corrected tip.
+
+**AI-run corrections after review.** `04c4f5b70` checks symbol heads before
+interpreting special forms and quasiquote escapes. Embedded-NUL `def`,
+`unquote` and `unquote` inside a matching default printed `42 99` but
+reported only `old-target` at `c5ca4d24b`. All three widen at `04c4f5b70`;
+462 CFA, 260 type, 31 fact and 13 destructuring checks passed normally and
+verified. This is still **not** the final candidate. With `defn` rebound
+to an ordinary function, its apparent body executes as an argument:
+`(defn identity [] (upscope (def [handler] [@[99]]) 0))` can rebind
+`handler` at the top level. Independent review reproduced a stale singleton.
+`8185b346a` requires stock identity for declaration macros. The direct
+case and a `defn-` matching-default case now widen; the stock control
+keeps its singleton. CFA passed 480/480 normally and with GC/heap checks;
+types 260/260 and facts 31/31 passed normally on the compatible runtime.
+Include this change in the optimized, verifier, linalg, golden and panel
+gates. A pass at `04c4f5b70` alone cannot qualify it.
 
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,

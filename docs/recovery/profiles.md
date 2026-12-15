@@ -144,8 +144,25 @@ Clang normal and both verifier arenas passed with the compatible
 linking it to the Clang archive failed on `___emutls_v.bender_vm`.
 Use a matching compiler/runtime. Default and dispatch-only C matched
 `ccdb64564` for the fixture, SHA-256 and OpenSimplex. The latter two have
-zero observed strips. Before widening admission, handle repeated sites,
-branching helpers and nested loops. A write requires a separate proof.
+zero observed strips. Branching helpers, nested loops and writes still
+require separate proofs.
+
+**AI-authored repeated-site pilot `a20c0469b`.** Each occurrence is
+identified by parent site and original call PC, even with a shared capture
+handle. Parents at PCs 7 and 12 each call a child at PC 1. The result is 6
+with 14 polls. The cold drain has 13 events, later capacity exits have 24.
+All 260 VM/native comparisons passed normally and in verifier arenas 0/1
+with the compatible runtime. Branching and 37-event controls kept the
+ordinary strip and declined the private arm. GCC compiled the harness
+object. Default and dispatch-only C matched `33072e887` byte for byte on
+both fixtures, SHA-256 and OpenSimplex. Only the repeated fixture changed
+with the private arm enabled. Neither extended workload is admitted.
+
+Independent static review cleared the admitted release path but identified
+two qualification issues. The root and helpers must occupy distinct lines
+of the 64-line direct-mapped profile cache for the positive drain assertion.
+`BENDER_DEBUG` can replace stack storage even when the frame fits; decline
+the private batch there. Address both before crediting optimized results.
 
 ### Rerun
 

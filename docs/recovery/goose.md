@@ -151,6 +151,18 @@ entered through one intervening tail hop, no VM fallback before collection,
 same rooted result checkpoint in all three configurations. Carry this
 test forward; repeat optimized gates and the paired panel.
 
+**AI-run checkpoint qualification.** `566376360` passed the optimized
+build, allowlist, native records, call edges, private-call matrix, inline,
+installation, compiler parity, PGO, both record verifier arenas, GCC and
+542 goldens against `baa58271b`. It stopped at `test-native-return-gc`:
+the direct return bypassed the trampoline's observation hook. Disabling
+direct edges restored the witness. `1d4d46814` includes the multi-hop test;
+`d2c5e1222` adds a separate `BENDER_NATIVE_EDGE_RETURN_GC_HOOK` and checks
+both routes. The focused overlay passed (VM 8, native 11, direct 6).
+Rerun `make NATIVE_EXECUTORS=1 test-native-return-gc </dev/null` including
+budget 1, portable, non-NaN-boxed, no-interrupt and sanitizer variants.
+Require the actual optimized tree, both full suites and the paired panel.
+
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`
 refuses scratch reuse (`mkscr`) and failed-frame inspection (`err`) before
@@ -316,7 +328,34 @@ to 30/30. Plain and PGO coexistence, deopt, imports, cross-VM marshalling
 and a standalone embedding smoke passed. The non-entry and standalone
 bindings remain public. For manual AOT builds define `BENDER_AOT_NATIVE_INIT`
 on **both** C files. Inspect the split registry deltas separately from
-the earlier installer-only diff. Raw-call redefinition is still open.
+the earlier installer-only diff. **Do not integrate `455b738da`**: the
+`(or late sq)` check masked a missing binding. A core `identity` homonym
+returned 9 instead of 81 and the standalone registration order changed.
+
+**AI-authored authority follow-up.** `d4c002847` publishes the selected
+callable at its definition and keeps the original standalone registration
+order. `3f77c6344` rejects duplicate entry names (4 vs 102) and raw calls
+without an exact callee load. Follow the owning frame and require a single
+dominating closure write before capture, including a veto for sibling and
+descendant `setu`s. A reassigned capture previously returned 49 vs 107.
+`66e999302` combines these branches. The unprefixed import `outside`
+still returned 64 for 8 but panicked on `1.5` (37/39 dispatch assertions).
+`c7f7b3dd5` certifies the real scalar import and rechecks it in mkimage
+before installing the boxed original. Changing just a module constant
+between builds leaves the new bytecode in control (28 and 5.25).
+See `docs/internals/native-linked-kernels.md` on the candidate.
+
+Authority 52/52, dispatch 39/39, linked 13/13 and joint dispatch 27/27
+passed normally and in both verifier arenas. Callgraph 265/265 and Tier-A
+deopt passed normally. Array results initially failed 61/65: a function
+parameter with just a call-map entry cannot justify a raw call. Test-only
+`e77b362dc` assembles an actual owner with immutable captures and retains a
+negative function-argument case. Array results passed 66/66 in all three
+configurations. These runs used the compatible `583e03b40` build. Rebuild
+at the candidate and run `test/suite-native-{entry-authority,dispatch,array-result}.ben`
+individually with `./build/bender --no-jit` before the complete gates.
+Review generated changes, check kernel and executor coverage and measure
+costs. The candidate has earlier S1 ancestry; it is not a joint signoff.
 
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
