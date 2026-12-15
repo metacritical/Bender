@@ -187,20 +187,19 @@
 
 /* Only the two function-call frame-entry paths use vm_attach_next. Keep
  * ordinary return, GC, interrupt and resume handling in the VM. */
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_NANBOX_64) && \
-    !defined(BENDER_NO_JIT) && !defined(BENDER_NO_FFI_JIT) && \
-    !defined(BENDER_BOOTSTRAP) && !defined(BENDER_DEBUG) && !defined(BENDER_TTFX_SITE_PROFILE) && \
-    !defined(BENDER_CALLPROF) && !defined(BENDER_OPCODE_HISTOGRAM) && !defined(BENDER_NATIVE_V2_TEST) && \
-    !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && \
-    !defined(BENDER_GC_PRESSURE_ORACLE) && !defined(__FAST_MATH__)
+#ifdef BENDER_DIRECT_JIT
 #ifdef BENDER_NATIVE_EXECUTORS
 #define BJ_NOT_STEPPING (!bender_vm.native_stepping)
 #else
-#define BJ_NOT_STEPPING 1
+/* AI-authored: a step also owns any frame/fiber entered by its resume.
+ * Keep its depth on the thread so VM save/load cannot replace it. */
+static BENDER_THREAD_LOCAL int vm_jit_step_depth;
+#define BJ_NOT_STEPPING (!vm_jit_step_depth)
 #endif
 static inline int bj_leaf_head(uint32_t op) {
     switch (op & 255u) {
         case JOP_ADD: case JOP_SUBTRACT: case JOP_MULTIPLY:
+        case JOP_ADD_IMMEDIATE: case JOP_SUBTRACT_IMMEDIATE: case JOP_MULTIPLY_IMMEDIATE:
         case JOP_ADD_NUM: case JOP_SUBTRACT_NUM: case JOP_MULTIPLY_NUM: return 1;
         default: return 0;
     }
@@ -215,6 +214,29 @@ static inline int bj_leaf_head(uint32_t op) {
 } while (0)
 #else
 #define vm_auto_jit_leaf() ((void)0)
+#endif
+
+/* AI-authored loop experiment. Only taken backedges after their original
+ * poll and profile hook. Leave the entire target to AOT when attachment
+ * is pending; no VM locals are borrowed across a call or allocation. */
+#if defined(BENDER_JIT_LOOP_PROBE) && defined(BJ_NOT_STEPPING)
+#ifdef BENDER_NATIVE_EXECUTORS
+#define BJ_NO_PENDING_AOT (!native_here)
+#else
+#define BJ_NO_PENDING_AOT 1
+#endif
+#define vm_jump_to(offset) do { \
+    int32_t delta_ = (offset); \
+    pc += delta_; \
+    if (delta_ <= -16 && bender_vm.auto_jit_loop && BJ_NO_PENDING_AOT && \
+        !func->def->native_code && bj_leaf_head(*pc) && !bender_vm.profile_table && \
+        !bender_vm.sandbox_flags && !bender_native_force_deopt && BJ_NOT_STEPPING && \
+        !fiber->stack_overflowed && !(func->gc.flags & BENDER_FUNCFLAG_TRACE) && \
+        !(fiber->flags & BENDER_FIBER_BREAKPOINT) && (unsigned)func->def->slotcount <= 8) \
+        pc += bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
+} while (0)
+#else
+#define vm_jump_to(offset) (pc += (offset))
 #endif
 #define vm_attach_next() vm_native_attach(); vm_auto_jit_leaf(); vm_next()
 #define vm_attach_pcnext() vm_native_reenter(); vm_pcnext()

@@ -42,7 +42,7 @@
 (while (< nai (length rawargs))
   (def a (rawargs nai))
   (cond
-    (find |(= a $) ["--jit=auto" "--jit=arm64" "--jit=tinycc" "--jit=clang"])
+    (find |(= a $) ["--jit=auto" "--jit=arm64" "--jit=x86" "--jit=x86_64" "--jit=tinycc" "--jit=clang"])
     (do (when (and jit-backend (not= jit-backend a)) (error "conflicting JIT backends"))
         (set jit-backend a))
     (= a "--no-jit") (set forbid-jit true)
@@ -769,6 +769,8 @@
 (if jit-backend
   (do (def backend-macro (case jit-backend
                           "--jit=arm64" "BENDER_JIT_REQUIRE_ARM64"
+                          "--jit=x86" "BENDER_JIT_REQUIRE_X86"
+                          "--jit=x86_64" "BENDER_JIT_REQUIRE_X64"
                           "--jit=tinycc" "BENDER_JIT_C_TINYCC"
                           "--jit=clang" "BENDER_JIT_C_CLANG" nil))
       (when backend-macro (buffer/push-string out "#define " backend-macro " 1\n"))

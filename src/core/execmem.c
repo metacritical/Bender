@@ -14,9 +14,13 @@
 #endif
 
 static volatile BenderAtomicInt execmem_forbidden;
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_FFI_JIT)
+#ifdef BENDER_DIRECT_JIT
 typedef int (*BJEntry)(BenderFuncDef *, Bender *);
 static BJEntry execmem_compiler;
+#ifdef BENDER_JIT_LOOP_PROBE
+typedef int (*BJLoop)(const uint32_t *, unsigned, unsigned, Bender *);
+static BJLoop execmem_loop;
+#endif
 #endif
 
 /* Called before bender_init by hard-off launchers. No runtime enable API. */
@@ -34,17 +38,37 @@ int bender_execmem_permitted(void) {
 }
 
 void bender_execmem_init_vm(void) {
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_FFI_JIT)
+#ifdef BENDER_JIT_LOOP_PROBE
+    bender_vm.auto_jit_loop = NULL;
+#endif
+#ifdef BENDER_DIRECT_JIT
     bender_vm.auto_jit_entry = bender_atomic_load(&execmem_forbidden) ? NULL :
                                __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
+#ifdef BENDER_JIT_LOOP_PROBE
+    if (bender_vm.auto_jit_entry)
+        bender_vm.auto_jit_loop = __atomic_load_n(&execmem_loop, __ATOMIC_ACQUIRE);
+#endif
 #else
     bender_vm.auto_jit_entry = NULL;
 #endif
 }
 
-BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
-                                     int (*entry)(BenderFuncDef *, Bender *)) {
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_FFI_JIT)
+#if defined(BENDER_JIT_LOOP_PROBE) && defined(BENDER_DIRECT_JIT)
+/* AI-authored opt-in diagnostic. The leaf compiler has already checked
+ * its runtime ABI. A different launcher may not replace its loop hook. */
+BENDER_API void bender_auto_jit_bind_loop(BJEntry owner, BJLoop loop) {
+    if (!owner || !loop || bender_vm.auto_jit_entry != owner || !bender_execmem_permitted()) return;
+    BJLoop empty = NULL;
+    __atomic_compare_exchange_n(&execmem_loop, &empty, loop, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+    bender_execmem_init_vm();
+}
+#endif
+
+#ifdef BENDER_DIRECT_JIT
+/* This symbol exists only in a direct-capable runtime. Explicit launchers
+ * require it, even when runtime options skip JIT startup for a particular run. */
+BENDER_API int bender_auto_jit_bind_direct(BenderBuildConfig c, size_t def_size, size_t pc_offset,
+                                          int (*entry)(BenderFuncDef *, Bender *)) {
     if (entry && bender_execmem_permitted() && c.major == BENDER_VERSION_MAJOR &&
         c.minor == BENDER_VERSION_MINOR && c.patch == BENDER_VERSION_PATCH &&
         c.bits == BENDER_CURRENT_CONFIG_BITS && def_size == sizeof(BenderFuncDef) &&
@@ -52,7 +76,16 @@ BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_
         BJEntry empty = NULL;
         __atomic_compare_exchange_n(&execmem_compiler, &empty, entry, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
         bender_execmem_init_vm();
+        return bender_vm.auto_jit_entry == entry;
     }
+    return 0;
+}
+#endif
+
+BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
+                                     int (*entry)(BenderFuncDef *, Bender *)) {
+#ifdef BENDER_DIRECT_JIT
+    (void)bender_auto_jit_bind_direct(c, def_size, pc_offset, entry);
 #else
     (void)c; (void)def_size; (void)pc_offset; (void)entry;
 #endif
