@@ -42,7 +42,9 @@ key=$(awk '/^static Bender nxr_kw_[0-9]+; \/\* :real / {sub(/;$/, "", $3); print
 test -n "$key"
 set -- "$@" "-DREAL_KEY=$key"
 for entry in MIXED_EXIT:mixed-exit CHANGED_KEY:changed-key \
-    PUSH:early-push PUSH2:early-push2 PUSH3:early-push3; do
+    PUSH:early-push PUSH2:early-push2 PUSH3:early-push3 \
+    READ_PUSH:read-before-push CONSECUTIVE:consecutive-push \
+    PUSH_CHILD:push-child RETURN_PUSH:return-then-push; do
     id=$(awk -v name="${entry#*:}" '$1 == "native-executor" && $3 == name {print $2}' "$root/fixture.log")
     test -n "$id" || { cat "$root/fixture.log" >&2; exit 1; }
     set -- "$@" "-D${entry%:*}_CODE=nx_${id}_code"
@@ -74,3 +76,4 @@ grep -E '^loop-strip .* admitted$' "$root/nbody.log"
     test/native-record-strip.c "$runtime/libbender.a" \
     -lm -lpthread -ldl -o "$root/check"
 "$root/check" "$fixture" </dev/null
+BENDER_QUANTUM_REFILL=1 "$root/check" "$fixture" </dev/null

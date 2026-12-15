@@ -84,9 +84,8 @@ static int observe_collection(void *data, size_t size) {
     const int call = witness.test->checkpoint == JOP_CALL_1;
     const int push = witness.test->checkpoint == JOP_PUSH_2;
     assert(frame->func == (call ? witness.leaf : witness.fn));
-    /* A plain VM push does not commit its own PC; an executor boundary
-     * does commit it before dispatching the same original instruction. */
-    int saved_pc = call || (push && witness.entry == VM) ? 0 : witness.expected_pc;
+    /* A plain VM push does not commit its own PC. */
+    int saved_pc = call || push ? 0 : witness.expected_pc;
     assert(frame->pc == frame->func->def->bytecode + saved_pc);
     assert(bender_vm.quantum_remaining == witness.budget - call);
     assert(real_field() == witness.test->record_at_gc);
@@ -116,7 +115,9 @@ static BenderNativeStep enter(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
         assert(bender_native_frame_enter(&cx, f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
         witness.inline_entries++;
         (void)witness.test->inline_body(&cx, d);
-        assert(cx.status && cx.exitpc == bender_fiber_frame(f)->pc);
+        assert(cx.status && cx.exitpc);
+        if (witness.test->checkpoint != JOP_PUSH_2)
+            assert(cx.exitpc == bender_fiber_frame(f)->pc);
         *pc = cx.exitpc;
         step = cx.status == NF_UNWIND_VM ? BENDER_NATIVE_VM : BENDER_NATIVE_INTERRUPT;
     } else {
@@ -126,7 +127,8 @@ static BenderNativeStep enter(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
             !witness.collections) {
         /* The VM hasn't stepped yet. Neither the store nor an earlier push
          * can have mutated the state handed back at the checkpoint. */
-        assert(bender_fiber_frame(f)->pc == *pc);
+        assert(bender_fiber_frame(f)->pc ==
+               (witness.test->checkpoint == JOP_PUSH_2 ? d->bytecode : *pc));
         assert(real_field() == 0);
         assert(f->stacktop == f->stackstart);
         if (witness.array) assert(bender_unwrap_number(witness.array->data[0]) == 0);
@@ -181,7 +183,9 @@ static Bender run(Bender bindings, const TestCase *test, Entry entry, int pressu
     if (entry != VM) {
         assert(bender_native_register(witness.leaf, &LEAF_CODE));
         if (test->code == &PUSH_INTO_CODE) assert(bender_native_register(sst, &SST_CODE));
-        assert(test->code->frame_contract == 1);
+        assert(test->code->frame_contract & BENDER_NATIVE_LIGHT_FRAME);
+        if (test->checkpoint == JOP_PUSH_2)
+            assert(test->code->frame_contract & BENDER_NATIVE_DEFER_PC);
         *descriptor = *test->code;
         descriptor->execute = enter;
         if (!bender_native_register(fn, descriptor)) {

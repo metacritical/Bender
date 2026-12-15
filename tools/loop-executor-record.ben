@@ -50,6 +50,19 @@
 
 (def- call-ops '{call true callk true call1 true calli true})
 
+(defn defer-pc? [d sensitive]
+  (if sensitive (find (fn [ins] (has-value? '[push push2 push3] (ins 0))) (d :bytecode))))
+
+# Commit like the boxed VM. A fast abstract GET/IN or tvec length skips
+# vm_commit; the other accepted read arms and every call commit their PC.
+(defn commit-read [out op k receiver]
+  (cond
+    (get call-ops op)
+    (out "bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
+    (has-value? '[in inim get geti len] op)
+    (out "if (!bender_checktype(s[" (string receiver) "], BENDER_ABSTRACT))"
+         " bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")))
+
 (defn guard-gc-checkpoint [out op k callee]
   (def due "BENDER_NA_UNLIKELY(bender_native_gc_due())")
   # Container calls have a poll but no GC check. A keyword callee can
@@ -60,8 +73,7 @@
     (string "bender_checktypes(s[" callee "], BENDER_TFLAG_FUNCTION | BENDER_TFLAG_CFUNCTION | BENDER_TFLAG_KEYWORD) && " due)))
   (if test (out "if (" test ") { NX_BOUNDARY(" (string k) "); }")))
 
-# PUSH checks pressure after publishing all arguments but does not commit
-# its PC. A pre-push NX_BOUNDARY would commit that PC in the trampoline.
+# PUSH checks pressure after publishing all arguments without committing.
 # Use the boxed post-effect gate to collect and invalidate cached verdicts,
 # then dispatch the next word in the VM without touching borrowed slots.
 (defn after-push [out k]

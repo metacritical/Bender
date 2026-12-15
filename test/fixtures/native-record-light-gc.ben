@@ -14,7 +14,8 @@
   result)
 
 (defn push-before-store [r value]
-  (def values [value value])
+  # Give the push a nonzero PC, distinct from the last VM commit.
+  (def values [(+ value 0) value])
   (put r :real value)
   (def result (r :real))
   (+ result (length values)))

@@ -83,8 +83,9 @@
   (def tag (string "nx_" id))
   (def code (d :bytecode))
   (def n (length code))
+  (def sensitive ((ctx :store-gc) id))
   (def ictx {:self-id id :defs (ctx :defs) :rep (ctx :rep) :info info
-             :store-gc-sensitive ((ctx :store-gc) id)})
+             :store-gc-sensitive sensitive :defer-pc (record-lower/defer-pc? d sensitive)})
   (out (gen-ops/helpers code))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
@@ -126,7 +127,7 @@
                                  (length (or (d :constants) []))]) ",") ","
        (s (length (mask-words n))) ","
        (if (some |(if (get lp/shifts ($ 0)) true (get lp/bitwise-im ($ 0))) code) "2" "0")
-       ",NULL,1};")
+       (if (ictx :defer-pc) ",NULL,1 | BENDER_NATIVE_DEFER_PC};" ",NULL,1};"))
   (out "static const BenderNativeCode *nf_code_" (s id) "(void) { return &" tag "_code; }")
   (string b))
 

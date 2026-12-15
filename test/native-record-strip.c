@@ -2,10 +2,13 @@
  * the exact strip entries, independently of the boxed executor ladder. */
 #include "state.h"
 #include "fiber.h"
+#include "gc.h"
+#include "quantum_auto.h"
 #include <assert.h>
 #include <fenv.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include NATIVE_EXECUTOR_C

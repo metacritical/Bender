@@ -10,6 +10,7 @@
 (import ./native-gen-alloc :as gen-alloc)
 (import ./native-gen-record :as gen-record)
 (import ./native-gen-ops :as gen-ops)
+(import ./loop-executor-record :as record-lower)
 (import ./native-gen-exit :as gen-exit)
 (import ./bytecode-compat :as bc)
 (import ./loop-executor-plan :as lp)
@@ -167,6 +168,7 @@
     (def ins (code k))
     (def op (bc/canonical-op (ins 0)))
     (out "L" (s k) ":;")
+    (if (ctx :defer-pc) (record-lower/commit-read out op k (get ins 2)))
     (cond
       (= op 'lds) (gen-self/emit-lds out (get ins 1))
       (= op 'ret) (out "NF_RET(" (s k) ", " (s (get ins 1)) ");")

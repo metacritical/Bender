@@ -29,7 +29,7 @@ static int store_gc_finalize(void *data, size_t size) {
     assert(frame->func == store_gc.caller);
     store_gc.pending = f->stacktop - f->stackstart;
     for (int i = 0; i < store_gc.pending; ++i)
-        equal_value(f->data[f->stackstart + i], bender_wrap_integer(i == 1));
+        equal_value(f->data[f->stackstart + i], bender_wrap_integer(i & 1));
     assert(bender_record_native_get(store_gc.record, store_gc.key, &real));
     store_gc.count++;
     store_gc.pc = (int)(frame->pc - frame->func->def->bytecode);
@@ -78,7 +78,7 @@ static void store_gc_resume(BenderFiber *fiber, const StoreGcCase *c, Bender *ou
         equal_value(*out, bender_wrap_number(c->result));
 }
 
-static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative *native) {
+static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative *native, int grow) {
     BenderFunction *fn = lookup(env, c->name);
     fn->def->native_code = NULL;
     Bender record = make(env, c->code == &CHANGED_KEY_CODE ? "make-same" : "make-numeric");
@@ -96,6 +96,8 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     assert(fiber);
     bender_gcroot(bender_wrap_fiber(fiber));
     if (array) bender_gcunroot(record); /* the reloaded frame slot must root it */
+    int capacity = fiber->stackstart + 1;
+    if (grow) bender_fiber_setcapacity(fiber, capacity);
     bender_collect();
 
     int pc = 0;
@@ -107,6 +109,10 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
         native->code = *c->code;
         assert(native->code.length > 0 && native->code.length < 64);
         native->mask = (UINT64_C(1) << native->code.length) - 1;
+        /* Enter after the initial load: a native entry is not a bytecode
+         * commit. The growth arm instead enters at the push itself. */
+        if (c->code == &PUSH2_CODE)
+            native->mask &= UINT64_MAX << (grow ? pc : 1);
         store_gc_execute = native->code.execute;
         native->code.execute = store_gc_entry;
         native->code.region_mask = &native->mask;
@@ -125,11 +131,13 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     (void)bender_abstract(&store_gc_observer, 1);
     size_t limit = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * 1024;
     assert(bender_vm.next_collection < limit);
-    bender_gcpressure(limit - bender_vm.next_collection);
+    bender_gcpressure(limit - bender_vm.next_collection - grow);
+    if (grow) assert(!bender_native_gc_due());
     bender_vm.quantum = 1;
     bender_vm.quantum_inherit = c->budget;
     Bender out;
     assert(bender_continue(fiber, bender_wrap_nil(), &out) == c->signal);
+    if (grow) assert(fiber->capacity > capacity);
     if (native) assert(store_gc_entries > 0);
 
     if (c->signal == BENDER_SIGNAL_ERROR) {
@@ -140,10 +148,13 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     } else {
         int pending = c->store_op == JOP_PUSH ? 1 : c->store_op == JOP_PUSH_2 ? 2 :
                       c->store_op == JOP_PUSH_3 ? 3 : 0;
-        /* Push checks GC without vm_commit(). These fixtures have not
-         * committed a word yet. The pending arguments distinguish the
-         * checkpoint; the next executor entry proves the dispatch PC. */
+        /* Push checks GC without vm_commit(). In read-before-push the
+         * record lookup, not the push, is the latest committed word. */
         int saved = pending ? 0 : pc;
+        if (c->code == &READ_PUSH_CODE) {
+            assert(pc > 1 && (fn->def->bytecode[pc - 1] & 0x7F) == JOP_CALL_K);
+            saved = pc - 1;
+        }
         if (store_gc.count != 1 || store_gc.pc != saved || store_gc.pending != pending)
             fprintf(stderr, "%s (%s, budget %d): collections=%d, first PC=%d, wanted PC=%d\n",
                     c->name, native ? "native" : "VM", c->budget, store_gc.count,
@@ -154,8 +165,8 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
         assert(store_gc.real == c->record_at_collection);
         assert(store_gc.array_overwritten == (array != NULL));
         if (native) {
-            assert(store_gc_exit == (pending ? pc + 1 : -1));
-            assert(store_gc_after_collection == pc + (pending ? 2 : 1));
+            assert(store_gc_exit == (pending && !grow ? pc + 1 : -1));
+            assert(store_gc_after_collection == pc + (pending && !grow ? 2 : 1));
         }
     }
     store_gc.fiber = NULL;
@@ -163,10 +174,160 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     fn->def->native_code = NULL;
     bender_vm.quantum = bender_vm.quantum_inherit = 0;
     bender_gcunroot(bender_wrap_fiber(fiber));
+    if (!array) bender_gcunroot(record);
     return out;
 }
 
+/* A scoped minor leaves global pressure outstanding. Root a fresh marker
+ * across both collections; verifier revisits are not additional cycles. */
+static struct {
+    BenderFiber *fiber;
+    uint32_t cycle;
+    int count, pc[2], pending[2];
+} push_trace;
+
+static int observe_push_minor(void *data, size_t size) {
+    (void)data;
+    (void)size;
+    if (!push_trace.fiber || !bender_vm.gc_mark_phase ||
+            bender_vm.gc_visit_cycle == push_trace.cycle) return 0;
+    BenderFiber *f = push_trace.fiber;
+    assert(bender_vm.gc_minor_phase && bender_vm.fiber == f);
+    assert(bender_vm.quantum_remaining == 1);
+    int n = push_trace.count++;
+    assert(n < 2);
+    push_trace.cycle = bender_vm.gc_visit_cycle;
+    BenderStackFrame *frame = bender_fiber_frame(f);
+    push_trace.pc[n] = (int)(frame->pc - frame->func->def->bytecode);
+    push_trace.pending[n] = f->stacktop - f->stackstart;
+    for (int i = 0; i < push_trace.pending[n]; i++)
+        equal_value(f->data[f->stackstart + i], bender_wrap_integer(i & 1));
+    return 0;
+}
+
+static void consecutive_push(BenderTable *env, int native) {
+    static const BenderAbstractType marker = {
+        .name = "test/push-minor", .gcmark = observe_push_minor,
+    };
+    static StoreGcNative desc;
+    BenderFunction *fn = lookup(env, "consecutive-push");
+    fn->def->native_code = NULL;
+    Bender r = make(env, "make-numeric");
+    Bender args[] = {r, bender_wrap_integer(1)};
+    BenderFiber *fiber = bender_fiber(fn, 64, 2, args);
+    assert(fiber);
+    bender_gcroot(bender_wrap_fiber(fiber));
+    bender_collect();
+    Bender observer = bender_wrap_abstract(bender_abstract(&marker, 1));
+    bender_gcroot(observer);
+    if (native) {
+        desc.code = CONSECUTIVE_CODE;
+        assert(desc.code.length > 0 && desc.code.length < 64);
+        desc.mask = (UINT64_C(1) << desc.code.length) - 1;
+        desc.code.region_mask = &desc.mask;
+        store_gc_execute = desc.code.execute;
+        store_gc.count = store_gc_entries = 0;
+        desc.code.execute = store_gc_entry;
+        assert(bender_native_register(fn, &desc.code));
+    }
+    push_trace.fiber = fiber;
+    push_trace.count = 0;
+    push_trace.cycle = bender_vm.gc_visit_cycle;
+    fiber->gc_nursery_bytes = bender_vm.gc_minor_threshold + (8u << 20) + fiber->gc_minor_blocks * 96u;
+    bender_vm.gc_young_bytes = bender_vm.gc_minor_threshold + (bender_vm.block_count + 1) * 256u;
+    bender_vm.quantum = bender_vm.quantum_inherit = 1;
+    Bender out;
+    assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_INTERRUPT);
+    push_trace.fiber = NULL;
+    assert(!native || store_gc_entries);
+    assert((*bender_fiber_frame(fiber)->pc & 0x7F) == JOP_CALL);
+    assert(fiber->stacktop - fiber->stackstart == 5 && !bender_vm.quantum_remaining);
+    fprintf(stderr, "consecutive-push %s: %d minors, saved PC %d/%d, pending %d/%d\n",
+            native ? "native" : "VM", push_trace.count, push_trace.pc[0], push_trace.pc[1],
+            push_trace.pending[0], push_trace.pending[1]);
+    assert(push_trace.count == 2 && push_trace.pending[0] == 3 && push_trace.pending[1] == 5);
+    assert(!push_trace.pc[0] && !push_trace.pc[1]);
+    bender_vm.quantum_inherit = 16;
+    assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
+    equal_value(out, bender_wrap_integer(5));
+    bender_vm.quantum = bender_vm.quantum_inherit = 0;
+    fn->def->native_code = NULL;
+    bender_gcunroot(observer);
+    bender_gcunroot(bender_wrap_fiber(fiber));
+    bender_gcunroot(r);
+}
+
+#include "native-record-return-push.inc"
+
+#if BENDER_QUANTUM_AUTO
+/* A real scheduler turn: collect at the first store, expire at the
+ * latch, then execute a second iteration with a fresh budget. */
+static void owned_store(BenderTable *env, int native) {
+    static StoreGcNative desc;
+    BenderFunction *fn = lookup(env, "two-calls");
+    fn->def->native_code = NULL;
+    Bender r = make(env, "make-numeric");
+    Bender args[] = {r, r, bender_wrap_integer(2)};
+    BenderFiber *f = bender_fiber(fn, 64, 3, args);
+    assert(f);
+    bender_gcroot(bender_wrap_fiber(f));
+    bender_collect();
+    if (native) {
+        desc.code = TWO_CODE;
+        assert(desc.code.length > 0 && desc.code.length < 64);
+        desc.mask = (UINT64_C(1) << desc.code.length) - 1;
+        desc.code.region_mask = &desc.mask;
+        store_gc_execute = desc.code.execute;
+        desc.code.execute = store_gc_entry;
+        store_gc_entries = 0;
+        store_gc_after_collection = -1;
+        assert(bender_native_register(fn, &desc.code));
+    }
+    BenderLaneProbe *probe = bender_lane_probe_self();
+    double expiries = probe->quantum_expiries, refills = probe->quantum_refills;
+    double tasks = probe->tasks_run, wakes = probe->wakes;
+    const char *setting = getenv("BENDER_QUANTUM_REFILL");
+    int enabled = !setting || strcmp(setting, "0");
+    bender_vm.quantum = 1;
+    bender_quantum_auto_io(1);
+    bender_schedule(f, bender_wrap_nil());
+    store_gc.fiber = f;
+    store_gc.caller = fn;
+    store_gc.record = r;
+    store_gc.key = bender_ckeywordv("real");
+    store_gc.array = NULL;
+    store_gc.count = 0;
+    (void)bender_abstract(&store_gc_observer, 1);
+    bender_vm.next_collection = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * 1024;
+    bender_vm.quantum_inherit = 3;
+    bender_loop();
+    store_gc.fiber = NULL;
+    bender_quantum_auto_io(-1);
+    assert(bender_fiber_status(f) == BENDER_STATUS_DEAD);
+    equal_value(f->last_value, bender_wrap_integer(2));
+    assert(store_gc.count == 1 && store_gc.budget == 2 && store_gc.real == 1);
+    assert((fn->def->bytecode[store_gc.pc] & 255) == JOP_PUT);
+    if (native) assert(store_gc_entries && store_gc_after_collection == store_gc.pc + 1);
+    assert(probe->quantum_expiries == expiries + 1 && probe->quantum_refills == refills + enabled);
+    assert(probe->tasks_run == tasks + 2 && probe->wakes == wakes + 2);
+    assert(bender_vm.quantum_remaining == BENDER_QUANTUM_BUDGET - 4);
+    printf("owned store %s: refill=%d PC=%d credit=%d resumed polls=4\n",
+           native ? "native" : "VM", enabled, store_gc.pc, store_gc.budget);
+    fn->def->native_code = NULL;
+    bender_vm.quantum = bender_vm.quantum_inherit = 0;
+    bender_gcunroot(bender_wrap_fiber(f));
+    bender_gcunroot(r);
+}
+#endif
+
 static void record_store_gc_cases(BenderTable *env) {
+    consecutive_push(env, 0);
+    consecutive_push(env, 1);
+    return_push_cases(env);
+#if BENDER_QUANTUM_AUTO
+    owned_store(env, 0);
+    owned_store(env, 1);
+#endif
     const StoreGcCase cases[] = {
         {"two-calls", &TWO_CODE, 3, 3, JOP_PUT, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 1, 1},
         {"two-calls", &TWO_CODE, 3, 2, JOP_PUT, 1, JOP_CALL_K, BENDER_SIGNAL_INTERRUPT, 1, 1},
@@ -175,16 +336,22 @@ static void record_store_gc_cases(BenderTable *env) {
         {"early-push2", &PUSH2_CODE, 2, 1, JOP_PUSH_2, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
         {"early-push3", &PUSH3_CODE, 2, 1, JOP_PUSH_3, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 3},
         {"early-push", &PUSH_CODE, 2, 1, JOP_PUSH, 0, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
+        {"read-before-push", &READ_PUSH_CODE, 2, 2, JOP_PUSH_2, 1, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
         {"changed-key", &CHANGED_KEY_CODE, 3, 8, JOP_PUT, 0, 0, BENDER_SIGNAL_OK, 0, 0},
         {"reject-first", &REJECT_CODE, 3, 3, JOP_PUT, 0, 0, BENDER_SIGNAL_ERROR, 0, 0},
     };
     static StoreGcNative descriptors[sizeof cases / sizeof *cases];
     for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
-        Bender expected = store_gc_run(env, &cases[i], NULL);
+        Bender expected = store_gc_run(env, &cases[i], NULL, 0);
         bender_gcroot(expected);
-        Bender actual = store_gc_run(env, &cases[i], &descriptors[i]);
+        Bender actual = store_gc_run(env, &cases[i], &descriptors[i], 0);
         equal_value(actual, expected);
         bender_gcunroot(expected);
+        if (cases[i].code == &PUSH2_CODE) {
+            static StoreGcNative growth;
+            expected = store_gc_run(env, &cases[i], NULL, 1);
+            equal_value(store_gc_run(env, &cases[i], &growth, 1), expected);
+        }
     }
     puts("record store GC: original PC, effect, roots, polls and next-PC re-entry passed");
 }

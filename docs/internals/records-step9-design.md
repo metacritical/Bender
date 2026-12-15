@@ -630,9 +630,8 @@ of the same test already observed collection at PC 7. The runner removes
 its generated C and executable on exit. For normal project builds
 `make NATIVE_EXECUTORS=1 test-native-record </dev/null` includes this test.
 
-The loop test forces the major trigger and emits N-body without running
-it; it does not measure performance or exercise scheduler-owned refill
-under pressure.
+The loop test also covers the two minor triggers and scheduler-owned
+refill below. It emits N-body without running or timing it.
 
 The AI-authored light-frame correction uses the same record-enabled,
 keyed-`put` scope. Both the internal body and VM-resume body test pressure
@@ -647,8 +646,9 @@ call PC if pressure is due or the callee frame would grow the stack.
 The VM then polls, installs the callee frame, and checks GC in its own
 order. Existing allocating
 constructors already have their own checks. The new guards neither
-collect nor change the operand slots or argument stack; their normal
-exit protocol publishes the original PC and unwinds before VM dispatch.
+collect nor change the operand slots or argument stack. For a push, the
+unwind publishes only the dispatch PC to `cx->exitpc`, leaving the last
+commit in the frame. This applies to short stacks as well as pressure.
 
 To reproduce the light-frame check with the same `runtime` and `logs`
 as above:
@@ -671,3 +671,46 @@ the loop test. The light test requires interrupt polls; it does not
 exercise minor pressure, scheduler refill, or general light-chain GC
 timing outside the affected caller/callee scope. Record-free images
 retain their existing lowering, including dynamically supplied receivers.
+
+### 8.4 Saved PC versus dispatch PC
+
+AI-authored follow-up to `c02716ca1`. The collector sees the last
+`vm_commit()` in the frame, not necessarily the word about to run.
+The opt-in `BENDER_NATIVE_DEFER_PC` bit in the existing `frame_contract`
+field distinguishes these two PCs. The boxed and light emitters request
+it for pressure-sensitive functions containing an explicit push. The
+light-frame permission is independent; deferring a PC does not authorize
+`LOAD_SELF` or an unguarded closure entry. Legacy descriptors retain
+eager entry and exit commits. Older registries reject the new bit.
+
+For these descriptors the dispatch register still identifies the next
+unexecuted word. Neither entering at a pure word nor handing an unexecuted
+push to the VM overwrites the last saved PC. A tripped poll still commits
+the interrupt PC. Boxed call sites (including a record `callk`) and
+non-abstract container reads publish their PCs. A VM fast abstract read
+does not commit. The return trampoline and direct call edge recheck the
+current caller's contract after collection, keeping the call PC in the
+frame while dispatch proceeds at `call + 1`.
+
+The tests in §8.3 include the following comparisons:
+
+* At `c02716ca1` a nonzero light push committed itself. The loop ladder
+  instead missed a preceding record read (saved 0, expected 3). A stack
+  with one spare argument slot, one byte below major pressure, exposed
+  push PC 3 instead of 0 on growth. Suppressing only commits at pushes
+  still exposed PC 1 when the first native entry was a comparison.
+* A rooted marker records distinct collection cycles. With scoped and
+  global minor pressure due at `push3; push2`, both paths must expose
+  three then five arguments, with saved PC 0 both times. The old native
+  trace was 0 then 4. This case uses the default full-root scoped mode.
+* `return-then-push` fits the child frame exactly. The next argument
+  group that needs growth triggers a major. VM, flat trampoline and
+  direct call edge all expose caller PC 4, twelve pending arguments and
+  one remaining credit. The next call interrupts with fifteen arguments;
+  resumption returns 15. The harness checks each edge status and rejects
+  an unknown contract bit.
+* The runner starts two processes with `BENDER_QUANTUM_REFILL=0` and
+  `1`. In an owned turn, `two-calls` collects at store PC 7 with two
+  credits, expires at the latch, and uses four polls after resuming.
+  VM and native each account for two task runs; only the enabled run
+  refills in place. The aliased record must finish at exactly 2.

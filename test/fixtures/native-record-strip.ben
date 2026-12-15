@@ -143,7 +143,28 @@
   (for i 0 n (put r :real (length (string i n i))))
   (r :real))
 
+(defn read-before-push [r n]
+  (for i 0 n (put r :real (length (string (r :real) n))))
+  (r :real))
+
+(defn consecutive-push [r n]
+  (for i 0 n (put r :real (length (string i n i n i))))
+  (r :real))
+
+(defn push-child [i n]
+  (var x i)
+  (for j 0 n (++ x))
+  (- x n))
+
+(defn return-then-push [r callee n]
+  (for i 0 n
+    (def x (callee i n))
+    # Enough pending arguments to grow a stack that just fits the child.
+    (put r :real (length (string x n i n i n i n i n i n i n i))))
+  (r :real))
+
 [one-call two-calls from-array retained rounded narrow-write wide-read unsigned-read mixed-exit
  boxed-field ambiguous-layout mixed-receiver moved-record changed-key
  reject-first early-index-store early-call make-numeric make-same make-other
- early-push early-push2 early-push3]
+ early-push early-push2 early-push3 read-before-push consecutive-push
+ push-child return-then-push]

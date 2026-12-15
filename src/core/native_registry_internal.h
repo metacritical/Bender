@@ -33,6 +33,14 @@ static inline int bender_native_region_after(const BenderNativeCode *n, uint32_t
     return 0;
 }
 #ifdef BENDER_NATIVE_EXECUTORS
+/* AI-authored: look up the current frame again after a call, pop or
+ * collection. The executor at entry may belong to another definition. */
+static inline int bender_native_defers_pc(BenderFiber *f) {
+    BenderStackFrame *frame = (BenderStackFrame *)(f->data + f->frame - BENDER_FRAME_SIZE);
+    const BenderNativeCode *code = frame->func->def->native_code;
+    return code && (code->frame_contract & BENDER_NATIVE_DEFER_PC);
+}
+
 /* AI-authored (C1): locked half of the VM lazy-attach probe (vm_native_attach.h). */
 void bender_native_attach_recheck(BenderFuncDef *d);
 #endif
