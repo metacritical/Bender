@@ -10,7 +10,7 @@ Legend: `[x]` done on local `master` · `[~]` partial, branch only or stopped ·
 
 AI-authored audit through the offline tooling integration `8fc2d4aed`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
 
-**13 of 56 top-level tickets landed; 22 partial or held, 21 open or waiting.**
+**13 of 56 top-level tickets landed; 23 partial or held, 20 open or waiting.**
 These counts exclude nested checkboxes. [Recover the work](docs/recovery/README.md)
 from a fresh checkout or the local bundle. Each remaining ticket below has a
 starting revision, dependencies, next action and verification criteria:
@@ -27,7 +27,7 @@ starting revision, dependencies, next action and verification criteria:
 | Area | Done on master | Partial or branch only | Not started or waiting |
 |---|---|---|---|
 | 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), spawn, #2, #3, #7–10, #12, #13 | G1 Steps 3b, 4, 5.7; G2, #11 |
-| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets | S1, S2 | S3–S9 |
+| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets | S1–S3 | S4–S9 |
 | 2. Profiles and idioms | P1, P2, P6 probe, P8 replay, P9 audit; P10 A/B and C1–4; I1 | P3, P4, P6, P7, P9, P10, I2 | P5, I3 |
 | 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
 | 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
@@ -103,7 +103,7 @@ Independent now:
     - [x] Step 9 C1–C5 + C7 landed (`e11608eef`, `432554e94`, Clojure-style refactor `f11e88e4f`, docs `66a2511fa`; design §8): static site tables for constant-keyword field reads/stores in light frames and loop executors, non-tail/tail constructors through module bindings (`lru-put` now light), inline young record births (GC-owned shape). Native A/B (interleaved minima): binarytrees-records 16.39G→11.78G, merkletrees-records 28.54G→17.29G, lru-records 99.60G→76.71G, nbody-records 355.6G→169.6G; array ports and all other rows unchanged, RSS unchanged. C5's micro kill criterion fired (217 vs ≤120 instructions/iteration; residual is the boxed loop executor) — kept: VM-exact, tested, net positive. `(:field r)` keyword-callee sites not covered.
     - [~] C6: six nbody-records strips admitted on `goose/c6-check` through `b85271481`. Live receiver, layout, mixed-join, FP and interrupt checks passed. [Matched native bench](docs/recovery/goose.md#2): 171.484G→29.993G instructions (−82.51%, target ≤33G), peak RSS +0.28%. Broader record workloads, independent review and integration gates remain.
       - [~] [Checkpoint candidate](docs/recovery/goose.md#2) `d2c5e1222`: includes the multi-hop test and separate direct/trampoline return-GC witnesses. Earlier `566376360` passed 542 goldens but stopped at the missing direct observation. Repeat the full matrix, suites and N-body panel.
-      - [~] [Format pressure and polls](docs/recovery/goose.md#2) `826586f02`, GC 5.6 combination `f11ab39ff`: x86-64 first-poll FP status fixed; 98,989 and 98,148 fused calls per 100K, exact print bytes. Optimized costs and full gates pending at `4e330f456`.
+      - [~] [Format pressure and polls](docs/recovery/goose.md#2) `826586f02`, GC 5.6 combination `f11ab39ff`: x86-64 first-poll FP status fixed; 98,989 and 98,148 fused calls per 100K, exact print bytes. `4e330f456` passed both full suites, 542 goldens and 48 paired outputs. Native print instructions +9.42%; qualify the signed decimal follow-up `e6fe12b99` and repeat seven RSS outliers.
     - Design (AI-authored, reviewed): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap; nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G).
 - [~] #3 Packed columns (`defcolumns`)
   - [x] Design merged (`8d47858c6`, `docs/internals/defcolumns-design.md`).
@@ -113,7 +113,7 @@ Independent now:
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
 - [ ] #11 Escape analysis / object elimination: local (intraprocedural) escape analysis first; whole-program version is 2.S5
 - [~] #9 Destination passing + safe deopt: shared exit contract with P4. [Tier-A repairs](docs/recovery/goose.md#9) through `20067073a` address replay, pushed operands, field widths, constructor identity and unused literals. 168 focused checks passed. Review the 40 diagnostic changes and finish full gates and independent signoff.
-  - [~] [Callable authority](docs/recovery/goose.md#9) staged at `19b94df29`: exact declaration identity, boxed bytecode samples, numeric operand and tail guards, no raw abstract-to-float widening or mixed float32 wrappers. Rounding 47/47 at `ec5ed73ef` in three modes. Resolve executor timeout, review raw edges, classify goldens and run full cost gates.
+  - [~] [Callable authority](docs/recovery/goose.md#9) staged at `820cc570e`: exact declarations, VM bytecode samples independent of C eligibility, numeric operand and tail guards, no raw abstract-to-float widening or mixed float32 wrappers. Standalone 89/89, rounding 47/47, callgraph 265/265. Resolve executor timeout, review raw edges, classify goldens and run full cost gates.
 - [~] #12 Compact closure captures: [local audit](docs/internals/goose12-local-captures.md) (`df5b0e3da`, `8fc2d4aed`) found 151/151 environment descriptors used across 22 sources; debugger observability blocks blind removal. No local rewrite justified. Whole-program work is S6.
 - [~] #10 Bounds-check elimination: whole-nest loops done; general BCE uses 2.S4 ranges
 
@@ -122,12 +122,12 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).
   - [x] 0-CFA diagnostics (`164bf58cf`) and singleton entry-cost hint (`6a206849a`). The hint does not prove a direct call is safe.
-  - [~] S1/S2: [constructor order and same-file macro evidence](docs/recovery/analysis.md#s1), standalone bytecode oracles and linked entry costs staged at `19b94df29`. `d45824f92` restored all 13 linalg masks byte-for-byte without generic call hints. CFA 555/555, linalg 430/430. Complete joint gates and measure generic stable-callee costs.
+  - [~] S1/S2: [constructor order and same-file macro evidence](docs/recovery/analysis.md#s1), standalone bytecode oracles and linked entry costs staged at `820cc570e`. `d45824f92` restored all 13 linalg masks byte-for-byte without generic call hints. CFA 555/555, linalg 430/430. Complete joint gates and measure generic stable-callee costs.
 - [~] S2. Interprocedural type and shape inference.
   - [x] Tier-A verdict census (`65e96f96a`), slot type sets (`0a8f1b8dc`), captures and container elements (`63935c190`), constructor and cell flow through `aa0d41a04`.
   - [x] Typed-vector runtime class, nil returns, unknown tail calls and ABI signature census (`d99b7ef84`). Diagnostic only.
   - [~] `cluster2/s2-qualified` through `ab2db9c42` models fresh reads, callable containers, opaque callbacks, late parameters, rest frames, signal payloads and separate entry classes. Reflected calls through `curenv` now widen entry evidence; `record/define` returns `:core/record-type`. Passed 260 type and 31 facts checks. Diagnostic only; CFG shape/union work and guarded consumers remain open.
-- [ ] S3. Polyvariant specialisation: copies per argument-type combination, size budget, generic fallback.
+- [~] S3. [Polyvariant specialisation](docs/recovery/analysis.md#s3): offline census and I1 runner at `67786de95` include S2 push correction `7cd7c9927`. All eleven check outputs matched; none of 70 eligible definitions met the dominant-with-alternative rule. Inspect caller contexts and alternate inputs. Generation waits for P4.
 - [ ] S4. Range and integer-width analysis (general BCE, u32/i32, overflow-free loops).
 - [ ] S5. Escape and lifetime analysis, whole-program (stack / scalar replacement, region and arena inference).
 - [ ] S6. Closure analysis: lambda lifting, closure flattening, dead-capture removal.
@@ -141,9 +141,9 @@ Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [~] P10. Cheap profiling, target +10–15% instructions. Phases A/B landed (`8d3c91de8`, `b1dd8d2e6`) and Phase C covers light-frame, continuation, and known-call boundaries through `50e0cd8fa`. At runtime `83d2ec789`, matched AOT collection overhead was +72.50% on binarytrees, +48.74% on LRU, and 2.490× geometric mean over 11 extended workloads. Profile admission of helper-bearing strips is the largest measured gap (opensimplex and SHA-256); require exact nested-call evidence and original-PC exit handling before lifting it. Fix the exact-prefix weight and periodic-site sampling bias, and compare downstream decisions. See `docs/internals/pgo-cheap-profiling.md` for the full paired results and path counters.
   - [x] Exact known-call regression across parking and GC (`2ac69bba3`, `a8f80c595`), helper-strip cost isolation (`2af872170`) and guarded admission at unobserved receiver PCs (`5bba67732`).
   - [~] `cluster2/p10-sampling`: exact 4,096-event prefix then one weighted event per 16. Bench-size VM +53.20% and AOT 2.508× predate the `2c9e057e1` fast path (+38.50% check-size VM). Shadow oracle `baa64b11a` covered all 16 sample positions. Per-VM cache/clock `2949ca647` and session/weak-stop fix `f2c720ef0` passed two-heap, GC callback and profile checks. Qualify live helper recording, full-size downstream decisions and cost.
-  - [~] P10: private `1ddd73b23` recorded 238,271/238,272 schedule prefixes, 317,695/317,696 compression iterations and 1,048,575/1,048,576 OpenSimplex pixels with identical profiles and C. Path-local validation cut profiled instructions 1.19% and 25.33% in single `-O0` OpenSimplex and SHA pairs. [Remaining work](docs/recovery/profiles.md#p10): optimized comparisons at `fe57fb266` and the large overhead versus profiling off. Keep production refusal.
+  - [~] P10: private `1ddd73b23` recorded 238,271/238,272 schedule prefixes, 317,695/317,696 compression iterations and 1,048,575/1,048,576 OpenSimplex pixels with identical profiles and C. Path-local validation cut profiled instructions 1.19% and 25.33% in single `-O0` OpenSimplex and SHA pairs. `b9c2265a2` adds fixed-buffer checks. [Remaining work](docs/recovery/profiles.md#p10): optimized comparisons at `4c4cfb655` and the large overhead versus profiling off. Keep production refusal.
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
-  - [~] Direct backends (owner request). ARM64, Rosetta x86-64 and QEMU ELF32 IA-32 passed 512 frame comparisons each at `e4bff5513`. [Independent staging `ff6c3c5de`](docs/recovery/profiles.md#p3) passed direct policy and both full suites. ARM64 TSan passed. `5e77ad90d` awaits target-generated Linux images and repeat RSS outliers. Loops remain opt-in: nine operations regressed, 17 cut instructions 14.30%.
+  - [~] Direct backends (owner request). ARM64, Rosetta x86-64 and QEMU ELF32 IA-32 passed 512 frame comparisons each at `e4bff5513`. [Independent staging `ff6c3c5de`](docs/recovery/profiles.md#p3) passed direct policy and both full suites. ARM64 TSan passed. `a59e06431`: Nsieve VM peak +0.24% over five repeats; check reverse-order LRU and target-generated Linux images. Loops remain opt-in: nine operations regressed, 17 cut instructions 14.30%.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
 - [x] I1. All 11 idiomatic extended ports, audited runner and [gap report](docs/internals/idiomatic-gap.md) (`67dbe8e8e`, `9fc61c526`, `8c146b1d3`). All 88 check/bench VM/native runs passed across both styles.

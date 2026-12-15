@@ -370,8 +370,22 @@ comparison matched the previous normalized profiles, coverage and C:
 
 `fe57fb266` strengthens the oversized-site control: first accept the
 intact event tree, then refuse it with only the site count changed.
-Strip shadow passed normally and under both verifier arenas. Run the
-optimized four-pair panels at this tip as well as `8b7922711`.
+Strip shadow passed normally and under both verifier arenas.
+
+**AI-authored reservation correction `b9c2265a2`.** A copied batch with
+one event committed, 40 reserved and five valid events could still
+prepare that short prefix at `fe57fb266`. A corrupted committed count
+above 40 could also wrap the remaining-space subtraction. Check the
+reservation against capacity before subtracting it, and check the
+committed count before forming the event pointer in reserve and prepare.
+The negative control failed on the parent. The exact-fit, one-too-many,
+maximum unsigned reservation and overfull committed controls passed
+with `make NATIVE_EXECUTORS=1 CFLAGS=-O0 test-p10-strip-shadow test-p10-return-observation </dev/null`
+normally and in verifier arenas 0 and 1. GCC-16 syntax passed. Each
+compression run recorded 446 full drains, 381 prefixes and 27,243 cache
+hits with four misses. Use `4c4cfb655` for optimized four-pair panels
+alongside `8b7922711`. Only recovery documentation differs from `b9c2265a2`.
+Independent Sol review cleared the scoped bounds correction.
 These measurements compare two profiling paths, not parity with
 unprofiled execution. Production admission remains closed.
 
@@ -511,13 +525,29 @@ layers and the fixed-path guard passed. Require the actual image run.
 Meson match `30bc22fe7`. Check both the target CLI and the peak repeats
 below before integration.
 
+`a59e06431` stages `5e77ad90d` on `164565163`. The merge tree matched
+the prediction; runtime, tools, build lists, benchmarks and tests still
+match `d08aa344e`. Confirm the ELF32 image run and resolve LRU variability.
+
 The `30bc22fe7` whole-process panel passed all 48 output pairs versus
 `baa58271b` with JIT disabled. Geometric mean instructions / RSS changed
 −0.069% / −0.003% native and +0.010% / +2.356% VM. No instruction
-increase exceeded 0.32%. Recheck VM Nsieve peak 58,163,200 → 83,345,408
+increase exceeded 0.32%. Initial outliers: VM Nsieve peak 58,163,200 → 83,345,408
 bytes (+43.30%) and native LRU 32,391,168 → 35,028,992 (+8.14%) over
-five pairs each. Major and minor counts matched on both outliers.
+the original single pairs. Major and minor counts matched on both outliers.
 These are regression controls, not direct-JIT throughput measurements.
+
+Five matched AI-run repeats with unchanged binary and library hashes
+passed all 20 output pairs. VM Nsieve median paired RSS was +0.239%
+(−1.725% to +1.611%). Native LRU median was +0.099%, with one +12.120%
+outlier. VM LRU was +3.003% (−0.245% to +10.835%); its separate arm
+medians were 33,210,368 and 33,718,272 bytes. Every LRU run recorded
+49 majors, eight global and 28 fiber minors. The tip promoted 121 more
+bytes and tenured two more blocks consistently; VM minor marks fell
+by 35. These deltas do not establish the cause of the variable peak.
+Reverse the pair order with identical binaries before drawing conclusions.
+See `bender-jit-runtime/build/runtime-30bc/peak-recheck/` and
+`lru-reversed/` (the candidate is the runner's `base` in the latter).
 
 **Still missing:** connect JIT observations to P7 using the same P1/P2
 key, workload attribution, per-VM clock and invalidation as AOT. Test

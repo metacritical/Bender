@@ -338,6 +338,30 @@ the linked-cost correction. Rebuild with `NATIVE_EXECUTORS=1` and run
 `test/suite-sa-cfa.ben`, the Tier-A focused checks, packaging and
 expanded goldens before the full qualification panels.
 
+**AI-authored boxed dependency corrections.** Independent Sol review
+found that `f874afedf` silently substituted a same-named extern fallback
+for a local closure. It also tried intrinsic bodies before their helpers
+were available. Both failed on the parent. `f3e76e226` uses the local
+bytecode and retries boxed callees, passing 84/84 standalone assertions
+normally and in both verifier arenas. Do not use this intermediate
+revision: even an immutable zero-argument sibling was missing from the
+boxed graph if it had no standalone C entry.
+
+`c2b796768` resolves owned immutable captures on demand with an explicit
+work stack. It never promotes a dependency to a C entry. A chain of six
+zero-argument helpers failed on the parent (87/88) and now passes.
+The linked `adjust_c` counterexample deliberately prints −1.5, 1.5,
+2.5, 3.5 from C while the VM oracle retains 4.5, 7.5, 8.5, 9.5.
+The four-round C emission limit is separate. Sol cleared the change.
+Standalone passed 89/89 normally and in verifier arenas 0 and 1.
+
+Joint `820cc570e` on `164565163` passed the `-O0` build, linalg
+freshness/identity and entry-cost checks, standalone 89/89, CFA 555/555,
+rounding 47/47, exact integer 43/43, hinted export 96/96 and callgraph
+265/265. Use the separate `bender-compiler-boxed-qualify` checkout for
+optimized tests. The queued runs at `ce6fc41b5` and `72f871f4d` were
+superseded before any build started; neither is a pass or failure.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
@@ -399,6 +423,20 @@ or mutation. Keep bottom during direct-call convergence and widen unresolved
 entries at the end. Validate branches, recursive calls, variable arity,
 shared cells, resumed fibers and container-as-callee paths with VM witnesses.
 
+**AI-authored push-time precision.** At `820cc570e`, the second argument
+of `(candidate 1 nil 3)` also picked up the later `printf` format string
+and C function from the same register. `7cd7c9927` checks up to three
+adjacent literal loads in branch-free code, stopping on the nearest write
+or any other opcode. Four assertions failed on the parent. S2 280/280
+and P7 31/31 passed normally and in both verifier arenas; CFA 555/555
+passed normally. Independent Sol review cleared this diagnostic.
+
+Replaying all eleven I1 check profiles changed one of 70 P7 snapshots:
+Fannkuch `go`'s final three parameter sets changed from TOP, function or
+number, number to three numeric singletons. The first three remain TOP.
+The VM observed one entry with two tuples and four numbers. This observation
+does not justify narrowing the other static inputs.
+
 ## S3
 
 **Polyvariant specialization.** After S1/S2 and [P7](profiles.md#p7),
@@ -409,6 +447,29 @@ and stop at a generic boxed version. Record the reason for every clone or
 refusal. Require [P4](profiles.md#p4) exits before emitting. Test alternate
 types, stale training, changed captures and recursion over budget; compare
 VM result bits, errors, deopt counts and instructions with cloning disabled.
+
+**AI-authored diagnostic, branch only.** `efcb3e626` introduced the
+offline census. Independent review found that `(:number)` and `[:number]`
+could falsely supply two alternatives. `289084523` rejects bracket tuples
+and non-VM signature tags. Sol cleared the correction. `67786de95`
+combines it with `7cd7c9927` and the `5d9cb95a4` manifest runner.
+The joint checkout passed census 58/58 in three modes, S2 280/280 and
+P7 31/31 normally. Rerun on that branch with Python 3 and Make:
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 </dev/null
+make NATIVE_EXECUTORS=1 check-sa-copy-census ARGS='--out build/i1-census' </dev/null
+```
+
+The AI-run check used `S3_BENDER=/private/tmp/bender-compiler-guard-check/build/bender`
+from the identical `820cc570e` runtime sources. All eleven VM oracles passed.
+Among 70 eligible definitions, 67 had one observed vector and two had
+no evidence. Only JSON `serialize` had alternatives: 308 numbers, 188
+tuples, 44 structs and 44 strings. None reached 75% of 584 calls.
+Zero copies qualified. Retain the two-copy, 256-word per-definition and
+4,096-word build limits. Next inspect caller contexts and other inputs;
+P7 does not identify caller PCs or prove live closures. See
+`git show 67786de95:docs/internals/sa-copy-panel.md`.
 
 ## S4
 

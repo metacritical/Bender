@@ -12,8 +12,8 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 |---|---|---|
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Qualify the 128-task headroom candidate on uninstrumented churn, wave and density. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1/S2 with Tier A through `19b94df29` | Qualify standalone bytecode oracles, operand domains and linked entry costs. |
-| [Profiles and direct JIT](profiles.md) | Private P10 path validation at `1ddd73b23`, independent JIT at `5e77ad90d` | Measure optimized profile validation costs and repeat JIT peak-memory outliers. |
+| [Static analysis and idioms](analysis.md) | S1/S2 with Tier A through `820cc570e` | Qualify standalone bytecode oracles, operand domains and linked entry costs. |
+| [Profiles and direct JIT](profiles.md) | Private P10 path validation at `4c4cfb655`, independent JIT at `a59e06431` | Measure optimized profile validation costs and repeat JIT peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -81,6 +81,9 @@ All are separate from the integration target `master`.
 | `goose/format-push-pressure` | `826586f02` | `bender-format-push-pressure` | Pressure, both polls, scratch reuse, failed frames, pre-poll FP and print differential. |
 | `goose/g156-format-check` | `f11ab39ff` | `bender-g156-format-check` | Format repairs on `02a4bcfad` with cached GC thresholds. |
 | `goose/format-master-check` | `4e330f456` | `bender-format-master-check` | Isolated format staging on `dd5673f94`, without 5.6. |
+| `goose/format-staging-1645` | `f8e3986a6` | `bender-format-staging-1645` | Both full suites passed at the earlier tip; native print instructions +9.42%. |
+| `goose/format-decimal-cost` | `e6fe12b99` | `bender-format-decimal-cost` | Reuse the exact signed width and shared decimal writer in private scratch. |
+| `goose/format-decimal-qualify` | `e6fe12b99` | `bender-format-decimal-qualify` | Frozen optimized build; compare to `baa58271b` and `4e330f456`. |
 | `cluster2/integration` | `c8c0761c5` | `bender-cluster2` | Preserved rejected columns experiment. **Do not integrate wholesale.** |
 | `cluster2/qualified` | `a34e62850` | `bender-c2-qualified` | Columns-free S2, P6/P7/P9 and Goose audits. |
 | `cluster2/s2-qualified` | `5df8c4353` | `bender-qualification-notes` | Selected S2 fixes integrated at `43858b2f7`; recovery checklist retained. |
@@ -128,8 +131,13 @@ All are separate from the integration target `master`.
 | `cluster2/numeric-relay-guard` | `c6901b44b` | `bender-numeric-relay-guard` | No raw `:u64` widening to a floating parameter. |
 | `cluster2/standalone-declaration-id` | `464a33d8d` | `bender-standalone-declaration-id` | Record actual root operands through closure pruning. |
 | `cluster2/linalg-cost-proof` | `d45824f92` | `bender-linalg-cost-proof` | Exact linked constants restore the prior masks; generic call hints stay off. |
-| `cluster2/standalone-oracle-closure` | `f874afedf` | `bender-standalone-oracle-closure` | Reassemble the original child bytecode with proven captures instead of replaying source. |
-| `cluster2/compiler-guard-check` | `19b94df29` | `bender-compiler-guard-check` | Joint compiler with bytecode oracles and linked entry costs; combined gates remain. |
+| `cluster2/standalone-oracle-closure` | `c2b796768` | `bender-standalone-oracle-closure` | Resolve owned boxed dependencies independently of C eligibility. |
+| `cluster2/compiler-oracle-qualify` | `72f871f4d` | `bender-compiler-oracle-qualify` | Superseded before testing: zero-argument helper chains were skipped. |
+| `cluster2/compiler-guard-check` | `820cc570e` | `bender-compiler-guard-check` | Joint compiler; focused checks and idiomatic profile inspection. |
+| `cluster2/compiler-boxed-qualify` | `820cc570e` | `bender-compiler-boxed-qualify` | Frozen checkout for optimized compiler gates. |
+| `cluster2/s2-push-classes` | `7cd7c9927` | `bender-s2-push-classes` | Recover adjacent literal loads at argument pushes. |
+| `cluster2/s3-copy-census` | `289084523` | `bender-s3-copy-census` | Opt-in offline census; rejects noncanonical argument vectors. |
+| `cluster2/s3-i1-panel` | `67786de95` | `bender-s3-i1-panel` | S2 plus S3 and the reproducible eleven-port evidence panel. |
 | `cluster2/compiler-executor-recheck` | `4a9fc20e0` | `bender-compiler-executor-recheck` | Frozen compiler for the bounded executor rerun. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
@@ -153,7 +161,9 @@ All are separate from the integration target `master`.
 | `cluster2/p10-floor-qualify` | `8b7922711` | `bender-p10-floor-qualify` | Joint private candidate. Optimized cost and full gates remain. |
 | `cluster2/p10-validation-batch` | `856b8df23` | `bender-p10-validation-batch` | Skip bound-call searches at leaf owners only; both profiled controls improved at `-O0`. |
 | `cluster2/p10-path-proof` | `fe57fb266` | `bender-p10-path-proof` | Remove stored leaf evidence; independently derive it at prepare and drain. |
-| `cluster2/p10-local-qualify` | `fe57fb266` | `bender-p10-local-qualify` | Separate optimized build and four same-image panels. |
+| `cluster2/p10-local-qualify` | `fe57fb266` | `bender-p10-local-qualify` | Superseded before optimized testing by the reservation checks. |
+| `cluster2/p10-path-bounds` | `b9c2265a2` | `bender-p10-path-bounds` | Reject a complete reservation that exceeds the fixed event buffer. |
+| `cluster2/p10-bounds-qualify` | `4c4cfb655` | `bender-p10-bounds-qualify` | Same change on `164565163` for the optimized four-pair panels. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `goose/k5-worker-budget` | `7a0f89400` | `bender-k5-worker-budget` | Five rounds of seven budget arms plus busy-inbox witnesses. |
 | `goose/k5-headroom` | `b6c6b5a20` | `bender-k5-headroom` | Remaining headroom, PID root fix and FIFO progress gate. |
@@ -166,7 +176,8 @@ All are separate from the integration target `master`.
 | `cluster2/jit-master-check` | `ff6c3c5de` | `bender-jit-master-check` | Same runtime on `ac29d8960`, delayed publication and private IA-32 logs. |
 | `cluster2/jit-i386-image` | `d08aa344e` | `bender-jit-i386-image` | ELF32 target-generated AOT image tests; runtime gate pending. |
 | `cluster2/jit-integration-6556` | `5e77ad90d` | `bender-jit-integration-6556` | Independent staging; verify memory and ELF32 gates before integrating. |
-| `cluster2/offline-integration` | `119249253` | `bender-offline-integration` | P6/P9 tools, Goose #8/#12 audits and subsequent recovery notes; base of this update. |
+| `cluster2/jit-staging-1645` | `a59e06431` | `bender-jit-staging-1645` | Same direct runtime and launcher checks on `164565163`; check reverse-order LRU and ELF32 results. |
+| `cluster2/offline-integration` | `164565163` | `bender-offline-integration` | P6/P9 tools, Goose #8/#12 audits and subsequent recovery notes; base of this update. |
 | `cluster2/i2-leaf` | `0fc3ea9a9` | recreate from ref | Negative instruction result. |
 
 ## Qualification and integration

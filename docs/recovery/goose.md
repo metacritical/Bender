@@ -186,6 +186,37 @@ The differential and print counts above repeated on `826586f02` and
 `f11ab39ff` (with 5.6); the latter passed the GC policy, dispatch and
 scoped-mode controls. Use `4e330f456` for the isolated optimized gates.
 
+**AI-run isolated qualification.** `4e330f456` passed normal and verified
+full suites, both leaf verifier arenas, Rosetta, GCC-16, ASan/UBSan,
+VM-inline, panel PGO, installation and 542 byte-identical goldens against
+`dd5673f94`. The optimized print run retained 98,989 hits, 1,011
+refusals and the same 1,177,795 bytes. `f8e3986a6` stages this on
+`164565163` with only task and recovery notes differing.
+
+All 48 bench-size pairs matched `baa58271b`. Geometric mean changes
+(instructions / peak RSS) were +0.328% / +0.051% native and −0.063% /
++1.318% VM. **Hold:** native print rose 769,151,722 → 841,637,348
+instructions (+9.42%), with identical peak RSS, six majors and three
+fiber minors. The path now validates integer widths, tests prospective
+pressure, formats into private bytes and polls twice. Isolate that cost
+before promoting. No quiet-host timing claim. Repeat the >3% RSS rows:
+native N-body records +3.79% and LRU +3.44%; VM binary trees records
++4.19%, Merkle trees records +4.50%, SHA-256 +6.43%, OpenSimplex
++10.03% and matrix statistics loops +4.20%. Each had identical recorded
+GC counters. Receipts: `bender-format-master-check/build/qualify-4e33/panel/`.
+
+**AI-authored follow-up `e6fe12b99`.** The signed decimal subset uses
+the already proven width to write backwards into private scratch after
+the first poll. Both formatters share the VM's digit-pair writer. The
+prospective check subsumes the zero-growth check. The pressure test now
+exercises an already-due major, every decimal power through 10¹⁵, ±2⁵³,
+negative zero, escapes, NUL termination, an unused argument, a 512-byte
+exact fit and overflow. The ARM64 `-O0` and Rosetta optimized helper
+checks, GCC-16 modular and amalgamation syntax, leaf and differential
+checks passed. The 15-case trace and print hash and counts matched the
+parent. Use `bender-format-decimal-qualify/build/decimal-e6fe/` for the
+optimized comparison; do not infer a win from the reduced work alone.
+
 ```sh
 make NATIVE_EXECUTORS=1 test-native-format-x64 </dev/null  # macOS Intel or Rosetta, Apple Clang
 make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 test-native-leaf-call check-native-format-fusion </dev/null
