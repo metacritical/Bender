@@ -9,7 +9,7 @@ bytecode without invoking it, replaying macros, emitting code, installing
 an executor, or depending on the source-level call-set analysis.
 `compile/escape-report` remains a separate inventory.
 
-## Proven case
+## Proven array case
 
 `test/suite-sa-escape-evidence.ben` compiles three separate top-level definitions:
 
@@ -32,6 +32,17 @@ Substituting a same-name function constant that returns its argument changes
 the verdict to `:returned-allocation` even though the root bytecode words
 are identical.
 
+## Proven table case
+
+The AI-authored table fixture assembles a fresh table with one entry
+(`:answer` maps to `42`) at original PC 3 (`mktab`). It copies the table
+to slot 2 (`movf`) and clears the original slot. An `in` reads the entry
+through the copy at PC 7. The last use is a `get` for `:missing` at PC 9,
+which overwrites the copy with the lookup result. The ordinary VM returns
+`nil`. The report gives `:local-only`, `:table-allocation-sites (3)` and
+`:last-modeled-use {:pc 9 :op get}`. The suite also checks hits with
+`in`, `inim`, and `geti`, plus `len` and an allocation with no uses.
+
 ## What the report means
 
 - Each analyzed frame identifies its source, name, original words, exit PC and
@@ -45,12 +56,24 @@ are identical.
   marked `mkarr` instructions. Repeated calls to the same function can repeat
   its inventory in separate child reports. `:allocation-pc` is the first
   `mkarr` selected by the root walk, if any, even if its elements fail the
-  proof. A `:local-only` verdict classifies that one site; the inventory does
-  not count eligible sites or runtime allocations. Non-function inputs have
-  no bytecode inventory.
-- The straight-line slot and pending-argument walk follows the one fresh
-  root array through moves and calls. `mkarr` may consume only proven
-  scalars. `len` may read only the candidate array. A numeric `:result-alias`
+  proof. A frame with `mktab` sites also reports `:table-allocation-sites`,
+  `:table-allocation-site-count`, and `:table-allocation-pc` with the same
+  meanings for tables. A `:local-only` verdict classifies the one selected
+  site. The counts describe original bytecode, including sites after a
+  refusal or return; they do not measure eligible sites or runtime
+  allocations. A second reached constructor of either kind, or a reached
+  constructor in a callee, refuses. Non-function inputs have no bytecode
+  inventory.
+- The straight-line slot and pending-argument walk follows a fresh root
+  array through moves and calls, and follows a fresh table through moves
+  within its root frame. `mkarr` may consume only proven scalars.
+  `mktab` may consume only paired scalar keys and values. `len` may read
+  either kind of candidate; `get`, `in`, `geti` and `inim` may read only
+  a candidate table and must use scalar keys. The fresh table has no
+  prototype and the walk refuses writes, so each lookup yields a scalar
+  constructor value or `nil`. The model tracks neither individual entries
+  nor lookup values. Passing the table itself to any call refuses, even
+  with an exact function constant. A numeric `:result-alias`
   identifies the formal parameter directly forwarded by a modeled frame,
   even if another parameter happened to hold the same object. `:none` means
   no direct forwarding of a parameter; it does not assert that unrelated,
@@ -98,9 +121,9 @@ pending candidate to `debug/arg-stack` even in a chain that normally
 returns only its length. An active breakpoint refuses the walk. Inspect
 bit 7 of the low opcode byte; a negative immediate can set bit 31 without
 setting a breakpoint. The AI-authored suite exercises VM copies and pending
-values across clobbers, unused and unreachable sites, heap retention,
-identity and mutation, error payloads, and a suspended frame across explicit
-`gccollect`.
+values across clobbers, unused and unreachable sites, table misses, heap
+retention as keys and values, captured tables, identity and mutation, error
+payloads, and suspended frames across explicit `gccollect`.
 
 ## Reproduce
 
@@ -120,7 +143,7 @@ for suite in test/suite-sa-escape-evidence.ben test/suite-compile-escape-report.
 done
 ```
 
-For the site inventory and last-use extension, the `baa58271b` runtime
-(`/private/tmp/bender-resume-base/build/bender`) passed 127/127 escape-evidence
-assertions and 65/65 compile-escape-report assertions in each configuration,
-with no skips.
+The table extension passed 268/268 escape-evidence assertions and the separate
+inventory passed 65/65 compile-escape-report assertions in each configuration,
+with no skips, using the `baa58271b` runtime
+(`/private/tmp/bender-resume-base/build/bender`).
