@@ -86,6 +86,7 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     BenderArray *array = NULL;
     if (c->code == &REJECT_CODE) args[1] = bender_wrap_integer(-1);
     if (c->code == &CHANGED_KEY_CODE) args[1] = bender_ckeywordv("real");
+    if (c->code == &VECTOR_CODE) args[1] = make(env, "make-vector");
     if (c->argc == 2) args[1] = args[2];
     if (c->code == &INDEX_CODE) {
         array = bender_array_n(&record, 1);
@@ -96,7 +97,7 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     assert(fiber);
     bender_gcroot(bender_wrap_fiber(fiber));
     if (array) bender_gcunroot(record); /* the reloaded frame slot must root it */
-    int capacity = fiber->stackstart + 1;
+    int capacity = fiber->stackstart + (c->code != &VECTOR_CODE);
     if (grow) bender_fiber_setcapacity(fiber, capacity);
     bender_collect();
 
@@ -205,6 +206,7 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     bender_vm.quantum = bender_vm.quantum_inherit = 0;
     bender_gcunroot(bender_wrap_fiber(fiber));
     if (!array) bender_gcunroot(record);
+    if (c->code == &VECTOR_CODE) bender_gcunroot(args[1]);
     return out;
 }
 
@@ -369,6 +371,9 @@ static void record_store_gc_cases(BenderTable *env) {
         {"next-before-push", &NEXT_PUSH_CODE, 2, 1, JOP_PUSH_2, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
         {"strip-fma-push", &FMA_PUSH_CODE, 2, 6, JOP_PUSH_3, 1, 0, BENDER_SIGNAL_OK, 0, 0},
         {"early-call", &CALL_CODE, 2, 2, JOP_CALL_1, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
+        /* CALL_I on an abstract vector stages a real VM argument. With
+         * no physical room it causes growth, observed at the next PUT. */
+        {"early-vector", &VECTOR_CODE, 3, 2, JOP_PUT, 1, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 7, 7},
         /* Three credits force a header refusal after one completed
          * iteration; five reach the strip's ordinary forward exit. */
         {"strip-before-push", &STRIP_PUSH_CODE, 2, 3, JOP_PUSH_2, 2, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 1, 2},
@@ -385,7 +390,7 @@ static void record_store_gc_cases(BenderTable *env) {
         int strip = cases[i].code == &STRIP_PUSH_CODE;
         int probe = cases[i].budget != 3;
         unsigned long exits = STRIP_PUSH_PROBE[probe];
-        int grow = strip || cases[i].code == &FMA_PUSH_CODE;
+        int grow = strip || cases[i].code == &FMA_PUSH_CODE || cases[i].code == &VECTOR_CODE;
         Bender expected = store_gc_run(env, &cases[i], NULL, grow);
         bender_gcroot(expected);
         Bender actual = store_gc_run(env, &cases[i], &descriptors[i], grow);

@@ -854,6 +854,23 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (++ i))
   (out "#endif"))
 
+# AI-authored: growth is observable through GC. For C calls the VM needs
+# exactly the arguments plus one header. The logical maxstack bound has
+# slack that would otherwise keep a physically fitting strip boxed forever.
+(defn- physical-room [p]
+  (def cx (p :calls-cx))
+  (var args (if (p :fmas) 3 -1))
+  (if cx
+    (do
+      (def sites (values (cx :sites)))
+      (var i 0)
+      (while (< i (length sites))
+        (set args (max args (length ((sites i) :args))))
+        (++ i))))
+  (cond
+    (get cx :fns) (string (max (cx :headroom) (+ args 8)))
+    (>= args 0) (string "BENDER_FRAME_SIZE + " args)))
+
 (defn emit
   "Call site at the header label inside the executor."
   [out p tag &opt store-gc-sensitive]
@@ -863,12 +880,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   # or pressure-changing calls, including at an in-place quantum refill.
   (if store-gc-sensitive
     (do
-      # maxstack alone does not prove physical space. The VM can grow
-      # at a push or frame entry, then collect before the next store.
-      # Match the call planner's eight-slot C-frame allowance for fma.
-      (def room (max (get (p :calls-cx) :headroom 0) (if (p :fmas) (+ 3 8) 0)))
+      (def room (physical-room p))
       (out "if (!bender_native_gc_due()"
-           (if (> room 0) (string " && f->capacity - f->stackstart >= " room) "") ")")))
+           (if room (string " && f->capacity - f->stackstart >= " room) "") ")")))
   (out "{ uint64_t nxls_c_[3] = {0, 0, 0};")
   (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ", &nxpc_);")
   # nxls_c_[2]: executor entries of in-place quantum refills (the resumed

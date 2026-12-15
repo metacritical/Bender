@@ -516,7 +516,7 @@ static inline int nx_checkint(Bender x) {
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (if (strips k) (((strip-module 'emit) :value) out (strips k)))
     (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag store-gc-sensitive))
-    (if store-gc-sensitive (record-lower/guard-gc-checkpoint out op k c (get inline-sites k)))
+    (if store-gc-sensitive (record-lower/guard-gc-checkpoint out op k c (get inline-sites k) tvec-lower/enabled))
     (if defer-pc (record-lower/commit-read out op k c))
     (tvec-lower/emit out k op a c z tvec-cache)
     (def fill-step (dyn :native-linked-fill-site))

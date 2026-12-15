@@ -10,6 +10,7 @@
 (defn make-numeric [] (Numeric 0 0 0 0 0))
 (defn make-same [] (Same 8))
 (defn make-other [] (Other 17))
+(defn make-vector [] (tvec/new :f64 1 7))
 
 (defn one-call [r n]
   (var result 0)
@@ -159,6 +160,10 @@
   (for i 0 n (put r :real (math/fma (r :real) n i)))
   (r :real))
 
+(defn early-vector [r v n]
+  (for i 0 n (put r :real (v 0)))
+  (r :real))
+
 (defn consecutive-push [r n]
   (for i 0 n (put r :real (length (string i n i n i))))
   (r :real))
@@ -179,4 +184,5 @@
  boxed-field ambiguous-layout mixed-receiver moved-record changed-key
  reject-first early-index-store early-call make-numeric make-same make-other
  early-push early-push2 early-push3 read-before-push consecutive-push
- push-child return-then-push next-before-push strip-before-push strip-fma-push]
+ push-child return-then-push next-before-push strip-before-push strip-fma-push
+ early-vector make-vector]

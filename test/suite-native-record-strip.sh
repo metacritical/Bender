@@ -23,7 +23,9 @@ emit() {
         { cat "$root/$2.log" "$root/$2.err" >&2; return 1; }
     cat "$root/$2.err" >>"$root/$2.log"
 }
-emit "$fixture" fixture
+# Include the opt-in fused vector read in the short-stack differential.
+(export BENDER_NATIVE_TVEC=1; emit "$fixture" fixture)
+grep -q 'tv_inline_get(nxcallee_' "$root/fixture/native.c"
 
 set -- "-DNATIVE_EXECUTOR_C=\"$root/fixture/native.c\""
 for entry in ONE:one-call TWO:two-calls ARRAY:from-array RETAINED:retained ROUND:rounded \
@@ -45,7 +47,8 @@ set -- "$@" "-DREAL_KEY=$key"
 for entry in MIXED_EXIT:mixed-exit CHANGED_KEY:changed-key \
     PUSH:early-push PUSH2:early-push2 PUSH3:early-push3 \
     READ_PUSH:read-before-push CONSECUTIVE:consecutive-push \
-    PUSH_CHILD:push-child RETURN_PUSH:return-then-push NEXT_PUSH:next-before-push; do
+    PUSH_CHILD:push-child RETURN_PUSH:return-then-push NEXT_PUSH:next-before-push \
+    VECTOR:early-vector; do
     id=$(awk -v name="${entry#*:}" '$1 == "native-executor" && $3 == name {print $2}' "$root/fixture.log")
     test -n "$id" || { cat "$root/fixture.log" >&2; exit 1; }
     set -- "$@" "-D${entry%:*}_CODE=nx_${id}_code"
@@ -63,7 +66,8 @@ if grep -q 'nxls_rp[0-9]' "$root/disabled/native.c"; then
     exit 1
 fi
 
-emit bench/micro/extended/nbody/bender/nbody-records.ben nbody
+nbody=bench/micro/extended/nbody/bender/nbody-records.ben
+emit "$nbody" nbody
 for name in offset-momentum advance energy; do
     grep -Eq "^loop-strip $name [0-9.]+ admitted$" "$root/nbody.log" ||
         { cat "$root/nbody.log" >&2; exit 1; }
@@ -76,5 +80,24 @@ grep -E '^loop-strip .* admitted$' "$root/nbody.log"
     -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core "$@" \
     test/native-record-strip.c "$runtime/libbender.a" \
     -lm -lpthread -ldl -o "$root/check"
-"$root/check" "$fixture" </dev/null
+"$root/check" "$fixture" </dev/null >"$root/check.log" || { cat "$root/check.log"; exit 1; }
+cat "$root/check.log"
 BENDER_QUANTUM_REFILL=1 "$root/check" "$fixture" </dev/null
+
+# Admission alone misses an over-conservative physical stack bound. Both
+# outer advance loops must run once per step; the inner loop is subsumed.
+if grep -q 'record strip: runtime execution skipped' "$root/check.log"; then exit 0; fi
+"$bender" --no-jit "$tools/mkimage.ben" "$nbody" --native "$root/nbody/native-names.txt" \
+    --no-jit "$root/nbody.c" </dev/null
+"${CC:-cc}" -std=c99 -O2 -fno-fast-math -ffp-contract=off \
+    -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_LOOP_STRIP_PROBE \
+    -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core \
+    "$root/nbody.c" "$root/nbody/native.c" "$runtime/libbender.a" \
+    -lm -lpthread -ldl -o "$root/probe"
+"$root/probe" 1000 </dev/null >"$root/out" 2>"$root/probes" || { cat "$root/probes" >&2; exit 1; }
+cmp "$root/out" bench/micro/extended/nbody/expected/1000_out
+id=$(awk '$1 == "native-executor" && $3 == "advance" {print $2}' "$root/nbody.log")
+test -n "$id"
+test "$(grep -Ec "^loop-strip-probe nxls_nx_${id}_[0-9]+ refused=0 exits=1000 interrupts=0$" "$root/probes")" = 2 ||
+    { cat "$root/probes" >&2; exit 1; }
+echo "record strip: both N-body advance loops executed 1000 times"
