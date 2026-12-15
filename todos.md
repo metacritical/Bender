@@ -4,7 +4,39 @@ AI-maintained. The priorities and the order of work are the project owner's. Ite
 
 Every performance item is measured against the quiet panel at `c1c493ca2` (2026-12-13). Results are reported in raw milliseconds against Julia's fastest run, not ratios carried over from older panels. When the machine is loaded, merge decisions use instructions retired.
 
-Legend: `[x]` done · `[~]` partial · `[ ]` not started
+Legend: `[x]` done on local `master` · `[~]` partial (see remaining work) · `[ ]` open. **Branch only** means implemented but unmerged. **Waiting** means a prerequisite or decision is outstanding. Other open items have no implementation recorded here.
+
+## Status tree — 2026-12-15
+
+AI-authored audit of local `master` through `dcb3e29de`. Parent tickets stay partial until their remaining work lands. The detailed checklist below records the commits.
+
+| Area | Done on master | Partial or branch only | Not started or waiting |
+|---|---|---|---|
+| 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), #2, #3, #7, #8, #10, #13 | G1 Steps 3b, 4, 5.7; G2, #9, #11, #12 |
+| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets | S1, S2 | S3–S9 |
+| 2. Profiles and idioms | P1, P2; P8 eight-row replay; P10 A/B and C1–4 | P3, P8, P9, P10; I1 branch only | P4–P7, I2–I3 |
+| 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
+| 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
+| 5. Earlier items | — | — | E1–E4 |
+
+**Next: G1 Step 5.6.** Qualify the nursery trigger against the merged 5.5 baseline. Step 5.7 waits for a full cycle with 5.6 enabled by default.
+
+### Reproduce the checks
+
+At `dcb3e29de` all 290 logged paths matched tracked files on `master`:
+242 `test/suite*.ben` suites and 48 `examples/*.ben` programs. `make test`
+discovers them from the checkout and runs additional C fixtures and gates.
+Only generated logs and builds are local. Failures print the command's
+output; inspect `build/test-logs/test/` or `build/test-logs/examples/`
+before rerunning, since the next run replaces each corresponding log.
+
+```sh
+make test
+# Step 5.5 verifier configuration; keep going after independent failures:
+BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 BENDER_HEAP_VERIFY=1 make -k test
+# Rerun one suite after building:
+./build/bender test/suite-gc-gen-barrier.ben
+```
 
 Grouping (owner, 2026-12-14):
 - **1. Goose table** stands on its own and is finished first.
@@ -29,23 +61,34 @@ Independent now:
   - [x] Follow-up: verify-only assert that no listed bump lands on a young page (`5dbcab772`; `-DBENDER_GC_ALLOC_VERIFY`, zero cost otherwise).
   - [x] Follow-up: fallback (non-arena) young pages past the reserve cap are freed (`5097742f3`).
   - [x] Step 2 + #13 (`93fdd9c70`): per-class young top word, young births are a bump + header with no counters/TLS (page-exact accounting via `bender_young_sync`, GC schedule unchanged); native code bumps 1..8-element arrays inline through `NfCtx.ytop`. binarytrees native −14.3%, merkletrees −12.0% instructions; trees RSS +1.4/+1.8%. Review items from the G4 review fixed (`5614cc487`, `ddc17eae9`, `b70173473`, `ef8a9c15c`).
-  - [~] Step 3a (tables/funcenvs young) on branch `perf/gc-g1-step3a` (`a2e621240`), NOT merged: neutral A/B and it exposes the pre-existing `suite-native-fiber` test 17 weak-key failure. Step 3b (buffers, abstracts) not started.
-  - [~] Step 5 generational (design rev 2 reviewed, `docs/internals/gc-generational-step5-design.md`): 5.0–5.3 landed with no behaviour change (`194ea8a30` header bits, `5a79fc986` barrier fixes + raw-store audit, `7a17b147b` remembered log + native `mkscr` logging + literal ABI guard, `e5eb5d24f` verifiers V1/V2 + mutants); lru −2.2% instructions. 5.4 landed (`33b12062f` generational minors + old objects at majors, `663a128a1` cheaper majors, `a00fb5228` remembered-log cap = max(64 Ki, old_blocks) after K5 fired on the 1M wave, review fixes `881737aff`..`ccd2b30c6`; independent Opus review, full verifier make test, ASan gc suites, K5 gates all green): instructions total 0.9875, tree rows −4..−12%, short micro rows +2..+7% (fixed cost of the first major tenuring the boot heap, analysed in design C.12); peak RSS unchanged until 5.6. Next: 5.5 (aging minors) → 5.6 (trigger; RSS should fall) → 5.7. Follow-up (b): tenurable proc handles / abstracts without gcmark.
-  - [ ] Step 4 (proc/strict fibers) after Step 5.
-  - [ ] Follow-ups: Step 0 marker TLS hoist; inline native births for tuples/records; cache `top` across births; ~~`suite-native-fiber` test 17~~ fixed (`4e8a3b7f0`: majors no longer mark the stale cross-fiber remembered set `xfb` as roots; Opus-reviewed safe). Step 3a still fails `suite-process-heaps.ben:44` (fresh-claim owner attribution for young-born tables).
+  - [~] Step 3a — **Branch only:** young tables/funcenvs, `perf/gc-g1-step3a` (`a2e621240`). Neutral A/B; blocked on fresh-claim owner attribution for tables (`suite-process-heaps.ben:44`).
+    - [x] Former blocker: `suite-native-fiber` test 17 fixed (`4e8a3b7f0`); majors no longer mark stale cross-fiber `xfb` entries as roots.
+  - [ ] Step 3b — buffers and abstracts, with G2.
+  - [ ] Step 4 — **Waiting:** proc/strict fibers after Step 5.
+  - [~] Step 5 — generational GC (`docs/internals/gc-generational-step5-design.md`).
+    - [x] 5.0–5.3 — header bits `194ea8a30`, barriers and raw-store audit `5a79fc986`, remembered log and native ABI guard `7a17b147b`, V1/V2 verifiers and mutants `e5eb5d24f`.
+    - [x] 5.4 — generational minors and major tenure `33b12062f`, cheaper majors `663a128a1`, K5 log-cap fix `a00fb5228`, review fixes through `ccd2b30c6`. Total instructions −1.25%; short micro startup costs analysed in C.12.
+    - [x] 5.5 — second-survival tenure `ccec31a9c`, cursor and late-child regressions `68be52fa1`, merged through `dcb3e29de`. Verifier runs covered 290 suites/examples and all 18 barrier mutants; 44 ASan runs, GCC, kill-switch, golden and VM-inline checks passed. Integration checkout: 111/111 GC checks. Matched results in C.14.
+    - [~] 5.6 — **Branch only, next:** nursery pacing candidate through `afe425507` on `perf/gc-g1-step54`. Reconcile with master; check the earlier K3 failure, tree RSS thresholds, JSON RSS and million-process gates before merging.
+    - [ ] 5.7 — **Waiting:** remove inert page gates and dirty writes after one default cycle of 5.6.
+    - [ ] Follow-up: tenure eligible proc handles and abstracts without `gcmark`.
+  - [x] Inline young record births (`432554e94`, also #2).
+  - [ ] Follow-ups: Step 0 marker TLS hoist; inline native tuple births; register caching across births (#13).
 - [~] #13 Top-pointer caching: per-class `young_top` + inline native bump landed with G1 Step 2 (`93fdd9c70`); caching `top` in a register across several births not done.
 - [ ] G2 Minor-time reclamation + finalizer timing
-- [x] G3 (`make test-run-vm-inline`, part of `make test`; clang only) Guard against inliner flips in `run_vm`: an allocator fast-path change twice made clang stop inlining a helper (`bender_gcalloc_fast*`, `bender_check_can_resume`), costing 4–5% instructions in `--native` images. Add an instruction-count or symbol check.
+- [x] G3 `run_vm` inlining guard (`1c1441ccb`, `94629e2ab`): `make test-run-vm-inline` runs in `make test` on Clang and detects helper calls that previously cost 4–5% instructions.
 - [~] #2 C-layout records (`defrecord`), 9 of 10 steps done
   - [x] step 10: record versions of binarytrees, merkletrees, lru and nbody, alongside the current versions (merged `1d38d34a1`; `bench/micro/extended/records-compare.sh`). Records cut memory 20–35% on the allocation-heavy rows. Instructions vs current, native: binarytrees 0.967, merkletrees 1.364, lru 1.038, nbody 13.0 (the native tier refuses record params/returns and loops, so record nbody runs as bytecode).
-  - [ ] Follow-up (diagnosed 2026-12-14): records cost 1.37× interpreted but ≈4.2× native on merkletrees: every record field read/write in function-level native code exits to the VM (`bender_native_container_call_fast` rejects abstract; `put` likewise). Fix: emit the `record_fast.c` probes (as loop executors already do) in native-gen-frame/ops, native-spec, native-inline, native-helper-body, loop-executor-call. Prerequisite of step 9.
-    - [x] Agent-implemented on `perf/native-record-probes`: the shared native helpers (`bender_native_container_call_fast`, `bender_native_table_get_fast`, `bender_native_table_put_fast`) take the record probes, so every emitter benefits; the light tier builds records at tail calls `(Name a b ...)` (`bender_record_native_ctor_admit/new`). Native instructions at bench size: binarytrees-records 38.9G→16.4G, merkletrees-records 70.2G→29.0G, lru-records 149.9G→102.1G. Gate: `test/suite-native-record-frame.sh` (in `make test-native-record`).
-    - [x] (records step 9 C3) Non-tail record construction in the light tier: `lru-put`'s `(Entry ...)` is "call of an unresolved callee", so lru-records native (102.1G) stays above interpreted (91.9G). Needs the callee proven a record type (thunk binding analysis) so non-record calls do not become boundaries.
-  - [ ] step 9: native typed field reads (needs 3.B1): record-typed params/returns in the native ABI, `:f64` field access in loops (needs B2 for nbody's loops)
+  - [x] Function-level native record probes (`c0bb4935a`) fixed field accesses falling back to the VM.
+    - The shared native helpers (`bender_native_container_call_fast`, `bender_native_table_get_fast`, `bender_native_table_put_fast`) take the record probes, so every emitter benefits; the light tier builds records at tail calls `(Name a b ...)` (`bender_record_native_ctor_admit/new`). Native instructions at bench size: binarytrees-records 38.9G→16.4G, merkletrees-records 70.2G→29.0G, lru-records 149.9G→102.1G. Gate: `test/suite-native-record-frame.sh` (in `make test-native-record`).
+    - [x] C3 non-tail constructors through module bindings (`432554e94`): `lru-put` now stays in the light tier.
+  - [~] Step 9: native typed field access. C6 remains open; it uses the existing loop strips and does not require B2.
     - [x] Step 9 C1–C5 + C7 landed (`e11608eef`, `432554e94`, Clojure-style refactor `f11e88e4f`, docs `66a2511fa`; design §8): static site tables for constant-keyword field reads/stores in light frames and loop executors, non-tail/tail constructors through module bindings (`lru-put` now light), inline young record births (GC-owned shape). Native A/B (interleaved minima): binarytrees-records 16.39G→11.78G, merkletrees-records 28.54G→17.29G, lru-records 99.60G→76.71G, nbody-records 355.6G→169.6G; array ports and all other rows unchanged, RSS unchanged. C5's micro kill criterion fired (217 vs ≤120 instructions/iteration; residual is the boxed loop executor) — kept: VM-exact, tested, net positive. `(:field r)` keyword-callee sites not covered.
     - [ ] C6: strip `:rec` receivers for nbody-records (plan in design §8.2; 169.6G now, target ≤33G).
     - Design (AI-authored, reviewed): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap; nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G).
-- [~] #3 Packed columns: only measured (explicit user code on parked `experiment/goose-memory-phase5` @ `15ffa1af4`), nothing on master. `defcolumns` design written (`docs/internals/defcolumns-design.md`: a defrecord of tvec columns, builder/`push!`/`freeze`, pure Bender in `lib/bender/columns.ben`, index pools = #8 Form B); its 7 open questions are settled with the doc's defaults (owner delegated technical decisions 2026-12-14; pool variants only as separately labelled extra benchmark variants); not built
+- [~] #3 Packed columns (`defcolumns`)
+  - [x] Design merged (`8d47858c6`, `docs/internals/defcolumns-design.md`). Use the design defaults. Earlier measurements used explicit user code on `experiment/goose-memory-phase5` at `15ffa1af4`.
+  - [ ] Implement the tvec-backed builder, `push!` and `freeze` in `lib/bender/columns.ben`; label index pools (#8 Form B) as separate benchmark variants.
 
 Need a slice of another cluster (do the minimal local version inside the Goose work, generalise later):
 - [ ] #11 Escape analysis / object elimination: local (intraprocedural) escape analysis first; whole-program version is 2.S5
@@ -56,8 +99,12 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 ## 2. Analysis and profile-driven compilation (one cluster: static analysis + PGO + AOT + JIT)
 
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
-- [~] S1. Whole-program control-flow analysis (0-CFA, then selective k-CFA): known call sites become direct calls; single-target calls are inlined. Stage 1 diagnostics landed (`164bf58cf`, design `docs/internals/static-analysis-design.md` CLEAR after review): flow-insensitive 0-CFA target sets in `tools/sa-cfa.ben`, walk ⊆ S1 invariant holds on all probed ports/fixtures, gains concentrate in idiomatic code. Consumer switches (inliner/executor predicates from S1 sets) and selective k-CFA pending (Stage 3/4).
-- [~] S2. Interprocedural type and shape inference over data: fixed-length arrays and tuples, record types, table key sets, element types, nil-unions (`node | nil`). Replaces the number-only `tools/infer.ben` limits. Design approved (same doc); verdict census landed (`65e96f96a`, `tools/sa-types.ben`): lru/sha256/binarytrees 0 abi-ready, merkletrees nil-mixing slot confirmed. Powerset engine in progress.
+- [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).
+  - [x] 0-CFA diagnostics (`164bf58cf`) and singleton entry-cost hint (`6a206849a`). The hint does not prove a direct call is safe.
+  - [ ] Validate facts for direct calls, inlining and executor selection; selective k-CFA.
+- [~] S2. Interprocedural type and shape inference.
+  - [x] Tier-A verdict census (`65e96f96a`), slot type sets (`0a8f1b8dc`), captures and container elements (`63935c190`), constructor and cell flow through `aa0d41a04`.
+  - [ ] Validate typed-vector classification and ABI eligibility; finish shapes, nil-unions and guarded consumers.
 - [ ] S3. Polyvariant specialisation: copies per argument-type combination, size budget, generic fallback.
 - [ ] S4. Range and integer-width analysis (general BCE, u32/i32, overflow-free loops).
 - [ ] S5. Escape and lifetime analysis, whole-program (stack / scalar replacement, region and arena inference).
@@ -70,10 +117,12 @@ Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [x] P1. Ordinary runs record reusable profiles; the third build of unchanged sources uses PGO automatically (merged `8ce584543`).
 - [x] P2. Cache keyed by a content hash of every source, plus the compiler/tools version and target triple (merged `8ce584543`).
 - [~] P10. Cheap profiling, target +10–15% instructions. Phases A/B landed (`8d3c91de8`, `b1dd8d2e6`) and Phase C covers light-frame, continuation, and known-call boundaries through `50e0cd8fa`. At runtime `83d2ec789`, matched AOT collection overhead was +72.50% on binarytrees, +48.74% on LRU, and 2.490× geometric mean over 11 extended workloads. Profile admission of helper-bearing strips is the largest measured gap (opensimplex and SHA-256); require exact nested-call evidence and original-PC exit handling before lifting it. Fix the exact-prefix weight and periodic-site sampling bias, and compare downstream decisions. See `docs/internals/pgo-cheap-profiling.md` for the full paired results and path counters.
+  - [x] Exact known-call regression across parking and GC (`2ac69bba3`, `a8f80c595`), helper-strip cost isolation (`2af872170`) and guarded admission at unobserved receiver PCs (`5bba67732`).
+  - [ ] Helper-strip recording, prefix weighting, sampling bias, downstream equivalence and overhead target.
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
-- [ ] I1. Idiomatic Clojure-style ports of every extended benchmark (`let`, `reduce`, `->>`, `doseq`, lazy seqs, destructuring, tail calls; no `var`/`set`/`while`) as first-class ports next to the imperative ones; measure the gap per row.
+- [~] I1. **Branch only:** all 11 idiomatic extended ports and gap report (`bench/idiomatic-i1`, `263e4e944`). Review and integrate alongside the imperative ports.
 - [ ] I2. Close the gap in the compiler: `doseq`/`dotimes`/`reduce` over `range` become counted native loops; `map`/`filter`/`->>` chains fuse into one loop (moved up from E2); closures passed to `reduce`/`map` are inlined (S1, S6); `if-let`/destructuring cost nothing.
 - [ ] I3. Rewrite the existing benchmark ports, tests and examples Clojure-style once I2 closes the gap (part of E3).
 
@@ -82,18 +131,26 @@ Using the facts (AOT and JIT alike):
 - [ ] P5. Profile- and analysis-driven code generation: unboxing, inlining, specialisation choices.
 - [ ] P6. C-level PGO: clang `-fprofile-generate`/`-fprofile-use` from the same training runs.
 - [ ] P7. Analysis and profile results feed both AOT and JIT through one interface.
-- [~] P8. Eight-row panel verifies two replayable observations, cache publication, and installation on the third build before measuring beside the hard no-JIT cold column. Extended per-entry training remains open.
-- [ ] P9. Compare against Stalin and SBCL: port a few benchmarks to Stalin if a working build exists; track SBCL in every panel.
+- [~] P8. Verified training and cold/trained comparisons.
+  - [x] Eight-row panel (`c85b5a348`, `decddb885`): verify two replayable observations, cache publication and installation on build three before comparison with hard no-JIT cold.
+  - [ ] Extended panel: verify training and replay separately for each entry.
+- [~] P9. Compare against Stalin and SBCL.
+  - [x] SBCL included in the milestone panels (`7fdc7aa3c`); two multithreaded extended entries skipped.
+  - [ ] Continue SBCL coverage and check for a working Stalin build before porting benchmarks.
 
 ## 3. Native code generator
 
-- [~] B1. Native code for ALL functions. Design rev 2 reviewed and merged (`e78277038`); the probe measured −41.5% instructions on binarytrees. Step 1 (light-frame native calls) merged (`f9388f4e0`) after `make test`, golden and an Opus review (one defensive selection fix; nits open: tail `array/new-filled` skips its GC gate, `native_traced` count leaks on GC of traced fns, no ABI guard on `frame_contract`, `NF_DEPTH_MAX` C-stack headroom on Windows).
+- [~] B1. Native code for ALL functions. Design rev 2 reviewed and merged (`e78277038`); the probe measured −41.5% instructions on binarytrees.
+  - [x] Step 1 light-frame native calls (`f9388f4e0`) and GC gate after tail record / `array/new-filled` construction (`d3878098a`).
+  - [ ] Follow up on `native_traced` accounting, `frame_contract` ABI guard and `NF_DEPTH_MAX` C-stack headroom on Windows.
   - Tagged-value calling convention for any/unknown/array/table/nil-mixed parameters and returns.
   - Inline fast paths: array index, record field, bump allocation, tag checks. Runtime calls for the rest.
 - [ ] B2. Native main loops with preemption polls that resume in the VM ("loop requires resumable VM quantum polls").
 - [ ] B4. Inlinable runtime: array/table/allocation fast paths visible to clang, via headers or LTO. Measure first.
 - [ ] B6. Unboxed values: u32 and bit ops (sha256), raw string byte reads, record fields in registers.
-- [ ] B7. Pattern detection: copy/fill/reduce loops become `memcpy` or vectorised C.
+- [~] B7. Pattern detection and loop lowering.
+  - [x] Typed float vectorizable kernels (`2af9f6fc4`), guarded RNG/buffer calls (`e9027034e`), affine updates on arm64 macOS (`4cb2fbe1f`) and original-PC print fusion (`0eec5e85c`, `ce14d2802`).
+  - [ ] General copy/fill/reduce recognition and lowering to `memcpy` or vectorised C.
 - [ ] B8. Remaining refusals: "branch condition is number not bool" and "slot mixes nil/long/array".
 
 ## 4. Measurement and infrastructure
@@ -101,7 +158,10 @@ Using the facts (AOT and JIT alike):
 - [x] D0. `--no-auto-pgo` native binaries profiled every run unless `BENDER_NO_PROFILE=1` was set (binarytrees 42.3 G vs 24.8 G instructions). Pre-existing; panels set the variable. Fixed (merged `24ae61f10`).
 
 - [ ] D1. Add the real Benchmarks Game set (fasta, binary-trees, mandelbrot, revcomp, k-nucleotide, regex-redux) to the Julia panel.
-- [ ] D2. Re-profile the slow programs after every step (sampling plus `native-skip` reasons).
+- [~] D2. Recurring: re-profile slow programs after each step (sampling plus `native-skip` reasons).
+  - [x] Eight-row and 11-workload milestone panels (`7fdc7aa3c`), matched matrix kernel probe (`4132e8e95`) and compiler flag comparison (`942687ca7`).
+  - [x] Separate million-fiber execution audit (`0767a6af8`) and 5.5 process rechecks (`dcb3e29de`).
+- [x] Benchmark build cleanup: `make clean-benchmark-builds BENCHMARK_OUT=DIR` (`255f35a3e`).
 - [ ] D3. Parallelise `test-executors` (about 110 minutes today).
 
 ## 5. Remaining earlier items (last)
@@ -125,30 +185,8 @@ Using the facts (AOT and JIT alike):
 
 ## Order of work
 
-Dependency order (2026-12-14):
-1. Merge B1 Step 1 (already implemented; it unblocks Goose #2 step 9 and makes later Goose measurements reflect native code, not the VM).
-2. G3 inliner guard early, so every following runtime change is checked for `run_vm` inliner flips.
-3. Goose (updated 2026-12-14; done today: G3, G4, G5, B1 Step 1, G1 Step 2 + #13, G1 Step 5.0–5.3, #2 native record fields + step 9 C1–C5): G1 Step 5.4–5.7 (generational minors; brief from the 5.0–5.3 review) → G1 Step 4 → #7 scoped arenas → G2 (with Step 3b) → #2 step 9 C6 (nbody record receivers) → #3 `defcolumns` → #8 Form A (only if ≥4% cycles) → #11 → #12 → #10 → #9.
-4. Goose #2 step 9 (needs B1).
-5. Goose items with local analyses: #11 (local escape), #12 (local dead captures), #10 (local ranges); #9 builds the shared deopt mechanism that P4 reuses.
-6. Cluster 2: S1–S3 with P4, then P3, P5–P7, then S4–S9, P8, P9.
-7. Cluster 3: B2, B8, B6, B4, B7 alongside, consuming cluster 2's facts.
-8. Measurement items as needed; E last.
-
-### Current ticket (2026-12-15)
-
-**G1 Step 5.5 — minor tenuring.** AI-authored work on `perf/gc-g1-step55`,
-in `/private/tmp/bender-pgo-admission`, based on local `master` `7fdc7aa3c`.
-The candidate combines Opus-authored `ccec31a9c` with the cursor baseline
-at `71b6d8815`. Fixture `68be52fa1` checks cursor closure, promotion and
-remembered-set removal after a late child survives solely through its
-parent. All eight arena / stamp-log / generational combinations passed.
-Matched instruction/RSS results, ASan and kill-switch evidence are in
-`docs/internals/gc-generational-step5-design.md` C.14. Carry the JSON
-RSS increase and parked-process RSS recheck into Step 5.6.
-
-After 5.5, finish the Goose sequence above, starting with 5.6 and 5.7.
-Then finish S1/S2 fact validation and P10 recording before qualifying
-additional PGO consumers. Close extended P8 when its per-entry replay is
-verified. Keep Benchmarks Game and equivalent million-process measurements
-separate from the micro and extended panels.
+Remaining dependency order (2026-12-15):
+1. Goose: G1 5.6 → 5.7 after its default cycle → Step 4 → #7 → G2 with Step 3b → #2 C6 → #3 → conditional #8 Form A → #11 → #12 → #10 → #9.
+2. Finish S1/S2 validation and P10 recording before expanding consumers. P4 needs #9. Complete P8 with verified extended replay.
+3. Continue S3, P3–P7, S4–S9 and P9; I1 → I2 → I3. Native B2, B8, B6, B4 and B7 can proceed alongside as facts become available.
+4. Measure throughout. Keep Benchmarks Game and equivalent million-process comparisons separate from micro and extended panels. E items last.
