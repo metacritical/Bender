@@ -126,7 +126,7 @@ bodies matched byte-for-byte. Subsequent fixes through `fd87bf2c5`
 guard pushed-slot lifetime, hidden arguments, callable container indexes,
 `:u64` allocation and branch boundaries. That revision still has two bugs.
 
-**Resume from `0460f3036`.** It merges `b3b05cfc6` onto `583e03b40`
+**Resume from `3c0ee3a31`.** Its ancestor `0460f3036` merges `b3b05cfc6` onto `583e03b40`
 and adds the original mixed-literal `tail-get` alongside the bound-value
 positive case. On the parent repair the original suite passed 29/30:
 the reused field-value slot prevented native admission, but the result
@@ -154,8 +154,22 @@ make NATIVE_EXECUTORS=1 test-native-tier-a-deopt test-native-call-edges </dev/nu
 make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=583e03b40 </dev/null
 ```
 
-Agent-reported focused results at `b3b05cfc6`: 48 shape, 30 struct, 64
-array, 148 alias checks and 18,573 superops. Independently verify pending
+Sol review found two more failures on `0460f3036`. The AI-run native
+images returned `2.25` rather than `2.75` on a skipped integer assignment
+and failed C compilation with duplicate struct and variable declarations
+when an earlier numeric-key table shared the later table's slot (34/38).
+`c6b4639cb` fixed both. Follow-up review found that a preceding `callk`
+could move the constructor and that a missing incoming value could leave
+an uninitialized C local (59/61 lifetime checks). `3c0ee3a31` uses the
+remapped `taccs` constructor PC and drops the width proof if either
+incoming path lacks a value. Read its `docs/internals/tier-a-deopt-replay.md`.
+
+With the matching `583e03b40` runtime and revised tools, 61 lifetime,
+38 native struct and 65 array checks passed both normally and under GC,
+heap and old-holder verification. Also passed: 148 arithmetic alias,
+43 exact-integer and 18,573 superop checks. Independent Sol re-review
+cleared the remapping and missing-slot fixes and repeated 61/61 lifetime
+checks in both modes. The broader deopt signoff is still open. Verify pending
 arguments across arithmetic, `pwrite`, branch joins, arity and zero-arg
 stack emptiness. Inspect emitted C for the two reproducers, then full tests,
 goldens, matched instructions/RSS and independent review.

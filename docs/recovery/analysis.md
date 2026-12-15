@@ -29,7 +29,20 @@ the nearest writer before breaking. The new `reused-callee` oracle failed
 twice at the parent (93/95), then passed (95/95) alongside 260 type and
 31 facts assertions. `native-executor` went from 2 to 23 gained reports.
 The six other historical labels represented stale registers or container
-calls; see `git show 75e8dd963:docs/internals/sa-cfa-validation.md`.
+calls; see `git show 18ed91bec:docs/internals/sa-cfa-validation.md`.
+
+**Do not integrate `75e8dd963` alone.** A nested `install` can replace
+the caller's local callback using `setu`. A dominating local `clo` is
+then stale, even without a branch. The VM calls the replacement; the
+unguarded scan reported the previous closure. With only one initial
+local writer even `baa58271b` and `583e03b40` missed the replacement.
+This matters for Tier-B entry cost, not direct-call authorization.
+`18ed91bec` follows the lexical environment chain and includes the store
+in both the cell and owner slot. It disables local refinement for that
+slot. Direct, inherited and escaped setter tests now pass; AI-run results
+were 128 CFA, 260 type and 31 facts checks. `native-executor` retains 23
+gained, 70 singleton and 40 TOP sites. The full gates must run on the fix.
+
 Compare emitted files across the full fixture and workload sets.
 Compare real CLI sequential compilation to whole-unit analysis. Exercise
 aliased `setdyn`, indirect heap mutation, method overload dispatch, spreads

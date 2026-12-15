@@ -124,7 +124,7 @@ collection off/on and changed runtime cost separately.
 
 ## P3
 
-**Direct JIT and shared feedback.** Restore `4efa1ccee` and read its
+**Direct JIT and shared feedback.** Restore `b0dd68054` and read its
 `docs/internals/auto-jit.md`. `src/include/bender-jit-direct.h` and
 `bender-jit-loop.h` validate existing bytecode, `bender-auto-jit.h`
 selects a backend, `src/core/vm_native_attach.h` controls dispatch. Keep
@@ -173,6 +173,9 @@ The AI-authored `python3 -I test/auto-jit-policy.py --linked-only`
 regression failed on the parent and passed on ARM64 and Rosetta x86-64
 after the change. Sol cleared this blocker by inspection; run all three
 architecture gates before integrating.
+Use `b0dd68054` for those gates: it applies the same repair to `42fcf5e40`
+combined with `6a87539be`. Its runtime, JIT, tests for those backends and
+build flags match `4efa1ccee`; the unqualified S1 writer change is absent.
 Requalify the final revision, including VM-only stepping in a separate
 `NATIVE_EXECUTORS=0` tree, native Linux/Intel, AOT images and workload costs.
 
