@@ -12,8 +12,8 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 |---|---|---|
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Qualify the 128-task headroom candidate on uninstrumented churn, wave and density. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; CLI and macro fixes through `8185b346a` | Review conservative macro handling and measure wider masks. |
-| [Profiles and direct JIT](profiles.md) | Private P10 SHA-256 image at `f9c6111c4`, independent JIT at `ff6c3c5de` | Measure optimized same-image costs and repeat JIT peak-memory outliers. |
+| [Static analysis and idioms](analysis.md) | S1/S2 with Tier A at `5500969fb` | Review same-file macro expansion evidence and measure wider masks. |
+| [Profiles and direct JIT](profiles.md) | Private P10 numeric drain at `b7634247d`, independent JIT at `ff6c3c5de` | Measure optimized same-image costs and repeat JIT peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -112,7 +112,13 @@ All are separate from the integration target `master`.
 | `cluster2/boxed-site-publication` | `6c0fa3646` | `bender-boxed-site` | Includes `cluster2/boxed-site` at `52c184d5a`; check declaration location and retain the original on refusal. |
 | `cluster2/boxed-int-domain` | `e64a91eae` | `bender-boxed-int-domain` | Round each unhinted arithmetic operation in binary64. |
 | `cluster2/compiler-site-check` | `40eaca856` | `bender-compiler-site-check` | S1, Tier A and site selection on `6e42db5c3`; 14 focused suites passed. |
-| `cluster2/compiler-authority-check` | `bc3f84e9f` | `bender-compiler-authority-check` | Joint compiler with descriptor and rounding fixes. Review admission and cost before use. |
+| `cluster2/boxed-number-index` | `b81466d39` | `bender-boxed-number-index` | Guard numeric indices and round return-only double kernels. Use the element correction too. |
+| `cluster2/compiler-authority-check` | `50fd07599` | `bender-compiler-authority-check` | Check each array and tuple element tag before arithmetic; undo stores on fallback. |
+| `cluster2/s1-constructor-order` | `19f9d0721` | `bender-s1-constructor-order` | Match compiler dictionary order for evaluated constructors. |
+| `cluster2/s1-macro-constructor` | `e2b2ad026` | `bender-s1-macro-constructor` | Preserve compiler head expansions with their positions. |
+| `cluster2/tier-a-index-width` | `5500969fb` | `bender-tier-a-index-width` | Require compatible tail reads and refuse indexed raw paths through a float32 ABI. |
+| `cluster2/compiler-guard-check` | `5500969fb` | `bender-compiler-guard-check` | Joint compiler. Standalone sample coverage still under review. |
+| `cluster2/compiler-executor-recheck` | `4a9fc20e0` | `bender-compiler-executor-recheck` | Frozen compiler for the bounded executor rerun. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
 | `cluster2/p10-effect-owner` | `0e7457b0a` | `bender-p10-effect-owner` | Workload-owned replay verdicts, worker handoffs and shared-channel observations. |
@@ -123,8 +129,10 @@ All are separate from the integration target `master`.
 | `cluster2/p10-repeated-sites` | `a20c0469b` | `bender-p10-repeated-sites` | Private repeated-call observations. |
 | `cluster2/p10-cache-proof` | `81e4176c9` | `bender-p10-cache-proof` | Distinct cache lines and debug refusal. |
 | `cluster2/p10-master-check` | `1233314bd` | `bender-p10-master-check` | Rebuilt private trial on `6e42db5c3`; both sets of Make targets retained. |
-| `cluster2/p10-compression` | `f9c6111c4` | `bender-p10-compression` | SHA-256 read-only loop, 40 events, checked header reentry and live ancestor captures. |
+| `cluster2/p10-compression` | `509c00914` | `bender-p10-compression` | Read-only SHA-256 compression, live ancestors and measured-arm profile and coverage checks. |
 | `cluster2/p10-image-check` | `f9c6111c4` | `bender-p10-image-check` | Frozen optimized gate and same-image cost comparisons. |
+| `cluster2/p10-numeric-drain` | `b7634247d` | `bender-p10-numeric-drain` | Numeric signature reuse at `f41a9310d` and a forced cache collision. |
+| `cluster2/p10-numeric-check` | `b7634247d` | `bender-p10-numeric-check` | Frozen optimized comparison for the private drain. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `goose/k5-worker-budget` | `7a0f89400` | `bender-k5-worker-budget` | Five rounds of seven budget arms plus busy-inbox witnesses. |
 | `goose/k5-headroom` | `b6c6b5a20` | `bender-k5-headroom` | Remaining headroom, PID root fix and FIFO progress gate. |

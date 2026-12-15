@@ -188,6 +188,30 @@ S1 still claims only `old-target`. A mutable constructor in a matching
 `:or` default with `defn-` has the same problem. Regress both and verify
 stock, quoted, scoped and unmatched-default controls.
 
+**Constructor order.** `19f9d0721` sorts plain keys for evaluated
+constructors, retaining storage order for quasiquote and destructuring.
+Numeric keys 2 and 3 exercise the inverse storage order without depending
+on a string hash seed. Both regressions now report TOP. Independent Sol
+review confirmed that scoped, quoted and bounded cases still behave as
+expected. The AI-run joint `4a9fc20e0` passed CFA 510/510, types 260/260
+and facts 31/31 normally and in both verifier arenas.
+
+**Same-file macro case.** Have a macro `template` return the
+quoted constructor wrapped in `upscope`, then use `(template)` instead
+of the literal in the ambient rebinding test. The CLI with `-d` prints
+`42 99`, but S1 reported `sa-gained 2 5 def:1` and `top=0` on both
+`bc3f84e9f` and `19f9d0721`. The recorded expansion had already rewritten
+the inner `defn` to a `def` of an `fn`, hiding the eagerly evaluated
+body after the earlier rebinding. `e2b2ad026` retains position-tagged head
+expansions from `tools/aot-same-file-macros.ben` before the registration
+pass rewrites nested operands. Both literal and escaped regressions now
+report TOP; the stock-scope control retains its singleton. The AI-run
+joint `0c72ba081` passed CFA 528/528, types 260/260, facts 31/31 and
+destructuring 13/13 normally and in both verifier arenas, plus 66
+plain/native same-file macro checks. The 100-second golden attempt
+at `e2b2ad026` timed out. Require full goldens and independent review.
+Do not rerun user macros or use this diagnostic as proof of a live callee.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`

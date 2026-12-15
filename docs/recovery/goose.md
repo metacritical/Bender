@@ -391,6 +391,54 @@ of 0. Both `(get a (+ i 1))` and `(a (+ i 1))` lost native hits because
 the index is now inferred as `:double`. Require the guarded numeric path
 and real native hits before crediting computed-index coverage.
 
+**AI-authored corrections.** `b81466d39` fixes both cases. Restoring
+index admission exposed an unchecked element type: put `"hello"` in
+slot 1 after a numeric trial and call `(+ 1 (get a (+ i 1)))` at `i=0`.
+Native returned the string where the VM raised. All six variants failed
+before `50fd07599`, which reads the live boxed element once and checks
+its tag before any conversion. The write-then-read fixture must leave
+slot 0 at 12 after two trials, including the failure. The standalone
+oracle then failed on its fractional-only grid. `4a9fc20e0` propagates
+index positions through raw calls and compares actual deopt flags with
+boxed nil/index errors. The original `cg-arrbad.ben` golden input still
+contains a double index. Classify the newly emitted kernel separately.
+
+The joint `-O0` check passed `suite-callgraph.ben` 265/265, standalone
+19/19, authority 70/70, dispatch 63/63 and signed zero 34/34. Both
+verifier arenas also passed standalone, rounding 29/29, array result
+66/66, exact integer 43/43, arithmetic aliases 148/148 and Tier-A
+rollback. `bc3f84e9f` reached the disabled control but timed out at 400 s
+before reporting a sanitizer result. Rerun the entire executor matrix
+in a clean candidate build and retain the trace and per-mode logs:
+
+```sh
+make -j2 NATIVE_EXECUTORS=1 CFLAGS=-O0 </dev/null
+root=$(mktemp -d "$PWD/build/executor.XXXXXXXX") || exit 1
+mkdir "$root/cache"
+NATIVE_EXECUTORS=1 BENDER_TOOLS="$PWD/tools" BENDER_AOT_TEST_ROOT="$root" \
+  TMPDIR="$root" XDG_CACHE_HOME="$root/cache" timeout 1800s \
+  sh -x test/suite-native-executor.sh </dev/null >"$root/trace.log" 2>&1
+```
+
+**Index widths.** Independent review of `4a9fc20e0` found two wrong
+results. The AI-run image reproduced `2` for an array or tuple tail
+read of `2.75` with `:returns :long`. The key `1.00000001` passed as
+`:float` rounded to 1 before validation, allowing a write of 42 instead
+of raising. `5500969fb` shares the explicit return-family proof with
+tail reads and declines a raw call tree crossing both an indexed access
+and a float32 boundary. The double control still enters its wrapper three
+times, including the boxed relay. Rounding passed 33/33 normally and
+in both verifier arenas, alongside array, rollback, exact-integer,
+arithmetic alias and ABI checks. Callgraph passed 265/265.
+
+**Standalone oracle follow-up.** Do not infer guard success from the
+final boxed result. A child `get` can return nil before the parent adds
+10, and `put` at `(+ i 8)` can grow the VM fixture where raw code must
+decline. Require actual successful samples: `(+ i 0.5)` needs a fractional
+seed, and integer `(- i 1)` can also leave the grid. Recheck these cases
+before crediting coverage. Require independent review, the optimized
+native/PGO, full and golden gates, plus paired instructions and RSS.
+
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
 in reverse order. After success, publish the first unexecuted original PC

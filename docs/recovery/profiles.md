@@ -201,8 +201,33 @@ On arm64 macOS with Clang and Python 3, run in a clean optimized build:
 `make NATIVE_EXECUTORS=1 check-profile-strip SAMPLING_OUT=build/sha-check ARGS='--pairs 4' </dev/null`.
 Repeat with fresh output directories for `STRIP_BENCHMARK=opensimplex`,
 `ARGS='--pairs 4 --profile-continuations'` and `SAMPLING_SIZE=bench`.
-The probe counts successful drains and refuses to credit an empty SHA
-run. It tests a private path; production entry remains closed.
+`509c00914` requires 99–100% coverage of the compression iterations
+derived from the padded input lengths. It compares every measured
+profile with the reference outside the timed process. The AI-run
+forced-continuation `-O0` smoke pair had 317,695 full header drains out
+of 317,696, identical profile bytes and identical downstream C. The
+runner rejected 1, 314,519 and 317,697 full iterations and a replaced
+profile. Frozen `f9c6111c4` receipts need these checks applied before
+use. This tests a private path; production entry remains closed.
+
+**AI-authored private numeric drain.** `f41a9310d` reuses preflighted
+cache lines and matching signatures only within the synchronous drain.
+The first 63 calls and every 64th tick use the VM recorder; other numeric
+calls update exact counts without reboxing or looking up the signature
+again. Per-site edges and captured closures remain checked. Independent
+Sol review found no scoped mismatch. VM and trial each recorded 17,731
+hits and four misses in the compression fixture. Both verifier arenas,
+return observation, VM swaps and GCC-16 VM syntax passed. `b7634247d`
+forces a real cache collision after preparing a branch. Both opener
+and drain refuse without recording a branch, even across rewarming;
+normal and both verifier arenas passed with refill off and on.
+
+One forced-continuation, check-size `-O0` pair at `f41a9310d` measured
+39,623,226,350 → 35,922,733,111 instructions (−9.34%) and 12,058,624 →
+12,353,536 bytes peak RSS (+2.45%) for observed vs refused within the
+same image. The observed arm was still 133.61× its unprofiled control.
+All 317,695 complete iterations and identical profiles and C were
+verified. Use the optimized paired command above before judging speed.
 
 ### Rerun
 
