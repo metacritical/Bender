@@ -157,7 +157,11 @@ static inline int aj_guard(unsigned bits, Bender *slots, unsigned loop) {
     const uint64_t limit = loop ? UINT64_C(0x41f0000000000000) : UINT64_C(0x4070000000000000);
     for (; bits; bits &= bits - 1) {
         unsigned s = (unsigned)__builtin_ctz(bits);
+#ifdef BENDER_DIRECT_X86
+        if (!aj_x86_input_ok(slots[s].u64, limit)) {
+#else
         if ((slots[s].u64 & UINT64_C(0x7fffffffffffffff)) > limit) {
+#endif
             if (aj_reporting) AJ_COUNT(aj_misses);
             return 0;
         }

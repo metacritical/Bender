@@ -125,15 +125,20 @@ build. It checks whole frames and floating-point status, concurrent
 publication, CLI/plain/native/PGO, explicit ABI selection and hard-off images.
 The target compiler must also be the compiler selected by `CC` for AOT.
 The SysV x86-64 path uses XMM8 for a destructive RHS alias. IA-32 uses
-cdecl, SSE2 and two temporaries, reading both operands before each write;
+cdecl, SSE2 and two temporaries plus an XMM2 boxing bias. The guard rejects
+tags before subtracting the high-word bias. The encoder unboxes both
+operands with integer subtraction and reboxes every result before storing;
 an x87 VM build is ineligible. Both require normal MXCSR controls; sticky
 flags may be set. ARM64 uses D16 for exact integer conversion.
 
 `make test-direct-jit-i386` needs a host C compiler, Python 3 and the
 `unicorn==2.1.4` Python package. It exercises the production IA-32 encoder
-under 32-bit emulation for all 256 signed byte values, checking slot bits,
+under 32-bit emulation for all 256 signed byte values, checking boxed slot bits,
 stack balance, callee-saved registers and surrounding memory. It does not
 test a 32-bit runtime, compiler installation, OS page protection or speed.
+The earlier raw-double test at `4d680db13` missed the NANBOX_32 bias.
+The boxed oracle fails that revision. The host driver also checks guard
+decisions on tags, both zero signs, the magnitude boundary and nonfinite inputs.
 Native Linux i386 qualification requires a matching SSE2 compiler and C
 library (e.g. a compiler wrapper supplying `-m32 -msse2 -mfpmath=sse`).
 

@@ -16,17 +16,17 @@ int main(void) {
         Bender input[8], ref[8];
         unsigned n = AJ_MIN_OPS + draw() % (AJ_OPS - AJ_MIN_OPS + 1);
         for (unsigned i = 0; i < 8; ++i) {
-            input[i].number = ((int)(draw() % 65) - 32) * 0.125;
+            input[i] = bender_wrap_number(((int)(draw() % 65) - 32) * 0.125);
         }
-        input[2].number = -0.0;
-        input[3].number = 0x1p-1074;
+        input[2] = bender_wrap_number(-0.0);
+        input[3] = bender_wrap_number(0x1p-1074);
         memcpy(ref, input, sizeof ref);
         feclearexcept(FE_ALL_EXCEPT);
         for (unsigned k = 0; k < n; ++k) {
             unsigned op = draw() % 3, d = draw() >> 29, a = draw() >> 29, b = draw() >> 29;
             words[k] = (d << 8) | (a << 16) | (b << 24) |
                        ((uint32_t[]){JOP_ADD, JOP_SUBTRACT, JOP_MULTIPLY})[op];
-            double x = ref[a].number, y = ref[b].number;
+            double x = bender_unwrap_number(ref[a]), y = bender_unwrap_number(ref[b]);
             if (trial >= 256 && (k % 2 || trial == 256)) {
                 unsigned imm = (trial + k) & 255u;
                 words[k] = (d << 8) | (a << 16) | (imm << 24) |
@@ -34,7 +34,7 @@ int main(void) {
                                          JOP_MULTIPLY_IMMEDIATE})[op];
                 y = imm < 128 ? (int)imm : (int)imm - 256;
             }
-            ref[d].number = op == 0 ? x + y : op == 1 ? x - y : x * y;
+            ref[d] = bender_wrap_number(op == 0 ? x + y : op == 1 ? x - y : x * y);
         }
         words[n] = JOP_RETURN | (words[n-1] & 0xff00u);
         int flags = fetestexcept(FE_ALL_EXCEPT);

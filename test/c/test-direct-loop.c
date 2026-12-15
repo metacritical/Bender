@@ -18,7 +18,7 @@ static void refused(const uint32_t *words, unsigned distance, unsigned slots, Be
 int main(void) {
     uint32_t w[AJ_OPS + 1];
     Bender frame[8];
-    for (unsigned i = 0; i < 8; ++i) frame[i].number = i;
+    for (unsigned i = 0; i < 8; ++i) frame[i] = bender_wrap_number(i);
     /* Each instruction aliases RHS and destination, including subtract.
      * A return to the VM is required BEFORE the pending push. */
     for (unsigned i = 0; i < 16; ++i)
@@ -29,7 +29,7 @@ int main(void) {
     w[AJ_OPS] = JOP_JUMP;
     for (unsigned i = 1; i < AJ_HOT; ++i) refused(w, AJ_OPS, 8, frame);
     assert(aj_loop(w, AJ_OPS, 8, frame) == 16);
-    assert(frame[2].number == -1 && frame[3].number == -129);
+    assert(bender_unwrap_number(frame[2]) == -1 && bender_unwrap_number(frame[3]) == -129);
     assert(AJ_READ(aj_published) == 1);
     /* The cache cannot authorize a shorter frame or a changed interior,
      * redefined exit, breakpoint, invalid live-in, or non-default FP mode. */
@@ -46,18 +46,18 @@ int main(void) {
     Bender saved = frame[1];
     frame[1] = bender_wrap_nil();
     refused(w, AJ_OPS, 8, frame);
-    frame[1].number = INFINITY;
+    frame[1] = bender_wrap_number(INFINITY);
     refused(w, AJ_OPS, 8, frame);
-    frame[1].number = -0x1.0000000000001p32;
+    frame[1] = bender_wrap_number(-0x1.0000000000001p32);
     refused(w, AJ_OPS, 8, frame);
     frame[1] = saved;
     assert(!fesetround(FE_DOWNWARD));
     refused(w, AJ_OPS, 8, frame);
     assert(!fesetround(FE_TONEAREST));
     assert(aj_loop(w, AJ_OPS, 8, frame) == 16);
-    assert(frame[2].number == 2 && frame[3].number == -126);
+    assert(bender_unwrap_number(frame[2]) == 2 && bender_unwrap_number(frame[3]) == -126);
     for (unsigned i = 0; i < 8; ++i)
-        if (i != 3) assert(frame[i].number == i);
+        if (i != 3) assert(bender_unwrap_number(frame[i]) == i);
     puts("loop: original PC 16, exact frame, cold and stale plan refusals passed");
     return 0;
 }

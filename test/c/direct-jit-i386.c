@@ -1,13 +1,26 @@
 /* AI-authored cross-encoder driver; no target process or host JIT required.
  * Only request the i386 encoder. The validator is covered by native tests. */
 #include <stdint.h>
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #define BENDER_DIRECT_X86 1
+#define BENDER_DOUBLE_OFFSET 0xffff
 enum { AJ_OPS = 32 };
 #include <bender-jit-direct.h>
 int main(void) {
+    /* Literal NANBOX_32 words, including a tag payload that would look
+     * like a subnormal if it were reinterpreted as a double. */
+    uint64_t bound = UINT64_C(0x4070000000000000);
+    assert(!aj_x86_input_ok(0, bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x0000fffeffffffff), bound));
+    assert(aj_x86_input_ok(UINT64_C(0x0000ffff00000000), bound));
+    assert(aj_x86_input_ok(UINT64_C(0x8000ffff00000000), bound));
+    assert(aj_x86_input_ok(UINT64_C(0xc070ffff00000000), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0xc070ffff00000001), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x7ff0ffff00000000), bound));
+    assert(!aj_x86_input_ok(UINT64_C(0x7ff8ffff00000000), bound));
     unsigned n;
     while (scanf("%u", &n) == 1) {
         if (!n || n > AJ_OPS) return 1;

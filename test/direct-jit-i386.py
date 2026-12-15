@@ -25,15 +25,21 @@ def fixtures():
         yield ops
 
 
+def boxed(values):
+    # Independent oracle for wrap.c's NANBOX_32 high-word addition.
+    words = struct.unpack("<8Q", struct.pack("<8d", *values))
+    return struct.pack("<8Q", *((word + (0xffff << 32)) % (1 << 64) for word in words))
+
+
 def execute(code, ops):
     image, stack, frame = 0x10000, 0x20000, 0x30000
     machine = Uc(UC_ARCH_X86, UC_MODE_32)
     machine.mem_map(image, 4096, UC_PROT_READ | UC_PROT_EXEC)
     machine.mem_map(stack, 4096, UC_PROT_READ)
     machine.mem_map(frame, 4096, UC_PROT_READ | UC_PROT_WRITE)
-    values = [1.5, -0.0, 0.125, -2.5, 1.0, -1.0, 0.25, -0.5]
+    values = [0.0, -0.0, 0.125, -2.5, 1.0, -1.0, 0.25, -0.5]
     machine.mem_write(image, code)
-    machine.mem_write(frame, struct.pack("<8d", *values))
+    machine.mem_write(frame, boxed(values))
     machine.mem_write(stack, struct.pack("<II", image + 4095, frame))
     machine.reg_write(UC_X86_REG_ESP, stack)
     machine.reg_write(UC_X86_REG_MXCSR, 0x1f80)
@@ -48,7 +54,7 @@ def execute(code, ops):
     assert machine.reg_read(UC_X86_REG_EIP) == image + 4095
     assert machine.reg_read(UC_X86_REG_ESP) == stack + 4
     assert all(machine.reg_read(reg) == 0x5a0000 + reg for reg in saved)
-    assert machine.mem_read(frame, 4096) == struct.pack("<8d", *values) + bytes(4096 - 64)
+    assert machine.mem_read(frame, 4096) == boxed(values) + bytes(4096 - 64)
 
 
 if __name__ == "__main__":
@@ -62,4 +68,4 @@ if __name__ == "__main__":
     assert len(emitted) == len(cases)
     for line, ops in zip(emitted, cases):
         execute(bytes.fromhex(line), ops)
-    print(f"{len(cases)} IA-32 SSE2 frame and cdecl comparisons passed (Unicorn)")
+    print(f"{len(cases)} IA-32 boxed SSE2 frame and cdecl comparisons passed (Unicorn)")
