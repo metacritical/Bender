@@ -36,12 +36,29 @@
 # tree (bender_native_poll_room) and charges exactly those executed.
 # Frame headroom: the site proves stackstart + the tree's summed frame sizes
 # fit under maxstack, so no nested VM call could have raised "stack overflow".
+# Tail sites also bound the real stack usage below capacity: VM stack growth
+# charges GC pressure, even when the logical maxstack limit is far away.
 #
 # Run-time switches: bit 1 of BENDER_NATIVE_S1B (bender_native_s1b), and the
 # S1-a inliner's own bit (bender_native_s1a) at tail sites as at call sites.
 
+(import ./loop-executor-record :as record-lower)
+
 (def- min-tail-calls 64)
 (def- max-depth 3)
+(def- frame-words 4) # BENDER_FRAME_SIZE
+(def- inline-args 8) # native-inline.ben analyze
+
+# AI-authored physical bound above a materialized inline body's stackstart.
+# The analyzer limits staged arguments to eight. Simple C calls can add a
+# four-slot header; nested Bender calls include their own frames. Count even
+# nested tail calls as pushes, a conservative bound on in-place replacement.
+(defn- body-stack-room [cd pl]
+  (var room (if (find (fn [ins] (has-value? '[push push2 push3] (ins 0))) (cd :bytecode))
+              inline-args 0))
+  (eachp [_ kind] (pl :kinds)
+    (set room (max room (if (table? kind) (kind :stack-room) (+ inline-args frame-words)))))
+  room)
 
 (defn- disasm-ok? [cd nargs]
   (and (not (cd :vararg)) (= nargs (cd :arity) (cd :min-arity) (cd :max-arity))
@@ -135,11 +152,17 @@
                 # frames into the shim, and the shim's own `tcall wrapper`
                 # polls again -- one extra.
                 (def linked-polls (if tail 2 1))
+                # A linked tail shim uses arity+1 slots, then calls its C
+                # wrapper with the same arguments and a second frame header.
+                (def cframe-room (+ nargs frame-words))
+                (def linked-room (if tail (+ cframe-room nargs 1 frame-words) cframe-room))
                 (def kind
                   (when (or pl linked-cand)
                     @{:extra (max (if pl (pl :calls) 0) (if linked-cand (- linked-polls 1) 0))
                       :allocs (if pl (pl :allocs) false)
                       :headroom (if pl (+ (cdef :slotcount) 12 (pl :headroom)) 12)
+                      :stack-room (max (if pl (+ (cdef :slotcount) frame-words (body-stack-room cd pl)) 0)
+                                       (if linked-cand linked-room 0))
                       :emit
                       (fn [out callee dst ctail num]
                         (out "    {")
@@ -166,6 +189,7 @@
   (def emit-body (get (get inl 'emit-body) :value))
   (def defs (opts :defs))
   (def profile-index (opts :profile-index))
+  (def records-used (if profile-index (record-lower/program-uses-records? defs) false))
   (def name-ids (opts :name-ids))
   (def descriptor-key (get (get inl 'descriptor-key) :value))
   (def key->id @{})
@@ -208,6 +232,12 @@
               (buffer/push-string (ext :code) (emit-body fname cd pl ext))
               (def maxp (+ 1 (pl :calls)))
               (def headroom (+ (cdef :slotcount) 12 (pl :headroom)))
+              (def stack-room (+ (cdef :slotcount) (body-stack-room cd pl)))
+              # The caller's slots, frame header and staged arguments fit
+              # already. Add a physical guard only if that proves too little.
+              (def guard-room (if (> stack-room (+ (d :slotcount) (cd :arity)))
+                                (string " && f->capacity - f->frame >= " stack-room " + BENDER_FRAME_SIZE")
+                                ""))
               (def c @"")
               (defn out [& xs] (buffer/push-string c ;(map string xs)) (buffer/push-string c "\n"))
               (out "NX_TICK();")
@@ -216,6 +246,8 @@
               (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
               (out "  if ((bender_native_s1a & 1) && (bender_native_s1b & 1) && nxargc_ == " (cd :arity)
                    " && f->stackstart + " headroom " <= f->maxstack"
+                   guard-room
+                   (if records-used " && !bender_native_gc_due()" "")
                    " && bender_native_tail_return_ok(f)"
                    " && bender_native_inline_ok(f, nxcallee_, &nx_" code-id "_code, nxargc_)"
                    " && bender_native_poll_room(" maxp ")) {")
