@@ -43,6 +43,19 @@ for math in sse sse+387; do
     i686-linux-gnu-gcc -std=c99 -msse2 "-mfpmath=$math" -Isrc/include -Isrc/conf \
         -dM -E -x c -include bender.h /dev/null >compiler-macros
     grep -E '^#define (__SSE2_MATH__|__FLT_EVAL_METHOD__|FLT_EVAL_METHOD|BENDER_DIRECT_X86) ' compiler-macros
+    if [ "$math" = sse ]; then
+        grep -q '^#define __FLT_EVAL_METHOD__ 0$' compiler-macros
+        grep -q '^#define BENDER_DIRECT_X86 ' compiler-macros
+    else
+        if ! grep -Eq '^#define __FLT_EVAL_METHOD__ (-1|[12])$' compiler-macros; then
+            echo 'mixed-mode control did not exercise excess precision' >&2
+            exit 1
+        fi
+        if grep -q '^#define BENDER_DIRECT_X86 ' compiler-macros; then
+            echo 'mixed SSE/x87 evaluation admitted the direct backend' >&2
+            exit 1
+        fi
+    fi
 done
 
 export BENDER_NO_PROFILE=1 BENDER_JIT_REPORT=1

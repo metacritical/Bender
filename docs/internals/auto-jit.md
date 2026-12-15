@@ -154,8 +154,9 @@ CLI with GCC's i686 cross-compiler and SSE2 scalar math, then runs the
 ELF32 CLI with `qemu-i386 -L /usr/i686-linux-gnu`. It compares the leaf
 fixture's output with `--no-jit`, requires actual `backend=x86` entries
 and guard misses, and checks the whole-frame and running-loop oracles.
-It prints the compiler's direct-JIT and floating-point evaluation macros
-for `-mfpmath=sse` and `-mfpmath=sse+387`. To run it on a separate Git
+It requires admission with `-mfpmath=sse` and refusal with
+`-mfpmath=sse+387`, checking the compiler's evaluation method in both
+arms so the negative control cannot silently turn into SSE. To run it on a separate Git
 archive, pass the extracted source directory to
 `sh test/direct-jit-linux-i386.sh /path/to/source`.
 At `de1e600f6`, Debian GCC 14.2.0 and QEMU 10.0.13 passed all 512
