@@ -1,0 +1,111 @@
+# AI-authored Goose #12 semantic counterexamples. The optional native probe
+# reports capture metadata; the runtime assertions also run in ordinary make test.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn debug-only [payload]
+  (fn []
+    (yield :parked)
+    payload
+    :done))
+
+(def parked (fiber/new (debug-only @[:rooted]) :y))
+(assert (= :parked (resume parked)) "debug-only closure parks after its factory has returned")
+(gccollect)
+(assert (deep= @[:rooted] (get-in (first (debug/stack parked)) [:locals 'payload]))
+        "a bytecode-dead capture still contributes a live debugger binding")
+(assert (= :done (resume parked)) "preserving the debug capture does not affect execution")
+
+(defn make-chain [initial]
+  (var cell initial)
+  (fn [tag-value]
+    [(fn [] [tag-value cell])
+     (fn [value] (set cell value))]))
+
+(defn make-write-only [initial]
+  (var cell initial)
+  (fn [value] (set cell value) nil))
+
+(def middle (make-chain @[:original]))
+(def [reader writer] (middle :tag))
+(def [other-reader _] ((make-chain @[:other]) :tag))
+(assert (not= reader (first (middle :tag))) "repeated closure creation preserves identity")
+(assert (not= reader other-reader) "different factory instances have different identities")
+(gccollect)
+(assert (deep= [:tag @[:original]] (reader)) "grandchild reads two different environments")
+(writer @[:updated])
+(gccollect)
+(assert (deep= [:tag @[:updated]] (reader)) "grandchild observes write through inherited environment")
+(assert (deep= [:tag @[:other]] (other-reader)) "another factory instance is unaffected")
+
+(def [round-reader round-writer] (unmarshal (marshal [reader writer])))
+(round-writer @[:round-trip])
+(gccollect)
+(assert (deep= [:tag @[:round-trip]] (round-reader)) "serialization preserves shared detached bindings")
+(assert (deep= [:tag @[:updated]] (reader)) "round-tripped bindings are independent of original")
+
+(defn orphan-with-attachment [gone kept]
+  (fn [] gone)
+  # The surviving child sees the block's symbols, not the outer arguments.
+  (do (var result kept) (fn [] result)))
+
+(defn observe-orphan [weak]
+  (def payload @[:stale-root])
+  (put weak payload :present)
+  (orphan-with-attachment payload :kept))
+
+(def weak (table/weak-keys 1))
+(def kept (observe-orphan weak))
+(gccollect)
+(assert (= :kept (kept)) "the remaining closure uses a different captured slot")
+
+(def redef-env (put (make-env) :redef true))
+(eval-string "(def captured-call (fn [x] [x :original]))" redef-env)
+(def redef-factory (eval-string "(fn [x] (fn [] (captured-call x)))" redef-env))
+(def redefine-me (redef-factory :local))
+(assert (deep= [:local :original] (redefine-me)) "dynamic global initial value")
+(eval-string "(def captured-call (fn [x] [x :redefined]))" redef-env)
+(assert (deep= [:local :redefined] (redefine-me)) "existing closure uses the redefined global")
+
+(when-let [module (os/getenv "BENDER_LOCAL_CAPTURE_AUDIT")]
+  (def inspect (get-in (native module) ['inspect :value]))
+  (def debug-before (string (marshal debug-only)))
+  (def debug-info (inspect debug-only))
+  (assert (= 0 (debug-info :upvalue-reads)) "dropped read emits no ldu")
+  (assert (= 1 (debug-info :debug-only-edges)) "debugger prevents edge removal")
+  (assert (= 1 (debug-info :debug-only-bits)) "debugger prevents clearing the retained slot")
+  (assert (= debug-before (string (marshal debug-only))) "probe preserves serialized input")
+  (def marked (debug-only nil))
+  (debug/fbreak marked 0)
+  (assert (deep= debug-info (inspect debug-only)) "debugger breakpoint bit is not an opcode")
+  (debug/unfbreak marked 0)
+
+  (def chain-info (inspect make-chain))
+  (assert (= 2 (chain-info :forwarded-code-edges)) "both grandchildren inherit the outer cell")
+  (assert (= 4 (chain-info :code-edges)) "grandchild uses propagate to the intermediate closure")
+  (assert (= 1 (chain-info :upvalue-writes)) "writes are counted as executable uses")
+  (assert (= 0 (chain-info :orphan-bits)) "read and write preserve all captured bits")
+  (assert (= :open-root ((inspect reader) :refused)) "standalone closure lacks its lexical parent")
+  (def write-info (inspect make-write-only))
+  (assert (= 0 (write-info :upvalue-reads)) "write-only capture emits no ldu")
+  (assert (= 1 (write-info :code-edges)) "a write alone keeps the environment live")
+  (assert (= 0 (write-info :debug-only-bits)) "a write alone keeps the slot executable")
+
+  (def orphan-info (inspect orphan-with-attachment))
+  (assert (= 1 (orphan-info :code-edges)) "surviving environment edge is live")
+  (assert (= 1 (orphan-info :orphan-bits-with-attachment)) "dropped sibling leaves a stale mask bit")
+  (assert (= 1 (length weak)) "baseline census: the stale slot retains a weakly observed object")
+
+  (def empty-edge (asm '{:arity 0 :bytecode [(clo 0 0) (ret 0)]
+                         :defs [{:environments [-1] :bytecode [(retn)]}]}))
+  (assert (= 1 ((inspect empty-edge) :unobserved-edges)) "synthetic unused environment positive control")
+  (def no-site (asm '{:arity 0 :bytecode [(retn)]
+                      :defs [{:bytecode [(retn)]}]}))
+  (def no-site-info (inspect no-site))
+  (assert (= :uninstantiated-definition (no-site-info :refused)) "retained definitions fail closed")
+  (assert (nil? (no-site-info :orphan-bits)) "refusal publishes no partial counts")
+
+  (def deep-source (reduce |(do $1 ~(fn [] ,$0)) 42 (range 34)))
+  (assert (= :limit ((inspect (compile deep-source)) :refused)) "deep tree fails closed"))
+
+(end-suite)

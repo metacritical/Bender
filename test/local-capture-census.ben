@@ -1,0 +1,20 @@
+# AI-authored Goose #12 static measurement. Compile trusted benchmark sources
+# as units, without executing their thunks. Output one TSV row per input.
+(def module (assert (os/getenv "BENDER_LOCAL_CAPTURE_AUDIT") "missing native probe path"))
+(def inspect (get-in (native module) ['inspect :value]))
+(def names ["binarytrees" "merkletrees" "nbody" "spectral-norm" "fannkuch-redux"
+            "nsieve" "lru" "coro-prime-sieve" "json-serde" "sha256" "opensimplex"])
+(def fields [:definitions :words :closure-sites :env-edges :code-edges :debug-only-edges
+             :unobserved-edges :forwarded-code-edges :upvalue-reads :upvalue-writes
+             :mask-bits :debug-only-bits :orphan-bits :orphan-bits-with-attachment])
+
+(print (string "source\t" (string/join (map string fields) "\t")))
+(each name names
+  (each suffix ["" "-idiomatic"]
+    (def path (string "bench/micro/extended/" name "/bender/" name suffix ".ben"))
+    (def forms (parse-all (slurp path)))
+    (def compiled (compile (tuple/slice @['do ;forms] 0) (make-env) path))
+    (unless (function? compiled) (errorf "%s: %v" path compiled))
+    (def report (inspect compiled))
+    (when (report :refused) (errorf "%s: %v" path (report :refused)))
+    (print (string name suffix "\t" (string/join (map |(string (report $)) fields) "\t")))))
