@@ -1,0 +1,12 @@
+# AI-authored: collect enough calls for S1-b to plan both tail sites.
+(def out ((dyn :args) 1))
+(debug/profile-start)
+(def env (dofile "test/fixtures/native-record-tail-capacity.ben"))
+(def r ((get-in env ['make-record :value])))
+(def call-step (get-in env ['tail-caller :value]))
+(def leaf (get-in env ['tail-leaf :value]))
+(def nested (get-in env ['tail-nested :value]))
+(for i 0 80
+  (call-step leaf r i)
+  (call-step nested r i))
+(debug/profile-dump out)
