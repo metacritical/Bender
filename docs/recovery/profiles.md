@@ -34,9 +34,16 @@ and `git show 95c3af4d4:docs/internals/p10-strip-shadow.md`.
   destinations and workload metadata to `vm_auto_profile.c`. Before the
   fix A could publish to parked B's destination. Both swap tests passed
   there. `3c56480f4` reconciles `vm.c`, `state.h`, boot amalgamation,
-  Make and Meson with `95c3af4d4`. The process-wide side-effect marker still
-  allows cross-VM replayability contamination; test two armed VMs plus
-  worker attribution before changing that marker.
+  Make and Meson with `95c3af4d4`.
+* `d975bd7d8` copies the first effect reason into the armed workload.
+  A process-global reason incorrectly changed both the writer and a clean
+  VM to `side-effect-network`. Note thread effects on the submitting VM
+  before worker dispatch, including reused pools, routed spawns and lazy
+  lanes. A daemon created by an earlier workload still escaped detection:
+  `abecfd332` covers delivery; `0e7457b0a` covers observing queue depth,
+  fullness and closed results before the early return. Plain and isolated
+  channels stay local. Both swaps passed at `-O0` normally and with both
+  verifier arenas. Optimized results at `abecfd332` exclude the last fix.
 * `95c3af4d4` adds the private numeric-strip recorder in
   `src/core/profile_strip.{h,inc}` and an instrumented fixture. The
   ordinary helper still refuses profiling. The live tests passed 21
@@ -61,13 +68,16 @@ clock; returns do not. `PUT`/`PUT_INDEX` are not receiver events.
 
 Before any normal emitter can opt in:
 
-1. **Stack growth.** `native_strip_call.c` checks logical headroom.
-   Also prove physical `fiber->capacity` through the deepest boxed call,
-   including argument pushes. `fiber.c` growth charges `next_collection`
-   and may cross the VM call safepoint. Test just below pressure with a
-   deliberately small stack. Refuse before the first push if uncertain.
-2. **Fallback.** Exercise real entry refusal (`-1`) rather than forcing
-   `native_stepping`. The boxed executor may omit branch observations.
+1. **Stack growth.** `f801ce019` checks physical capacity through the
+   bound fixed-arity call tree. One byte below major pressure, stacks of
+   15 and 30 slots require growth at the first push and child frame
+   respectively. VM and native refusal each collect once and interrupt
+   at child PC 2. The diagnostic passed normally and in verifier arenas
+   0/1 at `-O0`. Prove any additional unbound pushes before expanding it.
+2. **Fallback.** `f801ce019` exercises real entry refusal (`-1`).
+   Exiting to PC 2 alone lost the PC 3 branch on immediate native reentry.
+   The disposable profiled executor now allows only the header and one
+   batch. Native dispatch stays enabled during the actual refusal.
    In `tools/native-loop-strip.ben` and `tools/loop-executor.ben` ensure
    cold/colliding lines, absent signatures/edges, changed identity and due
    GC reach observation-preserving dispatch at the first unexecuted PC.
@@ -86,7 +96,7 @@ make -j2 NATIVE_EXECUTORS=1 </dev/null
 make NATIVE_EXECUTORS=1 test-profile-vm-swap test-gc-reentrant test-p10-strip-shadow </dev/null
 for arena in 0 1; do
   BENDER_GC_ARENA=$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 \
-    make NATIVE_EXECUTORS=1 test-p10-strip-shadow test-profile-vm-swap </dev/null || exit 1
+    make NATIVE_EXECUTORS=1 test-p10-strip-shadow test-profile-vm-swap test-auto-profile-vm-swap </dev/null || exit 1
 done
 make NATIVE_EXECUTORS=1 test-native-known-call </dev/null
 for suite in profile profile-sampling profile-stop-suspended profile-def-reuse profile-uaf profile-merge dev-profile-cheap; do
@@ -124,7 +134,7 @@ collection off/on and changed runtime cost separately.
 
 ## P3
 
-**Direct JIT and shared feedback.** Restore `b0dd68054` and read its
+**Direct JIT and shared feedback.** Restore `30bc22fe7` and read its
 `docs/internals/auto-jit.md`. `src/include/bender-jit-direct.h` and
 `bender-jit-loop.h` validate existing bytecode, `bender-auto-jit.h`
 selects a backend, `src/core/vm_native_attach.h` controls dispatch. Keep
@@ -173,9 +183,9 @@ The AI-authored `python3 -I test/auto-jit-policy.py --linked-only`
 regression failed on the parent and passed on ARM64 and Rosetta x86-64
 after the change. Sol cleared this blocker by inspection; run all three
 architecture gates before integrating.
-Use `b0dd68054` for those gates: it applies the same repair to `42fcf5e40`
-combined with `6a87539be`. Its runtime, JIT, tests for those backends and
-build flags match `4efa1ccee`; the unqualified S1 writer change is absent.
+`b0dd68054` includes the unqualified analysis changes at `6a87539be`.
+Use `30bc22fe7` instead: `42fcf5e40` on `1312793a5`, then the same
+dispatch repair. Runtime, JIT, launcher and backend tests match `b0dd68054`.
 Requalify the final revision, including VM-only stepping in a separate
 `NATIVE_EXECUTORS=0` tree, native Linux/Intel, AOT images and workload costs.
 

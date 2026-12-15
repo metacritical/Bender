@@ -41,7 +41,41 @@ This matters for Tier-B entry cost, not direct-call authorization.
 in both the cell and owner slot. It disables local refinement for that
 slot. Direct, inherited and escaped setter tests now pass; AI-run results
 were 128 CFA, 260 type and 31 facts checks. `native-executor` retains 23
-gained, 70 singleton and 40 TOP sites. The full gates must run on the fix.
+gained, 70 singleton and 40 TOP sites. **Reject this revision too.**
+An array or an overloaded addition can supply the first value of a
+writable capture. A conditional setter installing a function then made
+that function appear to be the sole callee. In one case this changed
+Tier-B loop admission even though the VM printed `84 198` for the two paths.
+
+`73b2a1474` widens the writable owner slot and cell before propagation.
+Uncaptured joins still failed: overloaded `+` returned a closure on one
+path (`42 99` across the two paths). This false singleton first appeared
+between `baa58271b` and `583e03b40`. `2f6115629` tracks non-function
+alternatives across copies and treats method results as unknown. Indexing
+an array of functions is not an invocation of a stored function. The
+AI-authored cases in `test/suite-sa-cfa.ben` passed (168 CFA, 260 type,
+31 facts assertions; still 23 gained). **Independent review rejected
+`2f6115629`** on two further ordinary-source probes, both printing `42 99`:
+
+* `(eval '(setdyn :redef true))` bypasses the direct constant check.
+  Define a handler, capture it, assign it to a reused callee slot, then
+  redefine it between calls. The saved nearest writer newly publishes
+  the first binding as a singleton at `3:3`. The CLI compiles successive
+  forms, whereas the analysis sees one unit.
+* In `(defn candidate [flag & args] (var cb args) (when flag (set cb
+  (fn modeled [i] 99))) (cb 0))`, pass `42` with both flag values.
+  Missing the implicit rest tuple leaves only `modeled` at `1:5`.
+  This also fails at `583e03b40`. Seed implicit arguments before propagation.
+
+`583e03b40` is a comparison point only: normal and GC/heap verifier runs
+each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
+542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`
+passed. An earlier command named nonexistent `profile.c` and `native.c`;
+use the Make variable. All 48 bench-size kernel pairs vs `baa58271b` and
+44 check-size idiomatic pairs passed output checks. The only >3% increase
+was VM LRU RSS (33,669,120 → 35,143,680 bytes, +4.38%); instructions
+were +0.032%, all recorded collector counts matched, and `src/` was
+identical. Repeat before attribution.
 
 Compare emitted files across the full fixture and workload sets.
 Compare real CLI sequential compilation to whole-unit analysis. Exercise

@@ -12,8 +12,8 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 |---|---|---|
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Investigate transient 200K retention and combined churn RSS; verify the first-use race fix in the combined build. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
-| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; guarded writer follow-up `18ed91bec` | Validate against live calls before consuming facts. |
-| [Profiles and direct JIT](profiles.md) | P10 through `fc0798c6e`, JIT repairs on `b0dd68054` | Close admission and fallback gaps; use P8 to verify downstream decisions. |
+| [Static analysis and idioms](analysis.md) | S1/S2 combined at `583e03b40`; callable joins through `2f6115629` | Validate against live calls before consuming facts. |
+| [Profiles and direct JIT](profiles.md) | P10 through `f801ce019`, independent JIT at `30bc22fe7` | Close admission and fallback gaps; use P8 to verify downstream decisions. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -80,7 +80,9 @@ All are separate from the integration target `master`.
 | `cluster2/merge-qualified` | `583e03b40` | `bender-merge-qualified` | S1/S2, P6/P7/P9 and Goose #8/#12 evidence. |
 | `cluster2/analysis-integration` | `6a87539be` | `bender-analysis-integration` | Same code as `583e03b40` on the offline merge; differs only in recovery notes and checklist. |
 | `cluster2/s1-writer` | `75e8dd963` | `bender-s1-writer` | Rejected: stale singleton after a captured write. |
-| `cluster2/s1-cell-guard` | `18ed91bec` | `bender-s1-cell-guard` | Writable owner-slot and upvalue correction; focused tests passed. |
+| `cluster2/s1-cell-guard` | `18ed91bec` | `bender-s1-cell-guard` | Rejected: mixed captured callbacks still give false singletons. |
+| `cluster2/s1-cell-top` | `73b2a1474` | `bender-s1-cell-top` | Widen writable captures; ordinary uncaptured joins still fail. |
+| `cluster2/s1-callable-joins` | `2f6115629` | `bender-s1-callable-joins` | Rejected: fixes lookup and overload alternatives but misses indirect redefinition and rest inputs. |
 | `cluster2/goose9-p4` | `fd87bf2c5` | `bender-c2-deopt` | Unsafe shape inference; follow-up in `bender-ta-shape-lifetime`. |
 | `cluster2/tier-a-shape-lifetime` | `b3b05cfc6` | `bender-ta-shape-lifetime` | Focused repair on `fd87bf2c5`; independent recheck and full gates pending. |
 | `cluster2/p10-sampling` | `95c3af4d4` | `bender-c2-p10` | Private diagnostic on `f2c720ef0`; no production bypass. |
@@ -88,11 +90,14 @@ All are separate from the integration target `master`.
 | `cluster2/tier-a-store-proof` | `3c0ee3a31` | `bender-tier-a-store-proof` | Constructor PC remapping, CFG store proof and missing-slot correction. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
+| `cluster2/p10-effect-owner` | `0e7457b0a` | `bender-p10-effect-owner` | Workload-owned replay verdicts, worker handoffs and shared-channel observations. |
+| `cluster2/p10-stack-proof` | `f801ce019` | `bender-p10-stack-proof` | Physical nested stack checks and real refusal in the private diagnostic. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
 | `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |
 | `cluster2/jit-combined` | `4efa1ccee` | `bender-jit-combined` | Superseded: includes rejected `75e8dd963`. |
-| `cluster2/jit-dispatch-integration` | `b0dd68054` | `bender-jit-dispatch-integration` | JIT repairs on `6a87539be`; Rosetta checkout `bender-jit-dispatch-x64`, opt-in ARM loops `bender-jit-dispatch-arm`. |
+| `cluster2/jit-dispatch-integration` | `b0dd68054` | `bender-jit-dispatch-integration` | Superseded: includes unqualified S1/S2 through `6a87539be`. |
+| `cluster2/jit-runtime` | `30bc22fe7` | `bender-jit-runtime` | JIT on `1312793a5`, independent of S1/S2. Separate builds in `bender-jit-runtime-{arm,x64,vm}`. |
 | `cluster2/offline-integration` | `8fc2d4aed` | `bender-offline-integration` | P6/P9 tools and Goose #8/#12 audits only. |
 | `cluster2/i2-leaf` | `0fc3ea9a9` | recreate from ref | Negative instruction result. |
 

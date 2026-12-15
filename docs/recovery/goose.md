@@ -77,7 +77,14 @@ inherited parity issue: the VM may collect after a successful record
 `put` (`src/core/vm_tvec.h`), while both C5's boxed ladder and C6 omit
 the check. Force pressure at the store and compare the original-PC
 continuation and collection order, not just publication at the latch.
-The new local field-site analysis still needs the requested Opus signoff.
+An AI-run debugger probe at `b85271481` charged 20,000,000 bytes on
+entry to `two-calls` with budget 3. The VM collected at store PC 7 with
+two credits left. Both the forced boxed path and the admitted strip
+first collected in the harness at PC 10 with zero credits. A successful
+latch test alone masks the difference. Route pressured stores to the VM
+before mutation; never replay an already stored value or collect with
+unpublished strip-local roots. The new local field-site analysis still
+needs the requested Opus signoff.
 
 ## 3
 
