@@ -24,7 +24,8 @@ static struct {
     BenderFunction *fn, *leaf;
     Bender record, key, value;
     BenderArray *array;
-    int expected_pc, budget;
+    int expected_pc, saved_pc, len_pc, budget;
+    int boundary_pc, len_boundary_pc, len_exits;
     int collections, first_after, exits_before, inline_entries;
 } witness;
 
@@ -74,6 +75,19 @@ static double real_field(void) {
     return bender_unwrap_number(value);
 }
 
+static void check_mkarr_items(const Bender *items) {
+    for (int i = 0; i < 8; i++) {
+        double expected = i == 2 ? 0 : bender_unwrap_number(witness.value);
+        if (witness.len_pc >= 0 && (i == 3 || i == 6)) expected = 3;
+        assert(bender_checktype(items[i], BENDER_NUMBER));
+        assert(bender_unwrap_number(items[i]) == expected);
+    }
+}
+
+static const char *entry_name(Entry entry) {
+    return entry == VM ? "VM" : entry == XEP ? "XEP" : "IEP";
+}
+
 static int observe_collection(void *data, size_t size) {
     (void)data;
     (void)size;
@@ -82,12 +96,15 @@ static int observe_collection(void *data, size_t size) {
     assert(fiber == witness.fiber);
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     const int call = witness.test->checkpoint == JOP_CALL_1;
-    const int push = witness.test->checkpoint == JOP_PUSH_2;
+    const int mkarr = witness.test->checkpoint == JOP_MAKE_ARRAY;
     assert(frame->func == (call ? witness.leaf : witness.fn));
-    /* A plain VM push does not commit its own PC. */
-    int saved_pc = call || push ? 0 : witness.expected_pc;
-    assert(frame->pc == frame->func->def->bytecode + saved_pc);
-    assert(bender_vm.quantum_remaining == witness.budget - call);
+    int saved_pc = (int)(frame->pc - frame->func->def->bytecode);
+    if (saved_pc != witness.saved_pc)
+        fprintf(stderr, "%s (%s): collection saved PC %d, expected %d (dispatch PC %d)\n",
+                witness.test->name, entry_name(witness.entry), saved_pc, witness.saved_pc,
+                witness.expected_pc);
+    assert(saved_pc == witness.saved_pc);
+    assert(bender_vm.quantum_remaining == witness.budget - call - mkarr);
     assert(real_field() == witness.test->record_at_gc);
     assert(fiber->stacktop - fiber->stackstart == witness.test->pending);
     for (int32_t i = fiber->stackstart; i < fiber->stacktop; i++) {
@@ -96,6 +113,14 @@ static int observe_collection(void *data, size_t size) {
         assert(bender_equals(fiber->data[i], expected));
     }
     if (witness.array) assert(bender_equals(witness.array->data[0], witness.value));
+    if (mkarr) {
+        uint32_t dst = frame->func->def->bytecode[witness.expected_pc] >> 8;
+        Bender value = fiber->data[fiber->frame + dst];
+        assert(bender_checktype(value, BENDER_ARRAY));
+        BenderArray *items = bender_unwrap_array(value);
+        assert(items->count == 8);
+        check_mkarr_items(items->data);
+    }
     witness.collections++;
     return 0;
 }
@@ -116,23 +141,35 @@ static BenderNativeStep enter(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
         witness.inline_entries++;
         (void)witness.test->inline_body(&cx, d);
         assert(cx.status && cx.exitpc);
-        if (witness.test->checkpoint != JOP_PUSH_2)
+        if (cx.status == NF_UNWIND_INTERRUPT)
             assert(cx.exitpc == bender_fiber_frame(f)->pc);
         *pc = cx.exitpc;
         step = cx.status == NF_UNWIND_VM ? BENDER_NATIVE_VM : BENDER_NATIVE_INTERRUPT;
     } else {
         step = witness.test->code->execute(f, d, pc);
     }
+    if (step == BENDER_NATIVE_VM && witness.len_pc >= 0 &&
+            *pc == d->bytecode + witness.len_pc && !witness.collections) {
+        witness.len_boundary_pc = (int)(bender_fiber_frame(f)->pc - d->bytecode);
+        assert(f->stacktop == f->stackstart);
+        assert(bender_vm.quantum_remaining == witness.budget - 1);
+        witness.len_exits++;
+    }
     if (step == BENDER_NATIVE_VM && *pc == d->bytecode + witness.expected_pc &&
             !witness.collections) {
         /* The VM hasn't stepped yet. Neither the store nor an earlier push
          * can have mutated the state handed back at the checkpoint. */
-        assert(bender_fiber_frame(f)->pc ==
-               (witness.test->checkpoint == JOP_PUSH_2 ? d->bytecode : *pc));
+        witness.boundary_pc = (int)(bender_fiber_frame(f)->pc - d->bytecode);
         assert(real_field() == 0);
-        assert(f->stacktop == f->stackstart);
+        if (witness.test->checkpoint == JOP_MAKE_ARRAY) {
+            assert(f->stacktop - f->stackstart == 8);
+            check_mkarr_items(f->data + f->stackstart);
+            assert(bender_vm.quantum_remaining == witness.budget - 1);
+        } else {
+            assert(f->stacktop == f->stackstart);
+            assert(bender_vm.quantum_remaining == witness.budget);
+        }
         if (witness.array) assert(bender_unwrap_number(witness.array->data[0]) == 0);
-        assert(bender_vm.quantum_remaining == witness.budget);
         witness.exits_before++;
     }
     return step;
@@ -147,6 +184,7 @@ static Bender run(Bender bindings, const TestCase *test, Entry entry, int pressu
     bender_gcroot(record);
     Bender value = bender_wrap_integer(reject ? -1 : 7);
     Bender args[] = {record, value, value};
+    const int mkarr = test->checkpoint == JOP_MAKE_ARRAY;
     if (test->code == &GENERIC_CODE) args[1] = bender_ckeywordv(reject ? "small" : "real");
     BenderArray *array = NULL;
     if (test->code == &INDEX_CODE) {
@@ -154,6 +192,8 @@ static Bender run(Bender bindings, const TestCase *test, Entry entry, int pressu
         array = bender_array_n(&zero, 1);
         args[1] = bender_wrap_array(array);
     }
+    if (test->code == &LEN_MKARR_CODE)
+        assert(bender_pcall(lookup(bindings, "make-vector"), 0, NULL, &args[2], NULL) == BENDER_SIGNAL_OK);
     BenderFiber *fiber = bender_fiber(fn, 64, test->argc, args);
     assert(fiber);
     bender_gcroot(bender_wrap_fiber(fiber));
@@ -173,18 +213,31 @@ static Bender run(Bender bindings, const TestCase *test, Entry entry, int pressu
     witness.array = array;
     witness.value = value;
     witness.expected_pc = pc;
+    witness.saved_pc = test->checkpoint == JOP_PUSH_2 || test->checkpoint == JOP_CALL_1 ? 0 : pc;
+    witness.len_pc = -1;
+    if (mkarr) {
+        for (int i = 0; i < pc; i++) {
+            int op = def->bytecode[i] & 0x7Fu;
+            if (op == JOP_CALL_K) witness.saved_pc = i;
+            if (op == JOP_LENGTH) witness.len_pc = i;
+        }
+        assert(witness.saved_pc > 0 && witness.saved_pc < pc);
+        assert((witness.len_pc > witness.saved_pc) == (test->code == &LEN_MKARR_CODE));
+    }
     /* The final record read trips; the earlier Bender call and its own
      * record read (CALL case only) each spend one poll first. */
-    witness.budget = test->checkpoint == JOP_CALL_1 || test->code == &PUSH_INTO_CODE ? 3 : 1;
+    witness.budget = test->checkpoint == JOP_CALL_1 || test->code == &PUSH_INTO_CODE ? 3 : 1 + mkarr;
     witness.collections = witness.exits_before = witness.inline_entries = 0;
     witness.first_after = -1;
+    witness.boundary_pc = witness.len_boundary_pc = -1;
+    witness.len_exits = 0;
     witness.leaf->def->native_code = NULL;
     BenderFunction *sst = lookup(bindings, "sst-store");
     if (entry != VM) {
         assert(bender_native_register(witness.leaf, &LEAF_CODE));
         if (test->code == &PUSH_INTO_CODE) assert(bender_native_register(sst, &SST_CODE));
         assert(test->code->frame_contract & BENDER_NATIVE_LIGHT_FRAME);
-        if (test->checkpoint == JOP_PUSH_2)
+        if (test->checkpoint == JOP_PUSH_2 || mkarr)
             assert(test->code->frame_contract & BENDER_NATIVE_DEFER_PC);
         *descriptor = *test->code;
         descriptor->execute = enter;
@@ -197,7 +250,7 @@ static Bender run(Bender bindings, const TestCase *test, Entry entry, int pressu
         (void)bender_abstract(&observer, 1);
         size_t limit = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * 1024;
         assert(bender_vm.next_collection < limit);
-        bender_gcpressure(limit - bender_vm.next_collection);
+        bender_gcpressure(limit - bender_vm.next_collection - mkarr);
     }
 
     bender_vm.quantum = 1;
@@ -207,12 +260,21 @@ static Bender run(Bender bindings, const TestCase *test, Entry entry, int pressu
         (reject ? BENDER_SIGNAL_ERROR : BENDER_SIGNAL_INTERRUPT));
     if (witness.collections != (pressure && !reject))
         fprintf(stderr, "%s (%s): saw %d collections before exit, expected %d\n",
-                test->name, entry == VM ? "VM" : entry == XEP ? "XEP" : "IEP",
+                test->name, entry_name(entry),
                 witness.collections, pressure && !reject);
     assert(witness.collections == (pressure && !reject));
     assert(witness.inline_entries == (entry == IEP));
     assert(witness.exits_before == (pressure && entry != VM));
+    if (witness.exits_before) {
+        int saved = test->checkpoint == JOP_PUSH_2 || mkarr ? witness.saved_pc : pc;
+        assert(witness.boundary_pc == saved);
+    }
+    assert(witness.len_exits == (witness.len_pc >= 0 && entry != VM));
+    if (witness.len_exits) assert(witness.len_boundary_pc == witness.saved_pc);
     if (pressure && !reject && entry != VM) assert(witness.first_after == pc + 1);
+    if (mkarr)
+        printf("%s (%s): collected with saved PC %d, dispatched MKARR at PC %d\n",
+               test->name, entry_name(entry), witness.saved_pc, pc);
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     assert(frame->func == fn);
     witness.fiber = NULL;
@@ -270,6 +332,8 @@ int main(int argc, char **argv) {
         {"call-before-store", &CALL_CODE, CALL_IEP, JOP_CALL_1, 1, 0, 0, 3},
         {"call-into-store", &INTO_CODE, INTO_IEP, JOP_CALL_1, 1, 0, 0, 4},
         {"push-into-store", &PUSH_INTO_CODE, PUSH_INTO_IEP, JOP_PUSH_2, 2, 2, 0, 14},
+        {"mkarr-before-store", &MKARR_CODE, MKARR_IEP, JOP_MAKE_ARRAY, 2, 0, 0, 15},
+        {"len-mkarr-before-store", &LEN_MKARR_CODE, LEN_MKARR_IEP, JOP_MAKE_ARRAY, 3, 0, 0, 15},
     };
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) compare(bindings, &cases[i], 1, 0);
     compare(bindings, &cases[1], 1, 1);

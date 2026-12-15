@@ -105,7 +105,7 @@
   # bypasses this preamble on resume, so pods are never recounted there;
   # func comes from the pushed frame header).
   (out "if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_call(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, s, " (s (d :arity)) ");")
-  (out (gen-exit/prologue :iep))
+  (out (gen-exit/prologue :iep (ictx :defer-pc)))
   (gen-frame/emit-body out d :iep ictx)
   (out gen-exit/epilogue)
   (out "}")
@@ -115,7 +115,7 @@
   (out tag "_entries++;")
   (out "if (!bender_native_frame_enter(cx, f, BENDER_NATIVE_FRAME_VERSION, (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
   (out "s = f->data + f->frame;")
-  (out (gen-exit/prologue :xep))
+  (out (gen-exit/prologue :xep (ictx :defer-pc)))
   (out "switch (*pc - d->bytecode) {")
   (each k (range n) (out "case " (s k) ": goto L" (s k) ";"))
   (out "default: return BENDER_NATIVE_VM; }")

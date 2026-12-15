@@ -672,6 +672,33 @@ exercise minor pressure, scheduler refill, or general light-chain GC
 timing outside the affected caller/callee scope. Record-free images
 retain their existing lowering, including dynamically supplied receivers.
 
+#### Forced light-frame exits
+
+The AI-authored light unwind uses the descriptor's existing
+`BENDER_NATIVE_DEFER_PC` opt-in for both the internal and VM-resume
+entries. A forced VM exit sets the dispatch PC and unwind status;
+the VM commits the frame PC if the dispatched instruction requires it.
+An interrupt still commits its resume PC, and legacy descriptors retain
+their eager unwind. Push bailouts share the same exit as other guards.
+
+The harness starts one byte below the major threshold with enough
+argument-stack capacity for all eight values. A preceding record
+`callk` leaves a nonzero saved PC; the pushes leave it alone. The
+eight-element `mkarr` is forced to the VM, where the allocation
+crosses the threshold. The finalizer checks that the array is already
+rooted in the destination slot, its arguments have been consumed, and
+the saved PC is still the record read. A second fixture forces an
+abstract `length` through the VM's noncommitting typed-vector probe
+before `mkarr`. It checks both dispatch-only handoffs. Both fixtures
+also check the pending argument values and the next-PC native re-entry.
+
+Use the light-frame command above against a matching `29996091d`
+runtime. Run normally and with `BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1`
+and each of `BENDER_GC_ARENA=0` and `BENDER_GC_ARENA=1`. To witness the
+parent failure, point `BENDER_RECORD_LIGHT_GC_TOOLS` at the tools from
+`29996091d`: the first native `mkarr` collects with saved PC 5 (its
+dispatch PC), whereas the VM collected with saved PC 1.
+
 ### 8.4 Saved PC versus dispatch PC
 
 AI-authored follow-up to `c02716ca1`. The collector sees the last
