@@ -650,6 +650,7 @@ install_data(
   'tools/callgraph-wrappers.ben',
   'tools/sa-cfa.ben',
   'tools/sa-facts.ben',
+  'tools/sa-literal-shapes.ben',
   'tools/sa-types.ben',
   'tools/callgraph.ben',
   'tools/mkimage.ben',

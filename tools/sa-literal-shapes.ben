@@ -1,0 +1,104 @@
+# AI-authored S2 diagnostics. Track successful reads from fresh literal
+# allocations within a closed, straight-line prefix of original bytecode.
+# Values on the VM's argument stack are snapshots, not slot numbers. A
+# copied container, however, shares its field table with all its aliases.
+
+(def- missing {:class :nil})
+(def- unknown {:class :top})
+(def- constructors {'mkarr :array 'mktup :tuple 'mkbtp :tuple 'mktab :table})
+(def- loads {'ldn missing 'ldf {:class :bool :key false} 'ldt {:class :bool :key true}})
+(def- reads {'get true 'geti true 'in true 'inim true})
+
+(defn- literal [v]
+  (case (type v)
+    :nil missing
+    :boolean {:class :bool :key v}
+    :number (if (= v v) {:class :number :key v} {:class :number})
+    :string {:class :string :key v}
+    :symbol {:class :symbol :key v}
+    :keyword {:class :keyword :key v}
+    unknown))
+
+(defn- construct [kind pending]
+  (def fields @{})
+  (if (= kind :table)
+    (do
+      (when (odd? (length pending)) (break nil))
+      (when (some |(nil? (($ 0) :key)) (partition 2 pending)) (break nil))
+      (loop [i :range [0 (length pending) 2]]
+        (def k ((pending i) :key))
+        (put fields k (pending (inc i)))))
+    (eachp [i value] pending (put fields i value)))
+  {:class kind :fields fields})
+
+(defn- key-of [slots ins]
+  (case (ins 0)
+    'put (get-in slots [(ins 2) :key])
+    'puti (ins 3)
+    'geti (ins 3)
+    'inim (ins 3)
+    (get-in slots [(ins 3) :key])))
+
+(defn- update-field [slots ins]
+  (def base (get slots (ins 1)))
+  (def fields (get base :fields))
+  (def k (key-of slots ins))
+  # No grow, spread, prototype, unknown-key write or abstract hook.
+  (when (and fields (not (nil? k))
+             (or (= :table (base :class))
+                 (and (= :array (base :class)) (get fields k))))
+    (put fields k (get slots (if (= 'put (ins 0)) (ins 3) (ins 2)) unknown))
+    true))
+
+(defn- read-field [out pc slots ins]
+  (def base (get slots (ins 2)))
+  (def fields (get base :fields))
+  (unless fields (break false))
+  (def k (key-of slots ins))
+  (def optional (or (= :table (base :class)) (= 'get (ins 0)) (= 'geti (ins 0))))
+  (if (nil? k)
+    (do
+      # A missing GET returns nil. Strict indexed IN raises instead, so
+      # nil does not contribute to its successful result on a miss.
+      (def candidates (values fields))
+      (when optional (array/push candidates missing))
+      (put out pc candidates)
+      (put slots (ins 1) unknown)
+      # An unknown table key may invoke an abstract hash/equality hook.
+      (not= :table (base :class)))
+    (let [value (get fields k (if optional missing unknown))]
+      (put out pc [value])
+      (put slots (ins 1) value)
+      true)))
+
+(defn reads-by-pc [d]
+  (def code (d :bytecode))
+  (def out @{})
+  # Refuse branches anywhere, including backedges into the prefix.
+  (when (or (not (some |(reads ($ 0)) code))
+            (some |(string/has-prefix? "jmp" ($ 0)) code))
+    (break out))
+  (def slots @{})
+  (for i 0 (d :arity) (put slots i {:param i}))
+  (def pending @[])
+  (eachp [pc ins] code
+    (def op (ins 0))
+    (def dest (get ins 1))
+    (cond
+      (loads op) (put slots dest (loads op))
+      (= op 'ldi) (put slots dest (literal (ins 2)))
+      (= op 'ldc) (put slots dest (literal (get (d :constants) (ins 2))))
+      (= op 'movn) (put slots dest (get slots (ins 2) unknown))
+      (= op 'movf) (put slots (ins 2) (get slots dest unknown))
+      (or (= op 'push) (= op 'push2) (= op 'push3))
+      (for i 1 (length ins) (array/push pending (get slots (ins i) unknown)))
+      (constructors op)
+      (let [shape (construct (constructors op) pending)]
+        (unless shape (break))
+        (put slots dest shape)
+        (array/clear pending))
+      (or (= op 'put) (= op 'puti)) (unless (update-field slots ins) (break))
+      (reads op) (unless (read-field out pc slots ins) (break))
+      # Includes calls, mutable scratch storage, captures and spreads.
+      (break)))
+  out)

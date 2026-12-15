@@ -11,6 +11,7 @@
 (import ./bytecode-compat :as bc-compat)
 (import ./infer)
 (import ./sa-cfa :as cfa)
+(import ./sa-literal-shapes :as shapes)
 
 (defn- sa-abi? [t] (infer/abi-hint-type? t))
 
@@ -326,7 +327,24 @@
       (st-elem-read id callee dest)
       true (st-topify out-top out-key))))
 
-(defn- st-ins [id d pc ins cmap]
+(defn- st-read [id dest candidates]
+  (def sets (if dest st-sets st-ret))
+  (def tops (if dest st-top st-rettop))
+  (def key (if dest (st-key id dest) id))
+  (if (empty? candidates)
+    (st-topify tops key)
+    (each candidate candidates
+      (def source (get candidate :param))
+      (cond
+        (number? source)
+        (let [cs (st-slotset id source)]
+          (if (or (nil? cs) (get st-top (st-key id source)))
+            (st-topify tops key)
+            (st-union sets key cs)))
+        (= :top (candidate :class)) (st-topify tops key)
+        (st-add sets key (candidate :class))))))
+
+(defn- st-ins [id d pc ins cmap reads]
   (let [op (bc-compat/canonical-op (ins 0))]
     (cond
       (= op 'ldc)
@@ -364,7 +382,7 @@
           (when (get st-top (st-key id (ins 1))) (st-topify st-top (st-key id (ins 2)))))
       (or (= op 'mkarr) (= op 'mktup) (= op 'mktab) (= op 'mkbtp) (= op 'mkscr))
       (do (st-add st-sets (st-key id (ins 1))
-                  (cond (= op 'mkarr) :array (= op 'mktab) :table true :tuple))
+                  (cond (or (= op 'mkarr) (= op 'mkscr)) :array (= op 'mktab) :table true :tuple))
           (def site (string "site:" id ":" pc))
           (st-add st-sites (st-key id (ins 1)) site)
           (let [pend (st-pending-from d (- pc 1) 0 @[])]
@@ -385,7 +403,8 @@
         (st-union st-cellsites ck (st-sites-of id (ins 1)))
         (when (get st-top (st-key id (ins 1))) (st-topify st-celltop ck)))
       (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
-      (st-elem-read id (ins 2) (ins 1))
+      (st-read id (ins 1) (get reads pc []))
+      (= op 'cmp) (st-add st-sets (st-key id (ins 1)) :number)
       (get st-eq-ops op) (st-add st-sets (st-key id (ins 1)) :bool)
       (get st-cmp-ops op)
       (if (and (st-num-singleton? id (ins 2)) (st-num-singleton? id (ins 3)))
@@ -399,8 +418,12 @@
       (or (= op 'call) (= op 'tcall) (= op 'callk) (= op 'calli) (= op 'call1))
       (st-call id d pc ins cmap)
       (= op 'ret)
-      (do (st-union st-ret id (st-slotset id (ins 1)))
-          (when (get st-top (st-key id (ins 1))) (st-topify st-rettop id)))
+      # A read immediately before RET is the sole reaching definition in
+      # the branch-free prefix. Don't mix earlier occupants of its slot in.
+      (if (and (get reads (dec pc)) (= (ins 1) (get-in d [:bytecode (dec pc) 1])))
+        (st-read id nil (reads (dec pc)))
+        (do (st-union st-ret id (st-slotset id (ins 1)))
+            (when (get st-top (st-key id (ins 1))) (st-topify st-rettop id))))
       (= op 'retn) (st-add st-ret id :nil)
       (or (= op 'res) (= op 'cncl) (= op 'next) (= op 'sig) (= op 'prop))
       (st-topify st-top (st-key id (ins 1)))
@@ -409,9 +432,11 @@
       (st-topify st-top (st-key id (ins (get st-dst-ops op))))
       true nil)))
 
+(def- st-reads @{})
 (defn- st-scan [id]
   (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
-    (eachp [pc ins] (or (d :bytecode) @[]) (st-ins id d pc ins cmap))))
+    (unless (st-reads id) (put st-reads id (shapes/reads-by-pc d)))
+    (eachp [pc ins] (or (d :bytecode) @[]) (st-ins id d pc ins cmap (st-reads id)))))
 
 (defn- st-iterate [n]
   (put st-box :changed false)

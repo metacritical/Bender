@@ -102,4 +102,29 @@
        ``
        ":core/tvec :array" @[@[:number]] :top "false")
 
+# AI-authored: reads from fresh shapes must model the VM's missing-key
+# semantics. Compare successful returns, including both sides of nil unions.
+(defn check-read [probe body output expected &opt compatible]
+  (check probe
+         (string "(defn candidate [k] " body ")\n"
+                 "(printf \"%j %j\" (candidate 0) (candidate 4))")
+         output nil expected (if compatible "true" "false")))
+
+(check-read "array-miss" "(get @[1 2] 4)" "nil nil" @[:nil] true)
+(check-read "array-param-miss" "(get @[k] 4)" "nil nil" @[:nil] true)
+(check-read "array-unknown" "(get @[1 2] k)" "1 nil" @[:nil :number])
+(check-read "array-negative" "(get @[1] -1)" "nil nil" @[:nil] true)
+(check-read "tuple-unknown" "(get [k :b] k)" "0 nil" @[:keyword :nil :number])
+(check-read "tuple-hit" "(in [k :b] 0)" "0 4" @[:number] true)
+(check-read "table-miss" "(get @{:x 1} :absent)" "nil nil" @[:nil] true)
+(check-read "table-hit" "(get @{:x 2 :y :red} :x)" "2 2" @[:number] true)
+(check-read "table-dynamic" "(get @{0 :red 2 8} k)" ":red nil" @[:keyword :nil :number])
+(check-read "alias-write" "(let [a @[1 2] b a] (put b 1 :new) (get a 1))"
+            ":new :new" @[:keyword] true)
+(check-read "delete" "(let [a @{:x 1}] (put a :x nil) (get a :x))"
+            "nil nil" @[:nil] true)
+(check-read "dynamic-write" "(let [a @[1]] (put a k :x) (get a 0))" ":x 1" :top)
+(check-read "callee-escape" "(let [a @[1]] (array/push a :x) (get a 1))" ":x :x" :top)
+(check-read "branch-join" "(get (if (= k 0) @[1] @[:x]) 0)" "1 :x" :top)
+
 (end-suite)

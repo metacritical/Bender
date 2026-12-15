@@ -435,6 +435,21 @@ the core constructor's class from its name. Resolved function calls
 contribute only when the walk and S1 agree on a singleton target; an
 unresolved tail call contributes TOP to the return, and `retn` adds `:nil`.
 
+The AI-authored `sa-literal-shapes.ben` adds per-PC read summaries for
+fresh arrays, tuples and tables in a branch-free prefix. It snapshots
+values at `push`, shares fields across local aliases and updates a known
+field on a checked store. In `get @[k] 4`, a numeric `k` previously gave
+the false singleton `:number`; the VM and corrected summary give `:nil`.
+An unknown index into `@[k]` admits both. Indexed `in` raises on a miss,
+whereas a table `in` can return nil. A `ret` immediately after a read uses
+that result rather than older occupants of its slot.
+
+All branches, unknown writes, spreads, escapes through calls, and scratch
+reuse prevent a closed-read claim. Unmodeled direct reads widen to TOP.
+Call-shaped accesses still use the earlier element census; neither it nor
+these local snapshots prove general CFG, interprocedural or escaped shapes.
+The VM comparisons live in `test/suite-sa-types.ben`.
+
 With `BENDER_SA_TYPES_REPORT=1`, the `sa-types2` summary separates
 singleton, mixed, and unknown classes. `abi2-compatible` (formerly
 `abi2-ready`) counts complete-analysis signatures with a nonempty,
