@@ -560,8 +560,10 @@ static Bender cfun_io_print_impl_x(int32_t argc, Bender *argv, int newline,
             }
         }
     }
-    if (newline)
-        putc('\n', f);
+    if (newline) {
+        if (putc('\n', f) != EOF && f == stdout)
+            bender_profile_note_stdout("\n", 1);
+    }
     return bender_wrap_nil();
 }
 
