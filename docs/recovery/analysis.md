@@ -258,6 +258,22 @@ matched `ce6fc41b5` byte for byte on the reproducer, and CFA 555/555
 and plain/native AOT macro checks 66/66 passed. Joint staging `7b8b65da9`
 combines the correction with the numeric return repair.
 
+The AI-run joint staging passed eleven follow-ups: CFA 555/555, standalone
+38/38 and rounding 37/37 normally and in verifier arenas 0 and 1, plus
+callgraph 265/265 and plain/native macro checks 66/66. Independent Sol
+review identified a different case: the lexical declaration is live.
+
+```clojure
+(defn outer ^long [^long x] (+ x 1))
+(defmacro block [] '(do (defn kernel ^long [^long x] (+ x 2)) (print (kernel 5))))
+(block)
+(print (outer 5))
+```
+
+The VM prints 7 then 6. At `7b8b65da9` standalone generation stops with
+`no form for kernel`. Keep the lexical block and exclude unowned standalone
+oracles before resolving dependencies. Also check live name collisions.
+
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,
 542 goldens, GCC-16 amalgamation and all 154 `BENDER_CORE_SOURCES`

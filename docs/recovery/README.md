@@ -13,7 +13,7 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 | [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Qualify the 128-task headroom candidate on uninstrumented churn, wave and density. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
 | [Static analysis and idioms](analysis.md) | S1/S2 with Tier A at `7b8b65da9` | Qualify lexical declaration registration and wider masks. |
-| [Profiles and direct JIT](profiles.md) | Private P10 branches at `e4c1cc201`, independent JIT at `5e77ad90d` | Measure optimized same-image costs and repeat JIT peak-memory outliers. |
+| [Profiles and direct JIT](profiles.md) | Private P10 floor and pixel checks at `d6284c24b`, independent JIT at `5e77ad90d` | Reduce profile validation costs and repeat JIT peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
 | [Measurements and backlog](followups.md) | D2 after every milestone | Recollect matched counters; reserve timing claims for an owner-confirmed quiet host. |
 
@@ -141,6 +141,7 @@ All are separate from the integration target `master`.
 | `cluster2/p10-group-bind` | `1bb3d263c` | `bender-p10-group-bind` | Grouped binding with independent per-occurrence guards. |
 | `cluster2/p10-schedule` | `a472dee37` | `bender-p10-schedule` | Observe read-only prefixes; the VM still owns every schedule store. |
 | `cluster2/p10-branch-events` | `e4c1cc201` | `bender-p10-branch-events` | Forward branches in private numeric helpers, not yet OpenSimplex. |
+| `cluster2/p10-floor-proof` | `d6284c24b` | `bender-p10-floor-proof` | Private OpenSimplex proof. Check-size profiles matched, `-O0` instructions regressed. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `goose/k5-worker-budget` | `7a0f89400` | `bender-k5-worker-budget` | Five rounds of seven budget arms plus busy-inbox witnesses. |
 | `goose/k5-headroom` | `b6c6b5a20` | `bender-k5-headroom` | Remaining headroom, PID root fix and FIFO progress gate. |

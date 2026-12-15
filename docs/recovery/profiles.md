@@ -272,8 +272,35 @@ early returns, flipped-branch refusal, nil lookup replay and oversized
 refusal. The SHA fixture also checks prefix counts before resuming the
 three interrupted schedule slices. GCC-16 VM syntax and twelve paired
 emissions (default, dispatch-only, private) matched the previous build.
-OpenSimplex still requires proof for exact math C calls, frame growth
-and numeric captures. Preserve the no-entry control until that point.
+Independent Sol review cleared this change and requested coverage for
+variable events propagating through a straight-line parent.
+
+**AI-authored OpenSimplex prefix `d6284c24b`.** A nested exact floor
+call requires a live core function, matching constant load on the executed
+path, finite operand, one argument slot and C-frame capacity. It consumes
+a poll but no sampling tick. A branching child under a straight-line
+parent passed 260 VM/native pairs, including a separate eight-credit stop
+at child PC 7, major collection and resume. The full strip fixture,
+return observation and both VM swaps passed normally and in verifier
+arenas 0 and 1. GCC-16 checked `vm.c` and compiled the generated image
+object. See `git show d6284c24b:docs/internals/p10-strip-shadow.md`.
+
+The first attempt used 39 slots on its longest path and recorded only
+524,288 pixels: the VM ran the next iteration after a partial buffer
+returned to the header. Now publish before `addim` at PC 18, with both
+the increment and latch in the VM. Keep the 99–100% pixel gate and the
+control that refuses batch open. One forced-continuation `-O0` check
+pair per workload matched output, profile bytes and downstream C:
+
+| Workload | Recorded | Profiled instructions, refused → observed | Peak RSS change |
+|---|---|---:|---:|
+| OpenSimplex | 1,048,575/1,048,576 pixels | 38,530,708,798 → 42,436,491,416 (+10.14%) | −1.09% |
+| SHA-256 | 317,695 full, 238,271 prefixes | 40,087,857,422 → 31,752,812,156 (−20.79%) | +0.27% |
+
+OpenSimplex performs 1,049,599 drains, each rechecking bindings and the
+executed bytecode after commit-time validation. Measure validation costs
+before attributing the regression. Both observed arms still exceeded
+100× unprofiled instructions. Keep production refusal.
 
 ### Rerun
 
@@ -296,7 +323,7 @@ known-call retry passed after an earlier 240-second timeout. Require
 counted, portable, non-NaN-boxed and sanitized coverage, plus GCC and inline.
 
 For costs, first compare the **same** AOT image with and without the new
-admission on SHA-256 and OpenSimplex when implemented. Before the fast
+admission on SHA-256 and OpenSimplex. Before the fast
 path, bench VM cost was +53.20%; AOT 2.508× over eleven, 1.267× excluding
 SHA-256 (70.65×) and OpenSimplex (41.67×). Helper refusal accounted for
 about 71% and 69% of their increases. Then on macOS:

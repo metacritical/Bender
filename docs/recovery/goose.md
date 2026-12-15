@@ -479,7 +479,17 @@ instead of true. `7c0b5363c` disallows both conversions in the common
 return proof. Explicit `int/to-number` remains native. All 36 focused
 runs passed, including rounding 37/37 in all three configurations.
 Use `7b8b65da9` for the [lexical registration correction](analysis.md#s1)
-and repeat the independent result-family review before integration.
+and the remaining standalone case. Independent Sol review cleared the
+result-family guard but found a pre-existing operand error:
+
+```clojure
+(defn convert {:hint {:params [:double] :returns :double}} [x] (int/to-number x))
+(print (try (convert 7) ([err] :caught)))
+```
+
+The VM prints `:caught`; emitted C accepts 7. The non-tail version
+`(def y (int/to-number x)) (+ y 1)` also needs an operand proof. Keep
+the native positive case for `int/to-number` applied to `int/u64`.
 
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
