@@ -62,7 +62,8 @@
   # AI-authored (Phase 3h step 7): a written container slot whose entry
   # value is never read is not guarded; its locals start empty.
   (def dyn (if (p :dyn) (p :dyn) @{}))
-  (def unguarded (sort (filter (fn [slot] (if (dyn slot) (nil? ((p :guards) slot)) false)) (keys recv))))
+  (def dynamic-boxed (filter (fn [slot] (if (dyn slot) (not= :rec (recv slot)) false)) (keys recv)))
+  (def unguarded (sort (filter (fn [slot] (nil? ((p :guards) slot))) dynamic-boxed)))
   (var ui 0)
   (while (< ui (length unguarded))
     (def slot (unguarded ui))
@@ -70,7 +71,7 @@
     (if (p :bytes) (out "uint8_t *" (bytes slot) " = NULL; int " (byte? slot) " = 0; (void)" (bytes slot) "; (void)" (byte? slot) ";"))
     (out "(void)" (ref-local slot) "; (void)" (elems slot) "; (void)" (cnt slot) ";")
     (++ ui))
-  (def gdyn (sort (filter (fn [slot] (if (dyn slot) ((p :guards) slot) false)) (keys recv))))
+  (def gdyn (sort (filter (fn [slot] ((p :guards) slot)) dynamic-boxed)))
   (set ui 0)
   (while (< ui (length gdyn))
     (out "Bender " (ref-local (gdyn ui)) " = s[" (string (gdyn ui)) "]; (void)" (ref-local (gdyn ui)) ";")
@@ -166,6 +167,12 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (def f (if kf (kf pc) nil))
   (if f (not (nil? (f slot))) false))
 
+(defn charge-call [out p xb]
+  # Guarded container calls charge once after their pure checks. In reach
+  # mode the last crossing has already reserved this poll.
+  (if (p :reach) nil (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";"))
+  (out "  nxls_done_++;"))
+
 (defn emit-read
   "call1/in/get (slot key) or calli/inim/geti (immediate key) into a :num local."
   [out p pc row local xb]
@@ -199,8 +206,7 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
     # writes no fiber stack field (src/core/quantum_refill.c). The
     # poll was reserved at the last crossing (tools/native-loop-strip-nest.ben,
     # reach-mode?); a vectorized typed strip still checks its chunk here.
-    (if (p :reach) nil (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";"))
-    (out "  nxls_done_++;"))
+     (charge-call out p xb))
   (out "  " (local (args 0) :num) " = nxls_rv_;")
   (out "}"))
 
@@ -214,10 +220,10 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
 
 (defn emit-ref-read
   "AI-authored (Phase 3h step 7): an element read into a written container
-  slot (tools/native-loop-strip-recv.ben): the element must be an ARRAY
-  (:arr slot) or an ARRAY or TUPLE (:seq slot), else the strip exits before
-  the read. Polls as emit-read."
-  [out p pc row local xb]
+  slot. `prepare` optionally guards the element before charging the poll;
+  `assign` publishes it to the destination locals after the poll. By default
+  the element must be an ARRAY (:arr) or ARRAY or TUPLE (:seq)."
+   [out p pc row local xb &opt prepare assign]
   (def op (row :op))
   (def args (row :args))
   (def recv (args 1))
@@ -231,13 +237,13 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   # A byte element is a number, never a container.
   (if (p :bytes) (out "  if (" (byte? recv) ") goto " xb ";"))
   (out "  Bender nxls_el_ = " (elems recv) "[" ix "];")
-  (if (= :arr ((p :cread) pc))
-    (out "  if (!bender_checktype(nxls_el_, BENDER_ARRAY)) goto " xb ";")
-    (out "  if (!bender_checktype(nxls_el_, BENDER_ARRAY) && !bender_checktype(nxls_el_, BENDER_TUPLE)) goto " xb ";"))
-  (when (if (= op 'call1) true (= op 'calli))
-    (if (p :reach) nil (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";"))
-    (out "  nxls_done_++;"))
-  (set-container out p dst "nxls_el_")
+   (if prepare (prepare)
+     (if (= :arr ((p :cread) pc))
+       (out "  if (!bender_checktype(nxls_el_, BENDER_ARRAY)) goto " xb ";")
+       (out "  if (!bender_checktype(nxls_el_, BENDER_ARRAY) && !bender_checktype(nxls_el_, BENDER_TUPLE)) goto " xb ";")))
+   (when (if (= op 'call1) true (= op 'calli))
+     (charge-call out p xb))
+   (if assign (assign) (set-container out p dst "nxls_el_"))
   (out "}"))
 
 (defn emit-move

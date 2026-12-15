@@ -134,13 +134,26 @@
   (out "  } else NX_BOUNDARY(" (s k) ");")
   (out "}"))
 
-# Lower one non-call op. Returns true when handled. `poll-back`: the text of
-# the back-edge poll (a backward jump polls like the VM's).
-(defn emit-op [out d k ins]
+(def- store-gc-ops '{put true puti true})
+(def- push-widths '{push 1 push2 2 push3 3})
+
+# Lower one non-call op. Returns true when handled.
+(defn emit-op [out d k ins &opt store-gc-sensitive]
   (def op (bc/canonical-op (ins 0)))
   (def a (get ins 1))
   (def c (get ins 2))
   (def z (get ins 3))
+  # AI-authored: both the SST and NX_TABLE_PUT's record fallback are below
+  # this check. A preceding index store or argument push can pay the VM's
+  # collection first. Exit before the op; the VM owns its effects and GC.
+  (if (if store-gc-sensitive (get store-gc-ops op))
+    (out "if (NF_UNLIKELY(nf_checkpoint_due(cx))) NX_BOUNDARY(" (s k) ");"))
+  # Unwind to the push without committing its PC. The VM publishes the
+  # arguments, grows if needed and checks GC with the previous saved PC.
+  (when-let [width (if store-gc-sensitive (get push-widths op))]
+    (out "if (NF_UNLIKELY(f->capacity - f->stacktop < " (s width)
+         " || (int64_t) f->maxstack - f->stacktop < " (s width)
+         " || nf_checkpoint_due(cx))) NX_BOUNDARY(" (s k) ");"))
   (cond
     (= op 'noop) true
     (= op 'ldn) (do (out "s[" (s a) "] = bender_wrap_nil();") true)

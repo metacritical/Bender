@@ -8241,6 +8241,7 @@
      # AI-authored (nursery Step 2): the young bump shared with generated
      # native code, then the VM's young birth; both need gc_young.h.
      "src/include/bender-native-alloc.h"
+     "src/include/bender-native-gc-gate.h"
      "src/core/gc_young_alloc.h"
      # AI-authored (C4): inline bump fast path; needs gc_internal.h.
      "src/core/gc_alloc_fast.h"

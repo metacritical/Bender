@@ -63,11 +63,12 @@ void bender_native_calls_code_mutated(void) {
  * product of the two nesting levels stays bounded by NF_DEPTH_MAX. */
 BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t version,
                                          uint32_t size) {
-    BenderVM *vm = &bender_vm;
-    BenderNativePollCache init = BENDER_NATIVE_POLL_CACHE_INIT;
     /* Generated code compiled against another layout of the frame ABI fails
      * closed: the entry declines and the VM runs the function. */
-    if (version != BENDER_NATIVE_FRAME_VERSION || size != (uint32_t) sizeof(NfCtx)) return 0;
+    if ((version != BENDER_NATIVE_FRAME_VERSION && version != BENDER_NATIVE_FRAME_GC_VERSION) ||
+            size != (uint32_t) sizeof(NfCtx)) return 0;
+    BenderVM *vm = &bender_vm;
+    BenderNativePollCache init = BENDER_NATIVE_POLL_CACHE_INIT;
     bender_native_calls_refresh();
     cx->f = f;
     cx->vm = vm;
@@ -81,6 +82,20 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
     /* Nursery Step 2: generated code bumps the fiber's young cursors inline
      * only when that is exactly the runtime's birth (gc_young_pages.c). */
     cx->ytop = bender_young_native_cursor(f);
+    cx->gc.next_collection = NULL;
+#if !BENDER_GC_PRESSURE_ORACLE
+    /* The view stores addresses, never a snapshot of counts or thresholds. */
+    if (version == BENDER_NATIVE_FRAME_GC_VERSION) {
+        cx->gc = (NfGcView) {
+            .next_collection = &vm->next_collection,
+            .gc_interval = &vm->gc_interval,
+            .gc_major_live_blocks = &vm->gc_major_live_blocks,
+            .gc_minor_threshold = &vm->gc_minor_threshold,
+            .gc_young_bytes = &vm->gc_young_bytes,
+            .block_count = &vm->block_count
+        };
+    }
+#endif
     return 1;
 }
 

@@ -12,7 +12,7 @@ import tempfile
 from qualification_runtime import ROOT, check_output, replace_once, run
 
 HERE = Path(__file__).resolve().parent
-GATE = Path('src/core/vm_gc_gate_impl.h')
+GATE = Path('src/include/bender-native-gc-gate.h')
 STOCK_BASE = '#define BENDER_PLAIN_FIBER_MINOR_BASE ((size_t) 8 << 20)'
 STOCK_SCALE = '#define BENDER_PLAIN_FIBER_MINOR_SCALE 96'
 VARIANTS = (('stock',8192,96), ('old-trigger-control',0,256), ('lower-base-candidate',0,96))

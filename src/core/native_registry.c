@@ -121,9 +121,7 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
      * under the VM's operand guards. A version this runtime does not know
      * promises semantics it cannot check: refuse it, shifts or not. */
     if (n->shift_boundary_contract > 2u) return 0;
-    /* AI-authored (general native tier): the light-frame contract is exactly
-     * 0 or 1. */
-    if (n->frame_contract > 1u) return 0;
+    if (n->frame_contract & ~(BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_DEFER_PC)) return 0;
     if (!n->region_mask || n->region_mask_words != (n->length + 63) / 64) return 0;
     if (memcmp(d->bytecode, n->words, (size_t)n->length * sizeof(uint32_t))) return 0;
     for (int32_t i = 0; i < n->constants_length; i++) {
@@ -157,7 +155,7 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
                 /* AI-authored: a light-frame descriptor (frame_contract 1)
                  * lowers lds at any PC. Everything else keeps the single
                  * allowlisted PC 0 form of the array-scan/recursion tiers. */
-                if (n->frame_contract == 1u) break;
+                if (n->frame_contract & BENDER_NATIVE_LIGHT_FRAME) break;
                 if (i != 0 || d->environments_length ||
                         !(bender_native_array_scan_vm_self(n) || bender_native_rec_vm_self(n))) return 0;
                 break;

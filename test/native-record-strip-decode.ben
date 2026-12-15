@@ -1,0 +1,18 @@
+# AI-authored: record receiver use at the boxed successor of a strip.
+(import ../tools/native-tvec-decode :as decoder)
+(import ./fixtures/native-record-strip :as fixture)
+
+(def d (disasm fixture/mixed-exit))
+(def pc (- (length (d :bytecode)) 2))
+(def row (decoder/decode d pc))
+(def [dst receiver key] (row :args))
+(assert (= 'callk (row :op)))
+(assert (= :real ((d :constants) key)))
+(assert (deep= @[receiver] (row :uses)) "boxed callk must keep its receiver live")
+(assert (deep= @[dst] (row :defs)))
+
+# Reading and replacing the receiver in a single instruction is also legal.
+(def same (disasm (asm '{:arity 2 :constants [:real] :bytecode [(callk 1 1 0) (ret 1)]})))
+(def same-row (decoder/decode same 0))
+(assert (deep= @[1] (same-row :uses)))
+(assert (deep= @[1] (same-row :defs)))

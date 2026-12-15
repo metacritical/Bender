@@ -70,7 +70,7 @@
   (- -3 b))
 
 (defn- site-polls
-  "pc -> polls the strip charges at that PC (call1/calli reads, a math/fma
+  "pc -> polls the strip charges at that PC (container calls, a math/fma
   site at its push3, an inlined call site at its call PC)."
   [p]
   (def out @{})
@@ -78,7 +78,7 @@
   (var pc (p :H))
   (while (<= pc (p :L))
     (def op ((rows pc) :op))
-    (if (if (= op 'call1) true (= op 'calli)) (put out pc 1))
+    (if (if (= op 'call1) true (if (= op 'calli) true (= op 'callk))) (put out pc 1))
     (++ pc))
   (def fmas (p :fmas))
   (if fmas

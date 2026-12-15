@@ -315,6 +315,8 @@ static inline int nx_checkint(Bender x) {
     (if strip-module (if (= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP")) nil
                        (loop-strip-load)) nil))
   (def loop-strips (if loop-strip-module (((loop-strip-module 'plan) :value) d base-eligible? strips) @{}))
+  (def store-gc-sensitive (record-lower/store-gc-sensitive? d))
+  (def defer-pc (record-lower/defer-pc? d store-gc-sensitive))
   # AI-authored (native-regression fix): entry cost model, applied where callgraph supplied
   # the call targets and no special-pattern region owns the loops (their
   # loop sets are not visible here); strip-lowered loops count as native.
@@ -369,7 +371,7 @@ static inline int nx_checkint(Bender x) {
     (out "static const uint64_t " tag "_mask[] = {"
          (string/join mask ",") "};"))
   (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
-  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag))
+  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag defer-pc))
   (def function-start (length b))
   (def function-head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
@@ -513,7 +515,9 @@ static inline int nx_checkint(Bender x) {
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (if (strips k) (((strip-module 'emit) :value) out (strips k)))
-    (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag))
+    (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag store-gc-sensitive))
+    (if store-gc-sensitive (record-lower/guard-gc-checkpoint out op k c (get inline-sites k) tvec-lower/enabled))
+    (if defer-pc (record-lower/commit-read out op k c))
     (tvec-lower/emit out k op a c z tvec-cache)
     (def fill-step (dyn :native-linked-fill-site))
     (if fill-step (fill-step out d k ins))
@@ -706,7 +710,8 @@ static inline int nx_checkint(Bender x) {
         (def vals (case op 'push [a] 'push2 [a c] [a c z]))
         (out "NX_TICK();")
         (out "if (f->stacktop + " (string n) " > f->maxstack || f->stacktop + " (string n) " > f->capacity) { NX_BOUNDARY(" (string k) "); }")
-        (each v vals (out "f->data[f->stacktop++] = s[" (string v) "];")))
+        (each v vals (out "f->data[f->stacktop++] = s[" (string v) "];"))
+        (if store-gc-sensitive (record-lower/after-push out k)))
 
       # Native scratch-tuple construction. The compiler reserves a frame
       # slot that becomes a reusable array after the first VM execution. Only
@@ -891,12 +896,18 @@ static inline int nx_checkint(Bender x) {
        # omitted (0) without either.
        # (Same test as shift-use; this spelling keeps the module's gensym
        # count, which the analysed program's gensym names depend on.)
-       (string (length mask)) (if main (string ",1," tag "_capture_mask};")
-         (if (some |(if (get shifts ($ 0)) true (get bitwise-im ($ 0))) (d :bytecode)) ",2,NULL};" "};")))
+       (string (length mask)) (if main (string ",1," tag "_capture_mask")
+          (if (some |(if (get shifts ($ 0)) true (get bitwise-im ($ 0))) (d :bytecode)) ",2,NULL" (if defer-pc ",0,NULL" "")))
+       (if defer-pc ",BENDER_NATIVE_DEFER_PC};" "};"))
   (def pc0 (pc0-module))
   # Split offsets above describe the pre-transform text. Never combine a split
   # with a resident transform: even a future wider PC0 whitelist must be safe.
-  (if (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION")) (do (def transformed ((((require (string (module/expand-path "native-tvec-resident.ben" ":cur:/:all:"))) 'transform) :value) (string b) d (base-eligible? d) (if pc0 (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region))))) false))) (buffer/clear b) (buffer/push-string b transformed)))
+  (if (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))
+    (do (def transform ((get (require (string (module/expand-path "native-tvec-resident.ben" ":cur:/:all:"))) 'transform) :value))
+        (def split (if pc0 (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region))))) false))
+        (def transformed (transform (string b) d (base-eligible? d) split store-gc-sensitive))
+        (buffer/clear b)
+        (buffer/push-string b transformed)))
   (if pc0
     (if (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region)))))
       (((pc0 'split) :value) (string b) tag function-start body-start dispatch-start dispatch-end function-end d)

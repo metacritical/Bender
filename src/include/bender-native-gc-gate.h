@@ -1,0 +1,43 @@
+/* AI-authored: shared VM and generated-light-frame collection thresholds.
+ * Include after the definition of BenderFiber. This code reads only pressure;
+ * the VM owns collection and the frame/PC state at each checkpoint. */
+#ifndef BENDER_NATIVE_GC_GATE_H_defined
+#define BENDER_NATIVE_GC_GATE_H_defined
+#include <stddef.h>
+
+#define BENDER_FIBER_MINOR_SCALE 256
+#define BENDER_FULL_SCALE 1024
+/* Plain fibers reclaim their own nursery, so pace them with a fixed base
+ * and a smaller live-block charge than the million-process path. */
+#define BENDER_PLAIN_FIBER_MINOR_SCALE 96
+#define BENDER_PLAIN_FIBER_MINOR_BASE ((size_t) 8 << 20)
+#define BENDER_FIBER_MINOR_EXTRA(f) (NULL != (f)->proc \
+    ? (size_t) (f)->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE \
+    : BENDER_PLAIN_FIBER_MINOR_BASE + (size_t) (f)->gc_minor_blocks * BENDER_PLAIN_FIBER_MINOR_SCALE)
+
+static inline int bender_gc_gate_major(size_t pressure, size_t interval, size_t live_blocks) {
+    return pressure >= interval + live_blocks * BENDER_FULL_SCALE;
+}
+
+static inline int bender_gc_gate_scoped(const BenderFiber *f, size_t threshold) {
+    if (!f || f->gc_nursery_bytes < threshold) return 0;
+    /* Use the uncapped live-block snapshot taken after the previous scoped
+     * collection. The live count can grow as fast as the pressure itself. */
+    if (!(f->heap_strict && f->proc)) threshold += BENDER_FIBER_MINOR_EXTRA(f);
+    return f->gc_nursery_bytes >= threshold;
+}
+
+static inline int bender_gc_gate_global(size_t young, size_t threshold, size_t blocks) {
+    return young >= threshold + blocks * BENDER_FIBER_MINOR_SCALE;
+}
+
+/* `get` reads either a VM field or the same field via the light-frame view.
+ * Short-circuit in dispatch order; a declined scoped check still tries global. */
+#define BENDER_GC_GATE_DUE(get, state, fiber) ( \
+    bender_gc_gate_major(get(state, next_collection), get(state, gc_interval), \
+                         get(state, gc_major_live_blocks)) || \
+    bender_gc_gate_scoped(fiber, get(state, gc_minor_threshold)) || \
+    bender_gc_gate_global(get(state, gc_young_bytes), get(state, gc_minor_threshold), \
+                          get(state, block_count)))
+
+#endif

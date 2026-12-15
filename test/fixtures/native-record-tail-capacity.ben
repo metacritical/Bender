@@ -1,0 +1,20 @@
+# AI-authored fixture for an S1-b tail replacement in a record image.
+(import ./native-record-tail-capacity-lib :as L)
+(defrecord TailRecord [value :f64])
+(defn make-record [] (TailRecord 0))
+
+(defn tail-leaf [r x]
+  (var y 0)
+  (while (< y x) (++ y))
+  (put r :value y)
+  (L/capacity-leaf y))
+
+(defn tail-nested [r x]
+  (var y 0)
+  (while (< y x) (++ y))
+  (put r :value y)
+  (L/capacity-nested y))
+
+(defn tail-caller [step r x] (+ (step r x) 1))
+
+[make-record tail-leaf tail-nested tail-caller]
