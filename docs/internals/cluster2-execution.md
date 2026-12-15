@@ -2,10 +2,18 @@
 
 AI-authored plan, 2026-12-15. The owner assigned S1–S9, P3–P10 and
 I1–I3 to this track starting at local master `4e2d7eb36`, then authorized
-Goose #9 here as well. G2, #11 and #12 stay with the Goose coordinator. Use the
+Goose #9 here as well. Use the
 [static analysis](static-analysis-handoff.md) and [PGO](pgo-handoff.md)
 handoffs for technical constraints. This assignment supersedes their
 older branch and deopt ownership notes.
+
+The Goose coordinator owns every other Goose item and process-spawn
+performance, and will update `todos.md` for the split with Step 5.6.
+Cluster 2 owns whole-program escape and closure analysis (S5/S6) in
+`tools/sa-*`; Goose #11/#12 are local passes. Check merged work before
+starting either pair and reuse existing facts where their scope permits.
+Request an independent read-only Opus review for the shared deopt
+mechanism and each new analysis/profile-driven code generation change.
 
 ## First parallel work, then sequential gates
 
