@@ -146,6 +146,27 @@ decisions on tags, both zero signs, the magnitude boundary and nonfinite inputs.
 Native Linux i386 qualification requires a matching SSE2 compiler and C
 library (e.g. a compiler wrapper supplying `-m32 -msse2 -mfpmath=sse`).
 
+**AI-authored Linux i386 runtime qualification.** Run
+`make test-direct-jit-linux-i386` with Docker, a locally available Debian
+trixie `ruby:3.4` image, and network access to Debian's signed package
+repositories. The disposable container builds the full amalgamation and
+CLI with GCC's i686 cross-compiler and SSE2 scalar math, then runs the
+ELF32 CLI with `qemu-i386 -L /usr/i686-linux-gnu`. It compares the leaf
+fixture's output with `--no-jit`, requires actual `backend=x86` entries
+and guard misses, and checks the whole-frame and running-loop oracles.
+It prints the compiler's direct-JIT and floating-point evaluation macros
+for `-mfpmath=sse` and `-mfpmath=sse+387`. To run it on a separate Git
+archive, pass the extracted source directory to
+`sh test/direct-jit-linux-i386.sh /path/to/source`.
+At `de1e600f6`, Debian GCC 14.2.0 and QEMU 10.0.13 passed all 512
+whole-frame comparisons. The source fixture returned `10891264` in both
+modes, with 3,841 leaf entries and two guard misses when enabled. The
+normal and magnitude-crossing loop fixtures ran 3,840 and 257 native
+blocks, respectively, and matched their `--no-jit` results.
+The test uses at most two build jobs and covers source execution under
+emulation. AOT images, worker publication and native performance are
+outside this check.
+
 On Apple Silicon with Rosetta, use a separate clean checkout and
 `make -j4 NATIVE_EXECUTORS=1 CC="$PWD/test/cc-macos-x64.sh" test-direct-jit`
 to compile the x86-64 bootstrap, runtime, launcher and AOT images. At

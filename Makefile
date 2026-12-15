@@ -2337,6 +2337,10 @@ test-direct-jit: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LI
 test-direct-jit-i386:
 	CC="$(HOSTCC)" $(PYTHON) -B test/direct-jit-i386.py
 
+.PHONY: test-direct-jit-linux-i386
+test-direct-jit-linux-i386:
+	sh test/direct-jit-linux-i386.sh
+
 # AI-authored offline C/LLVM/ARM64 prototype gate; Darwin arm64 only.
 # Explicit target, not a portable default-suite dependency or production backend.
 .PHONY: test-native-backend-prototype
