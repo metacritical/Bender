@@ -491,6 +491,25 @@ The VM prints `:caught`; emitted C accepts 7. The non-tail version
 `(def y (int/to-number x)) (+ y 1)` also needs an operand proof. Keep
 the native positive case for `int/to-number` applied to `int/u64`.
 
+AI-authored `c52ce509a` checks operands before the call overwrites any
+slot. It rejects ordinary numbers at `int/to-number` and abstract values
+at libm calls. `int/u64` accepts an existing unsigned abstract or a
+checked integral number in [0, 2^53]. The initial generated check used
+`bender_checkuint64range`, absent in standalone scalar C. `9f38cc292`
+tests the bounds before casting and builds the square-and-convert case
+with just `cc -std=c99 -O2 native.c -lm`. It prints 9, 1, 0, 1, 9.
+Inferred rounding 46/46, exact integer 43/43, FMA 35/35 and standalone
+38/38 passed normally and in both verifier arenas before the joint
+[lexical oracle checks](analysis.md#s1) at `feac61d35`.
+
+That first guard still allowed `(libm-leaf (int/u64 x))` through a
+direct call to a `:double` parameter. The VM caught the `math/sqrt`
+type error; the native tail and non-tail cases returned 2 and 10.
+AI-authored `c6901b44b` excludes `:u64` from generic numeric widening
+at kernel and extern calls. The positive integer-to-double control still
+emits a raw call. Sol review cleared this fix. Joint `ec5ed73ef` passed
+47/47 rounding checks normally and with both verifier arenas.
+
 **Only then** choose one fresh, nonescaping destination. Before an effect
 either refuse or prove complete rollback, including nested aliased writes
 in reverse order. After success, publish the first unexecuted original PC

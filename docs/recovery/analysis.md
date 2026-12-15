@@ -121,6 +121,23 @@ The staged tree passed 318 CFA, 260 type and 31 fact checks with
 runtime. It still gives 110 TOP and no gains on `native-executor`.
 Measure stable-callee and panel costs before integrating.
 
+**AI-authored linked-cost correction `d45824f92`.** The core linalg
+generator uses actual loaded functions, unlike generic compilation.
+`linalg-native-roots/call-maps` walks original words backwards through
+unique predecessors to exact function constants. Only the linked generator
+passes this evidence to `emit-executors` for entry costing. A parameter,
+another closure sharing a name, and a jump bypassing the load all fail
+the new `test/native-entry-admit-test.ben` controls. Generic admission
+still uses an empty map, including for the active-eval case above.
+Regeneration from 241 live roots produced 84 executors, byte-identical
+to `119249253:src/core/linalg_native_gen.c` (SHA-256
+`813f2366ca2c74ea1b50b00d6f190ede9932ae78a3ebea9f9dc571a0efd3d40d`).
+All 182 extra bits across 13 masks disappeared. Independent Sol review
+confirmed the additional cost input can only clear bits. Freshness, identity,
+entry cost, CFA 555/555 and linalg 430/430 passed at `-O0`. Compare
+the generic stable-callee case separately; the linked result alone cannot
+justify restoring walk-derived targets.
+
 **AI-authored CLI and macro follow-up.** `29c9db2ef` (`6fb7aa505` staged)
 visits top-scope expressions inside initializers and operands and bounds
 immutable struct inspection, including prototypes. Plain `{:x 1}` no
@@ -273,6 +290,53 @@ review identified a different case: the lexical declaration is live.
 The VM prints 7 then 6. At `7b8b65da9` standalone generation stops with
 `no form for kernel`. Keep the lexical block and exclude unowned standalone
 oracles before resolving dependencies. Also check live name collisions.
+
+AI-authored `72644c217` selects a unique source declaration before
+resolving dependencies. The regression keeps a live lexical `kernel`
+and a lexical `shadow` alongside a generated top-level `shadow`. The VM
+prints 7, 8, 6, 15. Only the outer two definitions produce sample rows,
+and the registration macro expands once. At joint `feac61d35`, all
+13 focused runs passed: CFA 555/555, standalone 48/48, inferred rounding
+46/46 and exact integer 43/43 normally and in verifier arenas 0 and 1,
+plus callgraph 265/265. The runtime sources match `7b8b65da9`.
+Repeat the expanded golden, full optimized and cost gates on the joint
+tree; earlier receipts do not cover the new candidate selection.
+
+Independent Sol review rejected source positions as identity. Macros can
+assign identical source maps to unrelated bodies. The `map-collision`
+fixture in `test/suite-native-standalone-samples.ben` printed one more
+than the oracle on each row. A retained import and a quasiquoted live
+declaration were also incorrectly excluded. AI-authored `464a33d8d`
+records the root operand and exact child before pruning and publishes
+the surviving path after compaction. Recording is local to the requesting
+environment. At optimization levels 0, 1 and 2 the marshaled unit must
+match ordinary analysis byte for byte. The compiler and amalgamation
+passed GCC-16 syntax checks. Joint `ec5ed73ef` includes `c6901b44b`
+and passed retention 96/96, standalone 63/63, rounding 47/47, exact
+integer 43/43 and CFA 555/555 normally and in verifier arenas 0 and 1,
+plus ordinary callgraph 265/265. The inline gate skipped at `-O0`.
+
+Follow-up review cleared the C child tracking but identified another
+oracle hazard. A user `when` macro inside the body can expand differently
+from the driver's stock `when` during `eval`. A scalar imported libm
+function was also refused by the restricted identity check. Reproduce
+both with the `body-macro` and `imported-libm` fixtures; require the boxed
+oracle to use the original bytecode without replaying source.
+
+AI-authored `f874afedf` reproduces the two failures on `ec5ed73ef`,
+then uses `asm` on the registered disassembly. It checks the original
+words, constants (including signed zero and exact C function handles),
+arity and environments after assembly. For a captured helper the factory
+loads only proven earlier closures into their original slots. Declared
+extern fallbacks and field intrinsics supply boxed callees even though
+those bodies do not emit separately; omitting this step broke the
+`physics` sample in `test/suite-callgraph.ben`. Never run the whole
+unit to obtain an oracle. This check is independent of the stricter
+inferred-integer fallback certificate. Joint `19b94df29` also contains
+the linked-cost correction. Rebuild with `NATIVE_EXECUTORS=1` and run
+`test/suite-native-standalone-samples.ben`, `test/suite-callgraph.ben`,
+`test/suite-sa-cfa.ben`, the Tier-A focused checks, packaging and
+expanded goldens before the full qualification panels.
 
 `583e03b40` is a comparison point only: normal and GC/heap verifier runs
 each passed 247 suites, 48 examples and 18 barrier mutants. VM-inline,

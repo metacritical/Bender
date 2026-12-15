@@ -329,6 +329,52 @@ The smaller OpenSimplex regression is still above the 3% threshold.
 optimized four-pair commands above in this clean checkout before deciding
 on the table. Keep every build separate from its timed processes.
 
+**AI-authored leaf-owner experiment `856b8df23`.** OpenSimplex performs
+four callable-container reads on the long arm of `contrib`. Each `CALL_1`
+had searched every bound site twice, even in a helper with no children.
+Publish a parent bit only after a successful group bind. Reconstruct the
+mask independently while rechecking every occurrence at drain; reject
+any disagreement before recording. Keep the exact constant-load exclusion
+for floor and the bound-PC search for owners with children.
+
+The ordinary and both verifier runs of the strip, return and VM swap
+targets passed, including a forged leaf mask, 260 floor pairs, 446 full
+compression drains, 381 schedule prefixes, and identical cache counters.
+GCC-16 checked `vm.c`. One forced-continuation `-O0` check pair per row
+matched the `95370977f` profile after normalizing only the checkout path,
+with unchanged generated C and coverage.
+
+| Workload | Profiled instructions, refused → observed | Peak RSS change | Observed / unprofiled instructions |
+|---|---:|---:|---:|
+| OpenSimplex | 38,289,072,759 → 37,650,341,428 (−1.67%) | +0.28% | 96.84× |
+| SHA-256 | 39,763,360,603 → 29,647,362,424 (−25.44%) | +2.05% | 106.02× |
+
+Independent Sol review cleared ordinary API sequences but found that
+clearing the parent bit in a copied batch could admit a `CALL_1` receiver
+substitution at prepare. Drain would reject the batch without recording,
+but prepare must not authorize the substitution either.
+
+**AI-authored correction `1ddd73b23`.** Remove the stored mask. Prepare
+starts with every site eligible and learns a leaf only within one path
+walk. Drain builds its own mask while validating the frame tree. Hide and
+then restore a helper in the same storage: the second walk must reject
+the substitution. Malformed parent links fail before recording. Sol
+review cleared the runtime change. The same four test targets passed
+normally and in both verifier arenas, plus GCC-16. The same `-O0` smoke
+comparison matched the previous normalized profiles, coverage and C:
+
+| Workload | Profiled instructions, refused → observed | Peak RSS change | Observed / unprofiled instructions |
+|---|---:|---:|---:|
+| OpenSimplex | 38,659,685,955 → 38,200,889,433 (−1.19%) | 0.00% | 99.14× |
+| SHA-256 | 40,079,148,879 → 29,926,969,901 (−25.33%) | +0.13% | 110.77× |
+
+`fe57fb266` strengthens the oversized-site control: first accept the
+intact event tree, then refuse it with only the site count changed.
+Strip shadow passed normally and under both verifier arenas. Run the
+optimized four-pair panels at this tip as well as `8b7922711`.
+These measurements compare two profiling paths, not parity with
+unprofiled execution. Production admission remains closed.
+
 ### Rerun
 
 ```sh
