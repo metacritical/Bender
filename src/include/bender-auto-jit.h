@@ -15,6 +15,9 @@ BENDER_API void bender_execmem_forbid(void);
     (defined(BENDER_JIT_REQUIRE_X86) && !defined(BENDER_DIRECT_X86))
 #error Explicit direct JIT backend does not match the target ABI or JIT policy
 #endif
+#if defined(BENDER_JIT_REQUIRE_ARM64) || defined(BENDER_JIT_REQUIRE_X64) || defined(BENDER_JIT_REQUIRE_X86)
+#define AJ_REQUIRE_DIRECT 1
+#endif
 
 #ifdef BENDER_DIRECT_JIT
 #include <pthread.h>
@@ -44,8 +47,13 @@ BENDER_API void bender_execmem_forbid(void);
 
 /* Private static-runtime seam. Definitions and VM frames are borrowed only
  * for this synchronous invocation; no descriptor or pointer is published. */
+#ifdef AJ_REQUIRE_DIRECT
+BENDER_API int bender_auto_jit_bind_direct(BenderBuildConfig, size_t, size_t,
+                                          int (*entry)(BenderFuncDef *, Bender *));
+#else
 BENDER_API void bender_auto_jit_bind(BenderBuildConfig, size_t, size_t,
                                      int (*entry)(BenderFuncDef *, Bender *));
+#endif
 BENDER_API int bender_execmem_seal(void *, size_t);
 
 enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256 };
@@ -284,9 +292,19 @@ static void bender_auto_jit_start(void) {
     if (mode && (!strcmp(mode, "0") || !strcmp(mode, "off"))) return;
     aj_owner = pthread_self();
     const char *report = getenv("BENDER_JIT_REPORT");
-    if (report && !strcmp(report, "1")) { aj_reporting = 1; atexit(aj_report); }
+    int report_enabled = report && !strcmp(report, "1");
+    if (report_enabled) aj_reporting = 1;
+#ifdef AJ_REQUIRE_DIRECT
+    if (!bender_auto_jit_bind_direct(bender_config_current(), sizeof(BenderFuncDef),
+                                    offsetof(BenderFuncDef, bytecode), aj_enter)) {
+        fprintf(stderr, "Explicit direct JIT backend %s rejected by the linked runtime\n", AJ_BACKEND);
+        exit(EXIT_FAILURE);
+    }
+#else
     bender_auto_jit_bind(bender_config_current(), sizeof(BenderFuncDef),
                          offsetof(BenderFuncDef, bytecode), aj_enter);
+#endif
+    if (report_enabled) atexit(aj_report);
 #if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
     const char *loops = getenv("BENDER_JIT_LOOPS");
     if (loops && !strcmp(loops, "1")) {

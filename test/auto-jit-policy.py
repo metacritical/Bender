@@ -1,4 +1,5 @@
 """AI-authored actual compilation, fallback, and hard-off artifact checks."""
+import argparse
 import os
 from pathlib import Path
 import platform
@@ -12,16 +13,60 @@ VM = ROOT / "build/bender"
 SRC = ROOT / "test/fixtures/auto-jit.ben"
 
 
-def main(out):
+def check_linked_policy(out, cc, call):
+    flags = [*cc, "-O2", "-std=c99", "-Isrc/include", "-Isrc/conf"]
+    fixture = "test/c/test-direct-jit-link.c"
+    auto = out / "auto.o"
+    explicit = out / "explicit.o"
+    call([*flags, "-c", fixture, "-o", auto])
+    call([*flags, "-DTEST_EXPLICIT_DIRECT", "-c", fixture, "-o", explicit])
+
+    def link(launcher, runtime):
+        exe = out / f"{launcher.stem}-{runtime.stem}"
+        call([*cc, launcher, runtime, "-lpthread", "-o", exe])
+        return exe
+
+    runtime = out / "direct.o"
+    call([*flags, "-c", "src/core/execmem.c", "-o", runtime])
+    auto_exe = link(auto, runtime)
+    call([auto_exe, "bound"])
+    call([auto_exe, "forbid"])
+    exe = link(explicit, runtime)
+    call([exe, "bound"])
+    call([exe, "unbound"], BENDER_JIT="off")
+    try:
+        call([exe, "forbid"])
+    except subprocess.CalledProcessError as err:
+        assert err.returncode == 1 and "rejected by the linked runtime" in err.stderr, err
+    else:
+        raise AssertionError("explicit startup accepted a refused binding")
+
+    for name, policy in (("no-jit", "-DBENDER_NO_JIT"), ("fast-math", "-ffast-math")):
+        runtime = out / (name + ".o")
+        call([*flags, policy, "-c", "src/core/execmem.c", "-o", runtime])
+        call([link(auto, runtime), "unbound"])
+        try:
+            link(explicit, runtime)
+        except subprocess.CalledProcessError as err:
+            assert "bender_auto_jit_bind_direct" in err.stderr, err.stderr
+        else:
+            raise AssertionError("explicit launcher linked with " + policy + " runtime")
+    print("linked runtime acceptance, explicit refusal, and auto fallback passed")
+
+
+def main(out, linked_only):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_NO_PROFILE="1",
                BENDER_JIT_REPORT="1", XDG_CACHE_HOME=str(out / "cache"))
 
     def call(cmd, **extra):
         return subprocess.run(cmd, cwd=ROOT, env={**env, **extra}, capture_output=True,
-                              text=True, check=True, timeout=120)
+                              stdin=subprocess.DEVNULL, text=True, check=True, timeout=120)
 
     cc = shlex.split(os.environ.get("CC", "cc"))
+    check_linked_policy(out, cc, call)
+    if linked_only:
+        return
     for case in ["test-auto-jit", "test-auto-jit-race", "test-direct-loop"]:
         call([*cc, "-O2", "-std=c99", "-ffp-contract=off", "-frounding-math",
               "-Isrc/include", "-Isrc/conf", f"test/c/{case}.c", "build/libbender.a",
@@ -95,7 +140,11 @@ def main(out):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linked-only", action="store_true",
+                        help="run the standalone launcher/runtime linkage check without a built Bender")
+    args = parser.parse_args()
     if platform.system() not in {"Darwin", "Linux"}:
         raise SystemExit("direct JIT checks require a supported desktop build")
     with tempfile.TemporaryDirectory(prefix="bender-auto-jit-") as tmp:
-        main(Path(tmp))
+        main(Path(tmp), args.linked_only)

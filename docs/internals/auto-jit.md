@@ -19,7 +19,7 @@ bender --aot app.ben --native --pgo "training-args" --no-jit -o app
 
 | AOT option | How residual code is compiled | Runtime dependency |
 |---|---|---|
-| `--jit=auto` (default), `--jit=arm64`, `--jit=x86_64`, `--jit=x86` | Emit instructions directly for the target ABI. Explicit selectors fail compilation on an incompatible target. | None |
+| `--jit=auto` (default), `--jit=arm64`, `--jit=x86_64`, `--jit=x86` | Emit instructions directly for the target ABI. Explicit selectors require a compatible launcher target and a direct-JIT-capable linked runtime. | None |
 | `--jit=tinycc --jit-tcc-lib /absolute/path/libtcc.a` | Emit a small freestanding C unit and compile/relocate it in-process with `libtcc`. | None external; the archive is linked into the app |
 | `--jit=clang` | Emit the same C unit, launch `/usr/bin/clang`, build a temporary dylib, then load it in the app. | Apple Clang and a usable Xcode toolchain |
 | `--no-jit` | No runtime compiler and no Bender executable-memory FFI. | None |
@@ -32,6 +32,14 @@ separate `bender-jit` Clang harness still covers a broader numeric subset
 including bounded reductions. None of these selectors rewrites code already
 compiled by AOT. `BENDER_JIT=off` disables the selected tier for an individual
 execution; it does not let an environment variable replace the selected backend.
+An explicit direct launcher fails to link against a runtime compiled without the
+direct tier. If the linked runtime refuses its VM binding at startup, the launcher
+reports an error before running the app. Auto still falls back to the VM.
+
+Run the AI-authored linked-policy regression with
+`python3 -I test/auto-jit-policy.py --linked-only` on a supported desktop target.
+It uses the host C compiler (`CC`, default `cc`) and does not need a Bender build.
+The same regression runs as part of `make test-direct-jit`.
 
 Build the tested static TinyCC version with:
 

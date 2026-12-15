@@ -64,9 +64,11 @@ BENDER_API void bender_auto_jit_bind_loop(BJEntry owner, BJLoop loop) {
 }
 #endif
 
-BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
-                                     int (*entry)(BenderFuncDef *, Bender *)) {
 #ifdef BENDER_DIRECT_JIT
+/* This symbol exists only in a direct-capable runtime. Explicit launchers
+ * require it, even when runtime options skip JIT startup for a particular run. */
+BENDER_API int bender_auto_jit_bind_direct(BenderBuildConfig c, size_t def_size, size_t pc_offset,
+                                          int (*entry)(BenderFuncDef *, Bender *)) {
     if (entry && bender_execmem_permitted() && c.major == BENDER_VERSION_MAJOR &&
         c.minor == BENDER_VERSION_MINOR && c.patch == BENDER_VERSION_PATCH &&
         c.bits == BENDER_CURRENT_CONFIG_BITS && def_size == sizeof(BenderFuncDef) &&
@@ -74,7 +76,16 @@ BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_
         BJEntry empty = NULL;
         __atomic_compare_exchange_n(&execmem_compiler, &empty, entry, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
         bender_execmem_init_vm();
+        return bender_vm.auto_jit_entry == entry;
     }
+    return 0;
+}
+#endif
+
+BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
+                                     int (*entry)(BenderFuncDef *, Bender *)) {
+#ifdef BENDER_DIRECT_JIT
+    (void)bender_auto_jit_bind_direct(c, def_size, pc_offset, entry);
 #else
     (void)c; (void)def_size; (void)pc_offset; (void)entry;
 #endif
