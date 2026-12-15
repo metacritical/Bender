@@ -25,6 +25,12 @@ Choose the cheapest model that can do the task safely. This applies to every del
 - Review before integrating. Inspect ancestry and unique changes, including patch-equivalent or already superseded work. Prefer a fast-forward for a fully qualified descendant; use selective cherry-picks or a reviewed merge for divergent histories. Test the actual integrated result. Preserve nonmergeable, private, unverified, or deliberately divergent work with an explicit disposition and a recovery location instead of blindly merging it. Do not bypass correctness or benchmark gates to empty a branch.
 - Reconcile before cleanup: check committed ancestry or equivalent patches on `master`, plus the worktree's staged, unstaged, and untracked files and any ignored artifacts required for recovery. Verify the destination commit(s), and report each item as integrated, already equivalent, intentionally preserved, or blocked. Never delete a branch or remove a worktree just because its agent exited or its name looks stale. Do not force, reset, stash, delete, or publish unrelated work without authorization.
 
+## Reproducible test suites
+
+- Commit every new test suite, regression case, runner, and required fixture or deterministic fixture generator with the change it verifies. This applies to all agents and delegated work. Temporary directories may hold generated inputs, logs, and binaries, never the only copy of a test or its dependencies.
+- Include ordinary regressions in `make test` (`test/suite*.ben` is discovered automatically). For specialized checks that require particular hardware, tools, or substantial resources, provide a tracked Make target and document its prerequisites and exact rerun command.
+- Before integration, verify that the proposed commit contains the test sources and dependencies and that the documented command runs from a clean checkout without private files. Report the command and outcome in the handoff. A saved pass log alone is insufficient.
+
 ## Code organization
 
 - File size targets: aim for 500 lines or fewer per source file; 1,000 lines is the ceiling. A file that grows past 1,000 lines must be refactored by splitting it into cohesive modules, each 1,000 lines or fewer (500 or fewer preferred), which the original includes or imports. Existing files over the ceiling are refactored as scheduled work, one at a time, with the same behavior-preservation proof as any split.

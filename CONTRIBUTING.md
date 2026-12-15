@@ -22,11 +22,15 @@ follow the below guidelines. Not all changes will be merged, and some pull reque
 may require changes before being merged.
 
 * Include a description of the changes.
-* If there are changes to the compiler or the language, please include tests in the test folder.
-  The test suites are not organized in any particular way now, so simply add your tests
-  to one of the test suite files (test/suite0.ben, test/suite1.ben, etc.). You can
-  run tests with `make test`. If you want to add a new test suite, simply add a file to
-  the test folder and make sure it is run when`make test` is invoked.
+* Include tests for compiler and language changes. Commit every new suite, regression
+  case, runner, and required fixture or deterministic fixture generator with the change
+  it verifies. Anyone must be able to rerun it from a clean checkout without files
+  from the original author's machine.
+* Add ordinary regressions to an existing suite or create `test/suite-<name>.ben`.
+  `make test` discovers `test/suite*.ben` automatically. Wire other ordinary tests
+  into `make test` explicitly. For checks requiring special hardware, tools, or
+  substantial resources, provide a tracked Make target and document the prerequisites
+  and rerun command. Verify the command before submitting.
 * Be consistent with the style. For C this means follow the indentation and style in
   other files (files have MIT license at top, 4 spaces indentation, no trailing
   whitespace, cuddled brackets, etc.) Use `make format` to automatically format your C code with
