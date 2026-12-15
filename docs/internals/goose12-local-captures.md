@@ -108,21 +108,11 @@ fiber and GC roots, shared writes, and compiler optimization ordering.
 
 ## Reproduce
 
-From the repository root on macOS, with Apple Clang and the `bender` executable
-and `bender.h` from the same build directory:
+From a clean checkout on macOS with Apple Clang and Make:
 
 ```sh
-build=/private/tmp/bender-cluster2/build
-scratch=$(mktemp -d "${TMPDIR%/}/local-capture-audit.XXXXXX")
-clang -std=c99 -O2 -Wall -Wextra -Werror -bundle -undefined dynamic_lookup \
-  -I "$build" tools/local-capture-audit.c -o "$scratch/audit.so"
-
-export BENDER_NO_PROFILE=1
-"$build/bender" test/suite-local-captures.ben </dev/null
-BENDER_LOCAL_CAPTURE_AUDIT="$scratch/audit.so" \
-  "$build/bender" test/suite-local-captures.ben </dev/null
-BENDER_LOCAL_CAPTURE_AUDIT="$scratch/audit.so" \
-  "$build/bender" test/local-capture-census.ben </dev/null
+make -j4 NATIVE_EXECUTORS=1 test-local-capture-audit
+BENDER_NO_PROFILE=1 ./build/bender test/suite-local-captures.ben </dev/null
 ```
 
 The ordinary suite passed **13/13** assertions. It covers identity, two
@@ -134,8 +124,6 @@ unused edge, fail-closed limits, and byte-identical marshaling before and
 after inspection. The focused compile, asm, debug, fiber-capture, marsh and
 hinted-export suites also passed using the prebuilt CLI.
 
-`make test` already discovers the ordinary suite. If the integration owner
-wants the specialized checks in the build, add an opt-in Make target to
-compile the probe against the generated header and run the probe suite and
-census. The probe does not belong in the compiler build, amalgamation, or
-installed tools. No production rebuild or full suite was run for this audit.
+`make test` discovers the ordinary suite. The specialized target builds a
+diagnostic module against the generated header and runs the probe suite and
+census. The module is not installed.

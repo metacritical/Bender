@@ -1891,6 +1891,16 @@ test-game-work-policy:
 	$(PYTHON) -B bench/benchmarksgame/test_game_work_policy.py
 
 # AI-authored stock micro, Game, and extended row coverage (no timing).
+.PHONY: test-local-capture-audit
+test-local-capture-audit: $(BENDER_TARGET) build/bender.h
+	@test "$(UNAME)" = Darwin && test -z "$(RUN)" || { echo 'requires a macOS host build' >&2; exit 1; }
+	$(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -bundle -undefined dynamic_lookup \
+		-Ibuild tools/local-capture-audit.c -o build/local-capture-audit.so
+	@for script in test/suite-local-captures.ben test/local-capture-census.ben; do \
+		BENDER_NO_PROFILE=1 BENDER_LOCAL_CAPTURE_AUDIT="$(CURDIR)/build/local-capture-audit.so" \
+			./$(BENDER_TARGET) $$script </dev/null || exit 1; \
+	done
+
 .PHONY: test-panel-clang-pgo check-panel-clang-pgo
 test-panel-clang-pgo:
 	$(PYTHON) -B -m unittest discover -s bench/micro/panel -p clang_pgo_test.py
