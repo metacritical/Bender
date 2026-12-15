@@ -113,8 +113,9 @@
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
   (out "NfCtx nfctx_; NfCtx *cx = &nfctx_; Bender *s;")
   (out tag "_entries++;")
-  (out "if (!bender_native_frame_enter" (if sensitive "_gc" "")
-       "(cx, f, BENDER_NATIVE_FRAME_VERSION, (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
+  (out "if (!bender_native_frame_enter(cx, f, "
+       (if sensitive "BENDER_NATIVE_FRAME_GC_VERSION" "BENDER_NATIVE_FRAME_VERSION")
+       ", (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
   (out "s = f->data + f->frame;")
   (out (gen-exit/prologue :xep (ictx :defer-pc)))
   (out "switch (*pc - d->bytecode) {")

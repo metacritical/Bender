@@ -14,13 +14,30 @@ fixture=test/fixtures/native-record-light-gc.ben
 export BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_QUANTUM_REFILL=0
 export BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_RECURSIVE=0
 
+record_cc() {
+    "${CC:-cc}" -std=c99 ${CFLAGS:--O2} -UNDEBUG -fno-fast-math -ffp-contract=off \
+        -DBENDER_NATIVE_EXECUTORS -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core \
+        "$@" </dev/null
+}
+
 "$runtime/bender" --no-jit "$tools/callgraph.ben" "$fixture" \
     --emit-native-lib "$root/generated" </dev/null >"$root/emit.log" 2>&1 ||
     { cat "$root/emit.log" >&2; exit 1; }
 
+set --
+if [ "$(uname -s)" = Darwin ]; then
+    set -- -framework Metal -framework Foundation -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph
+fi
 if [ "$tools" = tools ]; then
-    grep -q 'bender_native_frame_enter_gc(cx,' "$root/generated/native.c"
     grep -q 'if (nf_return_checkpoint(cx)) s = f->data + f->frame;' "$root/generated/native.c"
+    awk '/^if \(!bender_native_frame_enter.*BENDER_NATIVE_FRAME_GC_VERSION/ && !found++ { print }
+         END { exit !found }' "$root/generated/native.c" >"$root/frame-entry.inc"
+    record_cc -Werror=implicit-function-declaration "-DNATIVE_FRAME_ENTRY_C=\"$root/frame-entry.inc\"" \
+        test/native-record-light-abi.c -o "$root/against-abi4"
+    "$root/against-abi4" </dev/null
+    record_cc test/native-record-light-abi.c "$runtime/libbender.a" -lm -lpthread -ldl "$@" \
+        -o "$root/against-current"
+    "$root/against-current" </dev/null
 fi
 
 # Test-only witness for actual generated internal entries. A descriptor
@@ -30,7 +47,7 @@ awk '{ print }
     print "if (record_light_iep_probe) record_light_iep_probe(cx, d);"
   }' "$root/generated/native.c" > "$root/witness.c"
 
-set -- "-DNATIVE_EXECUTOR_C=\"$root/witness.c\""
+set -- "$@" "-DNATIVE_EXECUTOR_C=\"$root/witness.c\""
 for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     INDEX:index-before-store CALL:call-before-store INTO:call-into-store \
     PUSH_INTO:push-into-store LEAF:next-field-value \
@@ -56,11 +73,7 @@ for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     fi
 done
 
-if [ "$(uname -s)" = Darwin ]; then
-    set -- "$@" -framework Metal -framework Foundation -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph
-fi
-"${CC:-cc}" -std=c99 ${CFLAGS:--O2} -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS \
-    -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core "$@" \
+record_cc "$@" \
     test/native-record-light-gc.c "$runtime/libbender.a" -lm -lpthread -ldl \
-    -o "$root/check" </dev/null
+    -o "$root/check"
 "$root/check" "$fixture" </dev/null

@@ -782,7 +782,9 @@ The tests in §8.3 include the following comparisons:
 #### Light-frame checkpoint cost (AI-authored)
 
 Record-sensitive light entries use frame ABI 5 to acquire addresses of
-the current VM's pressure fields. Each existing checkpoint reads them
+the current VM's pressure fields. They pass the GC-view version to the
+original `bender_native_frame_enter` symbol so mixed ABIs can link and fall
+back before touching the context. Each existing checkpoint reads the fields
 live, with the same major, scoped-minor and global-minor tests as
 `maybe_collect` (`src/include/bender-native-gc-gate.h`). Pressure-oracle
 builds use the original runtime probes. The emitter still hands a due
@@ -791,11 +793,13 @@ poll ordering on call entry. On return it publishes the value at the
 caller's saved `CALL`, then reloads the stack after any collection.
 
 The focused differential is in `test/suite-native-record-light-gc.sh`.
+It also checks a current emitted entry against the ABI 4 entry contract and
+an ABI 4 context against the current runtime.
 With an executor-enabled runtime built at `-O0`, run:
 
 ```sh
 mkdir -p build/record-check
-BENDER_AOT_TEST_ROOT="$PWD/build/record-check" CFLAGS=-O0 \
+BENDER_AOT_TEST_ROOT="$PWD/build/record-check" CFLAGS='-O0 -DNDEBUG' \
   timeout 40s sh test/suite-native-record-light-gc.sh </dev/null
 ```
 

@@ -45,6 +45,9 @@ extern "C" {
  * (AI-authored, P10 Phase C) adds NfCtx.profilep. Version 5 adds the
  * opt-in view of live GC pressure. */
 #define BENDER_NATIVE_FRAME_VERSION 5u
+/* Use the same entry symbol. A runtime that predates the view refuses this
+ * request on version mismatch before reading or writing the context. */
+#define BENDER_NATIVE_FRAME_GC_VERSION (BENDER_NATIVE_FRAME_VERSION | 0x80000000u)
 BENDER_API uint32_t bender_native_frame_version(void);
 
 /* One depth constant for every platform (decision recorded in the design
@@ -91,7 +94,6 @@ typedef struct NfCtx {
 
 /* Exported runtime half (src/core/native_frame.c). */
 BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t version, uint32_t size);
-BENDER_API int bender_native_frame_enter_gc(NfCtx *cx, BenderFiber *f, uint32_t version, uint32_t size);
 /* AI-authored (P10 Phase C): boundary recording for native frames running
  * during profiling (vm.c). No-ops when profiling is inactive. */
 BENDER_API void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc);

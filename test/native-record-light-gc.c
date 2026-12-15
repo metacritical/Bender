@@ -161,9 +161,10 @@ static const BenderAbstractType observer = {
 static void check_live_gc_view(void) {
     NfCtx cx;
     BenderFiber f = {0};
-    assert(!bender_native_frame_enter_gc(&cx, &f, 4, sizeof(cx)));
-    assert(!bender_native_frame_enter_gc(&cx, &f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx) - 1));
-    assert(bender_native_frame_enter_gc(&cx, &f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
+    assert(!bender_native_frame_enter(&cx, &f, BENDER_NATIVE_FRAME_GC_VERSION, sizeof(cx) - 1));
+    assert(bender_native_frame_enter(&cx, &f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
+    assert(!cx.gc.next_collection);
+    assert(bender_native_frame_enter(&cx, &f, BENDER_NATIVE_FRAME_GC_VERSION, sizeof(cx)));
 #if BENDER_GC_PRESSURE_ORACLE
     assert(!cx.gc.next_collection); /* keep the legacy probes and their hooks */
     const char *oracle = getenv("BENDER_GC_PRESSURE_ORACLE");
@@ -233,7 +234,7 @@ static BenderNativeStep enter(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
         /* Drive the emitted IEP on the actual, already-installed frame
          * without introducing a VM call-entry collection before the test. */
         NfCtx cx;
-        assert(bender_native_frame_enter_gc(&cx, f, BENDER_NATIVE_FRAME_VERSION, sizeof(cx)));
+        assert(bender_native_frame_enter(&cx, f, BENDER_NATIVE_FRAME_GC_VERSION, sizeof(cx)));
         witness.inline_entries++;
         (void)witness.test->inline_body(&cx, d);
         assert(cx.status && cx.exitpc);
