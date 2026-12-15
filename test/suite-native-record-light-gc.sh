@@ -3,7 +3,7 @@
 # NATIVE_EXECUTORS=1 BENDER_RUNTIME_BUILD=/path/to/build BENDER_AOT_TEST_ROOT=/path/to/scratch \
 #   timeout 40s sh test/suite-native-record-light-gc.sh </dev/null
 # Use BENDER_RECORD_LIGHT_GC_TOOLS=/path/to/59cd4b436/tools for the parent failures.
-# BENDER_RECORD_LIGHT_GC_CASE selects nested-growth, array-tail or record-tail.
+# BENDER_RECORD_LIGHT_GC_CASE selects nested-growth, array-tail, array-tail-hop or record-tail.
 set -eu
 : "${BENDER_AOT_TEST_ROOT:?set a private scratch root}"
 root=$(mktemp -d "$BENDER_AOT_TEST_ROOT/native-record-light-gc-XXXXXXXX")
@@ -32,6 +32,7 @@ for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     MKARR:mkarr-before-store LEN_MKARR:len-mkarr-before-store FILLED:filled-before-store \
     GROW_WRITER:nested-growth-writer GROW_MIDDLE:nested-growth-middle GROW_LEAF:nested-growth-leaf \
     ARRAY_WRITER:nested-array-writer ARRAY_TAIL:nested-array-tail \
+    HOP_WRITER:nested-array-hop-writer ARRAY_HOP:nested-array-hop \
     RECORD_WRITER:nested-record-writer RECORD_TAIL:nested-record-tail; do
     label=${entry%%:*}
     name=${entry#*:}
