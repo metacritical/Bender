@@ -8,6 +8,7 @@
 (def- constructors {'mkarr :array 'mktup :tuple 'mkbtp :tuple 'mktab :table})
 (def- loads {'ldn missing 'ldf {:class :bool :key false} 'ldt {:class :bool :key true}})
 (def- reads {'get true 'geti true 'in true 'inim true})
+(def- calls {'call true 'tcall true 'call1 true 'calli true 'callk true})
 
 (defn- literal [v]
   (case (type v)
@@ -50,12 +51,10 @@
     (put fields k (get slots (if (= 'put (ins 0)) (ins 3) (ins 2)) unknown))
     true))
 
-(defn- read-field [out pc slots ins]
-  (def base (get slots (ins 2)))
+(defn- read-field [out pc slots dest base k get?]
   (def fields (get base :fields))
   (unless fields (break false))
-  (def k (key-of slots ins))
-  (def optional (or (= :table (base :class)) (= 'get (ins 0)) (= 'geti (ins 0))))
+  (def optional (or (= :table (base :class)) get?))
   (if (nil? k)
     (do
       # A missing GET returns nil. Strict indexed IN raises instead, so
@@ -63,19 +62,37 @@
       (def candidates (values fields))
       (when optional (array/push candidates missing))
       (put out pc candidates)
-      (put slots (ins 1) unknown)
+      (when dest (put slots dest unknown))
       # An unknown table key may invoke an abstract hash/equality hook.
       (not= :table (base :class)))
     (let [value (get fields k (if optional missing unknown))]
       (put out pc [value])
-      (put slots (ins 1) value)
+      (when dest (put slots dest value))
       true)))
+
+(defn- read-call [out pc d slots pending ins]
+  # call_nonfn delegates one-argument container calls to bender_in.
+  # The superops append their one argument to any existing pending values.
+  (def op (ins 0))
+  (def tail (= op 'tcall))
+  (def pushed (or tail (= op 'call)))
+  (unless (= (length pending) (if pushed 1 0)) (break false))
+  (def base (get slots (if tail (ins 1) (ins 2))))
+  (unless (get base :fields) (break false))
+  (def k (case op
+           'callk ((literal (get (d :constants) (ins 3))) :key)
+           'calli (ins 3)
+           'call1 (get-in slots [(ins 3) :key])
+           ((pending 0) :key)))
+  (array/clear pending)
+  (read-field out pc slots (unless tail (ins 1)) base k false))
 
 (defn reads-by-pc [d]
   (def code (d :bytecode))
   (def out @{})
   # Refuse branches anywhere, including backedges into the prefix.
-  (when (or (not (some |(reads ($ 0)) code))
+  (when (or (not (some |(constructors ($ 0)) code))
+            (not (some |(or (reads ($ 0)) (calls ($ 0))) code))
             (some |(string/has-prefix? "jmp" ($ 0)) code))
     (break out))
   (def slots @{})
@@ -98,7 +115,10 @@
         (put slots dest shape)
         (array/clear pending))
       (or (= op 'put) (= op 'puti)) (unless (update-field slots ins) (break))
-      (reads op) (unless (read-field out pc slots ins) (break))
-      # Includes calls, mutable scratch storage, captures and spreads.
+      (reads op)
+      (unless (read-field out pc slots dest (get slots (ins 2)) (key-of slots ins)
+                          (or (= op 'get) (= op 'geti))) (break))
+      (calls op) (unless (read-call out pc d slots pending ins) (break))
+      # Includes mutable scratch storage, captures and spreads.
       (break)))
   out)

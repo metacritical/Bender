@@ -127,4 +127,18 @@
 (check-read "callee-escape" "(let [a @[1]] (array/push a :x) (get a 1))" ":x :x" :top)
 (check-read "branch-join" "(get (if (= k 0) @[1] @[:x]) 0)" "1 :x" :top)
 
+# Callable containers use IN semantics. A prior write or call may have
+# changed the layout even when the original allocation site is known.
+(check-read "callk-miss" "(let [a @{:x k} x (a :absent)] x)" "nil nil" @[:nil] true)
+(check-read "callk-hit" "(let [a @{:x k} x (a :x)] x)" "0 4" @[:number] true)
+(check-read "calli-hit" "(let [a @[k :v] x (a 1)] x)" ":v :v" @[:keyword] true)
+(check-read "call1-union" "(let [a @{0 :x 4 8} x (a k)] x)" ":x 8" @[:keyword :nil :number])
+(check-read "tail-table" "(let [a @{:x k}] (a :x))" "0 4" @[:number] true)
+(check-read "tail-array" "(let [a @[k :x]] (a 0))" "0 4" @[:number] true)
+(check-read "calli-hole" "(let [a @[k]] (put a 3 2) (def x (a 2)) x)" "nil nil" :top)
+(check-read "calli-escape" "(let [a @[k]] (array/push a :x) (def x (a 1)) x)" ":x :x" :top)
+(check-read "unknown-construction" "(get @{k 1} 4)" "nil 1" :top)
+(check-read "nested-read" "(let [a @[k] xs @[a] b (xs 0)] (put b 0 :x) (get a 0))"
+            ":x :x" @[:keyword] true)
+
 (end-suite)

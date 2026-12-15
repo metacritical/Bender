@@ -1,8 +1,7 @@
 # tools/sa-types.ben -- AI-authored S2 diagnostics (Stage 2).
 # Part 1 (census): summarize tools/infer.ben verdicts in Tier-A refusal
 # classes. Part 2 (powerset): flow-insensitive per-slot type SETS beside
-# infer (design docs/internals/static-analysis-design.md section 5,
-# constants, params via call sites, returns, captures and container sites).
+# infer, with per-PC local container reads (design section 5).
 # Diagnostics only: imported after native emission. The P7 snapshot also
 # reads the powerset under BENDER_FACTS_REPORT.
 (import ./callgraph-state :prefix "")
@@ -55,12 +54,7 @@
 (def- st-ret @{})    # defid -> set of classes
 (def- st-rettop @{})
 (def- st-cells @{})  # "owner:env:slot" -> pipelined set (captures)
-(def- st-cellsites @{})
 (def- st-celltop @{})
-(def- st-elem @{})   # site -> set of element classes
-(def- st-elemtop @{})
-(def- st-sites @{})  # "def:slot" -> set of allocation sites
-(def- st-sitetop @{})
 (def- st-parent @{})
 (def- st-box @{:changed false :rounds 0 :incomplete false})
 (var- st-done false)
@@ -109,7 +103,6 @@
   (unless (get m key) (put m key true) (put st-box :changed true)))
 
 (defn- st-slotset [did slot] (get st-sets (st-key did slot)))
-(defn- st-sites-of [did slot] (get st-sites (st-key did slot)))
 
 (defn- st-parent-build []
   (when (empty? st-parent)
@@ -193,8 +186,7 @@
           (or (nil? arg) (= arg :top)) (st-topify st-top key)
           (keyword? arg) (st-add st-sets key arg)
           (get st-top (st-key caller arg)) (st-topify st-top key)
-          true (do (st-union st-sets key (st-slotset caller arg))
-                   (st-union st-sites key (st-sites-of caller arg))))))))
+          true (st-union st-sets key (st-slotset caller arg)))))))
 
 (defn- st-num-singleton? [did slot]
   (let [s (st-slotset did slot)]
@@ -256,25 +248,6 @@
       (put j 0 (- (j 0) 1)))
     (found 0)))
 
-(defn- st-elem-add [did cslot vslot]
-  (let [sites (st-sites-of did cslot)]
-    (if (or (nil? sites) (empty? sites))
-      (st-topify st-sitetop (st-key did cslot))
-      (eachp [s v] sites
-        (st-union st-elem s (st-slotset did vslot))
-        (when (get st-top (st-key did vslot)) (st-topify st-elemtop s))))))
-
-(defn- st-elem-read [did base dest]
-  (let [sites (st-sites-of did base) base-key (st-key did base)]
-    # A tvec read has kind/op-specific semantics. It cannot be inferred
-    # from writes to a boxed array that happened to occupy the same slot.
-    (if (or (nil? sites) (empty? sites) (get st-sitetop base-key) (get st-top base-key)
-            (get (st-slotset did base) :core/tvec))
-      (st-topify st-top (st-key did dest))
-      (eachp [s v] sites
-        (st-union st-sets (st-key did dest) (get st-elem s))
-        (when (get st-elemtop s) (st-topify st-top (st-key did dest)))))))
-
 (defn- st-call [id d pc ins cmap]
   (let [sop (ins 0)
         sup (get call-superops sop)
@@ -294,37 +267,22 @@
                true (st-pending-from d (- pc 1) 0 @[]))]
     (cond
       (and dest (st-callee-is-ctor id d pc callee))
-      (do (st-add st-sets (st-key id dest) :record)
-          (let [site (string "site:ctor:" id ":" pc)
-                pend (st-pending-from d (- pc 1) 0 @[])]
-            (st-add st-sites (st-key id dest) site)
-            (if (= pend :spread)
-              (st-topify st-elemtop site)
-              (each s pend
-                (st-union st-elem site (st-slotset id s))
-                (when (get st-top (st-key id s)) (st-topify st-elemtop site))))))
+      (st-add st-sets (st-key id dest) :record)
       (and cn (= cn "record/define"))
       (st-add out-sets out-key :function)
       cn
       (let [rc (get st-numret cn) cc (get st-ctors cn)]
         (if (or cc rc)
           (st-add out-sets out-key (or cc rc))
-          (st-topify out-top out-key))
-        (when (and dest cc (not= cc :core/tvec))
-          (st-add st-sites out-key (string "site:core:" id ":" pc))))
+          (st-topify out-top out-key)))
       # Name resolution alone cannot disambiguate mutable bindings. Use S1
       # only to rule out walk edges, never to add new S2 targets.
       (and (number? wid) (= wid (get (cfa/sa-singletons id) pc)))
       (do (st-bind id wid args)
           (st-union out-sets out-key (get st-ret wid))
           (when (get st-rettop wid) (st-topify out-top out-key)))
-      (and dest (not (number? wid))
-           (let [cs (st-slotset id callee)]
-             (and cs (not (get st-top (st-key id callee)))
-                  (= 1 (length args))
-                  (all (fn [c] (or (= c :record) (= c :array) (= c :tuple) (= c :table)))
-                       (keys cs)))))
-      (st-elem-read id callee dest)
+      # A flow-insensitive union of values stored at an allocation site
+      # misses holes created by growth, table misses and escaped writes.
       true (st-topify out-top out-key))))
 
 (defn- st-read [id dest candidates]
@@ -365,45 +323,31 @@
                 (when (and (= 4 (length e)) (= :upvalue (e 0)))
                   (let [ck (st-cell-key cid (e 1) (e 2))]
                     (st-union st-cells ck (st-slotset id (e 2)))
-                    (st-union st-cellsites ck (st-sites-of id (e 2)))
                     (when (get st-top (st-key id (e 2))) (st-topify st-celltop ck))))))))
       (= op 'ldu)
       (let [ck (st-cell-key id (ins 2) (ins 3))]
         (st-union st-sets (st-key id (ins 1)) (get st-cells ck))
-        (st-union st-sites (st-key id (ins 1)) (get st-cellsites ck))
         (when (get st-celltop ck) (st-topify st-top (st-key id (ins 1)))))
       (= op 'movn)
       (do (st-union st-sets (st-key id (ins 1)) (st-slotset id (ins 2)))
-          (st-union st-sites (st-key id (ins 1)) (st-sites-of id (ins 2)))
           (when (get st-top (st-key id (ins 2))) (st-topify st-top (st-key id (ins 1)))))
       (= op 'movf)
       (do (st-union st-sets (st-key id (ins 2)) (st-slotset id (ins 1)))
-          (st-union st-sites (st-key id (ins 2)) (st-sites-of id (ins 1)))
           (when (get st-top (st-key id (ins 1))) (st-topify st-top (st-key id (ins 2)))))
       (or (= op 'mkarr) (= op 'mktup) (= op 'mktab) (= op 'mkbtp) (= op 'mkscr))
-      (do (st-add st-sets (st-key id (ins 1))
-                  (cond (or (= op 'mkarr) (= op 'mkscr)) :array (= op 'mktab) :table true :tuple))
-          (def site (string "site:" id ":" pc))
-          (st-add st-sites (st-key id (ins 1)) site)
-          (let [pend (st-pending-from d (- pc 1) 0 @[])]
-            (if (= pend :spread)
-              (st-topify st-elemtop site)
-              (each s pend
-                (st-union st-elem site (st-slotset id s))
-                (when (get st-top (st-key id s)) (st-topify st-elemtop site))))))
+      (st-add st-sets (st-key id (ins 1))
+              (cond (or (= op 'mkarr) (= op 'mkscr)) :array (= op 'mktab) :table true :tuple))
       (= op 'mkbuf) (st-add st-sets (st-key id (ins 1)) :buffer)
       (= op 'mkstr) (st-add st-sets (st-key id (ins 1)) :string)
       (= op 'mkstu) (st-add st-sets (st-key id (ins 1)) :struct)
-      (= op 'put) (st-elem-add id (ins 1) (ins 3))
-      (= op 'puti) (st-elem-add id (ins 1) (ins 2))
-      (= op 'putin) (st-topify st-sitetop (st-key id (ins 1)))
+      (or (= op 'put) (= op 'puti) (= op 'putin)) nil
       (= op 'setu)
       (let [ck (st-cell-key id (ins 2) (ins 3))]
         (st-union st-cells ck (st-slotset id (ins 1)))
-        (st-union st-cellsites ck (st-sites-of id (ins 1)))
         (when (get st-top (st-key id (ins 1))) (st-topify st-celltop ck)))
+      (get reads pc) (st-read id (unless (= op 'tcall) (ins 1)) (reads pc))
       (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
-      (st-read id (ins 1) (get reads pc []))
+      (st-topify st-top (st-key id (ins 1)))
       (= op 'cmp) (st-add st-sets (st-key id (ins 1)) :number)
       (get st-eq-ops op) (st-add st-sets (st-key id (ins 1)) :bool)
       (get st-cmp-ops op)

@@ -444,10 +444,16 @@ An unknown index into `@[k]` admits both. Indexed `in` raises on a miss,
 whereas a table `in` can return nil. A `ret` immediately after a read uses
 that result rather than older occupants of its slot.
 
-All branches, unknown writes, spreads, escapes through calls, and scratch
-reuse prevent a closed-read claim. Unmodeled direct reads widen to TOP.
-Call-shaped accesses still use the earlier element census; neither it nor
-these local snapshots prove general CFG, interprocedural or escaped shapes.
+`callk`, `calli`, `call1`, `call` and `tcall` use the same field snapshots
+as `in` only for a proven fresh container with exactly one argument.
+The old flow-insensitive site union could report `:number` for `(a 2)`
+after `(put a 3 2)` on a one-element numeric array. That store grows
+the array and fills the intervening positions with nil. The new analysis
+refuses that shape rather than treating stored values as exhaustive.
+
+Branches, unknown writes, spreads, escapes through calls and scratch
+reuse prevent a closed-read claim. Unmodeled container reads widen to
+TOP. General CFG, interprocedural and escaped shapes are still open.
 The VM comparisons live in `test/suite-sa-types.ben`.
 
 With `BENDER_SA_TYPES_REPORT=1`, the `sa-types2` summary separates
