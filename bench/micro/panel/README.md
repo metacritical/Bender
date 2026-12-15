@@ -203,15 +203,14 @@ Run from the repository root. The Python regression uses generated fixtures and
 requires no compiler, benchmark executable, or prior panel data.
 
 ```sh
-python3 -B -m unittest discover -s bench/micro/panel -p test_pgo.py
+make test-panel-pgo
 ```
 
 For actual qualification, build `build/bender` and its native library with `make`
 and have `cc` on `PATH`. Run the cold and trained arms together:
 
 ```sh
-bench/micro/bench-all --suites extended --smoke --no-build-bender \
-  --langs bender-aot-native,bender-aot-native-pgo --out "${TMPDIR:-/tmp}/p8-smoke"
+make NATIVE_EXECUTORS=1 bench-panel-pgo-smoke ARGS="--out build/p8-smoke"
 ```
 
 Smoke trains with the manifest's check-size arguments and sets the minimum call

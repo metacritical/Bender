@@ -755,7 +755,10 @@ test-benchmark-build-cleanup:
 .PHONY: test-idiomatic-runner check-idiomatic bench-idiomatic
 test-idiomatic-runner:
 	$(PYTHON) -B bench/micro/extended/test_idiomatic_compare.py
-test-parallel-group: test-idiomatic-runner
+.PHONY: test-panel-pgo bench-panel-pgo-smoke
+test-panel-pgo:
+	$(PYTHON) -B -m unittest discover -s bench/micro/panel -p test_pgo.py
+test-parallel-group: test-idiomatic-runner test-panel-pgo
 
 # This fixture requires an external watchdog to verify natural clean exit.
 .PHONY: test-lane-stop
@@ -1936,6 +1939,10 @@ test-matrix-fill: $(BENDER_TARGET)
 # targets below rebuild them in the requested mode instead of trusting a
 # leftover archive from another mode.
 NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+
+bench-panel-pgo-smoke: $(NATIVE_TEST_RUNTIME)
+	sh bench/micro/bench-all --suites extended --smoke --no-build-bender \
+		--langs bender-aot-native,bender-aot-native-pgo $(ARGS)
 
 check-idiomatic bench-idiomatic: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/micro/extended/idiomatic-compare.py "$(CURDIR)" \
