@@ -147,7 +147,13 @@ BENDER_API int bender_native_edge_call(BenderFiber *f, Bender callee, int32_t ar
         if (!bender_native_ret_pop_deferred(f, &npc)) return EDGE_STOP;
         /* Step 3: JOP_RETURN's GC check, the committed CALL still visible
          * to the collector, then the caller's resume PC. */
+#ifdef BENDER_NATIVE_EDGE_RETURN_GC_HOOK
+        BENDER_NATIVE_EDGE_RETURN_GC_HOOK(f, 0);
+#endif
         bender_native_maybe_collect();
+#ifdef BENDER_NATIVE_EDGE_RETURN_GC_HOOK
+        BENDER_NATIVE_EDGE_RETURN_GC_HOOK(f, 1);
+#endif
         if (!bender_native_defers_pc(f)) bender_fiber_frame(f)->pc = npc;
         *io_pc = npc;
         *out_step = BENDER_NATIVE_FRAME;

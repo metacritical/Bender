@@ -8,6 +8,7 @@ bender=${BENDER_TEST_BIN:-./build/bender}
 cc=${CC:-cc}
 export BENDER_NO_PROFILE=1 BENDER_NATIVE_NUMERIC_LOOP=0 BENDER_NATIVE_SCALAR_LOOP=0
 export BENDER_NATIVE_SCALAR_RANGE=0 BENDER_NATIVE_SCALAR_WRITE_TAGS=0
+unset BENDER_NATIVE_NO_DIRECT_EDGE
 "$bender" test/native-return-gc-emit.ben "$root/explicit.c" "$root/source.ben" \
     "$root/hook.h" > "$root/emit.log" 2>&1
 BENDER_NATIVE_EXECUTORS=1 "$bender" tools/callgraph.ben "$root/source.ben" \
@@ -21,13 +22,15 @@ build_case() {
         -Isrc/include -Isrc/conf -include "$root/hook.h" "$@" \
         -c build/c/bender.c -o "$root/$name.o" > "$root/$name-build.log" 2>&1
     "$cc" -O1 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS \
-        -Isrc/include -Isrc/conf -Isrc/core -include "$root/hook.h" "$@" \
+        -Isrc/include -Isrc/conf -iquote src/core -include "$root/hook.h" "$@" \
         "-DNATIVE_RETURN_EXPLICIT_C=\"$root/explicit.c\"" \
         "-DNATIVE_RETURN_PIPELINE_C=\"$root/pipeline/native.c\"" \
         test/native-return-gc.c "$root/$name.o" -lm -lpthread -ldl \
         -o "$root/$name" >> "$root/$name-build.log" 2>&1
     "$root/$name" "$root/source.ben" > "$root/$name.log" 2>&1
     cat "$root/$name.log"
+    BENDER_NATIVE_NO_DIRECT_EDGE=1 "$root/$name" "$root/source.ben" > "$root/$name-trampoline.log" 2>&1
+    cat "$root/$name-trampoline.log"
 }
 build_case default
 build_case budget1 -DBENDER_NATIVE_CHAIN_BUDGET=1
