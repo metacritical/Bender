@@ -129,40 +129,45 @@
 
 (defn- induction-evidence [d pc]
   (def code (d :bytecode))
-  (def header (- pc 3))
+  (def len-pc (- pc 3))
+  (def lt-pc (- pc 2))
   (def update-pc (inc pc))
   (def backedge (+ pc 2))
   (def exit (+ pc 3))
-  (unless (and (pos? header) (< exit (length code))) (break nil))
+  (unless (and (pos? len-pc) (< exit (length code))) (break nil))
+  (def latch (code backedge))
+  (def hoisted? (= latch '(jmp -4)))
+  (def header (if hoisted? lt-pc len-pc))
   (def [_ dst base index] (code pc))
-  (def [len-op limit len-base] (code header))
-  (def [lt-op test lhs rhs] (code (inc header)))
+  (def [len-op limit len-base] (code len-pc))
+  (def [lt-op test lhs rhs] (code lt-pc))
   (unless (and (= 'len len-op) (= len-base base)
                (= 'lt lt-op) (= lhs index) (= rhs limit)
                (= (code (dec pc)) (tuple 'jmpno test 4))
                (= (code update-pc) (tuple 'addim index index 1))
-               (= (code backedge) '(jmp -5))
+               (or hoisted? (= latch '(jmp -5)))
                (not= base index)
                (not (or (= base limit) (= index limit) (= base test) (= index test) (= limit test)
-                        (= base dst) (= index dst))))
+                        (= base dst) (= index dst) (and hoisted? (= limit dst)))))
     (break nil))
-  # The only entry from the prefix is through LEN; the exit cannot reenter.
+  # All initial entries must execute LEN, even when the latch skips it.
   # Refuse marked words because disasm hides their breakpoint bit in :bytecode.
-  (unless (and (forward-region? code 0 header (inc header))
+  (unless (and (forward-region? code 0 len-pc lt-pc)
                (forward-region? code exit (length code) (length code))
                (not (find |(>= (mod $ 256) 128) (d :bytecode-words))))
     (break nil))
   # Slice at LEN so we see only initial entries, before widening the latch.
-  (def entry ((slot-facts-by-pc (array/slice code 0 (inc header)) (d :constants)) header))
+  (def entry ((slot-facts-by-pc (array/slice code 0 lt-pc) (d :constants)) len-pc))
   (def start (get entry index))
   (def receiver (get entry base))
   (when (and (integer-fact? start) (= (start 1) (start 2)) (tuple-fact? receiver))
     (def initial (start 1))
     (def extent (receiver 1))
     (when (<= 0 initial (dec extent) (dec i32-max))
-      # IN cannot fail on [initial, extent - 1]. The sole update and latch
-      # advance that interval to [initial + 1, extent], including the last
-      # increment before the header's false edge.
+      # Each guard sees the same extent: LEN recomputes it or its slot stays intact.
+      # IN cannot fail on [initial, extent - 1]. The sole update advances
+      # that interval to [initial + 1, extent], including the last increment
+      # before the header's false edge.
       {:header-pc header :update-pc update-pc :backedge-pc backedge :exit-pc exit
        :initial initial :step 1 :limit-exclusive extent
        :read-range {:min initial :max (dec extent)}
