@@ -35,10 +35,33 @@
 (assert (= :none ((evidence/report last-item) :live-authority)) "diagnostic only")
 (assert (and (= :c (last-item true)) (= :z (last-item false))) "VM agrees on both entry paths")
 (assert (deep= {:header-pc (- pc 3) :update-pc (inc pc) :backedge-pc (+ pc 2) :exit-pc (+ pc 3)
+                 :initial 0 :step 1 :limit-exclusive 3 :read-range {:min 0 :max 2}
+                 :updated-range {:min 1 :max 3} :exit-index 3 :overflow-free true}
+                (row :induction))
+         "induction accounts for all visits and the final increment to the exclusive limit")
+
+(defn last-item-hoisted [choose]
+  (def items (if choose '(:a :b :c) '(:x :y :z)))
+  (var i 0)
+  (var item nil)
+  (def limit (length items))
+  (while (< i limit)
+    (set item (in items i))
+    (++ i))
+  item)
+
+(def hoisted-row (site last-item-hoisted))
+(def hoisted-pc (hoisted-row :pc))
+(assert (proven? hoisted-row) "the hoisted bound holds on every visit")
+(assert (deep= (row :index) (hoisted-row :index)) "hoisting preserves the ordinary index range")
+(assert (deep= {:header-pc (- hoisted-pc 2) :update-pc (inc hoisted-pc)
+                :backedge-pc (+ hoisted-pc 2) :exit-pc (+ hoisted-pc 3)
                 :initial 0 :step 1 :limit-exclusive 3 :read-range {:min 0 :max 2}
                 :updated-range {:min 1 :max 3} :exit-index 3 :overflow-free true}
-               (row :induction))
-        "induction accounts for all visits and the final increment to the exclusive limit")
+               (hoisted-row :induction))
+        "the hoisted proof identifies LT as the header and includes the final increment")
+(assert (and (= :c (last-item-hoisted true)) (= :z (last-item-hoisted false)))
+        "VM agrees on both paths to the hoisted LEN")
 
 (defn empty-loop []
   (def items '())
@@ -56,11 +79,13 @@
 # Explicit original-bytecode fixtures use slot 0 for optional transfers and
 # return the final counter rather than the last element read.
 (defn induction-loop [initial &opt edits]
-  (asm {:arity 1 :constants ['(:a :b :c) initial]
+  (asm {:arity 1 :constants [(get edits :items '(:a :b :c)) initial]
         :bytecode ~[(ldc 1 0) (ldc 2 1) ,;(get edits :before ())
-                     :header (len 3 1) (lt 4 2 3) (jmpno 4 :exit)
-                     :read (in 5 1 2) ,;(get edits :after-read ())
-                     (addim 2 2 ,(get edits :step 1)) (jmp :header)
+                     :length (len 3 ,(get edits :len-base 1))
+                     :header (lt 4 2 3) (jmpno 4 :exit)
+                     :read (in ,(get edits :read-dst 5) 1 2) ,;(get edits :after-read ())
+                     (addim 2 2 ,(get edits :step 1))
+                     (jmp ,(if (get edits :hoist?) :header :length))
                      :exit ,;(get edits :after-loop '[(ret 2)])]}))
 
 (def last-index (induction-loop 2))
@@ -89,13 +114,13 @@
 (assert (nil? (side-row :induction)) "a side entry can skip the guard")
 (assert (= 3 (side-entry true) (side-entry false)) "the VM reaches the exit from both entries")
 
-(def mixed-start (induction-loop 2 {:before '[(jmpno 0 :header) (ldi 2 1)]}))
+(def mixed-start (induction-loop 2 {:before '[(jmpno 0 :length) (ldi 2 1)]}))
 (def mixed-start-row (site mixed-start))
 (assert (proven? mixed-start-row) "both initial counters can have safe read bounds")
 (assert (= 1 (get-in mixed-start-row [:index :min])) "the read proof includes the lower start")
 (assert (nil? (mixed-start-row :induction)) "the narrow recurrence requires one exact initial value")
 
-(def extra-backedge (induction-loop 2 {:after-loop '[(jmpno 0 :done) (ldf 0) (jmp :header) :done (ret 2)]}))
+(def extra-backedge (induction-loop 2 {:after-loop '[(jmpno 0 :done) (ldf 0) (jmp :length) :done (ret 2)]}))
 (def backedge-row (site extra-backedge))
 (assert (proven? backedge-row) "a backedge to the final guard can leave the read bounds intact")
 (assert (nil? (backedge-row :induction)) "the suffix's second backedge invalidates induction evidence")
@@ -117,6 +142,58 @@
 (def unknown-suffix-row (site unknown-suffix))
 (assert (proven? unknown-suffix-row) "a later instruction does not remove the basic read proof")
 (assert (nil? (unknown-suffix-row :induction)) "the narrow induction proof refuses unmodeled instructions")
+
+(def hoisted-one-trip (induction-loop 2 {:hoist? true}))
+(def hoisted-one-proof ((site hoisted-one-trip) :induction))
+(assert (deep= {:min 2 :max 2} (get hoisted-one-proof :read-range)) "one hoisted read at the last index")
+(assert (= 3 (get hoisted-one-proof :exit-index) (hoisted-one-trip false))
+        "the hoisted latch returns the final updated counter")
+
+(def hoisted-zero-trip (induction-loop 0 {:hoist? true :items '()}))
+(def hoisted-zero-row (site hoisted-zero-trip))
+(assert (= :unreachable (hoisted-zero-row :decision)) "empty hoisted extent skips the read")
+(assert (nil? (hoisted-zero-row :induction)) "a hoisted zero-trip loop proves no recurrence")
+(assert (= 0 (hoisted-zero-trip false)) "VM skips the increment too")
+
+(def skip-length (induction-loop 0 {:hoist? true :before '[(ldi 3 3) (jmpif 0 :header)]}))
+(def skip-length-row (site skip-length))
+(assert (proven? skip-length-row) "the alternate bound happens to match the tuple extent")
+(assert (nil? (skip-length-row :induction)) "an entry to LT can skip the hoisted LEN")
+(assert (= 3 (skip-length true) (skip-length false)) "both entries happen to exit at the same index")
+
+(def hoisted-mixed-start (induction-loop 2 {:hoist? true :before '[(jmpno 0 :length) (ldi 2 1)]}))
+(def hoisted-mixed-row (site hoisted-mixed-start))
+(assert (proven? hoisted-mixed-row) "both initial counters have safe read bounds with the hoisted limit")
+(assert (nil? (hoisted-mixed-row :induction)) "hoisting still requires one exact start at LEN")
+(assert (= 3 (hoisted-mixed-start true) (hoisted-mixed-start false)) "both starts reach the VM exit")
+
+(def other-receiver (induction-loop 0 {:hoist? true :len-base 6 :before '[(ldc 6 0)]}))
+(def other-receiver-row (site other-receiver))
+(assert (proven? other-receiver-row) "the other receiver supplies the same numeric bound")
+(assert (nil? (other-receiver-row :induction)) "LEN must use the read's receiver slot")
+(assert (= 3 (other-receiver false)) "VM has the same exit counter with the copied receiver")
+
+(def clobber-limit (induction-loop 0 {:hoist? true :items '(1 3 3) :read-dst 3}))
+(assert (nil? ((site clobber-limit) :induction)) "the read can overwrite a hoisted limit")
+(assert (= 1 (clobber-limit false)) "the clobbered limit ends the VM loop early")
+(def recompute-limit (induction-loop 0 {:items '(1 3 3) :read-dst 3}))
+(assert (= 3 (get-in (site recompute-limit) [:induction :exit-index]) (recompute-limit false))
+        "latching to LEN still allows reuse of the limit slot by IN")
+
+(def hoisted-extra-latch
+  (induction-loop 2 {:hoist? true :after-loop '[(jmpno 0 :done) (ldf 0) (jmp :header) :done (ret 2)]}))
+(def hoisted-latch-row (site hoisted-extra-latch))
+(assert (proven? hoisted-latch-row) "reentering LT at the exact limit leaves the read bounds intact")
+(assert (nil? (hoisted-latch-row :induction)) "an extra latch to LT invalidates the hoisted shape")
+(assert (= 3 (hoisted-extra-latch true) (hoisted-extra-latch false))
+        "the extra latch takes the false guard edge again in the VM")
+
+(def hoisted-reentry (induction-loop 0 {:hoist? true :after-loop '[(jmpif 0 :read) (ret 2)]}))
+(def hoisted-reentry-row (site hoisted-reentry))
+(assert (not (proven? hoisted-reentry-row)) "reentry after a hoisted guard can read the endpoint")
+(assert (nil? (hoisted-reentry-row :induction)) "the hoisted proof also requires a nonreentering exit")
+(assert (= 3 (hoisted-reentry false)) "the VM returns the exclusive limit without reentry")
+(assert-error "reentry fails at the original hoisted-loop IN" (hoisted-reentry true))
 
 # Use actual VM instructions to force strict IN even when the key is constant.
 (defn constant-read [index]

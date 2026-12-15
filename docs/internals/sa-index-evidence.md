@@ -49,24 +49,30 @@ evidence includes the original header, update, backedge, and exit PCs.
   proven integer `lt` consumed immediately by `jmpif`/`jmpno` can refine its
   left operand on each edge. A path that skips the comparison contributes no
   predicate. In this loop, `len` establishes the right operand and the true
-   edge bounds the read and the subsequent increment on every iteration.
+  edge bounds the read and the subsequent increment on every iteration.
 
 ## Overflow-free induction
 
 The optional AI-authored `:induction` proof recognizes a contiguous
-`len`, `lt`, `jmpno`, strict `in`, in-place `addim` by `1`, and `jmp` to
-`len`. `len` reads the same immutable tuple as `in`; the comparison and
-read use the same counter. The branch goes directly to the instruction
+`len`, `lt`, `jmpno`, strict `in`, in-place `addim` by `1`, and a `jmp`
+back to `len` or `lt`. The latter form is emitted when the example binds
+`(def limit (length items))` immediately before the loop and tests
+`(< i limit)`. In that form `len` runs once, the read destination must
+preserve the limit slot, and `:header-pc` identifies `lt`. In both forms
+`len` uses the same immutable receiver slot as `in`, and the comparison
+and read use the same counter. The branch goes directly to the instruction
 after the backedge. The temporary slots and read destination cannot
 overwrite the receiver or counter.
 
 The proof checks the original control-flow edges, including unreachable
 ones. Outside the loop it permits returns, simple local loads and copies,
-and forward control flow. The prefix can enter only at the header, and
-the suffix cannot reenter. Unknown instructions, any other backedge, and
-breakpoint markers withhold `:induction`. The prefix fact walk stops at
-the header to establish one exact initial counter and tuple extent on all
-incoming paths, before incorporating the latch.
+and forward control flow. All initial entries must go through `len`, and
+the suffix cannot reenter. An initial edge directly to `lt` with a hoisted
+bound withholds `:induction`, even if that path supplies the same numeric
+limit. Unknown instructions, any other backedge, and breakpoint markers
+also withhold `:induction`. The prefix fact walk stops at `len` to establish
+one exact initial counter and tuple extent on all incoming paths, before
+incorporating the latch.
 
 For initial value `s` and tuple length `n`, the proof requires
 `0 <= s < n <= INT32_MAX`. Every read has its index in `[s, n - 1]`
@@ -106,7 +112,10 @@ floating-point edge cases, rejected overflow, and invalidation across
 slot writes, callbacks, aliased mutation, captures, and suspension. The
 induction cases also check the VM's final counter, a one-trip loop, mixed
 starts, an extra writer, guard bypass, suffix backedges and reentry, an
-unmodeled instruction, and a marked update.
+unmodeled instruction, and a marked update. Hoisted-bound cases cover
+equal-length tuple joins, zero and one trip, mixed starts, a path that
+skips `len`, a length taken from a different slot, limit-slot reuse, and
+extra edges into both `lt` and `in`.
 
 The suite's two-arm tuple loop reports PC `9`, word `33620794`, receiver
 slot `1`, index slot `2`, exact extent `3`, and interval `[0, 2]`. At
@@ -117,3 +126,4 @@ binary, whose `src/` matches `26ea16f0e`. The compiler candidate includes
 separate changes to declaration metadata and bytecode optimization.
 With the induction extension, the suite passed 157/157 on the `baa58271b`
 runtime normally and with all three verifiers in each arena mode.
+With hoisted bounds, it passed 195/195 on the same runtime in all three modes.
