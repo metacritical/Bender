@@ -20,6 +20,8 @@ docs/internals/auto-jit.md):
 # BENDER_NUM_THREADS=1 caps linalg's automatic CPU fan-out (the OMP_NUM_THREADS analogue), so Bender's
 # matrix rows run on one core like the other languages.
 COMMON_ENV = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_ROOT_TURN_REUSE': '1', 'BENDER_NUM_THREADS': '1'}
+PGO = 'bender-aot-native-pgo'
+COLD_NATIVE = 'bender-aot-native'
 
 # name -> spec.  kind: interp | aot | aot-native.  jit: JIT enabled at run time.
 VARIANTS = {
@@ -35,15 +37,15 @@ VARIANTS = {
     'bender-aot-jit': dict(
         kind='aot', jit=True,
         desc='plain AOT VM image (no --native), JIT emitter included, BENDER_JIT unset'),
-    'bender-aot-native': dict(
+    COLD_NATIVE: dict(
         kind='aot-native', jit=False,
         desc='native-executor AOT image (--native), built with --no-jit, run with BENDER_JIT=off (earlier "bender" column)'),
     'bender-aot-native-jit': dict(
         kind='aot-native', jit=True,
         desc='native-executor AOT image (--native), JIT emitter included, BENDER_JIT unset'),
-    'bender-aot-native-pgo': dict(
+    PGO: dict(
         kind='aot-native-pgo', jit=False,
-        desc='native AOT with automatic PGO verified by two evidence runs and exact replay; JIT hard-disabled (eight-row only)'),
+        desc='native AOT with automatic PGO verified by two evidence runs and exact replay; JIT hard-disabled'),
 }
 NAMES = list(VARIANTS)
 ALIASES = {'bender-all': NAMES, 'bender': ['bender-aot-native']}   # `bender` kept for old command lines
@@ -63,6 +65,8 @@ def run_env(name):
     """Run-time env; a None value means the variable is removed from the environment."""
     env = dict(COMMON_ENV)
     env['BENDER_JIT'] = None if VARIANTS[name]['jit'] else 'off'
+    if name in (COLD_NATIVE, PGO):
+        env.update(BENDER_AUTO_PGO=None, BENDER_PROFILE=None, BENDER_PROFILE_OUT=None)
     return env
 
 

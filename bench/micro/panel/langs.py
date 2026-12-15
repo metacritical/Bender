@@ -4,11 +4,9 @@ Each builder takes a Ctx and returns (argv, env) or raises Skip (toolchain missi
 BuildError (toolchain present but build failed). Sources are copied from
 bench/micro/upstream/<lang> into <out>/build/<lang>, then patches/<lang>/*.patch are applied.
 """
-import glob, os, shutil, subprocess, sys, tempfile
-from pathlib import Path
+import glob, os, shutil, subprocess, sys
 
-import bender_modes
-from measure import SINGLE_THREAD_ENV
+import bender_modes, pgo
 
 DARWIN = sys.platform == 'darwin'
 # Default panel (Fortran is vendored and buildable but only runs when requested).
@@ -204,45 +202,6 @@ def _bender_prep(c):
     return c._bender_prep
 
 
-def _build_bender_pgo(c, name, bender, src, out, env):
-    """Train from two replayable observations and reject an untrained fallback."""
-    work = Path(tempfile.mkdtemp(prefix=name + '-', dir=out))
-    cache = work / 'cache'
-    cache.mkdir()
-    exe = work / 'perf'
-    manifest = cache / 'bender/pgo/perf.meta'
-    empty_input = work / 'empty.stdin'
-    empty_input.touch()
-    build = [bender, '--aot', src, *bender_modes.aot_flags(name), '-o', str(exe)]
-    observe = [str(exe), '--pgo-replay']
-    build_env = {**SINGLE_THREAD_ENV, **env, **bender_modes.build_env(name),
-                 'XDG_CACHE_HOME': str(cache), 'BENDER_AUTO_PGO': None,
-                 'BENDER_PROFILE': None, 'BENDER_PROFILE_OUT': None}
-    train_env = {**build_env, 'BENDER_NO_PROFILE': None}
-    evidence = []
-    for attempt in range(1, 4):
-        if attempt > 1:
-            log_path = work / f'run-{attempt - 1}.log'
-            with empty_input.open('rb') as stdin:
-                c.sh(observe, env=train_env, stdin=stdin, log_path=log_path, what='PGO observation')
-            evidence.append({'argv': observe, 'env': train_env, 'cwd': os.getcwd(),
-                             'stdin': str(empty_input), 'log': str(log_path), 'training': True})
-        log_path = work / f'build-{attempt}.log'
-        output = c.sh(build, env=build_env, log_path=log_path, what='PGO build')
-        evidence.append({'argv': build, 'env': build_env, 'cwd': os.getcwd(), 'log': str(log_path)})
-    required = (
-        'bender --aot: --pgo-auto merging 2 auto profiles over 1 workloads',
-        'bender --aot: --pgo-auto published 1 gateable workloads',
-        f'bender --aot: pgo parity ok, installed {exe}',
-    )
-    lines = output.splitlines()
-    if not all(line in lines for line in required) or not manifest.is_file() or not manifest.stat().st_size:
-        raise BuildError(f'PGO did not publish and install a verified image (log: {log_path})')
-    evidence[-1]['verified_manifest'] = str(manifest)
-    c.build_cmds[name] = evidence
-    return [str(exe)]
-
-
 def b_bender_variant(c, name):
     """One Bender execution configuration (see bender_modes.py). Records build commands in c.build_cmds."""
     bender, adapter, out = _bender_prep(c)
@@ -254,7 +213,15 @@ def b_bender_variant(c, name):
         cmd = [bender] + bender_modes.interp_prefix(name) + [src]
         c.build_cmds[name] = []
     elif v['kind'] == 'aot-native-pgo':
-        cmd = _build_bender_pgo(c, name, bender, src, out, env)
+        try:
+            exe, c.build_cmds[name] = pgo.train(
+                c, bender=bender, source=src, out=out, executable='perf',
+                args=['--pgo-replay'], cwd=os.getcwd(), env=env,
+                flags=bender_modes.aot_flags(name), verify=bool,
+            )
+        except (OSError, pgo.TrainingError) as exc:
+            raise BuildError(str(exc)) from exc
+        cmd = [exe]
     else:
         exe = os.path.join(out, name + '-perf')
         cmd = [bender, '--aot', src] + bender_modes.aot_flags(name) + ['-o', exe]

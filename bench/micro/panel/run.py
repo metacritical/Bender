@@ -140,6 +140,8 @@ def run_panel(a, out, wanted):
             if mod is None:
                 log('[suite] extended: bench/micro/extended/suite.py not present yet; skipping')
                 continue
+            # Bench-size extended training is an explicit measurement request.
+            ctx.langs = wanted if a.langs else [l for l in wanted if l != bender_modes.PGO]
             res, md = mod.run(ctx)
         else:
             sys.exit(f'unknown suite {s}')
@@ -161,11 +163,11 @@ def run_panel(a, out, wanted):
     print(table)
     print(f'results: {out}/results.json  table: {out}/table.md')
     failed = [l for l in ready if any(s['rc'] != 0 for s in results['suites'].get('eight-row', {}).get('samples', {}).get(l, []))]
-    if (a.langs and 'eight-row' in suites and 'bender-aot-native-pgo' in wanted
-            and 'bender-aot-native-pgo' not in ready):
-        failed.append('bender-aot-native-pgo')
-    ext = results['suites'].get('extended', {}).get('results', {})
-    failed += [i for i, r in ext.items() if r.get('warmup_ok') is False]
+    if a.langs and 'eight-row' in suites and bender_modes.PGO in wanted and bender_modes.PGO not in ready:
+        failed.append(bender_modes.PGO)
+    ext = results['suites'].get('extended', {})
+    failed += [i for i, r in ext.get('results', {}).items() if r.get('warmup_ok') is False]
+    failed += ext.get('failed_pgo', [])
     failed += [name for name, arm in results["suites"].get("apple-matrix", {}).get("arms", {}).items()
                if arm["status"].startswith("failed")]
     return 1 if failed else 0
