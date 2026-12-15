@@ -1,9 +1,11 @@
 /* AI-authored light-frame GC differential against the same bytecode in the VM. */
 #include "state.h"
 #include "fiber.h"
+#include <bender-native-frame.h>
 #include <assert.h>
 #include <stdio.h>
 
+static void (*record_light_iep_probe)(NfCtx *, BenderFuncDef *);
 #include NATIVE_EXECUTOR_C
 
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
@@ -369,6 +371,8 @@ static void compare(Bender bindings, const TestCase *test, int pressure, int rej
     }
     bender_gcunroot(expected);
 }
+
+#include "native-record-light-nested.inc"
 #endif
 
 int main(int argc, char **argv) {
@@ -383,6 +387,12 @@ int main(int argc, char **argv) {
     nxr_bind_all();
     Bender bindings = load_fixture(env, argv[1]);
 
+    const char *nested_case = getenv("BENDER_RECORD_LIGHT_GC_CASE");
+    if (nested_case) {
+        nested_record_light_gc(bindings, nested_case);
+        bender_deinit();
+        return 0;
+    }
     const TestCase cases[] = {
         {"sst-store", &SST_CODE, SST_IEP, JOP_PUT, 2, 0, 7, 7},
         {"generic-store", &GENERIC_CODE, GENERIC_IEP, JOP_PUT, 3, 0, 7, 7},
@@ -401,6 +411,7 @@ int main(int argc, char **argv) {
     compare(bindings, &cases[0], 0, 0);
     compare(bindings, &cases[1], 0, 0);
     compare(bindings, &cases[4], 0, 0);
+    nested_record_light_gc(bindings, NULL);
     bender_deinit();
     puts("record light GC: VM, inline entry and resume agree at the original checkpoints");
 #endif

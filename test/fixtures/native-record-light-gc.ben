@@ -75,6 +75,39 @@
   (def result (r :real))
   (+ result (length items)))
 
+(defn nested-growth-leaf [r]
+  (def previous (r :real))
+  # Keep this in the light tier rather than the pure helper tier.
+  (if (= previous 7) (error :unexpected) (+ previous 3)))
+
+(defn nested-growth-middle [r]
+  (def value (nested-growth-leaf r))
+  (+ value 1))
+
+(defn nested-growth-writer [r]
+  (def value (nested-growth-middle r))
+  (put r :real value)
+  (def result (r :real))
+  result)
+
+(defn nested-array-tail [v]
+  (array/new-filled 3 v))
+
+(defn nested-array-writer [r v]
+  (def result (nested-array-tail v))
+  (put r :real (length result))
+  (def value (r :real))
+  value)
+
+(defn nested-record-tail [v]
+  (PressureRecord v 0))
+
+(defn nested-record-writer [r v]
+  (def result (nested-record-tail v))
+  (put r :real (result :real))
+  (def value (r :real))
+  value)
+
 (defn select-light-frames [r key value array n]
   (for i 0 n
     (sst-store r value)
@@ -86,7 +119,10 @@
     (push-into-store r value)
     (mkarr-before-store r value)
     (len-mkarr-before-store r value array)
-    (filled-before-store r value)))
+    (filled-before-store r value)
+    (nested-growth-writer r)
+    (nested-array-writer r value)
+    (nested-record-writer r value)))
 
 {:make-record make-record :sst-store sst-store :generic-store generic-store
  :push-before-store push-before-store :index-before-store index-before-store
@@ -94,4 +130,8 @@
  :call-into-store call-into-store :push-into-store push-into-store
  :mkarr-before-store mkarr-before-store :len-mkarr-before-store len-mkarr-before-store
  :make-vector make-vector :filled-before-store filled-before-store
+ :nested-growth-writer nested-growth-writer :nested-growth-middle nested-growth-middle
+ :nested-growth-leaf nested-growth-leaf :nested-array-tail nested-array-tail
+ :nested-array-writer nested-array-writer :nested-record-tail nested-record-tail
+ :nested-record-writer nested-record-writer
  :select-light-frames select-light-frames}
