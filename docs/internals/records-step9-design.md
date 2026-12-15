@@ -714,3 +714,16 @@ The tests in §8.3 include the following comparisons:
   credits, expires at the latch, and uses four polls after resuming.
   VM and native each account for two task runs; only the enabled run
   refills in place. The aliased record must finish at exactly 2.
+* Independent review of `29996091d` exposed two more omissions. The
+  AI-authored `next-before-push` case saw PC 0 instead of `NEXT` at 5.
+  `strip-before-push` ran one iteration but exposed 0 instead of `PUT`
+  at 6 when a later push grew the stack. The boxed ladder now commits
+  `NEXT`. The outlined path records successful calls, stores and
+  non-typed reads after exit-before guards. A tripped latch commits even
+  on in-place refill. Vector batches skip individual words, so deferred
+  descriptors use the scalar strip. N-body's three hot definitions have
+  no explicit pushes and do not request this flag.
+* The strip probe distinguishes a **completed** iteration followed by
+  header refusal (three credits) from an ordinary forward exit (five).
+  Both expose saved PC 6. In an owned turn, two credits expire at PC 8;
+  both refill settings expose PC 8 at growth with one fresh poll spent.

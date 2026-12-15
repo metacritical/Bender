@@ -57,7 +57,7 @@
 # vm_commit; the other accepted read arms and every call commit their PC.
 (defn commit-read [out op k receiver]
   (cond
-    (get call-ops op)
+    (if (= op 'next) true (get call-ops op))
     (out "bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
     (has-value? '[in inim get geti len] op)
     (out "if (!bender_checktype(s[" (string receiver) "], BENDER_ABSTRACT))"

@@ -128,15 +128,37 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     store_gc.array = array;
     store_gc.count = 0;
     store_gc.pc = -1;
+    int owned = c->code == &STRIP_PUSH_CODE && c->budget == 2;
+    bender_vm.quantum = 1;
+#if BENDER_QUANTUM_AUTO
+    BenderLaneProbe *probe = bender_lane_probe_self();
+    double refills = probe->quantum_refills, expiries = probe->quantum_expiries;
+    const char *setting = getenv("BENDER_QUANTUM_REFILL");
+    int refill = !setting || strcmp(setting, "0");
+    if (owned) {
+        bender_quantum_auto_io(1);
+        bender_schedule(fiber, bender_wrap_nil());
+    }
+#endif
     (void)bender_abstract(&store_gc_observer, 1);
     size_t limit = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * 1024;
     assert(bender_vm.next_collection < limit);
     bender_gcpressure(limit - bender_vm.next_collection - grow);
     if (grow) assert(!bender_native_gc_due());
-    bender_vm.quantum = 1;
     bender_vm.quantum_inherit = c->budget;
     Bender out;
-    assert(bender_continue(fiber, bender_wrap_nil(), &out) == c->signal);
+#if BENDER_QUANTUM_AUTO
+    if (owned) {
+        bender_loop();
+        bender_quantum_auto_io(-1);
+        assert(bender_fiber_status(fiber) == BENDER_STATUS_DEAD);
+        assert(probe->quantum_expiries == expiries + 1 && probe->quantum_refills == refills + refill);
+        out = fiber->last_value;
+    } else
+#endif
+    {
+        assert(bender_continue(fiber, bender_wrap_nil(), &out) == c->signal);
+    }
     if (grow) assert(fiber->capacity > capacity);
     if (native) assert(store_gc_entries > 0);
 
@@ -148,12 +170,15 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
     } else {
         int pending = c->store_op == JOP_PUSH ? 1 : c->store_op == JOP_PUSH_2 ? 2 :
                       c->store_op == JOP_PUSH_3 ? 3 : 0;
-        /* Push checks GC without vm_commit(). In read-before-push the
-         * record lookup, not the push, is the latest committed word. */
+        /* Push checks GC without vm_commit(). Locate the last VM commit
+         * independently of where native execution entered or exited. */
         int saved = pending ? 0 : pc;
-        if (c->code == &READ_PUSH_CODE) {
-            assert(pc > 1 && (fn->def->bytecode[pc - 1] & 0x7F) == JOP_CALL_K);
-            saved = pc - 1;
+        if (c->code == &READ_PUSH_CODE || c->code == &NEXT_PUSH_CODE || c->code == &STRIP_PUSH_CODE) {
+            uint32_t op = c->code == &READ_PUSH_CODE ? JOP_CALL_K :
+                          c->code == &NEXT_PUSH_CODE ? JOP_NEXT : owned ? JOP_JUMP : JOP_PUT;
+            saved = pc;
+            while (saved > 0 && (fn->def->bytecode[saved] & 0x7F) != op) --saved;
+            assert(saved > 0 && saved < pc);
         }
         if (store_gc.count != 1 || store_gc.pc != saved || store_gc.pending != pending)
             fprintf(stderr, "%s (%s, budget %d): collections=%d, first PC=%d, wanted PC=%d\n",
@@ -161,7 +186,7 @@ static Bender store_gc_run(BenderTable *env, const StoreGcCase *c, StoreGcNative
                     store_gc.pc, saved);
         assert(store_gc.count == 1 && store_gc.pc == saved);
         assert(store_gc.pending == pending);
-        assert(store_gc.budget == c->budget - c->polls_before_store);
+        assert(store_gc.budget == (owned ? BENDER_QUANTUM_BUDGET - 1 : c->budget - c->polls_before_store));
         assert(store_gc.real == c->record_at_collection);
         assert(store_gc.array_overwritten == (array != NULL));
         if (native) {
@@ -337,14 +362,27 @@ static void record_store_gc_cases(BenderTable *env) {
         {"early-push3", &PUSH3_CODE, 2, 1, JOP_PUSH_3, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 3},
         {"early-push", &PUSH_CODE, 2, 1, JOP_PUSH, 0, JOP_JUMP, BENDER_SIGNAL_INTERRUPT, 0, 1},
         {"read-before-push", &READ_PUSH_CODE, 2, 2, JOP_PUSH_2, 1, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
+        {"next-before-push", &NEXT_PUSH_CODE, 2, 1, JOP_PUSH_2, 0, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 0, 2},
+        /* Three credits force a header refusal after one completed
+         * iteration; five reach the strip's ordinary forward exit. */
+        {"strip-before-push", &STRIP_PUSH_CODE, 2, 3, JOP_PUSH_2, 2, JOP_CALL, BENDER_SIGNAL_INTERRUPT, 1, 2},
+        {"strip-before-push", &STRIP_PUSH_CODE, 2, 5, JOP_PUSH_2, 2, 0, BENDER_SIGNAL_OK, 1, 2},
+#if BENDER_QUANTUM_AUTO
+        /* Expire at the final latch, then force growth before another commit. */
+        {"strip-before-push", &STRIP_PUSH_CODE, 2, 2, JOP_PUSH_2, 2, 0, BENDER_SIGNAL_OK, 1, 2},
+#endif
         {"changed-key", &CHANGED_KEY_CODE, 3, 8, JOP_PUT, 0, 0, BENDER_SIGNAL_OK, 0, 0},
         {"reject-first", &REJECT_CODE, 3, 3, JOP_PUT, 0, 0, BENDER_SIGNAL_ERROR, 0, 0},
     };
     static StoreGcNative descriptors[sizeof cases / sizeof *cases];
     for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
-        Bender expected = store_gc_run(env, &cases[i], NULL, 0);
+        int strip = cases[i].code == &STRIP_PUSH_CODE;
+        int probe = cases[i].budget != 3;
+        unsigned long exits = STRIP_PUSH_PROBE[probe];
+        Bender expected = store_gc_run(env, &cases[i], NULL, strip);
         bender_gcroot(expected);
-        Bender actual = store_gc_run(env, &cases[i], &descriptors[i], 0);
+        Bender actual = store_gc_run(env, &cases[i], &descriptors[i], strip);
+        if (strip) assert(STRIP_PUSH_PROBE[probe] == exits + 1);
         equal_value(actual, expected);
         bender_gcunroot(expected);
         if (cases[i].code == &PUSH2_CODE) {

@@ -243,6 +243,16 @@
         (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
     (emit-exit out p pc target)))
 
+# AI-authored: a later push can grow the stack and collect after leaving
+# the strip. Record only successful operations, after every exit-before
+# guard. Typed GET/IN and length bypass vm_commit; calls and stores do not.
+(defn- commits-pc? [p op args]
+  (cond
+    (has-value? '[call call1 calli callk] op) true
+    (lsp/write-ops op) true
+    (if (lsp/read-ops op) true (= op 'len))
+    (not (typed-kind? ((p :receivers) (args 1))))))
+
 (defn- emit-op-1 [out p pc row]
   (def op (row :op))
   (def args (row :args))
@@ -350,6 +360,8 @@
       # A known int32/uint32 copies its shadow (tools/native-loop-strip-int.ben).
       (def f (if (= t :num) (((p :int-facts) pc) (uses 0)) nil))
       (if f (out (lsi/shadow (local dst t) f) " = " (lsi/shadow (local (uses 0) t) f) ";"))))
+  (if (if (p :defer-pc) (commits-pc? p op args) false)
+    (out "((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->pc = d->bytecode + " (string pc) ";"))
   (if (if dst ((p :lazy) dst) false) (out "nxls_w" (string dst) "_ = 1;"))
   (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
 
@@ -524,8 +536,12 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 # then starts a new chunk at the header. A declined refill (contested, or
 # BENDER_QUANTUM_REFILL=0) returns -2 exactly as before. The retire census
 # build keeps the exit path.
-(defn- emit-expiry [out p &opt code]
+(defn- emit-expiry [out p &opt code latch]
   (def r (string (if code code -2)))
+  # vm_quantum_exit commits a tripped latch even on in-place refill.
+  (if (p :defer-pc)
+    (out "  ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->pc = d->bytecode + "
+         (string (if latch latch (p :L))) ";"))
   (out "#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)")
   (out "  do {")
   (out "    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) NXLS_RETURN(" r ");")
@@ -570,7 +586,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
     (publish out p (((p :a) :after) b) (((p :b) :after) b) b)
     (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
     (out "if (bender_native_view_poll(&nxls_view_)) {")
-    (emit-expiry out p (nest/interrupt-code b))
+    (emit-expiry out p (nest/interrupt-code b) b)
     (out "}")
     (out "NXLS_RETIRE(" (string b) ");")
     (out "goto nxls_top_" (string h) "_;")))
@@ -592,7 +608,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (publish out p (((p :a) :after) b) (((p :b) :after) b) b)
   (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
   (out "if (bender_native_view_poll(&nxls_view_)) {")
-  (emit-expiry out p (nest/interrupt-code b))
+  (emit-expiry out p (nest/interrupt-code b) b)
   (out "}")
   (out "NXLS_RETIRE(" (string b) ");")
   (emit-reserve out p t t)
@@ -720,7 +736,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 
 (defn emit-functions
   "Outlined strip functions for every plan; emit before the executor."
-  [out plans tag]
+  [out plans tag &opt defer-pc]
   (out guard-condition)
   (def hs (sort (keys plans)))
   (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n#include <stdio.h>")
@@ -735,11 +751,13 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (var i 0)
   (while (< i (length hs))
     (def p (plans (hs i)))
+    (put p :defer-pc defer-pc)
     (if (typed-plan? p)
       (do
         (if typed nil ((typed-fn "native-loop-strip-typed.ben" 'support) out))
         (set typed true)
-        (put p :vector (if (p :inner) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
+        # A batch bypasses the per-word saved-PC updates.
+        (put p :vector (if (if defer-pc true (p :inner)) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
         (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
     (++ i))
   (var shifts false)

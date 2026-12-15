@@ -371,7 +371,7 @@ static inline int nx_checkint(Bender x) {
     (out "static const uint64_t " tag "_mask[] = {"
          (string/join mask ",") "};"))
   (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
-  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag))
+  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag defer-pc))
   (def function-start (length b))
   (def function-head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
