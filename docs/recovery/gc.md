@@ -243,8 +243,59 @@ batch can finish past the limit. `make NATIVE_EXECUTORS=1 test-k5-inbox
 At `-O0` the worker completed 4,096 affinity spawns ahead of the ping;
 the peak queue reached 639 vs 4,607 in the historical control. Both
 stopped at 512. This proves progress for this workload, not latency.
-Require uninstrumented paired counters vs both baselines, the sanitizer
-and full-suite checks, and the routed and density major-count gates.
+
+**AI-run optimized comparison at `b6c6b5a20`.** All 38 process pairs
+passed output/lifetime checks. Churn entries are medians of five matched
+pairs each. Other rows are single pairs. Deltas are instructions / peak
+RSS; the major counts agreed across both comparisons.
+
+| Workload | vs `baa58271b` | vs `834482ced` | Majors base → tip |
+|---|---:|---:|---:|
+| 100K churn | −26.25% / −5.93% | −25.49% / +3.46% | 48 → 35 |
+| 200K churn | −25.57% / −5.35% | −25.97% / +4.34% | 92 → 65 |
+| 400K churn | −26.35% / −4.40% | −25.63% / +3.62% | 181 → 127 |
+| Spawn/exit 200K | −21.27% / −22.47% | −13.26% / −22.56% | 3 → 3 |
+| Local wave 1M | −31.71% / −20.07% | −23.88% / −18.44% | 4 → 4 |
+| Routed wave 1M | −21.47% / −17.38% | −22.28% / −20.36% | 29 → 32 |
+| Density 1M | −30.93% / −19.32% | −34.26% / −22.52% | 31 → 32 |
+
+Churn peaks against deployment are 28.00 / 28.17 / 28.30 MiB. Explain
+the roughly 1 MiB increment against GC-only. In `bender-k5-headroom/build/k5-b6c6/`
+inspect `[gc-major]` in both `master-0/` and `gc-0/`: only producer lane
+0 increased (routed 25→28, density 19→20); workers stayed at 4 and 12.
+The same build passed the fault, FIFO, embedding, inline, focused suite,
+TSan, ASan, promotion and GCC checks. This is still a major-count hold.
+
+`e26bcd15e` stages the runtime on `26ea16f0e` with Linux runner fixes.
+On Linux AArch64, Debian GCC 14.2 passed eight PID fault cases, six driver
+cases, 288 assertions across lanes 0/11 and normal/verifier modes, both
+inbox cases and a missing-runner negative control. Rerun with the local
+`ruby:3.4` Docker image and `make NATIVE_EXECUTORS=1 test-proc-spawn-linux </dev/null`.
+
+`e1a3ca94a` reduces each ARM64 proxy request from 192 to 160 bytes,
+including its header, within the same slab class. All seven boolean
+fields and the supervisor signal use separate bytes. The fault fixture
+checks the actual charge and proves collecting a proxy leaves the PID
+live. Sol cleared the layout. Compare three routed/density pairs with
+each of `b6c6b5a20`, `baa58271b` and `834482ced` using the process runner
+above. Do not tune worker headroom to mask producer pressure.
+
+**Heap ownership correction.** At `e26bcd15e`, after saving VM A and
+initializing B on the same thread, B looked up `:proc-self` as nil
+and `ev/all-tasks` saw A's parked proc. Both controls aborted. `70e4833a5`
+stores the keyword cache and weak list in the VM. `1a58e12cc` combines
+that correction with the layout. Run `make NATIVE_EXECUTORS=1 test-proc-spawn-vm-state </dev/null`
+alongside the other gates. A layout-only pass cannot qualify VM switching.
+
+`04956685d` initializes this state once in the common event-loop init,
+avoiding per-spawn identity checks. The AI-authored late-track control
+failed against `70e4833a5`: after abandonment a new track reopened the
+weak list. The list now stays closed. At `-O0`, VM switching, PID faults,
+driver lifetime and 202 suite assertions passed normally and with both
+verifier arenas. Private stacks, both FIFO cases and wide GCC syntax
+passed. Check the separate **strong** `proc/recv` mailbox park list
+before qualification. A yielded task in the weak list does not exercise
+that root. Repeat Linux and optimized gates on the final joint revision.
 
 **Early spawn panic, AI-authored follow-up on `16c954d7a`.** `17d2710fa`
 reproduces a leaked proc root on PID exhaustion and delays rooting until

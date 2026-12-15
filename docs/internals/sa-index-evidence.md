@@ -74,5 +74,7 @@ slot writes, callbacks, aliased mutation, captures, and suspension.
 The suite's two-arm tuple loop reports PC `9`, word `33620794`, receiver
 slot `1`, index slot `2`, exact extent `3`, and interval `[0, 2]`. At
 implementation time the suite passed 96/96 normally and with all three
-verifiers in both arena modes, using the prebuilt compiler-guard-check
-binary from `820cc570e` (same runtime sources).
+verifiers in both arena modes on the compiler candidate `820cc570e`.
+The isolated diagnostic also passed all three modes on the `baa58271b`
+binary, whose `src/` matches `26ea16f0e`. The compiler candidate includes
+separate changes to declaration metadata and bytecode optimization.

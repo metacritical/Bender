@@ -147,6 +147,12 @@ Use a matching compiler/runtime. Default and dispatch-only C matched
 zero observed strips. Branching helpers, nested loops and writes still
 require separate proofs.
 
+The later AI-run optimized rebuild at `33072e887` passed the two VM swaps,
+shadow and return checks normally and in both verifier arenas, GC reentry,
+VM-inline, GCC-16 syntax, 16 focused suites and all 542 byte-identical
+goldens against `7ec6430ba`. See `bender-p10-emitted/build/qualification-3307/`.
+These receipts cover the initial emitter, before the later path changes.
+
 **AI-authored repeated-site pilot `a20c0469b`.** Each occurrence is
 identified by parent site and original call PC, even with a shared capture
 handle. Parents at PCs 7 and 12 each call a child at PC 1. The result is 6
@@ -389,6 +395,19 @@ Independent Sol review cleared the scoped bounds correction.
 These measurements compare two profiling paths, not parity with
 unprofiled execution. Production admission remains closed.
 
+**AI-authored event span experiment `d99b52a85` on `4c4cfb655`.**
+Validate the event PC as the exclusive end of each silent span before
+indexing either. A zero-push span requires unit cost at every word;
+other spans still count pushes in a wide accumulator. The active definition
+changes at calls and returns. Prepare and drain each walk the live words.
+Copied batches cover PC 1023 vs 1024, negative/reversed starts, shortened
+bytecode and changes to an event PC or interior breakpoint after prepare.
+Sol cleared the scoped change. GCC-16 syntax and the two swap tests,
+shadow and return observation passed at `-O0` normally and in both
+verifier arenas. Each mode observed 446 full SHA drains, 381 schedule
+prefixes, 27,243 hits and four misses. Require new same-image costs,
+coverage and downstream comparisons before selecting the experiment.
+
 ### Rerun
 
 ```sh
@@ -528,6 +547,13 @@ below before integration.
 `a59e06431` stages `5e77ad90d` on `164565163`. The merge tree matched
 the prediction; runtime, tools, build lists, benchmarks and tests still
 match `d08aa344e`. Confirm the ELF32 image run and resolve LRU variability.
+
+The host run of `d08aa344e` failed **before Docker** with `mode: unbound
+variable` at line 8. `83ff6a9e3` sends literal script bytes over stdin.
+`fe11b611f` checks the automatic launcher for explicit backend macros and
+preserves diagnostics on failure. Delivery to Debian matched all 6,716
+bytes and passed `sh -n`. Run `make NATIVE_EXECUTORS=1 test-direct-jit-linux-i386 </dev/null`
+at `fe11b611f`; transport checks alone do not qualify the ELF32 launchers.
 
 The `30bc22fe7` whole-process panel passed all 48 output pairs versus
 `baa58271b` with JIT disabled. Geometric mean instructions / RSS changed

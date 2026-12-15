@@ -473,12 +473,23 @@ P7 does not identify caller PCs or prove live closures. See
 
 ## S4
 
+**First AI-authored diagnostic.** `09bed9d7d` isolates the three files
+from `1ec70187e` on `26ea16f0e`. The [tuple index report](../internals/sa-index-evidence.md)
+uses only `disasm`. At PC 9, the two-arm loop's strict `in` has an
+immutable extent of three and a signed index in [0, 2] after a widened
+backedge and a fresh comparison. The report cannot authorize execution
+or remove a check. Independent Sol review cleared the scoped proof.
+`test/suite-sa-index-evidence.ben` passed 96/96 normally and in both
+verifier arenas. The isolated tree's exact-integer suite passed 35/35
+and both native integer scripts passed on the `baa58271b` runtime.
+The 43/43 exact-integer result was on the larger compiler branch.
+
 **Integer and range facts.** Seed exact constants and proven loop induction
 variables in the existing bytecode walk. Model signedness, integrality,
 width and possible overflow separately. Join ranges conservatively, widen
 backedges and reject unsound narrowing across NaN, infinity, negative zero,
-fractional values, overflow or conversion boundaries. Start with a report
-for one [bounds check](goose.md#10), then a guarded u32 operation. Use
+fractional values, overflow or conversion boundaries. Next extend the
+[bounds report](goose.md#10) to one guarded u32 operation. Use
 `make NATIVE_EXECUTORS=1 test-native-int-ranges test-native-int-ops </dev/null`
 and `test/suite-native-kernel-int-exact.ben`. Add endpoint, negative,
 2³¹/2³², 2⁵³ and wraparound tests before removing a check.

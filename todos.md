@@ -10,7 +10,7 @@ Legend: `[x]` done on local `master` · `[~]` partial, branch only or stopped ·
 
 AI-authored audit through the offline tooling integration `8fc2d4aed`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
 
-**13 of 56 top-level tickets landed; 23 partial or held, 20 open or waiting.**
+**13 of 56 top-level tickets landed; 24 partial or held, 19 open or waiting.**
 These counts exclude nested checkboxes. [Recover the work](docs/recovery/README.md)
 from a fresh checkout or the local bundle. Each remaining ticket below has a
 starting revision, dependencies, next action and verification criteria:
@@ -27,7 +27,7 @@ starting revision, dependencies, next action and verification criteria:
 | Area | Done on master | Partial or branch only | Not started or waiting |
 |---|---|---|---|
 | 1. Goose | #1, #4–6, G3–G5; G1 Steps 1–2 and 5.0–5.5 | G1 (3a and **5.6** branch only), spawn, #2, #3, #7–10, #12, #13 | G1 Steps 3b, 4, 5.7; G2, #11 |
-| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets | S1–S3 | S4–S9 |
+| 2. Static analysis | S1 diagnostics and entry-cost hint; S2 census and initial type sets; S4 tuple-bounds report | S1–S4 | S5–S9 |
 | 2. Profiles and idioms | P1, P2, P6 probe, P8 replay, P9 audit; P10 A/B and C1–4; I1 | P3, P4, P6, P7, P9, P10, I2 | P5, I3 |
 | 3. Native | B1 Step 1; selected B7 fast paths | B1, B7 | B2, B4, B6, B8 |
 | 4. Measurement | D0, benchmark cleanup, milestone panels | D2 recurring | D1, D3 |
@@ -89,8 +89,9 @@ Independent now:
   - [x] Inline young record births (`432554e94`, also #2).
   - [ ] Follow-ups: Step 0 marker TLS hoist; inline native tuple births; register caching across births (#13).
 - [~] #13 Top-pointer caching: per-class `young_top` + inline native bump landed with G1 Step 2 (`93fdd9c70`); caching `top` in a register across several births not done.
-- [~] Process spawn — **Branch only:** `goose/yield-resume` through `862580032` repairs remote supervisor delivery, yielded listener lifetime, nested scheduler panic cleanup and dead local PID retirement. Combined `cb3c4c8da` passed full normal/verifier suites, 542 goldens and seven process output checks. [K5 remains blocked](docs/recovery/gc.md#spawn): 200K churn peak RSS 3.39× control, routed wave majors 29→31. Quiet target ≤0.7 μs/local spawn, routed no slower.
-  - [~] `f92f1dfee` links peak survivors to queued workers. Five rounds at `16c954d7a` (35 instrumented 200K runs): remaining 128-task headroom cut median peak RSS 76.25→28.03 MiB with fewer instructions each round. `b6c6b5a20` passed delivery, timer and stop behind 4,096 spawns at `-O0`. Require uninstrumented churn and 1M checks.
+- [~] Process spawn — **Branch only:** `862580032` repairs remote supervisor delivery, listener lifetime, panic cleanup and dead local PID retirement. Combined `cb3c4c8da` passed both full suites and 542 goldens. [K5 remains blocked](docs/recovery/gc.md#spawn) on producer majors: routed 29→32, density 31→32. Quiet target ≤0.7 μs/local spawn, routed no slower.
+  - [~] `b6c6b5a20` limits new work to remaining 128-task headroom. All 38 process pairs passed; median churn peaks near 28 MiB, instructions down 25–26% vs deployment. Explain +3.46–4.34% churn RSS vs GC-only. Linux AArch64 checks passed on `e26bcd15e`.
+  - [~] `e1a3ca94a` cuts producer proxy pressure 192→160 bytes. Check majors against both controls. `70e4833a5` fixes a same-thread VM switch that mixed process lists and interned keywords. Joint `04956685d` passed focused checks; verify parked mailbox roots.
   - [~] `17d2710fa`, `ff4dfd4b9`: PID exhaustion leaked a proc root. [Fault injection and queue retention](docs/recovery/gc.md#spawn) passed four stack/spawn combinations normally and verified. Included in the K5 candidate.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 `run_vm` inlining guard (`1c1441ccb`, `94629e2ab`): `make test-run-vm-inline` runs in `make test` on Clang and detects helper calls that previously cost 4–5% instructions.
@@ -128,7 +129,7 @@ Static facts (handoff for a separate agent: `docs/internals/static-analysis-hand
   - [x] Typed-vector runtime class, nil returns, unknown tail calls and ABI signature census (`d99b7ef84`). Diagnostic only.
   - [~] `cluster2/s2-qualified` through `ab2db9c42` models fresh reads, callable containers, opaque callbacks, late parameters, rest frames, signal payloads and separate entry classes. Reflected calls through `curenv` now widen entry evidence; `record/define` returns `:core/record-type`. Passed 260 type and 31 facts checks. Diagnostic only; CFG shape/union work and guarded consumers remain open.
 - [~] S3. [Polyvariant specialisation](docs/recovery/analysis.md#s3): offline census and I1 runner at `67786de95` include S2 push correction `7cd7c9927`. All eleven check outputs matched; none of 70 eligible definitions met the dominant-with-alternative rule. Inspect caller contexts and alternate inputs. Generation waits for P4.
-- [ ] S4. Range and integer-width analysis (general BCE, u32/i32, overflow-free loops).
+- [~] S4. [Tuple-bounds diagnostic](docs/internals/sa-index-evidence.md) `09bed9d7d` passed 96/96 normally and in both verifier arenas. No code generation. Next: guarded u32 evidence, general BCE and overflow-free loops.
 - [ ] S5. Escape and lifetime analysis, whole-program (stack / scalar replacement, region and arena inference).
 - [ ] S6. Closure analysis: lambda lifting, closure flattening, dead-capture removal.
 - [ ] S7. Effect and purity analysis (reordering, CSE and LICM across calls).
@@ -141,9 +142,9 @@ Profile facts (handoff for a separate agent: `docs/internals/pgo-handoff.md`):
 - [~] P10. Cheap profiling, target +10–15% instructions. Phases A/B landed (`8d3c91de8`, `b1dd8d2e6`) and Phase C covers light-frame, continuation, and known-call boundaries through `50e0cd8fa`. At runtime `83d2ec789`, matched AOT collection overhead was +72.50% on binarytrees, +48.74% on LRU, and 2.490× geometric mean over 11 extended workloads. Profile admission of helper-bearing strips is the largest measured gap (opensimplex and SHA-256); require exact nested-call evidence and original-PC exit handling before lifting it. Fix the exact-prefix weight and periodic-site sampling bias, and compare downstream decisions. See `docs/internals/pgo-cheap-profiling.md` for the full paired results and path counters.
   - [x] Exact known-call regression across parking and GC (`2ac69bba3`, `a8f80c595`), helper-strip cost isolation (`2af872170`) and guarded admission at unobserved receiver PCs (`5bba67732`).
   - [~] `cluster2/p10-sampling`: exact 4,096-event prefix then one weighted event per 16. Bench-size VM +53.20% and AOT 2.508× predate the `2c9e057e1` fast path (+38.50% check-size VM). Shadow oracle `baa64b11a` covered all 16 sample positions. Per-VM cache/clock `2949ca647` and session/weak-stop fix `f2c720ef0` passed two-heap, GC callback and profile checks. Qualify live helper recording, full-size downstream decisions and cost.
-  - [~] P10: private `1ddd73b23` recorded 238,271/238,272 schedule prefixes, 317,695/317,696 compression iterations and 1,048,575/1,048,576 OpenSimplex pixels with identical profiles and C. Path-local validation cut profiled instructions 1.19% and 25.33% in single `-O0` OpenSimplex and SHA pairs. `b9c2265a2` adds fixed-buffer checks. [Remaining work](docs/recovery/profiles.md#p10): optimized comparisons at `4c4cfb655` and the large overhead versus profiling off. Keep production refusal.
+  - [~] P10: private `1ddd73b23` recorded 238,271/238,272 schedule prefixes, 317,695/317,696 compression iterations and 1,048,575/1,048,576 OpenSimplex pixels with identical profiles and C. Path-local validation cut profiled instructions 1.19% and 25.33% in single `-O0` OpenSimplex and SHA pairs. `b9c2265a2` adds fixed-buffer checks. [Remaining work](docs/recovery/profiles.md#p10): compare optimized `4c4cfb655` and `d99b52a85` event-span costs and overhead versus profiling off. Keep production refusal.
 - [~] P3. The JIT reads (design note in docs/internals/pgo-auto.md) and updates the same profile data.
-  - [~] Direct backends (owner request). ARM64, Rosetta x86-64 and QEMU ELF32 IA-32 passed 512 frame comparisons each at `e4bff5513`. [Independent staging `ff6c3c5de`](docs/recovery/profiles.md#p3) passed direct policy and both full suites. ARM64 TSan passed. `a59e06431`: Nsieve VM peak +0.24% over five repeats; check reverse-order LRU and target-generated Linux images. Loops remain opt-in: nine operations regressed, 17 cut instructions 14.30%.
+  - [~] Direct backends (owner request). ARM64, Rosetta x86-64 and QEMU ELF32 IA-32 passed 512 frame comparisons each at `e4bff5513`. [Independent staging `ff6c3c5de`](docs/recovery/profiles.md#p3) passed direct policy and both full suites. ARM64 TSan passed. Nsieve VM peak +0.24% over five repeats; check reverse-order LRU and target-generated Linux images at `fe11b611f` after the host shell failure. Loops remain opt-in: nine operations regressed, 17 cut instructions 14.30%.
 
 Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
 - [x] I1. All 11 idiomatic extended ports, audited runner and [gap report](docs/internals/idiomatic-gap.md) (`67dbe8e8e`, `9fc61c526`, `8c146b1d3`). All 88 check/bench VM/native runs passed across both styles.

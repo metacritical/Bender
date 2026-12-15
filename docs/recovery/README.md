@@ -10,7 +10,7 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 
 | Work | Read first | First unresolved decision |
 |---|---|---|
-| [GC and spawn](gc.md) | corrected GC vs 5.5, then combined vs corrected GC | Qualify the 128-task headroom candidate on uninstrumented churn, wave and density. |
+| [GC and spawn](gc.md) | 128-task headroom stabilized churn near 28 MiB | Check producer majors with compact handles and qualify heap-owned spawn state. |
 | [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
 | [Static analysis and idioms](analysis.md) | S1/S2 with Tier A through `820cc570e` | Qualify standalone bytecode oracles, operand domains and linked entry costs. |
 | [Profiles and direct JIT](profiles.md) | Private P10 path validation at `4c4cfb655`, independent JIT at `a59e06431` | Measure optimized profile validation costs and repeat JIT peak-memory outliers. |
@@ -138,6 +138,8 @@ All are separate from the integration target `master`.
 | `cluster2/s2-push-classes` | `7cd7c9927` | `bender-s2-push-classes` | Recover adjacent literal loads at argument pushes. |
 | `cluster2/s3-copy-census` | `289084523` | `bender-s3-copy-census` | Opt-in offline census; rejects noncanonical argument vectors. |
 | `cluster2/s3-i1-panel` | `67786de95` | `bender-s3-i1-panel` | S2 plus S3 and the reproducible eleven-port evidence panel. |
+| `cluster2/s4-index-evidence` | `1ec70187e` | `bender-s4-index-evidence` | First tuple-bounds diagnostic on the expanded compiler branch. |
+| `cluster2/s4-offline-check` | `09bed9d7d` | `bender-s4-offline-check` | Isolated S4 diagnostic, tests and documentation on `26ea16f0e`. |
 | `cluster2/compiler-executor-recheck` | `4a9fc20e0` | `bender-compiler-executor-recheck` | Frozen compiler for the bounded executor rerun. |
 | `cluster2/p10-auto-owner` | `c78e3bd8b` | `bender-p10-auto-owner` | Destination ownership only. |
 | `cluster2/p10-reconcile` | `fc0798c6e` | `bender-p10-reconcile` | VM ownership, strip diagnostic, callback and suspended-stop fixes. |
@@ -164,9 +166,14 @@ All are separate from the integration target `master`.
 | `cluster2/p10-local-qualify` | `fe57fb266` | `bender-p10-local-qualify` | Superseded before optimized testing by the reservation checks. |
 | `cluster2/p10-path-bounds` | `b9c2265a2` | `bender-p10-path-bounds` | Reject a complete reservation that exceeds the fixed event buffer. |
 | `cluster2/p10-bounds-qualify` | `4c4cfb655` | `bender-p10-bounds-qualify` | Same change on `164565163` for the optimized four-pair panels. |
+| `cluster2/p10-event-span` | `d99b52a85` | `bender-p10-event-span` | Independent live walks with shared event and span bounds. |
 | `goose/k5-backlog` | `f92f1dfee` | `bender-k5-backlog` | GC/spawn, race and ASan fixes plus three-arm worker backlog probe. |
 | `goose/k5-worker-budget` | `7a0f89400` | `bender-k5-worker-budget` | Five rounds of seven budget arms plus busy-inbox witnesses. |
 | `goose/k5-headroom` | `b6c6b5a20` | `bender-k5-headroom` | Remaining headroom, PID root fix and FIFO progress gate. |
+| `goose/k5-linux-check` | `e26bcd15e` | `bender-k5-linux-check` | Linux checks on the staged K5 runtime. |
+| `goose/k5-handle-layout` | `e1a3ca94a` | `bender-k5-handle-layout` | Compact handle charge and proxy lifetime. |
+| `goose/k5-vm-state` | `70e4833a5` | `bender-k5-vm-state` | Same-thread VM-switch correction and regression. |
+| `goose/k5-heap-handles` | `04956685d` | `bender-k5-heap-handles` | Joint staging for heap ownership and producer pressure; separate mailbox roots under investigation. |
 | `goose/spawn-init-fault` | `ff4dfd4b9` | `bender-spawn-init-fault` | Includes the PID exhaustion root fix and scheduler-only retention check. |
 | `cluster2/direct-jit` | `e4bff5513` | `bender-c2-direct` | Earlier three-architecture tests; the two review issues below apply. |
 | `cluster2/jit-recheck` | `42fcf5e40` | `bender-jit-recheck` | Linked direct capability and IA-32 subnormal refusal with ELF32 link test. |
@@ -177,7 +184,8 @@ All are separate from the integration target `master`.
 | `cluster2/jit-i386-image` | `d08aa344e` | `bender-jit-i386-image` | ELF32 target-generated AOT image tests; runtime gate pending. |
 | `cluster2/jit-integration-6556` | `5e77ad90d` | `bender-jit-integration-6556` | Independent staging; verify memory and ELF32 gates before integrating. |
 | `cluster2/jit-staging-1645` | `a59e06431` | `bender-jit-staging-1645` | Same direct runtime and launcher checks on `164565163`; check reverse-order LRU and ELF32 results. |
-| `cluster2/offline-integration` | `164565163` | `bender-offline-integration` | P6/P9 tools, Goose #8/#12 audits and subsequent recovery notes; base of this update. |
+| `cluster2/jit-image-fix` | `fe11b611f` | `bender-jit-image-fix` | Literal ELF32 script delivery and automatic launcher checks. |
+| `cluster2/offline-integration` | `26ea16f0e` | `bender-offline-integration` | P6/P9 tools, Goose #8/#12 audits and subsequent recovery notes; base of this update. |
 | `cluster2/i2-leaf` | `0fc3ea9a9` | recreate from ref | Negative instruction result. |
 
 ## Qualification and integration

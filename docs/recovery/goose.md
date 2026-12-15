@@ -359,8 +359,12 @@ executors 5 and 6; the final constant-true `if` reserves the slot first.
 The dispatch suite failed 28/29 on the parent, passed 29/29 after repair.
 Plain and PGO kernel/executor coexistence and dispatch passed normally
 and in verifier arenas 0/1; joint dispatch 27/27 and signed-zero AOT
-34/34 passed normally. This changes generated installer code: requalify
-goldens relative to `2b1570b71` and review other routes to raw targets.
+34/34 passed normally. The AI-run expanded comparison against `2b1570b71`
+returned 1: 68 of 677 cases differed, exclusively in `gen/native.c`.
+All 68 textual diffs replaced the ignored install result and nil return
+with a return of `argv[1]` on refusal or the wrapped C function on success.
+See `bender-boxed-install/build/boxed-goldens/`. This explains that
+installer delta only; compare later emission changes separately.
 
 Independent AI review found the environment still exposed the rejected
 wrapper. An alias obtained via `curenv` before the definition and a lookup
