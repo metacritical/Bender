@@ -10,19 +10,19 @@ exec docker run --rm --pull=never --cpus=2 \
     ruby:3.4 sh -ec "$(cat <<'CONTAINER'
 export LC_ALL=C
 export DEBIAN_FRONTEND=noninteractive
+work=$(mktemp -d)
 timeout 120 apt-get -qq -o APT::Update::Error-Mode=any -o Acquire::Retries=0 \
     -o Acquire::http::Timeout=30 update
 set -- qemu-user gcc-i686-linux-gnu libc6-dev-i386-cross python3
 timeout -k 5 600 apt-get -q -o Acquire::Retries=0 -o Acquire::http::Timeout=30 \
     install -y --download-only --no-install-recommends "$@"
 timeout -k 5 180 apt-get -qq install -y --no-download --no-install-recommends "$@" \
-    >/tmp/apt-install.log 2>&1 || {
+    >"$work/apt-install.log" 2>&1 || {
     status=$?
-    tail -60 /tmp/apt-install.log >&2
+    tail -60 "$work/apt-install.log" >&2
     exit "$status"
 }
 
-work=$(mktemp -d)
 cd "$work"
 cp -r /source/Makefile /source/src /source/test /source/tools .
 flags="-msse2 -mfpmath=sse -ffp-contract=off"
