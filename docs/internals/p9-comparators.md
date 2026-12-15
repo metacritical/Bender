@@ -8,7 +8,7 @@ additional arms in either panel.
 ## Reproduce
 
 ```sh
-python3 -B bench/micro/extended/p9-check-comparators.py
+make check-p9-comparators
 ```
 
 The tool needs Python 3 and local SBCL (`PATH` or `SBCL`). It checks
@@ -29,7 +29,7 @@ the checked local install locations, or at the documented source checkout
 candidate to execute. No installation, download, compiler build, or port
 was attempted.
 
-Rerun with `--stalin /path/to/stalin` to verify an existing candidate
+Rerun with `ARGS="--stalin /path/to/stalin"` to verify an existing candidate
 outside the search locations. A working candidate must pass `-version`,
 compile a tiny Scheme program with its existing toolchain, and run the
 produced executable with exact stdout `42\n`. A found or explicitly named

@@ -1891,6 +1891,10 @@ test-game-work-policy:
 	$(PYTHON) -B bench/benchmarksgame/test_game_work_policy.py
 
 # AI-authored stock micro, Game, and extended row coverage (no timing).
+.PHONY: check-p9-comparators
+check-p9-comparators:
+	$(PYTHON) -B bench/micro/extended/p9-check-comparators.py $(ARGS)
+
 .PHONY: test-panel-scope
 test-panel-scope:
 	$(PYTHON) -B bench/test_panel_scope.py
