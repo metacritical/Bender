@@ -465,6 +465,14 @@ not prove a numeric parameter if `(map candidate [:surprise])` also runs.
 This conservative veto uses S1 slot summaries and can lose precision on
 slot reuse. It neither authorizes new call edges nor proves that arbitrary
 external bindings are closed. No production consumer relies on it.
+
+The diagnostic keeps entry classes separate from writes to reused local
+slots. The VM packs surplus arguments at slot `arity` as a tuple, or as
+a struct for `&keys` and `&named`, even when empty. In branch-free code,
+a literal loaded immediately before a push is read at the push, so a call
+result reusing that register cannot become its own input. Function values
+sent to a parent by signal/propagate or to a child by resume/cancel also
+open the receiving function's possible argument classes.
 The VM comparisons live in `test/suite-sa-types.ben`.
 
 With `BENDER_SA_TYPES_REPORT=1`, the `sa-types2` summary separates

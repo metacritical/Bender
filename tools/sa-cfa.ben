@@ -484,7 +484,11 @@
       (cond
         (or (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha))
         (for i 1 (length ins) (expose (sa-slotset id (ins i))))
-        (or (= op 'ret) (= op 'setu)) (expose (sa-slotset id (ins 1)))
+        (or (= op 'ret) (= op 'setu) (= op 'err)) (expose (sa-slotset id (ins 1)))
+        # SIGNAL/PROPAGATE send B to the parent. RESUME/CANCEL send C
+        # to the child. Either side can call the value it receives.
+        (or (= op 'sig) (= op 'prop)) (expose (sa-slotset id (ins 2)))
+        (or (= op 'res) (= op 'cncl)) (expose (sa-slotset id (ins 3)))
         (= op 'put) (do (expose (sa-slotset id (ins 2)))
                         (expose (sa-slotset id (ins 3))))
         (= op 'puti) (expose (sa-slotset id (ins 2)))

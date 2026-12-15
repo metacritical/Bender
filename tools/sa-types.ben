@@ -51,6 +51,8 @@
 # ---- S2 powerset slice -------------------------------------------------
 (def- st-sets @{})   # "def:slot" -> set of class keywords
 (def- st-top @{})
+(def- st-inputs @{}) # Entry classes, before local writes reuse the slot.
+(def- st-input-top @{})
 (def- st-ret @{})    # defid -> set of classes
 (def- st-rettop @{})
 (def- st-cells @{})  # "owner:env:slot" -> pipelined set (captures)
@@ -158,6 +160,23 @@
           (= t :core/tvec) :core/tvec
           true :top)))
 
+# A call destination can reuse an argument's register. When the literal
+# load immediately precedes its push in branch-free code, snapshot the
+# class there instead of importing the later result into the argument.
+(def- st-linear @{})
+(defn- st-pushed [d pc slot]
+  (def code (d :bytecode))
+  (def prev (get code (dec pc)))
+  (if (and prev (= slot (get prev 1)) (get st-linear code))
+    (case (prev 0)
+      'ldi :number
+      'ldt :bool
+      'ldf :bool
+      'ldn :nil
+      'ldc (st-const-class d (prev 2))
+      slot)
+    slot))
+
 (defn- st-pending-from [d j scanned acc]
   (let [code (or (d :bytecode) @[])]
     (cond
@@ -165,12 +184,10 @@
       (>= scanned 60) :spread
       (let [ins (code j) op (bc-compat/canonical-op (ins 0))]
         (cond
-          (= op 'push) (st-pending-from d (- j 1) (+ scanned 1) (array/push acc (ins 1)))
-          (= op 'push2) (st-pending-from d (- j 1) (+ scanned 1)
-                          (do (array/push acc (ins 2)) (array/push acc (ins 1)) acc))
-          (= op 'push3) (st-pending-from d (- j 1) (+ scanned 1)
-                          (do (array/push acc (ins 3)) (array/push acc (ins 2))
-                              (array/push acc (ins 1)) acc))
+          (or (= op 'push) (= op 'push2) (= op 'push3))
+          (do (for i 1 (length ins)
+                (array/push acc (st-pushed d j (ins (- (length ins) i)))))
+              (st-pending-from d (- j 1) (+ scanned 1) acc))
           (get flow-stop-ops op) (reverse acc)
           (or (= op 'call) (get call-superops op)) (reverse acc)
           (get load-ops op) (st-pending-from d (- j 1) (+ scanned 1) acc)
@@ -183,10 +200,10 @@
       (let [arg (when (not= args :spread) (get args i))
             key (st-key tid i)]
         (cond
-          (or (nil? arg) (= arg :top)) (st-topify st-top key)
-          (keyword? arg) (st-add st-sets key arg)
-          (get st-top (st-key caller arg)) (st-topify st-top key)
-          true (st-union st-sets key (st-slotset caller arg)))))))
+          (or (nil? arg) (= arg :top)) (st-topify st-input-top key)
+          (keyword? arg) (st-add st-inputs key arg)
+          (get st-top (st-key caller arg)) (st-topify st-input-top key)
+          true (st-union st-inputs key (st-slotset caller arg)))))))
 
 (defn- st-num-singleton? [did slot]
   (let [s (st-slotset did slot)]
@@ -297,9 +314,9 @@
         (number? source)
         # An empty set is bottom while direct callers are converging.
         # Open parameters were seeded separately, before iteration.
-        (if (get st-top (st-key id source))
+        (if (get st-input-top (st-key id source))
           (st-topify tops key)
-          (st-union sets key (st-slotset id source)))
+          (st-union sets key (get st-inputs (st-key id source))))
         (= :top (candidate :class)) (st-topify tops key)
         (st-add sets key (candidate :class))))))
 
@@ -380,7 +397,18 @@
 (def- st-reads @{})
 (defn- st-scan [id]
   (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
-    (unless (st-reads id) (put st-reads id (shapes/reads-by-pc d)))
+    (for i 0 (d :arity)
+      (def key (st-key id i))
+      (st-union st-sets key (get st-inputs key))
+      (when (get st-input-top key) (st-topify st-top key)))
+    # Both ordinary and tail frames pack surplus arguments in slot
+    # arity, including an empty tuple/struct when none were supplied.
+    (when (d :vararg)
+      (st-add st-sets (st-key id (d :arity)) (if (d :structarg) :struct :tuple)))
+    (unless (st-reads id)
+      (def code (d :bytecode))
+      (unless (some |(string/has-prefix? "jmp" ($ 0)) code) (put st-linear code true))
+      (put st-reads id (shapes/reads-by-pc d)))
     (eachp [pc ins] (or (d :bytecode) @[]) (st-ins id d pc ins cmap (st-reads id)))))
 
 (defn- st-iterate [n]
@@ -396,12 +424,16 @@
     (st-parent-build)
     (eachk id (cfa/sa-open-parameters)
       (for i 0 (get-in defs [id :d :arity] 0)
-        (st-topify st-top (st-key id i))))
+        (st-topify st-input-top (st-key id i))))
     (st-iterate 0)
     (set st-done true)))
 
 (defn- st-classes [classes top]
   (if (or top (nil? classes)) [] (sorted (keys classes))))
+
+(defn- st-input-classes [id i]
+  (def key (st-key id i))
+  (st-classes (get st-inputs key) (get st-input-top key)))
 
 (defn- st-class-kind [classes]
   (case (length classes) 0 :top 1 :single :multi))
@@ -420,7 +452,7 @@
     (defn classes [cs] (if (empty? cs) :top (tuple ;cs)))
     (def arity (get-in defs [id :d :arity]))
     {:params (tuple ;(seq [i :range [0 arity]]
-                       (classes (st-classes (st-slotset id i) (get st-top (st-key id i))))))
+                       (classes (st-input-classes id i))))
      :return (classes (st-classes (get st-ret id) (get st-rettop id)))}))
 
 (defn sa-types2-report []
@@ -433,7 +465,7 @@
       (let [d (info :d)
             arity (or (d :arity) 0)
             ps (seq [i :range [0 arity]]
-                 (st-classes (st-slotset id i) (get st-top (st-key id i))))
+                 (st-input-classes id i))
             rs (st-classes (get st-ret id) (get st-rettop id))
             signature? (and (pos? arity) (= arity (d :min-arity) (d :max-arity))
                             (not (d :vararg)) (not (d :structarg))

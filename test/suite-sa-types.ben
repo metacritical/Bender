@@ -169,4 +169,29 @@
        "(defn candidate [k] (get @[k 1] k))"
        "" @[:top] :top "false")
 
+(each [variant form args cls]
+      [["tuple" "& args" "1" :tuple] ["empty" "& args" "" :tuple]
+       ["struct" "x &keys args" "0 :x 1" :struct]]
+  (check (string "rest-" variant)
+         (string "(defn candidate [k i] (in @[k :known] i))\n"
+                 "(defn relay [" form "] (let [x (candidate args 0)] x))\n"
+                 "(printf \"%j\" (type (relay " args ")))")
+         (string/format "%j" cls) @[@[cls] @[:number]] @[:keyword cls] "false"))
+(check "yielded-function"
+       ``
+       (defn candidate [k] (let [a @[k]] (a 0)))
+       (defn yielded [] (yield candidate))
+       (printf "%j %j" (candidate 0) ((resume (fiber/new yielded)) :surprise))
+       ``
+       "0 :surprise" @[:top] :top "false")
+(check "resumed-function"
+       ``
+       (defn candidate [k] (let [a @[k]] (a 0)))
+       (defn worker [] ((yield nil) :surprise))
+       (def f (fiber/new worker))
+       (resume f)
+       (printf "%j %j" (candidate 0) (resume f candidate))
+       ``
+       "0 :surprise" @[:top] :top "false")
+
 (end-suite)

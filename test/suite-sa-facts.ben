@@ -120,4 +120,14 @@
 (assert (= {:params '(:top) :return :top} (get-in callback [:facts :may]))
         "callback input and dependent container read remain open in P7")
 
+(spit src `
+(defn candidate [k i] (in @[k :known] i))
+(defn relay [& args] (let [x (candidate args 0)] x))
+(relay 1)
+`)
+(def rest-read (first (snapshots (callgraph "1" src) "candidate")))
+(assert (= {:params '((:tuple) (:number)) :return '(:keyword :tuple)}
+           (get-in rest-read [:facts :may]))
+        "rest tuple survives a read union and the call result doesn't pollute its index")
+
 (end-suite)
