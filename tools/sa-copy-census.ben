@@ -5,45 +5,68 @@
 (def- copy-limit 2)
 (def- hot-count 16)
 
+# The VM dumps signatures using bender_type_names (src/core/vm.c, src/core/util.c).
+# P7's profile loader checks the keyword shape; only these tags are VM observations.
+(def- profile-tags
+  '(:number :nil :boolean :fiber :string :symbol :keyword :array
+    :tuple :table :struct :buffer :function :cfunction :abstract :pointer))
+
 (defn- natural? [value limit]
   (and (number? value) (<= 0 value limit) (= value (math/trunc value))))
 
-(defn- classes? [value]
-  (and (tuple? value) (all keyword? value)))
+(defn- paren-tuple? [value]
+  (and (tuple? value) (= :parens (tuple/type value))))
+
+(defn- keyword-vector? [value]
+  (and (paren-tuple? value) (all keyword? value)))
 
 (defn- class-set? [value]
-  (or (= :top value) (classes? value)))
+  (or (= :top value) (keyword-vector? value)))
+
+(defn- origins? [value]
+  (or (keyword? value) (keyword-vector? value)))
+
+(defn- type-origins? [value]
+  (and (struct? value)
+       (all keyword? (keys value))
+       (all origins? (values value))))
 
 (defn- snapshot? [snapshot]
   (unless (struct? snapshot) (break false))
   (def key (snapshot :key))
   (def facts (snapshot :facts))
-  (unless (and (tuple? key) (= 7 (length key)) (struct? facts)) (break false))
+  (unless (and (paren-tuple? key) (= 7 (length key)) (struct? facts)) (break false))
   (def [source line name arity slots flags words] key)
   (def may (facts :may))
   (and (string? source) (string? name) (natural? line max-exact) (pos? line)
        (natural? arity max-exact) (natural? slots max-exact) (>= slots arity)
        (has-value? [0 0x20000000 0x40000000 0x60000000] flags)
-       (tuple? words) (pos? (length words)) (all |(natural? $ 0xFFFFFFFF) words)
-       (tuple? (facts :observed))
+       (paren-tuple? words) (pos? (length words)) (all |(natural? $ 0xFFFFFFFF) words)
+       (paren-tuple? (facts :observed))
        (or (nil? may)
-           (and (struct? may) (tuple? (may :params)) (= arity (length (may :params)))
+           (and (struct? may) (paren-tuple? (may :params)) (= arity (length (may :params)))
                 (all class-set? (may :params)) (class-set? (may :return))))))
 
 (defn- observation? [row arity]
   (unless (struct? row) (break false))
   (def calls (row :calls))
   (def histogram (row :signatures))
-  (unless (and (natural? calls max-exact) (pos? calls)) (break false))
+  (def from (row :from))
+  (def type-from (row :type-from))
+  (unless (and (natural? calls max-exact) (pos? calls)
+               (or (nil? from) (origins? from))
+               (or (nil? type-from) (and (paren-tuple? type-from) (all type-origins? type-from))))
+    (break false))
   (when (or (nil? histogram) (= :open histogram)) (break true))
-  (unless (and (tuple? histogram) (<= 1 (length histogram) 8) (<= arity 8))
+  (unless (and (paren-tuple? histogram) (<= 1 (length histogram) 8) (<= arity 8))
     (break false))
   (def seen @{})
   (var remaining calls)
   (each entry histogram
-    (unless (and (tuple? entry) (= 2 (length entry))) (break))
+    (unless (and (paren-tuple? entry) (= 2 (length entry))) (break))
     (def [classes hits] entry)
-    (unless (and (classes? classes) (= arity (length classes))
+    (unless (and (paren-tuple? classes) (= arity (length classes))
+                 (all |(has-value? profile-tags $) classes)
                  (natural? hits remaining) (pos? hits) (not (seen classes)))
       (break))
     (put seen classes true)

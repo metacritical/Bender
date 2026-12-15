@@ -127,6 +127,45 @@
   (spit capture (string "facts-v1 " bad "\n"))
   (assert-error "malformed snapshots fail closed" (copy/census capture)))
 
+# Write raw reader syntax: evaluated bracket literals would become normal tuples.
+(def canonical-key `("app.ben" 1 "f" 1 1 0 (1))`)
+(def canonical-rows `({:calls 20 :signatures (((:number) 19) ((:nil) 1))})`)
+(defn raw-snapshot [key observations &opt static-text]
+  (string "facts-v1 {:key " key " :facts {:observed " observations
+          " :may " (or static-text "nil") "}}\n"))
+
+(each [case-name key observations static-text]
+      [["key alias" `["app.ben" 1 "f" 1 1 0 (1)]` canonical-rows]
+       ["bytecode alias" `("app.ben" 1 "f" 1 1 0 [1])` canonical-rows]
+       ["observed rows" canonical-key `[{:calls 20 :signatures (((:number) 19) ((:nil) 1))}]`]
+       ["histogram" canonical-key `({:calls 20 :signatures [((:number) 19) ((:nil) 1)]})`]
+       ["histogram pair" canonical-key `({:calls 20 :signatures (((:number) 19) [(:nil) 1])})`]
+       ["false alternate" canonical-key `({:calls 20 :signatures (((:number) 19) ([:number] 1))})`]
+       ["duplicate canonical vector" canonical-key `({:calls 20 :signatures (((:number) 19) ((:number) 1))})`]
+       ["unknown type tag" canonical-key `({:calls 20 :signatures (((:number) 19) ((:made-up) 1))})`]
+       ["abstract subtype used as a VM tag" canonical-key `({:calls 20 :signatures (((:number) 19) ((:core/s64) 1))})`]
+       ["static params" canonical-key canonical-rows `{:params [(:number)] :return :top}`]
+       ["static param classes" canonical-key canonical-rows `{:params ([:number]) :return :top}`]
+       ["static return classes" canonical-key canonical-rows `{:params ((:number)) :return [:number]}`]
+       ["row origins" canonical-key `({:calls 20 :signatures :open :from [:home]})`]
+       ["provenance slots" canonical-key `({:calls 20 :signatures :open :type-from [{:number :home}]})`]
+       ["type origins" canonical-key `({:calls 20 :signatures :open :type-from ({:number [:home]})})`]]
+  # A valid first record must not mask a malformed follow-up or permit a partial report.
+  (spit capture (string (raw-snapshot canonical-key canonical-rows)
+                        (raw-snapshot key observations static-text)))
+  (assert-error-value (string "reject " case-name) (string capture ":2: invalid facts-v1 snapshot")
+    (copy/census capture)))
+
+(spit capture (raw-snapshot canonical-key
+  (string `({:calls 20 :signatures (((:abstract) 19) ((:pointer) 1))`
+          ` :from (:home :worker) :type-from ({:abstract (:home :worker) :pointer :home})})`)
+  `{:params ((:core/s64)) :return (:core/s64)}`))
+(def tag-report (copy/census capture))
+(assert (= :potential-copy (decision tag-report "f" :abstract))
+        "VM abstract and pointer tags and canonical provenance are valid")
+(assert (= '((:core/s64)) (get-in (definition tag-report "f") [:may :params]))
+        "a named abstract class is still valid in the static lane")
+
 # Run the real writer once on a recursive function. The synthetic profile
 # gives P7 realistic row shapes without collecting a large profile.
 (def src (string root "/app.ben"))

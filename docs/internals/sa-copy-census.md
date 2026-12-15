@@ -20,9 +20,12 @@ arguments after `facts.txt` are `[TOTAL-WORDS [PER-DEF-WORDS]]`; the defaults ar
 4,096 and 256. Either limit can be zero to leave every request generic.
 The standalone tool reads the existing [P7 `facts-v1` lines](sa-facts.md) as
 data, ignoring other stdout. An empty capture yields `:no-snapshots`. A
-malformed facts line fails the command with its input line number. This is a
-local diagnostic stream, separate from the persistent sidecar proposed in the
-[static analysis design](static-analysis-design.md#62-facts-sidecar-writerreadertrust).
+malformed facts line fails the command with its input line number. P7 writes
+structural tuples with parentheses; bracket tuples compare differently in
+Bender and are rejected. Observed signatures accept VM profile tags only
+(for example, `:abstract` for an abstract value); S2 classes remain separate.
+This is a local diagnostic stream, separate from the persistent sidecar
+proposed in the [static analysis design](static-analysis-design.md#62-facts-sidecar-writerreadertrust).
 
 ## Evidence and budget
 
