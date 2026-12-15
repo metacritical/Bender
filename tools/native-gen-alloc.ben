@@ -37,11 +37,12 @@
 (defn emit-ctor [out k a c tail]
   (out "{ Bender nxcv_ = s[" (s c) "];")
   (out "  if (!bender_checktype(nxcv_, BENDER_CFUNCTION) || bender_unwrap_cfunction(nxcv_) != cx->cf_new_filled ||")
-  (out "      f->stack_overflowed || f->stacktop > f->maxstack || f->stacktop - f->stackstart != 2 ||")
   # AI-authored: the VM's C frame reserves a header above the arguments.
   # If it would grow the stack, keep that charge and the resulting GC check
-  # at the original call by leaving before the poll or allocation.
-  (out "      f->capacity - f->stacktop < BENDER_FRAME_SIZE) NX_BOUNDARY(" (s k) ");")
+  # at the original call. Include helpers called by record writers.
+  (if (dyn :native-records)
+    (out "      f->capacity - f->stacktop < BENDER_FRAME_SIZE ||"))
+  (out "      f->stack_overflowed || f->stacktop > f->maxstack || f->stacktop - f->stackstart != 2) NX_BOUNDARY(" (s k) ");")
   (out "  Bender *nxav_ = f->data + f->stackstart;")
   (out "  if (!bender_checktype(nxav_[0], BENDER_NUMBER)) NX_BOUNDARY(" (s k) ");")
   (out "  double nxnd_ = bender_unwrap_number(nxav_[0]);")

@@ -39,7 +39,7 @@ for entry in SST:sst-store GENERIC:generic-store PUSH:push-before-store \
     fi
 done
 
-"${CC:-cc}" -std=c99 -O0 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS \
+"${CC:-cc}" -std=c99 -O2 -fno-fast-math -ffp-contract=off -DBENDER_NATIVE_EXECUTORS \
     -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core "$@" \
     test/native-record-light-gc.c "$runtime/libbender.a" -lm -lpthread -ldl \
     -o "$root/check" </dev/null
