@@ -2863,6 +2863,8 @@ test-native-record: $(NATIVE_TEST_RUNTIME)
 	 sh test/suite-native-record-sst.sh
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-record-strip.sh </dev/null
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-record-light-gc.sh </dev/null
 
 .PHONY: test-tvec
 test-tvec: $(BENDER_TARGET)

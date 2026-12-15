@@ -630,7 +630,44 @@ of the same test already observed collection at PC 7. The runner removes
 its generated C and executable on exit. For normal project builds
 `make NATIVE_EXECUTORS=1 test-native-record </dev/null` includes this test.
 
-This correction is scoped to loop executors and their general strips.
-The light-frame store emitter is outside this change. The focused test
-forces the major trigger and emits N-body without running it; it does
-not measure performance or exercise scheduler-owned refill under pressure.
+The loop test forces the major trigger and emits N-body without running
+it; it does not measure performance or exercise scheduler-owned refill
+under pressure.
+
+The AI-authored light-frame correction uses the same record-enabled,
+keyed-`put` scope. Both the internal body and VM-resume body test pressure
+before `put`, `puti`, `push`, `push2` and `push3`. The store check
+precedes both the static field arm and the record fallback in
+`NX_TABLE_PUT`, including a dynamic key. The push check matters even
+when argument staging fits the existing stack: the VM still checks GC
+after pushing. The emitter follows closed light calls back to their
+callers so argument pushes can still collect before calls into a store
+body. A light-to-light call in an affected body defers to the original
+call PC if pressure is due or the callee frame would grow the stack.
+The VM then polls, installs the callee frame, and checks GC in its own
+order. Existing allocating
+constructors already have their own checks. The new guards neither
+collect nor change the operand slots or argument stack; their normal
+exit protocol publishes the original PC and unwinds before VM dispatch.
+
+To reproduce the light-frame check with the same `runtime` and `logs`
+as above:
+
+```sh
+env NATIVE_EXECUTORS=1 BENDER_RUNTIME_BUILD="$runtime" BENDER_AOT_TEST_ROOT="$logs" \
+  timeout 35s sh test/suite-native-record-light-gc.sh </dev/null >"$logs/light.log" 2>&1
+```
+
+The runner builds only the fixture against the existing runtime. The
+harness compares the VM, direct entry into the emitted light body, and
+the descriptor's VM-resume entry. It observes major collection after a
+record store, an earlier push, an indexed store, and a Bender call,
+and confirms the mutation-free exit and next-PC re-entry. Unpressured
+stores stay native, and a rejected store raises before collection.
+Set `BENDER_RECORD_LIGHT_GC_TOOLS` to the absolute `tools` directory
+of an `e08fc7499` checkout to reproduce the missing collection with
+the same test. Heap verification uses the same environment flags as
+the loop test. The light test requires interrupt polls; it does not
+exercise minor pressure, scheduler refill, or general light-chain GC
+timing outside the affected caller/callee scope. Record-free images
+retain their existing lowering, including dynamically supplied receivers.
