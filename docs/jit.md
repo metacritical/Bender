@@ -1,7 +1,7 @@
 # Bender’s JIT backends
 
 This AI-authored guide describes what runs today, what is experimental, and
-where to find the implementation. **On supported arm64 macOS builds, no flag
+where to find the implementation. **On supported desktop builds, no flag
 is needed to get the automatic JIT.** Native AOT takes priority. Runtime
 compilation is for eligible hot code that still runs in the VM, including code
 created by `eval` after an AOT image starts.
@@ -9,6 +9,7 @@ created by `eval` after an AOT image starts.
 | Path | How to choose it | What it generates |
 |---|---|---|
 | Direct ARM64 | Ordinary `bender`, or `--aot` with no JIT flag. Explicit: `--jit=arm64`. | AArch64 instruction words in executable memory |
+| Direct x86-64 / IA-32 | Automatic on matching builds. Explicit: `--jit=x86_64` or `--jit=x86`. | SSE2 instructions in executable memory |
 | TinyCC in memory | `--aot … --jit=tinycc --jit-tcc-lib /absolute/path/libtcc.a` | A small C function → linked `libtcc` → in-memory native code |
 | Clang dylib in an AOT image | `--aot … --jit=clang` | The same small C function → Apple Clang → temporary dylib |
 | Live executor via Clang dylib | `make desktop-jit`; then `BENDER_JIT=clang build/bender-jit …` | A live Bender function → shared native-executor C emitter → Apple Clang → dylib |
@@ -98,8 +99,9 @@ sandbox for arbitrary dylibs. [Supported forms, cache, and replay tests](../tool
   profile. Observations select candidates; live guards establish whether the
   current arguments are valid. Full profiling suspends the automatic leaf
   path in that VM.
-- **The automatic tier currently supports arm64 macOS**, not every ARM
-  device or desktop OS. iOS and Switch target builds omit it and disable
+- **The direct tier targets macOS and Linux** on little-endian ARM64
+  and SysV x86-64, plus Linux i386 with SSE2 scalar math. See the
+  [qualification limits](internals/auto-jit.md). iOS and Switch builds omit it and disable
   Bender's executable-memory FFI. On supported desktop targets, `--no-jit`
   omits the backend from the image and disables those primitives process-wide.
   Ordinary bytecode `eval`, AOT and offline PGO still work. `BENDER_JIT=off`

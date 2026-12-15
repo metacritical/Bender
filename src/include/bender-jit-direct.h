@@ -1,0 +1,127 @@
+/* AI-authored private encoders for the validated arithmetic subset.
+ * Emit into the caller's bounded staging buffer, never executable memory.
+ * The VM sees all written slots and still executes the original RETURN. */
+#ifndef BENDER_JIT_DIRECT_H
+#define BENDER_JIT_DIRECT_H
+
+enum { AJ_ADD, AJ_SUB, AJ_MUL };
+
+static uint64_t aj_now(void) {
+#ifdef __APPLE__
+    return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+#elif defined(CLOCK_MONOTONIC)
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts)) return 0;
+    return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + ts.tv_nsec;
+#else
+    /* Strict C99 launchers may not expose the POSIX clock. */
+    return (uint64_t)((double)clock() * (1e9 / CLOCKS_PER_SEC));
+#endif
+}
+
+#ifdef BENDER_DIRECT_ARM64
+/* X0 is the frame. D0..7 mirror slots; W9 and D16 are volatile. */
+enum { AJ_CODE_WORDS = 8 + 3 * AJ_OPS + 8 + 1 };
+typedef uint32_t *AJEmitter;
+static AJEmitter aj_begin(uint32_t *out) { return out; }
+static void aj_slot(AJEmitter *p, unsigned s, int store) {
+    *(*p)++ = (store ? UINT32_C(0xfd000000) : UINT32_C(0xfd400000)) | (s << 10) | s;
+}
+static void aj_math(AJEmitter *p, unsigned op, unsigned a, unsigned b, unsigned c, int immediate) {
+    static const uint32_t ops[] = {0x1e602800, 0x1e603800, 0x1e600800};
+    if (immediate) {
+        /* MOVZ/MOVN W9, #imm16; SCVTF D16, W9. An int8 converts exactly. */
+        *(*p)++ = c < 128 ? 0x52800009u | (c << 5) : 0x12800009u | ((255u - c) << 5);
+        *(*p)++ = 0x1e620130u;
+        c = 16;
+    }
+    *(*p)++ = ops[op] | (c << 16) | (b << 5) | a;
+}
+static int aj_finish(AJEmitter *p, uint32_t *out) {
+    *(*p)++ = 0xd65f03c0u;
+    return (int)(*p - out);
+}
+static int aj_fp_default(void) {
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    return !fpcr;
+}
+#else
+/* SysV x86-64: RDI is the frame. XMM0..7 mirror frame slots, XMM8
+ * preserves an aliased right operand. i386 cdecl: EAX is the frame,
+ * XMM0/1 are temporaries. No calls, stack writes or callee saves.
+ * Upper bound: 8 entry bytes, 16 five-byte slot moves, at most 20
+ * bytes per x64 operation (23 on i386), RET and up to three bytes of padding. */
+enum { AJ_CODE_WORDS = (8 + 16 * 5 + 23 * AJ_OPS + 4) / 4 };
+typedef unsigned char *AJEmitter;
+static AJEmitter aj_begin(uint32_t *out) {
+    AJEmitter p = (unsigned char *)out;
+#ifdef BENDER_DIRECT_X64
+    memcpy(p, "\xf3\x0f\x1e\xfa", 4); /* ENDBR64 */
+    return p + 4;
+#else
+    memcpy(p, "\xf3\x0f\x1e\xfb\x8b\x44\x24\x04", 8); /* ENDBR32; mov eax,[esp+4] */
+    return p + 8;
+#endif
+}
+static void aj_slot(AJEmitter *p, unsigned s, int store) {
+#ifdef BENDER_DIRECT_X64
+    *(*p)++ = 0xf2; *(*p)++ = 0x0f; *(*p)++ = store ? 0x11 : 0x10;
+    *(*p)++ = (unsigned char)(0x47 | (s << 3));
+    *(*p)++ = (unsigned char)(8 * s);
+#else
+    (void)p; (void)s; (void)store;
+#endif
+}
+static void aj_math(AJEmitter *p, unsigned op, unsigned a, unsigned b, unsigned c, int immediate) {
+    static const unsigned char ops[] = {0x58, 0x5c, 0x59};
+    AJEmitter q = *p;
+#ifdef BENDER_DIRECT_X64
+    /* SSE2 is destructive. Save RHS before copying LHS for a = b - a. */
+    if (immediate) {
+        *q++ = 0xb8; /* mov eax, signed imm32 */
+        memset(q, c >= 128 ? 0xff : 0, 4); *q = (unsigned char)c; q += 4;
+        memcpy(q, "\xf2\x44\x0f\x2a\xc0", 5); q += 5; /* cvtsi2sd xmm8,eax */
+        c = 8;
+    } else if (a == c && a != b) {
+        memcpy(q, "\xf2\x44\x0f\x10", 4); q += 4;
+        *q++ = (unsigned char)(0xc0 | c);
+        c = 8;
+    }
+    if (a != b) {
+        *q++ = 0xf2; *q++ = 0x0f; *q++ = 0x10;
+        *q++ = (unsigned char)(0xc0 | (a << 3) | b);
+    }
+    *q++ = 0xf2;
+    if (c == 8) *q++ = 0x41;
+    *q++ = 0x0f; *q++ = ops[op]; *q++ = (unsigned char)(0xc0 | (a << 3) | (c & 7));
+#else
+    /* Both operands are read before writing the destination. */
+    memcpy(q, "\xf2\x0f\x10\x40", 4); q += 4; *q++ = (unsigned char)(8 * b);
+    if (immediate) {
+        /* push imm8; pop ecx would write the stack. Instead sign extend
+         * via mov ecx,imm32 and convert directly into XMM1. */
+        *q++ = 0xb9;
+        memset(q, c >= 128 ? 0xff : 0, 4); *q = (unsigned char)c; q += 4;
+        memcpy(q, "\xf2\x0f\x2a\xc9", 4); q += 4;
+    }
+    *q++ = 0xf2; *q++ = 0x0f; *q++ = ops[op];
+    if (immediate) *q++ = 0xc1;
+    else { *q++ = 0x40; *q++ = (unsigned char)(8 * c); }
+    memcpy(q, "\xf2\x0f\x11\x40", 4); q += 4; *q++ = (unsigned char)(8 * a);
+#endif
+    *p = q;
+}
+static int aj_finish(AJEmitter *p, uint32_t *out) {
+    *(*p)++ = 0xc3;
+    while ((uintptr_t)*p & 3u) *(*p)++ = 0x90;
+    return (int)((*p - (unsigned char *)out) / 4);
+}
+static int aj_fp_default(void) {
+    unsigned mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+    /* Ignore sticky status only. Require nearest, masked traps, no DAZ/FTZ. */
+    return (mxcsr & ~63u) == 0x1f80u;
+}
+#endif
+#endif

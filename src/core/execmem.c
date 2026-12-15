@@ -14,7 +14,7 @@
 #endif
 
 static volatile BenderAtomicInt execmem_forbidden;
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_FFI_JIT)
+#ifdef BENDER_DIRECT_JIT
 typedef int (*BJEntry)(BenderFuncDef *, Bender *);
 static BJEntry execmem_compiler;
 #endif
@@ -34,7 +34,7 @@ int bender_execmem_permitted(void) {
 }
 
 void bender_execmem_init_vm(void) {
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_FFI_JIT)
+#ifdef BENDER_DIRECT_JIT
     bender_vm.auto_jit_entry = bender_atomic_load(&execmem_forbidden) ? NULL :
                                __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
 #else
@@ -44,7 +44,7 @@ void bender_execmem_init_vm(void) {
 
 BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
                                      int (*entry)(BenderFuncDef *, Bender *)) {
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_FFI_JIT)
+#ifdef BENDER_DIRECT_JIT
     if (entry && bender_execmem_permitted() && c.major == BENDER_VERSION_MAJOR &&
         c.minor == BENDER_VERSION_MINOR && c.patch == BENDER_VERSION_PATCH &&
         c.bits == BENDER_CURRENT_CONFIG_BITS && def_size == sizeof(BenderFuncDef) &&

@@ -280,7 +280,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
+BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-c-leaf.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
@@ -614,10 +614,13 @@ build/c/shell.c: src/mainclient/shell.c
 build/bender-auto-jit.h: src/include/bender-auto-jit.h
 	cp $< $@
 
+build/bender-jit-direct.h: src/include/bender-jit-direct.h
+	cp $< $@
+
 build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 	cp $< $@
 
-build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) build/bender-auto-jit.h build/bender-jit-c-leaf.h $(BENDER_BUILD_MODE_STAMPS)
+build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
 ifneq ($(NATIVE_EXECUTORS_OFF),)
 	{ printf '/* make NATIVE_EXECUTORS=0: this runtime has no native executor tier. */\n#ifndef BENDER_NO_NATIVE_EXECUTORS\n#define BENDER_NO_NATIVE_EXECUTORS 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
@@ -657,7 +660,7 @@ $(BENDER_ANE_OBJS): build/core/%.o: src/core/%.m src/core/linalg_ane.h src/core/
 	@mkdir -p $(@D)
 	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -fobjc-arc-exceptions -c $< -o $@
 
-build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h src/include/bender-auto-jit.h $(BENDER_BUILD_MODE_STAMPS)
+build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_JIT_HEADERS) $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
 $(BENDER_TARGET): $(BENDER_CLI_OBJECTS)
@@ -2313,6 +2316,13 @@ test-native-private-call: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-private-call.sh
+
+.PHONY: test-direct-jit test-direct-jit-i386
+test-direct-jit: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	CC="$(HOSTCC)" $(PYTHON) -B test/auto-jit-policy.py
+
+test-direct-jit-i386:
+	CC="$(HOSTCC)" $(PYTHON) -B test/direct-jit-i386.py
 
 # AI-authored offline C/LLVM/ARM64 prototype gate; Darwin arm64 only.
 # Explicit target, not a portable default-suite dependency or production backend.

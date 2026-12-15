@@ -187,7 +187,7 @@
 
 /* Only the two function-call frame-entry paths use vm_attach_next. Keep
  * ordinary return, GC, interrupt and resume handling in the VM. */
-#if defined(__APPLE__) && defined(__aarch64__) && defined(BENDER_NANBOX_64) && \
+#if defined(BENDER_DIRECT_JIT) && \
     !defined(BENDER_NO_JIT) && !defined(BENDER_NO_FFI_JIT) && \
     !defined(BENDER_BOOTSTRAP) && !defined(BENDER_DEBUG) && !defined(BENDER_TTFX_SITE_PROFILE) && \
     !defined(BENDER_CALLPROF) && !defined(BENDER_OPCODE_HISTOGRAM) && !defined(BENDER_NATIVE_V2_TEST) && \
@@ -201,6 +201,7 @@
 static inline int bj_leaf_head(uint32_t op) {
     switch (op & 255u) {
         case JOP_ADD: case JOP_SUBTRACT: case JOP_MULTIPLY:
+        case JOP_ADD_IMMEDIATE: case JOP_SUBTRACT_IMMEDIATE: case JOP_MULTIPLY_IMMEDIATE:
         case JOP_ADD_NUM: case JOP_SUBTRACT_NUM: case JOP_MULTIPLY_NUM: return 1;
         default: return 0;
     }

@@ -3,7 +3,7 @@
 For a side-by-side guide, including the two different Clang dylib paths, see
 [Bender’s JIT backends](../jit.md).
 
-**Policy:** AOT first. On supported arm64 macOS builds the launcher enables a
+**Policy:** AOT first. On supported desktop builds the launcher enables a
 small JIT for hot arithmetic functions that still run in the VM. No Clang,
 Python, SDK, compiler service, or on-disk native cache is needed on the end
 user's machine. This AI-authored initial tier is distinct from the experimental
@@ -19,13 +19,14 @@ bender --aot app.ben --native --pgo "training-args" --no-jit -o app
 
 | AOT option | How residual code is compiled | Runtime dependency |
 |---|---|---|
-| `--jit=auto` (default), `--jit=arm64` | Emit AArch64 instruction words directly. Explicit `arm64` requires the supported target. | None |
+| `--jit=auto` (default), `--jit=arm64`, `--jit=x86_64`, `--jit=x86` | Emit instructions directly for the target ABI. Explicit selectors fail compilation on an incompatible target. | None |
 | `--jit=tinycc --jit-tcc-lib /absolute/path/libtcc.a` | Emit a small freestanding C unit and compile/relocate it in-process with `libtcc`. | None external; the archive is linked into the app |
 | `--jit=clang` | Emit the same C unit, launch `/usr/bin/clang`, build a temporary dylib, then load it in the app. | Apple Clang and a usable Xcode toolchain |
 | `--no-jit` | No runtime compiler and no Bender executable-memory FFI. | None |
 
-The three selectable backends use the same bounded leaf proof and runtime
-guards. TinyCC and Clang use a small array of doubles across the generated
+The backends share the same bounded leaf proof and runtime guards.
+Direct backends also admit signed byte immediates. TinyCC and Clang
+remain arm64 macOS options and use a small array of doubles across the generated
 code boundary, not VM pointers. These are not general loop compilers. The
 separate `bender-jit` Clang harness still covers a broader numeric subset
 including bounded reductions. None of these selectors rewrites code already
@@ -79,7 +80,7 @@ experiment lost to its dispatch costs, hence the minimum length.
 
 After 256 qualifying entries of a shape on a runtime thread, the selected
 backend compiles a bounded straight-line block. The direct backend writes a
-page of ARM64 instructions, seals it read/execute, and never makes it writable
+page of target instructions, seals it read/execute, and never makes it writable
 again. Failure to compile, map, or protect a block stops new compilations;
 process policy is not relaxed. At most eight code units live until process
 exit **across all workers combined**. Sampling is thread-local.
@@ -118,8 +119,25 @@ would require additional identity/invalidation and frame-materialization
 proofs. Neither cold-start cost nor a fixed percentage of JIT speed on a
 different device is guaranteed.
 
-**Verify:** `python3 -I test/auto-jit-policy.py` runs the frame oracle and the
-actual CLI/plain/native/PGO and hard-off image checks on arm64 macOS. With
+**AI-authored direct encoder qualification.** `make -j4 NATIVE_EXECUTORS=1 test-direct-jit`
+uses a matching host C compiler, Python 3, `nm` and a JIT-enabled desktop
+build. It checks whole frames and floating-point status, concurrent
+publication, CLI/plain/native/PGO, explicit ABI selection and hard-off images.
+The target compiler must also be the compiler selected by `CC` for AOT.
+The SysV x86-64 path uses XMM8 for a destructive RHS alias. IA-32 uses
+cdecl, SSE2 and two temporaries, reading both operands before each write;
+an x87 VM build is ineligible. Both require normal MXCSR controls; sticky
+flags may be set. ARM64 uses D16 for exact integer conversion.
+
+`make test-direct-jit-i386` needs a host C compiler, Python 3 and the
+`unicorn==2.1.4` Python package. It exercises the production IA-32 encoder
+under 32-bit emulation for all 256 signed byte values, checking slot bits,
+stack balance, callee-saved registers and surrounding memory. It does not
+test a 32-bit runtime, compiler installation, OS page protection or speed.
+Native Linux i386 qualification requires a matching SSE2 compiler and C
+library (e.g. a compiler wrapper supplying `-m32 -msse2 -mfpmath=sse`).
+
+With
 `BENDER_JIT_REPORT=1` an auto launcher prints successful compilations, native
 entries, input guard misses, and platform denial at process exit. A strict
 no-JIT artifact has no such reporter.

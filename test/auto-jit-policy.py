@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -20,10 +21,13 @@ def main(out):
         return subprocess.run(cmd, cwd=ROOT, env={**env, **extra}, capture_output=True,
                               text=True, check=True, timeout=120)
 
-    cc = os.environ.get("CC", "cc")
-    call([cc, "-O2", "-std=c99", "-ffp-contract=off", "-Isrc/include", "-Isrc/conf",
-          "test/c/test-auto-jit.c", "build/libbender.a", "-o", out / "frames"])
-    print(call([out / "frames"]).stdout.strip())
+    cc = shlex.split(os.environ.get("CC", "cc"))
+    for case in ["test-auto-jit", "test-auto-jit-race"]:
+        call([*cc, "-O2", "-std=c99", "-ffp-contract=off", "-frounding-math",
+              "-Isrc/include", "-Isrc/conf", f"test/c/{case}.c", "build/libbender.a",
+              "-lm", "-lpthread", "-ldl", "-o", out / case])
+        result = call([out / case])
+        print(result.stdout.strip() or result.stderr.strip())
     expected = "10891264\n"
     def check(cmd, active, **extra):
         p = call(cmd, **extra)
@@ -36,6 +40,18 @@ def main(out):
 
     check([VM, SRC], True)
     check([VM, "--no-jit", SRC], False)
+    machine = re.search(r"backend=(arm64|x86_64|x86) ", call([VM, SRC]).stderr)[1]
+    exe = out / "explicit"
+    call([VM, "--aot", SRC, "--jit=" + machine, "-o", exe])
+    check([exe], True)
+    for other in {"arm64", "x86", "x86_64"} - {machine}:
+        wrong = out / ("wrong-" + other)
+        try:
+            call([VM, "--aot", SRC, "--jit=" + other, "-o", wrong])
+        except subprocess.CalledProcessError as err:
+            assert "Explicit direct JIT backend" in err.stderr and not wrong.exists(), err.stderr
+        else:
+            raise AssertionError("accepted mismatched ABI: " + other)
     for label, flags in (("plain", []), ("native", ["--native"]), ("pgo", ["--native", "--pgo", ""])):
         for on in (True, False):
             exe = out / f"{label}-{on}"
@@ -79,7 +95,7 @@ def main(out):
 
 
 if __name__ == "__main__":
-    if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
-        raise SystemExit("auto JIT execution checks require arm64 macOS")
+    if platform.system() not in {"Darwin", "Linux"}:
+        raise SystemExit("direct JIT checks require a supported desktop build")
     with tempfile.TemporaryDirectory(prefix="bender-auto-jit-") as tmp:
         main(Path(tmp))

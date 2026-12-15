@@ -2,7 +2,7 @@
  * sees another's VM frames. All contend for the same immutable code slot. */
 #include <bender-auto-jit.h>
 #include <assert.h>
-#ifdef BENDER_AUTO_JIT_MAC
+#ifdef BENDER_DIRECT_JIT
 enum { THREADS = 8 };
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gate = PTHREAD_COND_INITIALIZER;

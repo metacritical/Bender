@@ -4,19 +4,19 @@
 #define BENDER_AUTO_JIT_H
 #include <bender.h>
 BENDER_API void bender_execmem_forbid(void);
-#if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && \
-    !defined(__arm64e__) && !defined(__SWITCH__) && !defined(__NX__) && \
-    defined(BENDER_FFI_JIT) && !defined(BENDER_BOOTSTRAP) && defined(BENDER_NANBOX_64)
-#include <TargetConditionals.h>
-#if TARGET_OS_OSX && !TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST
+#if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 #define BENDER_AUTO_JIT_MAC 1
 #endif
+#if (defined(BENDER_JIT_C_TINYCC) || defined(BENDER_JIT_C_CLANG)) && !defined(BENDER_AUTO_JIT_MAC)
+#error C JIT backend requires an arm64 macOS JIT-enabled runtime
 #endif
-#if (defined(BENDER_JIT_C_TINYCC) || defined(BENDER_JIT_C_CLANG) || defined(BENDER_JIT_REQUIRE_ARM64)) && !defined(BENDER_AUTO_JIT_MAC)
-#error Explicit JIT backend requires an arm64 macOS JIT-enabled runtime
+#if (defined(BENDER_JIT_REQUIRE_ARM64) && !defined(BENDER_DIRECT_ARM64)) || \
+    (defined(BENDER_JIT_REQUIRE_X64) && !defined(BENDER_DIRECT_X64)) || \
+    (defined(BENDER_JIT_REQUIRE_X86) && !defined(BENDER_DIRECT_X86))
+#error Explicit direct JIT backend does not match the target ABI or JIT policy
 #endif
 
-#ifdef BENDER_AUTO_JIT_MAC
+#ifdef BENDER_DIRECT_JIT
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +24,7 @@ BENDER_API void bender_execmem_forbid(void);
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 #if defined(BENDER_JIT_C_TINYCC) || defined(BENDER_JIT_C_CLANG)
 #define AJ_USE_C 1
@@ -33,6 +34,10 @@ BENDER_API void bender_execmem_forbid(void);
 #define AJ_BACKEND "tinycc"
 #elif defined(BENDER_JIT_C_CLANG)
 #define AJ_BACKEND "clang"
+#elif defined(BENDER_DIRECT_X64)
+#define AJ_BACKEND "x86_64"
+#elif defined(BENDER_DIRECT_X86)
+#define AJ_BACKEND "x86"
 #else
 #define AJ_BACKEND "arm64"
 #endif
@@ -71,58 +76,72 @@ static uint64_t aj_compile_ns;
 #define AJ_COUNT(x) (void)__atomic_fetch_add(&(x), 1, __ATOMIC_RELAXED)
 #define AJ_READ(x) __atomic_load_n(&(x), __ATOMIC_RELAXED)
 
-/* Validate dataflow from numeric parameters. ARM D0..D7 are caller-saved;
- * X0 points to the current frame. Only fixed-offset in-frame loads/stores,
- * scalar arithmetic, and one return are encodable. No immediates, pointers,
- * C helpers, jumps, or polls are imported from bytecode. */
+#include <bender-jit-direct.h>
+
+/* Validate dataflow from numeric parameters. Only fixed-offset in-frame
+ * loads/stores, signed byte constants, scalar arithmetic and return. */
 static int aj_translate(const uint32_t *w, unsigned n, unsigned arity, unsigned slots,
                         unsigned *inputs, unsigned *writes, uint32_t *out) {
     unsigned live = 0, dirty = 0, used = 0;
     unsigned exp[8] = {8, 8, 8, 8, 8, 8, 8, 8};
-    int pc = 0;
+    if (!n || n > AJ_OPS || slots > 8 || arity > slots) return 0;
+    AJEmitter emit = aj_begin(out);
     for (unsigned k = 0; k < n; ++k) {
         uint32_t v = w[k], op;
+        int immediate = 0;
         switch (v & 255u) {
-            case JOP_ADD: case JOP_ADD_NUM: op = UINT32_C(0x1e602800); break;
-            case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: op = UINT32_C(0x1e603800); break;
-            case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: op = UINT32_C(0x1e600800); break;
+            case JOP_ADD: case JOP_ADD_NUM: op = AJ_ADD; break;
+            case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: op = AJ_SUB; break;
+            case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: op = AJ_MUL; break;
+#ifndef AJ_USE_C
+            case JOP_ADD_IMMEDIATE: op = AJ_ADD; immediate = 1; break;
+            case JOP_SUBTRACT_IMMEDIATE: op = AJ_SUB; immediate = 1; break;
+            case JOP_MULTIPLY_IMMEDIATE: op = AJ_MUL; immediate = 1; break;
+#endif
             default: return 0;
         }
         unsigned a = (v >> 8) & 255u, b = (v >> 16) & 255u, c = v >> 24;
-        if (a >= slots || b >= slots || c >= slots) return 0;
+        if (a >= slots || b >= slots || (!immediate && c >= slots)) return 0;
         /* |arg| <= 2^8 at entry. Prove all intermediate boxes stay finite,
          * including round-to-nearest at the representable power-of-two
          * bound. This admits long chains without speculative partial writes. */
-        unsigned bound = op == UINT32_C(0x1e600800) ? exp[b] + exp[c] :
-                         1 + (exp[b] > exp[c] ? exp[b] : exp[c]);
+        unsigned rhs = immediate ? 7 : exp[c];
+        unsigned bound = op == AJ_MUL ? exp[b] + rhs :
+                         1 + (exp[b] > rhs ? exp[b] : rhs);
         if (bound > 1023) return 0;
         exp[a] = bound;
-        unsigned need = ((1u << b) | (1u << c)) & ~live;
+        unsigned need = ((1u << b) | (immediate ? 0u : (1u << c))) & ~live;
         if (need >> arity) return 0;
         used |= need;
         for (unsigned s = 0; need; ++s, need >>= 1) {
-            if (need & 1u) out[pc++] = UINT32_C(0xfd400000) | (s << 10) | s;
+            if (need & 1u) aj_slot(&emit, s, 0);
         }
-        out[pc++] = op | (c << 16) | (b << 5) | a;
-        live |= (1u << a) | (1u << b) | (1u << c);
+        aj_math(&emit, op, a, b, c, immediate);
+        live |= (1u << a) | used;
         dirty |= 1u << a;
     }
     if ((w[n] & 255u) != JOP_RETURN || (w[n] >> 8) >= slots ||
         !(live & (1u << (w[n] >> 8)))) return 0;
     if (writes) *writes = dirty;
     for (unsigned s = 0; dirty; ++s, dirty >>= 1) {
-        if (dirty & 1u) out[pc++] = UINT32_C(0xfd000000) | (s << 10) | s;
+        if (dirty & 1u) aj_slot(&emit, s, 1);
     }
-    out[pc++] = UINT32_C(0xd65f03c0);
     *inputs = used;
-    return pc;
+    return aj_finish(&emit, out);
 }
 
 #ifndef AJ_USE_C
 static AJLeaf aj_seal(const uint32_t *code, size_t bytes) {
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0 || bytes > (size_t)page) return NULL;
+#if defined(MAP_ANON)
     void *p = mmap(NULL, (size_t)page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+#else
+    int fd = open("/dev/zero", O_RDWR);
+    if (fd < 0) return NULL;
+    void *p = mmap(NULL, (size_t)page, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    close(fd);
+#endif
     if (p == MAP_FAILED) return NULL;
     memcpy(p, code, bytes);
     if (!bender_execmem_seal(p, (size_t)page)) {
@@ -148,7 +167,7 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     unsigned phase = __atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE);
     if (phase != AJ_READY && (phase != AJ_EMPTY || AJ_READ(aj_blocked))) return 0;
     AJPlan *p = phase == AJ_READY ? aj_plans + id : aj_warm + id;
-    uint32_t code[8 + AJ_OPS + 8 + 1];
+    uint32_t code[AJ_CODE_WORDS];
     size_t size = (n + 1) * sizeof(*w);
     if (p->len != n || p->arity != arity || p->slots != (unsigned)d->slotcount ||
         memcmp(w, p->words, size)) {
@@ -166,15 +185,13 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
             return 0;
         }
     }
-    uint64_t fpcr;
-    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
-    if (fpcr) return 0;
+    if (!aj_fp_default()) return 0;
     if (!p->run) {
         if (++p->calls < AJ_HOT) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
-        uint64_t start = aj_reporting ? clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) : 0;
+        uint64_t start = aj_reporting ? aj_now() : 0;
 #ifdef AJ_USE_C
         char source[2048];
         AJCLeaf codeptr = aj_c_source(source, sizeof source, p->words, n, p->inputs, p->dirty)
@@ -185,7 +202,7 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
         AJLeaf codeptr = count ? aj_seal(code, (size_t)count * sizeof(*code)) : NULL;
 #endif
         if (aj_reporting)
-            __atomic_fetch_add(&aj_compile_ns, clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - start, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&aj_compile_ns, aj_now() - start, __ATOMIC_RELAXED);
         if (!codeptr) {
             __atomic_store_n(&aj_blocked, 1, __ATOMIC_RELAXED);
             __atomic_store_n(&aj_phase[id], AJ_REFUSED, __ATOMIC_RELEASE);
