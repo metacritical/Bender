@@ -108,6 +108,13 @@ printf 'Leaf JIT and --no-jit both produced %s\n' "$(cat leaf-on.out)"
 # Generate images with the target CLI itself, including its own registry
 # and boxed layout. The host only drives the cross compiler and QEMU.
 export BENDER_TOOLS="$work/tools"
+run_image() {
+    if ! timeout 30 qemu-i386 -L /usr/i686-linux-gnu "$image" >"$1.out" 2>"$1.log" ||
+       ! cmp leaf-off.out "$1.out"; then
+        cat "$1.log" >&2
+        exit 1
+    fi
+}
 for mode in explicit auto off wrong; do
     case "$mode" in
         explicit) policy=--jit=x86 ;;
@@ -131,8 +138,7 @@ for mode in explicit auto off wrong; do
     i686-linux-gnu-readelf -h "$image" >elf-image
     grep -Eq 'Class: +ELF32$' elf-image
     grep -Eq 'Machine: +Intel 80386$' elf-image
-    timeout 30 qemu-i386 -L /usr/i686-linux-gnu "$image" >"$image.out" 2>"$image.log"
-    cmp leaf-off.out "$image.out"
+    run_image "$image"
     if [ "$mode" = off ]; then
         grep -q '^#define BENDER_IMAGE_FORBID_JIT 1$' "$image.c"
         if grep -q 'bender-auto-jit.h' "$image.c" || grep -q '^auto-jit:' "$image.log"; then
@@ -142,11 +148,15 @@ for mode in explicit auto off wrong; do
     else
         if [ "$mode" = explicit ]; then
             grep -q '^#define BENDER_JIT_REQUIRE_X86 1$' "$image.c"
+        elif grep -E '^#define BENDER_JIT_(REQUIRE_|C_)' "$image.c"; then
+            echo 'automatic ELF32 image forced a specific JIT backend' >&2
+            exit 1
         fi
-        grep -E '^auto-jit: compiled=1 entries=[1-9][0-9]* guard-misses=2 denied=0 workers=0 worker-entries=0 backend=x86 ' "$image.log"
-        BENDER_JIT=off timeout 30 qemu-i386 -L /usr/i686-linux-gnu "$image" \
-            >"$image.off.out" 2>"$image.off.log"
-        cmp leaf-off.out "$image.off.out"
+        if ! grep -E '^auto-jit: compiled=1 entries=[1-9][0-9]* guard-misses=2 denied=0 workers=0 worker-entries=0 backend=x86 ' "$image.log"; then
+            cat "$image.log" >&2
+            exit 1
+        fi
+        BENDER_JIT=off run_image "$image.off"
         if grep -q '^auto-jit:' "$image.off.log"; then
             echo 'runtime opt-out was ignored by an ELF32 image' >&2
             exit 1
