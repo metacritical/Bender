@@ -143,8 +143,9 @@ The candidate combines Opus-authored `ccec31a9c` with the cursor baseline
 at `71b6d8815`. Fixture `68be52fa1` checks cursor closure, promotion and
 remembered-set removal after a late child survives solely through its
 parent. All eight arena / stamp-log / generational combinations passed.
-Qualify with the verifier and ASan suites, GC kill-switch, K4/K5, a GCC build, and matched
-instructions/RSS before review and integration.
+Matched instruction/RSS results, ASan and kill-switch evidence are in
+`docs/internals/gc-generational-step5-design.md` C.14. Carry the JSON
+RSS increase and parked-process RSS recheck into Step 5.6.
 
 After 5.5, finish the Goose sequence above, starting with 5.6 and 5.7.
 Then finish S1/S2 fact validation and P10 recording before qualifying

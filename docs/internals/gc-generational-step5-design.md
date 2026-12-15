@@ -1725,6 +1725,42 @@ VM inline gate passed. With `BENDER_GC_GENERATIONAL=0`, interpreter
 binarytrees 16 matched expected stdout and both builds reported 3 majors,
 2 global minors, 10 fiber minors and 0 proc collections.
 
+#### Step 5.5 matched recheck (agent-generated)
+
+The same two checkouts (`7fdc7aa3c` and `2d1dc306b`) ran alternating
+whole-process pairs. Ratios are candidate/base medians; wall times are
+unqualified. The last two cases have both the initial three pairs and a
+five-pair recheck starting in reverse order. A server restart interrupted
+the recheck after two density pairs; the remaining three used the same
+verified binary hashes. All wave results and parked counts were 1M.
+
+| Case | Pairs | Instructions | Peak RSS | Peak footprint |
+|---|---:|---:|---:|---:|
+| RSS-flat 100K | 3 | 0.9956 | 0.9968 | 0.9959 |
+| RSS-flat 200K | 3 | 1.0055 | 0.9974 | 0.9967 |
+| RSS-flat 400K | 3 | 1.0036 | 0.9995 | 1.0033 |
+| Spawn-exit 200K | 3 | 1.0099 | 0.9983 | 0.9983 |
+| Wave 1M, lanes 0 | 3 | 0.9978 | 0.9797 | 1.0014 |
+| Wave 1M, lanes 11 | 3 | 1.0013 | 1.1760 | 0.9995 |
+| Wave 1M, lanes 11 | 5 | 0.9969 | 1.0004 | 1.0001 |
+| Parked 1M | 3 | 1.0394 | 1.0363 | 0.9983 |
+| Parked 1M | 5 | 0.9936 | 1.0121 | 1.0014 |
+
+The 2.61× single-lane instruction spike did not reproduce. Separate wave
+counter runs reported 4 majors at lanes 0 and 29 across lanes at lanes 11
+in both builds. Density RSS still merits tracking (+1.21% on recheck).
+Receipts: `build/g155-k5-paired/` and `build/g155-k5-recheck/` in the
+task worktree. These are GC controls, not comparisons against Go or Erlang.
+
+All 29 additional paired output checks passed (`build/g155-rows/`).
+Summed instructions changed by −0.07% native and −0.30% interpreted on
+the eight isolated micro rows plus the extra matrix loop, and −0.02%
+interpreted on the eleven extended rows. The largest instruction increase
+was 1.67% (native Fibonacci). JSON RSS was also up 14.22% interpreted;
+track this in 5.6. All 44 ASan GC suite runs passed (arena off/on,
+stack instrumentation disabled). Generated benchmark C and binaries
+were removed; the sanitizer compiler build and logs were retained.
+
 ## Appendix B. Changelog
 
 - **Revision 2** (after the independent review "approve with required
