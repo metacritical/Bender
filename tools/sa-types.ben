@@ -2,13 +2,15 @@
 # Part 1 (census): summarize tools/infer.ben verdicts in Tier-A refusal
 # classes. Part 2 (powerset): flow-insensitive per-slot type SETS beside
 # infer (design docs/internals/static-analysis-design.md section 5,
-# first slice: constants, params via call sites, returns, mov copies;
-# captures/containers are TOP until later slices). Diagnostics only:
-# imported last by the driver, prints only under BENDER_SA_TYPES_REPORT.
+# constants, params via call sites, returns, captures and container sites).
+# Diagnostics only: imported last by the driver, prints only under
+# BENDER_SA_TYPES_REPORT.
 (import ./callgraph-state :prefix "")
 (import ./callgraph-walk :prefix "")
+(import ./callgraph-ctypes :as abi)
 (import ./bytecode-compat :as bc-compat)
 (import ./infer)
+(import ./sa-cfa :as cfa)
 
 (defn- sa-abi? [t] (infer/abi-hint-type? t))
 
@@ -63,7 +65,7 @@
 (var- st-done false)
 (def- st-ctors
   @{"array/new-filled" :array "array/new" :array "buffer/new" :buffer
-    "tvec/new" :array "double-array" :array "float-array" :array
+    "tvec/new" :core/tvec "double-array" :core/tvec "float-array" :core/tvec
     "make-array" :array})
 (def- st-numret
   @{"math/floor" :number "math/ceil" :number "math/sqrt" :number
@@ -159,6 +161,7 @@
           (= t :symbol) :symbol
           (= t :buffer) :buffer
           (= t :fiber) :fiber
+          (= t :core/tvec) :core/tvec
           true :top)))
 
 (defn- st-pending-from [d j scanned acc]
@@ -180,21 +183,17 @@
           true :spread)))))
 
 (defn- st-bind [caller tid args]
-  (when (number? tid)
-    (let [arity (or (((defs tid) :d) :arity) 0)]
-      (if (= args :spread)
-        (let [i @[0]]
-          (while (< (i 0) arity)
-            (st-topify st-top (st-key tid (i 0)))
-            (put i 0 (+ (i 0) 1))))
-        (let [i @[0]]
-          (each a args
-            (when (and a (< (i 0) arity))
-              (if (get st-top (st-key caller a))
-                (st-topify st-top (st-key tid (i 0)))
-                (do (st-union st-sets (st-key tid (i 0)) (st-slotset caller a))
-                    (st-union st-sites (st-key tid (i 0)) (st-sites-of caller a)))))
-            (put i 0 (+ (i 0) 1))))))))
+  (let [arity (or (((defs tid) :d) :arity) 0)]
+    (each i (range arity)
+      # An argument is a slot index, an immediate's class or unknown.
+      (let [arg (when (not= args :spread) (get args i))
+            key (st-key tid i)]
+        (cond
+          (or (nil? arg) (= arg :top)) (st-topify st-top key)
+          (keyword? arg) (st-add st-sets key arg)
+          (get st-top (st-key caller arg)) (st-topify st-top key)
+          true (do (st-union st-sets key (st-slotset caller arg))
+                   (st-union st-sites key (st-sites-of caller arg))))))))
 
 (defn- st-num-singleton? [did slot]
   (let [s (st-slotset did slot)]
@@ -265,8 +264,11 @@
         (when (get st-top (st-key did vslot)) (st-topify st-elemtop s))))))
 
 (defn- st-elem-read [did base dest]
-  (let [sites (st-sites-of did base)]
-    (if (or (nil? sites) (empty? sites) (get st-sitetop (st-key did base)))
+  (let [sites (st-sites-of did base) base-key (st-key did base)]
+    # A tvec read has kind/op-specific semantics. It cannot be inferred
+    # from writes to a boxed array that happened to occupy the same slot.
+    (if (or (nil? sites) (empty? sites) (get st-sitetop base-key) (get st-top base-key)
+            (get (st-slotset did base) :core/tvec))
       (st-topify st-top (st-key did dest))
       (eachp [s v] sites
         (st-union st-sets (st-key did dest) (get st-elem s))
@@ -278,15 +280,19 @@
         norm (if sup ['call (ins 1) (ins 2)] ins)
         op (bc-compat/canonical-op (norm 0))
         dest (when (= op 'call) (norm 1))
+        callee (if dest (norm 2) (norm 1))
+        out-sets (if dest st-sets st-ret)
+        out-top (if dest st-top st-rettop)
+        out-key (if dest (st-key id dest) id)
         wid (get cmap pc)
         cn (get (get core-call-map id) pc)
         args (cond
                (= sop 'call1) [(ins 3)]
-               (= sop 'callk) [nil]
-               (= sop 'calli) [nil]
+               (= sop 'callk) [(st-const-class d (ins 3))]
+               (= sop 'calli) [:number]
                true (st-pending-from d (- pc 1) 0 @[]))]
     (cond
-      (and dest (st-callee-is-ctor id d pc (if (= op 'call) (norm 2) (norm 1))))
+      (and dest (st-callee-is-ctor id d pc callee))
       (do (st-add st-sets (st-key id dest) :record)
           (let [site (string "site:ctor:" id ":" pc)
                 pend (st-pending-from d (- pc 1) 0 @[])]
@@ -297,29 +303,28 @@
                 (st-union st-elem site (st-slotset id s))
                 (when (get st-top (st-key id s)) (st-topify st-elemtop site))))))
       (and cn (= cn "record/define"))
-      (when dest (st-add st-sets (st-key id dest) :function))
+      (st-add out-sets out-key :function)
       cn
       (let [rc (get st-numret cn) cc (get st-ctors cn)]
-        (cond cc (when dest
-                   (st-add st-sets (st-key id dest) cc)
-                   (st-add st-sites (st-key id dest)
-                           (string "site:core:" id ":" pc)))
-              rc (when dest (st-add st-sets (st-key id dest) rc))
-              true (when dest (st-topify st-top (st-key id dest)))))
-      (and dest (let [cs (st-slotset id (if (= op 'call) (norm 2) (norm 1)))]
-                  (and cs (not (get st-top (st-key id (if (= op 'call) (norm 2) (norm 1)))))
-                       (reduce (fn [a c] (and a (or (= c :record) (= c :array) (= c :tuple) (= c :table)))) true (keys cs))
-                       (= 1 (length args)))))
-      (st-elem-read id (if (= op 'call) (norm 2) (norm 1)) dest)
-      (number? wid)
+        (if (or cc rc)
+          (st-add out-sets out-key (or cc rc))
+          (st-topify out-top out-key))
+        (when (and dest cc (not= cc :core/tvec))
+          (st-add st-sites out-key (string "site:core:" id ":" pc))))
+      # Name resolution alone cannot disambiguate mutable bindings. Use S1
+      # only to rule out walk edges, never to add new S2 targets.
+      (and (number? wid) (= wid (get (cfa/sa-singletons id) pc)))
       (do (st-bind id wid args)
-          (when dest
-            (st-union st-sets (st-key id dest) (get st-ret wid))
-            (when (get st-rettop wid) (st-topify st-top (st-key id dest)))))
-      true (when dest (st-topify st-top (st-key id dest))))
-    (when (and (= op 'tcall) (number? wid))
-      (st-union st-ret id (get st-ret wid))
-      (when (get st-rettop wid) (st-topify st-rettop id)))))
+          (st-union out-sets out-key (get st-ret wid))
+          (when (get st-rettop wid) (st-topify out-top out-key)))
+      (and dest (not (number? wid))
+           (let [cs (st-slotset id callee)]
+             (and cs (not (get st-top (st-key id callee)))
+                  (= 1 (length args))
+                  (all (fn [c] (or (= c :record) (= c :array) (= c :tuple) (= c :table)))
+                       (keys cs)))))
+      (st-elem-read id callee dest)
+      true (st-topify out-top out-key))))
 
 (defn- st-ins [id d pc ins cmap]
   (let [op (bc-compat/canonical-op (ins 0))]
@@ -396,7 +401,7 @@
       (= op 'ret)
       (do (st-union st-ret id (st-slotset id (ins 1)))
           (when (get st-top (st-key id (ins 1))) (st-topify st-rettop id)))
-      (= op 'retn) nil
+      (= op 'retn) (st-add st-ret id :nil)
       (or (= op 'res) (= op 'cncl) (= op 'next) (= op 'sig) (= op 'prop))
       (st-topify st-top (st-key id (ins 1)))
       (or (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha)) nil
@@ -422,30 +427,47 @@
     (st-iterate 0)
     (set st-done true)))
 
+(defn- st-classes [classes top]
+  (if (or top (nil? classes)) [] (sorted (keys classes))))
+
+(defn- st-class-kind [classes]
+  (case (length classes) 0 :top 1 :single :multi))
+
+(defn- st-abi-single? [classes allowed]
+  (let [cls (first classes)]
+    # The emitter's :u64 is an internal domain, not a wrapper type.
+    (and (= 1 (length classes)) (not= :u64 cls)
+         (or (get allowed cls) (get infer/numeric-types cls)))))
+
 (defn sa-types2-report []
   (st-run)
-  (let [counts @{:defs 0 :abi2-ready 0 :param-single 0 :param-multi 0
-                :param-top 0 :ret-single 0 :ret-top 0}]
-    (var id 0)
-    (while (< id (length defs))
-      (let [d ((defs id) :d) arity (or (d :arity) 0)]
-        (put counts :defs (+ (counts :defs) 1))
-        (let [ready @[true] i @[0]]
-          (while (< (i 0) arity)
-            (let [s (st-slotset id (i 0)) tp (get st-top (st-key id (i 0)))]
-              (cond tp (do (put counts :param-top (+ (counts :param-top) 1)) (put ready 0 false))
-                    (and s (= 1 (length s))) (put counts :param-single (+ (counts :param-single) 1))
-                    s (do (put counts :param-multi (+ (counts :param-multi) 1)) (put ready 0 false))
-                    true (do (put counts :param-top (+ (counts :param-top) 1)) (put ready 0 false))))
-            (put i 0 (+ (i 0) 1)))
-          (let [rs (get st-ret id) rt (get st-rettop id)]
-            (cond rt (put counts :ret-top (+ (counts :ret-top) 1))
-                  (and rs (= 1 (length rs))) (put counts :ret-single (+ (counts :ret-single) 1))
-                  true (put ready 0 false))
-            (when (ready 0) (put counts :abi2-ready (+ (counts :abi2-ready) 1))))))
-      (++ id))
-    (print "sa-types2 defs=" (counts :defs) " abi2-ready=" (counts :abi2-ready)
-           " param-single=" (counts :param-single) " param-multi=" (counts :param-multi)
-           " param-top=" (counts :param-top) " ret-single=" (counts :ret-single)
-           " ret-top=" (counts :ret-top) " rounds=" (st-box :rounds)
+  (let [params @{:single 0 :multi 0 :top 0}
+        returns @{:single 0 :multi 0 :top 0}
+        compatible @[0]
+        detailed (= "2" (os/getenv "BENDER_SA_TYPES_REPORT"))]
+    (eachp [id info] defs
+      (let [d (info :d)
+            arity (or (d :arity) 0)
+            ps (seq [i :range [0 arity]]
+                 (st-classes (st-slotset id i) (get st-top (st-key id i))))
+            rs (st-classes (get st-ret id) (get st-rettop id))
+            signature? (and (pos? arity) (= arity (d :min-arity) (d :max-arity))
+                            (not (d :vararg)) (not (d :structarg))
+                            (not (info :name-duplicate))
+                            (not (get tainted id)) (not (st-box :incomplete))
+                            (all (fn [cs] (st-abi-single? cs abi/abi-param-types)) ps)
+                            (st-abi-single? rs abi/abi-return-types))]
+        (each cs ps
+          (let [kind (st-class-kind cs)] (put params kind (+ 1 (params kind)))))
+        (let [kind (st-class-kind rs)] (put returns kind (+ 1 (returns kind))))
+        (when signature? (put compatible 0 (+ (compatible 0) 1)))
+        (when detailed
+          (print "sa-types2-def " id " " (info :name)
+                 " params=" (string/format "%j" (map (fn [cs] (if (empty? cs) :top cs)) ps))
+                 " ret=" (string/format "%j" (if (empty? rs) :top rs))
+                 " abi-compatible=" (if signature? "true" "false")))))
+    (print "sa-types2 defs=" (length defs) " abi2-compatible=" (compatible 0)
+           " param-single=" (params :single) " param-multi=" (params :multi)
+           " param-top=" (params :top) " ret-single=" (returns :single)
+           " ret-multi=" (returns :multi) " ret-top=" (returns :top) " rounds=" (st-box :rounds)
            " incomplete=" (st-box :incomplete))))
