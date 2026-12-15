@@ -80,7 +80,7 @@ def game_panel(root):
 def extension_pins(base):
     pins = {}
     pinfile = base/'panel-reviewed-sources.sha256'
-    need(sha256(pinfile.read_bytes()).hexdigest() == 'ce7ff31fd463ab3264cb9e28eb4a557f31f4da4dc064a1081ac76c44bb7d8e0b',
+    need(sha256(pinfile.read_bytes()).hexdigest() == 'f0a9d29b0fa5a70f0cdca0b46d2ed023efc457136849cb1ceb38baa2bc9095f5',
          'extended review pin list drift')
     for line in pinfile.read_text(encoding='utf-8').splitlines():
         if line.startswith('#') or not line:
