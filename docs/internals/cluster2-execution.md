@@ -1,7 +1,8 @@
 # Cluster 2 execution plan
 
 AI-authored plan, 2026-12-15. The owner assigned S1–S9, P3–P10 and
-I1–I3 to this track starting at local master `4e2d7eb36`. Use the
+I1–I3 to this track starting at local master `4e2d7eb36`, then authorized
+Goose #9 here as well. G2, #11 and #12 stay with the Goose coordinator. Use the
 [static analysis](static-analysis-handoff.md) and [PGO](pgo-handoff.md)
 handoffs for technical constraints. This assignment supersedes their
 older branch and deopt ownership notes.
@@ -30,13 +31,20 @@ older branch and deopt ownership notes.
 
 ## Compiler sequence
 
-5. **P7/P4:** define one versioned facts interface for AOT and JIT. Keep
+5. **P7/P4 and Goose #9:** define one versioned facts interface for AOT and JIT. Keep
    static may-sets, observed candidates and live guarded facts distinct.
    Coordinate with Goose before editing shared files. Cluster 2 owns the
-   shared deopt mechanism; Goose #9 reuses it. Audit existing Tier-A exits
-   first. Specify original PC, rooted live values, committed effects,
+   shared deopt mechanism and its destination-passing consumer. Start the
+   Tier-A exit audit in parallel with I1. Distinguish rollback to a boxed
+   call from resumption after committed effects. Specify original PC,
+   rooted live values, committed effects,
    guard failure and poll resume. Prove a forced exit at every supported
    boundary matches the VM without duplicate effects or skipped interrupts.
+   For #9, first prove fresh result identity, alias safety and correct
+   allocation/GC timing on one array-return chain. Force failures before
+   and after nested writes. Refuse any path with incomplete recovery proof.
+   Measure escaped allocations, native coverage, instructions and peak RSS
+   against the boxed path; require independent review before enabling it.
 6. **I2/S1–S3/P5:** rank idioms by measured cost and refusal reason.
    Start with one guarded call or counted range, measure, then expand to
    budgeted variants, closure inlining, destructuring and pipeline fusion.
