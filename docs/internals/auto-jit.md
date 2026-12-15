@@ -163,6 +163,11 @@ whole-frame comparisons. The source fixture returned `10891264` in both
 modes, with 3,841 leaf entries and two guard misses when enabled. The
 normal and magnitude-crossing loop fixtures ran 3,840 and 257 native
 blocks, respectively, and matched their `--no-jit` results.
+The same checks passed from a clean archive of `1df51a670`, including
+debugger stepping and refusal of a warm loop with the x87 denormal trap
+unmasked. GCC's `-mfpmath=sse` reported `__FLT_EVAL_METHOD__=0` and
+defined `BENDER_DIRECT_X86`; `-mfpmath=sse+387` reported `-1` and left
+`BENDER_DIRECT_X86` undefined even though `__SSE2_MATH__` was defined.
 The test uses at most two build jobs and covers source execution under
 emulation. AOT images, worker publication and native performance are
 outside this check.

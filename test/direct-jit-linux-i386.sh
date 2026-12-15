@@ -12,12 +12,15 @@ export LC_ALL=C
 export DEBIAN_FRONTEND=noninteractive
 timeout 120 apt-get -qq -o APT::Update::Error-Mode=any -o Acquire::Retries=0 \
     -o Acquire::http::Timeout=30 update
-if ! timeout 480 apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=30 \
-    install -y --no-install-recommends qemu-user gcc-i686-linux-gnu libc6-dev-i386-cross \
-    python3 >/tmp/apt-install.log 2>&1; then
+set -- qemu-user gcc-i686-linux-gnu libc6-dev-i386-cross python3
+timeout -k 5 600 apt-get -q -o Acquire::Retries=0 -o Acquire::http::Timeout=30 \
+    install -y --download-only --no-install-recommends "$@"
+timeout -k 5 180 apt-get -qq install -y --no-download --no-install-recommends "$@" \
+    >/tmp/apt-install.log 2>&1 || {
+    status=$?
     tail -60 /tmp/apt-install.log >&2
-    exit 1
-fi
+    exit "$status"
+}
 
 work=$(mktemp -d)
 cd "$work"
