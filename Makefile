@@ -85,6 +85,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-literal-shapes.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/sa-copy-census.ben \
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
@@ -848,12 +849,13 @@ test-allocator-policy-model:
 		$(RUN) ./build/allocator-policy-model/$$fixture; \
 	done
 
-# AI-authored untimed GC gate checks; synthetic state, no runtime linked.
+# AI-authored paired macOS measurements. See docs/internals/gc-qualification.md.
 .PHONY: check-gc-pair
 check-gc-pair:
 	@test -n "$(GC_BASE)" && test -n "$(GC_OUT)" || { echo "set GC_BASE and GC_OUT" >&2; exit 1; }
 	$(PYTHON) -B bench/micro/extended/gc-qualification.py --base "$(GC_BASE)" --out "$(GC_OUT)" $(ARGS)
 
+# AI-authored untimed GC gate checks; synthetic state, no runtime linked.
 .PHONY: test-vm-gc-gate-policy
 test-vm-gc-gate-policy:
 	@mkdir -p build/vm-gc-gate-policy

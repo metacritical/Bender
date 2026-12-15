@@ -649,6 +649,7 @@ install_data(
   'tools/callgraph-walk.ben',
   'tools/callgraph-wrappers.ben',
   'tools/sa-cfa.ben',
+  'tools/sa-copy-census.ben',
   'tools/sa-facts.ben',
   'tools/sa-literal-shapes.ben',
   'tools/sa-types.ben',

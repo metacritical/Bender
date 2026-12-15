@@ -85,6 +85,12 @@ fi
 BENDER_TOOLS="$tools"
 export BENDER_TOOLS
 build_and_check "BENDER_TOOLS"
+# AI-authored: the optional report uses a lazy require, outside the import scan.
+BENDER_FACTS_REPORT=1 "$prefix/bin/bender" --no-jit "$tools/callgraph.ben" tiny.ben > facts.txt
+grep -q '^facts-v1 .*"spin"' facts.txt
+"$prefix/bin/bender" --no-jit "$tools/sa-copy-census.ben" facts.txt > census.txt
+grep -q '"spin"' census.txt
+grep -q ':live-authority :none' census.txt
 # A real installed-tool emission must be able to resolve the lazily loaded
 # array-scan verifier, and leave its typed original PCs beside generated C.
 case "$(uname -s):$(uname -m)" in
