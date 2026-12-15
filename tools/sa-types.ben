@@ -60,6 +60,10 @@
 (def- st-parent @{})
 (def- st-box @{:changed false :rounds 0 :incomplete false})
 (var- st-done false)
+# These actual core values can expose callable bindings without an S1
+# value-flow edge. Match constants by value so aliases count and shadowing doesn't.
+(def- st-reflectors {curenv true fiber/getenv true root-env true
+                     eval true eval-string true compile true})
 (def- st-ctors
   @{"array/new-filled" :array "array/new" :array "buffer/new" :buffer
     "tvec/new" :core/tvec "double-array" :core/tvec "float-array" :core/tvec
@@ -158,6 +162,7 @@
           (= t :buffer) :buffer
           (= t :fiber) :fiber
           (= t :core/tvec) :core/tvec
+          (= t :core/record-type) :core/record-type
           true :top)))
 
 # A call destination can reuse an argument's register. When the literal
@@ -286,7 +291,7 @@
       (and dest (st-callee-is-ctor id d pc callee))
       (st-add st-sets (st-key id dest) :record)
       (and cn (= cn "record/define"))
-      (st-add out-sets out-key :function)
+      (st-add out-sets out-key :core/record-type)
       cn
       (let [rc (get st-numret cn) cc (get st-ctors cn)]
         (if (or cc rc)
@@ -422,9 +427,14 @@
 (defn- st-run []
   (unless st-done
     (st-parent-build)
-    (eachk id (cfa/sa-open-parameters)
-      (for i 0 (get-in defs [id :d :arity] 0)
-        (st-topify st-input-top (st-key id i))))
+    # A reflected environment may expose bindings from any unit. Open
+    # entry classes before propagation, including for dependent shape reads.
+    (def reflected? (some |(some st-reflectors (get-in $ [:d :constants])) defs))
+    (def open (unless reflected? (cfa/sa-open-parameters)))
+    (eachp [id info] defs
+      (when (or reflected? (get open id))
+        (for i 0 (get-in info [:d :arity] 0)
+          (st-topify st-input-top (st-key id i)))))
     (st-iterate 0)
     (set st-done true)))
 

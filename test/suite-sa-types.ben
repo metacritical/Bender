@@ -194,4 +194,35 @@
        ``
        "0 :surprise" @[:top] :top "false")
 
+(check "reflected-yielded-function"
+       ``
+       (defn candidate [k i] (get @[k] 0))
+       (defn relay [& args] (let [x (candidate args 0)] x))
+       (def callback (get-in (curenv) ['candidate :value]))
+       (defn worker [] (yield callback))
+       (printf "%j %j" (relay 1) ((resume (fiber/new worker)) "unexpected" 0))
+       ``
+       `(1) "unexpected"` @[:top :top] :top "false")
+(check "reflected-pending-argument"
+       ``
+       (defn candidate [k i] (get @[k] 0))
+       (defn relay [k] (let [x (candidate k true)] x))
+       (def lookup-env curenv)
+       (printf "%j %j" (relay 7) ((get-in (lookup-env) ['candidate :value]) 0 :surprise))
+       ``
+       "7 0" @[:top :top] :top "false")
+(check "shadowed-curenv"
+       ``
+       (defn curenv [] 7)
+       (defn candidate [k] (get @[k] 0))
+       (def result (candidate (curenv)))
+       ``
+       "" @[@[:number]] @[:number] "true")
+(check "record-type"
+       ``
+       (defn candidate [name] (record/define name '[field]))
+       (printf "%j" (type (candidate "S2ProbeRecord")))
+       ``
+       ":core/record-type" @[@[:string]] @[:core/record-type] "false")
+
 (end-suite)

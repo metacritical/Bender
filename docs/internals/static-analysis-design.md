@@ -473,6 +473,11 @@ a literal loaded immediately before a push is read at the push, so a call
 result reusing that register cannot become its own input. Function values
 sent to a parent by signal/propagate or to a child by resume/cancel also
 open the receiving function's possible argument classes.
+If the bytecode references a core environment accessor (`curenv`,
+`fiber/getenv`, `root-env`) or dynamic compiler/evaluator (`compile`, `eval`,
+`eval-string`), S2 opens entry classes across the analyzed image: reflection
+can retrieve functions without an S1 value-flow edge. S2 reports the result
+of `record/define` as `:core/record-type`, which has no Tier-A boundary type.
 The VM comparisons live in `test/suite-sa-types.ben`.
 
 With `BENDER_SA_TYPES_REPORT=1`, the `sa-types2` summary separates

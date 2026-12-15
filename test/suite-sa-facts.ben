@@ -4,6 +4,7 @@
 (start-suite)
 
 (def root (scratch-dir (string (or (os/getenv "TMPDIR") "/tmp") "/bender-sa-facts")))
+(def tools (or (os/getenv "BENDER_TOOLS") (string (os/cwd) "/tools")))
 (def child-env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
 (defn callgraph [enabled & args]
   (def output (string root "/stdout"))
@@ -11,7 +12,7 @@
   (def status
     (with [out (file/open output :w)]
       (with [err (file/open errors :w)]
-        (os/execute [(dyn :executable) "tools/callgraph.ben" ;args] :ep
+        (os/execute [(dyn :executable) (string tools "/callgraph.ben") ;args] :ep
           (merge @{} child-env {"BENDER_FACTS_REPORT" enabled :out out :err err})))))
   (when (not= 0 status) (error (slurp errors)))
   (string/split "\n" (slurp output)))
@@ -129,5 +130,24 @@
 (assert (= {:params '((:tuple) (:number)) :return '(:keyword :tuple)}
            (get-in rest-read [:facts :may]))
         "rest tuple survives a read union and the call result doesn't pollute its index")
+
+(spit src `
+(defn candidate [k i] (get @[k] 0))
+(defn relay [fixed &keys args] (let [x (candidate args 0)] x))
+(relay 1)
+((get-in (curenv) ['candidate :value]) "unexpected" 0)
+`)
+(def reflected-read (first (snapshots (callgraph "1" src) "candidate")))
+(assert (= {:params '(:top :top) :return :top} (get-in reflected-read [:facts :may]))
+        "a reflected caller opens the parameters and dependent read in P7")
+
+(spit src `
+(defn candidate [name] (record/define name '[field]))
+(candidate "S2ProbeRecord")
+`)
+(def record-type (first (snapshots (callgraph "1" src) "candidate")))
+(assert (= {:params '((:string)) :return '(:core/record-type)}
+           (get-in record-type [:facts :may]))
+        "record/define returns a record type in P7")
 
 (end-suite)
