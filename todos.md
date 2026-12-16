@@ -197,6 +197,7 @@ Using the facts (AOT and JIT alike):
 
 - [ ] D1. Add the real Benchmarks Game set (fasta, binary-trees, mandelbrot, revcomp, k-nucleotide, regex-redux) to the Julia panel.
 - [~] D2. Recurring: re-profile slow programs after each step (sampling plus `native-skip` reasons).
+  - [x] [AI-run comparison at `4863bde4a`](bench/results/languages-4863bde4a/README.md): five-sample milliseconds for eight micros, 11 extended, nine Game programs, VM/native variants and process waves. Busy host; all Game rounds load-flagged. Priorities: matrix multiply, LRU and k-nucleotide. Repeat on a quiet host before performance qualification.
   - [x] Eight-row and 11-workload milestone panels (`7fdc7aa3c`), matched matrix kernel probe (`4132e8e95`) and compiler flag comparison (`942687ca7`).
   - [x] Separate million-fiber execution audit (`0767a6af8`) and 5.5 process rechecks (`dcb3e29de`).
 - [x] Benchmark build cleanup: `make clean-benchmark-builds BENCHMARK_OUT=DIR` (`255f35a3e`).
