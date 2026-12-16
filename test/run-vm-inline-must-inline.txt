@@ -15,3 +15,7 @@ bender_gcalloc_fast*
 # Fast-path wrapper around the out-of-line bender_check_can_resume_full
 # (static inline, src/core/vm.c); it is on every fiber resume/cancel.
 bender_check_can_resume
+
+# AI-authored: every VM collection checkpoint tests the scoped nursery.
+# Clang otherwise emitted 33 calls from run_vm on macOS arm64.
+bender_gc_gate_scoped

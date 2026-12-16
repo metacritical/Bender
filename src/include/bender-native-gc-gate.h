@@ -19,6 +19,10 @@ static inline int bender_gc_gate_major(size_t pressure, size_t interval, size_t 
     return pressure >= interval + live_blocks * BENDER_FULL_SCALE;
 }
 
+/* Keep the common below-threshold check in the dispatch loop. */
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((always_inline))
+#endif
 static inline int bender_gc_gate_scoped(const BenderFiber *f, size_t threshold) {
     if (!f || f->gc_nursery_bytes < threshold) return 0;
     /* Use the uncapped live-block snapshot taken after the previous scoped
