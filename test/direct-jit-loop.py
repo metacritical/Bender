@@ -52,6 +52,7 @@ def check():
         print(case, result, actual, f"leaf entries={leaves}")
     assert run("normal", BENDER_NATIVE_FORCE_DEOPT="1")[:2] == ("32768", (0, 0))
     assert run("normal", BENDER_JIT_LOOPS="0")[:2] == ("32768", None)
+    assert run("normal", BENDER_JIT_EARLY="1")[:2] == ("32768", (3840, 3840 * 17))
 
 
 def measure(pairs, out, case, expected, counts):

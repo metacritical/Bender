@@ -56,7 +56,7 @@ BENDER_API void bender_auto_jit_bind(BenderBuildConfig, size_t, size_t,
 #endif
 BENDER_API int bender_execmem_seal(void *, size_t);
 
-enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256 };
+enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256, AJ_EARLY = 3 };
 typedef void (*AJLeaf)(Bender *);
 typedef struct {
     uint32_t words[AJ_OPS + 1];
@@ -78,6 +78,11 @@ static __thread AJPlan aj_warm[AJ_SITES];
 static __thread int aj_counted_worker;
 static pthread_t aj_owner;
 static int aj_reporting, aj_blocked;
+#if defined(BENDER_AUTO_JIT_MAC) && !defined(AJ_USE_C)
+static int aj_early;
+#else
+enum { aj_early = 0 };
+#endif
 static unsigned aj_published, aj_workers;
 static uint64_t aj_entries, aj_misses, aj_worker_entries;
 static uint64_t aj_compile_ns;
@@ -205,7 +210,8 @@ static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, u
     }
     if (!aj_guard(p->inputs, slots, loop)) return 0;
     {
-        if (++p->calls < AJ_HOT) return 0;
+        unsigned hot = aj_early && !loop ? AJ_EARLY : AJ_HOT;
+        if (++p->calls < hot) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
@@ -267,13 +273,20 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     if ((d->bytecode[n] & 255u) != JOP_RETURN) return 0;
     const uint32_t *w = d->bytecode;
     unsigned id = (w[0] * UINT32_C(2654435761) + w[n-1] * UINT32_C(2246822519) + n) >> 29;
-    AJPlan *p = aj_plans + id;
-    if (__atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE) != AJ_READY) {
-        if (!aj_prepare(w, n, d->arity, d->slotcount, slots, 0, id)) return 0;
+    unsigned probes = aj_early ? AJ_SITES : 1;
+    for (unsigned probe = 0; probe < probes; ++probe, id = (id + 1) % AJ_SITES) {
+        AJPlan *p = aj_plans + id;
+        if (__atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE) != AJ_READY) {
+            if (!aj_prepare(w, n, d->arity, d->slotcount, slots, 0, id)) return 0;
+        }
+        /* The hash picks a starting slot, not an identity. The opt-in
+         * policy can try another slot without replacing a published plan. */
+        if (p->loop || p->len != n || p->arity != (unsigned)d->arity ||
+            p->slots != (unsigned)d->slotcount ||
+            memcmp(w, p->words, (n + 1) * sizeof(*w))) continue;
+        return aj_guard(p->inputs, slots, 0) ? aj_execute(p, slots) : 0;
     }
-    if (p->loop || p->len != n || p->arity != (unsigned)d->arity || p->slots != (unsigned)d->slotcount ||
-        memcmp(w, p->words, (n + 1) * sizeof(*w)) || !aj_guard(p->inputs, slots, 0)) return 0;
-    return aj_execute(p, slots);
+    return 0;
 }
 
 #if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
@@ -290,6 +303,10 @@ static void aj_report(void) {
 static void bender_auto_jit_start(void) {
     const char *mode = getenv("BENDER_JIT");
     if (mode && (!strcmp(mode, "0") || !strcmp(mode, "off"))) return;
+#if defined(BENDER_AUTO_JIT_MAC) && !defined(AJ_USE_C)
+    const char *early = getenv("BENDER_JIT_EARLY");
+    aj_early = early && !strcmp(early, "1");
+#endif
     aj_owner = pthread_self();
     const char *report = getenv("BENDER_JIT_REPORT");
     int report_enabled = report && !strcmp(report, "1");

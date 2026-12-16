@@ -15,12 +15,15 @@ created by `eval` after an AOT image starts.
 | Live executor via Clang dylib | `make desktop-jit`; then `BENDER_JIT=clang build/bender-jit …` | A live Bender function → shared native-executor C emitter → Apple Clang → dylib |
 | LLVM ORC | [Separate research branch](https://github.com/metacritical/Bender/tree/research/llvm-orc-jit), `--jit=orc` on that branch only | LLVM IR → ORC LLJIT → in-memory native code |
 
-## Automatic tier: one proof, three backends
+## Automatic leaf tier
 
 After a Bender function call or tail call sets up its real frame and passes the
 normal GC and AOT checks, the VM can consider a fixed-arity arithmetic function
 with at most eight slots and 8–32 adds, subtracts, or multiplies followed by a
 return. The tier counts 256 qualifying calls to the same shape on a thread.
+On macOS ARM64, `BENDER_JIT_EARLY=1` opts the direct leaf backend into
+compilation on the third qualifying call. It can reuse an exact match or
+publish changed bytecode in a free slot in the eight-plan cache.
 It checks the actual bytecode and proves that every input slot is initialized
 and every intermediate is finite under the operand guards. At entry it checks
 the live inputs and floating-point mode. A failed guard leaves the frame
@@ -48,9 +51,12 @@ results and the VM executes the original `RETURN`.
 
 These backends share at most eight published code units per process. Workers
 can share immutable code, not VM frames. A foreign definition must pass the
-same bytecode and input guards. This tier does not compile loops, replace an
-installed AOT executor, or switch an already running invocation to native
-code. [Full execution contract](internals/auto-jit.md) ·
+same bytecode and input guards. The default tier compiles leaves and leaves
+installed AOT executors alone. The separate, opt-in loop pilot
+(`make DIRECT_JIT_LOOPS=1`, then `BENDER_JIT_LOOPS=1`) can enter a bounded
+arithmetic block on a taken backedge after its original poll. The loop pilot
+still uses the 256-entry threshold.
+[Full execution contract](internals/auto-jit.md) ·
 [Matched timings](../bench/micro/desktop-jit/backend-screen.md)
 
 Starting or resuming a fiber does not trigger this automatic tier. A fiber
