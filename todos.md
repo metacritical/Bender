@@ -8,7 +8,7 @@ Legend: `[x]` done on local `master` · `[~]` partial, branch only or stopped ·
 
 ## Status tree — 2026-12-16
 
-AI-authored audit through the offline tooling integration `56e5d9411`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
+AI-authored audit through the local C6 integration `6547d9879`, plus branch work identified below. Parent tickets stay partial until their remaining work lands.
 
 **13 of 56 top-level tickets landed; 26 partial or held, 17 open or waiting.**
 These counts exclude nested checkboxes. [Recover the work](docs/recovery/README.md)
@@ -99,17 +99,16 @@ Independent now:
   - [~] `17d2710fa`, `ff4dfd4b9`: PID exhaustion leaked a proc root. [Fault injection and queue retention](docs/recovery/gc.md#spawn) passed four stack/spawn combinations normally and verified. Included in the K5 candidate.
 - [ ] G2 Minor-time reclamation + finalizer timing
 - [x] G3 `run_vm` inlining guard (`1c1441ccb`, `94629e2ab`): `make test-run-vm-inline` runs in `make test` on Clang and detects helper calls that previously cost 4–5% instructions.
-- [~] #2 C-layout records (`defrecord`), Step 9 C6 outstanding
+- [~] #2 C-layout records (`defrecord`), Step 9 landed; record Merkle trees and LRU cost follow-up
   - [x] step 10: record versions of binarytrees, merkletrees, lru and nbody, alongside the current versions (merged `1d38d34a1`; `bench/micro/extended/records-compare.sh`). Records cut memory 20–35% on the allocation-heavy rows. Instructions vs current, native: binarytrees 0.967, merkletrees 1.364, lru 1.038, nbody 13.0 (the native tier refuses record params/returns and loops, so record nbody runs as bytecode).
   - [x] Function-level native record probes (`c0bb4935a`) fixed field accesses falling back to the VM.
     - The shared native helpers (`bender_native_container_call_fast`, `bender_native_table_get_fast`, `bender_native_table_put_fast`) take the record probes, so every emitter benefits; the light tier builds records at tail calls `(Name a b ...)` (`bender_record_native_ctor_admit/new`). Native instructions at bench size: binarytrees-records 38.9G→16.4G, merkletrees-records 70.2G→29.0G, lru-records 149.9G→102.1G. Gate: `test/suite-native-record-frame.sh` (in `make test-native-record`).
     - [x] C3 non-tail constructors through module bindings (`432554e94`): `lru-put` now stays in the light tier.
-  - [~] Step 9: native typed field access. C6 remains open; it uses the existing loop strips and does not require B2.
+  - [x] Step 9: native typed field access through C6 (`6547d9879`), using existing loop strips without B2.
     - [x] Step 9 C1–C5 + C7 landed (`e11608eef`, `432554e94`, Clojure-style refactor `f11e88e4f`, docs `66a2511fa`; design §8): static site tables for constant-keyword field reads/stores in light frames and loop executors, non-tail/tail constructors through module bindings (`lru-put` now light), inline young record births (GC-owned shape). Native A/B (interleaved minima): binarytrees-records 16.39G→11.78G, merkletrees-records 28.54G→17.29G, lru-records 99.60G→76.71G, nbody-records 355.6G→169.6G; array ports and all other rows unchanged, RSS unchanged. C5's micro kill criterion fired (217 vs ≤120 instructions/iteration; residual is the boxed loop executor) — kept: VM-exact, tested, net positive. `(:field r)` keyword-callee sites not covered.
-    - [~] C6: six nbody-records strips admitted on `goose/c6-check` through `b85271481`. Live receiver, layout, mixed-join, FP and interrupt checks passed. [Matched native bench](docs/recovery/goose.md#2): 171.484G→29.993G instructions (−82.51%, target ≤33G), peak RSS +0.28%. Broader record workloads, independent review and integration gates remain.
-      - [~] [Checkpoint candidate](docs/recovery/goose.md#2) `d2c5e1222`: all 12 return-GC runs, both full suites and 48 output pairs passed. Native N-body records 30.64G. Resolve record Merkle trees/LRU and integer parsing instruction increases; repeat LRU RSS.
-      - [~] `b4b042b45` fixed both ABI 4/5 linkage directions and release assertions. Independent review cleared the correction. Qualify the live pressure predicate at `8d4400263` before promotion.
-      - [~] [Format pressure and polls](docs/recovery/goose.md#2) `826586f02`, GC 5.6 combination `f11ab39ff`: x86-64 first-poll FP status fixed; 98,989 and 98,148 fused calls per 100K, exact print bytes. `4e330f456` passed both full suites, 542 goldens and 48 paired outputs. Native print instructions +9.42%; qualify the signed decimal follow-up `e6fe12b99` and repeat seven RSS outliers.
+    - [x] C6: `c2d212515` merged `8d4400263`, including guarded numeric fields, saved-PC and return-GC checks and the reviewed ABI 4/5 correction. `f5c34ff48` and `6547d9879` restored the VM fast path. [AI-run panel](docs/recovery/goose.md#2): native N-body records 171.48G→30.64G retired instructions (−82.13%, target ≤33G), peak RSS −0.56%. Both full suites, 542 goldens and 48 pairs passed.
+    - [~] Reduce native record Merkle trees (+11.38%) and LRU (+12.26% median) instructions without moving GC checkpoints. The LRU RSS increases did not persist in five alternating-order pairs.
+    - [~] [Format pressure and polls](docs/recovery/goose.md#2) `826586f02`, GC 5.6 combination `f11ab39ff`: x86-64 first-poll FP status fixed; 98,989 and 98,148 fused calls per 100K, exact print bytes. `4e330f456` passed both full suites, 542 goldens and 48 paired outputs. Native print instructions +9.42%; qualify the signed decimal follow-up `e6fe12b99` and repeat seven RSS outliers.
     - Design (AI-authored, reviewed): `docs/internals/records-step9-design.md`. Probes: field access, not construction, is the gap; nbody needs record receivers in the existing loop strips, not B2 (AoS array variant 27.70 G).
 - [~] #3 Packed columns (`defcolumns`)
   - [x] Design merged (`8d47858c6`, `docs/internals/defcolumns-design.md`).
@@ -225,7 +224,7 @@ Using the facts (AOT and JIT alike):
 ## Order of work
 
 Remaining dependency order (2026-12-15):
-1. Goose: G1 5.6 and spawn → 5.7 after its default cycle → Step 4 → #7 → G2 with Step 3b → #2 C6 → conditional #8 Form A → #11 → #10 → #9. #3 and #8 Form B stopped; revisit #12 only with new S6 evidence.
+1. Goose: G1 5.6 and spawn → 5.7 after its default cycle → Step 4 → #7 → G2 with Step 3b → #2 record cost follow-up → conditional #8 Form A → #11 → #10 → #9. #3 and #8 Form B stopped; revisit #12 only with new S6 evidence.
 2. Finish S1/S2 validation and P10 recording before expanding consumers. P4 needs #9. Use P8 for full-size extended comparisons.
 3. Continue S3, P3–P7, S4–S9 and P9; I1 → I2 → I3. Native B2, B8, B6, B4 and B7 can proceed alongside as facts become available.
 4. Measure throughout. Keep Benchmarks Game and equivalent million-process comparisons separate from micro and extended panels. E items last.

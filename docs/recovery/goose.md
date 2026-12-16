@@ -5,6 +5,50 @@ qualification](README.md). Numbered headings correspond to Goose tickets.
 
 ## 2
 
+**Integrated C6.** At the user's direction, local `master` advanced from
+`70194ee75` through merge `c2d212515` (candidate `8d4400263`) and two
+AI-authored VM dispatch corrections to `6547d9879`. The first merged build
+had seven VM instruction increases over 3%. On macOS arm64, Clang emitted
+33 calls to `bender_gc_gate_scoped` in `run_vm`. `f5c34ff48` forced that
+predicate inline and added it to `test-run-vm-inline`; inlining alone
+still left seven increases. `6547d9879` moved the unlikely branch back
+to the base nursery threshold. The scaled check still uses the shared
+predicate, and a declined scoped check still reaches the global one.
+`run_vm` returned to 325 out-of-line calls, down from 404 in the merge.
+
+AI-run bench-size panel at `6547d9879` against `baa58271b` (same `src/`
+as `70194ee75`): all 48 outputs matched. Geometric mean changes in retired
+instructions / peak RSS were −6.00% / +0.22% native and +0.002% / −0.40%
+VM. No VM instruction delta exceeded 0.29% in either direction. These are
+whole-process counters, not wall-clock speedups.
+
+| Native records | Baseline instructions | Integrated instructions | Change | Peak RSS change |
+|---|---:|---:|---:|---:|
+| N-body | 171,483,694,416 | 30,637,651,425 | −82.13% | −0.56% |
+| Merkle trees | 15,194,256,482 | 16,923,524,177 | +11.38% | +0.03% |
+| LRU | 77,301,267,973 | 86,761,435,472 | +12.24% | +5.42% |
+
+The panel and four more alternating-order pairs with the same build hashes
+gave median native RSS changes of +0.28% for ordinary LRU and 0.00% for
+record LRU. The record LRU instruction increase persisted (+12.26% median).
+GC counters matched on all three native record rows above. Investigate
+guard and stack-reload costs in `cal-hash` and `lru-put` (see generated-C
+review below); retain the pre-store exits and rooted caller return checks.
+
+Both full suites, the release light-frame tests in both verifier arenas,
+return-GC matrix, native record and call tests, GC policy and live tests,
+VM inlining, GCC syntax checks, installation, PGO and 542 byte-identical
+goldens against `70194ee75` passed. Use the [common gates](README.md#qualification-and-integration)
+and [paired runner](../internals/gc-qualification.md) in a clean checkout
+of `6547d9879`. For the focused checks:
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-record test-native-return-gc test-run-vm-inline test-vm-gc-gate-policy test-vm-gc-gate-live </dev/null
+make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=70194ee75 </dev/null
+```
+
+### Earlier C6 experiments and review
+
 **Records, Step 9 C6.** `baa58271b` already includes C1–C5, C7 and the
 four record ports. Nbody-records fell from 355.6G to 169.6G instructions;
 the array control was 27.70G. `b85271481` admits six strips via
@@ -168,7 +212,7 @@ trampoline control. Both full suites passed. In the AI-run bench-size
 panel against `baa58271b` all 48 pairs matched. Geometric mean changes
 in retired instructions / peak RSS: native −5.73% / −0.06%, VM +0.04% /
 +0.27%. Native N-body records fell from 171,500,715,705 to 30,641,616,484
-instructions (−82.13%, RSS +0.57%), below the 33G target. **Hold C6**:
+instructions (−82.13%, RSS +0.57%), below the 33G target. **Earlier hold**:
 native instructions rose for record Merkle trees (+11.15%), record LRU
 (+14.85%) and integer parsing (+5.76%); ordinary native LRU RSS rose
 4.02%. The GC counters matched in all four cases. Receipts:
@@ -187,8 +231,9 @@ the existing checkpoints. Its interim entry symbol cannot link to ABI 4.
 Regenerate those artifacts with `b4b042b45`, which uses the existing
 entry symbol and enforces assertions after caller flags. Both ABI 4/5
 mixes linked and fell back to the VM. Independent Sol review cleared
-the correction. The combined staging point `8d4400263` still needs
-optimized qualification against both `d2c5e1222` and `baa58271b`.
+the correction. The combined staging point `8d4400263` passed optimized
+correctness checks against both `d2c5e1222` and `baa58271b`. See the
+integrated results above for the remaining cost tradeoffs.
 
 **AI-authored format candidate, separate from C6.** `2ae71ca25` protects
 spare destination bytes on errors and observes both CALL polls. `cbb583e79`

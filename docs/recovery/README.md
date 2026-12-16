@@ -11,7 +11,7 @@ Performance parity with Julia/SBCL, then C/Rust, is still a goal.
 | Work | Read first | First unresolved decision |
 |---|---|---|
 | [GC and spawn](gc.md) | 128-task headroom stabilized churn near 28 MiB | Check producer majors with compact handles and qualify heap-owned spawn state. |
-| [Goose](goose.md) | C6 passed the native N-body target; stopped experiments and Tier-A reproducers | Verify other record rows and qualify the reviewed shape repairs before expanding deopt. |
+| [Goose](goose.md) | C6 landed through `6547d9879`; native N-body records reached 30.64G instructions | Reduce record Merkle trees and LRU costs; qualify the reviewed shape repairs before expanding deopt. |
 | [Static analysis and idioms](analysis.md) | S1/S2 with Tier A through `820cc570e` | Qualify standalone bytecode oracles, operand domains and linked entry costs. |
 | [Profiles and direct JIT](profiles.md) | Private P10 path validation at `4c4cfb655`, independent JIT at `a59e06431` | Measure optimized profile validation costs and repeat JIT peak-memory outliers. |
 | [Native compiler](native.md) | B1 ABI, B2 resume rules | Require safe original-PC exits before broadening loop coverage. |
@@ -182,7 +182,8 @@ All are separate from the integration target `master`.
 | `goose/k5-pack-rollback` | `fac970888` | `bender-k5-pack-rollback` | Nested channel rollback and strict sender correction. |
 | `goose/k5-rollback-check` | `e2630ca40` | `bender-k5-rollback-check` | Hold for select locking and refused-send cleanup. |
 | `goose/c6-cost-audit` | `b4b042b45` | `bender-c6-cost-audit` | Mixed ABI 4/5 linkage and release assertions corrected. |
-| `goose/c6-live-gates-check` | `8d4400263` | `bender-c6-live-gates-check` | Live pressure predicate staged for optimized checks. |
+| `goose/c6-live-gates-check` | `8d4400263` | `bender-c6-live-gates-check` | Merged at `c2d212515`; use the VM fast-path corrections through `6547d9879`. |
+| `goose/integrate-c6-70194` | `6547d9879` | `bender-integrate-c6-70194` | Tested C6 integration on `70194ee75`, fast-forwarded into local master. |
 | `cluster2/merge-offline-facts` | `56e5d9411` | `bender-merge-offline-facts` | S2, P7, S3, installed census and paired GC runner. |
 | `cluster2/s4-hoisted-bound` | `8f17bd5ea` | `bender-s4-hoisted-bound` | Tuple induction with a hoisted limit. |
 | `cluster2/s5-forward-joins` | `6cbdab284` | `bender-s5-forward-joins` | Compact forward joins and pending argument checks. |
