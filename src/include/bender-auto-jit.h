@@ -43,7 +43,7 @@ BENDER_API void bender_auto_jit_bind(BenderBuildConfig, size_t, size_t,
                                      int (*entry)(BenderFuncDef *, Bender *));
 BENDER_API int bender_execmem_seal(void *, size_t);
 
-enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256 };
+enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256, AJ_EARLY = 3 };
 typedef void (*AJLeaf)(Bender *);
 typedef struct {
     uint32_t words[AJ_OPS + 1];
@@ -65,6 +65,11 @@ static __thread AJPlan aj_warm[AJ_SITES];
 static __thread int aj_counted_worker;
 static pthread_t aj_owner;
 static int aj_reporting, aj_blocked;
+#ifndef AJ_USE_C
+static unsigned aj_hot = AJ_HOT;
+#else
+enum { aj_hot = AJ_HOT };
+#endif
 static unsigned aj_published, aj_workers;
 static uint64_t aj_entries, aj_misses, aj_worker_entries;
 static uint64_t aj_compile_ns;
@@ -133,6 +138,12 @@ static AJLeaf aj_seal(const uint32_t *code, size_t bytes) {
 }
 #endif
 
+static int aj_matches(const AJPlan *plan, const uint32_t *words, unsigned n,
+                      unsigned arity, unsigned slots, size_t size) {
+    return plan->len == n && plan->arity == arity && plan->slots == slots &&
+           !memcmp(words, plan->words, size);
+}
+
 static int aj_enter(BenderFuncDef *d, Bender *slots) {
     if (d->bytecode_length <= AJ_MIN_OPS || d->bytecode_length > AJ_OPS + 1 ||
         (unsigned)d->slotcount > 8 || (unsigned)d->arity > (unsigned)d->slotcount ||
@@ -150,9 +161,22 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     AJPlan *p = phase == AJ_READY ? aj_plans + id : aj_warm + id;
     uint32_t code[8 + AJ_OPS + 8 + 1];
     size_t size = (n + 1) * sizeof(*w);
-    if (p->len != n || p->arity != arity || p->slots != (unsigned)d->slotcount ||
-        memcmp(w, p->words, size)) {
-        /* Never evict or make published code writable again. */
+    int matches = aj_matches(p, w, n, arity, d->slotcount, size);
+#ifndef AJ_USE_C
+    if (!matches && phase == AJ_READY && aj_hot == AJ_EARLY) {
+        /* The hash picks a starting slot, not an identity. Keep old pages
+         * immutable and try the next slot for structurally different code. */
+        for (unsigned probe = 1; probe < AJ_SITES; ++probe) {
+            id = (id + 1) % AJ_SITES;
+            phase = __atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE);
+            if (phase != AJ_READY && (phase != AJ_EMPTY || AJ_READ(aj_blocked))) return 0;
+            p = phase == AJ_READY ? aj_plans + id : aj_warm + id;
+            matches = aj_matches(p, w, n, arity, d->slotcount, size);
+            if (matches || phase == AJ_EMPTY) break;
+        }
+    }
+#endif
+    if (!matches) {
         unsigned inputs, writes;
         if (p->run || !aj_translate(w, n, arity, d->slotcount, &inputs, &writes, code)) return 0;
         memcpy(p->words, w, size);
@@ -170,7 +194,7 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
     if (fpcr) return 0;
     if (!p->run) {
-        if (++p->calls < AJ_HOT) return 0;
+        if (++p->calls < aj_hot) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
@@ -233,6 +257,10 @@ static void aj_report(void) {
 static void bender_auto_jit_start(void) {
     const char *mode = getenv("BENDER_JIT");
     if (mode && (!strcmp(mode, "0") || !strcmp(mode, "off"))) return;
+#ifndef AJ_USE_C
+    const char *early = getenv("BENDER_JIT_EARLY");
+    if (early && !strcmp(early, "1")) aj_hot = AJ_EARLY;
+#endif
     aj_owner = pthread_self();
     const char *report = getenv("BENDER_JIT_REPORT");
     if (report && !strcmp(report, "1")) { aj_reporting = 1; atexit(aj_report); }

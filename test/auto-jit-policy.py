@@ -36,6 +36,47 @@ def main(out):
 
     check([VM, SRC], True)
     check([VM, "--no-jit", SRC], False)
+    early_source = out / "third-call.ben"
+    early_source.write_text('''(defn main [&]
+  (def f (eval-string "(fn [x y] (+ x y x y x y x y x))"))
+  (assert (= (f 300 2) 1508))
+  (repeat (scan-number (os/getenv "TEST_JIT_CALLS"))
+    (assert (= (f 3 2) 23))))
+''')
+
+    def check_early(cmd):
+        for calls, plans, entries in ((2, 0, 0), (3, 1, 1), (4, 1, 2)):
+            p = call(cmd, TEST_JIT_CALLS=str(calls), BENDER_JIT_EARLY="1")
+            assert f"compiled={plans} entries={entries} guard-misses=1 denied=0" in p.stderr, p.stderr
+        p = call(cmd, TEST_JIT_CALLS="3")
+        assert "compiled=0 entries=0 guard-misses=1 denied=0" in p.stderr, p.stderr
+        p = call(cmd, TEST_JIT_CALLS="3", BENDER_JIT="off", BENDER_JIT_EARLY="1")
+        assert "auto-jit:" not in p.stderr, p.stderr
+
+    check_early([VM, early_source])
+    early_image = out / "third-call"
+    call([VM, "--aot", early_source, "--jit=arm64", "-o", early_image])
+    check_early([early_image])
+    p = call([VM, "--no-jit", early_source], TEST_JIT_CALLS="3", BENDER_JIT_EARLY="1")
+    assert "auto-jit:" not in p.stderr, p.stderr
+    # Same length and endpoint instructions, different interior words.
+    collision = out / "changed-code.ben"
+    collision.write_text('''(defn main [&]
+  (def old (eval-string "(fn [x y] (+ x y x y x y x y x))"))
+  (def new (eval-string "(fn [x y] (+ x y y y x y x y x))"))
+  (def a ((disasm old) :bytecode-words))
+  (def b ((disasm new) :bytecode-words))
+  (assert (= (length a) (length b)))
+  (assert (= (first a) (first b)))
+  (assert (= (last a) (last b)))
+  (assert (not (deep= a b)))
+  (repeat 3 (assert (= (old 3 2) 23)))
+  (repeat 3 (assert (= (new 3 2) 22)))
+  (assert (= (old 3 2) 23))
+  (assert (= (new 3 2) 22)))
+''')
+    p = call([VM, collision], BENDER_JIT_EARLY="1")
+    assert "compiled=2 entries=4 guard-misses=0 denied=0" in p.stderr, p.stderr
     for label, flags in (("plain", []), ("native", ["--native"]), ("pgo", ["--native", "--pgo", ""])):
         for on in (True, False):
             exe = out / f"{label}-{on}"
