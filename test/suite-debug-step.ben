@@ -1,0 +1,46 @@
+# AI-authored regression for conditional step targets and breakpoint restore.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn step-branch [branch value expected-pc]
+  (def f (asm ~{:constants [,value]
+                :bytecode [(ldc 0 0) (,branch 0 2) (ldi 0 11) (ldi 0 22) (ret 0)]}))
+  (debug/fbreak f 1)
+  (def fib (fiber/new f :d))
+  (resume fib)
+  (debug/step fib)
+  (assert (= :debug (fiber/status fib)) "conditional branch stops after one instruction")
+  (assert (= expected-pc (get-in (debug/stack fib) [0 :pc])) "conditional branch chooses the right PC")
+  (debug/unfbreak f 1)
+  (assert (= 22 (resume fib)) "conditional step restores both bytecode words"))
+
+(step-branch 'jmpni nil 3)
+(step-branch 'jmpni false 2)
+(step-branch 'jmpnn false 3)
+(step-branch 'jmpnn nil 2)
+
+(defn step-coincident [persistent?]
+  (def f (asm '{:bytecode [(ldt 0) (jmpif 0 1) (ldi 0 42) (ret 0)]}))
+  (debug/fbreak f 1)
+  (when persistent? (debug/fbreak f 2))
+  (def fib (fiber/new f :d))
+  (resume fib)
+  (debug/step fib)
+  (assert (= :debug (fiber/status fib)) "coincident target stops after the branch")
+  (assert (= 2 (get-in (debug/stack fib) [0 :pc])) "coincident target PC")
+  (debug/unfbreak f 1)
+  (def fresh (fiber/new f :d))
+  (if persistent?
+    (do
+      (resume fresh)
+      (assert (= :debug (fiber/status fresh)) "existing breakpoint survives")
+      (assert (= 2 (get-in (debug/stack fresh) [0 :pc])) "existing breakpoint PC")
+      (debug/unfbreak f 2))
+    (do
+      (assert (= 42 (resume fresh)) "temporary breakpoint was removed")
+      (assert (= :dead (fiber/status fresh)) "fresh call runs to completion"))))
+
+(step-coincident false)
+(step-coincident true)
+
+(end-suite)
