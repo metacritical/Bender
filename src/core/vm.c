@@ -509,7 +509,7 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
          * guards the closure instance and its env at each load), so a closure
          * callee needs no capture route. */
         if (!allow_capture && def->environments_length != 0 &&
-                !(NULL != def->native_code && def->native_code->frame_contract == 1u)) goto refuse;
+                !(NULL != def->native_code && (def->native_code->frame_contract & BENDER_NATIVE_LIGHT_FRAME))) goto refuse;
         /* funcframe's arity gate, pre-checked so it cannot fail after we
          * commit. `&opt` parameters give min_arity < max_arity with no
          * VARARG flag and omitted optionals are nil-filled by funcframe,
@@ -599,7 +599,7 @@ BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32
     if (bender_checktype(callee,BENDER_FUNCTION) &&
             bender_unwrap_function(callee)->def->environments_length != 0 &&
             !(NULL != bender_unwrap_function(callee)->def->native_code &&
-              bender_unwrap_function(callee)->def->native_code->frame_contract == 1u)) {
+              (bender_unwrap_function(callee)->def->native_code->frame_contract & BENDER_NATIVE_LIGHT_FRAME))) {
         bender_vm.native_continuation_refusals++;
         return 0;
     }
@@ -670,7 +670,7 @@ BENDER_HOT static BenderNativeStep native_trampoline_loop(BenderFiber *f, Bender
             maybe_collect();
             BENDER_NATIVE_RETURN_GC_HOOK(f, 1, 1);
             /* Reacquire after collection; retain prior native post-GC state. */
-            bender_fiber_frame(f)->pc = *pc;
+            if (!bender_native_defers_pc(f)) bender_fiber_frame(f)->pc = *pc;
         }
         if (--budget <= 0) {
             bender_native_reason_tick(BENDER_NATIVE_REASON_BUDGET);

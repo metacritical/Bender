@@ -32,7 +32,7 @@ def evaluate(work, tag, base, scale, compiler, env):
     exe = work/tag
     argv = [*compiler,'-std=c11','-O2','-Wall','-Wextra','-Wpedantic','-Werror',
             f'-DGC_GATE_EXPECT_PLAIN_BASE_KIB={base}',f'-DGC_GATE_EXPECT_PLAIN_SCALE={scale}',
-            '-I',work,FIXTURE,'-o',exe]
+            '-I',work,'-I',ROOT/'src/core',FIXTURE,'-o',exe]
     built = run(argv,work,env)
     require(built.returncode == 0 and exe.is_file(),f'{tag}: policy fixture build failed: {built.stderr[-1500:]!r}')
     return run([exe],work,env)

@@ -16,6 +16,7 @@ static const char *names[]={"return-gc-add","return-gc-nil","return-gc-value","r
 static const BenderNativeCode *codes[]={&nx_500_code,&nx_501_code,&nx_502_code,&nx_503_code,&nx_504_code};
 static BenderTable *env;
 static int watching, active_path, armed, finalized, events[2][2], run_native;
+static int direct_events[2];
 static int call_pc, destination, capture_frame, capture_slots, capture_flags, capture_top, capture_start;
 static Bender snapshot[64], vm_snapshot[64];
 static int compare_modes, vm_snapshot_count, vm_frame, vm_flags, vm_top, vm_start;
@@ -44,7 +45,7 @@ static int observer_finalize(void *data,size_t size) {
 }
 void test_return_gc_hook(BenderFiber *f,int native_path,int phase) {
     if (!observed(f)) return;
-    assert(native_path==0 || native_path==1); assert(phase==0 || phase==1);
+    assert(native_path>=0 && native_path<=2); assert(phase==0 || phase==1);
     BenderStackFrame *fr=bender_fiber_frame(f);
     int pc=(int)(fr->pc-fr->func->def->bytecode);
     assert(pc==call_pc); /* This exact assertion fails on the inherited bug. */
@@ -81,7 +82,8 @@ void test_return_gc_hook(BenderFiber *f,int native_path,int phase) {
         for (int s=0;s<capture_slots;s++) bender_gcunroot(snapshot[s]);
         armed=0;
     }
-    events[native_path][phase]++;
+    if (native_path==2) direct_events[phase]++;
+    events[native_path!=0][phase]++;
 }
 static BenderFunction *lookup(const char *name) {
     Bender value; assert(bender_resolve(env,bender_csymbol(name),&value));
@@ -245,6 +247,9 @@ int main(int argc,char **argv) {
     bender_gcunroot(bender_wrap_fiber(f));
     assert(events[0][0]==events[0][1] && events[1][0]==events[1][1]);
     assert(events[0][0]>0 && events[1][0]>0);
-    printf("return GC saved-CALL snapshots VM=%d native=%d finalizer-before/after parity passed\n",events[0][0],events[1][0]);
+    assert(direct_events[0]==direct_events[1]);
+    assert((direct_events[0]>0)==(getenv("BENDER_NATIVE_NO_DIRECT_EDGE")==NULL));
+    printf("return GC saved-CALL snapshots VM=%d native=%d direct=%d finalizer-before/after parity passed\n",
+           events[0][0],events[1][0],direct_events[0]);
     bender_gcunroot(bender_wrap_table(env)); free(source); bender_deinit(); return 0;
 }

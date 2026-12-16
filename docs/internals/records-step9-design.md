@@ -399,11 +399,12 @@ The review approved the design with required changes, all folded in above: the g
 - **Q7:** Tier-A N2 is deferred until B2, not dropped.
 
 
-## 8. Implementation status (agent-implemented, 2026-12-14)
+## 8. Implementation status
 
-Branch `perf/records-step9`. Stages C1–C5 and C7 are agent-implemented; C6 is not.
-Instructions retired are native AOT at bench size (`records-compare.sh` setup),
-measured after each stage on the same tip build. Base values are those of §5.1.
+The 2026-12-14 results below are from `perf/records-step9`, with agent-implemented
+stages C1–C5 and C7. See §8.2 for the later C6 implementation. Instructions
+retired are native AOT at bench size (`records-compare.sh` setup), measured
+after each stage on the same tip build. Base values are those of §5.1.
 
 | Row | Base | after C2 | after C3 | after C4+C5 |
 |---|---|---|---|---|
@@ -442,7 +443,6 @@ Kill criteria:
 
   C5 is also what moves nbody-records: its field operations are in loop
   executors. It went from 357.59 G to 172.69 G native, with no strips.
-- **C6: not implemented.** See the plan below.
 
 Standard A/B: base `51b986ae8` against the tip (C1–C5). The extended programs were
 built as in the manifest (`-c` and the manifest's `cc` line). Each row was measured
@@ -510,45 +510,299 @@ to 9%. Only interleaved minimums are used above.
   strict-heap `:value` store. The miss is the same rule as `record_fast.h:97`,
   inside `bender_record_native_store_ref`.
 
-### 8.2 C6 plan (not implemented)
+### 8.2 C6 implementation and qualification
 
-Strip `:rec` receivers follow the template of the typed (`:f64`/`:f32`)
-receivers (`native-loop-strip-typed.ben`, loaded through `typed-fn`), plus
-container reads. Nbody needs container reads: `bj` and the second loop's `b` come
-from `(bodies j)` inside the region. The touch points are:
+The AI-authored `tools/native-loop-strip-record.ben` extends the existing
+numeric strip with guarded record receivers. Its pre-pass recognizes `callk`
+with a keyword constant and `put` with an `ldc` keyword writer inside the
+region. For `put`, both planner passes also require the actual reaching
+handle to be that constant. An SST field must have one to four candidates,
+all agreeing on numeric kind and offset. The strip intersects the candidates
+of all fields accessed through each receiver slot and guards that resulting
+set. It refuses mixed array/record use of one receiver slot, record moves,
+`:value` fields, and mixed typed-vector/record regions.
 
-1. **Planner receiver pre-pass** (`native-loop-strip-plan.ben`, around line
-   373). Record ops are decided by their syntax:
-   - `callk A B K` with a keyword constant;
-   - `put R KS V` where KS's writer in the region is an `ldc` keyword, which
-     is already a handle in `native-loop-strip-call.ben`.
+Both entry values and array/tuple elements (including `(bodies j)` in nbody)
+must match the abstract tag and an eagerly bound layout word. Live keyword
+constants must match the SST keys at entry. Each array/tuple read checks the
+element before updating either the tagged or payload local. The existing
+publication rules, including lazy joins, copy the tagged value back before a
+real poll or exit. A payload pointer is used only during the current strip
+invocation and is refreshed when its slot takes a new record. In-place quantum
+refill runs neither Bender code nor GC.
 
-   A record op marks its receiver `:rec` in the receiver base. A slot that is the
-   receiver of both array and record ops refuses the strip. The per-slot type
-   is the field's single candidate type (v1). Each field must have exactly one
-   candidate, or all of its candidates must agree.
-2. **`recv/containers`.** The record ops count as read and write ops for
-   receiver liveness, so `(bodies j)` becomes a container read of kind `:rec`.
-   Moves of `:rec` slots are refused. `container?` includes `:rec`.
-3. **Planner pass.** Add a branch before `read-ops`:
-   - for both record ops, a receiver written in the region needs `:rec`;
-   - `callk` gives `:num` for a numeric field;
-   - `put` needs a `:num` value;
-   - a `:value` field refuses the strip (Q6).
+Record `callk` charges one poll through the existing reservation, like `call1`
+and `calli`. The numeric payload is read at each site so aliases see earlier
+stores. `:f64` reads use the runtime's safe-NaN rule, and the other kinds reuse
+the SST's `num_kind_load`/`num_kind_store`. A failed read or store does not
+retire the original instruction or mutate its destination; the shared cold
+exit publishes the current state and resumes boxed execution at that PC.
 
-   `:rec` and `:jrec` are added to the lazy tables.
-4. **Emitter** (`native-loop-strip.ben`, `emit-op-1`). Record ops and `:rec`
-   container reads dispatch to a new `native-loop-strip-record.ben`. That module
-   does the following:
-   - Entry guard: the receiver is ABSTRACT, its guard is `nxr_gw_K`, and the site
-     key is `bender_record_native_same_key(d->constants[K], nxr_kw_J)`. Otherwise
-     `NXLS_RETURN(-1)`.
-   - Container read: the array element read of `native-loop-strip-array.ben`,
-     then the guard. A failure is `goto xb` before the read.
-   - Payload pointer: a C local next to the ref local, reloaded at every
-     container read.
-   - Loads and stores per §2.3.
-5. **Publication.** A `:rec` slot publishes its ref local, as `:arr`/`:seq` do.
-6. **Gate.** The exactness fixture of §6 C6, and nbody-records strip count > 0.
+**Focused gate:** With `build/bender`, `build/bender.h`, and `build/libbender.a`
+from a native-executor build, use `make NATIVE_EXECUTORS=1 test-native-record`
+or run the C6 gate directly:
+`BENDER_AOT_TEST_ROOT="$(mktemp -d)" sh test/suite-native-record-strip.sh`.
+The runner checks positive and negative planner verdicts and emits nbody
+without compiling or timing it. On arm64 nanbox with GCC/Clang and interrupt
+polls, a small C harness compares VM and native results, remaining budgets,
+and error/interrupt PCs. It covers NaN bit patterns, `:f32` rounding and
+overflow, integer range exits, aliasing, receiver/key and FPCR guard misses,
+and a runtime record with the same name but a different layout. It exercises
+budget 2 and 3 latches, including collection after a budget 3 latch publishes
+a record whose array element was overwritten. With only two polls available
+for a two-call loop, the boxed body interrupts at the second `callk`.
 
-Expected: nbody-records ≤ 33 G (§5.3). The array AoS probe runs at 27.70 G with 12 strips.
+The decoder treats `callk`'s receiver as a slot use even outside the strip.
+The mixed-join fixture relies on that use to keep the record live and refuse
+the strip. A local mutation omitting the use admitted the region and returned
+the stale field value `17` instead of `42`; the tracked gate checks the
+decoder use, planner refusal, and boxed result.
+
+Local arm64 qualification admitted six `nbody-records` strips (one in
+`offset-momentum`, three in `advance`, two in `energy`). The ≤ 33 G target
+from §5.3 remains to be measured.
+
+### 8.3 Collection at record stores
+
+The AI-authored C5/C6 correction preserves the VM's collection point:
+`JOP_PUT` performs the store, commits the store PC, and checks allocation
+pressure before dispatching the next instruction. A record `callk` has
+a poll but no collection check. A successful record store can be the
+first GC checkpoint in a frame entered with pending pressure.
+
+In record-enabled executors whose bytecode has a keyed `put`, the general
+strip invocation tests `bender_native_gc_due()` once. A due result falls
+through into boxed execution before borrowing payload pointers or
+reserving polls. No instruction admitted into a strip changes the
+pressure or thresholds; in-place quantum refill does not collect. The
+opt-in resident typed-vector rewriter uses the same entry guard when it
+would otherwise run ahead of a boxed checkpoint in such a function. The
+boxed emitter checks at the original `put`, `puti`, scratch-array
+construction, and potentially allocating call PCs, before any native
+fast path or operand effect. This also preserves an earlier array store
+or call that would collect before the record store. On a due result,
+`NX_BOUNDARY` transfers directly to the VM at the original PC. The VM
+dispatches that instruction once, with its original poll, error and
+collection order; subsequent native entry starts at the next dispatched
+PC and evaluates pressure again at its next checkpoint. No collection
+runs with unboxed strip values or borrowed pointers live.
+
+There is a separate boxed rule for `push`, `push2` and `push3`. Even with
+spare stack space, the VM checks GC **after** publishing the arguments,
+without `vm_commit()`. In the `early-push*` fixtures the saved frame PC
+is still 0 at the first collection. A pre-push boundary incorrectly
+changed it to 3. Instead, after the capacity guard and boxed stack writes,
+the AI-authored emitter uses the existing post-effect collection and
+epoch-invalidation helper, then exits to the VM at the next word. It
+does not read cached slots after collection. The observer checks the
+caller, pending argument count and values, saved PC and undebited poll
+credit. The executor wrapper checks the continuation and next native
+entry. With the `e08fc7499` tools and this runner, `early-push2` reaches
+the call interrupt before collecting. The one-credit test also covers
+the single push before array construction and the three-argument call.
+
+The focused test attaches the generated executor to a real fiber and
+charges the major threshold immediately before resuming it. A finalizer
+observes the committed PC, boxed frame and already-stored value during
+collection. It sees a store at PC 7 in `two-calls`, an earlier array
+`puti` in `early-index-store` and an earlier C function call in
+`early-call`. It also covers a dynamic record key, an invalid numeric
+store, budget-2 and budget-3 interrupts, and forced native re-entry at
+the instruction after the collection. The unpressured tests retain
+their independent strip-entry and latch-root checks.
+
+To rerun from the repository root with a matching native-executor
+`bender`, `bender.h` and `libbender.a` already built:
+
+```sh
+logs="$(mktemp -d "${TMPDIR:-/tmp}/record-store-gc.XXXXXXXX")"
+runtime=/absolute/path/to/matching/build
+env NATIVE_EXECUTORS=1 BENDER_RUNTIME_BUILD="$runtime" BENDER_AOT_TEST_ROOT="$logs" \
+  timeout 45s sh test/suite-native-record-strip.sh </dev/null >"$logs/fixed.log" 2>&1
+```
+
+Repeat with `BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1` in the environment
+for heap verification. To reproduce the parent failure with the same
+tracked fixture and runner, set `BENDER_RECORD_STRIP_TOOLS` to the
+absolute `tools` directory of a `b85271481` checkout. The parent reports
+zero collections before the first native latch interrupt; the VM arm
+of the same test already observed collection at PC 7. The runner removes
+its generated C and executable on exit. For normal project builds
+`make NATIVE_EXECUTORS=1 test-native-record </dev/null` includes this test.
+
+The loop test also covers the two minor triggers and scheduler-owned
+refill below. It emits N-body without running or timing it.
+
+The AI-authored light-frame correction uses the same record-enabled,
+keyed-`put` scope. Both the internal body and VM-resume body test pressure
+before `put`, `puti`, `push`, `push2` and `push3`. The store check
+precedes both the static field arm and the record fallback in
+`NX_TABLE_PUT`, including a dynamic key. The push check matters even
+when argument staging fits the existing stack: the VM still checks GC
+after pushing. The emitter follows closed light calls back to their
+callers so argument pushes can still collect before calls into a store
+body. A light-to-light call in an affected body defers to the original
+call PC if pressure is due or the callee frame would grow the stack.
+The VM then polls, installs the callee frame, and checks GC in its own
+order. Existing allocating
+constructors already have their own checks. The new guards neither
+collect nor change the operand slots or argument stack. For a push, the
+unwind publishes only the dispatch PC to `cx->exitpc`, leaving the last
+commit in the frame. This applies to short stacks as well as pressure.
+
+To reproduce the light-frame check with the same `runtime` and `logs`
+as above:
+
+```sh
+env NATIVE_EXECUTORS=1 BENDER_RUNTIME_BUILD="$runtime" BENDER_AOT_TEST_ROOT="$logs" \
+  timeout 35s sh test/suite-native-record-light-gc.sh </dev/null >"$logs/light.log" 2>&1
+```
+
+The runner builds only the fixture against the existing runtime. The
+harness compares the VM, direct entry into the emitted light body, and
+the descriptor's VM-resume entry. It observes major collection after a
+record store, an earlier push, an indexed store, and a Bender call,
+and confirms the mutation-free exit and next-PC re-entry. Unpressured
+stores stay native, and a rejected store raises before collection.
+Set `BENDER_RECORD_LIGHT_GC_TOOLS` to the absolute `tools` directory
+of an `e08fc7499` checkout to reproduce the missing collection with
+the same test. Heap verification uses the same environment flags as
+the loop test. The light test requires interrupt polls; it does not
+exercise minor pressure, scheduler refill, or general light-chain GC
+timing outside the affected caller/callee scope. Record-free images
+retain their existing lowering, including dynamically supplied receivers.
+
+#### Forced light-frame exits
+
+The AI-authored light unwind uses the descriptor's existing
+`BENDER_NATIVE_DEFER_PC` opt-in for both the internal and VM-resume
+entries. A forced VM exit sets the dispatch PC and unwind status;
+the VM commits the frame PC if the dispatched instruction requires it.
+An interrupt still commits its resume PC, and legacy descriptors retain
+their eager unwind. Push bailouts share the same exit as other guards.
+
+The harness starts one byte below the major threshold with enough
+argument-stack capacity for all eight values. A preceding record
+`callk` leaves a nonzero saved PC; the pushes leave it alone. The
+eight-element `mkarr` is forced to the VM, where the allocation
+crosses the threshold. The finalizer checks that the array is already
+rooted in the destination slot, its arguments have been consumed, and
+the saved PC is still the record read. A second fixture forces an
+abstract `length` through the VM's noncommitting typed-vector probe
+before `mkarr`. It checks both dispatch-only handoffs. Both fixtures
+also check the pending argument values and the next-PC native re-entry.
+
+Use the light-frame command above against a matching `29996091d`
+runtime. Run normally and with `BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1`
+and each of `BENDER_GC_ARENA=0` and `BENDER_GC_ARENA=1`. To witness the
+parent failure, point `BENDER_RECORD_LIGHT_GC_TOOLS` at the tools from
+`29996091d`: the first native `mkarr` collects with saved PC 5 (its
+dispatch PC), whereas the VM collected with saved PC 1.
+
+### 8.4 Saved PC versus dispatch PC
+
+AI-authored follow-up to `c02716ca1`. The collector sees the last
+`vm_commit()` in the frame, not necessarily the word about to run.
+The opt-in `BENDER_NATIVE_DEFER_PC` bit in the existing `frame_contract`
+field distinguishes these two PCs. The boxed and light emitters request
+it for pressure-sensitive functions containing an explicit push. The
+light-frame permission is independent; deferring a PC does not authorize
+`LOAD_SELF` or an unguarded closure entry. Legacy descriptors retain
+eager entry and exit commits. Older registries reject the new bit.
+
+For these descriptors the dispatch register still identifies the next
+unexecuted word. Neither entering at a pure word nor handing an unexecuted
+push to the VM overwrites the last saved PC. A tripped poll still commits
+the interrupt PC. Boxed call sites (including a record `callk`) and
+non-abstract container reads publish their PCs. A VM fast abstract read
+does not commit. The return trampoline and direct call edge recheck the
+current caller's contract after collection, keeping the call PC in the
+frame while dispatch proceeds at `call + 1`.
+
+The tests in §8.3 include the following comparisons:
+
+* At `c02716ca1` a nonzero light push committed itself. The loop ladder
+  instead missed a preceding record read (saved 0, expected 3). A stack
+  with one spare argument slot, one byte below major pressure, exposed
+  push PC 3 instead of 0 on growth. Suppressing only commits at pushes
+  still exposed PC 1 when the first native entry was a comparison.
+* A rooted marker records distinct collection cycles. With scoped and
+  global minor pressure due at `push3; push2`, both paths must expose
+  three then five arguments, with saved PC 0 both times. The old native
+  trace was 0 then 4. This case uses the default full-root scoped mode.
+* `return-then-push` fits the child frame exactly. The next argument
+  group that needs growth triggers a major. VM, flat trampoline and
+  direct call edge all expose caller PC 4, twelve pending arguments and
+  one remaining credit. The next call interrupts with fifteen arguments;
+  resumption returns 15. The harness checks each edge status and rejects
+  an unknown contract bit.
+* The runner starts two processes with `BENDER_QUANTUM_REFILL=0` and
+  `1`. In an owned turn, `two-calls` collects at store PC 7 with two
+  credits, expires at the latch, and uses four polls after resuming.
+  VM and native each account for two task runs; only the enabled run
+  refills in place. The aliased record must finish at exactly 2.
+* Independent review of `29996091d` exposed two more omissions. The
+  AI-authored `next-before-push` case saw PC 0 instead of `NEXT` at 5.
+  `strip-before-push` ran one iteration but exposed 0 instead of `PUT`
+  at 6 when a later push grew the stack. The boxed ladder now commits
+  `NEXT`. The outlined path records successful calls, stores and
+  non-typed reads after exit-before guards. A tripped latch commits even
+  on in-place refill. Vector batches skip individual words, so deferred
+  descriptors use the scalar strip. N-body's three hot definitions have
+  no explicit pushes and do not request this flag.
+* The strip probe distinguishes a **completed** iteration followed by
+  header refusal (three credits) from an ordinary forward exit (five).
+  Both expose saved PC 6. In an owned turn, two credits expire at PC 8;
+  both refill settings expose PC 8 at growth with one fresh poll spent.
+* Inline tail return at `baf4010a6` keeps `CALL` through collection for
+  both caller contracts. The finalizer checks the result in the caller's
+  destination; only legacy frames then advance to `CALL+1`. The next 15
+  arguments force growth after the return.
+* At `546cae8b8`, a clear pressure gate and valid `maxstack` did not
+  prove physical room. With only one spare slot, `early-call` omitted
+  C-frame growth at `not`, and `strip-fma-push` skipped growth at
+  `push3` (capacity 16, no native collection). The boxed call ladder
+  now checks frame room, and outlined calls check the planner's nested
+  headroom and any `math/fma` site before admission. With one byte left
+  until major pressure, the FMA case collects after publishing `0 1 0`
+  and before the call poll, with the last record lookup saved at PC 3.
+* At `a09c3721b` the AI-run 1,000-step N-body probe showed all six
+  strips admitted but zero exits from the first `advance` nest. The
+  conservative logical bound (`argc + 8`) exceeded its physical slack.
+  For C-only sites use the largest argument count, including FMA, plus
+  `BENDER_FRAME_SIZE`; retain the nested bound for Bender calls. The
+  tracked probe now requires both outer `advance` strips to execute
+  1,000 times each and compares the two energy lines byte for byte.
+* With `BENDER_NATIVE_TVEC=1`, `early-vector` exposed another elided
+  growth: `CALL_I` on a tvec physically pushes its argument in the VM.
+  At capacity 15 the native ladder skipped the collection at the next
+  `PUT`. Refuse fused abstract calls without argument room before the
+  poll. The observer checks the committed field value 7 and one credit.
+
+#### Light-frame checkpoint cost (AI-authored)
+
+Record-sensitive light entries use frame ABI 5 to acquire addresses of
+the current VM's pressure fields. They pass the GC-view version to the
+original `bender_native_frame_enter` symbol so mixed ABIs can link and fall
+back before touching the context. Each existing checkpoint reads the fields
+live, with the same major, scoped-minor and global-minor tests as
+`maybe_collect` (`src/include/bender-native-gc-gate.h`). Pressure-oracle
+builds use the original runtime probes. The emitter still hands a due
+push/store to the VM at the same PC, and retains physical capacity and
+poll ordering on call entry. On return it publishes the value at the
+caller's saved `CALL`, then reloads the stack after any collection.
+
+The focused differential is in `test/suite-native-record-light-gc.sh`.
+It also checks a current emitted entry against the ABI 4 entry contract and
+an ABI 4 context against the current runtime.
+With an executor-enabled runtime built at `-O0`, run:
+
+```sh
+mkdir -p build/record-check
+BENDER_AOT_TEST_ROOT="$PWD/build/record-check" CFLAGS='-O0 -DNDEBUG' \
+  timeout 40s sh test/suite-native-record-light-gc.sh </dev/null
+```
+
+With a runtime and harness both compiled with `-DBENDER_GC_PRESSURE_ORACLE=1`,
+set `BENDER_GC_PRESSURE_ORACLE=1` to check the actual diagnostic hook in
+isolation.

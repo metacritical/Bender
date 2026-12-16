@@ -230,7 +230,7 @@
   (def latch (encoding/decode d (r :L)))
   (planner/check (and (= 'jmp (latch :op)) (= (r :H) (+ (r :L) ((latch :args) 0)))) :emitter-latch)
   true)
-(defn transform [text d eligible &opt pc0-split]
+(defn transform [text d eligible &opt pc0-split store-gc-sensitive]
   # Recompute from original words, not mutable candidate fields. A malformed or
   # over-budget record is a boxed fallback, never partial C emission.
   (def checked (planner/analyze d eligible))
@@ -247,7 +247,8 @@
             (def b @"") (defn out [& xs] (each x xs (buffer/push-string b (string x))) (buffer/push-string b "\n"))
             (def h (r :H))
             (out "L" h ":;\n#if FLT_EVAL_METHOD == 0")
-            (out "if (!f->stack_overflowed && f->stacktop == f->stackstart && f->stacktop < f->maxstack && f->stacktop < f->capacity) {")
+            (out "if (!f->stack_overflowed && f->stacktop == f->stackstart && f->stacktop < f->maxstack && f->stacktop < f->capacity"
+                 (if store-gc-sensitive " && !bender_native_gc_due()" "") ") {")
             (def f64-only (some (fn [row] (or (planner/member? planner/divisions (row :op)) (planner/sqrt-call? d (r :decoded) (row :pc))))
                (slice (r :decoded) (r :H) (+ 1 (r :L)))))
              (each kind (if f64-only ["TV_F64"] ["TV_F64" "TV_S32"])

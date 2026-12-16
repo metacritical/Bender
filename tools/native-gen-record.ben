@@ -16,9 +16,9 @@
 # and the VM raises with its own message and stack. Poll first, like the
 # array/new-filled constructor, then build with the VM's constructor into
 # nxco_ (the arguments stay rooted on the fiber stack). The record is then
-# rooted in the dead callee slot `c` and the GC check runs, because light
-# callers skip the check after a light call returns.
-(defn emit-record-ctor [out k c]
+# rooted in the dead callee slot `c`. Only legacy light callers need a
+# check before returning; store-sensitive callers check after the pop.
+(defn emit-record-ctor [out k c caller-gate]
   (out "  extern const void *bender_record_native_ctor_admit(Bender, int32_t, const Bender *);")
   (out "  extern Bender bender_record_native_ctor_new(const void *, int32_t, const Bender *);")
   (out "  int32_t nxrn_ = f->stacktop - f->stackstart; const Bender *nxra_ = f->data + f->stackstart;")
@@ -27,7 +27,7 @@
   (out "  if (nf_poll(cx, d->bytecode + " (s k) ")) NF_EXIT(" (s k) ", NF_UNWIND_INTERRUPT);")
   (out "  nxco_ = bender_record_native_ctor_new(nxrd_, nxrn_, nxra_);")
   (out "  s = f->data + f->frame; s[" (s c) "] = nxco_; f->stacktop = f->stackstart;")
-  (out "  nf_gate(cx); s = f->data + f->frame; nxco_ = s[" (s c) "];"))
+  (unless caller-gate (out "  nf_gate(cx); s = f->data + f->frame; nxco_ = s[" (s c) "];")))
 
 # The record type `ti` of the program (records step 9 site tables).
 (defn- record-type [ti]
@@ -64,7 +64,7 @@
 # build, root, GC check. A non-record callee, a wrong arity or a rejected
 # argument exits before any effect and the VM raises. `tail`: return the
 # record (rooted in the dead callee slot) instead of storing it.
-(defn emit-keyed-ctor [out k ins {:key ti} tail]
+(defn emit-keyed-ctor [out k ins {:key ti} tail caller-gate]
   (let [t (record-type ti)
         n (length (t :kinds))
         c (if tail (ins 1) (ins 2))
@@ -92,5 +92,5 @@
     (out (birth-stores t) "        nxco_ = bender_wrap_abstract(nxyp_);")
     (out "      } else nxco_ = bender_record_native_ctor_new(nxrd_, " (s n) ", nxra_);")
     (out "      s = f->data + f->frame; s[" (s dst) "] = nxco_; f->stacktop = f->stackstart; } }")
-    (out "  nf_gate(cx); s = f->data + f->frame;")
+    (unless caller-gate (out "  nf_gate(cx); s = f->data + f->frame;"))
     (out (if tail (string "  NF_RET_VALUE(s[" (s c) "]); }") "}"))))

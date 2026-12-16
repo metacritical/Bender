@@ -51,5 +51,6 @@
 #include <bender.h>
 void test_return_gc_hook(BenderFiber *, int, int);
 #define BENDER_NATIVE_RETURN_GC_HOOK(fiber,native_path,phase) test_return_gc_hook((fiber),(native_path),(phase))
+#define BENDER_NATIVE_EDGE_RETURN_GC_HOOK(fiber,phase) test_return_gc_hook((fiber),2,(phase))
 #endif
 ``)

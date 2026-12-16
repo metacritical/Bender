@@ -41,6 +41,7 @@
 # AI-authored (Phase 3h step 7): container slots written in the region
 # (tools/native-loop-strip-recv.ben).
 (import ./native-loop-strip-recv :as recv)
+(import ./native-loop-strip-record :as rec)
 
 (def binary-ops {'add "+" 'addd "+" 'sub "-" 'subd "-" 'mul "*" 'muld "*" 'div "/" 'divd "/"})
 (def immediate-ops {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
@@ -66,8 +67,8 @@
 (def write-ops {'put :slot 'puti :imm})
 # Emit-time switch: BENDER_NATIVE_LOOP_STRIP_ARRAYS=0 refuses array ops again.
 (def arrays-on (not= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP_ARRAYS")))
-(def- lazy-of {:num :jnum :bool :jbool :arr :jarr :seq :jseq})
-(def base-of {:jnum :num :jbool :bool :jarr :arr :jseq :seq})
+(def- lazy-of {:num :jnum :bool :jbool :arr :jarr :seq :jseq :rec :jrec})
+(def base-of {:jnum :num :jbool :bool :jarr :arr :jseq :seq :jrec :rec})
 (defn- base [t] (if (base-of t) (base-of t) t))
 (defn- lazy [t] (if (lazy-of t) (lazy-of t) t))
 (def- max-pcs 512)
@@ -198,6 +199,7 @@
   (def before @{})
   (def after @{})
   (def exits @[])
+  (def records (get (cx :records) :sites))
   (defn guarded [slot] (if (guards slot) (guards slot) (fresh slot)))
   (defn guard [slot type]
     (def old (guarded slot))
@@ -269,9 +271,12 @@
       # holds a container state, or its entry value as a receiver.
       (if (if (= op 'movn) true (= op 'movf)) (container-move? cx st ((row :uses) 0)) false)
       (do (def u ((row :uses) 0))
-          (def dk (if (((cx :ct) :kind) ((row :defs) 0)) (((cx :ct) :kind) ((row :defs) 0)) :seq))
-          (check (if (= dk :arr) (= :arr (((cx :ct) :kind) u)) true) :receiver-kind)
-          (need st u (((cx :ct) :kind) u))
+          (def dst-kind (((cx :ct) :kind) ((row :defs) 0)))
+          (def dk (if dst-kind dst-kind :seq))
+          (def sk (((cx :ct) :kind) u))
+          (check (if (= dk :rec) false (not= :rec sk)) :record-move)
+          (check (if (= dk :arr) (= :arr sk) true) :receiver-kind)
+          (need st u sk)
           (set result dk))
       (if (= op 'movn) true (= op 'movf))
       (do (def u ((row :uses) 0))
@@ -281,6 +286,7 @@
             (base-of cur) (need st u (base-of cur))
             (check (if (= cur :num) true (= cur :bool)) :op-move-receiver))
           (set result (st u)))
+      (get records pc) (set result (rec/pass cx st pc row need))
       (if arrays-on (read-ops op) false)
       (do # A receiver some handle load writes must hold that handle here.
           (check (not (lsc/handle-slot? cx (args 1))) :handle-receiver-state)
@@ -372,21 +378,26 @@
   # Container slots of the region's array ops (:arr wins over :seq). A
   # receiver a handle load writes in the region is the call module's.
   (def out @{})
+  (def records (cx :records))
+  (def sites (get records :sites))
+  (def shapes (get records :shapes))
   (var pc h)
   (while (<= pc l)
     (def row (rows pc))
     (def op (row :op))
     (if (if arrays-on (read-ops op) false)
-      (if (out ((row :args) 1)) nil
-        (if (lsc/handle-slot? cx ((row :args) 1)) nil (put out ((row :args) 1) :seq))))
-    (if (if arrays-on (write-ops op) false) (put out ((row :args) 0) :arr))
+      (do (def r ((row :args) 1))
+          (check (nil? (get shapes r)) :record-receiver-conflict)
+          (if (if (out r) true (lsc/handle-slot? cx r)) nil (put out r :seq))))
+    (if (if arrays-on (if (get sites pc) false (write-ops op)) false) (put out ((row :args) 0) :arr))
     (if (if arrays-on (= op 'len) false)
       (if (out ((row :args) 1)) nil (put out ((row :args) 1) :seq)))
     (++ pc))
+  (rec/receivers records out)
   # AI-authored (Phase 3h step 7): a receiver the region writes is guarded
   # only where a use reads its entry value (run-pass); the others as before.
   (def ct (recv/containers rows h l out (fn [op] (if arrays-on (if (read-ops op) true (= op 'len)) false))
-                           (fn [op] (if arrays-on (not (nil? (write-ops op))) false))))
+                            (fn [op] (if arrays-on (not (nil? (write-ops op))) false)) sites))
   (put ct :base out)
   (put cx :ct ct)
   (def guards @{})
@@ -438,6 +449,7 @@
   (var ii 0)
   (while (< ii (length ihs)) (check (nil? (skip (ihs ii))) :narrow-inner) (++ ii))
   (def cx (lsc/scan (lsc/context d rows facts h l strip-ops seed) (fn [pc] (fma-pc? d rows pc))))
+  (if arrays-on (put cx :records (rec/scan cx)))
   (def solved (solve cx d rows h l inner))
   (def written @[])
   (def constants @[])
@@ -479,15 +491,17 @@
   (each [s t] (pairs (solved :guards)) (note s t))
   (def recv @{})
   (each [s t] (pairs (solved :guards))
-    (if (if (= t :arr) true (if (= t :seq) true (if (= t :f64) true (= t :f32)))) (put recv s t)))
+    (if (if (recv/container? t) true (if (= t :f64) true (= t :f32))) (put recv s t)))
   # AI-authored (Phase 3h step 7): a nest never takes typed (:f64/:f32
   # tvec) receivers: its inner loops would run as scalar strip code instead
   # of their own strips' vector kernels (tools/native-loop-strip-vector.ben).
-  (if (if (empty? inner) (empty? extra) false) nil
+  # Record strips also leave mixed tvec regions to the boxed executor.
+  (if (if (cx :records) false (if (empty? inner) (empty? extra) false)) nil
     (do (def rks (values recv))
         (var ri 0)
         (while (< ri (length rks))
-          (check (if (= :f64 (rks ri)) false (not= :f32 (rks ri))) :typed-nest)
+          (check (if (= :f64 (rks ri)) false (not= :f32 (rks ri)))
+                 (if (cx :records) :typed-record-strip :typed-nest))
           (++ ri))))
   # Slots a container read or move writes have container locals whether
   # or not guarded; :cread (read PC -> kind) and :cmove (move PCs).
@@ -498,6 +512,8 @@
   (set pc h)
   (while (<= pc l)
     (def row (rows pc))
+    (if (= :rec ((ct :cread) pc))
+      (check (not (lsc/owns? cx pc row (((solved :a) :before) pc))) :record-container-source))
     (def t0 (if (empty? (row :uses)) nil ((((solved :a) :optypes) pc) 0)))
     (def mv (if (if (= 'movn (row :op)) true (= 'movf (row :op)))
               (recv/container? (if (base-of t0) (base-of t0) t0)) false))
@@ -518,8 +534,11 @@
   (var calls false)
   (var call1 false)
   (set pc h)
-  (while (<= pc l) (if (call-read? ((rows pc) :op)) (set call1 true)) (++ pc))
-  # :calls - the strip has body polls (call1 or math/fma) and takes the fiber.
+  (while (<= pc l)
+    (def op ((rows pc) :op))
+    (if (if (call-read? op) true (= op 'callk)) (set call1 true))
+    (++ pc))
+  # :calls - the strip has body polls and takes the fiber.
   (set calls (if call1 true (not (empty? fmas))))
   (def p @{:H h :L l :rows rows :guards (solved :guards) :a (solved :a) :b (solved :b)
    :written (sort written) :constants (sort constants)
@@ -527,6 +546,7 @@
    :lazy lazies :receivers recv :calls calls
    :consts (d :constants)
    :name (d :name)})
+  (if (cx :records) (put p :records (cx :records)))
   # A plan with inner loops or further latches to H is a nest (:inner set).
   (if (if (empty? inner) (empty? extra) false) nil (put p :inner inner))
   (if (empty? extra) nil (put p :latches extra))
