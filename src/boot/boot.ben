@@ -7062,7 +7062,7 @@
       (= a "-E") (do (set run-mode true) (++ i)
                      (while (< i n) (array/push appargs (in aotargs i)) (++ i)))
       (= a "--native") (do (set native true) (++ i))
-      (or (= a "--no-jit") (= a "--jit=auto") (= a "--jit=arm64") (= a "--jit=tinycc") (= a "--jit=clang"))
+      (or (= a "--no-jit") (= a "--jit=auto") (= a "--jit=arm64") (= a "--jit=x86") (= a "--jit=x86_64") (= a "--jit=tinycc") (= a "--jit=clang"))
       (do (when (and jit-policy (not= jit-policy a))
             (aot-die "conflicting JIT policies"))
           (set jit-policy a) (++ i))
@@ -7085,7 +7085,7 @@
       (do (when (not (empty? src)) (aot-die "one input only"))
           (set src a) (++ i))))
   (when (empty? src)
-    (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [--native-telemetry] [--jit=auto|arm64|tinycc|clang | --no-jit] [--jit-tcc-lib FILE] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
+    (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [--native-telemetry] [--jit=auto|arm64|x86|x86_64|tinycc|clang | --no-jit] [--jit-tcc-lib FILE] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
   (when (and jit-tcc-lib (not= jit-policy "--jit=tinycc"))
     (aot-die "--jit-tcc-lib requires --jit=tinycc"))
   (def jit-link
@@ -7887,7 +7887,7 @@
                                             runs this output key already collected (BENDER_AUTO_PGO=1),
                                             quarantining evidence that fails parity
                                            --no-auto-pgo skips cached evidence during this build
-                                           --jit=auto (default), --jit=arm64, --jit=clang,
+                                           --jit=auto (default), --jit=arm64, --jit=x86, --jit=x86_64, --jit=clang,
                                            --jit=tinycc [--jit-tcc-lib /absolute/path/libtcc.a];
                                            --no-jit omits the runtime code generator from this image
                                           --release requires --native and verified cached evidence;

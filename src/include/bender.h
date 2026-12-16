@@ -362,6 +362,34 @@ extern "C" {
 #endif
 #endif
 
+/* AI-authored: the binding symbol and VM dispatch must agree even in
+ * instrumented builds that require each original PC to execute. i386
+ * requires SSE2 scalar math throughout the VM, not x87 intermediates. */
+#if defined(__i386__) && defined(__SSE2_MATH__)
+#include <float.h>
+#endif
+#if defined(BENDER_FFI_JIT) && !defined(BENDER_BOOTSTRAP) && !defined(__FAST_MATH__) && \
+    !defined(BENDER_NO_JIT) && !defined(BENDER_NO_FFI_JIT) && \
+    !defined(BENDER_DEBUG) && !defined(BENDER_TTFX_SITE_PROFILE) && \
+    !defined(BENDER_CALLPROF) && !defined(BENDER_OPCODE_HISTOGRAM) && !defined(BENDER_NATIVE_V2_TEST) && \
+    !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && \
+    !defined(BENDER_GC_PRESSURE_ORACLE) && \
+    (defined(__GNUC__) || defined(__clang__)) && !defined(__arm64e__) && \
+    ((defined(__APPLE__) && TARGET_OS_OSX && !TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST) || \
+     (defined(__linux__) && !defined(__ANDROID__)))
+#if defined(__aarch64__) && defined(BENDER_NANBOX_64) && !defined(BENDER_BIG_ENDIAN)
+#define BENDER_DIRECT_ARM64 1
+#elif defined(__x86_64__) && defined(BENDER_NANBOX_64) && defined(__SSE2_MATH__)
+#define BENDER_DIRECT_X64 1
+#elif defined(__i386__) && defined(BENDER_NANBOX_32) && defined(__SSE2_MATH__) && \
+      defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+#define BENDER_DIRECT_X86 1
+#endif
+#endif
+#if defined(BENDER_DIRECT_ARM64) || defined(BENDER_DIRECT_X64) || defined(BENDER_DIRECT_X86)
+#define BENDER_DIRECT_JIT 1
+#endif
+
 /* Allow for custom pointer alignment as well */
 #if defined(BENDER_NANBOX_64) && !defined(BENDER_NANBOX_64_POINTER_SHIFT)
 #define BENDER_NANBOX_64_POINTER_SHIFT 0
