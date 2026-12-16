@@ -1,7 +1,36 @@
 # Third-call JIT, loop pilot and PGO coverage
 
 AI-authored experiments and AI-run measurements at the user's direction.
-Base `fa910bb8c`. Both candidates are preserved separately for review.
+Base `fa910bb8c`. The original candidates remain preserved.
+
+## Combined integration
+
+At the user's direction, merge `38c94ed44` combines the third-call
+experiment with the direct JIT pilot. Third-call admission and
+exact-match collision probing apply to macOS direct ARM64 leaves only;
+the opt-in loop pilot still waits for 256 qualifying entries. The combined
+test runs both options simultaneously and checks the original loop count.
+
+AI-run qualification: ARM64 default and loop builds, both full suites
+(ordinary and GC/heap-verified), C6 records and GC gates, VM inlining,
+GCC-16 syntax, installed AOT, both PGO harnesses, and 542 byte-identical
+goldens against `fa910bb8c`. Rosetta x86-64 passed focused direct JIT and
+loop checks. Linux IA-32 passed target-generated explicit, automatic and
+hard-off ELF32 image checks, mixed-ABI refusal, original-PC resume and 512
+whole-frame comparisons under QEMU. The package mirror needed a retry
+with IPv4 and longer provisioning limits; the runtime and image checks
+were the same.
+
+With hard JIT off, 48 bench-size pairs produced identical outputs versus
+`fa910bb8c`. Geometric mean instruction/RSS changes: native
+−0.196%/+0.176%, VM −0.030%/+0.876%. The largest instruction increase
+was +0.513%. Five alternating-order pairs reduced median VM peak-RSS
+increases to +0.17% for record LRU and +0.25% for SHA-256. VM OpenSimplex
+retained a +10.24% median paired peak-RSS increase (separate medians
+12.52→13.44 MiB). Instructions were flat, no GC ran on either side, and
+the separately reported peak memory footprint fell 0.62% on median paired
+measurements. The difference is in the process RSS counter; its precise
+attribution remains open. No JIT speedup is inferred from the off panel.
 
 ## Compile on the third qualifying call
 
