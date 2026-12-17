@@ -93,6 +93,7 @@ def subtotals(suites):
     game = game_work_policy.report()["rows"]
     data = []
     for suite, rows in suites.items():
+        aot = "bender-native" if suite == "Benchmarks Game" else "bender-aot-native"
         for arm in PEERS:
             peer = "sbcl-best" if suite == "Benchmarks Game" and arm == "sbcl" else arm
             pairs = {name: (median(cell[LOOP]), median(cell[peer])) for name, cell in rows.items()
@@ -103,12 +104,19 @@ def subtotals(suites):
                 pairs = {n: v for n, v in pairs.items() if game[n]["comparators"][peer]["classification"] == "logical-work"}
             if pairs:
                 a, b = map(sum, zip(*pairs.values()))
-                data.append([suite, peer, len(pairs), ms(a), ms(b), gap(a - b)])
+                native = sum(median(rows[n][aot]) for n in pairs) if all(aot in rows[n] for n in pairs) else None
+                data.append([suite, peer, len(pairs), ms(a), ms(b), gap(a - b),
+                             ms(native) if native is not None else "—",
+                             gap(native - b) if native is not None else "—"])
                 if suite == "Warm micros" and "matrix_multiply" in pairs:
                     lhs, rhs = pairs["matrix_multiply"]
+                    native_other = native - median(rows["matrix_multiply"][aot]) if native is not None else None
                     data.append(["Warm micros excluding matrix multiply", peer, len(pairs) - 1,
-                                 ms(a - lhs), ms(b - rhs), gap((a - lhs) - (b - rhs))])
-    return table(["Suite", "Peer", "Rows", "Bender loop JIT ms", "Peer ms", "Gap ms"], data)
+                                 ms(a - lhs), ms(b - rhs), gap((a - lhs) - (b - rhs)),
+                                 ms(native_other) if native_other is not None else "—",
+                                 gap(native_other - (b - rhs)) if native_other is not None else "—"])
+    return table(["Suite", "Peer", "Rows", "Bender loop JIT ms", "Peer ms", "Loop JIT gap ms",
+                  "Bender native AOT ms", "AOT gap ms"], data)
 
 
 def matrix_section(matrix, retries):

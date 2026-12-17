@@ -123,3 +123,10 @@ The follow-up review closed all three findings. The corrected build passed
 the focused JIT suite, including the wider reduction, the original error PC
 and the exclusive index refusal. The timings above are retained as pilot
 history; the CPU language comparison uses the corrected build.
+
+The corrected branch passed both full suites (252 script suites in each),
+including `BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+BENDER_GC_VERIFY_OLD_HOLDERS=1`, plus 542 golden cases against `916268404`,
+installed native AOT, and both PGO checks. All 504 Benchmarks Game launches
+in the new [competitive comparison](../../bench/results/hot-loop-ef017bec6/README.md)
+matched the output oracle, including warmups and load-flagged retries.
