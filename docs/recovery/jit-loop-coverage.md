@@ -108,3 +108,18 @@ BENDER_GC_VERIFY_OLD_HOLDERS=1` reached its 1,400-second limit during
 `test-gc-gen-barrier`; 251 of the 252 script suites reported passes before
 the cutoff. The ordinary run also passed the PID-directory suite, which
 had not reported a result in the timed-out verified run.
+
+## Independent review and corrections
+
+The independent AI review held integration over three defects in the build
+measured above. The counted emitter reused `D16` as scratch even when it
+held a frame slot. Native overwrites also failed to publish `PUT`'s saved PC,
+and their bound permitted the one index just above the VM's exclusive limit.
+`ef017bec6` uses dedicated scratch register `D24`, restores the original
+saved `PUT` PC after a successful fill, and refuses that index range before
+borrowing data.
+
+The follow-up review closed all three findings. The corrected build passed
+the focused JIT suite, including the wider reduction, the original error PC
+and the exclusive index refusal. The timings above are retained as pilot
+history; the CPU language comparison uses the corrected build.
