@@ -55,6 +55,7 @@
 
 #ifndef BENDER_AMALG
 #include "native_registry_internal.h"
+#include "execmem.h"
 #endif
 
 #ifdef BENDER_NATIVE_EXECUTORS
@@ -259,8 +260,10 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
 #endif
     }
     if ((target[-delta - 1] & 255u) != JOP_ADD_IMMEDIATE) return 0;
-    /* Reject common indexed loops before entering the launcher cache.
-     * These two PCs must be numeric operations in every reduction plan. */
+    /* The launcher separately opts the guarded indexed pilot in. */
+    if (delta == -9 && op == JOP_LESS_THAN && (target[2] & 255u) == JOP_PUSH_2 &&
+        (target[4] & 255u) == JOP_CALL && (target[5] & 255u) == JOP_CALL_1)
+        return bender_atomic_load_relaxed(&bender_jit_indexed_enabled) != 0;
     return op == JOP_LESS_THAN_IMMEDIATE ||
            (bj_reduction_word(target[2]) && bj_reduction_word(target[4]));
 }

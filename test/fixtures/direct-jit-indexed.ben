@@ -1,0 +1,90 @@
+# AI-authored original-PC, exact-output and changed-callee witnesses.
+(defn entry [i j]
+  (def t (+ i j))
+  (/ 1.0 (+ (/ (* t (+ t 1)) 2) i 1)))
+
+(defn changed [i j]
+  (def t (+ i j))
+  (/ 1.0 (+ (/ (* t (+ t 1)) 2) i 2)))
+
+(defn reduction [callee &opt fail]
+  # n, array, i, j, sum; returns the last frame values as well as the sum.
+  (def body '[(lt 5 3 0) (jmpno 5 9) (push2 2 3) (ldc 6 0) (call 7 6)
+              (call1 6 1 3) (mul 8 7 6) (add 4 4 8) (addim 3 3 1) (jmp -9)])
+  (def tail (if fail '[(ldn 9) (pusha 9) (ret 4)]
+                     '[(push3 4 7 6) (push 8) (mktup 9) (ret 9)]))
+  (asm {:arity 5 :constants [callee] :bytecode (array/concat @[] body tail)}))
+
+(def ordinary (reduction entry))
+(def alternate (reduction changed))
+(def n 801)
+(def data (array/new-filled n 0))
+(for i 0 n (put data i (/ (- i 271) 17)))
+(put data 510 -0.0)
+(put data 511 2.2250738585072014e-308)
+
+(defn print-bits [xs]
+  (each x xs (printf "%a" x)))
+
+(case (os/getenv "INDEXED_CASE" "normal")
+  "profile" (do (debug/profile-start)
+                (print-bits (ordinary n data 3 0 0))
+                (debug/profile-stop))
+  "short" (print-bits (ordinary 100 data 3 0 0))
+  "gc" (repeat 5
+         (gccollect)
+         (print-bits (ordinary n data 3 0 0)))
+  "quantum" (do
+              (ev/timeslice true)
+              (def done (ev/chan 2))
+              (ev/go (fn []
+                       (var result nil)
+                       (repeat 14 (set result (ordinary n data 3 0 0)))
+                       (ev/give done [0 result])))
+              (ev/go (fn []
+                       (var result nil)
+                       (repeat 13 (set result (ordinary n data 19 0 0)))
+                       (ev/give done [1 result])))
+              (each row (sort @[(ev/take done) (ev/take done)] |(< ($0 0) ($1 0)))
+                (print-bits (row 1))))
+  "break" (do
+            (print-bits (ordinary n data 3 0 0))
+            (debug/fbreak entry 3)
+            (def f (fiber/new (fn [] (ordinary n data 3 0 0)) :d))
+            (resume f)
+            (assert (= :debug (fiber/status f)))
+            (printf "callee pc %d" (get-in (debug/stack f) [0 :pc]))
+            (debug/unfbreak entry 3)
+            (print-bits (resume f)))
+  "changed" (do (print-bits (ordinary n data 3 0 0))
+                (print-bits (alternate n data 3 0 0))
+                (print-bits (ordinary n data 3 0 0)))
+  "error" (do
+            (put data 521 nil)
+            (def f (fiber/new (fn [] (ordinary n data 3 0 0)) :e))
+            (def msg (resume f))
+            (assert (= :error (fiber/status f)))
+            (printf "error pc %d" (get-in (debug/stack f) [0 :pc]))
+            (print msg))
+  "bounds" (do
+             (def f (fiber/new (fn [] (ordinary (+ n 1) data 3 0 0)) :e))
+             (def msg (resume f))
+             (assert (= :error (fiber/status f)))
+             (printf "bounds error pc %d" (get-in (debug/stack f) [0 :pc]))
+             (print msg))
+  "saved-pc" (do
+               (def bad (reduction entry true))
+               (def f (fiber/new (fn [] (bad n data 3 0 0)) :e))
+               (resume f)
+               (assert (= :error (fiber/status f)))
+               # PUSHA rejects nil without committing. The saved instruction
+               # must be the last successful CALL_1, not the entry latch.
+               (def pc (get-in (debug/stack f) [0 :pc]))
+               (assert (= 5 pc))
+               (printf "saved pc %d" pc))
+  (do (print-bits (ordinary n data 3 -0.0 -0.0))
+      # A non-admitted value midway through the loop must not poison the
+      # cached plan or round the partial sum differently on resume.
+      (put data 517 -1099511627776)
+      (print-bits (ordinary n data 3 0 0))
+      (print-bits (ordinary n data 3 0 -11))))

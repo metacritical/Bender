@@ -11,5 +11,8 @@ BENDER_API void bender_auto_jit_bind(BenderBuildConfig, size_t, size_t,
 #ifdef BENDER_DIRECT_JIT
 BENDER_API int bender_auto_jit_bind_direct(BenderBuildConfig, size_t, size_t,
                                           int (*entry)(BenderFuncDef *, Bender *));
+#if defined(BENDER_JIT_LOOP_PROBE) && defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
+extern volatile BenderAtomicInt bender_jit_indexed_enabled;
+#endif
 #endif
 #endif

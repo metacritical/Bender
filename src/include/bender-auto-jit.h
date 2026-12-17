@@ -145,7 +145,7 @@ static int aj_encode(const uint32_t *w, unsigned n, unsigned arity, unsigned slo
 }
 
 #ifndef AJ_USE_C
-static AJLeaf aj_seal(const uint32_t *code, size_t bytes) {
+static void *aj_seal(const uint32_t *code, size_t bytes) {
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0 || bytes > (size_t)page) return NULL;
 #if defined(MAP_ANON)
@@ -162,7 +162,7 @@ static AJLeaf aj_seal(const uint32_t *code, size_t bytes) {
         munmap(p, (size_t)page);
         return NULL;
     }
-    return (AJLeaf)p;
+    return p;
 }
 #endif
 
@@ -223,7 +223,7 @@ static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, u
 #else
         unsigned inputs;
         int count = aj_encode(p->words, n, arity, p->slots, &inputs, NULL, code, loop);
-        AJLeaf codeptr = count ? aj_seal(code, (size_t)count * sizeof(*code)) : NULL;
+        AJLeaf codeptr = count ? (AJLeaf)aj_seal(code, (size_t)count * sizeof(*code)) : NULL;
 #endif
         if (aj_reporting)
             __atomic_fetch_add(&aj_compile_ns, aj_now() - start, __ATOMIC_RELAXED);
@@ -325,8 +325,15 @@ static void bender_auto_jit_start(void) {
 #if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
     const char *loops = getenv("BENDER_JIT_LOOPS");
     if (loops && !strcmp(loops, "1")) {
+#ifdef BENDER_AUTO_JIT_MAC
+        const char *indexed = getenv("BENDER_JIT_INDEXED");
+        aj_indexed_enabled = indexed && !strcmp(indexed, "1");
+#endif
         if (aj_reporting) atexit(aj_loop_report);
         bender_auto_jit_bind_loop(aj_enter, aj_loop);
+#ifdef BENDER_AUTO_JIT_MAC
+        if (aj_indexed_enabled) bender_auto_jit_enable_indexed(aj_enter);
+#endif
     }
 #endif
 }

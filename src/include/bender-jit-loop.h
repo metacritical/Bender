@@ -7,6 +7,7 @@ BENDER_API void bender_auto_jit_bind_loop(int (*)(BenderFuncDef *, Bender *),
 static uint64_t aj_loop_entries, aj_loop_ops;
 #ifdef BENDER_AUTO_JIT_MAC
 #include <bender-jit-counted.h>
+#include <bender-jit-indexed.h>
 #endif
 static void aj_loop_report(void) {
     fprintf(stderr, "direct-loop: entries=%llu ops=%llu\n",
@@ -21,6 +22,10 @@ static void aj_loop_report(void) {
     fprintf(stderr, "direct-fill: entries=%llu iterations=%llu\n",
             (unsigned long long)AJ_READ(aj_fill_entries),
             (unsigned long long)AJ_READ(aj_fill_iterations));
+    if (aj_indexed_enabled)
+        fprintf(stderr, "direct-indexed: entries=%llu iterations=%llu\n",
+                (unsigned long long)AJ_READ(aj_indexed_entries),
+                (unsigned long long)AJ_READ(aj_indexed_iterations));
 #endif
 }
 static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,
@@ -45,6 +50,9 @@ static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, uns
 static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
 #ifdef BENDER_AUTO_JIT_MAC
     unsigned head = target[0] & 255u;
+    if (aj_indexed_enabled && distance == AJ_INDEXED_DISTANCE &&
+        head == JOP_LESS_THAN && (target[2] & 255u) == JOP_PUSH_2)
+        return aj_indexed_loop(target, slots, frame);
     if (distance >= 5 && (head == JOP_LESS_THAN || head == JOP_LESS_THAN_IMMEDIATE))
         return aj_counted_loop(target, distance, slots, frame);
 #endif

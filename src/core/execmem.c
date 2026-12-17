@@ -6,7 +6,9 @@
 #include "state.h"
 #include "util.h"
 #include "execmem.h"
+#include "native_registry_internal.h"
 #endif
+#include <bender-native-helper.h>
 #if defined(BENDER_FFI_JIT) && defined(BENDER_WINDOWS)
 #include <windows.h>
 #elif defined(BENDER_FFI_JIT)
@@ -62,6 +64,32 @@ BENDER_API void bender_auto_jit_bind_loop(BJEntry owner, BJLoop loop) {
     __atomic_compare_exchange_n(&execmem_loop, &empty, loop, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
     bender_execmem_init_vm();
 }
+
+#if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
+volatile BenderAtomicInt bender_jit_indexed_enabled;
+
+BENDER_API void bender_auto_jit_enable_indexed(BJEntry owner) {
+    if (owner && bender_vm.auto_jit_entry == owner && bender_vm.auto_jit_loop &&
+        bender_execmem_permitted())
+        bender_atomic_store_release(&bender_jit_indexed_enabled, 1);
+}
+
+/* Only skip a closed helper when PUSH2, call-frame installation and
+ * return cannot grow the frame or trigger the GC gates. Respect the same
+ * inline eligibility and verified AOT priority as the native strip. */
+BENDER_API int bender_auto_jit_callee_ok(BenderFiber *fiber, BenderFunction *callee) {
+    const BenderFuncDef *d = callee->def;
+    const int32_t headroom = d->slotcount + BENDER_FRAME_SIZE;
+    if (callee->gc.flags & BENDER_FUNCFLAG_TRACE) return 0;
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (bender_native_work_counting || d->native_code ||
+        (bender_vm.native_gate && d->native_attach_gen != bender_native_registry_generation_hint()))
+        return 0;
+#endif
+    return fiber->capacity - fiber->stackstart >= headroom &&
+           bender_native_strip_call_ok(fiber, headroom, 1) && !bender_native_gc_due();
+}
+#endif
 #endif
 
 #ifdef BENDER_DIRECT_JIT
