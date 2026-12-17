@@ -217,7 +217,7 @@ Using the facts (AOT and JIT alike):
 - [ ] E2. Progressive lazy seqs (chunks 1, 2, 4 … about 64; overshoot at most 2×); `->>` pipeline fusion; `defapi` / `script-env` / `sandbox-env`.
 - [ ] E3. Clojure-style rewrite of all self-hosted code (tools, `boot.ben`, linalg), file by file, with byte-identical goldens and at most 3% slower compiles.
 - [ ] E4. Bug tickets: AOT `use` x/ prefix; upvalue frame PC off-by-one; proc protect + ev/give; gc-stats under verify arena 0.
-- [~] E5. [Portable `bender.clj.core`](docs/clj-core.md): AI-authored extended core staged on `feat/clj-extended-core`, with reused Bender bindings, collection APIs, and opt-in binding/comprehension syntax. Track a Clojure reader, persistent collections, and compatibility policy separately; keep UI, ML, and devices out of this library.
+- [~] E5. [Portable `bender.clj.core`](docs/clj-core.md): AI-authored extended core with reused Bender bindings, collection APIs, and opt-in binding/comprehension syntax. A Clojure reader, persistent collections, and full `clojure.core` compatibility remain open; keep UI, ML, and devices out of this library.
 
 ## Owner decisions
 
