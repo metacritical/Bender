@@ -1,0 +1,4 @@
+# AI-authored: a finite same-VM fiber and channel example.
+(def inbox (ev/chan 1))
+(ev/go (fn [] (ev/give inbox "hello from a fiber")))
+(print (ev/take inbox))

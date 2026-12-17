@@ -1,0 +1,61 @@
+# AI-authored quickstart and cheat sheet checks. Run from the repository root.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def syspath (os/realpath "lib"))
+(def docs-file "docs/bender-cheatsheet.md")
+(var line-number 0)
+(var fence-line nil)
+(var source @"")
+(var snippets 0)
+
+(defn snippet-result [code]
+  (def env (make-env))
+  (put env *syspath* syspath)
+  (var sent false)
+  (var result nil)
+  (run-context
+    {:env env
+     :source docs-file
+     :chunks (fn [buf _] (unless sent (set sent true) (buffer/push-string buf code)))
+     :on-compile-error (fn [msg &] (error msg))
+     :on-parse-error (fn [&] (error "invalid cheat sheet example"))
+     :on-status (fn [fib value]
+                  (if (= :dead (fiber/status fib))
+                    (set result value)
+                    (propagate value fib)))})
+  result)
+
+(each line (string/split "\n" (slurp docs-file))
+  (++ line-number)
+  (cond
+    (= line "```bender")
+    (do (set fence-line line-number) (buffer/clear source))
+
+    (and fence-line (string/has-prefix? "# => " line))
+    (do
+      (def want (parse (string/slice line 5)))
+      (def got (snippet-result source))
+      (assert (deep= want got) (string/format "%s:%d: expected %q, got %q"
+                                             docs-file line-number want got))
+      (++ snippets))
+
+    (= line "```") (set fence-line nil)
+    fence-line (buffer/push-string source line "\n")))
+
+(assert (= snippets 13) "check all 13 annotated Bender blocks")
+
+(each [name want]
+      [["scores" "16\n"]
+       ["lazy-pipeline" "12\n"]
+       ["channel" "hello from a fiber\n"]
+       ["matrix" "@[1 0 0 4]\n"]]
+  (def path (string "examples/quickstart/" name ".ben"))
+  (def out @"")
+  (def env (make-env))
+  (put env *syspath* syspath)
+  (put env *out* out)
+  (dofile path :env env)
+  (assert (= want (string out)) (string/format "%s: expected %q, got %q" path want (string out))))
+
+(end-suite)

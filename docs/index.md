@@ -16,6 +16,9 @@ directed by the project maintainer.
 
 - [Getting started](getting-started.md): build Bender, run a script, use the
   REPL, compile to a standalone executable.
+- [Bender cheat sheet](bender-cheatsheet.md): syntax, portable core, deployment,
+  and numeric libraries at a glance.
+- [Tensors and machine learning](ml.md): public namespaces and device support.
 - [Design principles](design-principles.md): what the project optimises for.
 - Search any function, macro or special form with the box above (press `/`),
   or open [all names](names.html).

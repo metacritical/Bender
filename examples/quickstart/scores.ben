@@ -1,0 +1,7 @@
+# AI-authored: immutable data, destructuring, and a threaded pipeline.
+(defn total-score [{:keys [scores]}]
+  (->> scores
+       (filter pos?)
+       (reduce + 0)))
+
+(print (total-score {:scores [3 -1 9 4]}))

@@ -6,6 +6,10 @@ It runs as ordinary Bender on the interpreter and AOT images. It imports
 no Java, Dart, native library, or GUI code and changes no default Bender
 bindings or reader syntax.
 
+The module exports 23 bindings. It is loaded only on import, not at boot.
+Prefer existing Bender functions when their behavior matches; give separate
+modules to broader functionality instead of cloning all of `clojure.core`.
+
 ```bender
 (import bender/clj/core :as clj)
 
@@ -53,28 +57,12 @@ snapshots. Don't mutate an input while traversing a lazy view of it.
 | API | Responsibility |
 |---|---|
 | `bender.clj.core` | Portable language and collection APIs. No UI or accelerator dependency. |
-| `bender.ui` (proposed) | Widget syntax and lifecycle, with renderer adapters such as `bender.ui.headless`. A future Metal renderer would be separate from Metal compute. |
-| `ml/` (existing) | Model operations, losses, gradients, and optimizers; for example, `ml/linear`, `ml/value-and-grad`, and `ml/adam-step`. |
-| `linalg/` (existing) | Tensors, numerical operations, transfers, and device capabilities; for example, `linalg/matmul`, `linalg/to`, and `linalg/devices`. |
+| `bender.ui` | Reserved and importable; no widgets, lifecycle, or renderer yet. |
+| [`bender.ml`](ml.md) | Model operations, losses, gradients, and optimizers. |
+| [`bender.math.linalg`](ml.md) | Tensors, numerical operations, transfers, and device capabilities. |
 
-Dialect code should call the same `ml/` and `linalg/` APIs, not a second
-implementation. CPU is the default even with `:auto`. Explicit `:metal`
-and `:mps` select the [custom Metal kernel](internals/metal-f32-backend.md)
-and [Apple's MPS matrix multiplication](internals/mps-f32-backend.md),
-respectively, on supported macOS builds. These paths need `:f32`; not every
-tensor or training operation runs on both backends. An unsupported explicit
-device request fails rather than silently changing devices or precision.
-`ml/compile-step` already supports CPU Float64 training and a resident
-MPS Float32 graph for supported operations.
-
-The [ANE prototype](internals/linalg-ane-prototype.md) has separate
-`linalg/ane-info` and `linalg/ane-matmul` entry points. It is opt-in, uses
-private APIs, and does not independently verify execution on the Neural
-Engine. General tensor placement on `:ane` is not supported. `:cuda` is
-currently capability metadata only.
-The experimental `ml/compile-step` policy `:ane-hybrid` keeps state and
-non-projection work on CPU, using the private bridge for eligible linear
-products. It is not resident ANE training.
+Dialect code imports the same [ML and linear algebra modules](ml.md) as
+ordinary Bender. Nothing in this core library imports them.
 
 ## Verification
 

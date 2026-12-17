@@ -1,0 +1,7 @@
+# AI-authored: CPU tensors and a model operation through the public modules.
+(import bender/math/linalg :as la)
+(import bender/ml :as ml)
+
+(def a (la/from-array [1 -2 -3 4] 2 2 :dtype :f32))
+(def p (la/matmul a (la/eye 2 :dtype :f32)))
+(pp (la/to-array (ml/relu p)))

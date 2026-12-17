@@ -1,0 +1,5 @@
+# AI-authored: compose a bounded transducer over an unbounded source.
+(import bender/clj/core :as clj)
+
+(def xf (comp (clj/map inc) (clj/filter even?) (clj/take 3)))
+(print (clj/transduce xf (clj/completing +) (clj/range)))

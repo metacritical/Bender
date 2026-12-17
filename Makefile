@@ -2556,9 +2556,12 @@ endif
 # `build/doc.html` is the older single-page dump from tools/gendoc.ben.
 DOCS_OUT?=build/site
 DOCS_FLAGS?=
-.PHONY: docs docs-legacy test-bender-doc
+.PHONY: docs cheatsheet docs-legacy test-bender-doc
 docs: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) doc -o $(DOCS_OUT) $(DOCS_FLAGS)
+
+cheatsheet:
+	sh tools/build-cheatsheet.sh
 
 docs-legacy: build/doc.html
 
@@ -2715,6 +2718,7 @@ help:
 	@echo '   make calltest   Run the test suite and examples with Callgrind'
 	@echo '   make dist       Create a distribution tarball'
 	@echo '   make docs       Generate documentation'
+	@echo '   make cheatsheet Regenerate the printable reference (Pandoc + WeasyPrint)'
 	@echo '   make debug      Run bender with GDB or LLDB'
 	@echo '   make install    Install into the current filesystem'
 	@echo '   make uninstall  Uninstall from the current filesystem'
