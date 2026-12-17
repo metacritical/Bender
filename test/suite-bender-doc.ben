@@ -230,10 +230,19 @@
   (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
           (string "unchanged download: " out-name)))
 (def benchmark-hub (string (slurp (string core-dir "/g-benchmarks.html"))))
-(each report ["loop-cpu" "loop-method" "language-panel" "language-tables" "dec06"
+(each report ["loop-cpu" "loop-method" "loop-startup" "language-panel" "language-tables" "dec06"
               "dec06-scope" "fiber-wave" "wave-matrix" "ttfx"]
   (def file (string "g-benchmarks-" report ".html"))
   (assert (contains? benchmark-hub (string "href=\"" file "\"")) (string "published report: " file)))
+(each [fragment heading]
+      [["warm-micros" "Warm micros"] ["extended" "Extended"]
+       ["benchmarks-game" "Benchmarks Game"] ["apple-matrix-hardware" "Apple matrix hardware"]]
+  (assert (contains? benchmark-hub (string "href=\"g-benchmarks-loop-cpu.html#" fragment "\""))
+          (string "direct per-program link: " heading)))
+(def startup-page (string (slurp (string core-dir "/g-benchmarks-loop-startup.html"))))
+(assert (contains? startup-page "13.774") "first-call study includes JIT launch-to-result timing")
+(assert (contains? startup-page "812.768") "first-call study reports offline AOT build timing")
+(assert (contains? benchmark-hub "154.379") "first-call table is visible on the benchmarks landing page")
 (assert (contains? (string (slurp (string core-dir "/g-benchmarks-language-panel.html")))
                     "href=\"g-benchmarks-language-tables.html#variants-medians\"")
         "linked benchmark sections stay in the site")

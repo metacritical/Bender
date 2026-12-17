@@ -4,6 +4,7 @@
 (def- reports
   [["benchmarks-loop-cpu" "bench/results/hot-loop-ef017bec6/README.md"]
    ["benchmarks-loop-method" "bench/results/hot-loop-ef017bec6/NOTES.md"]
+   ["benchmarks-loop-startup" "bench/results/loop-startup-590193fc0/README.md"]
    ["benchmarks-language-panel" "bench/results/languages-4863bde4a/README.md"]
    ["benchmarks-language-tables" "bench/results/languages-4863bde4a/tables.md"]
    ["benchmarks-dec06" "bench/micro/results/2026-12-06/table.md"]

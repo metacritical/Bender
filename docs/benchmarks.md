@@ -5,12 +5,54 @@ The tables below link to complete recorded reports, not new measurements
 from building the site. Read the matching rules before ranking a row:
 some ports have different numeric, library, or scheduling semantics.
 
+## Per-program JIT, AOT, and language results
+
+The complete per-program milliseconds are here, not only the suite totals:
+
+- [Warm CPU micros: each of the eight programs](../bench/results/hot-loop-ef017bec6/README.md#warm-micros)
+- [Extended workloads: all eleven programs](../bench/results/hot-loop-ef017bec6/README.md#extended)
+- [Benchmarks Game: all nine programs](../bench/results/hot-loop-ef017bec6/README.md#benchmarks-game)
+- [Apple matrix: CPU, Metal, MPS, first call, and transfers](../bench/results/hot-loop-ef017bec6/README.md#apple-matrix-hardware)
+
+Each CPU row lists source with the opt-in loop JIT, source with it off,
+native AOT, Julia, C, Rust, and SBCL where available. The parentheses in
+peer cells are the JIT-minus-peer difference. The Game timings are
+**load-flagged**, and stock ports can do different work; consult the
+[method and comparability notes](../bench/results/hot-loop-ef017bec6/NOTES.md)
+before interpreting a difference.
+
+## First call versus warm execution
+
+This is a **separate**, matched two-workload test on an Apple M2 Pro,
+not the stock multilingual panel above. Eight rotated fresh-process
+launches per arm; times are medians in milliseconds. All outputs matched.
+The host was not qualified as quiet. AOT build time is excluded.
+
+| Workload | Mode | Launch to ready | First call | Launch to first result | Warm call |
+|---|---|---:|---:|---:|---:|
+| Pi sum | Bender VM | 7.839 | 45.937 | 54.019 | 45.917 |
+| Pi sum | Bender loop JIT | 8.325 | 5.391 | 13.774 | 5.332 |
+| Pi sum | Bender native AOT | 8.416 | 4.522 | 13.017 | 4.606 |
+| Pi sum | Julia | 97.333 | 8.439 | 155.249 | 4.583 |
+| Scalar Mandelbrot | Bender VM | 7.903 | 0.381 | 8.384 | 0.379 |
+| Scalar Mandelbrot | Bender loop JIT | 8.210 | 0.126 | 8.439 | 0.100 |
+| Scalar Mandelbrot | Bender native AOT | 8.378 | 0.055 | 8.432 | 0.048 |
+| Scalar Mandelbrot | Julia | 89.139 | 8.733 | 154.379 | 0.051 |
+
+Julia's first-call timer includes kernel compilation. Bender's JIT entered
+native code on both first calls. Launch-to-result includes setup and
+printing; these are separate medians, so subtracting columns does not
+measure a startup or JIT phase. The single offline AOT builds took
+812.768 ms for pi sum and 435.352 ms for Mandelbrot.
+[Full method, matching, receipts and rerun command](../bench/results/loop-startup-590193fc0/README.md).
+
 ## Current comparison panels
 
 | Report | What is included |
 |---|---|
 | [17 Dec 2026: CPU comparison and Apple matrix hardware](../bench/results/hot-loop-ef017bec6/README.md) · [CSV](../bench/results/hot-loop-ef017bec6/milliseconds.csv) | Warm microbenchmarks, extended workloads, and the Benchmarks Game. Bender source with the loop JIT off/on and verified native AOT versus Julia, C, Rust, and SBCL. Metal/MPS timings have separate resident and transfer-inclusive rows; ANE was not run. |
 | [17 Dec: reproduction and comparability](../bench/results/hot-loop-ef017bec6/NOTES.md) | Exact commands, costly misses such as fannkuch, and the host-load caveats. All timed Game blocks were flagged; the measurements don't establish quiet-host rankings. |
+| [17 Dec: first-call and warm JIT versus AOT](../bench/results/loop-startup-590193fc0/README.md) | Matching pi sum and scalar Mandelbrot computations in fresh Bender and Julia processes, including launch markers and separate offline build times. |
 | [16 Dec 2026: extended language panel](../bench/results/languages-4863bde4a/README.md) · [all tables](../bench/results/languages-4863bde4a/tables.md) · [CSV](../bench/results/languages-4863bde4a/milliseconds.csv) | All measured languages, per-program timing and gaps, raw five-sample series, representation variants, PGO versus no PGO, and the million-hop wave. |
 
 ## Earlier comparisons
@@ -26,6 +68,10 @@ some ports have different numeric, library, or scheduling semantics.
 - **Warm kernel** excludes launch. **Whole process** includes startup and
   any runtime compilation the process took on. Neither includes an offline
   build unless a report explicitly says so.
+- In the stock warm CPU micro panel, the Bender and Julia ports discard
+  an initial run and report their fastest of five timed in-process runs;
+  the table reports the median across three process launches. Other
+  language ports may have different internal timing conventions.
 - Build, profiling, transfer, first call, and warm execution costs are not
   interchangeable. An unreported phase is unknown, not zero.
 - A Bender win on one kernel is not a universal speedup. The reports include
