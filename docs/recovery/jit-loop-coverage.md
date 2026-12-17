@@ -101,3 +101,10 @@ milliseconds per call, averaged over eight calls inside each sample.
 
 The raw census, nine-block receipts and verified implementation bundle are
 retained in `~/Bender-Recovery/2026-12-17/hot-loop-wave2-f1faff3a1/`.
+
+The standard `make TEST_JOBS=6 test` run with the loop opt-in passed.
+The first run with `BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+BENDER_GC_VERIFY_OLD_HOLDERS=1` reached its 1,400-second limit during
+`test-gc-gen-barrier`; 251 of the 252 script suites reported passes before
+the cutoff. The ordinary run also passed the PID-directory suite, which
+had not reported a result in the timed-out verified run.
