@@ -776,6 +776,12 @@ clean-benchmark-builds:
 test-benchmark-build-cleanup:
 	$(PYTHON) -B bench/micro/panel/test_clean_builds.py
 
+# AI-authored code generation and allocation audit; requires macOS ARM64 and SBCL.
+.PHONY: bench-spectral-codegen
+bench-spectral-codegen: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+	@test -n "$(BENCHMARK_OUT)" || { echo 'Set BENCHMARK_OUT to a new evidence directory.' >&2; exit 1; }
+	$(PYTHON) -B bench/micro/desktop-jit/spectral-codegen.py --bender "$(BENDER_TARGET)" "$(BENCHMARK_OUT)"
+
 .PHONY: test-idiomatic-runner check-idiomatic bench-idiomatic
 test-idiomatic-runner:
 	$(PYTHON) -B bench/micro/extended/test_idiomatic_compare.py

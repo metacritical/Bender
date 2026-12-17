@@ -171,6 +171,7 @@ Idiomatic code must be as fast as imperative code (owner, 2026-12-14):
 Using the facts (AOT and JIT alike):
 - [~] P4. Share Goose #9's distinction between boxed call rollback and committed original-PC resume. Guarded array/record consumers and destination passing await a reviewed exit contract.
 - [ ] P5. Profile- and analysis-driven code generation: unboxing, inlining, specialisation choices.
+  - [~] [AI-run SBCL/Clang spectral-norm audit](bench/results/spectral-codegen-590193fc0/README.md): Bender's existing `:optimize 2` inliner cut 46.58% of VM instructions; a benchmark-only half-multiply variant cut process time to 558.838 ms from 886.901 ms. Use the AOT strip's verified call and indexed-access contract to carry unboxed values in JIT regions; avoid a global inlining or division rewrite based on this workload alone.
 - [~] P6. C-level PGO from verified training runs.
   - [x] [Offline Clang probe](docs/internals/clang-pgo-probe.md) (`aa8e97a4b`, `f8e5af8f7`): nsieve verified profile consumption and unsupported-tool fallback.
   - [ ] Performance and production integration.
