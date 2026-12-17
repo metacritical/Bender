@@ -42,7 +42,10 @@ the emitted chunk. A C witness checks interruption PC, pending arguments,
 exact frame bits, quantum debits, resumption after a parked array mutation
 and GC, and the final result against a VM-only run. The last injection
 models a request pending during the chunk; it does not claim to interrupt
-an arbitrary machine instruction. The focused gate is:
+an arbitrary machine instruction. The test asserts both native-executor
+compile modes, checks that a 10,000-poll inherited budget is actually
+observed after resume, and checks that a plan published just before a
+stage-2 interruption subsequently runs. The focused gate is:
 
 ```sh
 make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-indexed </dev/null

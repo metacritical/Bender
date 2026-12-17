@@ -23,11 +23,13 @@ def run():
             subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL,
                            check=True, timeout=90)
 
-        launcher = work / "launcher.o"
-        call([*common, "-c", "test/c/test-indexed-divide-policy.c", "-o", launcher])
         for native in (False, True):
+            native_flags = (["-DBENDER_NATIVE_EXECUTORS", "-DTEST_EXPECT_NATIVE"]
+                            if native else ["-DBENDER_NO_NATIVE_EXECUTORS"])
+            launcher = work / f"launcher-{native}.o"
+            call([*common, *native_flags, "-c", "test/c/test-indexed-divide-policy.c", "-o", launcher])
             for shared in (False, True):
-                flags = (["-DBENDER_NATIVE_EXECUTORS"] if native else []) + (
+                flags = native_flags + (
                     ["-DBENDER_NATIVE_DIVIDE_SHARED=1"] if shared else [])
                 runtime = work / f"runtime-{native}-{shared}.o"
                 exe = work / f"test-{native}-{shared}"
@@ -45,9 +47,10 @@ def run():
         mutant.write_text(source.replace(guard, "#if 0\n    /* The separately built launcher"))
         runtime = work / "mutant.o"
         exe = work / "mutant"
-        call([*common, "-Isrc/core", "-DBENDER_NATIVE_DIVIDE_SHARED=1",
+        call([*common, "-Isrc/core", "-DBENDER_NATIVE_EXECUTORS",
+              "-DBENDER_NATIVE_DIVIDE_SHARED=1",
               "-c", mutant, "-o", runtime])
-        call([*cc, "-Wl,-dead_strip", launcher, runtime, "-o", exe])
+        call([*cc, "-Wl,-dead_strip", work / "launcher-True.o", runtime, "-o", exe])
         failed = subprocess.run([exe, "no"], cwd=work, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=10)
         if failed.returncode == 0:

@@ -113,6 +113,8 @@ int main(int argc, char **argv) {
     unsigned long long entries = aj_indexed_entries;
     bender_vm.quantum = quantum;
     bender_vm.quantum_remaining = quantum;
+    bender_vm.quantum_dormant = 0;
+    bender_vm.quantum_inherit = quantum;
     /* A fresh VM resume grants a bounded quantum; a cold plan can take
      * several scheduler slices to reach its admission threshold. */
     unsigned slices = 0;
@@ -121,6 +123,7 @@ int main(int argc, char **argv) {
         assert(bender_continue(fiber, bender_wrap_nil(), &result) == BENDER_SIGNAL_INTERRUPT);
     } while (!injected);
     assert(injected && chunk_count > 0);
+    if (quantum) assert(before_remaining > 200);
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     double stopped = bender_unwrap_number(fiber->data[fiber->frame + 3]);
     if (injection == 3) {
@@ -145,6 +148,7 @@ int main(int argc, char **argv) {
     injection = 0;
     bender_vm.quantum = 0;
     assert(bender_continue(fiber, bender_wrap_nil(), &result) == BENDER_SIGNAL_OK);
+    if (requested == 2) assert(aj_indexed_entries > entries);
     Bender indexed_result = result;
     bender_vm.auto_jit_loop = NULL;
     BenderFiber *oracle = fresh(fn, data);

@@ -12,6 +12,12 @@
 #if BENDER_NATIVE_DIVIDE_AVAILABLE
 #error "the launcher must not be compiled with the shared divide mode"
 #endif
+#if defined(TEST_EXPECT_NATIVE) && !defined(BENDER_NATIVE_EXECUTORS)
+#error "native-executor fixture unexpectedly disabled"
+#endif
+#if !defined(TEST_EXPECT_NATIVE) && defined(BENDER_NATIVE_EXECUTORS)
+#error "native-executor fixture unexpectedly enabled"
+#endif
 
 BENDER_API int bender_auto_jit_callee_ok(BenderFiber *, BenderFunction *);
 BENDER_THREAD_LOCAL BenderVM bender_vm;
