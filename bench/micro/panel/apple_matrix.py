@@ -13,6 +13,7 @@ import subprocess
 def run(ctx, wanted, ready, args, stock):
     n, reps = (16, 2) if args.smoke else (1000, 7)
     threads = getattr(args, 'matrix_threads', 1)
+    julia_threads = getattr(args, 'matrix_julia_threads', None) or threads
     folder = Path(ctx.out) / 'apple-matrix'
     folder.mkdir(exist_ok=True)
     sources = Path(ctx.repo) / 'bench/micro/apple-matmul'
@@ -24,7 +25,7 @@ def run(ctx, wanted, ready, args, stock):
     inputs.write_bytes(data)
     env = dict(os.environ, **ctx.measure.SINGLE_THREAD_ENV)
     env.update(BENDER_LANES='0', BENDER_NO_PROFILE='1', BENDER_JIT='off', BENDER_NUM_THREADS=str(threads))
-    results = {'n': n, 'reps': reps, 'threads': threads,
+    results = {'n': n, 'reps': reps, 'threads': threads, 'julia_threads': julia_threads,
                'inputs_sha256': hashlib.sha256(data).hexdigest(), 'arms': {}}
     arms = results['arms']
 
@@ -60,7 +61,8 @@ def run(ctx, wanted, ready, args, stock):
 
     suffix = [str(n), str(reps), str(inputs), str(threads)]
     if 'julia' in ready:
-        execute('julia', [ready['julia'][0][0], '--startup-file=no', str(sources / 'julia.jl'), *suffix])
+        execute('julia', [ready['julia'][0][0], '--startup-file=no', str(sources / 'julia.jl'),
+                          *suffix[:-1], str(julia_threads)])
     else:
         arms['julia'] = {'status': 'not selected or Julia unavailable'}
     arms['julia-mps'] = {'status': 'not run: no verified Metal.jl MPS arm in this panel'}
@@ -87,7 +89,8 @@ def run(ctx, wanted, ready, args, stock):
     stock_julia = stock.get('analysis', {}).get('median_ms', {}).get('julia', {}).get('matrix_multiply')
     text = ['## Apple matrix multiplication companion', '',
             f'{n}×{n}, same Float32 operands; {reps} warm calls in one process per arm. '
-            f'CPU arms use {threads} worker(s). Ratios use Julia CPU Float32 prebuilt '
+            f'CPU arms request {threads} Bender worker(s) and {julia_threads} Julia BLAS worker(s). '
+            'Ratios use Julia CPU Float32 prebuilt '
             '(not Julia GPU, and transfer boundaries differ).',
             'Julia stock Float64 generate + multiply: ' + (f'{stock_julia:.3f} ms (separate workload).' if stock_julia else 'not run.'), '',
             '| Backend | Boundary / status | Warm median ms | / Julia CPU f32 | Max scaled error |',

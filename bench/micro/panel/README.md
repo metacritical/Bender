@@ -262,7 +262,9 @@ independent of `--blocks`. Ratios are descriptive, not equivalent precision
 or equivalent timing boundaries across all rows.
 
 `--matrix-threads N` changes only the companion's CPU arms; the stock CPU
-comparison still uses its single-thread configuration. GPU rows report both
+comparison still uses its single-thread configuration. If Julia's threaded BLAS
+route is unavailable, `--matrix-julia-threads N` explicitly overrides its
+worker count and labels the result. GPU rows report both
 resident timing and upload–multiply–download timing.
 
 For the source loop-JIT comparison, build with

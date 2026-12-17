@@ -104,9 +104,11 @@ def main():
     ap.add_argument("--ane-bender", help="explicitly run private ANE via this ANE-enabled Bender CLI")
     ap.add_argument("--matrix-threads", type=int, default=1,
                     help="CPU workers for the matched Float32 matrix companion only")
+    ap.add_argument("--matrix-julia-threads", type=int,
+                    help="override the Julia BLAS worker count in the matrix companion")
     a = ap.parse_args()
-    if a.matrix_threads < 1:
-        ap.error("--matrix-threads must be positive")
+    if a.matrix_threads < 1 or (a.matrix_julia_threads is not None and a.matrix_julia_threads < 1):
+        ap.error("matrix worker counts must be positive")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     wanted = bender_modes.expand(a.langs.split(',') if a.langs else (langs.ALL_LANGS if a.all_langs else langs.DEFAULT_LANGS))
