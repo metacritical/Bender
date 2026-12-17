@@ -78,6 +78,14 @@ BENDER_API void bender_auto_jit_enable_indexed(BJEntry owner) {
  * return cannot grow the frame or trigger the GC gates. Respect the same
  * inline eligibility and verified AOT priority as the native strip. */
 BENDER_API int bender_auto_jit_callee_ok(BenderFiber *fiber, BenderFunction *callee) {
+#if BENDER_NATIVE_DIVIDE_AVAILABLE
+    /* The separately built launcher may not share the VM's divide mode.
+     * Refuse in the runtime's own compilation context before entering
+     * a helper whose arithmetic would bypass that mode. */
+    (void)fiber;
+    (void)callee;
+    return 0;
+#else
     const BenderFuncDef *d = callee->def;
     const int32_t headroom = d->slotcount + BENDER_FRAME_SIZE;
     if (callee->gc.flags & BENDER_FUNCFLAG_TRACE) return 0;
@@ -88,6 +96,7 @@ BENDER_API int bender_auto_jit_callee_ok(BenderFiber *fiber, BenderFunction *cal
 #endif
     return fiber->capacity - fiber->stackstart >= headroom &&
            bender_native_strip_call_ok(fiber, headroom, 1) && !bender_native_gc_due();
+#endif
 }
 #endif
 #endif

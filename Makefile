@@ -2403,6 +2403,13 @@ test-direct-jit-regions: $(BENDER_TARGET)
 
 test-direct-jit-indexed: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	@test -z '$(RUN)' || { echo "test-direct-jit-indexed does not support cross-RUN" >&2; exit 1; }
+	CC='$(HOSTCC)' $(PYTHON) -I test/indexed-divide-policy.py
+	$(HOSTCC) $(BUILD_CFLAGS) -ffp-contract=off -frounding-math test/c/test-indexed-interrupt.c \
+		$(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-indexed-interrupt
+	@for quantum in 0 10000; do for stage in 1 2 3; do \
+		BENDER_NO_PROFILE=1 ./build/test-indexed-interrupt $$stage $$quantum || exit; \
+	done; done
 	$(PYTHON) -B test/direct-jit-indexed.py --vm "$(BENDER_TARGET)" $(ARGS)
 
 test-direct-jit: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

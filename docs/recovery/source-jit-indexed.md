@@ -77,7 +77,6 @@ make -j6 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-indexed \
   ARGS='--out build/indexed-screen' </dev/null
 ```
 
-Omit `ARGS` for just the focused functional checks. This opt-in
-pilot requires independent scheduling/GC and AOT-priority review before
-integration or expansion. Do not advertise the screen as warm-up PGO
-being loaded by the source launcher.
+Omit `ARGS` for just the focused functional checks. This opt-in pilot has
+an [independent review and follow-up gate](source-jit-indexed-review.md).
+Do not advertise the screen as warm-up PGO being loaded by the source launcher.

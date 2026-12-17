@@ -23,6 +23,15 @@ static unsigned aj_indexed_phase[AJ_INDEXED_SITES];
 static uint64_t aj_indexed_entries, aj_indexed_iterations;
 static int aj_indexed_enabled;
 
+#ifdef BENDER_JIT_INDEXED_TEST_HOOKS
+/* Only the dedicated test launcher defines this hook. */
+void bender_indexed_test_hook(int, BenderFiber *, Bender *, unsigned);
+#define AJ_INDEXED_TEST_HOOK(stage, fiber, frame, count) \
+    bender_indexed_test_hook((stage), (fiber), (frame), (count))
+#else
+#define AJ_INDEXED_TEST_HOOK(stage, fiber, frame, count) ((void)0)
+#endif
+
 static uint32_t aj_indexed_word(unsigned op, unsigned a, unsigned b, unsigned c) {
     return (uint32_t)(op | (a << 8) | (b << 16) | (c << 24));
 }
@@ -197,6 +206,7 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
     unsigned count = 0;
     while (count < trips && (data[count].u64 & UINT64_C(0x7fffffffffffffff)) <= elem_limit)
         ++count;
+    AJ_INDEXED_TEST_HOOK(1, fiber, frame, count);
     if (!count || !bender_native_poll_room_visible(&view, (int32_t)(3 * count - 1))) return 0;
     if (!p->run) {
         AJIndexedPlan *warm = aj_indexed_warm + id;
@@ -217,8 +227,10 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
         p = aj_indexed_plans + id;
         /* mmap/seal is a cold external operation. Sample interrupt and
          * quantum room again before executing the first emitted chunk. */
+        AJ_INDEXED_TEST_HOOK(2, fiber, frame, count);
         if (!bender_native_poll_room_visible(&view, (int32_t)(3 * count - 1))) return 0;
     }
+    AJ_INDEXED_TEST_HOOK(3, fiber, frame, count);
     p->run(frame, count, data);
     frame[p->condition] = bender_wrap_boolean(1);
     /* The last CALL_1 committed its own PC; the last latch is unexecuted. */
@@ -231,4 +243,5 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
     }
     return AJ_INDEXED_DISTANCE;
 }
+#undef AJ_INDEXED_TEST_HOOK
 #endif

@@ -124,10 +124,11 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 
 ## 2. Analysis and profile-driven compilation (one cluster: static analysis + PGO + AOT + JIT)
 
-- [~] Indexed-reduction source JIT at `5801c6b68` is held by an
-  [independent review](docs/recovery/source-jit-indexed-review.md):
-  test asynchronous-interrupt boundary reentry and resolve runtime
-  divide-mode admission before integration; rerun the focused and integrated gates.
+- [~] Indexed-reduction source JIT at `5801c6b68`: the
+  [independent review](docs/recovery/source-jit-indexed-review.md) identified
+  missing boundary evidence and a runtime divide-mode mismatch. A follow-up
+  candidate adds the guard and focused tests; independent re-review and full
+  integrated qualification remain pending.
 
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).
