@@ -4,7 +4,7 @@
 
 (def- libraries
   [["bender.clj.core" "clj/core" "clj" nil
-    "Opt-in lazy sequences, reductions, and transducers. These names are not loaded at boot."]
+     "Opt-in portable core: reused Bender bindings, collection operations, transducers, and syntax macros."]
    ["bender.math.linalg" "math/linalg" "la" "linalg"
     "Tensors, linear algebra, and explicit compute devices. The original linalg/ names remain available."]
    ["bender.ml" "ml" "ml" "ml"
@@ -17,10 +17,32 @@
   (each form (parse-all (slurp path))
     (when (and (tuple? form) (= 'expose (first form)))
       (each name (drop 1 form)
-        (def original (string prefix "/" name))
+        (def original (if prefix (string prefix "/" name) (string name)))
         (def item (get legacy original))
         (assert item (string "missing documented library alias: " original))
         (array/push out (assoc item :local-name (string name) :original original)))))
+  out)
+
+(defn- clj-items [docs path legacy]
+  # Follow explicit re-exports in the facade without executing source files.
+  (def out @[])
+  (each form (parse-all (slurp path))
+    (when (and (tuple? form) (= 'import (first form)))
+      (def [_ module & args] form)
+      (def opts (struct ;args))
+      (def prefix (get opts :prefix))
+      (when (and (= "" prefix) (opts :export))
+        (def part (string/slice (string module) 2))
+        (def rel (string "lib/bender/clj/" part ".ben"))
+        (def source (string docs "/../" rel))
+        (def names (opts :only))
+        (def items (if (= part "reuse")
+                     (alias-items source nil legacy)
+                     ((ex/source-module source rel) :items)))
+        (each item items
+          (when (and (not (item :private))
+                     (or (nil? names) (index-of (symbol (item :name)) names)))
+            (array/push out item))))))
   out)
 
 (defn- under-alias [item namespace alias]
@@ -44,6 +66,9 @@
         :when (os/stat path :mode)]
     {:id title :title title :origin :library :doc blurb
      :overview (string "```bender\n(import bender/" suffix " :as " alias ")\n```")
-     :items (->> (if prefix (alias-items path prefix legacy) ((ex/source-module path rel) :items))
+     :items (->> (cond
+                   prefix (alias-items path prefix legacy)
+                   (= suffix "clj/core") (clj-items docs path legacy)
+                   ((ex/source-module path rel) :items))
                  (filter |(not ($ :private)))
                  (map |(under-alias $ title alias)))}))

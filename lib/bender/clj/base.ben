@@ -1,0 +1,212 @@
+# AI-authored basic sequence and reduction machinery for bender.clj.core.
+# Only Bender values and functions; no host, FFI, I/O, or UI dependency.
+(def- base-next next)
+(def- base-map map)
+(def- base-filter filter)
+(def- base-drop drop)
+(def- base-vec vec)
+(def- base-repeatedly repeatedly)
+
+(defn- element [x k entries?]
+  (def v (in x k))
+  (if entries? [k v] v))
+
+(defn sequence-view
+  "Internal nil-safe iterable view with dictionaries yielding pairs."
+  [x]
+  (cond
+    (nil? x) []
+    (lazy-seq? x) x
+    (do
+      (def entries? (dictionary? x))
+      (var k nil)
+      (lazy-seq/new
+        (fn [self]
+          (def nk (base-next x k))
+          (if (nil? nk)
+            self
+            (let [v (element x nk entries?)]
+              (set k nk)
+              v)))))))
+
+(defn seq :shadow
+  "Return an iterable sequence, or nil when empty. Maps yield [key value] pairs."
+  [x]
+  (def s (sequence-view x))
+  (unless (nil? (base-next s nil)) s))
+
+(defn first :shadow "The first element, or nil." [x]
+  (unless (nil? x)
+    (def k (base-next x nil))
+    (unless (nil? k) (element x k (dictionary? x)))))
+
+(defn drop :shadow
+  "Skip the first n elements, as a lazy view or a transducer."
+  ([n]
+    (fn [rf]
+      (var left n)
+      (fn
+        ([] (rf))
+        ([acc] (rf acc))
+        ([acc x] (if (> left 0) (do (-- left) acc) (rf acc x))))))
+  ([n x] (base-drop n (lazy-seq (sequence-view x)))))
+
+(defn rest :shadow "A lazy tail, never nil." [x]
+  (if (nil? x) [] (drop 1 x)))
+
+(defn next :shadow "The tail sequence, or nil if it has no elements." [x]
+  (seq (rest x)))
+
+(defn empty? :shadow "True if x has no elements." [x]
+  (nil? (seq x)))
+
+(defn count :shadow "Count the elements of x. Requires finite input." [x]
+  (cond
+    (nil? x) 0
+    (or (indexed? x) (dictionary? x) (bytes? x)) (length x)
+    (do (var n 0) (each _ x (++ n)) n)))
+
+(def- reduced-tag @[])
+
+(defn reduced "Mark a reduction result as final." [x] [reduced-tag x])
+
+(defn reduced? "True for wrappers made by reduced in this module instance." [x]
+  (and (tuple? x) (= 2 (length x)) (= reduced-tag (get x 0))))
+
+(defn ensure-reduced "Wrap x unless it is already marked final." [x]
+  (if (reduced? x) x (reduced x)))
+
+(defn unreduced "Unwrap one reduced result, or return the original value." [x]
+  (if (reduced? x) (x 1) x))
+
+(defn- fold [f initial s start]
+  (def entries? (dictionary? s))
+  (var k start)
+  (var acc initial)
+  (while (not (nil? (set k (base-next s k))))
+    (set acc (f acc (element s k entries?)))
+    (when (reduced? acc)
+      (set acc (unreduced acc))
+      (break)))
+  acc)
+
+(defn reduce :shadow
+  "Reduce a finite input, stopping on reduced. Without init, use the first element or (f) for empty input."
+  ([f x]
+    (def k (unless (nil? x) (base-next x nil)))
+    (if (nil? k) (f) (fold f (element x k (dictionary? x)) x k)))
+  ([f init x] (if (nil? x) init (fold f init x nil))))
+
+(defn completing
+  "Add an identity or custom completion arity to a reducing function."
+  ([step] (completing step identity))
+  ([step finish]
+    (fn
+      ([] (step))
+      ([acc] (finish acc))
+      ([acc x] (step acc x)))))
+
+(defn transduce
+  "Transform f and reduce x; invoke the transformed completion arity once."
+  ([xform f x] (transduce xform f (f) x))
+  ([xform f init x]
+    (def rf (xform f))
+    (rf (reduce rf init x))))
+
+(defn map :shadow
+  "A mapping transducer, or a lazy elementwise map that stops at the shortest input."
+  ([f]
+    (fn [rf]
+      (fn
+        ([] (rf))
+        ([acc] (rf acc))
+        ([acc x] (rf acc (f x))))))
+  ([f x & xs]
+    (base-map f (lazy-seq (sequence-view x)) ;(base-map sequence-view xs))))
+
+(defn filter :shadow
+  "A filtering transducer, or a lazy sequence of elements accepted by pred."
+  ([pred]
+    (fn [rf]
+      (fn
+        ([] (rf))
+        ([acc] (rf acc))
+        ([acc x] (if (pred x) (rf acc x) acc)))))
+  ([pred x]
+    (base-filter pred (lazy-seq (sequence-view x)))))
+
+(defn take :shadow
+  "A take transducer, or a lazy sequence of at most n elements."
+  ([n]
+    (fn [rf]
+      (var left n)
+      (fn
+        ([] (rf))
+        ([acc] (rf acc))
+        ([acc x]
+          (if (<= left 0)
+            (ensure-reduced acc)
+            (do
+              (-- left)
+              (def result (rf acc x))
+              (if (<= left 0) (ensure-reduced result) result)))))))
+  ([n x]
+    (def s (sequence-view x))
+    (var k nil)
+    (var left n)
+    (lazy-seq/new
+      (fn [self]
+        (if (<= left 0)
+          self
+          (let [nk (base-next s k)]
+            (if (nil? nk)
+              self
+              (let [v (in s nk)]
+                (set k nk)
+                (-- left)
+                v))))))))
+
+(defn- repeat-value [x]
+  (lazy-seq/new (fn [_self] x)))
+
+(def repeat :shadow
+  "Repeat exactly x, including nil, indefinitely or n times."
+  (fn
+    ([x] (repeat-value x))
+    ([n x] (take n (repeat-value x)))))
+
+(defn repeatedly :shadow
+  "Lazily invoke f indefinitely or n times."
+  ([f] (base-repeatedly f))
+  ([n f] (take n (base-repeatedly f))))
+
+(defn range :shadow
+  "A lazy binary64 numeric range. With no args, an endless range from zero."
+  ([] (ints))
+  ([end] (range 0 end 1))
+  ([start end] (range start end 1))
+  ([start end step]
+    (each n [start end step]
+      (assert (and (number? n) (< (math/abs n) math/inf)) "range needs finite numbers"))
+    (cond
+      (= start end) []
+      (= step 0) (repeat start)
+      (do
+        (var current start)
+        (lazy-seq/new
+          (fn [self]
+            (if (if (pos? step) (>= current end) (<= current end))
+              self
+              (let [x current]
+                (set current (+ current step))
+                (assert (not= x current) "range step is too small for binary64")
+                x))))))))
+
+(defn vec :shadow "Realize x to an immutable Bender tuple." [x]
+  (base-vec x))
+
+(defn mapv :shadow "Strict vector version of map." [f x & xs]
+  (vec (map f x ;xs)))
+
+(defn filterv :shadow "Strict vector version of filter." [pred x]
+  (vec (filter pred x)))

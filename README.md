@@ -59,8 +59,9 @@ tables. `(:k obj)` dispatches a method; `(get obj :k)` looks up a key.
 ```
 
 From the checkout, run `build/bender -m "$PWD/lib" examples/quickstart/lazy-pipeline.ben`.
-[`bender.clj.core`](docs/clj-core.md) adds 23 opt-in bindings, not a second
-boot library. Programs that don't import it keep the same default bindings.
+[`bender.clj.core`](docs/clj-core.md) reuses Bender functions and adds opt-in
+collection, transducer, and syntax helpers. Programs that don't import it
+keep the same default bindings.
 
 ### Send a message between fibers
 

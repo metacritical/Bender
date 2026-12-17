@@ -608,7 +608,12 @@ endif
 
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
-install_data('lib/bender/clj/core.ben', install_dir : join_paths(bender_path, 'bender', 'clj'))
+install_data(
+  'lib/bender/clj/core.ben', 'lib/bender/clj/base.ben',
+  'lib/bender/clj/transducers.ben', 'lib/bender/clj/sequences.ben',
+  'lib/bender/clj/collections.ben', 'lib/bender/clj/functions.ben',
+  'lib/bender/clj/reuse.ben', 'lib/bender/clj/syntax.ben',
+  install_dir : join_paths(bender_path, 'bender', 'clj'))
 install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
 install_man('bender.1')

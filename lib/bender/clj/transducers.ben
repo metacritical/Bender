@@ -1,0 +1,277 @@
+# AI-authored lazy transducer runner and composable transformations.
+(import ./base :as b)
+
+(def- bender-into into)
+
+(defn- reducer [rf step &opt complete]
+  (fn
+    ([] (rf))
+    ([acc] (if complete (complete acc) (rf acc)))
+    ([acc x] (step acc x))))
+
+(defn- append-to [to from]
+  (if (or (nil? to) (lazy-seq? to))
+    (b/reduce (fn [tail x] (cons x tail)) to from)
+    (bender-into to (if (nil? from) [] from))))
+
+(defn sequence :shadow
+  "Lift a collection into a lazy sequence, or lazily run a transducer over it."
+  ([xs] (lazy-seq (b/sequence-view xs)))
+  ([xf xs]
+    (def source (b/sequence-view xs))
+    (def pending @[])
+    (var index 0)
+    (var cursor nil)
+    (var phase :init)
+    (var acc nil)
+    (var failed? false)
+    (var failure nil)
+    (def rf (xf (fn
+                 ([] nil)
+                 ([state] state)
+                 ([state x] (array/push pending x) state))))
+    (lazy-seq/new
+      (fn [self]
+        (when failed? (error failure))
+        (try
+          (do
+            (when (= phase :init)
+              (set acc (rf))
+              (set phase :input))
+            (when (= index (length pending))
+              (array/clear pending)
+              (set index 0)
+              (while (and (= phase :input) (empty? pending))
+                (set cursor (next source cursor))
+                (if (nil? cursor)
+                  (set phase :complete)
+                  (do
+                    (def result (rf acc (in source cursor)))
+                    (set acc (b/unreduced result))
+                    (when (b/reduced? result) (set phase :complete)))))
+              (when (and (= phase :complete) (empty? pending))
+                (rf acc)
+                (set phase :done)))
+            (if (< index (length pending))
+              (let [x (in pending index)] (++ index) x)
+              self))
+          ([err] (set failure err) (set failed? true) (error err)))))))
+
+(defn into :shadow
+  "Copy a destination and add items, optionally through a transducer."
+  ([] [])
+  ([to] to)
+  ([to from] (append-to to from))
+  ([to xf from]
+    (def items (b/transduce xf (b/completing (fn [out x] (array/push out x))) @[] from))
+    (append-to to items)))
+
+(def cat
+  "Transducer that emits every element from each input collection."
+  (fn [rf]
+    (reducer rf
+      (fn [acc xs]
+        (b/reduce (fn [a x]
+                    (def v (rf a x))
+                    # Preserve a reduced marker across the inner fold.
+                    (if (b/reduced? v) (b/reduced v) v))
+                  acc xs)))))
+
+(defn mapcat :shadow
+  "Map then concatenate lazily, or return a map-and-concatenate transducer."
+  ([f] (comp (b/map f) cat))
+  ([f xs & more]
+    (def input (b/map f xs ;more))
+    (var cursor nil)
+    (var inner nil)
+    (var index nil)
+    (lazy-seq/new
+      (fn step [self]
+        (when (nil? inner)
+          (set cursor (next input cursor))
+          (when (nil? cursor) (break self))
+          (set inner (b/sequence-view (in input cursor)))
+          (set index nil))
+        (set index (next inner index))
+        (if (nil? index)
+          (do (set inner nil) (step self))
+          (in inner index))))))
+
+(defn remove :shadow
+  "Keep the values for which the predicate is falsey."
+  ([pred] (b/filter (complement pred)))
+  ([pred xs] (b/filter (complement pred) xs)))
+
+(defn keep :shadow
+  "Map f and omit nil results, not false."
+  ([f]
+    (fn [rf]
+      (reducer rf (fn [acc x] (def y (f x)) (if (nil? y) acc (rf acc y))))))
+  ([f xs] (sequence (keep f) xs)))
+
+(defn map-indexed
+  "Map (f zero-based-index x), lazily or as a transducer."
+  ([f]
+    (fn [rf]
+      (var i 0)
+      (reducer rf (fn [acc x] (def y (f i x)) (++ i) (rf acc y)))))
+  ([f xs] (sequence (map-indexed f) xs)))
+
+(defn keep-indexed
+  "Like map-indexed but omits nil results."
+  ([f] (comp (map-indexed f) (b/filter some?)))
+  ([f xs] (sequence (keep-indexed f) xs)))
+
+(defn take-nth
+  "Keep every nth item, starting at index zero."
+  ([n]
+    (assert (and (number? n) (> n 0) (< n math/inf) (= n (math/floor n)))
+            "take-nth needs a positive integer")
+    (fn [rf]
+      (var skip 0)
+      (reducer rf
+        (fn [acc x]
+          (if (= skip 0)
+            (do (set skip (- n 1)) (rf acc x))
+            (do (-- skip) acc))))))
+  ([n xs] (sequence (take-nth n) xs)))
+
+(defn take-while :shadow
+  "Take input until pred is falsey, or return that transducer."
+  ([pred]
+    (fn [rf] (reducer rf (fn [acc x] (if (pred x) (rf acc x) (b/ensure-reduced acc))))))
+  ([pred xs] (sequence (take-while pred) xs)))
+
+(defn drop-while :shadow
+  "Skip input until pred is first falsey, or return that transducer."
+  ([pred]
+    (fn [rf]
+      (var skipping true)
+      (reducer rf
+        (fn [acc x]
+          (if (and skipping (pred x)) acc (do (set skipping false) (rf acc x)))))))
+  ([pred xs] (sequence (drop-while pred) xs)))
+
+(defn dedupe
+  "Remove adjacent duplicate values using Bender equality."
+  ([]
+    (fn [rf]
+      (var seen? false)
+      (var previous nil)
+      (reducer rf
+        (fn [acc x]
+          (if (and seen? (= previous x)) acc
+            (do (set seen? true) (set previous x) (rf acc x)))))))
+  ([xs] (sequence (dedupe) xs)))
+
+(defn distinct :shadow
+  "Keep the first occurrence of each value using Bender hash and equality."
+  ([]
+    (fn [rf]
+      (def seen @{})
+      (var seen-nil? false)
+      (reducer rf
+        (fn [acc x]
+          (if (nil? x)
+            (if seen-nil? acc (do (set seen-nil? true) (rf acc x)))
+            (if (get seen x) acc (do (put seen x true) (rf acc x))))))))
+  ([xs] (sequence (distinct) xs)))
+
+(defn interpose :shadow
+  "Emit separator between items, not before the first or after the last."
+  ([separator]
+    (fn [rf]
+      (var started false)
+      (reducer rf
+        (fn [acc x]
+          (def value (if started (rf acc separator) acc))
+          (set started true)
+          (if (b/reduced? value) value (rf value x))))))
+  ([separator xs] (sequence (interpose separator) xs)))
+
+(defn- checked-size [n]
+  (assert (and (number? n) (> n 0) (< n math/inf) (= n (math/floor n)))
+          "partition needs a positive integer size and step")
+  n)
+
+(defn- emit-chunk [rf chunk acc]
+  (def xs (tuple/slice chunk))
+  (array/clear chunk)
+  (rf acc xs))
+
+(defn- finish-chunks [rf chunk acc]
+  (rf (if (empty? chunk) acc (b/unreduced (emit-chunk rf chunk acc)))))
+
+(defn- all-xf [n]
+  (checked-size n)
+  (fn [rf]
+    (def chunk @[])
+    (reducer rf
+      (fn [acc x]
+        (array/push chunk x)
+        (if (= n (length chunk)) (emit-chunk rf chunk acc) acc))
+      (fn [acc] (finish-chunks rf chunk acc)))))
+
+(defn- windows [n step tail xs]
+  (checked-size n)
+  (checked-size step)
+  (def source (b/sequence-view xs))
+  # Cache at most the overlapping window here. The underlying iterable
+  # cursor only moves forward, including one-shot and lazy inputs.
+  (var chunk @[])
+  (var cursor nil)
+  (var ended false)
+  (var skipped 0)
+  (lazy-seq/new
+    (fn [self]
+      (while (and (> skipped 0) (not ended))
+        (set cursor (next source cursor))
+        (set ended (nil? cursor))
+        (-- skipped))
+      (while (and (< (length chunk) n) (not ended))
+        (set cursor (next source cursor))
+        (if (nil? cursor) (set ended true) (array/push chunk (in source cursor))))
+      (cond
+        (empty? chunk) self
+        (and ended (= tail :omit)) self
+        (do
+          (def out (tuple/slice chunk))
+          (def len (length chunk))
+          (set skipped (max 0 (- step len)))
+          (if (or (>= step len) (and ended (= tail :pad)))
+            (array/clear chunk)
+            (set chunk (array/slice chunk step)))
+          out)))))
+
+(defn partition-all
+  "Partition into tuples, keeping short tails. The transducer uses non-overlapping windows."
+  ([n] (all-xf n))
+  ([n xs] (sequence (all-xf n) xs))
+  ([n step xs] (windows n step :keep xs)))
+
+(defn partition :shadow
+  "Lazy complete windows of n items, with optional step and padding."
+  ([n xs] (partition n n xs))
+  ([n step xs] (windows n step :omit xs))
+  ([n step pad xs]
+    (b/map (fn [chunk]
+             (if (= n (length chunk)) chunk
+               (bender-into chunk (b/take (- n (length chunk)) pad))))
+           (windows n step :pad xs))))
+
+(defn partition-by :shadow
+  "Group consecutive values by changes in f's result."
+  ([f]
+    (fn [rf]
+      (def chunk @[])
+      (var previous nil)
+      (reducer rf
+        (fn [acc x]
+          (def key (f x))
+          (def result (if (or (empty? chunk) (= key previous)) acc (emit-chunk rf chunk acc)))
+          (unless (b/reduced? result)
+            (array/push chunk x)
+            (set previous key))
+          result)
+        (fn [acc] (finish-chunks rf chunk acc)))))
+  ([f xs] (sequence (partition-by f) xs)))

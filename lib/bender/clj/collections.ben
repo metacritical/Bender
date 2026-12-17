@@ -1,0 +1,134 @@
+# AI-authored collection operations over Bender tuples, arrays and dictionaries.
+(import ./base :as b)
+(import ./sequences :as s)
+
+(def- bender-conj conj)
+
+(defn vector "Build an immutable bracket tuple." [& xs] (tuple/brackets ;xs))
+(defn vector? "True for Bender tuples, the immutable vector representation." [x] (tuple? x))
+(defn map? "True for a struct or table." [x] (dictionary? x))
+(defn seq? "True for a memoizing sequence object, rather than any iterable." [x] (lazy-seq? x))
+(defn sequential? "True for tuples, arrays, and memoizing sequences." [x]
+  (or (indexed? x) (lazy-seq? x)))
+(defn list
+  "Build a sequence of the supplied values. There is no separate persistent list type."
+  [& xs] (lazy-seq xs))
+
+(defn conj :shadow
+  "Add items without mutating. Tuples append; list-like sequences prepend."
+  ([] [])
+  ([xs] xs)
+  ([xs x & more]
+    (if (or (nil? xs) (lazy-seq? xs))
+      (b/reduce (fn [tail y] (s/cons y tail)) (s/cons x xs) more)
+      (bender-conj xs x ;more))))
+
+(defn contains? :shadow
+  "Test key presence, not value membership. An indexed nil slot is present."
+  [xs key]
+  (cond
+    (dictionary? xs) (has-key? xs key)
+    (or (indexed? xs) (bytes? xs))
+    (and (number? key) (<= 0 key) (< key (length xs)) (= key (math/floor key)))
+    false))
+
+(defn find :shadow "Return [key value] for a present key, or nil." [xs key]
+  (when (contains? xs key) [key (in xs key)]))
+
+(defn key "Read the key from a [key value] entry." [entry] (in entry 0))
+(defn val "Read the value from a [key value] entry." [entry] (in entry 1))
+(defn keys :shadow "Lazy map keys, or nil if the map has no entries." [m]
+  (b/seq (b/map key m)))
+(defn vals "Lazy map values, or nil if the map has no entries." [m]
+  (b/seq (b/map val m)))
+
+(defn peek :shadow "Last item of a tuple or array; first item of a lazy sequence." [xs]
+  (if (lazy-seq? xs) (b/first xs) (s/last xs)))
+
+(defn pop :shadow "Copy a vector without its last item or return a sequence's tail."
+  [xs]
+  (cond
+    (nil? xs) nil
+    (b/empty? xs) (error "cannot pop an empty collection")
+    (tuple? xs) (tuple/slice xs 0 -2)
+    (array? xs) (array/slice xs 0 -2)
+    (lazy-seq? xs) (b/rest xs)
+    (error "pop expects a tuple, array, or lazy sequence")))
+
+(defn update :shadow
+  "Non-mutating update: pass the previous value (or nil) to f."
+  [xs key f & args] (adjust xs key f ;args))
+
+(defn update-in :shadow
+  "Non-mutating update at a nested key path."
+  [xs path f & args] (adjust-in xs path f ;args))
+
+(defn update-keys "Apply f to each map key, returning a new struct." [m f]
+  (def out @{})
+  (unless (nil? m)
+    (eachp [k v] m
+      (def k2 (f k))
+      (assert (not (nil? k2)) "Bender dictionaries cannot store a nil key")
+      (put out k2 v)))
+  (table/to-struct out))
+
+(defn update-vals "Apply f to each map value, returning a new struct; nil removes a key." [m f]
+  (def out @{})
+  (unless (nil? m) (eachp [k v] m (put out k (f v))))
+  (table/to-struct out))
+
+(defn merge-with
+  "Merge maps in order; call f only at keys present in both maps."
+  [f & maps]
+  (when-let [m (first (filter some? maps))]
+    (def out (if (struct? m) (struct/to-table m) (table/clone m)))
+    (var initial? true)
+    (each other maps
+      (unless (nil? other)
+        (if initial? (set initial? false)
+          (eachp [k v] other
+            (def old (get out k))
+            (put out k (if (nil? old) v (f old v)))))))
+    (if (struct? m) (table/to-struct out) out)))
+
+(defn merge :shadow "Merge maps in order, using later entries on conflict." [& maps]
+  (merge-with (fn [_ x] x) ;maps))
+
+(defn reduce-kv :shadow
+  "Reduce (f acc key value) over a finite collection, honoring reduced."
+  [f init xs]
+  (var acc init)
+  (unless (nil? xs)
+    (eachp [k v] xs
+      (set acc (f acc k v))
+      (when (b/reduced? acc)
+        (set acc (b/unreduced acc))
+        (break))))
+  acc)
+
+(defn group-by :shadow
+  "Group items by f into immutable tuples. The grouping key must be non-nil."
+  [f xs]
+  (def out @{})
+  (each x (b/sequence-view xs)
+    (def k (f x))
+    (assert (not (nil? k)) "group-by cannot store a nil key")
+    (def bucket (or (get out k) (let [new-bucket @[]] (put out k new-bucket) new-bucket)))
+    (array/push bucket x))
+  (eachp [k bucket] out (put out k (tuple/slice bucket)))
+  (table/to-struct out))
+
+(defn frequencies :shadow
+  "Count occurrences by Bender equality. Nil cannot be a dictionary key."
+  [xs]
+  (def out @{})
+  (each x (b/sequence-view xs)
+    (assert (not (nil? x)) "frequencies cannot store a nil key")
+    (put out x (+ 1 (get out x 0))))
+  (table/to-struct out))
+
+(defn replace :shadow
+  "Substitute the values found in m. Preserve tuples; other inputs stay lazy."
+  [m xs]
+  (def f (fn [x] (get m x x)))
+  (if (tuple? xs) (b/mapv f xs) (b/map f xs)))

@@ -37,6 +37,7 @@ BENDER_LIBRARY_IMPORT_LIB=build/libbender.lib
 BENDER_LIBRARY=build/libbender.so
 BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
+BENDER_CLJ_LIB=core base transducers sequences collections functions reuse syntax
 # Tool files `bender --aot` needs at run time (see aot-tools-dir in
 # src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
 # ./native-pure-leaf, and both import ./aot-same-file-macros-gate (which loads ./aot-same-file-macros) (callgraph-executors also loads ./native-inline.ben by
@@ -2604,7 +2605,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender'
 	cp lib/bender/thread.ben '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj' '$(DESTDIR)$(BENDER_PATH)/bender/math'
-	cp lib/bender/clj/core.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/core.ben'
+	cp $(addprefix lib/bender/clj/,$(addsuffix .ben,$(BENDER_CLJ_LIB))) '$(DESTDIR)$(BENDER_PATH)/bender/clj/'
 	cp lib/bender/ml.ben lib/bender/ui.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -2661,7 +2662,7 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
-	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/core.ben'
+	-rm -f $(foreach file,$(BENDER_CLJ_LIB),'$(DESTDIR)$(BENDER_PATH)/bender/clj/$(file).ben')
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj'

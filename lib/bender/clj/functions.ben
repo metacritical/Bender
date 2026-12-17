@@ -1,0 +1,53 @@
+# AI-authored higher-order and predicate helpers for the portable core.
+
+(defn constantly "Return a function that always returns x." [x] (fn [&] x))
+(defn boolean "Coerce Bender truthiness to a boolean." [x] (if x true false))
+(defn any? :shadow "True for any input." [_] true)
+
+(defn juxt :shadow
+  "Return a first-class function that applies each supplied function to its arguments."
+  [& funcs] (juxt* ;funcs))
+
+(defn fnil
+  "Wrap f so explicit nil in up to three leading positions uses a default."
+  [f x & more]
+  (assert (<= (length more) 2) "fnil expects one to three default values")
+  (def defaults [x ;more])
+  (def minimum (min 2 (length defaults)))
+  (fn [& args]
+    (assert (>= (length args) minimum) "not enough arguments for fnil")
+    (def out (array/slice args))
+    (for i 0 (min (length defaults) (length out))
+      (when (nil? (in out i)) (put out i (in defaults i))))
+    (f ;out)))
+
+(defn every-pred
+  "Compose predicates using short-circuiting AND. Tests arguments left to right."
+  [& predicates]
+  (fn [& xs]
+    ((fn checked [i]
+       (if (= i (length xs)) true
+         (and (all |($ (in xs i)) predicates) (checked (+ i 1)))))
+     0)))
+
+(defn some-fn
+  "Return the first truthy predicate result, testing arguments left to right."
+  [& predicates]
+  (fn [& xs]
+    ((fn check [i p]
+       (cond
+         (= i (length xs)) nil
+         (= p (length predicates)) (check (+ i 1) 0)
+         (or ((in predicates p) (in xs i)) (check i (+ p 1)))))
+     0 0)))
+
+(defn memoize :shadow
+  "Cache successful results for argument tuples, including false and nil."
+  [f]
+  (def cache @{})
+  (fn [& xs]
+    (if-let [hit (get cache xs)]
+      (in hit 0)
+      (let [result (f ;xs)]
+        (put cache xs [result])
+        result))))

@@ -1,0 +1,175 @@
+# AI-authored iterable operations built on Bender's memoizing lazy sequences.
+(import ./base :as b)
+(import ./transducers :as xf)
+
+(def- bender-cons cons)
+(def- bender-cycle cycle)
+
+(defn cons :shadow
+  "Prepend an item to a lazy sequence of xs."
+  [x xs]
+  (bender-cons x (b/sequence-view xs)))
+
+(defn cycle :shadow
+  "Cycle a finite collection; an empty input stays empty."
+  [xs]
+  (bender-cycle (b/sequence-view xs)))
+
+(defn concat :shadow
+  "Lazily concatenate any number of collections."
+  [& xs]
+  (var i 0)
+  (var current nil)
+  (var cursor nil)
+  (lazy-seq/new
+    (fn step [self]
+      (when (nil? current)
+        (when (>= i (length xs)) (break self))
+        (set current (b/sequence-view (in xs i)))
+        (++ i))
+      (set cursor (next current cursor))
+      (if (nil? cursor)
+        (do (set current nil) (step self))
+        (in current cursor)))))
+
+(defn interleave :shadow
+  "Take one item per input in turn, stopping at the shortest input."
+  ([] [])
+  ([xs] (b/sequence-view xs))
+  ([xs ys & more] (xf/mapcat tuple xs ys ;more)))
+
+(defn split-at
+  "Return two lazy views split after the first n elements."
+  [n xs]
+  (def s (b/sequence-view xs))
+  [(b/take n s) (b/drop n s)])
+
+(defn split-with
+  "Return a lazy matching prefix and the remaining lazy suffix."
+  [pred xs]
+  (def s (b/sequence-view xs))
+  [(xf/take-while pred s) (xf/drop-while pred s)])
+
+(defn nth :shadow
+  "Read a zero-based index, raising if absent unless not-found is supplied."
+  ([xs i]
+    (if (nil? xs) nil
+      (let [missing @[] value (nth xs i missing)]
+        (if (= missing value) (errorf "nth: index %v out of range" i) value))))
+  ([xs i not-found]
+    (if (and (number? i) (>= i 0) (< i math/inf) (= i (math/floor i)))
+      (cond
+        (nil? xs) not-found
+        (or (indexed? xs) (bytes? xs)) (if (< i (length xs)) (in xs i) not-found)
+        (do
+          (def s (b/sequence-view xs))
+          (var cursor nil)
+          (for _j 0 (+ i 1)
+            (set cursor (next s cursor))
+            (when (nil? cursor) (break)))
+          (if (nil? cursor) not-found (in s cursor))))
+      not-found)))
+
+(defn nthrest "Drop n items, returning an empty sequence rather than nil." [xs n]
+  (b/drop n xs))
+
+(defn nthnext "Drop n items, returning nil if nothing remains." [xs n]
+  (b/seq (b/drop n xs)))
+
+(defn second :shadow "The second item or nil." [xs] (nth xs 1 nil))
+(defn ffirst "The first item of the first item." [xs] (b/first (b/first xs)))
+(defn nfirst "The nonempty tail of the first item, or nil." [xs] (b/next (b/first xs)))
+(defn fnext "The first item of the tail, or nil." [xs] (second xs))
+(defn nnext "The nonempty tail after two items, or nil." [xs] (nthnext xs 2))
+
+(defn last :shadow
+  "The final item, or nil on empty input. Requires finite input."
+  [xs]
+  (if (or (indexed? xs) (bytes? xs))
+    (when (pos? (length xs)) (in xs (- (length xs) 1)))
+    (let [s (b/sequence-view xs)]
+      (var value nil)
+      (each x s (set value x))
+      value)))
+
+(defn reverse :shadow
+  "Realize finite input into an immutable tuple in reverse order."
+  [xs]
+  (def out (array/slice (b/vec xs)))
+  (tuple/slice (reverse! out)))
+
+(defn take-last
+  "An immutable tuple of the final n items of a finite collection."
+  [n xs]
+  (def s (b/vec xs))
+  (tuple/slice s (max 0 (- (length s) (max n 0)))))
+
+(defn drop-last
+  "Lazily exclude the last n elements (one by default)."
+  ([xs] (drop-last 1 xs))
+  ([n xs]
+    (def s (b/sequence-view xs))
+    # The lagging and leading cursors share one memoizing view.
+    (b/map (fn [x _] x) s (b/drop n s))))
+
+(defn butlast
+  "An immutable tuple without the final item, or nil if nothing remains."
+  [xs]
+  (def s (b/vec xs))
+  (when (> (length s) 1) (tuple/slice s 0 -2)))
+
+(defn reductions
+  "Lazily emit intermediate accumulators, including init and any final reduced value."
+  ([f xs]
+    (lazy-seq
+      (if-let [s (b/seq xs)]
+        (reductions f (b/first s) (b/rest s))
+        [(f)])))
+  ([f init xs]
+    (def s (b/sequence-view xs))
+    (var cursor nil)
+    (var started? false)
+    (var done? false)
+    (var acc init)
+    (lazy-seq/new
+      (fn [self]
+        (cond
+          done? self
+          (not started?) (do (set started? true) acc)
+          (do
+            (def k (next s cursor))
+            (if (nil? k) self
+              (let [result (f acc (in s k))]
+                (set cursor k)
+                (set done? (b/reduced? result))
+                (set acc (b/unreduced result))))))))))
+
+(defn every? :shadow
+  "True if pred succeeds for every item, including empty and nil collections."
+  [pred xs]
+  (b/reduce (fn [_ x] (if (pred x) true (b/reduced false))) true xs))
+
+(defn some :shadow
+  "Return the first truthy result of pred, or nil."
+  [pred xs]
+  (b/reduce (fn [_ x] (if-let [v (pred x)] (b/reduced v) nil)) nil xs))
+
+(defn not-any? "True if pred never returns a truthy result." [pred xs] (not (some pred xs)))
+(defn not-every? "True if at least one item fails pred." [pred xs] (not (every? pred xs)))
+(defn not-empty "Return xs if it has at least one item, else nil." [xs]
+  (when (b/seq xs) xs))
+
+(defn tree-seq
+  "Lazy depth-first traversal; call children only for nodes that satisfy branch?."
+  [branch? children root]
+  (cons root (lazy-seq
+               (when (branch? root)
+                 (xf/mapcat (fn [x] (tree-seq branch? children x)) (children root))))))
+
+(defn flatten :shadow
+  "Lazy leaf traversal of nested tuples, arrays and sequences. Maps are leaves."
+  [xs]
+  (def branch? (fn [x] (or (indexed? x) (lazy-seq? x))))
+  (if (branch? xs)
+    (b/filter (complement branch?) (b/rest (tree-seq branch? identity xs)))
+    (b/sequence-view nil)))

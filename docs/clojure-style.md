@@ -10,8 +10,9 @@ that existed changed meaning. Where a Clojure name collides with an existing
 Bender name, the Bender meaning wins and the Clojure behaviour has a different
 name (listed at the end).
 
-For an opt-in API with Clojure-style sequence behavior, see
-[the portable `bender.clj.core` library](clj-core.md).
+For opt-in sequence behavior, transducers, and additional destructuring,
+see [the extended `bender.clj.core` library](clj-core.md). Ordinary binding
+forms below still use the original Bender `let`, `fn`, and `defn`.
 
 ## Immutable and mutable: the one rule
 

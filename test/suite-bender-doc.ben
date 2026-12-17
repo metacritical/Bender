@@ -7,6 +7,7 @@
 (import ../tools/doc-markdown :as md)
 (import ../tools/bender-doc :as bd)
 (import ../tools/doc-html :as html)
+(import ../tools/doc-search :as search)
 (start-suite)
 
 (def fixture "test/fixtures/bender-doc")
@@ -212,6 +213,19 @@
         "UI placeholder is explicitly empty")
 (assert (not (find |(string/has-prefix? "bender.ui/" ($ 0)) core-rows)) "no invented UI API")
 (assert (not (os/stat (string proj "/m-bender.clj.core.html"))) "user project docs stay isolated")
+(def clj-exports (require "../lib/bender/clj/core"))
+(def clj-recorded
+  (map first (filter |(= ($ 2) "bender.clj.core") core-rows)))
+(def clj-expected
+  (sort (seq [[k binding] :pairs clj-exports :when (and (symbol? k) (not (binding :private)))]
+          (string/slice (search/json-string (string "bender.clj.core/" k)) 1 -2))))
+(assert (deep= (sort clj-recorded) clj-expected)
+        (string/format "extended core reference and exports: doc/test lengths %d/%d; missing %q; extra %q"
+                       (length clj-recorded) (length clj-expected)
+                       (filter |(nil? (index-of $ clj-recorded)) clj-expected)
+                       (filter |(nil? (index-of $ clj-expected)) clj-recorded)))
+(assert (find |(and (= "bender.clj.core/for" ($ 0)) (= "macro" ($ 1))) core-rows)
+        "the extended syntax is documented as macros")
 (def string-page (string (slurp (string core-dir "/m-string.html"))))
 (assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")

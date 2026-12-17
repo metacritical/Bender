@@ -1,0 +1,20 @@
+# AI-authored exports of existing Bender bindings. Reuse the actual function
+# or macro (and its docstring); do not load a duplicate implementation.
+(defmacro- expose [& names]
+  (def env (curenv))
+  ~(upscope ,;(map (fn [name]
+                     (def entry (get env name))
+                     (assert entry (string "missing core binding " name))
+                     (def flags (if (entry :macro) [:macro :shadow] [:shadow]))
+                     ~(def ,name ,;flags ,(get entry :doc "") ,(entry :value)))
+                   names)))
+
+# These names keep Bender's types, numeric rules, and mutability contracts.
+(expose identity comp partial complement apply compare inc dec + - * / = not=
+        < <= > >= min max mod zero? pos? neg? even? odd? nil? some? boolean? true? false?
+        number? string? keyword? symbol? function? str assoc assoc-in
+        dissoc get get-in select-keys zipmap hash-map iterate doall dorun realized?
+        atom atom? deref reset! swap! compare-and-set!
+        -> ->> as-> cond-> cond->> some-> some->>
+        if-not and or when declare letfn dotimes lazy-seq
+        defmulti defmethod delay)

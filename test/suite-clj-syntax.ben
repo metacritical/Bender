@@ -1,0 +1,62 @@
+# AI-authored opt-in syntax checks; Bender's built-in reader is unchanged.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/clj/core :as clj :exit true)
+(start-suite)
+
+(var evaluations 0)
+(assert (deep= (clj/let [[x & xs :as all] (do (++ evaluations) [1 2 3])
+                         {y :v :strs [p] :syms [a] :keys [m/z] :or {y 4} :as whole}
+                         {"p" false 'a 8 :m/z 9}]
+                  [x (clj/vec xs) all y p a z whole])
+               [1 [2 3] [1 2 3] 4 false 8 9 {"p" false 'a 8 :m/z 9}]))
+(assert (= evaluations 1))
+(assert (deep= (clj/let [[[x] {:keys [a]}] [[2] {:a 3}]] [x a]) [2 3]))
+(assert (deep= (clj/let [[a b c & more] (clj/range)] [a b c (clj/first more)]) [0 1 2 3]))
+(clj/defn score
+  "A test of portable binding clauses."
+  ([{:keys [x] :or {x 8}}] x)
+  ([[x & more :as all] y] [x (clj/vec more) all y]))
+(assert (= (score {}) 8))
+(assert (deep= (score [2 3] 4) [2 [3] [2 3] 4]))
+(assert (= ((clj/fn [x] {:pre [(pos? x)] :post [(even? %)]} (* 2 x)) 2) 4))
+(assert-error "precondition fails" ((clj/fn [x] {:pre [(pos? x)]} x) -1))
+(assert-error "postcondition fails" ((clj/fn [x] {:post [(even? %)]} x) 1))
+(assert (deep= (clj/if-let [[x :as v] [4 5]] [x v] :none) [4 [4 5]]))
+(assert (= (clj/if-some [x false] x :missing) false))
+(assert (= (clj/when-some [x false] (not x)) true))
+(assert (= (clj/when-let [x nil] x) nil))
+(assert (= (clj/when-first [x [nil]] (if (nil? x) :found :bad)) :found))
+
+(assert (= (clj/loop [n 0 acc 0] (if (< n 10000) (recur (+ n 1) (+ n acc)) acc)) 49995000))
+(var defaults 0)
+(assert (= (clj/loop [{:keys [n] :or {n (do (++ defaults) 0)}} {} total n]
+             (if (< n 3) (recur {:n (+ n 1)} (+ n total)) total))
+           3))
+(assert (= defaults 4) "the eager get default evaluates once per destructure, not twice on entry")
+(assert (deep= (clj/loop [x 1] [x (clj/loop [y x] (if (< y 3) (recur (inc y)) y))]) [1 3]))
+
+(var pulls 0)
+(def outputs (clj/for [x [1 2 3] :let [q x]
+                       y (clj/repeatedly (fn [] (++ pulls)))
+                       :while (<= pulls 2)
+                       :when (= x 1)]
+               [q y]))
+(assert (= pulls 0) "comprehension does not evaluate its source until demanded")
+(assert (deep= (clj/vec (clj/take 2 outputs)) [[1 1] [1 2]]))
+(assert (= pulls 2))
+(assert (deep= (clj/vec outputs) [[1 1] [1 2]]))
+(assert (= pulls 5) ":while stops each inner source at its first failure")
+(assert (deep= (clj/vec (clj/for [[k v] {:a 4} x [1 2 3 4] :while (< x 3)]
+                         (when (= 1 x) [k v x])))
+               [[:a 4 1] nil]))
+(def visits @[])
+(assert (nil? (clj/doseq [x [0 1] :let [base (* 10 x)] y [1 2 3] :while (< y 3)]
+                (array/push visits (+ base y)))))
+(assert (deep= visits @[1 2 11 12]))
+(assert (= (clj/condp = 2 1 :one 2 :two :else) :two))
+(assert (= (clj/condp (fn [a b] (when (= a b) (+ a b))) 5 5 :>> inc :else) 11))
+(assert-error "condp without default rejects a miss" (clj/condp = 1 2 :two))
+(assert (= (let [{:as x} {:as 9}] x) 9) "Bender's original bare :as is unchanged")
+(assert (= (let [x 0] (for i 0 2 (+ x i))) nil) "Bender's original for is unchanged")
+
+(end-suite)

@@ -7,4 +7,13 @@
 (assert (= (clj/reduce (fn [acc x] (if (= x 5) (clj/reduced acc) (+ acc x)))
                        0 (clj/range))
            10))
+(clj/defn value-of [{:strs [name] :keys [n] :or {n 3}}]
+  (clj/loop [i 0 total 0]
+    (if (< i n) (recur (inc i) (+ total i)) [name total])))
+(assert (deep= (value-of {"name" "Ada"}) ["Ada" 3]))
+(def src (clj/for [x [1 2] y (clj/range) :while (< y 2)] [x y]))
+(assert (deep= (clj/into [] (comp (clj/map second) (clj/take 3) (clj/dedupe)) src)
+               [0 1 0]))
+(assert (deep= (clj/vec (clj/sequence (clj/partition-all 2) [1 nil 3])) [[1 nil] [3]]))
+(assert (= (clj/-> 2 inc) 3))
 (print "portable clj/core: ok")
