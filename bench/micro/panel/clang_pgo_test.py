@@ -53,6 +53,8 @@ class ProvenanceTest(unittest.TestCase):
         return provenance.verify(self.root, self.steps, self.source, self.bender, ['4'], ORACLE)
 
     def test_cleaned_executable_still_has_publication(self):
+        self.assertEqual(len(self.steps), 5)
+        self.assertTrue(all(step['process_ms'] >= 0 for step in self.steps))
         self.exe.unlink()
         evidence = self.verify()
         self.assertEqual(evidence.oracle, ORACLE)

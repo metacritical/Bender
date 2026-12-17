@@ -8,6 +8,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import time
 
 from measure import SINGLE_THREAD_ENV
 
@@ -189,12 +190,14 @@ def train(ctx, *, bender, source, out, executable, args, cwd, env, flags, verify
         ctx.log(f'  $ {" ".join(argv)} ({log})')
         child_env = {**os.environ, **overrides}
         with empty_input.open('rb') as stdin:
+            start = time.perf_counter_ns()
             result = subprocess.run(argv, cwd=cwd, env={
                 key: val for key, val in child_env.items() if val is not None
             }, stdin=stdin, capture_output=True, timeout=1800)
+            elapsed_ms = (time.perf_counter_ns() - start) / 1e6
         log.write_bytes(result.stdout + result.stderr)
         workflow.append({'phase': phase, 'argv': argv, 'cwd': cwd, 'env': overrides,
-                         'stdin': str(empty_input), 'log': str(log)})
+                         'stdin': str(empty_input), 'log': str(log), 'process_ms': elapsed_ms})
         if result.returncode:
             raise TrainingError(f'{phase} failed (rc={result.returncode}; log: {log})')
         return result
