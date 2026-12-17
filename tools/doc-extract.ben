@@ -134,8 +134,9 @@
              [kind private] (def-heads head)
              _ (symbol? name)]
     (def line (get (tuple/sourcemap form) 0))
-    (def docstring (when (and (string? (first more)) (> (length more) 1)) (first more)))
-    (def arity-forms (if docstring (drop 1 more) more))
+    (def content (drop-while keyword? more))
+    (def docstring (when (and (string? (first content)) (> (length content) 1)) (first content)))
+    (def arity-forms (if docstring (drop 1 content) content))
     (def value-form (last arity-forms))
     (def sig (arglists name arity-forms))
     (def fn-value? (and (tuple? value-form) (index-of (first value-form) ['fn 'short-fn])))

@@ -1,0 +1,33 @@
+# AI-authored: publish canonical benchmark reports without copying their numbers.
+(import ./doc-markdown :as md)
+
+(def- reports
+  [["benchmarks-loop-cpu" "bench/results/hot-loop-ef017bec6/README.md"]
+   ["benchmarks-loop-method" "bench/results/hot-loop-ef017bec6/NOTES.md"]
+   ["benchmarks-language-panel" "bench/results/languages-4863bde4a/README.md"]
+   ["benchmarks-language-tables" "bench/results/languages-4863bde4a/tables.md"]
+   ["benchmarks-dec06" "bench/micro/results/2026-12-06/table.md"]
+   ["benchmarks-dec06-scope" "bench/micro/results/2026-12-06/comparability.md"]
+   ["benchmarks-fiber-wave" "bench/results/cross-runtime-wave-dd1d66e8/README.md"]
+   ["benchmarks-wave-matrix" "bench/micro/trampoline-wave-screen/README.md"]
+   ["benchmarks-ttfx" "docs/internals/ttfx-results-2026-11-28-b08173f0a.md"]])
+
+(def- data-files
+  [["loop-cpu-milliseconds.csv" "bench/results/hot-loop-ef017bec6/milliseconds.csv"]
+   ["language-panel-milliseconds.csv" "bench/results/languages-4863bde4a/milliseconds.csv"]
+   ["dec06-language-panel.json" "bench/micro/results/2026-12-06/results.json"]
+   ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]])
+
+(defn guides [docs]
+  (seq [[id file] :in reports
+        :let [path (string docs "/../" file)]
+        :when (= :file (os/stat path :mode))
+        :let [text (string (slurp path))]]
+    {:id id :file file :section "Benchmarks" :text text
+     :title (string/replace-all "`" "" (or (md/title text) id))}))
+
+(defn downloads [docs]
+  (seq [[name file] :in data-files
+        :let [path (string docs "/../" file)]
+        :when (= :file (os/stat path :mode))]
+    [file name (slurp path)]))

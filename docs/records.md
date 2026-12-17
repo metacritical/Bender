@@ -138,14 +138,12 @@ same conversion rules as everywhere else. Unknown fields, rejected numeric
 stores and 64-bit reads past 2^53 fall back to the ordinary path, so results
 and error messages are the same either way.
 
-In `--native` images, loops that read or write record fields stay in native
-code (`bender_record_native_get`/`put`, the same code as the interpreter's
-fast path). This is automatic for programs that define records; it needs no
-flag or hint. A loop that meets a non-record value at a field access returns
-to the interpreter for that access.
-
-Numeric fields are still boxed on every read: unboxed record slots in
-native numeric kernels are planned (records design, step 9).
+In `--native` images, eligible loops can read and write record fields without
+returning to the VM for each access. Guarded numeric sites can load or store
+the field directly rather than boxing it on every access. A failed receiver,
+layout, or value guard returns to the original VM operation; this does not
+make arbitrary record accesses native. See
+[Ideas from Goose](ideas-from-goose.md) for what landed and what's still open.
 
 
 ## Benchmark record variants (Goose #2 step 10)

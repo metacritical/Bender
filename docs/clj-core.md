@@ -52,6 +52,13 @@ precision, and bytes are Bender bytes, not JVM characters. Lazy sequences
 are memoized per VM; mutable inputs are not converted into persistent
 snapshots. Don't mutate an input while traversing a lazy view of it.
 
+The rest of `clojure.core` was not implemented by this work. Many useful
+forms already exist as [regular Bender bindings](clojure-style.md).
+The remaining portable-core work includes a broader sequence and
+transducer API, collection contracts, and deciding which names to expose
+without changing their Bender meanings. There is no separate Clojure reader
+or Java interoperability layer.
+
 ## Where UI, ML, and hardware belong
 
 | API | Responsibility |

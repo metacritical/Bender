@@ -618,6 +618,8 @@ install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('lib
 install_data(
   'tools/bender-doc.ben',
   'tools/doc-extract.ben',
+  'tools/doc-libraries.ben',
+  'tools/doc-benchmarks.ben',
   'tools/doc-markdown.ben',
   'tools/doc-html.ben',
   'tools/doc-search.ben',

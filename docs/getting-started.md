@@ -221,16 +221,17 @@ bender --aot hello.ben -o hello
 ```
 
 This embeds the compiled program in the VM. Adding `--native` also lowers code
-the compiler can prove numeric to native C kernels; it uses `$CC` (or `cc`)
-and the README recommends Clang for the best generated code:
+the compiler can specialize to native C kernels; it uses `$CC` (or `cc`):
 
 ```sh
 bender --aot hello.ben --native -o hello
 ```
 
-Profile-guided optimisation is opt-in: `--pgo ARGS` trains on a workload you
-choose, and ordinary `bender app.ben` runs do not profile. See the README
-sections "Why Bender" and "Benchmarks" for what is measured and how.
+`--pgo ARGS` trains a native build on a workload you choose. Ordinary
+`bender app.ben` runs do not profile unless requested. For a build that
+doesn't collect or use automatic PGO, pass `--no-auto-pgo`. `--no-jit` is a
+separate hard runtime compilation opt-out. See [Benchmarks](benchmarks.md)
+for what is measured and how.
 
 ## Document your code
 
@@ -246,6 +247,7 @@ definitions and `--source-url` to link each item to its source line. Run
 ## Next steps
 
 - [Design principles](design-principles.md)
+- [Cheat sheet](bender-cheatsheet.md), [portable core](clj-core.md), and [tensors and ML](ml.md)
 - [Records](records.md) and [typed vectors](typed-vectors.md)
 - [Pipeline macros in `bender/thread`](bender-thread.md)
 - [JIT backends and internals](jit.md)

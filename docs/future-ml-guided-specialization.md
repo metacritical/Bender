@@ -11,7 +11,7 @@ Train a small, specialized model (well under 10 MB) whose only job is to help
 Bender's compiler produce unboxed native code. It needs no world knowledge,
 only program structure: infer value types and record shapes, and decide which
 functions are worth specializing, inlining or unboxing. The interpreter and the
-AOT compiler would consult it instead of relying only on hand-written
+AOT compiler would consult it instead of relying only on explicit
 heuristics.
 
 ## Feasibility

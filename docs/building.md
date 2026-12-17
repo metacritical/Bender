@@ -64,3 +64,12 @@ make cheatsheet
 
 Markdown examples are checked by `test/suite-quickstart-docs.ben` as part
 of `make test`; that test does not require Pandoc or WeasyPrint.
+
+## Documentation site
+
+`make docs DOCS_OUT=build/site` builds the
+[Bender documentation site](https://selfdotsend.com/Bender/) locally.
+`make test-bender-doc` verifies pages, links, search, and downloads.
+GitHub Pages publishes the generated `build/site` from the `master` workflow.
+The deployed site uses existing benchmark reports and the checked-in PDF:
+publishing the docs does not rerun benchmarks or rebuild the PDF.

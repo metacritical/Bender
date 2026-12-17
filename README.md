@@ -172,8 +172,9 @@ as separate baselines.
 
 ## Documentation and development
 
-- [Language quick reference](docs/bender-cheatsheet.md) and
-  [API docs](docs/index.md). Build the local reference with `make docs`.
+- [Documentation site](https://selfdotsend.com/Bender/),
+  [language quick reference](docs/bender-cheatsheet.md), and
+  [full benchmark reports](docs/benchmarks.md). Build the local site with `make docs`.
 - [Records](docs/records.md), [typed vectors](docs/typed-vectors.md),
   [parallel map](docs/parallel-map.md), and [C FFI examples](examples/ffi).
 - [Embedding and platform builds](docs/building.md). The Make and Meson

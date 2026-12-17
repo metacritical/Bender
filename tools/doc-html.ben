@@ -2,8 +2,8 @@
 # `bender doc` (AI-authored). Everything here is pure: `site-pages` returns
 # [filename content] pairs and the driver decides where to write them.
 #
-# A site is {:title :version :source-url :modules :guides}.
-#   module {:id :title :doc :items :origin}   origin is :core, :bundled or :project
+# A site is {:title :version :source-url :modules :guides :downloads}.
+#   module {:id :title :doc :items :origin}   origin is :core, :bundled, :library or :project
 #   guide  {:id :title :section :text}        Markdown source
 #   item   {:name :kind :sig :doc :file :line :module}   (see doc-extract)
 #
@@ -133,16 +133,17 @@
   (def items (sort-by |($ :name) (m :items)))
   (def undocumented (count |(empty? (or ($ :doc) "")) items))
   (chrome/page site (module-href m) (m :title)
-        (string "<p class=\"eyebrow\">" (case (m :origin) :core "Core API" :bundled "Bundled module" "Module") "</p>"
+        (string "<p class=\"eyebrow\">" (case (m :origin) :core "Core API" :bundled "Bundled module" :library "Importable library" "Module") "</p>"
                 "<h1>" (md/escape (m :title)) "</h1>\n"
                 (if (empty? (or (m :doc) "")) "" (string "<div class=\"doc lead-doc\">" (render-doc (m :doc)) "</div>\n"))
-                (if (m :overview) (string "<div class=\"overview prose\">" (render-doc (m :overview) true) "</div>\n") "")
-                "<p class=\"muted\">" (length items) " names"
-                (if (pos? undocumented) (string ", " undocumented " without documentation") "") ".</p>\n"
-                "<h2>Names</h2><ul class=\"names\">"
-                (string/join (map |(string "<li><a href=\"#" (item-id ($ :name)) "\"><code>" (md/escape ($ :name)) "</code></a></li>") items))
-                "</ul>\n<h2>Reference</h2>\n"
-                (string/join (map |(item-html site idx render-doc m $) items) "\n"))
+                 (if (m :overview) (string "<div class=\"overview prose\">" (render-doc (m :overview) true) "</div>\n") "")
+                 (unless (empty? items)
+                   (string "<p class=\"muted\">" (length items) " names"
+                           (if (pos? undocumented) (string ", " undocumented " without documentation") "") ".</p>\n"
+                           "<h2>Names</h2><ul class=\"names\">"
+                           (string/join (map |(string "<li><a href=\"#" (item-id ($ :name)) "\"><code>" (md/escape ($ :name)) "</code></a></li>") items))
+                           "</ul>\n<h2>Reference</h2>\n"
+                           (string/join (map |(item-html site idx render-doc m $) items) "\n"))))
         {:kind "module"}))
 
 (defn- names-page [site]
@@ -168,7 +169,11 @@
 
 (defn- guide-page [site render-doc g]
   (chrome/page site (guide-href g) (g :title)
-               (string "<p class=\"eyebrow\">" (md/escape (g :section)) "</p>" (render-doc (g :text) true) (chrome/pager site g))
+               (string "<p class=\"eyebrow\">" (md/escape (g :section)) "</p>"
+                       (when (and (= (g :id) "bender-cheatsheet")
+                                  (get (site :downloads) "bender-cheatsheet.pdf"))
+                         "<p><a class=\"btn\" href=\"bender-cheatsheet.pdf\">Printable two-page PDF</a></p>")
+                       (render-doc (g :text) true (g :file)) (chrome/pager site g))
                {:kind "guide" :toc (md/headings (g :text))}))
 
 # --- the whole site ---------------------------------------------------------
@@ -177,21 +182,29 @@
   "All files of the site as [filename content] pairs."
   [site]
   (def idx (name-index site))
-  (def guide-ids (zipcoll (map |($ :id) (site :guides)) (map guide-href (site :guides))))
-  (def rewrite
+  (def by-file (tabseq [g :in (site :guides) :when (g :file)] (g :file) g))
+  (defn rewrite-from [file]
+    (def dir (if file (string/join (slice (string/split "/" file) 0 -2) "/") "docs"))
     (fn [url]
-      (def guide
-        (when-let [[base] (peg/match ~(* (any (* (some (if-not "/" 1)) "/")) (<- (some (if-not (+ ".md" "/" "#") 1))) ".md" (any 1)) url)]
-          (or (get guide-ids (string/ascii-lower base)) (get guide-ids (string "internals-" (string/ascii-lower base))))))
-      (cond
-        guide guide
-        (or (string/has-prefix? "#" url) (peg/match ~(* (some (range "az")) ":") url)) url
-        (site :source-url) (string (site :source-url) (repo-path (string "docs/" url)))
-        nil)))
+      (if (or (string/has-prefix? "#" url) (peg/match ~(* (some (range "az")) ":") url))
+        url
+        (let [[relative fragment] (string/split "#" url 0 2)
+              path (repo-path (string dir "/" relative))
+              guide (get by-file path)
+              suffix (if fragment (string "#" fragment) "")
+              asset (or (get (site :download-paths) path)
+                        (when (get (site :downloads) relative) relative))]
+          (cond
+            asset (string asset suffix)
+            guide (string (guide-href guide)
+                          (if (and fragment (find |(= ($ 2) fragment) (md/headings (guide :text))))
+                            suffix ""))
+            (site :source-url) (string (site :source-url) path suffix)
+            nil)))))
   (def render-doc
-    (fn [text &opt guide?]
+    (fn [text &opt guide? file]
       (md/render text (if guide?
-                        {:emphasis true :rewrite rewrite :link (linker idx)}
+                        {:emphasis true :rewrite (rewrite-from file) :link (linker idx)}
                         {:link (linker idx) :indent-code true}))))
   (def rows (mapcat (fn [m] (search/index-rows (filter |(not ($ :private)) (m :items)) |(item-href m $))) (site :modules)))
   (array/concat
@@ -202,8 +215,9 @@
       ["search.js" assets/js]
       ["bender.svg" mascot/logo-svg]
       ["search-index.json" (search/index-json rows)]
-      ["search-index.js" (search/index-js rows)]
-      [".nojekyll" ""]]
+     ["search-index.js" (search/index-js rows)]
+     [".nojekyll" ""]]
+    (pairs (or (site :downloads) {}))
     (map |[(module-href $) (module-page site idx render-doc $)] (site :modules))
     (->> (site :guides)
          (filter |(not= ($ :id) "index"))

@@ -24,7 +24,9 @@ jobs:
       - name: Checkout the repository
         uses: actions/checkout@v5
       - name: Build Bender
-        run: make -j"$(nproc)"
+        run: make -j"$(nproc)" NATIVE_EXECUTORS=1
+      - name: Verify reference pages, data, and links
+        run: BENDER_NO_PROFILE=1 make NATIVE_EXECUTORS=1 test-bender-doc
       - name: Generate the site
         # The generator is plain Bender code with no platform-specific calls.
         run: make docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/${{ github.repository }}/blob/${{ github.sha }}/"

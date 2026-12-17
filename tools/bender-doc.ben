@@ -24,6 +24,8 @@
 (import ./doc-markdown :as md)
 (import ./doc-html :as html)
 (import ./doc-examples :as dx)
+(import ./doc-libraries :as libs)
+(import ./doc-benchmarks :as bench)
 
 (def- blurbs
   {"core" "Special forms, macros and functions available everywhere without a prefix."
@@ -35,8 +37,9 @@
    "ffi" "Calling C libraries from Bender."
    "fiber" "Creating and inspecting fibers (coroutines)."
    "file" "Buffered file handles."
-   "linalg" "Tensor and linear-algebra library bundled with the core image."
-   "math" "Numeric functions and constants."
+    "linalg" "Original tensor and linear-algebra bindings. New code can import `bender/math/linalg`."
+    "math" "Numeric functions and constants."
+    "ml" "Original machine-learning bindings. New code can import `bender/ml`."
    "module" "Module loading, caching and search paths."
    "net" "TCP and UDP networking."
    "os" "Operating-system services: processes, files, time and environment."
@@ -99,7 +102,8 @@
   (map (fn [path]
          (let [base (string/ascii-lower (string/slice (last (string/split "/" path)) 0 -4))
                text (string (slurp path))]
-           {:id (string id-prefix base) :section section :text text
+            {:id (string id-prefix base) :section (if (= base "benchmarks") "Benchmarks" section) :text text
+             :file (string "docs/" (if (empty? id-prefix) "" "internals/") base ".md")
             :title (string/replace-all "`" "" (or (md/title text) base))}))
        (md-files dir)))
 
@@ -121,19 +125,27 @@
   (def core? (or (empty? paths) (o :core)))
   (def docs (get o :docs "docs"))
   (def guides (if core?
-                (array/concat (guides-in docs "Guides" "")
+                 (array/concat (guides-in docs "Guides" "") (bench/guides docs)
                               (if (o :internals) (guides-in (string docs "/internals") "Internals" "internals-") []))
                 []))
   (def examples (if core? (dx/load-examples (string docs "/examples")) @{}))
+  (def core-items (if core? (ex/core-items) []))
   (def core-mods
     (if core?
       (map |(with-examples examples (assoc $ :overview (overview-of docs ($ :id))))
-           (core-modules (ex/core-items)))
+            (core-modules core-items))
       []))
+  (def pdf (string docs "/bender-cheatsheet.pdf"))
+  (def data (if core? (bench/downloads docs) []))
   {:title (get o :title (if core? (string "Bender " bender/version) "Documentation"))
    :source-url (o :source-url)
-   :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 2) ($ :title)] guides)
-   :modules (array/concat @[] core-mods (project-modules paths (o :all)))})
+    :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 "benchmarks" 1 2) ($ :title)] guides)
+    :downloads (merge (tabseq [[_ name bytes] :in data] name bytes)
+                      (if (and core? (= :file (os/stat pdf :mode)))
+                        {"bender-cheatsheet.pdf" (slurp pdf)} {}))
+    :download-paths (tabseq [[file name _] :in data] file name)
+   :modules (array/concat @[] core-mods (if core? (libs/modules docs core-items) [])
+                          (project-modules paths (o :all)))})
 
 # --- output -----------------------------------------------------------------
 
