@@ -1,0 +1,15 @@
+# AI-authored public ML namespace. Backend internals remain in the runtime.
+(defmacro- expose [& names]
+  (def env (curenv))
+  ~(upscope ,;(map (fn [name]
+                     (def old (symbol "ml/" name))
+                     (def entry (get env old))
+                     (assert entry (string "missing ML binding " old))
+                     ~(def ,name :shadow ,(get entry :doc "") ,old))
+                   names)))
+
+(expose rng normal tabulate reduce-through linear relu residual rmsnorm
+        causal-mask split-heads merge-heads attention embed cross-entropy)
+(expose value-and-grad adam-init adam-step compile-step mps-norm-plan
+        mps-norm-plan-runs)
+(expose data/read-documents data/byte-batches io/report! io/save-checkpoint!)

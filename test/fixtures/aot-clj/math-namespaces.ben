@@ -1,0 +1,9 @@
+# AI-authored: import the public namespaces in source and installed AOT.
+(import bender/math/linalg :as la :exit true)
+(import bender/ml :as model :exit true)
+(import bender/ui :as ui :exit true)
+(assert (= la/matmul linalg/matmul))
+(assert (= model/relu ml/relu))
+(def p (la/matmul (la/tensor [[1 -2] [-3 4]]) (la/eye 2)))
+(assert (deep= (la/to-array (model/relu p)) @[1 0 0 4]))
+(print "math namespaces: ok")

@@ -1,0 +1,25 @@
+# AI-authored public linear algebra namespace. Keep aliases to the original
+# bindings so existing programs and native images share one implementation.
+(defmacro- expose [& names]
+  (def env (curenv))
+  ~(upscope ,;(map (fn [name]
+                     (def old (symbol "linalg/" name))
+                     (def entry (get env old))
+                     (assert entry (string "missing linalg binding " old))
+                     ~(def ,name :shadow ,(get entry :doc "") ,old))
+                   names)))
+
+# Tensors, shapes and storage.
+(expose tensor tensor? from-array zeros ones fill eye rand randn shape ndim numel
+        dtype device at set-at! astype contiguous reshape slice transpose t cat hcat
+        vcat to-array to-nested)
+
+# Numerical operations, graphs, and differentiation.
+(expose add sub mul div scale sum mean std trace dot matmul matmul-vjp gram pow
+        graph eval map-eval value-and-grad grad)
+
+# Controls, capabilities, and explicit low-level backend calls.
+(expose rng default-rng seed! threads stats stats-reset! devices resolve-device to
+        cpu-info cuda-info metal-info mps-info ane-info ane-matmul
+        metal-upload metal-readback metal-readback-range metal-copy-range
+        metal-copy-rows metal-matmul mps-matmul)

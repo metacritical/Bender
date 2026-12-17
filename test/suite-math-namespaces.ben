@@ -1,0 +1,30 @@
+# AI-authored regressions for the public math and ML module aliases.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/math/linalg :as la :exit true)
+(import ../lib/bender/ml :as model :exit true)
+(start-suite)
+
+# Each public binding keeps the underlying function identity and documentation.
+(defn check-exports [path prefix omit minimum]
+  (def env (require path))
+  (var n 0)
+  (eachp [name entry] env
+    (when (and (symbol? name) (not (entry :private)))
+      (++ n)
+      (def old (get (curenv) (symbol prefix name)))
+      (assert (and old (= (entry :value) (old :value))) (string "alias identity: " name))
+      (assert (= (entry :doc) (old :doc)) (string "alias docs: " name))))
+  (assert (>= n minimum) (string "export count for " path))
+  (each name omit (assert (nil? (get env name)) (string "implementation detail: " name))))
+
+(check-exports "../lib/bender/math/linalg" "linalg/" '[gemm-task native-attach] 60)
+(check-exports "../lib/bender/ml" "ml/" '[private-mps-graph-run] 24)
+(assert (deep= (la/to-array (la/matmul (la/eye 2) (la/ones [2 2]))) @[1 1 1 1]))
+(assert (deep= (la/to-array (model/relu (la/tensor [-1 2 -3]))) @[0 2 0]))
+(assert (get-in (la/devices) [:cpu :available]))
+(assert (= la/ane-info linalg/ane-info))
+(assert (= model/io/report! ml/io/report!))
+(assert (empty? (filter symbol? (keys (require "../lib/bender/ui"))))
+        "the reserved UI namespace has no public widgets or other bindings")
+
+(end-suite)

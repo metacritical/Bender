@@ -609,6 +609,8 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/clj/core.ben', install_dir : join_paths(bender_path, 'bender', 'clj'))
+install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', install_dir : join_paths(bender_path, 'bender'))
+install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
 install_man('bender.1')
 install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-direct.h', 'src/include/bender-jit-loop.h', 'src/include/bender-jit-counted.h', 'src/include/bender-jit-scalar-loop.h', 'src/include/bender-jit-fill-loop.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', 'src/include/bender-native-alloc.h', 'src/include/bender-native-record.h', 'src/include/bender-native-gc-gate.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))

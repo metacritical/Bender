@@ -2600,8 +2600,10 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender'
 	cp lib/bender/thread.ben '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
-	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj'
+	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj' '$(DESTDIR)$(BENDER_PATH)/bender/math'
 	cp lib/bender/clj/core.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/core.ben'
+	cp lib/bender/ml.ben lib/bender/ui.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
+	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
 	if test $(UNAME) = Darwin ; then \
 		cp $(BENDER_LIBRARY) '$(DESTDIR)$(LIBDIR)/libbender.$(BENDER_VERSION).dylib' ; \
@@ -2657,7 +2659,10 @@ uninstall:
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/core.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj'
+	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/math'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender'
 	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/bender-native-private.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a' '$(DESTDIR)$(LIBDIR)/bender/build/libbender-vm.a'
 	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
