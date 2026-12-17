@@ -25,6 +25,7 @@ these are candidates for inspection, not exclusive timings or type evidence.
 All 22 inputs matched: the micro suite, eleven extended check workloads,
 idiomatic N-body, and nine Benchmarks Game check workloads. JIT counts are
 whole-run counters by lowering; PGO edges include the function and original PC.
+The census observed 359 taken backedge rows across the inputs.
 
 ## Remaining hot loops
 
@@ -64,6 +65,10 @@ the short fill is covered, but the much busier indexed inner loop continues
 through VM dispatch and pays the opt-in backedge checks. Warm timings and
 whole-process instruction totals use different denominators.
 
+Separate reporting runs measured encoding and executable-page publication at
+0.035 ms for the Game Mandelbrot plan, 0.007 ms for the nsieve plan, and
+0.042 ms total for the three plans used by the micro suite.
+
 ## Reproduce
 
 ```sh
@@ -88,8 +93,11 @@ make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-regions \
   ARGS='--pairs 9 --out build/fresh-region-pairs --base /path/to/fc72fc5a4/build/bender' </dev/null
 ```
 
-The three arms are the current binary with the loop opt-in unset, the previous
+The three arms are the current binary with the loop opt-in off, the previous
 pilot with it enabled, and the current binary with it enabled. The runner
 rotates the order, checks outputs, and records warm milliseconds separately
 from whole-process time, retired instructions, and peak RSS. Warm samples are
 milliseconds per call, averaged over eight calls inside each sample.
+
+The raw census, nine-block receipts and verified implementation bundle are
+retained in `~/Bender-Recovery/2026-12-17/hot-loop-wave2-f1faff3a1/`.
