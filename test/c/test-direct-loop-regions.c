@@ -160,6 +160,12 @@ int main(void) {
     void *data = NULL;
     unsigned array = 0;
     assert(!aj_fill_trips(&p, frame, &data, &array) && !data);
+    buffer.count = buffer.capacity = INT32_MAX;
+    frame[I] = bender_wrap_number(INT32_MAX - 1);
+    frame[LIMIT] = bender_wrap_number(INT32_MAX);
+    assert(!aj_fill_trips(&p, frame, &data, &array) && !data);
+    frame[I] = bender_wrap_number(0);
+    buffer.count = buffer.capacity = 1;
     frame[LIMIT] = bender_wrap_number(1);
     buffer.gc.flags |= BENDER_BUFFER_FLAG_NO_REALLOC;
     assert(!aj_fill_trips(&p, frame, &data, &array) && !data);

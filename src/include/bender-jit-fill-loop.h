@@ -71,7 +71,8 @@ static unsigned aj_fill_trips(const AJCountedPlan *plan, const Bender *frame,
                               void **data, unsigned *array) {
     int lo = aj_fill_index(frame[plan->counter]), hi = aj_fill_index(frame[plan->bound]);
     int step = plan->stride == AJ_COUNTED_SLOTS ? 1 : aj_fill_index(frame[plan->stride]);
-    if (lo < 0 || hi <= lo || step <= 0 || !aj_fp_default()) return 0;
+    /* VM PUT rejects indices >= INT32_MAX - 1 even without growth. */
+    if (lo < 0 || hi <= lo || hi == INT32_MAX || step <= 0 || !aj_fp_default()) return 0;
     Bender receiver = frame[plan->receiver];
     if (bender_nanbox_checkauxtype(receiver, BENDER_BUFFER)) {
         BenderBuffer *buf = bender_unwrap_buffer(receiver);

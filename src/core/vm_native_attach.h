@@ -230,6 +230,10 @@ static inline int bj_leaf_head(uint32_t op) {
 #endif
 #if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 #define BJ_MIN_LOOP_DELTA (-5)
+static inline int bj_fill_head(const uint32_t *target, int32_t delta) {
+    return delta == -5 && (target[0] & 255u) == JOP_LESS_THAN && (target[3] & 255u) == JOP_PUT;
+}
+
 static inline int bj_reduction_word(uint32_t word) {
     switch (word & 255u) {
         case JOP_ADD: case JOP_ADD_NUM: case JOP_ADD_IMMEDIATE:
@@ -247,7 +251,7 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
     unsigned op = target[0] & 255u;
     if ((op != JOP_LESS_THAN && op != JOP_LESS_THAN_IMMEDIATE) ||
         (target[1] & 255u) != JOP_JUMP_IF_NOT || (target[-delta] & 255u) != JOP_JUMP) return 0;
-    if (delta == -5 && op == JOP_LESS_THAN && (target[3] & 255u) == JOP_PUT) {
+    if (bj_fill_head(target, delta)) {
 #if BENDER_GC_PRESSURE_ORACLE || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
         return 0;
 #else
@@ -263,6 +267,7 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
 #else
 #define BJ_MIN_LOOP_DELTA (-16)
 #define bj_counted_head(target, delta) 0
+#define bj_fill_head(target, delta) 0
 #endif
 #define vm_jump_to(offset) do { \
     int32_t delta_ = (offset); \
@@ -273,8 +278,13 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         !fiber->stack_overflowed && !(func->gc.flags & BENDER_FUNCFLAG_TRACE) && \
         !(fiber->flags & BENDER_FIBER_BREAKPOINT) && \
         ((delta_ <= -16 && (unsigned)func->def->slotcount <= 8 && bj_leaf_head(*pc)) || \
-         ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) \
-        pc += bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
+         ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) { \
+        int advance_ = bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
+        /* PUT commits its own PC, even if collection is not due. Native \
+         * fills make at least one store on success and must do the same. */ \
+        if (advance_ && bj_fill_head(pc, delta_)) bender_stack_frame(stack)->pc = pc + 3; \
+        pc += advance_; \
+    } \
 } while (0)
 #else
 #define vm_jump_to(offset) (pc += (offset))

@@ -79,6 +79,7 @@ def correctness(micro):
            (GAME / "expected/mandelbrot.200.out").read_bytes(), ["scalar"])
     verify(SIEVE / "bender/nsieve.ben", ["4"],
            (SIEVE / "expected/4_out").read_bytes(), ["fill"])
+    verify(ROOT / "test/fixtures/direct-jit-fill-error.ben", [], b"fill pc 5\n", ["fill"])
     for mode in ("BENDER_NATIVE_FORCE_DEOPT", "PROFILE_REGIONS"):
         p = run(VM, micro, [], **{mode: "1"})
         assert p.stdout == b"ok\n"

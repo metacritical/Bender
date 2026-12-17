@@ -124,7 +124,7 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
         } else if (pc == n - 1) {
             unsigned l = aj_counted_read(&proof, plan, counter);
             if (!l) return 0;
-            aj_math(&p, AJ_ADD, d - 1, l - 1, 1, 1);
+            aj_math(&p, AJ_ADD, d - 1, l - 1, 24, 0);
         } else {
             const uint64_t exact = UINT64_C(1) << 52;
             unsigned numeric_add = op == JOP_ADD || op == JOP_ADD_NUM;
@@ -166,6 +166,7 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
      * last latch (or an interrupting latch) wholly unexecuted for the VM. */
     uint32_t *out = code;
     aj_counted_poll_view(&out);
+    *out++ = 0x1e6e1018u;                                  /* fmov d24,#1.0; outside the slot homes */
     for (unsigned s = 0; s < plan->slots; ++s) {
         if (proof.loaded & (UINT64_C(1) << s)) aj_counted_slot(&out, s, proof.home[s] - 1, 0);
     }

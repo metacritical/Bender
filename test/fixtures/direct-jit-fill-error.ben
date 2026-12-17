@@ -1,0 +1,23 @@
+# AI-authored witness for the saved PC of a completed native PUT.
+(def fill
+  (asm '{:arity 3
+         :bytecode [(ldi 3 0)
+                    (jmp 6)
+                    (lt 4 3 1)
+                    (jmpno 4 5)
+                    (ldi 5 13)
+                    (put 0 3 5)
+                    (addim 3 3 1)
+                    (jmp -5)
+                    (pusha 2)
+                    (ret 0)]}))
+
+(def data (array/new-filled 1024 0))
+(assert (= (fill data 1024 []) data))
+(assert (= (data 0) (data 1023) 13))
+# Enter through the latch so no interpreted PUT can commit PC 5 first.
+(def broken (fiber/new (fn [] (fill data 1024 nil)) :e))
+(def msg (resume broken))
+(assert (= (fiber/status broken) :error))
+(assert (string? msg))
+(printf "fill pc %d" (get-in (debug/stack broken) [0 :pc]))

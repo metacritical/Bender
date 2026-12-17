@@ -48,6 +48,36 @@ static void compare(const AJCountedPlan *plan, unsigned trips, unsigned done,
     assert(fetestexcept(FE_ALL_EXCEPT) == flags);
 }
 
+/* The ninth FP home is D16. In the leaf emitter D16 is the immediate
+ * scratch; using that emitter mode here used to overwrite the accumulator. */
+static void wide_reduction(void) {
+    enum { LATCH = 12, TRIPS = 128 };
+    uint32_t code[AJ_COUNTED_CODE], words[LATCH + 1];
+    words[0] = reduction[0];
+    words[1] = JOP_JUMP_IF_NOT | (CONDITION << 8) | (LATCH << 16);
+    for (unsigned i = 0; i < 8; ++i) words[i + 2] = JOP_LOAD_INTEGER | (i << 8) | ((i + 3) << 16);
+    words[10] = JOP_ADD | (SUM << 8) | (SUM << 16) | (7 << 24);
+    words[11] = reduction[6];
+    words[LATCH] = JOP_JUMP | ((0u - LATCH) << 8);
+    AJCountedPlan plan = {.distance = LATCH, .slots = SLOTS};
+    int n = aj_counted_encode(&plan, words, code);
+    assert(n);
+    AJCountedBody run = (AJCountedBody)aj_seal(code, (size_t)n * sizeof(*code));
+    assert(run);
+    Bender frame[SLOTS];
+    for (unsigned i = 0; i < SLOTS; ++i) frame[i] = bender_wrap_nil();
+    frame[COUNT] = bender_wrap_number(2);
+    frame[SUM] = bender_wrap_number(0);
+    int32_t enabled = 0, remaining = 0;
+    BenderAtomicInt suspend = 0;
+    BenderNativePollView view = {&suspend, &enabled, &remaining};
+    assert(!run(frame, TRIPS, &view, NULL, 0));
+    assert(frame[SUM].u64 == bender_wrap_number(TRIPS * 10).u64);
+    assert(frame[COUNT].u64 == bender_wrap_number(TRIPS + 2).u64);
+    for (unsigned i = 0; i < 8; ++i) assert(frame[i].u64 == bender_wrap_number(i + 3).u64);
+    munmap((void *)run, (size_t)sysconf(_SC_PAGESIZE));
+}
+
 int main(void) {
     AJCountedPlan plan = {.distance = 7, .slots = SLOTS};
     uint32_t code[3 * AJ_OPS + 2 * AJ_COUNTED_REGS + 16], mutated[8];
@@ -83,6 +113,7 @@ int main(void) {
     frame[SUM] = bender_wrap_number(INFINITY);
     assert(aj_counted_trips(&plan, frame) == 0);
     assert(!fetestexcept(FE_ALL_EXCEPT));
+    wide_reduction();
     puts("counted loop: exact slots and FP status, breakpoint and range refusals, latch poll accounting");
     return 0;
 }
