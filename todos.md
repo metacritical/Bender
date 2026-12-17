@@ -126,8 +126,8 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 
 - [~] Indexed-reduction source JIT at `5801c6b68` is held by an
   [independent review](docs/recovery/source-jit-indexed-review.md):
-  resolve asynchronous-interrupt reentry and runtime divide-mode
-  admission before integration; rerun the focused and integrated gates.
+  test asynchronous-interrupt boundary reentry and resolve runtime
+  divide-mode admission before integration; rerun the focused and integrated gates.
 
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).

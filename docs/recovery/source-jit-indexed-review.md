@@ -7,23 +7,28 @@ branch is **not integrated**. Review verdict: do not merge until the
 following questions are resolved and the integrated candidate passes its
 gates.
 
-1. **Asynchronous interruption and reentry.** In
+1. **Asynchronous interruption and reentry: test gap, not a proven defect.** In
    `src/include/bender-jit-indexed.h` on the pilot branch, a bounded
    reservation is checked before `p->run`, but the emitted chunk can run
    up to 128 iterations without resampling an interrupt. An interrupt
    arriving after the check can be delivered at a later VM boundary with
    different frame values, pending arguments, and saved PC from a
-   per-call VM poll. The pilot explicitly documents this chunk boundary;
-   the issue is whether it meets the required original-PC and
-   scheduler/reentry contract. Reproduce by pausing immediately before
-   `p->run`, requesting an interrupt, and comparing suspension state and
-   ordering with `--no-jit`. The current quantum regression compares
-   completed values, not that asynchronous interleaving.
+   per-call VM poll. The reviewer's initial claim that this violated the
+   contract was **withdrawn**: the AOT strip contract permits observing an
+   asynchronous interrupt at the next native reservation boundary
+   (`docs/internals/quantum-automatic.md`), and the pilot documents the
+   same rule. There is no deterministic pilot witness yet. Add a targeted
+   regression that interrupts during a chunk and checks materialized
+   values, saved PC, and scheduler ordering at the actual exit boundary.
+   The current quantum regression compares completed values, not that
+   interleaving.
 2. **Runtime divide mode.** The pilot checks the launcher's compile-time
    `BENDER_NATIVE_DIVIDE_AVAILABLE` at admission. A separately compiled
    AOT launcher and runtime may disagree when the runtime is built with
-   `BENDER_NATIVE_DIVIDE_SHARED=1`. Confirm the runtime mode through a
-   compatible capability check and add a mixed-build refusal regression.
+   `BENDER_NATIVE_DIVIDE_SHARED=1`. No existing public capability reliably
+   identifies the linked VM's mode. Confirm it with a runtime-side
+   admission check or another compatible capability and add a mixed-build
+   refusal regression.
    The review identified a possible guard mismatch, not a demonstrated
    floating-point result difference.
 
