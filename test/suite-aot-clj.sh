@@ -14,6 +14,8 @@ fx=$(pwd)/test/fixtures/aot-clj
 modes="plain"
 if test -n "${NATIVE_RUNTIME-1}"; then modes="plain native"; fi
 export BENDER_NO_PROFILE=1 BENDER_JIT=off
+# Resolve public modules against this checkout, not an older installed tree.
+export BENDER_PATH="$(pwd)/lib"
 failed=0
 pass=0
 
@@ -32,10 +34,9 @@ for src in "$fx"/*.ben; do
     work="$root/$n"
     mkdir "$work"
     cp "$src" "$work/$n.ben"
-    set +e
-    "$bender" "$work/$n.ben" >"$work/interp.out" 2>"$work/interp.err"
-    istatus=$?
-    set -e
+    if ! "$bender" --no-jit "$work/$n.ben" >"$work/interp.out" 2>"$work/interp.err"; then
+        bad "$n: interpreter failed"; cat "$work/interp.err" >&2; continue
+    fi
     for m in $modes; do
         if ! build "$m" "$work/$n.ben" "$work/$n-$m" "$work/$m.log"; then
             bad "$n ($m): build failed"; cat "$work/$m.log" >&2; continue
@@ -44,8 +45,8 @@ for src in "$fx"/*.ben; do
         "$work/$n-$m" >"$work/$m.out" 2>"$work/$m.err"
         status=$?
         set -e
-        if test "$status" != "$istatus"; then
-            bad "$n ($m): exit $status, interpreter exit $istatus"; cat "$work/$m.err" >&2
+        if test "$status" != 0; then
+            bad "$n ($m): exit $status, expected 0"; cat "$work/$m.err" >&2
         elif ! cmp -s "$work/interp.out" "$work/$m.out"; then
             bad "$n ($m): stdout differs from the interpreter"
             diff "$work/interp.out" "$work/$m.out" >&2 || true

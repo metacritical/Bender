@@ -212,6 +212,7 @@ Using the facts (AOT and JIT alike):
 - [ ] E2. Progressive lazy seqs (chunks 1, 2, 4 … about 64; overshoot at most 2×); `->>` pipeline fusion; `defapi` / `script-env` / `sandbox-env`.
 - [ ] E3. Clojure-style rewrite of all self-hosted code (tools, `boot.ben`, linalg), file by file, with byte-identical goldens and at most 3% slower compiles.
 - [ ] E4. Bug tickets: AOT `use` x/ prefix; upvalue frame PC off-by-one; proc protect + ev/give; gc-stats under verify arena 0.
+- [~] E5. [Portable `bender.clj.core`](docs/clj-core.md): AI-authored opt-in sequence and transducer slice. A broader core API and any dialect reader remain separate; keep UI, ML, and device backends out of this library.
 
 ## Owner decisions
 

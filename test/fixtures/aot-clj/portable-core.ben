@@ -1,0 +1,10 @@
+# AI-authored: public import resolution and portable core behavior in images.
+(import bender/clj/core :as clj :exit true)
+(def xf (comp (clj/map inc) (clj/filter even?) (clj/take 3)))
+(assert (= (clj/transduce xf (clj/completing +) (clj/range)) 12))
+(assert (deep= (clj/vec (clj/repeat 2 nil)) [nil nil]))
+(assert (deep= (clj/mapv + [1 2 3] [4 5]) [5 7]))
+(assert (= (clj/reduce (fn [acc x] (if (= x 5) (clj/reduced acc) (+ acc x)))
+                       0 (clj/range))
+           10))
+(print "portable clj/core: ok")

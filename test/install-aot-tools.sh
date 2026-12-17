@@ -85,6 +85,13 @@ fi
 BENDER_TOOLS="$tools"
 export BENDER_TOOLS
 build_and_check "BENDER_TOOLS"
+# Resolve the portable core from the staged prefix (the binary's configured
+# module path can still point at the original build prefix).
+cp "$here/test/fixtures/aot-clj/portable-core.ben" .
+BENDER_PATH="$prefix/lib/bender" \
+    "$prefix/bin/bender" --no-jit --aot portable-core.ben --native --no-auto-pgo -o portable-core > portable.log 2>&1 || {
+    cat portable.log >&2; echo "installed portable clj/core build failed" >&2; exit 1; }
+test "$(./portable-core)" = "portable clj/core: ok"
 # AI-authored: the optional report uses a lazy require, outside the import scan.
 BENDER_FACTS_REPORT=1 "$prefix/bin/bender" --no-jit "$tools/callgraph.ben" tiny.ben > facts.txt
 grep -q '^facts-v1 .*"spin"' facts.txt
