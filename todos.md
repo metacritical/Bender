@@ -124,6 +124,11 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 
 ## 2. Analysis and profile-driven compilation (one cluster: static analysis + PGO + AOT + JIT)
 
+- [~] Indexed-reduction source JIT at `5801c6b68` is held by an
+  [independent review](docs/recovery/source-jit-indexed-review.md):
+  resolve asynchronous-interrupt reentry and runtime divide-mode
+  admission before integration; rerun the focused and integrated gates.
+
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).
   - [x] 0-CFA diagnostics (`164bf58cf`) and singleton entry-cost hint (`6a206849a`). The hint does not prove a direct call is safe.
