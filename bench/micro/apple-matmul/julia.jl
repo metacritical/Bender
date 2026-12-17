@@ -21,16 +21,18 @@ function check_result(result, reference)
 end
 
 function main(args)
-    length(args) == 3 || error("usage: julia julia.jl n reps input.f32le")
+    length(args) in (3, 4) || error("usage: julia julia.jl n reps input.f32le [threads]")
     n, reps = parse(Int, args[1]), parse(Int, args[2])
+    threads = length(args) == 4 ? parse(Int, args[4]) : 1
     n > 0 && 0 < reps < typemax(Int) || error("n and reps must be positive")
+    threads > 0 || error("CPU worker count must be positive")
     input_bytes = Base.Checked.checked_mul(8, Base.Checked.checked_mul(n, n))
     a, b = open(args[3], "r") do io
         filesize(io) == input_bytes || error("expected exactly $input_bytes input bytes")
         return read_operand(io, n), read_operand(io, n)
     end
 
-    BLAS.set_num_threads(1)
+    BLAS.set_num_threads(threads)
     reference = Float64.(a) * Float64.(b)
     samples = Vector{Float64}(undef, reps)
     first_ms = 0.0

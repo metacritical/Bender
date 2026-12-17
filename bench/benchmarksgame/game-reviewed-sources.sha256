@@ -1,6 +1,6 @@
 # AI-authored: reviewed R84–97 local Game source and tracked reference bytes.
 96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5  binary-trees.ben
-25ebd45e300da2c6ebe10be85f594b32c5a6f0501f9382f10c570115d08b9828  compare-languages.py
+3bac8ace1deac6991adb3536dfcd44260135dc2f1ce9f3133034c97b7acbc19e  compare-languages.py
 2bf15d42c2f9f47d120c4a7a51ed4684e863051193935c8d10d032f72b8d36b3  compare-tuples.py
 3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff  expected/perf/binary-trees.16.out
 26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8  expected/perf/fannkuch.10.out

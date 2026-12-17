@@ -3,8 +3,10 @@
 (def mode (keyword (or (get args 1) "cpu")))
 (def n (scan-number (or (get args 2) "1000")))
 (def reps (scan-number (or (get args 3) "7")))
+(def threads (scan-number (or (get args 5) "1")))
 (assert (has-value? [:cpu :metal :mps :ane] mode) "mode: cpu, metal, mps, or ane")
 (assert (and (int? n) (<= 1 n 2048) (int? reps) (<= 1 reps 100)))
+(assert (and (int? threads) (pos? threads)) "CPU worker count must be positive")
 
 (def info (case mode :metal linalg/metal-info :mps linalg/mps-info :ane linalg/ane-info nil))
 (when info
@@ -70,8 +72,8 @@
 (printf "backend,boundary,n,reps,first_ms,median_ms,min_ms,max_ms,max_scaled_error")
 (case mode
   :cpu (do
-    (measure "prebuilt-f64" (fn [] (linalg/matmul da db :threads 1)) host-data reference 0.0)
-    (measure "prebuilt-f32" (fn [] (linalg/matmul a b :threads 1)) host-data reference 0.0002))
+    (measure "prebuilt-f64" (fn [] (linalg/matmul da db :threads threads)) host-data reference 0.0)
+    (measure "prebuilt-f32" (fn [] (linalg/matmul a b :threads threads)) host-data reference 0.0002))
   :ane (do
     (measure "private-fp16-host-result" (fn [] (linalg/ane-matmul (a :data) (b :data) n n n)) identity reference 0.005)
     (printf "ANE private evaluation; physical hardware attribution: %v" ((info) :hardware)))

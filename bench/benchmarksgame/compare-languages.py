@@ -24,6 +24,7 @@ t = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(t)
 ARMS = ('bender-plain', 'bender-native', 'sbcl', 'sbcl-best', 'c', 'rust',
         'node', 'bun', 'deno', 'python', 'chez', 'lua', 'luajit', 'ruby', 'julia', 'julia-warm')
+SOURCE_ARMS = ('bender-jit', 'bender-loop-jit')
 INTERP = {'node': ('js', 'js'), 'bun': ('js', 'js'), 'deno': ('js', 'js'),
           'python': ('python', 'py'), 'chez': ('chez', 'ss'), 'lua': ('lua', 'lua'),
           'luajit': ('lua', 'lua'), 'ruby': ('ruby', 'rb')}
@@ -84,7 +85,8 @@ def build(root, arms, cases):
         raise RuntimeError('checkout path exists and is not this repository')
     if not checkout.exists():
         checkout.symlink_to(REPO, target_is_directory=True)
-    tuple_arms = [a.removeprefix('bender-') for a in arms if a.startswith('bender-')]
+    tuple_arms = [a.removeprefix('bender-') for a in arms
+                  if a.startswith('bender-') and a not in SOURCE_ARMS]
     sbcl_arms = [a for a in arms if a in ('sbcl', 'sbcl-best')]
     for action, selected in [('build', tuple_arms), ('sbcl-build', sbcl_arms)]:
         if selected:
@@ -103,7 +105,9 @@ def build(root, arms, cases):
     files = {}
     for case in cases:
         for arm in arms:
-            if arm.startswith('bender-'):
+            if arm in SOURCE_ARMS:
+                p = HERE/f'{case}.ben'
+            elif arm.startswith('bender-'):
                 p = root/'images'/case/arm.removeprefix('bender-')
             elif arm in ('sbcl', 'sbcl-best'):
                 p = root/'sbcl'/arm/f'{case}.fasl'
@@ -207,7 +211,11 @@ def command(root, manifest, case, arm, size):
     n = t.CASES[case][0 if size == 'small' else 1]
     arg = [] if n is None else [str(n)]
     env = dict(t.ENV)
-    if arm.startswith('bender-'):
+    if arm in SOURCE_ARMS:
+        env.update(BENDER_LANES='0', BENDER_NUM_THREADS='1',
+                   BENDER_JIT_LOOPS=str(int(arm == 'bender-loop-jit')))
+        cmd = [manifest['toolchains'][arm]['path'], HERE/f'{case}.ben', *arg]
+    elif arm.startswith('bender-'):
         if arm == 'bender-native':
             env['BENDER_NATIVE_EXECUTORS'] = '1'
         cmd = [root/'images'/case/arm.removeprefix('bender-'), *arg]
@@ -384,7 +392,8 @@ def report(root, append):
             print(f"{arm}: {m['toolchains'][arm]['version']}\n")
     for case, record in data.items():
         times = {a: {r['pair']: (r['kernel_s'] if a == 'julia-warm' else r['elapsed_ns']/1e9) for r in record['runs'] if r['arm'] == a and r['pair'] >= 0 and r.get('attempt', 0) == 0} for a in arms}
-        best = min((a for a in ('bender-plain', 'bender-native') if times.get(a)), key=lambda a: statistics.median(times[a].values()), default=None)
+        best = min((a for a in arms if a.startswith('bender-') and times.get(a)),
+                   key=lambda a: statistics.median(times[a].values()), default=None)
         print(f'## {case}\n\nBest Bender: {best or "unavailable"}\n')
         separate = record.get('separate_session_arms', [])
         if separate:
@@ -451,7 +460,7 @@ def main():
     a = p.parse_args()
     if a.pairs < 1 or a.per_language_timeout < 1:
         p.error('pairs and timeout must be positive')
-    arms, cases = selection(a.arms, ARMS), selection(a.programs, t.CASES)
+    arms, cases = selection(a.arms, ARMS + SOURCE_ARMS), selection(a.programs, t.CASES)
     root = a.root.resolve()
     if a.action == 'build':
         build(root, arms, cases)

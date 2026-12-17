@@ -102,7 +102,11 @@ def main():
     ap.add_argument('--smoke', action='store_true', help='one run per language, no warm-start spin')
     ap.add_argument('--no-build-bender', action='store_true', help='do not run `make` for the repo Bender')
     ap.add_argument("--ane-bender", help="explicitly run private ANE via this ANE-enabled Bender CLI")
+    ap.add_argument("--matrix-threads", type=int, default=1,
+                    help="CPU workers for the matched Float32 matrix companion only")
     a = ap.parse_args()
+    if a.matrix_threads < 1:
+        ap.error("--matrix-threads must be positive")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     wanted = bender_modes.expand(a.langs.split(',') if a.langs else (langs.ALL_LANGS if a.all_langs else langs.DEFAULT_LANGS))

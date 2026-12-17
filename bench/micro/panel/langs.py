@@ -11,7 +11,7 @@ import bender_modes, pgo
 DARWIN = sys.platform == 'darwin'
 # Default panel (Fortran is vendored and buildable but only runs when requested).
 DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript', 'luajit', 'lua',
-                 'python', 'java', 'haxe'] + bender_modes.NAMES
+                 'python', 'java', 'haxe'] + bender_modes.DEFAULT_NAMES
 # Languages with no eight-row port: they run in the extended suite only (plain Lua: the installed 5.5.1).
 EXTENDED_ONLY = ['lua']
 ALL_LANGS = DEFAULT_LANGS + ['fortran']

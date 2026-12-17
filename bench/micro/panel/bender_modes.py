@@ -8,7 +8,8 @@ docs/internals/auto-jit.md):
  * "JIT on" = Bender's automatic arm64 tier ("auto-JIT"). It is compiled into the default `make` build
    on arm64 macOS and into every `--aot` image unless the image is built with `--no-jit`.  It is
    on by default; it only specialises hot, fixed-arity straight-line arithmetic leaves (8-32 add/sub/mul,
-   <= 8 slots, 256 qualifying entries) that still run in the VM, never loops, never AOT-native code.
+    <= 8 slots, 256 qualifying entries) that still run in the VM. The separate loop opt-in
+    needs a build with DIRECT_JIT_LOOPS=1. Both leave verified AOT-native code in control.
  * `build/bender --no-jit file.ben` forbids executable memory for the whole process (hard off);
    `BENDER_JIT=off` (or 0) is the soft run-time switch of the same tier; BENDER_JIT unset = on.
    `--no-jit` at AOT build time omits the emitter from the image and sets the same hard policy at run time.
@@ -22,6 +23,7 @@ docs/internals/auto-jit.md):
 COMMON_ENV = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_ROOT_TURN_REUSE': '1', 'BENDER_NUM_THREADS': '1'}
 PGO = 'bender-aot-native-pgo'
 COLD_NATIVE = 'bender-aot-native'
+LOOP_JIT = 'bender-loop-jit'
 
 # name -> spec.  kind: interp | aot | aot-native.  jit: JIT enabled at run time.
 VARIANTS = {
@@ -47,8 +49,12 @@ VARIANTS = {
         kind='aot-native-pgo', jit=False,
         desc='native AOT with automatic PGO verified by two evidence runs and exact replay; JIT hard-disabled'),
 }
+DEFAULT_NAMES = list(VARIANTS)
+VARIANTS[LOOP_JIT] = dict(
+    kind='interp', jit=True,
+    desc='source with the ARM64 direct loop JIT (requires DIRECT_JIT_LOOPS=1)')
 NAMES = list(VARIANTS)
-ALIASES = {'bender-all': NAMES, 'bender': ['bender-aot-native']}   # `bender` kept for old command lines
+ALIASES = {'bender-all': DEFAULT_NAMES, 'bender': ['bender-aot-native']}   # `bender` kept for old command lines
 
 
 def expand(names):
@@ -65,6 +71,7 @@ def run_env(name):
     """Run-time env; a None value means the variable is removed from the environment."""
     env = dict(COMMON_ENV)
     env['BENDER_JIT'] = None if VARIANTS[name]['jit'] else 'off'
+    env['BENDER_JIT_LOOPS'] = '1' if name == LOOP_JIT else None
     if name in (COLD_NATIVE, PGO):
         env.update(BENDER_AUTO_PGO=None, BENDER_PROFILE=None, BENDER_PROFILE_OUT=None)
     return env

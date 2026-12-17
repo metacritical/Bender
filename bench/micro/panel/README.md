@@ -261,6 +261,16 @@ normal runs use 1000×1000 and seven warm calls in each backend process,
 independent of `--blocks`. Ratios are descriptive, not equivalent precision
 or equivalent timing boundaries across all rows.
 
+`--matrix-threads N` changes only the companion's CPU arms; the stock CPU
+comparison still uses its single-thread configuration. GPU rows report both
+resident timing and upload–multiply–download timing.
+
+For the source loop-JIT comparison, build with
+`make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1` on Apple ARM64 and select
+`--no-build-bender --langs bender-loop-jit,bender-jit,bender-aot-native,julia,c,rust`.
+`bender-jit` keeps the same automatic leaf tier with loop compilation off.
+Benchmarks Game supports the same two source arms as explicit `--arms`.
+
 Private ANE is always reported but requires explicit opt-in with an
 ANE-enabled Bender executable. Build that executable in a separate checkout
 with `make BENDER_ANE=1 NATIVE_EXECUTORS=1 all`, then run, for example:

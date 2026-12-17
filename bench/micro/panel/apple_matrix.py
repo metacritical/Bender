@@ -12,6 +12,7 @@ import subprocess
 
 def run(ctx, wanted, ready, args, stock):
     n, reps = (16, 2) if args.smoke else (1000, 7)
+    threads = getattr(args, 'matrix_threads', 1)
     folder = Path(ctx.out) / 'apple-matrix'
     folder.mkdir(exist_ok=True)
     sources = Path(ctx.repo) / 'bench/micro/apple-matmul'
@@ -22,8 +23,9 @@ def run(ctx, wanted, ready, args, stock):
         struct.pack_into('<f', data, 4 * i, rng.random())
     inputs.write_bytes(data)
     env = dict(os.environ, **ctx.measure.SINGLE_THREAD_ENV)
-    env.update(BENDER_LANES='0', BENDER_NO_PROFILE='1', BENDER_JIT='off')
-    results = {'n': n, 'reps': reps, 'inputs_sha256': hashlib.sha256(data).hexdigest(), 'arms': {}}
+    env.update(BENDER_LANES='0', BENDER_NO_PROFILE='1', BENDER_JIT='off', BENDER_NUM_THREADS=str(threads))
+    results = {'n': n, 'reps': reps, 'threads': threads,
+               'inputs_sha256': hashlib.sha256(data).hexdigest(), 'arms': {}}
     arms = results['arms']
 
     def execute(name, command, build=False):
@@ -56,7 +58,7 @@ def run(ctx, wanted, ready, args, stock):
                 return False
         return True
 
-    suffix = [str(n), str(reps), str(inputs)]
+    suffix = [str(n), str(reps), str(inputs), str(threads)]
     if 'julia' in ready:
         execute('julia', [ready['julia'][0][0], '--startup-file=no', str(sources / 'julia.jl'), *suffix])
     else:
@@ -85,7 +87,8 @@ def run(ctx, wanted, ready, args, stock):
     stock_julia = stock.get('analysis', {}).get('median_ms', {}).get('julia', {}).get('matrix_multiply')
     text = ['## Apple matrix multiplication companion', '',
             f'{n}×{n}, same Float32 operands; {reps} warm calls in one process per arm. '
-            'Ratios use Julia CPU Float32 prebuilt (not Julia GPU, and transfer boundaries differ).',
+            f'CPU arms use {threads} worker(s). Ratios use Julia CPU Float32 prebuilt '
+            '(not Julia GPU, and transfer boundaries differ).',
             'Julia stock Float64 generate + multiply: ' + (f'{stock_julia:.3f} ms (separate workload).' if stock_julia else 'not run.'), '',
             '| Backend | Boundary / status | Warm median ms | / Julia CPU f32 | Max scaled error |',
             '|---|---|---:|---:|---:|']
