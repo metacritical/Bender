@@ -54,8 +54,9 @@ can share immutable code, not VM frames. A foreign definition must pass the
 same bytecode and input guards. The default tier compiles leaves and leaves
 installed AOT executors alone. The separate, opt-in loop pilot
 (`make DIRECT_JIT_LOOPS=1`, then `BENDER_JIT_LOOPS=1`) can enter a bounded
-arithmetic block on a taken backedge after its original poll. The loop pilot
-still uses the 256-entry threshold.
+arithmetic block on a taken backedge after its original poll. On macOS
+ARM64 it also compiles verified counted reductions such as the stock
+pi-sum inner loop. The loop pilot still uses the 256-entry threshold.
 [Full execution contract](internals/auto-jit.md) ·
 [Matched timings](../bench/micro/desktop-jit/backend-screen.md)
 

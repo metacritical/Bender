@@ -5,9 +5,17 @@
 BENDER_API void bender_auto_jit_bind_loop(int (*)(BenderFuncDef *, Bender *),
                                          int (*)(const uint32_t *, unsigned, unsigned, Bender *));
 static uint64_t aj_loop_entries, aj_loop_ops;
+#ifdef BENDER_AUTO_JIT_MAC
+#include <bender-jit-counted.h>
+#endif
 static void aj_loop_report(void) {
     fprintf(stderr, "direct-loop: entries=%llu ops=%llu\n",
             (unsigned long long)AJ_READ(aj_loop_entries), (unsigned long long)AJ_READ(aj_loop_ops));
+#ifdef BENDER_AUTO_JIT_MAC
+    fprintf(stderr, "direct-counted: entries=%llu iterations=%llu\n",
+            (unsigned long long)AJ_READ(aj_counted_entries),
+            (unsigned long long)AJ_READ(aj_counted_iterations));
+#endif
 }
 static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,
                                                      unsigned slots, Bender *frame, unsigned id) {
@@ -29,6 +37,10 @@ static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, uns
     return n >= 16 && aj_prepare(target, n, slots, slots, frame, 1, id);
 }
 static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
+#ifdef BENDER_AUTO_JIT_MAC
+    if (distance >= 5 && (target[0] & 255u) == JOP_LESS_THAN)
+        return aj_counted_loop(target, distance, slots, frame);
+#endif
     if (distance < 16 || slots > 8) return 0;
     /* Select a slot without scanning the block. A collision can only cost
      * admission: the complete words and exit boundary must still match. */

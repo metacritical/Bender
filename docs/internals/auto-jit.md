@@ -245,6 +245,43 @@ native blocks, **−14.30%** instructions, +0.14% peak RSS. Receipts:
 off-build overhead and end-to-end gains remain to be measured. The probe
 does not compile a whole control-flow graph or skip VM polls.
 
+### Counted reductions on macOS ARM64
+
+The same opt-in recognizes a head-tested counted reduction from the
+original bytecode. It requires positive integral counter and bound live-ins
+up to 2^20, an invariant bound, one final `+1` counter update, one sum
+recurrence, and locally defined bounded terms. It can lower integer
+literals, exact integer products and division with a proven positive
+integer divisor, then add the term in the VM's FP order. No source name,
+function call count, PGO sample, or asserted type authorizes the lowering.
+The stock `pisum` inner loop qualifies at its taken backedge.
+
+There is one additional bounded, immutable counted plan. Admission uses
+256 qualifying backedges and matches every word from the comparison
+through the latch on entry. The machine code runs at most 128 iterations
+per entry, checking the original interrupt and quantum conditions on
+every internal latch and debiting only successful latches. It publishes
+every written slot, including the comparison result, before returning to
+the original final or interrupting latch. The VM executes that latch and
+owns suspension, debugger and AOT behavior. With full profiling active
+the VM runs the original loop, so its existing per-PC edge evidence remains
+available for ranking future coverage work.
+
+In the AI-run eight-pair M2 Pro screen, the unchanged `pisum` kernel
+executed 4,999,245 of 5,000,000 inner iterations natively after warm-up
+and returned `0x1.a513d881ef17ap+0` in both modes. Median warm time was
+43.468 ms off / 5.118 ms on. Median paired process instructions fell
+88.69%, with peak RSS up 0.83%. Built-in PGO observed the original latch
+at PC 14 with the JIT suppressed. All 11 extended check-size outputs
+matched, but none used a counted plan. These are local diagnostics of
+the opt-in, with no quiet-host or whole-language claim.
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit test-direct-jit-loop test-direct-jit-counted </dev/null
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-counted \
+  ARGS='--pairs 8 --out build/counted-pi-fresh' </dev/null
+```
+
 With `BENDER_JIT_REPORT=1` an auto launcher prints successful compilations, native
 entries, input guard misses, and platform denial at process exit. A strict
 no-JIT artifact has no such reporter.
