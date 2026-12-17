@@ -15,6 +15,12 @@ static void aj_loop_report(void) {
     fprintf(stderr, "direct-counted: entries=%llu iterations=%llu\n",
             (unsigned long long)AJ_READ(aj_counted_entries),
             (unsigned long long)AJ_READ(aj_counted_iterations));
+    fprintf(stderr, "direct-scalar: entries=%llu iterations=%llu\n",
+            (unsigned long long)AJ_READ(aj_scalar_entries),
+            (unsigned long long)AJ_READ(aj_scalar_iterations));
+    fprintf(stderr, "direct-fill: entries=%llu iterations=%llu\n",
+            (unsigned long long)AJ_READ(aj_fill_entries),
+            (unsigned long long)AJ_READ(aj_fill_iterations));
 #endif
 }
 static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,
@@ -38,7 +44,8 @@ static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, uns
 }
 static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
 #ifdef BENDER_AUTO_JIT_MAC
-    if (distance >= 5 && (target[0] & 255u) == JOP_LESS_THAN)
+    unsigned head = target[0] & 255u;
+    if (distance >= 5 && (head == JOP_LESS_THAN || head == JOP_LESS_THAN_IMMEDIATE))
         return aj_counted_loop(target, distance, slots, frame);
 #endif
     if (distance < 16 || slots > 8) return 0;

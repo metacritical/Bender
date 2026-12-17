@@ -29,7 +29,7 @@ static void compare(const AJCountedPlan *plan, unsigned trips, unsigned done,
     int32_t before = remaining;
     BenderNativePollView view = {&suspend, &enabled, &remaining};
     assert(!feclearexcept(FE_ALL_EXCEPT));
-    assert(plan->run(frame, trips, &view) == trips - done);
+    assert(plan->run(frame, trips, &view, NULL, 0) == trips - done);
     int flags = fetestexcept(FE_ALL_EXCEPT);
     assert(remaining == before - (enabled ? (int32_t)done - 1 : 0));
     assert(!feclearexcept(FE_ALL_EXCEPT));

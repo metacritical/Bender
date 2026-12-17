@@ -229,24 +229,50 @@ static inline int bj_leaf_head(uint32_t op) {
 #define BJ_NO_PENDING_AOT 1
 #endif
 #if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
+#define BJ_MIN_LOOP_DELTA (-5)
+static inline int bj_reduction_word(uint32_t word) {
+    switch (word & 255u) {
+        case JOP_ADD: case JOP_ADD_NUM: case JOP_ADD_IMMEDIATE:
+        case JOP_MULTIPLY: case JOP_MULTIPLY_NUM:
+        case JOP_DIVIDE: case JOP_DIVIDE_NUM:
+        case JOP_LOAD_INTEGER:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
-    return delta <= -5 && delta >= -32 && (target[0] & 255u) == JOP_LESS_THAN &&
-           (target[1] & 255u) == JOP_JUMP_IF_NOT && (target[-delta] & 255u) == JOP_JUMP &&
-           (target[-delta - 1] & 255u) == JOP_ADD_IMMEDIATE;
+    if (delta > -5 || delta < -32) return 0;
+    unsigned op = target[0] & 255u;
+    if ((op != JOP_LESS_THAN && op != JOP_LESS_THAN_IMMEDIATE) ||
+        (target[1] & 255u) != JOP_JUMP_IF_NOT || (target[-delta] & 255u) != JOP_JUMP) return 0;
+    if (delta == -5 && op == JOP_LESS_THAN && (target[3] & 255u) == JOP_PUT) {
+#if BENDER_GC_PRESSURE_ORACLE || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+        return 0;
+#else
+        return 1;
+#endif
+    }
+    if ((target[-delta - 1] & 255u) != JOP_ADD_IMMEDIATE) return 0;
+    /* Reject common indexed loops before entering the launcher cache.
+     * These two PCs must be numeric operations in every reduction plan. */
+    return op == JOP_LESS_THAN_IMMEDIATE ||
+           (bj_reduction_word(target[2]) && bj_reduction_word(target[4]));
 }
 #else
+#define BJ_MIN_LOOP_DELTA (-16)
 #define bj_counted_head(target, delta) 0
 #endif
 #define vm_jump_to(offset) do { \
     int32_t delta_ = (offset); \
     pc += delta_; \
-    if ((delta_ <= -16 || bj_counted_head(pc, delta_)) && \
-        bender_vm.auto_jit_loop && BJ_NO_PENDING_AOT && \
+    if (delta_ <= BJ_MIN_LOOP_DELTA && bender_vm.auto_jit_loop && BJ_NO_PENDING_AOT && \
         !func->def->native_code && !bender_vm.profile_table && \
         !bender_vm.sandbox_flags && !bender_native_force_deopt && BJ_NOT_STEPPING && \
         !fiber->stack_overflowed && !(func->gc.flags & BENDER_FUNCFLAG_TRACE) && \
         !(fiber->flags & BENDER_FIBER_BREAKPOINT) && \
-        (((unsigned)func->def->slotcount <= 8 && bj_leaf_head(*pc)) || \
+        ((delta_ <= -16 && (unsigned)func->def->slotcount <= 8 && bj_leaf_head(*pc)) || \
          ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) \
         pc += bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
 } while (0)

@@ -1,0 +1,220 @@
+/* AI-authored ARM64 scalar loop with exits at original VM branches.
+ * Included by bender-jit-counted.h after the common ARM64 helpers. */
+#ifndef BENDER_JIT_SCALAR_LOOP_H
+#define BENDER_JIT_SCALAR_LOOP_H
+
+enum { AJ_SCALAR_EXP = 32, AJ_SCALAR_EXITS = 2 };
+#define AJ_SCALAR_LIMIT UINT64_C(0x41f0000000000000)
+
+typedef struct {
+    uint32_t *branch;
+    uint64_t dirty, boolean, truth;
+    unsigned pc, cc;
+} AJScalarExit;
+
+typedef struct {
+    AJCountedProof homes;
+    unsigned exp[AJ_COUNTED_SLOTS];
+    uint64_t boolean, truth;
+    AJScalarExit exits[AJ_SCALAR_EXITS];
+    unsigned exit_count;
+} AJScalarProof;
+
+static unsigned aj_scalar_read(AJScalarProof *p, unsigned slot, unsigned slots) {
+    if (slot >= slots) return 0;
+    uint64_t bit = UINT64_C(1) << slot;
+    if (p->boolean & bit) return 0;
+    if (!(p->homes.dirty & bit)) {
+        p->homes.loaded |= bit;
+        p->exp[slot] = AJ_SCALAR_EXP;
+    }
+    return aj_counted_home(&p->homes, slot);
+}
+
+static void aj_scalar_int(uint32_t **out, unsigned dst, unsigned imm16) {
+    *(*out)++ = imm16 < 32768 ? 0x52800009u | (imm16 << 5) :
+                0x12800009u | ((65535u - imm16) << 5);      /* mov w9,#imm */
+    *(*out)++ = 0x1e620120u | dst;                         /* scvtf Ddst,w9 */
+}
+
+/* Admit the head test and at most one more test. The continuing path either
+ * falls through or skips a single forward jmp out of the loop. The side exit
+ * publishes the comparison and returns to the unexecuted conditional. */
+static unsigned aj_scalar_test(AJScalarProof *p, uint32_t **out, const uint32_t *w,
+                               unsigned pc, unsigned n, unsigned slots) {
+    uint32_t word = w[pc], op = word & 255u, dst = (word >> 8) & 255u;
+    unsigned left = (word >> 16) & 255u, right = word >> 24;
+    if (dst >= slots || pc + 1 >= n || p->exit_count == AJ_SCALAR_EXITS) return 0;
+    uint32_t branch = w[pc + 1];
+    unsigned delta = branch >> 16;
+    if ((branch & 65535u) != (JOP_JUMP_IF_NOT | (dst << 8)) || delta >= 32768) return 0;
+    unsigned next = pc + 2, to = pc + 1 + delta;
+    int truth = to > n;
+    if (!truth) {
+        if (to != pc + 3 || to >= n || (w[next] & 255u) != JOP_JUMP ||
+            (w[next] >> 8) >= 0x800000u || next + (w[next] >> 8) <= n) return 0;
+        next = to;
+    }
+    unsigned l = aj_scalar_read(p, left, slots);
+    if (!l) return 0;
+    aj_scalar_int(out, 24, (right >= 128 ? 65280u : 0u) | right);
+    *(*out)++ = 0x1e602000u | (24u << 16) | ((l - 1) << 5); /* fcmp Dl,d24 */
+    /* Both operands are finite. ARM conditions LT/GE and GT/LE invert. */
+    unsigned cc = op == JOP_LESS_THAN_IMMEDIATE ? 11u : 12u;
+    uint64_t bit = UINT64_C(1) << dst;
+    p->homes.dirty |= bit;
+    p->boolean |= bit;
+    AJScalarExit *exit = &p->exits[p->exit_count++];
+    *exit = (AJScalarExit){.branch = (*out)++, .dirty = p->homes.dirty, .boolean = p->boolean,
+        .truth = truth ? p->truth & ~bit : p->truth | bit, .pc = pc + 1, .cc = cc ^ (unsigned)truth};
+    p->truth = truth ? p->truth | bit : p->truth & ~bit;
+    return next;
+}
+
+static unsigned aj_scalar_assign(AJScalarProof *p, uint32_t **out, uint32_t word, unsigned slots) {
+    unsigned op = word & 255u, dst = (word >> 8) & 255u;
+    unsigned left = (word >> 16) & 255u, right = word >> 24;
+    if (dst >= slots) return 0;
+    unsigned d = aj_counted_home(&p->homes, dst);
+    if (!d) return 0;
+    unsigned bound = 15;
+    if (op == JOP_LOAD_INTEGER) {
+        aj_scalar_int(out, d - 1, word >> 16);
+    } else if (op == JOP_MOVE_NEAR) {
+        unsigned l = aj_scalar_read(p, word >> 16, slots);
+        if (!l) return 0;
+        bound = p->exp[left];
+        *(*out)++ = 0x1e604000u | ((l - 1) << 5) | (d - 1); /* fmov Ddst,Dl */
+    } else {
+        unsigned math;
+        int immediate = 0;
+        switch (op) {
+            case JOP_ADD: case JOP_ADD_NUM: math = AJ_ADD; break;
+            case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: math = AJ_SUB; break;
+            case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: math = AJ_MUL; break;
+            case JOP_ADD_IMMEDIATE: math = AJ_ADD; immediate = 1; break;
+            default: return 0;
+        }
+        unsigned l = aj_scalar_read(p, left, slots);
+        unsigned r = immediate ? 0 : aj_scalar_read(p, right, slots);
+        if (!l || (!immediate && !r)) return 0;
+        unsigned a = p->exp[left], b = immediate ? 7 : p->exp[right];
+        bound = math == AJ_MUL ? a + b : 1 + (a > b ? a : b);
+        if (bound > 1023) return 0;
+        /* The shared immediate emitter uses D16, which can hold a live
+         * loop slot here. Materialize the immediate in our spare D24. */
+        if (immediate) aj_scalar_int(out, 24, (right >= 128 ? 65280u : 0u) | right);
+        aj_math(out, math, d - 1, l - 1, immediate ? 24 : r - 1, 0);
+    }
+    uint64_t bit = UINT64_C(1) << dst;
+    p->homes.dirty |= bit;
+    p->boolean &= ~bit;
+    p->truth &= ~bit;
+    p->exp[dst] = bound;
+    return 1;
+}
+
+static void aj_scalar_store(uint32_t **out, const AJCountedProof *p,
+                            uint64_t dirty, uint64_t boolean, uint64_t truth) {
+    for (uint64_t bits = dirty; bits; bits &= bits - 1) {
+        unsigned s = (unsigned)__builtin_ctzll(bits);
+        uint64_t bit = UINT64_C(1) << s;
+        if (boolean & bit) {
+            unsigned tag = (unsigned)(bender_nanbox_tag(BENDER_BOOLEAN) >> 48);
+            /* Boolean tag occupies the high 17 bits; preserve the low tag bit. */
+            const unsigned low = (unsigned)((bender_nanbox_tag(BENDER_BOOLEAN) >> 32) & 65535u);
+            *(*out)++ = 0xd2e0000du | (tag << 5);           /* movz x13,tag,lsl #48 */
+            if (low) *(*out)++ = 0xf2c0000du | (low << 5); /* movk x13,low,lsl #32 */
+            if (truth & bit) *(*out)++ = 0xb24001adu;        /* orr x13,x13,#1 */
+            *(*out)++ = 0xf900000du | (s << 10);            /* str x13,[x0,#s*8] */
+        } else {
+            aj_counted_slot(out, s, p->home[s] - 1, 1);
+        }
+    }
+}
+
+static void aj_scalar_write_exit(uint32_t **out, const AJCountedProof *p, AJScalarExit exit) {
+    aj_scalar_store(out, p, exit.dirty, exit.boolean, exit.truth);
+    /* Return completed iterations in bits 8+ and the original PC offset
+     * in bits 0..7. A partial iteration is represented by its frame/PC. */
+    *(*out)++ = 0x4b010040u;                               /* sub w0,w2,w1 */
+    *(*out)++ = 0x53185c00u;                               /* lsl w0,w0,#8 */
+    *(*out)++ = 0x11000000u | (exit.pc << 10);              /* add w0,w0,#pc */
+    *(*out)++ = 0xd65f03c0u;                               /* ret */
+}
+
+static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *code) {
+    unsigned n = plan->distance, slots = plan->slots;
+    if ((w[0] & 255u) != JOP_LESS_THAN_IMMEDIATE ||
+        w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
+    uint32_t body[4 * AJ_OPS], *p = body;
+    AJScalarProof proof = {0};
+    for (unsigned pc = 0; pc < n;) {
+        unsigned op = w[pc] & 255u;
+        if (op == JOP_LESS_THAN_IMMEDIATE || op == JOP_GREATER_THAN_IMMEDIATE) {
+            pc = aj_scalar_test(&proof, &p, w, pc, n, slots);
+            if (!pc) return 0;
+        } else if (!aj_scalar_assign(&proof, &p, w[pc++], slots)) {
+            return 0;
+        }
+    }
+    const AJCountedProof *homes = &proof.homes;
+    if (homes->loaded & proof.boolean) return 0;
+    plan->inputs = homes->loaded;
+
+    uint32_t *out = code;
+    aj_counted_poll_view(&out);
+    *out++ = 0x2a0103e2u;                                  /* mov w2,w1 */
+    *out++ = 0xd2f07c0eu;                                  /* movz x14,#0x83e0,lsl #48 */
+    for (uint64_t bits = homes->loaded; bits; bits &= bits - 1) {
+        unsigned s = (unsigned)__builtin_ctzll(bits);
+        aj_counted_slot(&out, s, homes->home[s] - 1, 0);
+    }
+    uint32_t *start = out;
+    memcpy(out, body, (size_t)(p - body) * sizeof(*p));
+    out += p - body;
+    *out++ = 0x71000421u;                                  /* subs w1,w1,#1 */
+    uint32_t *finished = out++;
+    uint32_t *guards[AJ_COUNTED_REGS];
+    unsigned guard_count = 0;
+    for (uint64_t bits = homes->loaded & homes->dirty; bits; bits &= bits - 1) {
+        unsigned s = (unsigned)__builtin_ctzll(bits);
+        if (proof.exp[s] <= AJ_SCALAR_EXP) continue;
+        *out++ = 0x9e66000du | ((homes->home[s] - 1) << 5);  /* fmov x13,Ds */
+        *out++ = 0xeb0d05dfu;                              /* cmp x14,x13,lsl #1 */
+        guards[guard_count++] = out++;
+    }
+    aj_counted_poll(&out, start);
+    aj_counted_patch(finished, out, 0x54000000u);            /* b.eq */
+    for (unsigned i = 0; i < guard_count; ++i) {
+        aj_counted_patch(guards[i], out, 0x54000003u);       /* b.lo */
+    }
+    aj_scalar_write_exit(&out, homes, (AJScalarExit){
+        .dirty = homes->dirty, .boolean = proof.boolean, .truth = proof.truth, .pc = n
+    });
+    for (unsigned i = 0; i < proof.exit_count; ++i) {
+        AJScalarExit exit = proof.exits[i];
+        aj_counted_patch(start + (exit.branch - body), out, 0x54000000u | exit.cc);
+        /* A side exit can precede writes made by the last complete
+         * iteration. Those values are resident in registers only after
+         * at least one full iteration. The prefix overwrites its own slots. */
+        uint64_t inherited = homes->dirty & ~exit.dirty;
+        if (inherited) {
+            *out++ = 0x6b02003fu;                          /* cmp w1,w2 */
+            uint32_t *first = out++;
+            aj_scalar_store(&out, homes, inherited, proof.boolean, proof.truth);
+            aj_counted_patch(first, out, 0x54000000u);      /* b.eq */
+        }
+        aj_scalar_write_exit(&out, homes, exit);
+    }
+    return (int)(out - code);
+}
+
+static unsigned aj_scalar_guard(const AJCountedPlan *plan, const Bender *frame) {
+    for (uint64_t bits = plan->inputs; bits; bits &= bits - 1) {
+        unsigned s = (unsigned)__builtin_ctzll(bits);
+        if ((frame[s].u64 & UINT64_C(0x7fffffffffffffff)) > AJ_SCALAR_LIMIT) return 0;
+    }
+    return aj_fp_default();
+}
+#endif

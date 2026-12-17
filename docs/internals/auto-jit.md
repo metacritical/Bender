@@ -256,9 +256,11 @@ integer divisor, then add the term in the VM's FP order. No source name,
 function call count, PGO sample, or asserted type authorizes the lowering.
 The stock `pisum` inner loop qualifies at its taken backedge.
 
-There is one additional bounded, immutable counted plan. Admission uses
-256 qualifying backedges and matches every word from the comparison
-through the latch on entry. The machine code runs at most 128 iterations
+The ARM64 loop cache has 16 immutable slots shared by the counted, scalar,
+and overwrite lowerings. Admission uses 256 qualifying backedges per plan.
+Lookup hashes the original words from comparison through latch, then matches
+every word and the frame size. Changing any word requires a separate plan;
+a collision or a full cache cannot authorize changed code. Machine code runs at most 128 iterations
 per entry, checking the original interrupt and quantum conditions on
 every internal latch and debiting only successful latches. It publishes
 every written slot, including the comparison result, before returning to
@@ -268,7 +270,7 @@ the VM runs the original loop, so its existing per-PC edge evidence remains
 available for ranking future coverage work.
 
 In the AI-run eight-pair M2 Pro screen, the unchanged `pisum` kernel
-executed 4,999,245 of 5,000,000 inner iterations natively after warm-up
+executed 4,999,245 of 5,000,000 inner iterations natively in its first call
 and returned `0x1.a513d881ef17ap+0` in both modes. Median warm time was
 43.468 ms off / 5.118 ms on. Median paired process instructions fell
 88.69%, with peak RSS up 0.83%. Built-in PGO observed the original latch
@@ -281,6 +283,30 @@ make -j4 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit test-direct-jit-l
 make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-counted \
   ARGS='--pairs 8 --out build/counted-pi-fresh' </dev/null
 ```
+
+### Scalar exits and in-range overwrites on macOS ARM64
+
+The scalar lowering handles the immediate-bound loops in the stock micro
+and Benchmarks Game Mandelbrot programs. It guards finite live-ins within
+±2^32, proves the exponent bound of every intermediate, and rechecks any
+carried value that can leave that input range before taking another native
+iteration. It executes adds, subtracts, and multiplies individually in VM
+order. An early exit publishes the comparison and returns to the original
+conditional instruction. Slots written only in the preceding complete
+iteration are also published when the exit is partway through the next one.
+
+The overwrite lowering handles the five-opcode in-range literal write
+loop used by `nsieve` and the zero-fill loop in the explicit matrix kernel.
+The receiver is checked on each entry, along with the integral index,
+positive stride, and exclusive bound. Only existing array slots or
+existing owned buffer bytes are written. Neither store can grow the object
+or introduce a GC reference. The guard defers to the original PUT whenever
+its collection gate would fire. The unchanged pressure makes that guard
+valid until the next VM poll. Both lowerings leave an interrupting or final
+latch to the VM and never retain a pointer into a frame or heap object.
+
+See [benchmark coverage](../recovery/jit-loop-coverage.md) for the census,
+measurements, remaining hot PCs, and rerun commands.
 
 With `BENDER_JIT_REPORT=1` an auto launcher prints successful compilations, native
 entries, input guard misses, and platform denial at process exit. A strict

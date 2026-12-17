@@ -1,0 +1,43 @@
+# AI-authored PGO census driver. Keep the live definitions until disassembly
+# so a sampled edge is labeled with its actual opcode and destination PC.
+(def [driver source & args] (dyn :args))
+(defn save-profile []
+  (def profile (debug/profile-stop))
+  (def report (file/open (os/getenv "LOOP_PROFILE_OUT") :wb))
+  (eachp [_ row] profile
+    (when-let [func (get row :func)]
+      (def d (disasm func))
+      (def code (d :bytecode))
+      (def edges (row :edges))
+      (def line (get-in d [:sourcemap 0 0] 0))
+      (def name (or (d :name) "<anonymous>"))
+      (file/write report (string/format "calls\t%s\t%d\t%s\t%d\n"
+                        (d :source) line name (get row :calls 0)))
+      (for pc 0 (length code)
+        (def insn (code pc))
+        (def delta (case (insn 0)
+                     'jmp (insn 1)
+                     'jmpif (insn 2)
+                     'jmpno (insn 2)
+                     'jmpni (insn 2)
+                     'jmpnn (insn 2)
+                     0))
+        (when (< delta 0)
+          (def count (get edges (+ 1 (* 2 pc)) 0))
+          (def target (+ pc delta))
+          (def ops (map first (slice code target (+ pc 1))))
+          (file/write report (string/format "edge\t%s\t%d\t%s\t%d\t%d\t%d\t%s\n"
+                             (d :source) line name pc target count (string/join ops ",")))))))
+  (file/close report))
+
+(def env (make-env))
+(put env :args @[source ;args])
+(put env 'os/exit @{:value (fn [code]
+                            (save-profile)
+                            (os/exit code))})
+(debug/profile-start)
+(dofile source :env env :exit true)
+(when-let [main (module/value env 'main true)]
+  (def f (fiber/new (fn [] (main source ;args)) :y env))
+  (while (fiber/can-resume? f) (resume f)))
+(save-profile)

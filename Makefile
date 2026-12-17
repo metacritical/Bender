@@ -288,7 +288,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-loop.h src/include/bender-jit-counted.h src/include/bender-jit-c-leaf.h
+BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-loop.h src/include/bender-jit-counted.h src/include/bender-jit-scalar-loop.h src/include/bender-jit-fill-loop.h src/include/bender-jit-c-leaf.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h src/include/bender-native-gc-gate.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
@@ -629,6 +629,12 @@ build/bender-jit-loop.h: src/include/bender-jit-loop.h
 	cp $< $@
 
 build/bender-jit-counted.h: src/include/bender-jit-counted.h
+	cp $< $@
+
+build/bender-jit-scalar-loop.h: src/include/bender-jit-scalar-loop.h
+	cp $< $@
+
+build/bender-jit-fill-loop.h: src/include/bender-jit-fill-loop.h
 	cp $< $@
 
 build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
@@ -2366,7 +2372,7 @@ test-native-private-call: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-private-call.sh
 
-.PHONY: test-direct-jit test-direct-jit-i386 test-direct-jit-loop test-direct-jit-counted
+.PHONY: test-direct-jit test-direct-jit-i386 test-direct-jit-loop test-direct-jit-counted test-direct-jit-regions
 # With a fresh build, use `make -j2 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=0 test-direct-jit-loop`
 # to exercise debugger admission in the direct JIT without the AOT executor.
 test-direct-jit-loop: $(BENDER_TARGET)
@@ -2376,6 +2382,10 @@ test-direct-jit-loop: $(BENDER_TARGET)
 test-direct-jit-counted: $(BENDER_TARGET)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	$(PYTHON) -B bench/micro/pi-sum/direct-loop.py $(ARGS)
+
+test-direct-jit-regions: $(BENDER_TARGET)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(PYTHON) -B test/direct-jit-regions.py $(ARGS)
 
 test-direct-jit: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	CC="$(HOSTCC)" $(PYTHON) -B test/auto-jit-policy.py

@@ -68,7 +68,9 @@ def main(out, linked_only):
     check_linked_policy(out, cc, call)
     if linked_only:
         return
-    for case in ["test-auto-jit", "test-auto-jit-race", "test-direct-loop", "test-direct-counted"]:
+    cases = ["test-auto-jit", "test-auto-jit-race", "test-direct-loop", "test-direct-counted",
+             "test-direct-loop-regions"]
+    for case in cases:
         call([*cc, "-O2", "-std=c99", "-ffp-contract=off", "-frounding-math",
               "-Isrc/include", "-Isrc/conf", f"test/c/{case}.c", "build/libbender.a",
               "-lm", "-lpthread", "-ldl", "-o", out / case])
