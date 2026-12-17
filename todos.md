@@ -126,9 +126,11 @@ Need a slice of another cluster (do the minimal local version inside the Goose w
 
 - [~] Indexed-reduction source JIT at `5801c6b68`: the
   [independent review](docs/recovery/source-jit-indexed-review.md) identified
-  missing boundary evidence and a runtime divide-mode mismatch. A follow-up
-  candidate adds the guard and focused tests; independent re-review and full
-  integrated qualification remain pending.
+  missing boundary evidence and a runtime divide-mode mismatch. The corrected
+  opt-in candidate through `c7c15beec` passed independent re-review and the
+  full, GC-verified, focused, installed AOT and callgraph-golden gates.
+  General indexed/call lowering and mixed-image/real asynchronous interruption
+  tests remain follow-ups.
 
 Static facts (handoff for a separate agent: `docs/internals/static-analysis-handoff.md`):
 - [~] S1. Whole-program control-flow analysis (`docs/internals/static-analysis-design.md`).

@@ -68,6 +68,38 @@ reported zero entries. This experiment does not establish CPU parity
 across workloads or widen eligibility to tvecs, arbitrary helper calls,
 or aliased stores.
 
+## Matched multilingual CPU screen
+
+A later AI-run screen at candidate `5801c6b68` used fresh processes on
+the same Apple M2 Pro. The first two of five launches per arm were
+discarded and the following three were timed; the two discarded launches
+are not persisted PGO training for the source JIT. Every one of the 65
+launches matched the expected output. These are whole-process medians,
+not a quiet-host qualification or the same runs as the earlier panel.
+
+| Arm | N=600 process ms | N=5500 process ms |
+|---|---:|---:|
+| Bender indexed JIT (opt-in) | 40.041 | 2,184.258 |
+| Bender native AOT | 25.386 | 1,289.700 |
+| Julia | 308.697 | 1,749.443 |
+| SBCL | 40.202 | 1,454.003 |
+| C | 17.211 | 1,087.499 |
+| Rust | 17.197 | 1,086.218 |
+| Bender interpreter, JIT off | 780.288 | not run |
+
+Offline build timings were 910.474 ms for Bender AOT, 346.916 ms for C,
+644.632 ms for Rust, and 30.345 ms for SBCL. Full-size indexed native
+iterations were 1,209,779,488 of 1,210,000,000; emission and mapping
+were 0.021 ms in the separate coverage run. These are not measurements of
+the later guard correction or general JIT performance.
+
+The exact AI-authored screen runner, raw receipts, hardware details and
+checksums are retained at
+`~/Bender-Recovery/2026-12-17/source-jit-indexed-5801c6b68/matched-cpu/`.
+Unlike the tracked functional regression below, this historical cross-language
+runner currently depends on that retained artifact and installed Julia,
+SBCL, Rust and Clang.
+
 ## Reproduce
 
 Requires macOS ARM64, Clang, Python 3 and a fresh evidence path:

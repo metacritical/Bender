@@ -46,6 +46,29 @@ measure a startup or JIT phase. The single offline AOT builds took
 812.768 ms for pi sum and 435.352 ms for Mandelbrot.
 [Full method, matching, receipts and rerun command](../bench/results/loop-startup-590193fc0/README.md).
 
+## Later indexed-JIT spectral-norm screen
+
+The older Game table above predates the opt-in indexed-reduction JIT.
+The AI-run candidate `5801c6b68` was measured separately on the same M2
+Pro: two discarded launches, then median of three fresh processes per arm.
+Times include launch and JIT compilation but not offline builds. All 65
+outputs matched. The host was not qualified as quiet, and these results
+must not be paired with the earlier Game table.
+
+| Mode | N=600 ms | N=5500 ms |
+|---|---:|---:|
+| Bender indexed JIT | 40.041 | 2,184.258 |
+| Bender native AOT | 25.386 | 1,289.700 |
+| Julia | 308.697 | 1,749.443 |
+| SBCL | 40.202 | 1,454.003 |
+| C | 17.211 | 1,087.499 |
+| Rust | 17.197 | 1,086.218 |
+| Bender interpreter | 780.288 | not run |
+
+The single Bender AOT build took 910.474 ms offline. This narrowly guarded
+pilot does not read persisted PGO, and this screen does not establish
+general JIT performance. [Details and retained receipts](recovery/source-jit-indexed.md#matched-multilingual-cpu-screen).
+
 ## Current comparison panels
 
 | Report | What is included |
