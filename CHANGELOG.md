@@ -2,6 +2,10 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- AI-authored module naming: import registered libraries such as
+  `bender.clj.core` by dotted name and call bindings as `alias/name`.
+  Registered names do not imply a directory layout; existing file and slash
+  imports still work. Source and AOT use the same prefix rule.
 - AI-authored generational collection (G1 Step 5.4, docs/internals/
   gc-generational-step5-design.md): majors tenure surviving objects into an
   old generation that minors no longer trace, apart from the objects logged

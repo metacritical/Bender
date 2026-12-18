@@ -52,7 +52,7 @@ tables. `(:k obj)` dispatches a method; `(get obj :k)` looks up a key.
 ### Opt into the portable Clojure-style core
 
 ```clojure
-(import bender/clj/core :as clj)
+(import bender.clj.core :as clj)
 
 (def xf (comp (clj/map inc) (clj/filter even?) (clj/take 3)))
 (print (clj/transduce xf (clj/completing +) (clj/range)))  # 12
@@ -78,8 +78,8 @@ This is a same-VM channel. For actors, start with
 ### Multiply tensors and apply a model operation
 
 ```clojure
-(import bender/math/linalg :as la)
-(import bender/ml :as ml)
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
 
 (def a (la/from-array [1 -2 -3 4] 2 2 :dtype :f32))
 (def p (la/matmul a (la/eye 2 :dtype :f32)))
@@ -90,6 +90,10 @@ Run with `build/bender -m "$PWD/lib" examples/quickstart/matrix.ben`.
 [`bender.math.linalg` and `bender.ml`](docs/ml.md) are the public modules.
 CPU is the default; Metal and MPS are explicit Float32 device choices.
 `bender.ui` is importable but reserved: it has no widgets or renderer yet.
+
+Library names use dots; qualified calls use a slash, as in `la/matmul`.
+An import such as `./helper` names a file instead.
+See [modules and calls](docs/module-namespaces.md).
 
 ## How Bender got faster
 

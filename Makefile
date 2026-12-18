@@ -544,7 +544,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
 build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
-build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/boot/module-namespaces.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 

@@ -33,7 +33,7 @@
    :note "Build with the public Bender header and the VM archive. Platform linker flags are in the build guide."})
 
 (def- portable-pane
-  {:src (string "(import bender/clj/core :as clj)\n\n"
+  {:src (string "(import bender.clj.core :as clj)\n\n"
                 "(def xf (comp (clj/map inc)\n"
                 "              (clj/filter even?)\n"
                 "              (clj/take 3)))\n"
@@ -41,8 +41,8 @@
    :caption "a bounded reduction over a lazy source" :result "12"})
 
 (def- ml-pane
-  {:src (string "(import bender/math/linalg :as la)\n"
-                "(import bender/ml :as ml)\n\n"
+  {:src (string "(import bender.math.linalg :as la)\n"
+                "(import bender.ml :as ml)\n\n"
                 "(la/to-array (ml/relu (la/tensor [-1 2 -3])))")
    :caption "a model operation on a CPU tensor" :result "@[0 2 0]"})
 

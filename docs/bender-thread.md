@@ -1,11 +1,11 @@
-# Pipeline macros in `bender/thread`
+# Pipeline macros in `bender.thread`
 
-The AI-authored `bender/thread` module exports four macros. A plain import uses
-the filename as its prefix (`thread/`). None of the four names shadows a
+The AI-authored `bender.thread` library exports four macros. The examples
+use `thread` as the local alias. None of the four names shadows a
 builtin; `thread/new` and `thread/join` still operate on OS threads.
 
 ```clojure
-(import bender/thread)
+(import bender.thread :as thread)
 
 # :enabled can legitimately be false. A missing key yields nil.
 (thread/some-> {:enabled false} (get :enabled) not)  # true
@@ -33,6 +33,5 @@ These macros expand to ordinary bindings, tests and calls. They do not add
 a runtime pipeline object or require a JIT. From a source checkout, use
 `BENDER_PATH="$PWD/lib"` to try the installed import spelling.
 
-**Migration:** Change `clojure/thread` to `bender/thread` in the import.
-Keep any existing `:prefix ""` or `:as` option; call sites need no edits.
-The old path is no longer shipped.
+**Migration:** Use `(import bender.thread :as thread)` to keep existing
+`thread/` call sites. The older `bender/thread` path still loads the same file.

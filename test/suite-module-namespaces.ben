@@ -1,0 +1,23 @@
+# AI-authored regressions for library IDs, paths, caching, and qualified calls.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def syspath (os/realpath "lib"))
+(def fixture (os/realpath "test/fixtures/module-namespace/literal.dots.ben"))
+(with-dyns [*syspath* syspath]
+  (def library (require "bender.clj.core"))
+  (assert (= library (require "bender/clj/core")) "old loader paths share the cache")
+  (assert (= library (require (string syspath "/bender/clj/core.ben"))) "literal paths share the cache")
+  (assert (= (module/find "bender.clj.core") (module/find "bender/clj/core")))
+  (assert (nil? (first (module/find "bender.clj.base"))) "no implicit dotted-path rewrite"))
+
+(assert (= (module/value (require fixture) 'marker) :literal-file))
+(import ./fixtures/module-namespace/literal.dots :as test.data)
+(assert (= test.data/marker :literal-file) "a dotted alias does not need matching directories")
+(assert (= "bender.clj.core/" (module/import-prefix "bender.clj.core")))
+(assert (= "clj/" (module/import-prefix "bender.clj.core" "clj")))
+(assert (= "" (module/import-prefix "bender.clj.core" nil "")))
+(assert (= "literal/" (module/import-prefix "./literal.dots.ben")) "preserve the file-prefix rule")
+(assert (= "core/" (module/import-prefix "bender/clj/core")) "preserve the legacy prefix")
+
+(end-suite)

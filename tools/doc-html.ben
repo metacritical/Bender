@@ -115,7 +115,7 @@
 (defn- item-html [site idx render-doc m item]
   (def id (item-id (item :name)))
   (def refs (see-also idx (item :doc) (item :name)))
-  (string "<section class=\"entry\" id=\"" id "\"><div class=\"entry-head\"><h3><a class=\"anchor\" href=\"#" id "\">" (md/escape (item :name)) "</a></h3>"
+  (string "<section class=\"entry\" id=\"" id "\"><div class=\"entry-head\"><h3><a class=\"anchor\" href=\"#" id "\">" (md/escape (get item :label (item :name))) "</a></h3>"
           "<span class=\"kind k-" (item :kind) "\">" (item :kind) (if (item :private) " (private)" "") "</span></div>"
           "<div class=\"syntax\"><small>SYNTAX</small><pre><code class=\"sig\">" (hl/highlight (or (item :sig) (item :name))) "</code></pre></div>"
           (meta-row site m item)
@@ -141,7 +141,7 @@
                    (string "<p class=\"muted\">" (length items) " names"
                            (if (pos? undocumented) (string ", " undocumented " without documentation") "") ".</p>\n"
                            "<h2>Names</h2><ul class=\"names\">"
-                           (string/join (map |(string "<li><a href=\"#" (item-id ($ :name)) "\"><code>" (md/escape ($ :name)) "</code></a></li>") items))
+                           (string/join (map |(string "<li><a href=\"#" (item-id ($ :name)) "\"><code>" (md/escape (get $ :label ($ :name))) "</code></a></li>") items))
                            "</ul>\n<h2>Reference</h2>\n"
                            (string/join (map |(item-html site idx render-doc m $) items) "\n"))))
         {:kind "module"}))

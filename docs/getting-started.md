@@ -249,5 +249,6 @@ definitions and `--source-url` to link each item to its source line. Run
 - [Design principles](design-principles.md)
 - [Cheat sheet](bender-cheatsheet.md), [portable core](clj-core.md), and [tensors and ML](ml.md)
 - [Records](records.md) and [typed vectors](typed-vectors.md)
-- [Pipeline macros in `bender/thread`](bender-thread.md)
+- [Modules, namespaces, and calls](module-namespaces.md)
+- [Pipeline macros in `bender.thread`](bender-thread.md)
 - [JIT backends and internals](jit.md)

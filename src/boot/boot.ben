@@ -4219,14 +4219,19 @@
     :string (string/has-suffix? x path)
     (x path)))
 
+(each form (parse-all (slurp "src/boot/module-namespaces.ben"))
+  (def thunk (compile form (curenv) "src/boot/module-namespaces.ben"))
+  (if (function? thunk) (thunk) (error (get thunk :error))))
+
 (defn module/find
   ``
-  Try to match a module or path name from the patterns in
+  Resolve an exact registered name in `module/namespaces`, then try the path patterns in
   `module/paths`.  Returns a tuple `[fullpath kind]` where the kind is
   one of `:source`, `:native`, or `:image` if the module is found,
   otherwise a tuple with nil followed by an error message.
   ``
-  [path &opt find-all]
+  [requested &opt find-all]
+  (def path (get module/namespaces requested requested))
   (var ret nil)
   (def mp (dyn *module-paths* module/paths))
   (def all-matches (if find-all @[]))
@@ -4249,7 +4254,7 @@
                          (module/expand-path path t))))
           paths (filter identity (map expander mp))
           str-parts (interpose "\n    " paths)]
-      [nil (string "could not find module " path ":\n    " ;str-parts)])))
+      [nil (string "could not find module " requested ":\n    " ;str-parts)])))
 
 (def module/loading
   `A table, mapping currently loading modules to true. Used to prevent
@@ -4467,17 +4472,13 @@
         :export ep
         :only only} kargs)
   (def newenv (require-1 path args kargs))
-  (def prefix (or
-                (and as (string as "/"))
-                prefix
-                (string (first (string/split "." (last (string/split "/" path)))) "/")))
-  (merge-module env newenv prefix ep only))
+  (merge-module env newenv (module/import-prefix path as prefix) ep only))
 
 (defmacro import
   ``Import a module. First requires the module, and then merges its
   symbols into the current environment, prepending a given prefix as needed.
-  (use the :as or :prefix option to set a prefix). If no prefix is provided,
-  use the name of the module as a prefix. One can also use "`:export true`"
+  (use the :as or :prefix option to set a prefix). Without an override, use
+  the registered namespace or the file's base name. One can also use "`:export true`"
   to re-export the imported symbols. If "`:exit true`" is given as an argument,
   any errors encountered at the top level in the module will cause `(os/exit 1)`
   to be called. Dynamic bindings will NOT be imported. Use :fresh with a truthy

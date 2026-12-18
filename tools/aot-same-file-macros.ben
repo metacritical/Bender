@@ -477,10 +477,8 @@
       (def kargs (try (table ;(tuple/slice f 2)) ([_] @{})))
       (def path (string (f 1)))
       (def modenv (try (with-dyns [:current-file (s :src)] (require path)) ([_] nil)))
-      (def pfx (cond (get kargs :as) (string (get kargs :as) "/")
-                     (get kargs :prefix) (string (get kargs :prefix))
-                     (= 'use (head f)) ""
-                     (string (first (string/split "." (last (string/split "/" path)))) "/")))
+      (def pfx (module/import-prefix path (get kargs :as)
+                  (or (get kargs :prefix) (when (= 'use (head f)) ""))))
       (when (table? modenv)
         (eachp [k e] modenv
           (when (and (symbol? k) (dictionary? e) (not (get e :private)))

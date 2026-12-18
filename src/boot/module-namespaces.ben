@@ -1,0 +1,18 @@
+# AI-authored registry for public library names. Keys are logical IDs;
+# values are opaque inputs to the ordinary module loader, not derived paths.
+
+(def module/namespaces
+  "The registered public library names and their module-loader targets."
+  {"bender.clj.core" "bender/clj/core"
+   "bender.math.linalg" "bender/math/linalg"
+   "bender.ml" "bender/ml"
+   "bender.ui" "bender/ui"
+   "bender.thread" "bender/thread"})
+
+(defn module/import-prefix
+  "Return the binding prefix for import. A registered namespace without an alias uses its full name."
+  [path &opt alias prefix]
+  (or (and alias (string alias "/"))
+      prefix
+      (string (if (get module/namespaces path) path
+                (first (string/split "." (last (string/split "/" path))))) "/")))

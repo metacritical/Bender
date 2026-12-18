@@ -201,13 +201,18 @@
 (def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
 (assert (> (length core-rows) 900) "core search index is populated")
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
-(each [module member] [["bender.clj.core" "transduce"] ["bender.math.linalg" "matmul"] ["bender.ml" "linear"]]
+(each [module alias member] [["bender.clj.core" "clj" "transduce"]
+                            ["bender.math.linalg" "la" "matmul"] ["bender.ml" "ml" "linear"]
+                            ["bender.thread" "thread" "some->"]]
   (def name (string module "/" member))
-  (def index-row (find |(= name ($ 0)) core-rows))
+  (def escaped-name (string/slice (search/json-string name) 1 -2))
+  (def index-row (find |(= escaped-name ($ 0)) core-rows))
   (assert index-row (string "search finds " name))
   (assert (= module (get index-row 2)) (string "search labels " module))
   (def page (string (slurp (string core-dir "/m-" module ".html"))))
-  (assert (contains? page name) (string "public API reference " name)))
+  (assert (contains? page (string ">" (md/escape (string alias "/" member)) "</a>"))
+          (string "API displays the callable binding for " name))
+  (assert (contains? page module) (string "API imports registered namespace " module)))
 (assert (not (find |(contains? ($ 0) "bender.ml/private-") core-rows)) "private ML helpers aren't exported")
 (assert (contains? (string (slurp (string core-dir "/m-bender.ui.html"))) "No widgets, lifecycle, or renderer")
         "UI placeholder is explicitly empty")

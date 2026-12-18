@@ -1,0 +1,2 @@
+# AI-authored witness: dots in file paths remain literal.
+(def marker :literal-file)

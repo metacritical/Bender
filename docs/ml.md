@@ -1,11 +1,10 @@
 # Tensors and machine learning
 
-In Bender source, import `bender.math.linalg` as `bender/math/linalg` and
-`bender.ml` as `bender/ml`:
+Import the registered library names `bender.math.linalg` and `bender.ml`:
 
 ```bender
-(import bender/math/linalg :as la)
-(import bender/ml :as ml)
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
 
 (def a (la/from-array [1 -2 -3 4] 2 2 :dtype :f32))
 (def p (la/matmul a (la/eye 2 :dtype :f32)))
@@ -40,5 +39,5 @@ directly after a normal Make or Meson install.
   private call is not proof of physical ANE execution.
 - **CUDA:** Capability metadata only; there is no CUDA execution backend yet.
 
-UI rendering is separate from compute. `bender.ui` (`bender/ui` in an import)
-is an empty namespace reserved for future widget work.
+UI rendering is separate from compute. `bender.ui` is an empty namespace
+reserved for future widget work.

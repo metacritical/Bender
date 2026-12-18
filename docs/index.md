@@ -18,6 +18,8 @@ directed by the project maintainer.
   REPL, compile to a standalone executable.
 - [Bender cheat sheet](bender-cheatsheet.md): syntax, portable core, deployment,
   and numeric libraries at a glance.
+- [Modules, namespaces, and calls](module-namespaces.md): dotted library names,
+  file imports, and slash-qualified bindings.
 - [Tensors and machine learning](ml.md): public namespaces and device support.
 - [Design principles](design-principles.md): what the project optimises for.
 - Search any function, macro or special form with the box above (press `/`),

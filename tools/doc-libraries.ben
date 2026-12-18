@@ -3,14 +3,16 @@
 (import ./doc-extract :as ex)
 
 (def- libraries
-  [["bender.clj.core" "clj/core" "clj" nil
+  [["bender.clj.core" "clj" nil
      "Opt-in portable core: reused Bender bindings, collection operations, transducers, and syntax macros."]
-   ["bender.math.linalg" "math/linalg" "la" "linalg"
+   ["bender.math.linalg" "la" "linalg"
     "Tensors, linear algebra, and explicit compute devices. The original linalg/ names remain available."]
-   ["bender.ml" "ml" "ml" "ml"
+   ["bender.ml" "ml" "ml"
     "Model operations, losses, optimizers, and training policies. The original ml/ names remain available."]
-   ["bender.ui" "ui" "ui" nil
-    "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
+   ["bender.ui" "ui" nil
+    "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]
+   ["bender.thread" "thread" nil
+    "Optional nil-aware and conditional threading macros."]])
 
 (defn- alias-items [path prefix legacy]
   (def out @[])
@@ -52,6 +54,7 @@
   (def example-name (string alias "/" local-name))
   (merge item
          {:name (string namespace "/" local-name)
+          :label example-name
           :sig (if sig
                  (string/replace-all (string "(" sig-name) (string "(" example-name) sig)
                  example-name)
@@ -61,14 +64,16 @@
   "Reference models for known library sources beside the documentation tree."
   [docs core-items]
   (def legacy (tabseq [item :in core-items] (item :name) item))
-  (seq [[title suffix alias prefix blurb] :in libraries
-        :let [rel (string "lib/bender/" suffix ".ben") path (string docs "/../" rel)]
+  (seq [[title alias prefix blurb] :in libraries
+        :let [target (in module/namespaces title)
+              rel (string "lib/" target ".ben") path (string docs "/../" rel)]
         :when (os/stat path :mode)]
     {:id title :title title :origin :library :doc blurb
-     :overview (string "```bender\n(import bender/" suffix " :as " alias ")\n```")
+     :overview (string "```bender\n(import " title " :as " alias ")\n```\n\n"
+                       "Names below use this alias. A plain import uses `" title "/` instead.")
      :items (->> (cond
                    prefix (alias-items path prefix legacy)
-                   (= suffix "clj/core") (clj-items docs path legacy)
+                   (= title "bender.clj.core") (clj-items docs path legacy)
                    ((ex/source-module path rel) :items))
                  (filter |(not ($ :private)))
                  (map |(under-alias $ title alias)))}))

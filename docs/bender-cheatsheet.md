@@ -106,7 +106,7 @@ condition, and a call in tail position for recursion. No `recur` required.
 - `(deref a)`, not `@a`; `@` introduces mutable literals.
 - Tuples and structs are immutable but aren't persistent trees.
 - `(map f xs)` is eager for ordinary collections. For an always-lazy map,
-  import `bender/clj/core` and use its `map`.
+  import `bender.clj.core` and use its `map`.
 - `&named` uses keywords: `(render "hi" :width 80)`.
 
 ## 02 · Libraries and execution
@@ -117,19 +117,19 @@ hardware libraries, and future UI are separate.
 ### Modules
 
 ```bender
-(import bender/math/linalg :as la)
-(import bender/ml :as ml)
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
 (la/shape (la/eye 2))
 # => [2 2]
 ```
 
-`(import ./helper :as h)` loads a relative module. Add `-m "$PWD/lib"` when
-running library imports from a source checkout.
+Dots name registered libraries; slash qualifies calls: `la/shape`.
+`(import ./helper :as h)` names a file. From a checkout, add `-m "$PWD/lib"`.
 
 ### Lazy sequences
 
 ```bender
-(import bender/clj/core :as clj)
+(import bender.clj.core :as clj)
 (->> (clj/range)
      (clj/map inc)
      (clj/take 4)
@@ -142,7 +142,7 @@ Portable core runs on Bender without a host, UI, or accelerator dependency.
 ### Transducers
 
 ```bender
-(import bender/clj/core :as clj)
+(import bender.clj.core :as clj)
 (def xf (comp (clj/map inc)
               (clj/filter even?)
               (clj/take 3)))
@@ -193,8 +193,8 @@ Fibers can share a same-VM channel. The `proc/` API adds actor mailboxes;
 ### Tensors and ML
 
 ```bender
-(import bender/math/linalg :as la)
-(import bender/ml :as ml)
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
 (la/to-array
   (ml/relu (la/tensor [-1 2 -3])))
 # => @[0 2 0]

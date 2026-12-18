@@ -6,7 +6,7 @@ are missing, and keep host libraries separate. It runs as ordinary Bender in
 source and AOT images and changes no default Bender bindings or reader.
 
 ```bender
-(import bender/clj/core :as clj)
+(import bender.clj.core :as clj)
 
 (clj/vec (clj/take 5 (clj/map inc (clj/range))))
 # [1 2 3 4 5]
@@ -18,6 +18,7 @@ source and AOT images and changes no default Bender bindings or reader.
 
 From the source checkout, use `build/bender --syspath "$PWD/lib" script.ben`.
 An installed Bender can find the module directly.
+See [modules and calls](module-namespaces.md) for the library-name and alias rules.
 
 ## How the extended core is built
 
@@ -58,7 +59,7 @@ nest. The initializer is evaluated once. Defaults follow Bender's eager
 `get` arguments and nil-as-absence rule.
 
 ```bender
-(import bender/clj/core :as clj)
+(import bender.clj.core :as clj)
 (clj/let [[x & tail :as whole] [1 2 3]
           {:strs [label]} {"label" "sample"}]
   [label x (clj/vec tail) whole])
