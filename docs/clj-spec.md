@@ -35,7 +35,8 @@ or an EDN reader. The compiler does not evaluate the input forms.
 - `s/unform` reconstructs the token sequence as a bracket tuple, not its
   original outer array or list type. A Bender struct cannot hold a `nil`
   field; use a tagged value or a non-`nil` sentinel if the grammar needs to
-  capture `nil` by name.
+  capture `nil` by name. Custom `:into` conversions on `s/coll-of` are not
+  automatically reversible.
 - Prefer explicit qualified keywords such as `:example/defn-args` in the
   registry. `::` is not resolved using the importing namespace. Unregistered
   spec names are errors.

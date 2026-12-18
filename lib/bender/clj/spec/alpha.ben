@@ -157,10 +157,27 @@
           :req-un (norm-keywords req-un) :opt-un (norm-keywords opt-un)
           :form "(s/keys)"))
 
-(defn merge "Merge map specs (typically s/keys); every spec must conform." [& specs]
-  (def ss (map specify specs))
-  (struct :op :merge :specs (tuple/slice ss)
-          :form (string "(s/merge" (string/join (map |(string " " (describe-of $)) ss) "") ")")))
+(defn- key-entries [spec]
+  (or (get spec :entries)
+      (array/concat
+        (map |[$ $ true] (get spec :req))
+        (map |[$ (keyword (local-name $)) true] (get spec :req-un))
+        (map |[$ $ false] (get spec :opt))
+        (map |[$ (keyword (local-name $)) false] (get spec :opt-un)))))
+
+(defn merge "Combine s/keys specs. A shared key must use the same spec name." [& specs]
+  (def entries @{})
+  (def order @[])
+  (each node specs
+    (def sub (resolve-spec (specify node)))
+    (assert (= :keys (sub :op)) "s/merge expects s/keys specs")
+    (each [name key required?] (key-entries sub)
+      (def prior (get entries key))
+      (assert (or (nil? prior) (= name (first prior))) "conflicting spec names in s/merge")
+      (unless prior (array/push order key))
+      (put entries key [name key (or required? (get prior 2))])))
+  (struct :op :keys :entries (tuple/slice (map entries order))
+          :form (string "(s/merge" (string/join (map |(string " " (describe-of $)) specs) "") ")")))
 
 (defn spec "Wrap a predicate or spec as a spec." [x] (specify x))
 (defn spec? "True if x is a spec object, a registered name, or a predicate function." [x]
@@ -205,21 +222,9 @@
 (defn- conform-keys [spec value]
   (unless (dictionary? value) (break invalid))
   (var result (map-copy value))
-  (each k (get spec :req)
-    (set result (conform-keys-entry value k k true result))
-    (when (invalid? result) (break invalid)))
-  (unless (invalid? result)
-    (each k (get spec :req-un)
-      (set result (conform-keys-entry value k (keyword (local-name k)) true result))
-      (when (invalid? result) (break invalid))))
-  (unless (invalid? result)
-    (each k (get spec :opt)
-      (set result (conform-keys-entry value k k false result))
-      (when (invalid? result) (break invalid))))
-  (unless (invalid? result)
-    (each k (get spec :opt-un)
-      (set result (conform-keys-entry value k (keyword (local-name k)) false result))
-      (when (invalid? result) (break invalid))))
+  (each [name key required?] (key-entries spec)
+    (set result (conform-keys-entry value name key required? result))
+    (when (invalid? result) (break)))
   (if (invalid? result) invalid
     (if (struct? value) (table/to-struct result) result)))
 
@@ -233,18 +238,6 @@
     (if (or (invalid? ck) (invalid? cv) (nil? ck) (nil? cv) (not= missing (get out ck missing)))
       (set bad true) (put out ck cv)))
   (if bad invalid (table/to-struct out)))
-
-(defn- conform-merge [spec value]
-  (var result nil)
-  (var bad false)
-  (each sub (get spec :specs)
-    (def cv (conform-value sub value))
-    (cond
-      (or (invalid? cv) (not (dictionary? cv))) (set bad true)
-      (nil? result) (set result (map-copy cv))
-      (eachp [k v] cv (put result k v))))
-  (if (or bad (nil? result)) invalid
-    (if (dictionary? value) (if (struct? value) (table/to-struct result) result) result)))
 
 (defn- conform-value [spec value]
   (def resolved (or (resolve-spec spec) spec))
@@ -279,7 +272,6 @@
                        (if (invalid? cv) (set ok false) (array/push out cv)))
                      (if ok (rebuild-seq value out) invalid))))
     :keys (conform-keys resolved value)
-    :merge (conform-merge resolved value)
     invalid))
 
 (defn conform
@@ -324,19 +316,10 @@
                   (table/to-struct out))
     :tuple (rebuild-seq conformed (map unform-value (get resolved :specs) conformed))
     :keys (do (def out (map-copy conformed))
-              (each [full-name map-key required?] (array/concat
-                    (map (fn [k] [k k true]) (get resolved :req))
-                    (map (fn [k] [k (keyword (local-name k)) true]) (get resolved :req-un))
-                    (map (fn [k] [k k false]) (get resolved :opt))
-                    (map (fn [k] [k (keyword (local-name k)) false]) (get resolved :opt-un)))
+              (each [full-name map-key] (key-entries resolved)
                 (def v (get out map-key missing))
                 (unless (= missing v) (put out map-key (unform-value (struct :op :ref :name full-name) v))))
               (if (struct? conformed) (table/to-struct out) out))
-    :merge (do (def out @{})
-               (each sub (get resolved :specs)
-                 (def u (unform-value sub conformed))
-                 (when (dictionary? u) (eachp [k v] u (put out k v))))
-               (if (struct? conformed) (table/to-struct out) out))
     conformed))
 
 (defn- unform-node [spec conformed]
@@ -363,9 +346,9 @@
 
 # --- explain -----------------------------------------------------------------
 
-(defn- ex [spec path pred val in via]
+(defn- ex [spec path pred val in-path via]
   (struct :spec (describe-of spec) :path (tuple/slice path) :pred pred :val val
-          :in (tuple/slice in) :via (tuple/slice via) :reason pred))
+          :in (tuple/slice in-path) :via (tuple/slice via) :reason :predicate))
 
 (defn- regex-explain [spec value path in-path via]
   (def [ok _ why] (regex/run spec value resolve-spec conform-value invalid absent))
@@ -391,11 +374,12 @@
     :nilable (explain-value (get resolved :spec) value path in-path via)
     :coll-of (do (def elems (coll-elements value)) (var failure nil)
                  (for i 0 (length elems)
-                   (def f (explain-value (get resolved :spec) (in elems i) (array/concat path @[i]) @[i] via))
+                   (def f (explain-value (get resolved :spec) (in elems i)
+                                         (array/concat path @[i]) (array/concat in-path @[i]) via))
                    (when f (set failure f) (break)))
                  (or failure (ex resolved path (get resolved :form) value in-path via)))
-    :every (explain-value (struct :op :coll-of :spec (get resolved :spec)) value path in-path via)
-    :set (explain-value (struct :op :coll-of :spec (get resolved :spec)) value path in-path via)
+    :every (explain-value (assoc resolved :op :coll-of) value path in-path via)
+    :set (explain-value (assoc resolved :op :coll-of) value path in-path via)
     :every-kv (do (var failure nil)
                   (eachp [k v] (if (dictionary? value) value {})
                     (def fk (explain-value (get resolved :key-spec) k (array/concat path @[k]) @[k] via))
@@ -409,28 +393,20 @@
                  (when f (set failure f) (break)))
                (or failure (ex resolved path (get resolved :form) value in-path via)))
     :keys (do (var failure nil)
-              (each [full-name map-key required?] (array/concat
-                    (map (fn [k] [k k true]) (get resolved :req))
-                    (map (fn [k] [k (keyword (local-name k)) true]) (get resolved :req-un)))
-                (when (and required? (= missing (get value map-key missing)))
-                  (set failure (ex resolved (array/concat path @[map-key])
-                                   (string "contains key " map-key) value in-path (array/concat via @[full-name])))
-                  (break)))
-              (when (nil? failure)
-                (eachp [k v] (if (dictionary? value) value {})
-                  (def full-name (or (find |(or (= k $) (= (keyword (local-name $)) k))
-                                           (array/concat (map (fn [x] x) (get resolved :req)) (map (fn [x] x) (get resolved :req-un))
-                                                         (map (fn [x] x) (get resolved :opt)) (map (fn [x] x) (get resolved :opt-un))))))
-                  (when full-name
-                    (def f (explain-value (struct :op :ref :name full-name) v
-                                          (array/concat path @[k]) @[k] via))
-                    (when f (set failure f) (break)))))
+              (when (dictionary? value)
+                (each [name key required?] (key-entries resolved)
+                  (def v (get value key missing))
+                  (if (= v missing)
+                    (when required?
+                      (set failure (assoc (ex resolved (array/concat path @[key])
+                                             (string "contains key :" key) value in-path
+                                             (array/concat via @[name]))
+                                          :reason :missing-key)))
+                    (set failure (explain-value (specify name) v
+                                               (array/concat path @[key])
+                                               (array/concat in-path @[key]) via)))
+                  (when failure (break))))
               (or failure (ex resolved path (get resolved :form) value in-path via)))
-    :merge (do (var failure nil)
-               (each sub (get resolved :specs)
-                 (def f (explain-value sub value path in-path via))
-                 (when f (set failure f) (break)))
-               (or failure (ex resolved path (get resolved :form) value in-path via)))
     (ex resolved path (get resolved :form) value in-path via)))
 
 (defn explain-data

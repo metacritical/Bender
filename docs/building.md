@@ -18,6 +18,9 @@ brew install --HEAD metacritical/bender/bender
 bender --version
 ```
 
+If Homebrew asks you to trust the formula, run
+`brew trust --formula metacritical/bender/bender` and retry the install.
+
 The tap is hosted in the [Bender repository](https://github.com/metacritical/Bender/tree/master/Formula).
 It builds the current `master` for your Mac; it does not install a stable
 release or a prebuilt bottle. To update, run `brew update` then
@@ -39,7 +42,8 @@ prefix such as `sh scripts/install-macos.sh "$HOME/.local/bender"` and add
 that prefix's `bin` directory to `PATH`. Add the `export` line to your shell
 startup file (for example `~/.zshrc`) to keep it in future terminals.
 The script builds the checked-out **commit**, ignoring uncommitted files.
-To reproduce an install, check out the desired commit before running it.
+To install the first release specifically, clone with `--branch v1.0.0`,
+or check out `v1.0.0` before running the script.
 To update a clean checkout, run `git pull --ff-only` and rerun the script
 with the same prefix.
 

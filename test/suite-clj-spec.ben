@@ -93,5 +93,10 @@
 (assert (= s/invalid (s/conform (s/merge (s/keys :req-un [:app/name]) (s/keys :opt-un [:app/age])) {:name 'bo :age "old"})) "merge second-spec mismatch")
 (assert (deep= (s/conform (s/merge (s/keys :req-un [:app/name]) (s/keys :opt-un [:app/age])) {:name 'bo :age 3}) {:age 3 :name 'bo}) "merge combines keys specs")
 (assert (deep= (s/conform (s/keys :opt-un [:app/age]) {}) {}) "absent optional keys stay absent")
+(s/def :app/tagged (s/or :symbol symbol? :text string?))
+(def merged (s/merge (s/keys :req-un [:app/tagged]) (s/keys :opt-un [:app/age])))
+(assert (deep= (s/conform merged {:tagged 'bo :age 3}) {:tagged [:symbol 'bo] :age 3}))
+(assert (deep= (s/unform merged (s/conform merged {:tagged 'bo :age 3})) {:tagged 'bo :age 3}))
+(assert (s/explain-data (s/every number? :min-count 2) [1]) "count mismatch has diagnostic data")
 
 (end-suite)

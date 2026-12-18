@@ -38,7 +38,7 @@ jobs=$(sysctl -n hw.ncpu)
 (
     cd "$root/src"
     BENDER_NO_PROFILE=1 make -j"$jobs" install "PREFIX=$prefix" "BENDER_BUILD=\"\\\"$build_id\\\"\"" \
-        NATIVE_EXECUTORS=1 LDCONFIG= </dev/null
+        NATIVE_EXECUTORS=1 LDCONFIG= DESTDIR= </dev/null
 )
 cd "$root"
 "$prefix/bin/bender" --version
