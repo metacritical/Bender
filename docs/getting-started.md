@@ -12,7 +12,7 @@ Make, Meson, and Windows builds. Run `bender --version` to verify the install.
 
 Run `bender` with no arguments for a REPL with line editing and history.
 
-```
+```console
 $ bender
 repl:1:> (+ 1 2 3)
 6

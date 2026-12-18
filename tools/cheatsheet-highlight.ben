@@ -1,0 +1,10 @@
+# AI-authored bridge for the Pandoc print filter; the highlighter is shared
+# with the site. Input is treated as text, never compiled as Bender.
+(import ./doc-highlight :as hl)
+(import ./doc-theme :as theme)
+
+(def lang (get (dyn :args) 1))
+(assert lang "expected a fence language or --css")
+(prin (if (= lang "--css")
+        theme/print-syntax-css
+        (hl/highlight-code lang (file/read stdin :all))))

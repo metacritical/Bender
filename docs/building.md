@@ -114,13 +114,16 @@ the upstream model; use Bender's `bender_*` API and headers for this fork.
 ## Rebuild the printable reference
 
 The [Markdown cheat sheet](bender-cheatsheet.md) is the source of the
-two-page PDF at `docs/bender-cheatsheet.pdf`. The PDF build is optional and needs
-Pandoc 3.12+ and WeasyPrint 65+:
+two-page PDF at `docs/bender-cheatsheet.pdf`. It uses the same syntax colors as
+the documentation site. The optional PDF build needs Bender, Pandoc 3.12+,
+and WeasyPrint 65+:
 
 ```sh
 make cheatsheet
 ```
 
+On macOS with Swift and PDFKit, `make test-cheatsheet` regenerates a scratch PDF
+and checks the page count and syntax colors.
 Markdown examples are checked by `test/suite-quickstart-docs.ben` as part
 of `make test`; that test does not require Pandoc or WeasyPrint.
 
@@ -129,6 +132,10 @@ of `make test`; that test does not require Pandoc or WeasyPrint.
 `make docs DOCS_OUT=build/site` builds the
 [Bender documentation site](https://selfdotsend.com/Bender/) locally.
 `make test-bender-doc` verifies pages, links, search, and downloads.
+Use language tags for code fences (`bender`, `c`, `sh`, etc.). Use `console`
+for a transcript with `$` and Bender REPL prompts, and `text` for raw logs
+or diagrams that should not be tokenized. Source and result panes, the API
+reference, and the printable cheat sheet share the same syntax palette.
 GitHub Pages publishes the generated `build/site` from the `master` workflow.
 The deployed site uses existing benchmark reports and the checked-in PDF:
 publishing the docs does not rerun benchmarks or rebuild the PDF.

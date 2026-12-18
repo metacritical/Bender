@@ -8,11 +8,25 @@
 
 (import ./doc-mascot :as mascot)
 
+(def- light-tokens
+  "--t-com:#506575;--t-str:#16652b;--t-num:#814d00;--t-kwd:#006279;--t-special:#b3221a;--t-kw:#943900;--t-sym:#13242f;--t-paren:#506575;--t-type:#006279;--t-pre:#6b3aac;--t-fn:#1849bd;--t-decl:#793397;--t-ns:#096356;--t-lit:#9c2464;--t-op:#3b566b")
+
 (def- palette
+  (string
+    ```:root{color-scheme:dark;--bg:#0a1a24;--bg2:#0e2230;--card:#12293a;--line:#26475a;--fg:#f4f7f9;--muted:#a9bcc8;--accent:#ff5c50;--accent-bg:#d92d20;--accent-fg:#ffffff;--yellow:#ffd23f;--cyan:#7df9ff;--steel:#9aa3ab;--code-bg:#07141c;--res-bg:#0d2230;--shadow:0 10px 30px rgba(0,0,0,.45);--t-com:#8ca4b3;--t-str:#a5e89a;--t-num:#ffd23f;--t-kwd:#7df9ff;--t-special:#ff8a80;--t-kw:#ffb86b;--t-sym:#e8eef2;--t-paren:#8ca4b3;--t-type:#7df9ff;--t-pre:#d2a8ff;--t-fn:#8db7ff;--t-decl:#e9a8ff;--t-ns:#88d7bf;--t-lit:#f3a9d1;--t-op:#a9bcc8}
+:root[data-theme=light]{color-scheme:light;--bg:#f7f9fb;--bg2:#eaf0f4;--card:#ffffff;--line:#cfdbe3;--fg:#0b1a24;--muted:#465b69;--accent:#c4231a;--accent-bg:#c4231a;--accent-fg:#ffffff;--yellow:#7a5800;--cyan:#006879;--steel:#5d6770;--code-bg:#f0f4f7;--res-bg:#e5ecf1;--shadow:0 8px 24px rgba(10,26,36,.12);```
+    light-tokens "}\n"))
+
+(def- syntax-rules
   ```
-:root{color-scheme:dark;--bg:#0a1a24;--bg2:#0e2230;--card:#12293a;--line:#26475a;--fg:#f4f7f9;--muted:#a9bcc8;--accent:#ff5c50;--accent-bg:#d92d20;--accent-fg:#ffffff;--yellow:#ffd23f;--cyan:#7df9ff;--steel:#9aa3ab;--code-bg:#07141c;--res-bg:#0d2230;--shadow:0 10px 30px rgba(0,0,0,.45);--t-com:#8ca4b3;--t-str:#a5e89a;--t-num:#ffd23f;--t-kwd:#7df9ff;--t-special:#ff8a80;--t-kw:#ffb86b;--t-sym:#e8eef2;--t-paren:#8ca4b3;--t-type:#7df9ff;--t-pre:#d2a8ff}
-:root[data-theme=light]{color-scheme:light;--bg:#f7f9fb;--bg2:#eaf0f4;--card:#ffffff;--line:#cfdbe3;--fg:#0b1a24;--muted:#465b69;--accent:#c4231a;--accent-bg:#c4231a;--accent-fg:#ffffff;--yellow:#7a5800;--cyan:#006879;--steel:#5d6770;--code-bg:#f0f4f7;--res-bg:#e5ecf1;--shadow:0 8px 24px rgba(10,26,36,.12);--t-com:#566b79;--t-str:#17702f;--t-num:#8a5400;--t-kwd:#00667a;--t-special:#b3221a;--t-kw:#9a3b00;--t-sym:#13242f;--t-paren:#566b79;--t-type:#00667a;--t-pre:#6f3fb3}
+.tok-com{color:var(--t-com);font-style:italic}.tok-str{color:var(--t-str)}.tok-num{color:var(--t-num)}
+.tok-kwd{color:var(--t-kwd)}.tok-special{color:var(--t-special);font-weight:600}.tok-kw{color:var(--t-kw);font-weight:600}
+.tok-sym{color:var(--t-sym)}.tok-paren{color:var(--t-paren)}.tok-type{color:var(--t-type)}.tok-pre{color:var(--t-pre)}
+.tok-fn{color:var(--t-fn)}.tok-decl{color:var(--t-decl);font-weight:600}.tok-ns{color:var(--t-ns)}
+.tok-lit{color:var(--t-lit)}.tok-op{color:var(--t-op)}
 ```)
+
+(def print-syntax-css (string ":root{" light-tokens "}\n" syntax-rules))
 
 (def- base
   ```
@@ -34,9 +48,6 @@ table{border-collapse:collapse;margin:1rem 0;display:block;overflow-x:auto}
 th,td{border:1px solid var(--line);padding:.4rem .75rem;text-align:left}th{background:var(--bg2)}
 blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:4px solid var(--steel);color:var(--muted)}
 .muted{color:var(--muted)}
-.tok-com{color:var(--t-com);font-style:italic}.tok-str{color:var(--t-str)}.tok-num{color:var(--t-num)}
-.tok-kwd{color:var(--t-kwd)}.tok-special{color:var(--t-special);font-weight:600}.tok-kw{color:var(--t-kw);font-weight:600}
-.tok-sym{color:var(--t-sym)}.tok-paren{color:var(--t-paren)}.tok-type{color:var(--t-type)}.tok-pre{color:var(--t-pre)}
 .top{position:sticky;top:0;z-index:20;display:flex;gap:.9rem;align-items:center;padding:.55rem 1.1rem;background:var(--bg);border-bottom:2px solid var(--accent-bg)}
 .brand{display:flex;align-items:center;gap:.55rem;color:var(--fg);font-weight:800;font-size:1.25rem;letter-spacing:-.02em;white-space:nowrap}
 .brand:hover{text-decoration:none}.brand img{width:34px;height:34px;border-radius:8px;display:block}
@@ -65,7 +76,7 @@ blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:4px solid var(--steel);c
 ```)
 
 (def css
-  (string palette base
+  (string palette base syntax-rules
           ".callout.note::before{background-image:url(\"" (mascot/face-uri :note) "\")}\n"
           ".callout.tip::before{background-image:url(\"" (mascot/face-uri :tip) "\")}\n"
           ".callout.warning::before{background-image:url(\"" (mascot/face-uri :warning) "\")}\n"))

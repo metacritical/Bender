@@ -30,7 +30,7 @@ main{flex:1;min-width:0;max-width:64rem;padding:1.6rem 2.2rem 5rem}
 .bend-cap{grid-column:1/-1;padding:.4rem .9rem;font-size:.82rem;color:var(--t-com);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--bg2);border-bottom:1px solid var(--line)}
 .bend-src,.bend-out{min-width:0;display:flex;flex-direction:column}
 .bend-out{background:var(--res-bg)}
-.bend pre{margin:0;border:0;border-radius:0;background:transparent;flex:1}
+.bend pre{margin:0;border:0;border-radius:0;background:transparent;flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
 .bend-label{display:flex;justify-content:space-between;align-items:center;min-height:2rem;padding:.2rem .9rem;font-size:.68rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
 .bend-gap{display:grid;place-items:center;background:var(--bg2);border-inline:1px solid var(--line);color:var(--accent);font-size:1.2rem}
 .bend-gap::before{content:"\2192"}

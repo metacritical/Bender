@@ -2585,19 +2585,24 @@ endif
 # `build/doc.html` is the older single-page dump from tools/gendoc.ben.
 DOCS_OUT?=build/site
 DOCS_FLAGS?=
-.PHONY: docs cheatsheet docs-legacy test-bender-doc
+.PHONY: docs cheatsheet docs-legacy test-bender-doc test-cheatsheet
 docs: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) doc -o $(DOCS_OUT) $(DOCS_FLAGS)
 
-cheatsheet:
+cheatsheet: $(BENDER_TARGET)
 	sh tools/build-cheatsheet.sh
+
+test-cheatsheet: $(BENDER_TARGET)
+	sh tools/build-cheatsheet.sh build/test-cheatsheet.pdf
+	swift test/check-cheatsheet.swift build/test-cheatsheet.pdf
 
 docs-legacy: build/doc.html
 
 test-bender-doc: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 
-build/doc.html: $(BENDER_TARGET) tools/gendoc.ben
+build/doc.html: $(BENDER_TARGET) tools/gendoc.ben tools/doc-markdown.ben tools/doc-bend.ben \
+	tools/doc-highlight.ben tools/doc-theme.ben tools/doc-mascot.ben
 	$(RUN) $(BENDER_TARGET) tools/gendoc.ben > build/doc.html
 
 ########################

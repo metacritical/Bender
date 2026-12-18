@@ -126,7 +126,7 @@
         "fenced bender code is highlighted")
 (assert (contains? (r "```bender\n(+ 1 <2)\n```") "&lt;2")
         "fenced code is escaped")
-(assert (= (r "use `a<b`") "<p>use <code>a&lt;b</code></p>") "inline code escaped")
+(assert (= (r "use `a<b`") "<p>use <code><span class=\"tok-sym\">a&lt;b</span></code></p>") "inline code highlighted and escaped")
 (assert (= (r "see [x](y.html)") "<p>see <a href=\"y.html\">x</a></p>") "link")
 (assert (= (r "a **b** and *c*") "<p>a <strong>b</strong> and <em>c</em></p>") "strong and emphasis")
 (assert (= (r "*syspath*" {}) "<p>*syspath*</p>") "emphasis off for docstrings")
@@ -143,6 +143,10 @@
 (assert (= (r "see `x`" {:link (fn [c] (when (= c "x") "<a href=\"#x\">x</a>"))}) "<p>see <a href=\"#x\">x</a></p>")
         "code span link hook")
 (assert (= (md/title "intro\n# The Title\nx") "The Title") "title extraction")
+(assert (contains? (r "~~~~c\nint main() { return 0; }\n```\n~~~~\n## After") "<h2 id=\"after\">After</h2>")
+        "a tilde fence closes without swallowing the next heading")
+(assert (contains? (r "````sh\ncat README.md\n```\n````") "<span class=\"tok-fn\">cat</span>")
+        "a longer fence doesn't close at its inner triple backticks")
 
 # --- a project site -----------------------------------------------------------------------
 
@@ -339,6 +343,11 @@
       comp (string (slurp (string core-dir "/g-compiler.html")))]
   (assert (contains? home "class=\"hero\"") "home hero")
   (assert (contains? home "class=\"feature\"") "home feature rows")
+  (each [kind token] [["fn" "comp"] ["fn" "clj/map"] ["fn" "inc"] ["fn" "even?"]
+                      ["fn" "clj/transduce"] ["special" "def"] ["decl" "xf"]
+                      ["ns" "bender.clj.core"] ["kwd" ":as"]]
+    (assert (contains? home (string "<span class=\"tok-" kind "\">" token "</span>"))
+            (string "home pane distinguishes " token)))
   (assert (contains? comp "data-pane=\"c\"") "compiler guide has Result/C panes")
   (assert (contains? comp "class=\"toc\"") "guide nav nests numbered headings")
   (assert (contains? comp "class=\"pager\"") "guide has previous/next links")
@@ -346,6 +355,7 @@
   (assert (contains? comp "nr2_level") "real generated C appears in the compiler guide"))
 (let [page (string (slurp (string core-dir "/m-core.html")))]
   (assert (contains? page "class=\"syntax\"") "entries have a syntax box")
+  (assert (contains? page "<span class=\"tok-fn\">map</span>") "API signatures highlight functions")
   (assert (contains? page "class=\"seealso\"") "entries list related names"))
 
 # the C excerpts in the guide come from the real compiler output
@@ -355,10 +365,37 @@
 
 (let [pane (bend/from-fence ["(+ 1 2)" "--- result" "3" "--- c" "int x = 1 + 2;"])]
   (assert (contains? pane "class=\"bend-tabs\"") "two right panes get a toggle")
+  (assert (contains? pane "class=\"result\"><code><span class=\"tok-num\">3</span>") "result values are highlighted")
   (assert (contains? pane "<span class=\"tok-type\">int</span>") "C is highlighted"))
 (assert (not (contains? (bend/from-fence ["(+ 1 2)" "--- result" "3"]) "bend-tabs")) "one pane has no toggle")
 (assert (contains? (hl/highlight-c "/* c */ int x = 1; // y") "tok-com") "C comments")
+(each [lang source kind token]
+      [["bender" "(defrecord Point [x :f64])" "decl" "Point"]
+       ["bender" "(call [nil false])" "lit" "nil"]
+       ["bender" "(fn f [x] (clj/let [y x] y))" "kw" "clj/let"]
+       ["bender" `@"<guard>"` "str" "@&quot;&lt;guard&gt;&quot;"]
+       ["bender" "``(not a call)``" "str" "``(not a call)``"]
+       ["clojure" "(defn f [x] x)" "kw" "defn"]
+       ["janet" "(ev/go f)" "fn" "ev/go"]
+       ["lisp" "(write x)" "fn" "write"]
+       ["c" "double sum = f(x-y);" "fn" "f"]
+       ["sh" "BENDER_JIT=off bender --no-jit foo.ben" "kwd" "--no-jit"]
+       ["console" "repl:2:> (doc map)\nresult" "fn" "doc"]
+       ["asm" "LDR X0, [X1, #8]" "ns" "X0"]
+       ["llvm" "%a = fmul double %b, 1.0" "kw" "fmul"]
+       ["python" "def f(x): return x" "kw" "def"]
+       ["json" "{\"key\": true}" "kwd" "&quot;key&quot;"]
+       ["diff" "@@ -1 +1 @@\n-old\n+new" "str" "+new"]]
+  (assert (contains? (r (string "```" lang "\n" source "\n```"))
+                     (string "<span class=\"tok-" kind "\">" token "</span>"))
+          (string lang " fence highlights " token)))
+(assert (= (hl/highlight-code "text" "<layout>") "&lt;layout&gt;") "plain diagrams and output stay literal")
+(assert (contains? (hl/highlight "prefix \"truncated\\") "truncated") "incomplete snippets keep their source")
+(assert (not (contains? (hl/highlight "<script>(print 42)</script>") "<script>"))
+        "markup in highlighted source stays inert")
 (assert (deep= (md/headings "# T\n\n## A\n\n```\n## no\n```\n### B") @[[2 "A" "a"] [3 "B" "b"]]) "headings skip fences")
+(assert (deep= (md/headings "# T\n~~~~text\n```\n## no\n~~~~\n## yes") @[[2 "yes" "yes"]])
+        "headings skip inner, mismatched fences")
 
 # Syntax and text colours meet WCAG AA (4.5:1) against their backgrounds in both themes.
 (defn- channel [c] (let [v (/ c 255)] (if (<= v 0.03928) (/ v 12.92) (math/pow (/ (+ v 0.055) 1.055) 2.4))))
@@ -372,10 +409,10 @@
   (def flat (peg/match ~(any (+ (* "--" (<- (some (+ (range "az" "09") "-"))) ":" (<- (* "#" (some (range "09" "af"))))) 1)) css))
   (def vars @{})
   (loop [i :range [0 (length flat) 2]] (put vars (flat i) (flat (+ i 1))))
-  (each tok ["t-com" "t-str" "t-num" "t-kwd" "t-special" "t-kw" "t-sym" "t-paren" "t-type" "t-pre"]
-    (assert (>= (ratio (vars tok) (vars "code-bg")) 4.5) (string name " " tok " contrast on code-bg")))
-  (each tok ["t-kwd" "t-sym" "t-str"]
-    (assert (>= (ratio (vars tok) (vars "res-bg")) 4.5) (string name " " tok " contrast on res-bg")))
+  (each tok ["t-com" "t-str" "t-num" "t-kwd" "t-special" "t-kw" "t-sym" "t-paren" "t-type" "t-pre"
+             "t-fn" "t-decl" "t-ns" "t-lit" "t-op"]
+    (each bg ["code-bg" "res-bg"]
+      (assert (>= (ratio (vars tok) (vars bg)) 4.5) (string name " " tok " contrast on " bg))))
   (each [fg bg] [["fg" "bg"] ["muted" "bg"] ["muted" "bg2"] ["accent" "bg"] ["accent" "card"] ["accent-fg" "accent-bg"] ["muted" "card"]]
     (assert (>= (ratio (vars fg) (vars bg)) 4.5) (string name " " fg " on " bg))))
 
@@ -384,5 +421,25 @@
   (def t (string (slurp f)))
   (assert (not (or (contains? t " src=\"http") (contains? t "rel=\"stylesheet\" href=\"http") (contains? t "@import"))) (string f " is self-contained")))
 (assert (not (contains? assets/css "url(http")) "css has no remote urls")
+
+# Keep the first-party guide, benchmark and optional internals surfaces from
+# silently falling back to plain source. Explicit text blocks are transcripts,
+# diagrams or logs rather than code.
+(def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+(def pre-blocks
+  (peg/compile ~(any (* (to "<pre") "<pre" (to ">") ">" "<code" (<- (to ">")) ">"
+                        (<- (to "</code></pre>")) "</code></pre>"))))
+(def missing-colors @[])
+(var highlighted 0)
+(each file (html-files full-docs)
+  (def blocks (peg/match pre-blocks (string (slurp file))))
+  (loop [i :range [0 (length blocks) 2]]
+    (def [attrs body] (slice blocks i (+ i 2)))
+    (unless (or (empty? (string/trim body)) (contains? attrs "class=\"lang-text\""))
+      (if (contains? body "class=\"tok-")
+        (++ highlighted)
+        (array/push missing-colors [(last (string/split "/" file)) attrs (string/slice body 0 80)])))))
+(assert (> highlighted 1000) "highlight coverage includes the complete API and guide site")
+(assert (empty? missing-colors) (string/format "unhighlighted code blocks: %q" (take 10 missing-colors)))
 
 (end-suite)

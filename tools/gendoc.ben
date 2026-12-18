@@ -1,7 +1,10 @@
 # Generate documentation
 
+(import ./doc-markdown :as md)
+(import ./doc-theme :as theme)
+
 (def- prelude
-```
+(string ```
 <!doctype html>
 <html lang="en">
 <head>
@@ -19,9 +22,11 @@
   color: steelblue;
   font-size: 0.8em;
 }
+.docstring pre { background: #f0f4f7; padding: .6em; overflow-x: auto; }
+``` theme/print-syntax-css ```
 </style>
 </head>
-```)
+```))
 
 (def- postlude
 ```
@@ -37,13 +42,6 @@
    34 "&quot;"
    39 "&#39;"
    47 "&#47;"})
-
-(defn- trim-lead
-  "Trim leading newlines"
-  [str]
-  (var i 0)
-  (while (= 10 (get str i)) (++ i))
-  (string/slice str i))
 
 (defn- html-escape
   "Escape special characters for HTML encoding."
@@ -98,7 +96,7 @@
                      "")]
     (string "<h2 class=\"binding\"><a id=\"" key "\">" html-key "</a></h2>\n"
             "<span class=\"binding-type\">" binding-type "</span>\n"
-            "<p class=\"docstring\">" (trim-lead (html-escape docstring)) "</p>\n"
+             "<div class=\"docstring\">" (md/render docstring {:indent-code true :rewrite (fn [_] nil)}) "</div>\n"
             source-ref)))
 
 # Generate parts and print them to stdout

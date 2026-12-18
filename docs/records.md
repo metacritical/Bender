@@ -11,7 +11,7 @@ array.
 
 ## Defining a record type
 
-```
+```bender
 (defrecord Node [l r])                       # untyped fields hold any value
 (defrecord MNode [hash value left right])
 (defrecord Vec3 [x :f64 y :f64 z :f64])      # unboxed numeric fields
@@ -38,7 +38,7 @@ followed by a kind keyword:
 
 ## Using records
 
-```
+```bender
 (def n (Node 1 nil))
 (n :l)               # => 1
 (get n :r)           # => nil

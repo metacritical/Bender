@@ -56,12 +56,12 @@
   :note, :src-label, :c-label, :src-lang (\"c\" highlights the left side as C),
   and :class (extra CSS classes)."
   [spec]
-  (def src-html (pre "code" ((if (= (spec :src-lang) "c") hl/highlight-c hl/highlight) (spec :src))))
+  (def src-html (pre "code" (hl/highlight-code (spec :src-lang) (spec :src))))
   (def has-result (not (empty? (or (spec :result) ""))))
   (def has-c (not (empty? (or (spec :c) ""))))
   (def panes
     (array/concat
-      (if has-result @[["result" "Result" (pre "result" (esc (spec :result)))]] @[])
+      (if has-result @[["result" "Result" (pre "result" (hl/highlight (spec :result)))]] @[])
       (if has-c @[["c" (or (spec :c-label) "C") (pre "c" (hl/highlight-c (spec :c)))]] @[])))
   (def multi (> (length panes) 1))
   (def out-head

@@ -1,97 +1,210 @@
-# doc-highlight.ben -- syntax highlighting for Bender code in `bender doc` (AI-authored).
-#
-# `highlight` turns a source string into HTML with semantic spans, done at
-# generation time so the site needs no JavaScript. Classes:
-#   tok-com      comments (# to end of line)
-#   tok-str      string literals
-#   tok-num      numbers
-#   tok-kwd      :keywords
-#   tok-special  special forms (def, fn, if, do, set, while, ...)
-#   tok-kw       core macros (defn, let, when, cond, ->, ...)
-#   tok-sym      other symbols
-#   tok-paren    brackets and braces
-# Everything else is HTML-escaped and left unwrapped.
+# AI-authored generation-time highlighter. Shared by the website and the PDF.
+# Tokenize and escape without parsing or evaluating the documented program.
 
-(defn- escape [s]
+(defn escape [s]
   (->> (string s)
        (string/replace-all "&" "&amp;")
        (string/replace-all "<" "&lt;")
        (string/replace-all ">" "&gt;")
        (string/replace-all "\"" "&quot;")))
 
-(def- special-forms
-  {"def" true "var" true "fn" true "if" true "do" true "quote" true
-   "quasiquote" true "unquote" true "splice" true "set" true "while" true
-   "break" true "upscope" true})
-
-(def- macros
-  {"defn" true "defn-" true "defmacro" true "defmacro-" true "def-" true "var-" true
-   "let" true "when" true "unless" true "cond" true "case" true "if-let" true
-   "when-let" true "if-some" true "when-some" true "if-not" true "and" true "or" true
-   "->" true "->>" true "cond->" true "cond->>" true "some->" true "some->>" true
-   "doseq" true "dotimes" true "letfn" true "for" true "loop" true "each" true
-   "import" true "defmulti" true "assert" true "seq" true})
-
 (defn- span [cls text]
   (string "<span class=\"tok-" cls "\">" (escape text) "</span>"))
 
-(defn- classify
-  "The span for one bare word: keyword, number, special form, macro or symbol."
-  [w]
-  (cond
-    (string/has-prefix? ":" w) (span "kwd" w)
-    (scan-number w) (span "num" w)
-    (get special-forms w) (span "special" w)
-    (get macros w) (span "kw" w)
-    (span "sym" w)))
+(defn- words [xs] (tabseq [x :in (string/split " " xs)] x true))
 
-(def- tokens
+(def- forms (words "def var fn if do quote quasiquote unquote splice set while break upscope"))
+(def- declarations (words "def def- var var- fn defn defn- defmacro defmacro- defrecord defmulti defmethod defstruct deftype defprotocol ns declare defdyn"))
+(def- macros (words (string
+  "let letfn when unless cond condp case if-let when-let if-some when-some if-not and or "
+  "-> ->> cond-> cond->> some-> some->> doseq dotimes for loop each eachp seq match "
+  "import require recur assert comment try protect defer with with-dyns")))
+(def- callables (words (string
+  "+ - * / % = == not= < > <= >= inc dec identity comp partial apply complement constantly "
+  "even? odd? zero? pos? neg? not nil? number? boolean? keyword? symbol? string? tuple? array? "
+  "map mapv filter remove keep reduce reduce-kv transduce completing take drop range into "
+  "list vector conj assoc dissoc update get in put contains? count length first second last rest "
+  "next empty? some every? any? concat sort str string print prin printf pp doc eval parse")))
+
+(def- bender-tokens
   (peg/compile
-    ~{:comment (cmt (<- (* "#" (any (if-not "\n" 1)))) ,|(span "com" $))
-      :string (cmt (<- (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) "\"")) ,|(span "str" $))
-      :paren (cmt (<- (set "()[]{}")) ,|(span "paren" $))
-      :word (cmt (<- (some (if-not (set " \t\r\n()[]{}\"';,#`") 1))) ,classify)
-      :one (cmt (<- 1) ,escape)
-      :main (% (any (+ :comment :string :paren :word :one)))}))
+    ~{:comment (cmt (<- (* "#" (any (if-not "\n" 1)))) ,|(tuple :com $))
+      :quoted (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) (+ "\"" -1))
+      :raw (drop (* (<- (some "`") :ticks)
+                    (any (if-not (* (backmatch :ticks) (not "`")) 1))
+                    (+ (backmatch :ticks) -1)))
+      :string (cmt (<- (* (? "@") (+ :quoted :raw))) ,|(tuple :str $))
+      :paren (cmt (<- (* (? "@") (set "()[]{}"))) ,|(tuple :paren $))
+      :reader (cmt (<- (set "';~,|")) ,|(tuple :op $))
+      :space (cmt (<- (some (set " \t\r\n"))) ,|(tuple :space $))
+      :word (cmt (<- (some (if-not (set " \t\r\n()[]{}\"';~,|#`") 1))) ,|(tuple :word $))
+      :other (cmt (<- 1) ,|(tuple :sym $))
+      :main (any (+ :comment :string :paren :reader :space :word :other))}))
+
+(defn- binding-name [w]
+  (cond
+    (string/has-prefix? "clj/" w) (string/slice w 4)
+    (string/has-prefix? "bender.clj.core/" w) (string/slice w 16)
+    w))
 
 (defn highlight
-  "HTML for the Bender source `code`, with the tok-* spans described above."
+  "Highlight Bender source, including list heads and names introduced by def forms."
   [code]
-  (or (first (peg/match tokens (string code))) ""))
+  (def out @[])
+  (var context nil)
+  (each [kind text] (peg/match bender-tokens (string code))
+    (case kind
+      :space (array/push out text)
+      :com (array/push out (span "com" text)) # comments do not consume a form
+      :paren (do (set context (when (= "(" text) :call))
+                 (array/push out (span "paren" text)))
+      :word
+      (do
+        (def name (binding-name text))
+        (def cls
+          (cond
+            (string/has-prefix? ":" text) "kwd"
+            (or (= text "nil") (= text "false") (= text "true")) "lit"
+            (scan-number text) "num"
+            (= context :declare) "decl"
+            (= context :import) "ns"
+            (and (= name text) (forms name)) "special"
+            (or (declarations name) (macros name)) "kw"
+            (or (= context :call) (callables text)) "fn"
+            (and (> (length text) 1) (string/find "/" text)) "ns"
+            "sym"))
+        (def next-context
+          (cond
+            (and (= context :call) (declarations name)) :declare
+            (and (= context :call) (= text "import")) :import
+            (= text ":as") :alias
+            nil))
+        (array/push out (span (if (= context :alias) "decl" cls) text))
+        (set context next-context))
+      (do (set context nil) (array/push out (span (string kind) text)))))
+  (string/join out ""))
 
-# --- C (generated code shown next to Bender source) -------------------------
-# Classes: tok-com comments, tok-str strings and chars, tok-num numbers,
-# tok-kw C keywords, tok-type type names (stdint, Bender*, ...), tok-pre
-# preprocessor lines. Identifiers are left unwrapped.
+# The same token palette is used for C, shell commands and the other languages
+# shown in the guides. These are display lexers, not full language parsers.
+(def- c-words (words (string
+  "if else while for do return break continue goto switch case default static const inline volatile restrict "
+  "sizeof extern struct union enum typedef auto register _Static_assert _Alignof _Alignas")))
+(def- c-types (words "int double float void char long short unsigned signed bool _Bool size_t Bender"))
+(def- sh-words (words "if then elif else fi case esac for while until do done in function return export unset set local readonly"))
+(def- sh-commands (words (string
+  "bender brew make git gh clang cc gcc cmake meson ninja timeout env printf echo cd mkdir rm cp mv ls "
+  "cat sed grep rg awk python python3 pip swift cargo rustc julia erl sbcl xcode-select tar shasum "
+  "sha256sum curl wget chmod bash sh source exec test find read sudo")))
+(def- py-words (words (string
+  "and as assert async await break case class continue def del elif else except finally for from global "
+  "if import in is lambda match nonlocal not or pass raise return try while with yield")))
+(def- ir-words (words (string
+  "alloca add and ashr br call define declare fadd fcmp fdiv fmul fneg fsub getelementptr icmp load "
+  "lshr mul or phi ret select shl store sub switch tail trunc unreachable xor zext sext align "
+  "inbounds noalias noundef nuw nsw target attributes splat")))
+(def- ir-types (words "ptr void label half float double fp128 metadata token"))
+(def- asm-words (words (string
+  "add adds adr adrp and bl blr br cbz cbnz cmp eor fadd fcmp fcvt fdiv fmul fsub fmov "
+  "ldp ldr ldur mov movz movk mul nop orr ret stp str sub subs tst udiv sdiv "
+  "beq bne bgt blt ble bge bhs blo lsl lsr asr cbnz cbz "
+  "call callq cmpl cmpq jmp je jne jz jnz ja jb jle movl movq movsd addsd mulsd pushq popq "
+  "vmovsd vaddsd vmulsd ucomisd vfmadd213sd")))
+(def- literal-words (words "true false null nullptr NULL None True False undef poison zeroinitializer"))
 
-(def- c-keywords
-  {"if" true "else" true "while" true "for" true "do" true "return" true "break" true
-   "continue" true "goto" true "switch" true "case" true "default" true "static" true
-   "const" true "inline" true "sizeof" true "extern" true "struct" true "typedef" true})
+(def- lexer-left
+  ~{:dq (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) (+ "\"" -1))
+    :sq (* "'" (any (+ (* "\\" 1) (if-not (set "'\\") 1))) (+ "'" -1))
+    :ident (+ (range "az" "AZ") "_")
+    :word (* :ident (any (+ :ident (range "09") (set "._-"))))
+    :digits (some (+ (range "09") "_"))
+    :num (+ (* "0" (set "xX") (some (+ (range "09" "af" "AF") "_")) (? (* "." (any (range "09" "af" "AF")))) (? (* (set "pP") (? (set "+-")) :digits)))
+            (* (+ :digits (* "." :digits)) (? (* "." (any (+ (range "09") "_")))) (? (* (set "eE") (? (set "+-")) :digits))))})
 
-(def- c-types
-  {"int" true "double" true "float" true "void" true "char" true "long" true "short" true
-   "unsigned" true "signed" true "Bender" true})
+(defn- line-comment [marker] ~(* ,marker (any (if-not "\n" 1))))
 
-(defn- classify-c [w]
-  (cond
-    (get c-keywords w) (span "kw" w)
-    (or (get c-types w) (string/has-suffix? "_t" w) (string/has-prefix? "Bender" w)) (span "type" w)
-    (escape w)))
-
-(def- c-tokens
+(defn- lexer [mode]
+  (def c? (= mode :c))
+  (def sh? (= mode :sh))
+  (def asm? (= mode :asm))
+  (def ir? (= mode :llvm))
+  (def reject ~(not 0))
+  (def comments (cond
+                  c? ~(+ ,(line-comment "//") (* "/*" (any (if-not "*/" 1)) (+ "*/" -1)))
+                  asm? ~(+ ,(line-comment ";") ,(line-comment "//") ,(line-comment "# "))
+                  ir? (line-comment ";")
+                  (or sh? (= mode :python)) (line-comment "#")
+                  reject))
+  (def directives (cond c? (line-comment "#") asm? ~(* "." :word) reject))
+  (def variables
+    (cond sh? ~(* "$" (+ (* "{" (any (if-not "}" 1)) "}") :word (set "?#@*0123456789")))
+          (or asm? ir?) ~(* (set "%@") (+ :word :digits))
+          reject))
+  (defn word [text role]
+    (cond
+      (literal-words text) (span "lit" text)
+      (and c? (or (c-types text) (string/has-suffix? "_t" text) (string/has-prefix? "Bender" text))) (span "type" text)
+      (and ir? (or (ir-types text) (peg/match ~(* "i" (some (range "09")) -1) text))) (span "type" text)
+      (or (and c? (c-words text)) (and sh? (sh-words text))
+          (and (= mode :python) (py-words text)) (and ir? (ir-words text))
+          (and asm? (asm-words (first (string/split "." (string/ascii-lower text)))))) (span "kw" text)
+      (and asm? (peg/match ~(* (+ "sp" "lr" "xzr" "wzr" (* (set "wxvsdqbr") (some (range "09")))) -1) (string/ascii-lower text))) (span "ns" text)
+      (or (= role :call) (and sh? (sh-commands text))) (span "fn" text)
+      (span "sym" text)))
   (peg/compile
-    ~{:block (cmt (<- (* "/*" (any (if-not "*/" 1)) (+ "*/" -1))) ,|(span "com" $))
-      :line (cmt (<- (* "//" (any (if-not "\n" 1)))) ,|(span "com" $))
-      :pre (cmt (<- (* "#" (any (if-not "\n" 1)))) ,|(span "pre" $))
-      :string (cmt (<- (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) "\"")) ,|(span "str" $))
-      :char (cmt (<- (* "'" (any (+ (* "\\" 1) (if-not (set "'\\") 1))) "'")) ,|(span "str" $))
-      :number (cmt (<- (* (range "09") (any (+ (range "09" "af" "AF") (set ".xX_"))))) ,|(span "num" $))
-      :word (cmt (<- (* (+ (range "az" "AZ") "_") (any (+ (range "az" "AZ" "09") "_")))) ,classify-c)
-      :one (cmt (<- 1) ,escape)
-      :main (% (any (+ :block :line :pre :string :char :number :word :one)))}))
+    (merge lexer-left
+      ~{:word ,(if (or sh? asm? ir?) (lexer-left :word) ~(* :ident (any (+ :ident (range "09")))))
+        :comment (cmt (<- ,comments) ,|(span "com" $))
+        :directive (cmt (<- ,directives) ,|(span "pre" $))
+        :var (cmt (<- ,variables) ,|(span "ns" $))
+        :option (cmt (<- ,(if sh? ~(* "-" (? "-") :word) reject)) ,|(span "kwd" $))
+        :key (cmt ,(if (= mode :json) ~(* (<- :dq) (look (* (any (set " \t")) ":"))) reject) ,|(span "kwd" $))
+        :string (cmt (<- (+ :dq :sq)) ,|(span "str" $))
+        :number (cmt (<- :num) ,|(span "num" $))
+        :call (cmt (* (<- :word) (look (* (any (set " \t")) "(")) (constant :call)) ,word)
+        :bare (cmt (* (<- :word) (constant :bare)) ,word)
+        :op (cmt (<- (set "()[]{}<>|=:+-*/%!&^,")) ,|(span "op" $))
+        :plain (cmt (<- 1) ,escape)
+        :main (% (any (+ :comment :directive :var :option :key :string :number :call :bare :op :plain)))})))
 
-(defn highlight-c
-  "HTML for the C source `code`, with the tok-* spans described above."
-  [code]
-  (or (first (peg/match c-tokens (string code))) ""))
+(def- lexers (tabseq [mode :in [:c :sh :python :json :asm :llvm]] mode (lexer mode)))
+
+(defn- highlight-with [mode code]
+  (or (first (peg/match (lexers mode) (string code))) ""))
+
+(defn highlight-c [code] (highlight-with :c code))
+
+(defn- highlight-console [code]
+  (string/join
+    (map (fn [line]
+           (if-let [[prefix input] (peg/match ~(* (<- (+ "$ " (* "repl:" (some (range "09")) ":> "))) (<- (any 1))) line)]
+             (string (span "pre" prefix) (if (= prefix "$ ") (highlight-with :sh input) (highlight input)))
+             (escape line)))
+         (string/split "\n" code)) "\n"))
+
+(defn highlight-code
+  "Highlight a fenced language or console transcript. Text and unknown tags stay literal."
+  [lang code]
+  (case (string/ascii-lower (or lang ""))
+    "" (highlight code)
+    "bender" (highlight code)
+    "janet" (highlight code)
+    "clojure" (highlight code)
+    "lisp" (highlight code)
+    "c" (highlight-c code)
+    "cpp" (highlight-c code)
+    "sh" (highlight-with :sh code)
+    "bash" (highlight-with :sh code)
+    "shell" (highlight-with :sh code)
+    "python" (highlight-with :python code)
+    "json" (highlight-with :json code)
+    "asm" (highlight-with :asm code)
+    "llvm" (highlight-with :llvm code)
+    "console" (highlight-console code)
+    "diff" (string/join
+              (map |(cond
+                      (string/has-prefix? "@@" $) (span "pre" $)
+                      (string/has-prefix? "+" $) (span "str" $)
+                      (string/has-prefix? "-" $) (span "special" $)
+                      (escape $))
+                   (string/split "\n" code)) "\n")
+    (escape code)))

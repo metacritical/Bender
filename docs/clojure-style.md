@@ -49,7 +49,7 @@ because `import*` relies on `(def {:as as :prefix p} args)`.
 
 ## Multi-arity `defn` and `fn`
 
-```
+```bender
 (defn f
   ([x] ...)
   ([x y] ...)
@@ -173,7 +173,7 @@ an error never costs an element. `take`, `take-while` and `take-until` return
 arrays, so they are the usual way to turn an endless sequence into a finite
 one:
 
-```
+```bender
 (take 5 (filter even? (map inc (ints))))      # @[2 4 6 8 10]
 (defn fibs [a b] (lazy-seq (cons a (fibs b (+ a b)))))
 (take 8 (fibs 0 1))                           # @[0 1 1 2 3 5 8 13]

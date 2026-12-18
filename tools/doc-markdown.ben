@@ -38,7 +38,7 @@
   (def rw (or rewrite identity))
   (var render nil)
   (def wrap (fn [tag] (fn [t] (string "<" tag ">" (render t) "</" tag ">"))))
-  (def code (fn [c] (or (and link (link c)) (string "<code>" (escape c) "</code>"))))
+  (def code (fn [c] (or (and link (link c)) (string "<code>" (hl/highlight c) "</code>"))))
   (def anchor (fn [t u] (if-let [href (rw u)]
                           (string "<a href=\"" (escape href) "\">" (render t) "</a>")
                           (render t))))
@@ -60,7 +60,7 @@
 (defn- blank? [l] (empty? (string/trim l)))
 (defn- indent [l] (- (length l) (length (string/triml l))))
 
-(def- fence-open (peg/compile ~(* (any " ") (+ "```" "~~~") (any (set "`~")) (<- (any 1)))))
+(def- fence-open (peg/compile ~(* (any " ") (<- (+ (* "```" (any "`")) (* "~~~" (any "~")))) (<- (any 1)))))
 (def- heading (peg/compile ~(* (<- (between 1 6 "#")) (some " ") (<- (some 1)))))
 (def- rule (peg/compile ~(* (+ "---" "***" "___") (any (set "-*_ ")) -1)))
 (def- bullet (peg/compile ~(* (any " ") (set "-*+") " " (<- (any 1)))))
@@ -70,7 +70,9 @@
 (def- table-sep
   (peg/compile ~(* (any " ") (? "|") (some (* (any " ") (any ":") (some "-") (any ":") (any " ") (? "|"))) -1)))
 
-(defn- fence-close? [l] (string/has-prefix? "```" (string/triml l)))
+(defn- fence-close? [marker line]
+  (def closer (string/trim line))
+  (and (>= (length closer) (length marker)) (all |(= $ (first marker)) closer)))
 (defn- item-text [l] (or (first (peg/match bullet l)) (first (peg/match numbered l))))
 (defn- block-start? [l]
   (or (peg/match fence-open l) (peg/match heading l) (peg/match rule l)
@@ -93,11 +95,12 @@
 
 # --- blocks -----------------------------------------------------------------
 
-# Bender code (fenced `bender`, or indented docstring code) is highlighted.
+# Unlabelled and indented snippets default to Bender. Explicit tags go through
+# the same highlighter as split panes and the printable reference.
 (defn- code-html [lang lines]
   (def code (string/join lines "\n"))
   (string "<pre><code" (if (empty? lang) "" (string " class=\"lang-" (escape lang) "\""))
-          ">" (if (or (empty? lang) (= lang "bender")) (hl/highlight code) (escape code)) "</code></pre>"))
+          ">" (hl/highlight-code lang code) "</code></pre>"))
 
 (defn- item-end
   "Index of the first line (after the marker line 0) outside a list item."
@@ -144,12 +147,13 @@
             (go (drop (if (string/find "-->" l) 1 skip) ls) acc))
 
           (peg/match fence-open l)
-          (let [[lang] (peg/match fence-open l)
-                body (take-while (comp not fence-close?) more)]
-            (go (drop (+ 1 (length body)) more)
-                (array/push acc (if (= (string/trim lang) "bend")
-                                  (bend/from-fence body)
-                                  (code-html (string/trim lang) body)))))
+           (let [[marker info] (peg/match fence-open l)
+                 lang (or (first (peg/match ~(* (any (set " \t")) (<- (any (if-not (set " \t") 1)))) info)) "")
+                 body (take-while |(not (fence-close? marker $)) more)]
+             (go (drop (+ 1 (length body)) more)
+                 (array/push acc (if (= lang "bend")
+                                   (bend/from-fence body)
+                                   (code-html lang body)))))
 
           (peg/match heading l)
           (let [[hashes text] (peg/match heading l)
@@ -216,11 +220,11 @@
   "[level text id] for every level-2 and level-3 heading of `text`, skipping fenced code."
   [text]
   (def out @[])
-  (var in-fence false)
+  (var fence nil)
   (each l (string/split "\n" (string/replace-all "\r" "" text))
     (cond
-      (peg/match fence-open l) (set in-fence (not in-fence))
-      in-fence nil
+      fence (when (fence-close? fence l) (set fence nil))
+      (when-let [[marker] (peg/match fence-open l)] (set fence marker)) nil
       (when-let [[h t] (peg/match heading l)]
         (when (or (= h "##") (= h "###"))
           (array/push out [(length h) (string/replace-all "`" "" t) (slug t)])))))

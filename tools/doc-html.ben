@@ -63,7 +63,7 @@
           head (or (get idx t)
                    (when-let [[h] (peg/match ~(* "(" (<- (some (if-not (set " )\n") 1)))) t)] (get idx h)))]
       (when-let [href head]
-        (string "<a class=\"xref\" href=\"" (md/escape href) "\"><code>" (md/escape code) "</code></a>")))))
+        (string "<a class=\"xref\" href=\"" (md/escape href) "\"><code>" (hl/highlight code) "</code></a>")))))
 
 (defn- see-also
   "Names mentioned in `code` spans of `doc` that are documented elsewhere (not `self`)."
