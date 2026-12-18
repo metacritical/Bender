@@ -12,7 +12,7 @@ make bench-bender                        # Bender only, no Erlang/Go needed
 ## 1. Trampoline wave (`wave.ben`, `wave.erl`, `wave.go`)
 
 For recent matched, rotating launches see the
-[December 18 million-hop report](../results/wave-refresh-534d1a714/README.md).
+[December 18 million-hop report](../results/wave-refresh-ccdb102e0/README.md).
 It compares separate Bender fiber and actor modes against single-scheduler
 Go and Erlang, plus Rust/Tokio, Python asyncio and Ruby.
 

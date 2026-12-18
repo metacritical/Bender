@@ -9,16 +9,16 @@ some ports have different numeric, library, or scheduling semantics.
 
 The complete per-program milliseconds are here, not only the suite totals:
 
-- [Warm CPU micros: each of the eight programs](../bench/results/hot-loop-ef017bec6/README.md#warm-micros)
-- [Extended workloads: all eleven programs](../bench/results/hot-loop-ef017bec6/README.md#extended)
-- [Benchmarks Game: all nine programs](../bench/results/hot-loop-ef017bec6/README.md#benchmarks-game)
-- [Apple matrix: CPU, Metal, MPS, first call, and transfers](../bench/results/hot-loop-ef017bec6/README.md#apple-matrix-hardware)
+- [Warm CPU micros: each of the eight programs](../bench/results/cpu-refresh-ccdb102e0/README.md#warm-micros)
+- [Extended workloads: all eleven programs](../bench/results/cpu-refresh-ccdb102e0/README.md#extended)
+- [Benchmarks Game: all nine programs](../bench/results/cpu-refresh-ccdb102e0/README.md#benchmarks-game)
+- [Apple matrix: CPU, Metal, MPS, first call, and transfers](../bench/results/cpu-refresh-ccdb102e0/README.md#apple-matrix-hardware)
 
 Each CPU row lists source with the opt-in loop JIT, source with it off,
 native AOT, Julia, C, Rust, and SBCL where available. The parentheses in
 peer cells are the JIT-minus-peer difference. The Game timings are
 **load-flagged**, and stock ports can do different work; consult the
-[method and comparability notes](../bench/results/hot-loop-ef017bec6/NOTES.md)
+[method and comparability notes](../bench/results/cpu-refresh-ccdb102e0/NOTES.md)
 before interpreting a difference.
 
 ## First call versus warm execution
@@ -76,9 +76,9 @@ document which changes actually affected execution.
 
 | Report | What is included |
 |---|---|
-| [18 Dec 2026: fresh million-hop wave](../bench/results/wave-refresh-534d1a714/README.md) · [per-launch CSV](../bench/results/wave-refresh-534d1a714/milliseconds.csv) | Five rotated, exact-output launches each for eleven modes: Bender fibers and actors, Go, Erlang, Rust/Tokio, Python asyncio and Ruby. Separate spawn, handoff, whole process, and offline-build times. |
-| [17 Dec 2026: CPU comparison and Apple matrix hardware](../bench/results/hot-loop-ef017bec6/README.md) · [CSV](../bench/results/hot-loop-ef017bec6/milliseconds.csv) | Warm microbenchmarks, extended workloads, and the Benchmarks Game. Bender source with the loop JIT off/on and verified native AOT versus Julia, C, Rust, and SBCL. Metal/MPS timings have separate resident and transfer-inclusive rows; ANE was not run. |
-| [17 Dec: reproduction and comparability](../bench/results/hot-loop-ef017bec6/NOTES.md) | Exact commands, costly misses such as fannkuch, and the host-load caveats. All timed Game blocks were flagged; the measurements don't establish quiet-host rankings. |
+| [18 Dec 2026: fresh million-hop wave at the 128-byte GC pace](../bench/results/wave-refresh-ccdb102e0/README.md) · [per-launch CSV](../bench/results/wave-refresh-ccdb102e0/milliseconds.csv) | Five rotated, exact-output launches each for eleven modes: Bender fibers and actors, Go, Erlang, Rust/Tokio, Python asyncio and Ruby. Separate spawn, handoff, whole process, and offline-build times. The earlier [96-byte baseline](../bench/results/wave-refresh-534d1a714/README.md) is retained for the GC comparison. |
+| [18 Dec 2026: CPU comparison and Apple matrix hardware](../bench/results/cpu-refresh-ccdb102e0/README.md) · [CSV](../bench/results/cpu-refresh-ccdb102e0/milliseconds.csv) · [notes](../bench/results/cpu-refresh-ccdb102e0/NOTES.md) | Warm microbenchmarks, extended workloads, and the Benchmarks Game at `ccdb102e0`. Bender source loop-off/on and verified native AOT versus Julia, C, Rust, and SBCL. Metal/MPS timings have separate resident and transfer-inclusive rows; ANE was not run. All Game blocks were load-flagged. |
+| [17 Dec 2026: loop-JIT comparison](../bench/results/hot-loop-ef017bec6/README.md) · [CSV](../bench/results/hot-loop-ef017bec6/milliseconds.csv) | Previous CPU panel at `766ed4f10`/`590193fc0`, retained for the loop-JIT coverage history. |
 | [17 Dec: first-call and warm JIT versus AOT](../bench/results/loop-startup-590193fc0/README.md) | Matching pi sum and scalar Mandelbrot computations in fresh Bender and Julia processes, including launch markers and separate offline build times. |
 | [16 Dec 2026: extended language panel](../bench/results/languages-4863bde4a/README.md) · [all tables](../bench/results/languages-4863bde4a/tables.md) · [CSV](../bench/results/languages-4863bde4a/milliseconds.csv) | All measured languages, per-program timing and gaps, raw five-sample series, representation variants, PGO versus no PGO, and the million-hop wave. |
 

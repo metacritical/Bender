@@ -246,19 +246,22 @@
        ["language-panel-milliseconds.csv" "bench/results/languages-4863bde4a/milliseconds.csv"]
         ["dec06-language-panel.json" "bench/micro/results/2026-12-06/results.json"]
         ["wave-refresh-milliseconds.csv" "bench/results/wave-refresh-534d1a714/milliseconds.csv"]
+        ["wave-final-milliseconds.csv" "bench/results/wave-refresh-ccdb102e0/milliseconds.csv"]
+        ["cpu-refresh-milliseconds.csv" "bench/results/cpu-refresh-ccdb102e0/milliseconds.csv"]
        ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]]
   (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
           (string "unchanged download: " out-name)))
 (def benchmark-hub (string (slurp (string core-dir "/g-benchmarks.html"))))
 (each report ["loop-cpu" "loop-method" "loop-startup" "language-panel" "language-tables" "dec06"
-              "dec06-scope" "fiber-wave" "wave-matrix" "wave-refresh" "indexed-jit"
+              "dec06-scope" "fiber-wave" "wave-matrix" "wave-refresh" "wave-final"
+              "cpu-refresh" "cpu-refresh-notes" "indexed-jit"
               "spectral-codegen" "spectral-pgo" "ttfx"]
   (def file (string "g-benchmarks-" report ".html"))
   (assert (contains? benchmark-hub (string "href=\"" file "\"")) (string "published report: " file)))
 (each [fragment heading]
       [["warm-micros" "Warm micros"] ["extended" "Extended"]
        ["benchmarks-game" "Benchmarks Game"] ["apple-matrix-hardware" "Apple matrix hardware"]]
-  (assert (contains? benchmark-hub (string "href=\"g-benchmarks-loop-cpu.html#" fragment "\""))
+  (assert (contains? benchmark-hub (string "href=\"g-benchmarks-cpu-refresh.html#" fragment "\""))
           (string "direct per-program link: " heading)))
 (def startup-page (string (slurp (string core-dir "/g-benchmarks-loop-startup.html"))))
 (assert (contains? startup-page "13.774") "first-call study includes JIT launch-to-result timing")
@@ -268,12 +271,19 @@
 (assert (and (contains? wave-page "bender-fibers-auto")
              (contains? wave-page "bender-procs-routed-11")
              (contains? wave-page "2,346.000"))
-        "current wave report separates fibers, actors and Go")
+        "baseline wave report separates fibers, actors and Go")
+(def wave-final-page (string (slurp (string core-dir "/g-benchmarks-wave-final.html"))))
+(assert (and (contains? wave-final-page "bender-fibers-plain-aot")
+             (contains? wave-final-page "1,820.000")
+             (contains? wave-final-page "2,343.000"))
+        "128-byte wave report is published with the final numbers")
 (assert (contains? (string (slurp (string core-dir "/g-benchmarks-language-panel.html")))
                     "href=\"g-benchmarks-language-tables.html#variants-medians\"")
         "linked benchmark sections stay in the site")
 (assert (contains? (string (slurp (string core-dir "/g-benchmarks-loop-cpu.html"))) "607.899")
         "recorded per-program data appears in the report")
+(assert (contains? (string (slurp (string core-dir "/g-benchmarks-cpu-refresh.html"))) "93,871.337")
+        "the December 18 CPU refresh is published")
 (assert (contains? (string (slurp (string core-dir "/g-bender-cheatsheet.html"))) "href=\"bender-cheatsheet.pdf\"")
         "the printable reference has a download link")
 (def goose (string (slurp (string core-dir "/g-ideas-from-goose.html"))))

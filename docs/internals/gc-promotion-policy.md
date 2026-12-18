@@ -134,8 +134,9 @@ It recovers most of the spawn loss (retired instructions −13% in its sweep)
 while keeping tree RSS far below the 256-byte pace. The full fresh wave and
 extended-panel rerun at the integrated commit are reported in
 [Benchmarks](../benchmarks.md) and
-[`bench/results/wave-refresh-534d1a714`](../../bench/results/wave-refresh-534d1a714/README.md)
-(the latter is the pre-change baseline; the follow-up report supersedes it).
+[`bench/results/wave-refresh-ccdb102e0`](../../bench/results/wave-refresh-ccdb102e0/README.md).
+The earlier [`wave-refresh-534d1a714`](../../bench/results/wave-refresh-534d1a714/README.md)
+is the 96-byte baseline.
 
 ## Gates run
 

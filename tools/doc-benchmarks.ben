@@ -12,6 +12,9 @@
    ["benchmarks-fiber-wave" "bench/results/cross-runtime-wave-dd1d66e8/README.md"]
    ["benchmarks-wave-matrix" "bench/micro/trampoline-wave-screen/README.md"]
    ["benchmarks-wave-refresh" "bench/results/wave-refresh-534d1a714/README.md"]
+   ["benchmarks-wave-final" "bench/results/wave-refresh-ccdb102e0/README.md"]
+   ["benchmarks-cpu-refresh" "bench/results/cpu-refresh-ccdb102e0/README.md"]
+   ["benchmarks-cpu-refresh-notes" "bench/results/cpu-refresh-ccdb102e0/NOTES.md"]
    ["benchmarks-indexed-jit" "docs/recovery/source-jit-indexed.md"]
    ["benchmarks-spectral-codegen" "bench/results/spectral-codegen-590193fc0/README.md"]
    ["benchmarks-spectral-pgo" "bench/results/spectral-warmup-pgo/README.md"]
@@ -22,6 +25,8 @@
    ["language-panel-milliseconds.csv" "bench/results/languages-4863bde4a/milliseconds.csv"]
    ["dec06-language-panel.json" "bench/micro/results/2026-12-06/results.json"]
    ["wave-refresh-milliseconds.csv" "bench/results/wave-refresh-534d1a714/milliseconds.csv"]
+   ["wave-final-milliseconds.csv" "bench/results/wave-refresh-ccdb102e0/milliseconds.csv"]
+   ["cpu-refresh-milliseconds.csv" "bench/results/cpu-refresh-ccdb102e0/milliseconds.csv"]
    ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]])
 
 (defn guides [docs]

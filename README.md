@@ -125,7 +125,7 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
-Selected rows from the **17 December 2026** [CPU comparison](bench/results/hot-loop-ef017bec6/README.md)
+Selected rows from the **18 December 2026** [CPU refresh](bench/results/cpu-refresh-ccdb102e0/README.md)
 on an Apple M2 Pro. Values are medians in **milliseconds**, lower is better.
 The two Bender source modes use the same build and differ only in the loop
 JIT setting. Native AOT is prebuilt and runs with the JIT hard-disabled.
@@ -135,39 +135,67 @@ are coverage and cost measurements, not quiet-host language rankings.
 
 | Workload | Scope | Loop off | Loop JIT | Native AOT | Julia | C | Rust | SBCL |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Pi sum | Warm | 45.666 | 5.249 | 4.478 | 4.477 | 4.631 | 4.687 | 4.535 |
-| Scalar Mandelbrot | Warm | 0.379 | 0.100 | 0.048 | 0.042 | 0.041 | 0.039 | 0.048 |
-| Float64 matrix multiply | Warm | 94.322 | 92.885 | 93.288 | 42.555 | 43.287 | 43.828 | 6,306.470 |
-| Game Mandelbrot | Whole process | 1,719.827 | 607.899 | 288.076 | 1,094.816 | 181.818 | 182.752 | 234.539 |
-| Extended nsieve | Whole process | 3,625.836 | 1,963.500 | 619.779 | 1,025.362 | 285.922 | 318.806 | 1,013.730 |
-| Game fannkuch | Whole process | 3,237.295 | 3,899.665 | 662.239 | 495.732 | 182.063 | 232.727 | 236.962 |
+| Pi sum | Warm | 41.945 | 5.379 | 4.629 | 4.607 | 4.793 | 4.772 | 4.625 |
+| Scalar Mandelbrot | Warm | 0.368 | 0.103 | 0.049 | 0.042 | 0.041 | 0.040 | 0.050 |
+| Float64 matrix multiply | Warm | 93.234 | 92.878 | 94.040 | 42.096 | 42.783 | 43.654 | 6,321.268 |
+| Game Mandelbrot | Whole process | 1,598.763 | 558.846 | 296.434 | 295.226 | 185.080 | 182.373 | 186.019 |
+| Extended nsieve | Whole process | 3,110.448 | 1,793.483 | 570.102 | 713.812 | 248.655 | 261.752 | 905.577 |
+| Extended spectral norm | Whole process | 23,426.531 | 23,849.837 | 356.042 | 885.367 | 285.960 | 289.658 | — |
+| Extended SHA-256 | Whole process | 36,297.982 | 36,366.991 | 1,278.731 | 850.904 | 197.665 | 203.826 | 409.800 |
+| Game fannkuch | Whole process | 3,075.174 | 3,765.430 | 645.471 | 522.980 | 192.163 | 190.102 | 260.477 |
 
-Pi sum shows why specialization helps a covered loop. Fannkuch shows why
-the loop JIT is still opt-in: it compiled none of that workload, and a
-separate paired check attributed **28.02% more retired instructions** to the
-opt-in path overall. The stock Float64 matrix kernel remains substantially
-slower than the Julia, C, and Rust references. See the full tables and
-[reproduction instructions](bench/results/hot-loop-ef017bec6/NOTES.md)
-for all workloads, port differences, and timing boundaries.
+Relative totals (sum of per-program medians on each peer's reviewed subset):
+excluding matrix multiply, warm loop JIT took **21.132 ms** versus Julia
+**14.154 ms** (+6.978), while native AOT took **14.463 ms** (+0.309 versus
+Julia, −1.475 versus C, +3.706 versus Rust). Native AOT had the lower median
+than loop JIT on **23 of 28** comparable rows. In the extended suite AOT
+trailed Julia by **4,560.732 ms** over six shared rows and C by
+**8,343.265 ms** over eight; in the Game it trailed Julia by only
+**351.203 ms** over seven reviewed rows, but C by **1,869.263 ms** over four
+and Rust by **4,534.555 ms** over eight. Pi sum shows why specialization
+helps a covered loop. Fannkuch shows why the loop JIT is still opt-in: it
+compiled none of that workload, and a separate paired check attributed
+**28.02% more retired instructions** to the opt-in path overall. The stock
+Float64 matrix kernel remains substantially slower than the Julia, C, and
+Rust references. See the full per-program tables and
+[reproduction instructions](bench/results/cpu-refresh-ccdb102e0/NOTES.md)
+for port differences, timing boundaries, and the earlier panel.
+
+**First call versus warm:** In a separate matched fresh-process test,
+pi-sum first/warm calls were loop JIT **5.391/5.332 ms**, native AOT
+**4.522/4.606 ms**, and Julia **8.439/4.583 ms**; scalar Mandelbrot was
+**0.126/0.100**, **0.055/0.048**, and **8.733/0.051 ms**. Bender's JIT
+entered native code on both first calls (publish ≈0.007 ms); AOT's offline
+builds (812.768 ms and 435.352 ms) are excluded there.
+[Full startup study](bench/results/loop-startup-590193fc0/README.md).
+
+**Indexed-JIT spectral norm, separately:** With the opt-in indexed pilot at
+N=5500, whole-process medians were Bender indexed JIT **2,184.258 ms**,
+native AOT **1,289.700 ms**, Julia **1,749.443 ms**, SBCL **1,454.003 ms**,
+C **1,087.499 ms**, and Rust **1,086.218 ms**.
+[Screen and retained receipts](docs/recovery/source-jit-indexed.md#matched-multilingual-cpu-screen).
 
 **Apple GPU, separately:** For a 1000 × 1000 **Float32** product in the
-[companion test](bench/results/hot-loop-ef017bec6/README.md#apple-matrix-hardware),
-warm Metal took **6.704 ms** resident and **16.461 ms** with upload and
-readback; MPS took **2.010 ms** resident and **5.277 ms** with transfers.
-This is not the CPU Float64 workload above. ANE was not run in that test.
+[companion test](bench/results/cpu-refresh-ccdb102e0/README.md#apple-matrix-hardware),
+warm Metal took **11.345 ms** resident and **16.508 ms** with upload and
+readback; MPS took **2.002 ms** resident and **4.666 ms** with transfers.
+Julia's one-worker Float32 CPU warm median was **21.239 ms**. This is not
+the CPU Float64 workload above. ANE was not run in that test.
 
 **Million-hop trampoline wave, December 18:** On the same M2 Pro, with
-fresh processes and five runs per mode, native-image Bender fibers took
-**2,461 ms** in-process, versus **2,346 ms** for single-scheduler Go,
-**2,995 ms** for Erlang, and **878 ms** for Rust/Tokio. Bender's source
-fibers with auto JIT took **2,514 ms**, and the audit found zero JIT
-entries. The lower Bender AOT median does not by itself show a native-code
-speedup. This is a serial chain on a non-quiet host, not parallel throughput.
-[All modes, phase timings, and samples](bench/results/wave-refresh-534d1a714/README.md).
+fresh processes and five runs per mode, Bender's fastest fiber image took
+**1,820 ms** in-process, versus **2,343 ms** for single-scheduler Go,
+**2,952 ms** for Erlang, and **690 ms** for Rust/Tokio. Source fibers took
+**2,344 ms** with JIT off and **2,369 ms** with auto JIT; the audit found
+zero JIT entries, so the image difference is not a JIT speedup. This is a
+serial chain on a non-quiet host, not parallel throughput.
+[All modes, phase timings, and samples](bench/results/wave-refresh-ccdb102e0/README.md).
 
-Historical comparisons: [December 6 full language panel](bench/micro/results/2026-12-06/table.md) ·
+Historical comparisons: [17 December loop-JIT panel](bench/results/hot-loop-ef017bec6/README.md) ·
+[16 December extended language panel](bench/results/languages-4863bde4a/README.md) ·
+[6 December full language panel](bench/micro/results/2026-12-06/table.md) ·
 [ttfx terminal rendering](docs/internals/ttfx-results-2026-11-28-b08173f0a.md) ·
-[million-hop fiber wave](bench/micro/trampoline-wave-screen/README.md).
+[mode matrix and older waves](bench/micro/trampoline-wave-screen/README.md).
 
 ## Build a standalone program
 
