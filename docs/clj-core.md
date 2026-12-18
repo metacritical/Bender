@@ -85,7 +85,7 @@ The remaining gaps are intentional boundaries or separate projects:
 | Clojure feature | Bender status |
 |---|---|
 | `#(...)`, `#{…}`, `#_`, `;` comments, syntax quote, `@x`, `^` metadata | No Clojure reader. Bender uses `|`, `#` comments, `~` quasiquote, `,` unquote, `;` splicing, and `(deref x)`; `@` introduces mutable literals. |
-| `ns`/`:require`, namespaced auto-resolving keywords | Use Bender `import`; alias syntax is not Clojure namespace resolution. |
+| `ns`/`:require`, namespaced auto-resolving keywords | Use Bender `import` with a [registered library name or file path](module-namespaces.md); there is no Clojure `ns` form or auto-resolving keyword syntax. |
 | Persistent lists, vectors, sets, sorted maps, transients | Not implemented; use tuples, dictionaries, and memoizing sequences. `clj/list` returns a lazy sequence, not a separate list type. |
 | Nil keys or stored nil map values, structural equality across collection types | Bender dictionaries and equality keep their existing rules. Lazy views do not snapshot mutable collections. |
 | `defprotocol`, `deftype`, `reify`, JVM interop, STM and Vars | Not implemented by this library. Bender records, exact-key multimethods, and same-VM atoms have separate documented contracts. |

@@ -123,7 +123,7 @@ the implementation.
   changing precision or placement.
   - The ANE path remains a private, opt-in prototype, not a general tensor
     device. CUDA has capability metadata, not a compute implementation.
-- **ML layers in Bender:** `bender.ml` includes model operations, cross-entropy,
+- **ML layers in Bender:** [`bender.ml`](ml.md) includes model operations, cross-entropy,
   parameter-tree gradients, Adam, training policies, and data helpers.
   Broader model and device coverage is future work.
 

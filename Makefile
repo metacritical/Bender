@@ -3091,6 +3091,10 @@ include tools/desktop-jit/targets.mk
 WAVE_HOPS ?= 1000000
 WAVE_JOBS ?= 6
 .PHONY: bench-trampoline-wave
+.PHONY: test-wave-refresh
+test-wave-refresh:
+	$(PYTHON) -B bench/cross-runtime/test-wave-refresh.py
+
 bench-trampoline-wave:
 	@python3 -I bench/micro/trampoline-wave-screen/modes.py --references --table \
 	  --size "$(WAVE_HOPS)" --jobs "$(WAVE_JOBS)" \

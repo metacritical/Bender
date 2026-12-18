@@ -156,7 +156,16 @@ warm Metal took **6.704 ms** resident and **16.461 ms** with upload and
 readback; MPS took **2.010 ms** resident and **5.277 ms** with transfers.
 This is not the CPU Float64 workload above. ANE was not run in that test.
 
-Historical comparisons: [December full language panel](bench/micro/results/2026-12-06/table.md) ·
+**Million-hop trampoline wave, December 18:** On the same M2 Pro, with
+fresh processes and five runs per mode, native-image Bender fibers took
+**2,461 ms** in-process, versus **2,346 ms** for single-scheduler Go,
+**2,995 ms** for Erlang, and **878 ms** for Rust/Tokio. Bender's source
+fibers with auto JIT took **2,514 ms**, and the audit found zero JIT
+entries. The lower Bender AOT median does not by itself show a native-code
+speedup. This is a serial chain on a non-quiet host, not parallel throughput.
+[All modes, phase timings, and samples](bench/results/wave-refresh-534d1a714/README.md).
+
+Historical comparisons: [December 6 full language panel](bench/micro/results/2026-12-06/table.md) ·
 [ttfx terminal rendering](docs/internals/ttfx-results-2026-11-28-b08173f0a.md) ·
 [million-hop fiber wave](bench/micro/trampoline-wave-screen/README.md).
 

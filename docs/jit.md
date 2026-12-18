@@ -57,7 +57,10 @@ installed AOT executors alone. The separate, opt-in loop pilot
 arithmetic block on a taken backedge after its original poll. On macOS
 ARM64 it also compiles guarded counted reductions, scalar loops with early
 exits, and in-range literal fills. Stock pi-sum, Mandelbrot, and nsieve use
-these paths. The loop pilot still uses the 256-backedge threshold.
+these paths. The loop pilot still uses the 256-backedge threshold. A narrower
+indexed-reduction pilot additionally requires `BENDER_JIT_INDEXED=1`; it
+recognizes only the guarded spectral-norm loop shape described in
+[its contract](recovery/source-jit-indexed.md).
 [Full execution contract](internals/auto-jit.md) ·
 [Matched timings](../bench/micro/desktop-jit/backend-screen.md)
 

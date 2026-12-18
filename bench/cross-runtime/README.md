@@ -11,6 +11,11 @@ make bench-bender                        # Bender only, no Erlang/Go needed
 
 ## 1. Trampoline wave (`wave.ben`, `wave.erl`, `wave.go`)
 
+For recent matched, rotating launches see the
+[December 18 million-hop report](../results/wave-refresh-534d1a714/README.md).
+It compares separate Bender fiber and actor modes against single-scheduler
+Go and Erlang, plus Rust/Tokio, Python asyncio and Ruby.
+
 Build a chain of N processes. Process i receives a value, adds 1, forwards it to
 process i+1. The last one reports the final value, which **must equal N**.
 
@@ -26,6 +31,33 @@ The token is serial, but placement can still change scheduling overhead.
 Bender emits deterministic `procs/result` on stdout and phase timings on stderr,
 so PGO parity compares results rather than nondeterministic clock readings.
 See `pgo-results.md` for the three-training-run release experiment and limits.
+
+### Reproduce the December 18 panel
+
+Use macOS ARM64, Python 3.11+, Go, Erlang, Cargo/Rust with the locked Tokio
+dependencies, and Ruby. Build the exact revision being measured with
+`make -j6 NATIVE_EXECUTORS=1`. From an up-to-date checkout:
+
+```sh
+python3 -Bu bench/cross-runtime/refresh-wave.py \
+  --runtime "$PWD" --revision "$(git rev-parse HEAD)" --out build/wave-refresh </dev/null
+python3 -B bench/cross-runtime/wave-table.py \
+  build/wave-refresh/receipt.json build/wave-report </dev/null
+make test-wave-refresh </dev/null
+```
+
+`--runtime` may point to a separate clean archive build if `--revision`
+matches the revision stamped on its binary. The result directory must be
+new. Build artifacts are temporary; checks, every launch, and the audit
+are retained in `receipt.json`. The CSV includes clock boundaries, host
+load and memory readings, and unsuccessful launches, if any.
+
+Use `wave-attribution.py` to repeat a comparison across already built
+revisions (pass `--runtime SHORT_SHA=PATH_TO_BENDER` once per runtime,
+current last). It runs the same source with hard JIT disabled, checks
+current scheduler toggles as separate arms, and rebuilds single-scheduler
+Go and Erlang references. Fully cooperative mode is a diagnostic, not a
+recommendation to disable preemption for applications.
 
 ### Python and Ruby variants
 

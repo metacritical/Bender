@@ -51,9 +51,10 @@ marked.
 4. **Skip check**: `bender_gc_minor_skip` returns before the page lookup unless
    an old clean page can exist (`gc_old_clean`, set only by the nursery-pages
    cursor drop, cleared by the major reset).
-5. **Plain-fiber nursery trigger**: 256 KiB + 8 MiB + 96 bytes per live block
-   (was 256 KiB + 256 bytes per block). Still proportional to the live set;
-   proc fibers and the global minor keep 256.
+5. **Plain-fiber nursery trigger**: originally 256 KiB + 8 MiB + 96 bytes per
+   live block (was 256 KiB + 256 bytes per block). Still proportional to the
+   live set; proc fibers and the global minor keep 256. A later wave sweep
+   raised the plain-fiber charge to 128 (see the follow-up below).
 6. **Teardown fix** (pre-existing bug): `bender_clear_memory` now splices
    `sweep_pending` (lists parked by fibers freed in a quarantine drain); with no
    later collection those objects were never finalized or freed.
@@ -104,6 +105,37 @@ storage) removes that cost. The RSS targets (below Java's 149/162 MiB) are met
 for binarytrees and nearly for merkletrees; below 100 MiB needs either a
 smaller nursery (measured: 64 bytes per block + 16 MiB gives 101/130 MiB at
 +3% time) or smaller nodes (items 2 and 3).
+
+## Follow-up: million-fiber spawn regression and the 128-byte pace
+
+AI-run on 18 December 2026. A same-host comparison of the December 3
+`6e798421f` fiber wave against current Bender reproduced the regression
+(the old runtime won all five paired blocks). Narrowing by revision showed
+the loss appeared at `a9779b5d7`, the commit that changed the plain-fiber
+trigger from 256 bytes/block to the 96-byte pace above: in one paired run,
+spawn rose from 1,141 ms to 1,636 ms and retired instructions from
+13.57B to 17.92B. Scheduler toggles (`BENDER_SCHED_RUNNEXT=0`,
+`BENDER_SCHED_FAIRTICK=0`, `BENDER_TIMESLICE=0`) did not explain it.
+
+Sweeping the plain-fiber charge upward (8 MiB base retained) against the
+96-byte baseline, five paired blocks each:
+
+| Scale | Total ratio | Spawn ratio | Tree RSS vs 96 (binarytrees / merkletrees) |
+|---:|---:|---:|---:|
+| 112 | unreliable (1.039 in rerun, 2/5 wins) | 1.023 | +10% / +3% |
+| 128 | 0.875 (5/5 wins) | 0.802 | +22% / +16% |
+| 160 | 0.803 (5/5) | 0.750 | +48% / +37% |
+| 192 | 0.867 (4/5) | 0.838 | +34% / +43% |
+| 224 | 0.720 (5/5) | 0.637 | +54% / +63% |
+| 256 | 0.840 (5/5, separate run) | 0.755 | +66% / +80% |
+
+128 bytes/block is the lowest tested value with a reliable paired win.
+It recovers most of the spawn loss (retired instructions −13% in its sweep)
+while keeping tree RSS far below the 256-byte pace. The full fresh wave and
+extended-panel rerun at the integrated commit are reported in
+[Benchmarks](../benchmarks.md) and
+[`bench/results/wave-refresh-534d1a714`](../../bench/results/wave-refresh-534d1a714/README.md)
+(the latter is the pre-change baseline; the follow-up report supersedes it).
 
 ## Gates run
 

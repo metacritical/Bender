@@ -7,9 +7,11 @@
 
 #define BENDER_FIBER_MINOR_SCALE 256
 #define BENDER_FULL_SCALE 1024
-/* Plain fibers reclaim their own nursery, so pace them with a fixed base
- * and a smaller live-block charge than the million-process path. */
-#define BENDER_PLAIN_FIBER_MINOR_SCALE 96
+/* Plain-fiber pace measured against the million-fiber wave and tree RSS:
+ * 128 bytes per live block plus an 8 MiB base was the lowest tested value
+ * that reliably recovered the spawn regression without returning to the
+ * 256-byte pace's much larger tree footprint. See the GC policy note. */
+#define BENDER_PLAIN_FIBER_MINOR_SCALE 128
 #define BENDER_PLAIN_FIBER_MINOR_BASE ((size_t) 8 << 20)
 #define BENDER_FIBER_MINOR_EXTRA(f) (NULL != (f)->proc \
     ? (size_t) (f)->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE \

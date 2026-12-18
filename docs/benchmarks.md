@@ -68,11 +68,15 @@ must not be paired with the earlier Game table.
 The single Bender AOT build took 910.474 ms offline. This narrowly guarded
 pilot does not read persisted PGO, and this screen does not establish
 general JIT performance. [Details and retained receipts](recovery/source-jit-indexed.md#matched-multilingual-cpu-screen).
+The separate [SBCL/Clang code-generation audit](../bench/results/spectral-codegen-590193fc0/README.md)
+and [two-observation AOT PGO experiment](../bench/results/spectral-warmup-pgo/README.md)
+document which changes actually affected execution.
 
 ## Current comparison panels
 
 | Report | What is included |
 |---|---|
+| [18 Dec 2026: fresh million-hop wave](../bench/results/wave-refresh-534d1a714/README.md) · [per-launch CSV](../bench/results/wave-refresh-534d1a714/milliseconds.csv) | Five rotated, exact-output launches each for eleven modes: Bender fibers and actors, Go, Erlang, Rust/Tokio, Python asyncio and Ruby. Separate spawn, handoff, whole process, and offline-build times. |
 | [17 Dec 2026: CPU comparison and Apple matrix hardware](../bench/results/hot-loop-ef017bec6/README.md) · [CSV](../bench/results/hot-loop-ef017bec6/milliseconds.csv) | Warm microbenchmarks, extended workloads, and the Benchmarks Game. Bender source with the loop JIT off/on and verified native AOT versus Julia, C, Rust, and SBCL. Metal/MPS timings have separate resident and transfer-inclusive rows; ANE was not run. |
 | [17 Dec: reproduction and comparability](../bench/results/hot-loop-ef017bec6/NOTES.md) | Exact commands, costly misses such as fannkuch, and the host-load caveats. All timed Game blocks were flagged; the measurements don't establish quiet-host rankings. |
 | [17 Dec: first-call and warm JIT versus AOT](../bench/results/loop-startup-590193fc0/README.md) | Matching pi sum and scalar Mandelbrot computations in fresh Bender and Julia processes, including launch markers and separate offline build times. |
@@ -83,7 +87,7 @@ general JIT performance. [Details and retained receipts](recovery/source-jit-ind
 | Report | What is included |
 |---|---|
 | [6 Dec 2026: broad language panel](../bench/micro/results/2026-12-06/table.md) · [scope caveats](../bench/micro/results/2026-12-06/comparability.md) · [JSON](../bench/micro/results/2026-12-06/results.json) | Classic and extended workloads, multiple Bender execution tiers, and language columns including Zig, Go, Swift, Java, JavaScript, Lua, Python, and Haxe where ports were available. Historic matrix rows have a thread-count caveat. |
-| [Million-hop cross-runtime wave](../bench/results/cross-runtime-wave-dd1d66e8/README.md) · [mode matrix and rerun commands](../bench/micro/trampoline-wave-screen/README.md) · [JSON](../bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json) | Fiber, task, and process dependency chains; read spawn, handoff, and process totals separately. These are serial-latency workloads, not parallel throughput. |
+| [Historical actor and fiber waves](../bench/results/cross-runtime-wave-dd1d66e8/README.md) · [December 3 mode matrix](../bench/micro/trampoline-wave-screen/README.md#historical-cross-runtime-comparison) · [JSON](../bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json) | Bender fibers beat single-scheduler Go and Erlang in the December 3 run; Rust/Tokio was faster. The December 16 runner did not pin the reference schedulers the same way. These are serial-latency workloads, not parallel throughput. |
 | [28 Nov 2026: ttfx terminal effects](internals/ttfx-results-2026-11-28-b08173f0a.md) | Five effects against Rust, Lua, LuaJIT, and Chez; whole processes, byte-matched output, and a busy-host caveat. |
 
 ## How to read the timings

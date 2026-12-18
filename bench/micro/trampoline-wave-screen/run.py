@@ -56,7 +56,7 @@ def sha256(path):
 
 
 def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None, command=None,
-          reference=False):
+          reference=False, retain_proc_timings=False, rss_limit_kib=RSS_LIMIT_KIB):
     cmd = [str(p) for p in command] if command is not None else [str(binaries / kind), str(workload), str(n)]
     proc_witness = workload == PROC_WORKLOAD
     unit = "procs" if proc_witness or reference else "fibers"
@@ -64,7 +64,7 @@ def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None
                  "BENDER_HASHSEED": f"wave-screen-{block:02d}",
                  "BENDER_ROOT_TURN_REUSE": str(int(mode == "on"))}
     controls.update(extra or {})
-    clear_prefixes = ("BENDER_", "JANET_", "PI_") + (("ERL_",) if reference else ())
+    clear_prefixes = ("BENDER_", "JANET_", "PI_", "ERL_", "WAVE_")
     env = {k: v for k, v in os.environ.items() if not k.startswith(clear_prefixes)}
     env.update(controls)
     before = host()
@@ -74,7 +74,7 @@ def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None
 
     with tempfile.TemporaryFile(dir=binaries) as stdout, tempfile.TemporaryFile(dir=binaries) as stderr:
         started = time.perf_counter()
-        proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=stdout, stderr=stderr,
+        proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                                 start_new_session=True)
         peak = 0
         guard = None
@@ -87,8 +87,8 @@ def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None
                                         capture_output=True, text=True).stdout.strip()
                 if sample.isdecimal():
                     peak = max(peak, int(sample))
-                if peak > RSS_LIMIT_KIB:
-                    guard = f"sampled RSS > {RSS_LIMIT_KIB} KiB"
+                if peak > rss_limit_kib:
+                    guard = f"sampled RSS > {rss_limit_kib} KiB"
                 elif time.perf_counter() - started > WALL_LIMIT_S:
                     guard = f"wall > {WALL_LIMIT_S} s"
                 if guard:
@@ -132,7 +132,7 @@ def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None
     expected_lines = 1 if kind == "bender" else 2
     output_ok = not lines and out == phase_line + "\n" if reference else (
         out == f"{unit}={n} result={n}\n" and len(lines) == expected_lines)
-    ok = (proc.returncode == 0 and guard is None and usage.ru_maxrss <= RSS_LIMIT_KIB * 1024
+    ok = (proc.returncode == 0 and guard is None and usage.ru_maxrss <= rss_limit_kib * 1024
           and output_ok and timings is not None and (kind != "witness" or counts is not None))
     row = {
         "block": block, "kind": kind, "mode": mode, "n": n, "argv": cmd,
@@ -141,7 +141,7 @@ def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None
         # Darwin wait4 reports ru_maxrss in bytes; ps rss is in KiB.
         "peak_rss_bytes": usage.ru_maxrss, "peak_sampled_rss_kib": peak, "counts": counts,
     }
-    if proc_witness:
+    if proc_witness and not retain_proc_timings:
         # Verify the unchanged script's result line but do not retain either clock.
         row["phase_result_verified"] = timings is not None
         row["stderr_without_phase_line"] = "".join(

@@ -8,6 +8,29 @@ it to the next channel. The script asserts the exact output
 `fibers=1000000 result=1000000`. This is a serial dependency chain, not a
 parallelism test, a `proc/spawn` mailbox wave or a tight loop in one fiber.
 
+## Historical cross-runtime comparison
+
+The [December 3 mode-matrix receipt](million-hop-matrix-6e798421.json)
+records four timed launches per arm at `6e798421f`. The source fibers with
+the JIT hard-disabled finished sooner than both references in that run:
+
+| Runtime | In-program total ms | Process wall ms |
+|---|---:|---:|
+| Bender fibers, JIT off | 1,612.5 | 1,831.2 |
+| Bender fibers, auto JIT | 1,721.5 | 1,988.4 |
+| Bender fibers, native image + TinyCC selected | 1,435.5 | 1,690.2 |
+| Go, one P | 2,325.0 | 2,381.5 |
+| Erlang, one normal scheduler | 2,936.5 | 3,108.4 |
+| Rust/Tokio, current-thread executor | 614.5 | 634.3 |
+
+This is the specific earlier Bender-over-Go/Erlang result. The audit
+found zero JIT and native AOT entries: these are not native-tier speedups.
+The host had memory pressure, and the ports use different channel and
+scheduler semantics. The [December 16 wave](../../results/languages-4863bde4a/tables.md#million-medians)
+was a separate run, also including Bender actors. Its runner did not pin
+Go and Erlang to the same single-scheduler settings. It is not a paired
+before/after comparison.
+
 ## Same-host rerun after automatic JIT integration
 
 At public runtime `93cf9ba4b`, the AI-authored rerun compared the current CLI

@@ -1,4 +1,4 @@
-# AI-authored semantic checks for bender/thread.
+# AI-authored semantic checks for bender.thread.
 (import ./helper :prefix "" :exit true)
 (import ../lib/bender/thread)
 (start-suite)
