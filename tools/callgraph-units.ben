@@ -103,7 +103,9 @@
               (def prefix (get kargs :prefix))
               (def only (get kargs :only))
               (def ep (or (get kargs :export) (= head (quote use))))
-              (def pfx (module/import-prefix path as prefix))
+              # Keep the override forms here so their compile-time gensyms
+              # (and existing generated helper names) stay stable.
+              (def pfx (or (and as (string as "/")) prefix (module/import-prefix path)))
               (merge-module env modenv pfx ep only)
               (try (register-real-import-functions source modenv pfx only)
                 ([e] (eprint "callgraph: real import registration failed for " (form 1) ": " e)))

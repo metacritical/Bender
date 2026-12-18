@@ -96,7 +96,7 @@
               (def prefix (get kargs :prefix))
               (def only (get kargs :only))
               (def ep (or (get kargs :export) (= head (quote use))))
-              (def pfx (module/import-prefix path as prefix))
+              (def pfx (or (and as (string as "/")) prefix (module/import-prefix path)))
               (merge-module env modenv pfx ep only)))
           ([e] (eprint "aot: import pre-execution failed for " (form 1) ": " e)
                (os/exit 2))))))
