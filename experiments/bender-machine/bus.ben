@@ -1,0 +1,53 @@
+# AI-authored device bus for a hosted Bender Machine. The bus and drivers
+# run in one VM. These handles express authority, not a security sandbox.
+
+(def- interfaces
+  {:stream [:read :write]
+   :block [:geometry :read-block :write-block :flush]})
+
+(defn new-machine
+  "Return the kernel's control object. Hand clients the opened handles, not this object."
+  []
+  (def devices @{})
+
+  (defn attach [name kind methods]
+    (assert (keyword? name) "device name must be a keyword")
+    (assert (not (get devices name)) "device name is already attached")
+    (def operations (get interfaces kind))
+    (assert operations "unknown device interface")
+    (assert (dictionary? methods) "driver must provide a dictionary of methods")
+    (def driver @{})
+    (each op operations
+      (def method (get methods op))
+      (assert (or (function? method) (cfunction? method))
+              (string "driver has no method for :" op))
+      (put driver op method))
+    # Each attachment has a fresh identity, even when the driver is reused.
+    (put devices name @{:kind kind :methods (table/to-struct driver)})
+    name)
+
+  (defn detach [name]
+    (if (get devices name)
+      (do (put devices name nil) true)
+      false))
+
+  (defn open [name rights]
+    (def device (get devices name))
+    (assert device "no such device")
+    (assert (and (indexed? rights) (not (empty? rights))) "grant explicit device operations")
+    (def allowed @{})
+    (each op rights
+      (def method (get (device :methods) op))
+      (assert method "operation not in device interface")
+      (put allowed op method))
+    (fn request [op & args]
+      (assert (= device (get devices name)) "device handle has been revoked")
+      (def method (get allowed op))
+      (assert method "operation not granted")
+      (method ;args)))
+
+  (defn inventory []
+    (tuple/brackets
+      ;(map |[$ ((in devices $) :kind)] (sort-by string (keys devices)))))
+
+  {:attach attach :detach detach :open open :inventory inventory})

@@ -1,0 +1,61 @@
+# AI-authored monitor for the virtual machine. No OS I/O or eval.
+
+(def- zero (string/from-bytes 0))
+
+(defn- dispatch [disk line]
+  (def fields (filter |(not (empty? $)) (string/split " " (string/trim line))))
+  (case (first fields)
+    nil nil
+    "quit" :quit
+    "help" "commands: geometry, read N, write N TEXT, quit"
+    "geometry" (let [g (disk :geometry)] (string (g :blocks) " blocks of " (g :block-size) " bytes"))
+    "read" (do
+             (assert (= 2 (length fields)) "usage: read N")
+             (def block (disk :read-block (scan-number (in fields 1))))
+             (string/slice block 0 (or (string/find zero block) (length block))))
+    "write" (do
+              (assert (>= (length fields) 3) "usage: write N TEXT")
+              (def count ((disk :geometry) :block-size))
+              (def text (string/join (drop 2 fields) " "))
+              (assert (<= (length text) count) "text does not fit in one block")
+              (def block (buffer/new-filled count 0))
+              (buffer/blit block text)
+              (disk :write-block (scan-number (in fields 1)) (string block))
+              "ok")
+    (error "unknown command (try help)")))
+
+(defn session
+  "Return a monitor step function. Each step reads at most 64 bytes and reports :ready,
+  :again, :quit or :eof. The supplied driver methods must be nonblocking."
+  [tty disk]
+  (def pending (buffer/new 256))
+  (var dropping false)
+  (var state :ready)
+
+  (defn line! []
+    (if dropping
+      (tty :write "error: command exceeds 256 bytes\n")
+      (do
+        (def [ok value] (protect (dispatch disk (string pending))))
+        (cond
+          (not ok) (tty :write (string "error: " value "\n"))
+          (= value :quit) (set state :quit)
+          value (tty :write (string value "\n")))))
+    (buffer/clear pending)
+    (set dropping false))
+
+  (fn step []
+    (unless (or (= state :quit) (= state :eof))
+      (def [tag data] (tty :read 64))
+      (set state tag)
+      (case tag
+        :data (do (set state :ready)
+                  (each byte data
+                    (cond
+                      (= byte 10) (do (line!) (when (= state :quit) (break)))
+                      (= (length pending) 256) (set dropping true)
+                      (buffer/push-byte pending byte))))
+        :eof (when (or dropping (not (empty? pending))) (line!))
+        :again nil
+        (error "unknown console read result")))
+    state))

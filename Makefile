@@ -1686,6 +1686,12 @@ test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(
 	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
 	@MAKE='$(MAKE)' sh test/install-aot-tools.sh
 
+.PHONY: test-bender-machine
+test-bender-machine: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-bender-machine does not support cross-RUN' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 ./$(BENDER_TARGET) --no-jit test/suite-bender-machine.ben </dev/null
+	python3 -B test/bender-machine-image.py $(BENDER_TARGET)
+
 .PHONY: test-package-macos
 test-package-macos:
 	sh scripts/package-macos.sh build/dist

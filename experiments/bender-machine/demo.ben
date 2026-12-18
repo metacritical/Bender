@@ -1,0 +1,27 @@
+# AI-authored hosted bootstrap. The only host I/O is the final print.
+(import ./bus :as bus)
+(import ./devices :as devices)
+(import ./shell :as shell)
+
+(defn main [&]
+  (def machine (bus/new-machine))
+  (def console (devices/memory-console 1024))
+  ((machine :attach) :console0 :stream (console :driver))
+  ((machine :attach) :disk0 :block (devices/ram-disk 32 8))
+  (def tty ((machine :open) :console0 [:read :write]))
+  (def disk ((machine :open) :disk0 [:geometry :read-block :write-block]))
+  (def step (shell/session tty disk))
+  ((console :feed) "geometry\nwrite 3 hello from the Bender Machine\nread 3\nquit\n")
+  ((console :close-input))
+
+  # Use the existing scheduler. The monitor doesn't know the host adapter.
+  (def completion (ev/chan 1))
+  (ev/go (fn []
+           (ev/give completion
+             (protect
+               (do (var status :ready)
+                   (while (= status :ready) (set status (step)))
+                   status)))))
+  (def [ok status] (ev/take completion))
+  (if ok (assert (= :quit status)) (error status))
+  (prin ((console :drain))))

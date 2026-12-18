@@ -1,0 +1,71 @@
+# AI-authored virtual hardware. Only the adapters own mutable buffers.
+
+(defn- bounded-natural? [x maximum]
+  (and (number? x) (<= 0 x maximum) (= x (math/floor x))))
+
+(defn- require-size [x maximum]
+  (assert (and (bounded-natural? x maximum) (> x 0)) "size out of range"))
+
+(defn memory-console
+  "A bounded console. :driver is for the bus; :feed, :close-input and :drain are host-side."
+  [capacity]
+  (require-size capacity (* 1024 1024))
+  (def input (buffer/new capacity))
+  (def output (buffer/new capacity))
+  (var input-closed false)
+
+  (defn queue [buf bytes]
+    (assert (string? bytes) "expected an immutable byte string")
+    (assert (<= (length bytes) (- capacity (length buf))) "console buffer is full")
+    (buffer/push-string buf bytes)
+    (length bytes))
+
+  (defn feed [bytes]
+    (assert (not input-closed) "console input is closed")
+    (queue input bytes))
+
+  (defn read-bytes [maximum]
+    (require-size maximum 0x7fffffff)
+    (if (empty? input)
+      (if input-closed [:eof] [:again])
+      (do
+        (def split (min maximum (length input)))
+        (def bytes (string/slice input 0 split))
+        (def rest-bytes (string/slice input split))
+        (buffer/clear input)
+        (buffer/push-string input rest-bytes)
+        [:data bytes])))
+
+  (defn drain []
+    (def bytes (string output))
+    (buffer/clear output)
+    bytes)
+
+  {:driver {:read read-bytes :write (fn [bytes] (queue output bytes))}
+   :feed feed :close-input (fn [] (set input-closed true)) :drain drain})
+
+(defn ram-disk
+  "Fixed-geometry RAM block device, initially zeroed. No persistence."
+  [block-size blocks]
+  (def maximum (* 4 1024 1024))
+  (require-size block-size maximum)
+  (require-size blocks maximum)
+  (def size (* block-size blocks))
+  (assert (<= size maximum) "RAM disk exceeds the prototype's 4 MiB limit")
+  (def bytes (buffer/new-filled size 0))
+  (def geometry {:block-size block-size :blocks blocks})
+
+  (defn block-offset [index]
+    (assert (bounded-natural? index (- blocks 1)) "block index out of range")
+    (* block-size index))
+
+  {:geometry (fn [] geometry)
+   :read-block (fn [index]
+                 (def at (block-offset index))
+                 (string/slice bytes at (+ at block-size)))
+   :write-block (fn [index source]
+                  (def at (block-offset index))
+                  (assert (and (string? source) (= (length source) block-size)) "write exactly one block")
+                  (buffer/blit bytes source at)
+                  nil)
+   :flush (fn [] nil)})
