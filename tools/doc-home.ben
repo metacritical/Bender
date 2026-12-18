@@ -120,7 +120,8 @@
             "</p>"
              (if core? (string "<a class=\"btn\" href=\"g-getting-started.html\">Get started</a><a class=\"btn alt\" href=\"m-core.html\">API reference</a>"
                                (when (guide? site "bender-cheatsheet") "<a class=\"btn alt\" href=\"g-bender-cheatsheet.html\">Cheat sheet</a>")
-                               (when (guide? site "benchmarks") "<a class=\"btn alt\" href=\"g-benchmarks.html\">Benchmarks</a>"))
+                               (when (guide? site "benchmarks") "<a class=\"btn alt\" href=\"g-benchmarks.html\">Benchmarks</a>")
+                               "<a class=\"btn alt\" href=\"" chrome/repository-url "\">GitHub</a>")
               "<a class=\"btn\" href=\"names.html\">All names</a>")
             "</div><div class=\"art\"><img src=\"bender.svg\" alt=\"The Bender robot: a steel head with a dark visor, cyan eyes and a yellow antenna light\"></div></section>"
             (if core?

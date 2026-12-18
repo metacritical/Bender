@@ -7,6 +7,8 @@
 (import ./doc-assets :as assets)
 (import ./doc-mascot :as mascot)
 
+(def repository-url "https://github.com/metacritical/Bender")
+
 (defn module-href [m] (string "m-" (m :id) ".html"))
 (defn guide-href [g] (if (= (g :id) "index") "index.html" (string "g-" (g :id) ".html")))
 
@@ -102,7 +104,7 @@
           "<div class=\"search\"><input id=\"q\" type=\"search\" placeholder=\"Search the API\" autocomplete=\"off\" aria-label=\"Search\">"
           "<kbd title=\"Press / to search\">/</kbd><ul id=\"results\" hidden></ul></div>"
            (if (site :core?)
-             "<a class=\"repo-link\" href=\"https://github.com/metacritical/Bender\">GitHub</a>" "")
+             (string "<a class=\"repo-link\" href=\"" repository-url "\">GitHub</a>") "")
            "<button id=\"theme\" class=\"tbtn\" type=\"button\" aria-label=\"Switch between dark and light theme\" title=\"Switch theme\"></button></header>\n"
           "<div class=\"layout\"><nav class=\"side\" id=\"side\" aria-label=\"Documentation\">" (sidebar site current (o :toc)) "</nav>\n"
           "<main" (if (= kind "guide") " class=\"prose\"" "") ">\n" body "\n</main></div></body></html>\n"))

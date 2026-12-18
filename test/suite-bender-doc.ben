@@ -202,6 +202,10 @@
 (each page ["index.html" "g-building.html" "names.html"]
   (assert (contains? (string (slurp (string core-dir "/" page))) github-link)
           (string "Bender site links to its GitHub repository from " page)))
+(assert (contains? (string (slurp (string core-dir "/index.html")))
+                    (string "<a class=\"btn alt\" href=\"g-benchmarks.html\">Benchmarks</a>"
+                            "<a class=\"btn alt\" " github-link))
+        "the homepage has a GitHub button next to Benchmarks")
 (assert (not (contains? (string (slurp (string proj "/index.html"))) github-link))
         "project-only sites do not link to the Bender repository")
 (def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
