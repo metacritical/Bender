@@ -2,7 +2,9 @@
 # AI-authored release packager. Invoke from a fresh checkout of the release.
 set -eu
 
-[ "$#" -eq 1 ] || { echo "Usage: sh scripts/package-macos.sh OUTPUT_DIR" >&2; exit 1; }
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || {
+    echo "Usage: sh scripts/package-macos.sh OUTPUT_DIR [SOURCE_DIR]" >&2; exit 1;
+}
 [ "$(uname -s)" = Darwin ] || { echo "Packaging requires macOS." >&2; exit 1; }
 case "$(uname -m)" in
     arm64|x86_64) arch=$(uname -m) ;;
@@ -11,7 +13,7 @@ esac
 
 mkdir -p "$1"
 output=$(cd "$1" && pwd -P)
-repo=$(cd "$(dirname "$0")/.." && pwd -P)
+repo=$(cd "${2:-$(dirname "$0")/..}" && pwd -P)
 root=$(mktemp -d "${TMPDIR:-/tmp}/bender-macos-package.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -57,7 +59,7 @@ tar -czf "$root/$name.tar.gz" -C "$root" "$name"
 mkdir "$root/unpacked" "$root/smoke"
 tar -xzf "$root/$name.tar.gz" -C "$root/unpacked"
 bin="$root/unpacked/$name/bin"
-lipo -verify_arch "$arch" "$bin/bender-real"
+lipo "$bin/bender-real" -verify_arch "$arch"
 cd "$root/smoke"
 unset BENDER_TOOLS BENDER_PATH
 cp "$repo/test/fixtures/aot-clj/spec-namespaces.ben" smoke.ben

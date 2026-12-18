@@ -59,3 +59,8 @@ Run on each advertised architecture. The release workflow builds the
 archives independently, verifies each by extracting it and exercising its
 compiler, and publishes only after both builds pass. Keep the version in
 `src/conf/benderconf.h` and `meson.build` in sync before making a new tag.
+
+If a packaging-only fix is needed after pushing a tag but before publishing,
+run `gh workflow run release.yml --ref master -f tag=v1.0.0` with the appropriate
+tag. This uses the updated packaging workflow against the unchanged tagged
+compiler source.
