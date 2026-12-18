@@ -18,12 +18,12 @@ Janet, Clojure, or JVM compatibility.
 
 ## Install on macOS
 
-With [Homebrew](https://brew.sh/), tap the Bender repository and build the
-current development version:
+With [Homebrew](https://brew.sh/), tap the Bender repository and install the
+stable release:
 
 ```sh
 brew tap metacritical/bender https://github.com/metacritical/Bender.git
-brew install --HEAD metacritical/bender/bender
+brew install metacritical/bender/bender
 bender --version
 ```
 
@@ -31,7 +31,7 @@ No Homebrew? Install Apple's command-line tools (`xcode-select --install`),
 then build and install to your user account:
 
 ```sh
-git clone https://github.com/metacritical/Bender.git
+git clone --branch v1.0.0 https://github.com/metacritical/Bender.git
 cd Bender
 sh scripts/install-macos.sh
 export PATH="$HOME/.local/bin:$PATH"

@@ -14,7 +14,7 @@ before building.
 
 ```sh
 brew tap metacritical/bender https://github.com/metacritical/Bender.git
-brew install --HEAD metacritical/bender/bender
+brew install metacritical/bender/bender
 bender --version
 ```
 
@@ -22,10 +22,11 @@ If Homebrew asks you to trust the formula, run
 `brew trust --formula metacritical/bender/bender` and retry the install.
 
 The tap is hosted in the [Bender repository](https://github.com/metacritical/Bender/tree/master/Formula).
-It builds the current `master` for your Mac; it does not install a stable
-release or a prebuilt bottle. To update, run `brew update` then
-`brew upgrade --fetch-HEAD metacritical/bender/bender`. To remove it, run
-`brew uninstall metacritical/bender/bender`.
+It builds a pinned release from source for your Mac; there is no Homebrew
+bottle. To update, run `brew update` then
+`brew upgrade metacritical/bender/bender`. To remove it, run
+`brew uninstall metacritical/bender/bender`. To build the development branch
+instead, use `brew install --HEAD metacritical/bender/bender`.
 
 ### Without Homebrew
 

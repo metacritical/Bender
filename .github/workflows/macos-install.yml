@@ -48,3 +48,19 @@ jobs:
           test "$("$bender" hello.ben)" = 6
           "$bender" --aot hello.ben --native --no-auto-pgo -o hello
           test "$(./hello)" = 6
+
+  homebrew:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - name: Install and test the public tap
+        run: |
+          brew tap metacritical/bender https://github.com/metacritical/Bender.git
+          if brew trust --help >/dev/null 2>&1; then
+            brew trust --formula metacritical/bender/bender
+          fi
+          brew install metacritical/bender/bender
+          brew test metacritical/bender/bender

@@ -1,9 +1,12 @@
-# AI-authored Homebrew formula. HEAD-only until Bender has its own release.
+# AI-authored Homebrew formula. Pin the Bender tag and exact source commit.
 class Bender < Formula
   desc "Dynamic Lisp with a bytecode VM and native compiler"
   homepage "https://selfdotsend.com/Bender/"
-  head "https://github.com/metacritical/Bender.git", branch: "master"
+  url "https://github.com/metacritical/Bender.git",
+      tag:      "v1.0.0",
+      revision: "e3a209cf52a7efd0da175226334870ce550f8da1"
   license "MIT"
+  head "https://github.com/metacritical/Bender.git", branch: "master"
 
   depends_on :macos
 
