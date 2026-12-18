@@ -11,11 +11,38 @@ Bender is maintained by Pankaj Doharey and forks [Janet](https://janet-lang.org)
 created by Calvin Rose. It retains Janet's roots, not a promise of full
 Janet, Clojure, or JVM compatibility.
 
-**[Cheat sheet](docs/bender-cheatsheet.md) · [Printable PDF](docs/bender-cheatsheet.pdf) ·
+**[Install](#install-on-macos) · [Documentation site](https://selfdotsend.com/Bender/) ·
+[Cheat sheet](docs/bender-cheatsheet.md) · [Printable PDF](docs/bender-cheatsheet.pdf) ·
 [Getting started](docs/getting-started.md) · [Examples](#examples) ·
 [Benchmarks](#benchmarks)**
 
-## Get started
+## Install on macOS
+
+With [Homebrew](https://brew.sh/), tap the Bender repository and build the
+current development version:
+
+```sh
+brew tap metacritical/bender https://github.com/metacritical/Bender.git
+brew install --HEAD metacritical/bender/bender
+bender --version
+```
+
+No Homebrew? Install Apple's command-line tools (`xcode-select --install`),
+then build and install to your user account:
+
+```sh
+git clone https://github.com/metacritical/Bender.git
+cd Bender
+sh scripts/install-macos.sh
+export PATH="$HOME/.local/bin:$PATH"
+bender --version
+```
+
+Both install the compiler, runtime libraries, and AOT tools from source.
+There is no stable Homebrew bottle yet. See [build and install](docs/building.md)
+for prerequisites, custom prefixes, upgrades, and other platforms.
+
+## Try it from a checkout
 
 ```sh
 make
@@ -24,9 +51,6 @@ build/bender examples/quickstart/scores.ben    # prints 16
 ```
 
 In the REPL, try `(+ 2 3)`, `(doc map)`, or `(all-bindings)`.
-On macOS and Unix-like systems the Make build needs a C toolchain and GNU
-make. See [build and install](docs/building.md) for Meson, Windows, and other
-platforms.
 
 ## Examples
 

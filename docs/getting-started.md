@@ -1,20 +1,12 @@
 # Getting started
 
-This guide takes you from a source checkout to a compiled executable.
+This guide takes you from a Bender installation to a compiled executable.
 
-## Build
+## Install
 
-Bender builds with a C compiler and GNU make on macOS and Unix-like systems:
-
-```sh
-make
-make test
-make install
-```
-
-`make help` lists the other targets. On Windows, use a Visual Studio command
-prompt and run `build_win`, then `build_win test`. The README has per-platform
-notes (Alpine, FreeBSD, Haiku, Meson and others).
+On a Mac, see [Install on macOS](building.md#install-on-macos) for Homebrew
+and a no-sudo installer. The [build guide](building.md) also covers manual
+Make, Meson, and Windows builds. Run `bender --version` to verify the install.
 
 ## The REPL
 

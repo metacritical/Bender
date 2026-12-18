@@ -41,6 +41,7 @@ blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:4px solid var(--steel);c
 .brand{display:flex;align-items:center;gap:.55rem;color:var(--fg);font-weight:800;font-size:1.25rem;letter-spacing:-.02em;white-space:nowrap}
 .brand:hover{text-decoration:none}.brand img{width:34px;height:34px;border-radius:8px;display:block}
 .brand small{font-weight:500;font-size:.8rem;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-left:.1rem}
+.repo-link{color:var(--fg);font-size:.85rem;font-weight:600;white-space:nowrap}
 .search{position:relative;flex:1;max-width:30rem;margin-left:auto}
 #q{width:100%;padding:.5rem 2.4rem .5rem .85rem;border:1px solid var(--line);border-radius:8px;background:var(--bg2);color:var(--fg);font:inherit;font-size:.92rem}
 #q::placeholder{color:var(--muted)}#q:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px rgba(255,92,80,.25)}

@@ -1,8 +1,59 @@
 # Building, installing, and embedding Bender
 
-These AI-authored notes consolidate the platform instructions from the README.
-Use a tagged release if you need a stable revision; `master` is the integration
-branch.
+The source is on [GitHub](https://github.com/metacritical/Bender). These
+AI-authored instructions start with macOS; the commands below build from
+source rather than downloading a prebuilt compiler.
+
+## Install on macOS
+
+Install Apple's command-line tools with `xcode-select --install` if you
+don't already have Xcode or the command-line tools. Wait for it to finish
+before building.
+
+### Homebrew
+
+```sh
+brew tap metacritical/bender https://github.com/metacritical/Bender.git
+brew install --HEAD metacritical/bender/bender
+bender --version
+```
+
+The tap is hosted in the [Bender repository](https://github.com/metacritical/Bender/tree/master/Formula).
+It builds the current `master` for your Mac; it does not install a stable
+release or a prebuilt bottle. To update, run `brew update` then
+`brew upgrade --fetch-HEAD metacritical/bender/bender`. To remove it, run
+`brew uninstall metacritical/bender/bender`.
+
+### Without Homebrew
+
+```sh
+git clone https://github.com/metacritical/Bender.git
+cd Bender
+sh scripts/install-macos.sh
+export PATH="$HOME/.local/bin:$PATH"
+bender --version
+```
+
+No `sudo` is needed. To keep Bender in its own directory, pass an absolute
+prefix such as `sh scripts/install-macos.sh "$HOME/.local/bender"` and add
+that prefix's `bin` directory to `PATH`. Add the `export` line to your shell
+startup file (for example `~/.zshrc`) to keep it in future terminals.
+The script builds the checked-out **commit**, ignoring uncommitted files.
+To reproduce an install, check out the desired commit before running it.
+To update a clean checkout, run `git pull --ff-only` and rerun the script
+with the same prefix.
+
+### Verify the compiler
+
+```sh
+bender -e '(print (+ 2 3))'
+printf '(print (+ 2 3))\n' > hello.ben
+bender --aot hello.ben --native --no-auto-pgo -o hello
+./hello
+```
+
+Both invocations print `5`. If `bender` isn't found, check `PATH`; if native
+compilation fails to find a C compiler or SDK, check `xcode-select -p`.
 
 ## GNU make
 

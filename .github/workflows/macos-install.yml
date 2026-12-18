@@ -1,0 +1,50 @@
+name: macOS install
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/macos-install.yml"
+      - "Formula/**"
+      - "scripts/install-macos.sh"
+      - "Makefile"
+      - "lib/**"
+  push:
+    branches: [master]
+    paths:
+      - ".github/workflows/macos-install.yml"
+      - "Formula/**"
+      - "scripts/install-macos.sh"
+      - "Makefile"
+      - "lib/**"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install into a user-owned prefix
+        run: sh scripts/install-macos.sh "$RUNNER_TEMP/bender-prefix"
+      - name: Check module loading and native compilation outside the checkout
+        working-directory: ${{ runner.temp }}
+        env:
+          BENDER_NO_PROFILE: "1"
+        run: |
+          bender="$RUNNER_TEMP/bender-prefix/bin/bender"
+          "$bender" --version
+          cat > hello.ben <<'EOF'
+          (import bender.clj.core :as clj)
+          (print (clj/reduce + [1 2 3]))
+          EOF
+          test "$("$bender" hello.ben)" = 6
+          "$bender" --aot hello.ben --native --no-auto-pgo -o hello
+          test "$(./hello)" = 6

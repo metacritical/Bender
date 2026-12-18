@@ -138,7 +138,8 @@
   (def pdf (string docs "/bender-cheatsheet.pdf"))
   (def data (if core? (bench/downloads docs) []))
   {:title (get o :title (if core? (string "Bender " bender/version) "Documentation"))
-   :source-url (o :source-url)
+    :core? core?
+    :source-url (o :source-url)
     :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 "benchmarks" 1 2) ($ :title)] guides)
     :downloads (merge (tabseq [[_ name bytes] :in data] name bytes)
                       (if (and core? (= :file (os/stat pdf :mode)))

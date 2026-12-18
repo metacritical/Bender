@@ -98,9 +98,11 @@
           "<body class=\"kind-" kind "\"><header class=\"top\">"
           "<button id=\"menu\" class=\"tbtn\" type=\"button\" aria-label=\"Menu\" aria-expanded=\"false\" aria-controls=\"side\">&#9776;</button>"
           "<a class=\"brand\" href=\"index.html\"><img src=\"bender.svg\" alt=\"\" width=\"34\" height=\"34\"><span>Bender</span><small>"
-          (md/escape (version-tag site)) "</small></a>"
+           (md/escape (version-tag site)) "</small></a>"
           "<div class=\"search\"><input id=\"q\" type=\"search\" placeholder=\"Search the API\" autocomplete=\"off\" aria-label=\"Search\">"
           "<kbd title=\"Press / to search\">/</kbd><ul id=\"results\" hidden></ul></div>"
-          "<button id=\"theme\" class=\"tbtn\" type=\"button\" aria-label=\"Switch between dark and light theme\" title=\"Switch theme\"></button></header>\n"
+           (if (site :core?)
+             "<a class=\"repo-link\" href=\"https://github.com/metacritical/Bender\">GitHub</a>" "")
+           "<button id=\"theme\" class=\"tbtn\" type=\"button\" aria-label=\"Switch between dark and light theme\" title=\"Switch theme\"></button></header>\n"
           "<div class=\"layout\"><nav class=\"side\" id=\"side\" aria-label=\"Documentation\">" (sidebar site current (o :toc)) "</nav>\n"
           "<main" (if (= kind "guide") " class=\"prose\"" "") ">\n" body "\n</main></div></body></html>\n"))
