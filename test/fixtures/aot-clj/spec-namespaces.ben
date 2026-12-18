@@ -1,0 +1,8 @@
+# AI-authored installed library and standalone image smoke test.
+(import bender.clj.spec.alpha :as s)
+(s/def :demo/args (s/cat :name symbol? :amount number?))
+(def input '[bender 6])
+(def parsed (s/conform :demo/args input))
+(assert (= parsed {:name 'bender :amount 6}))
+(assert (deep= (s/unform :demo/args parsed) input))
+(print "spec namespace: ok")

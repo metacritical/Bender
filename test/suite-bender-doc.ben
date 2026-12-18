@@ -208,6 +208,7 @@
 (assert (> (length core-rows) 900) "core search index is populated")
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
 (each [module alias member] [["bender.clj.core" "clj" "transduce"]
+                            ["bender.clj.spec.alpha" "s" "conform"]
                             ["bender.math.linalg" "la" "matmul"] ["bender.ml" "ml" "linear"]
                             ["bender.thread" "thread" "some->"]]
   (def name (string module "/" member))

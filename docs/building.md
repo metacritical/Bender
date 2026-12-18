@@ -55,6 +55,9 @@ bender --aot hello.ben --native --no-auto-pgo -o hello
 Both invocations print `5`. If `bender` isn't found, check `PATH`; if native
 compilation fails to find a C compiler or SDK, check `xcode-select -p`.
 
+For prebuilt macOS archives and authoring your own tap, see [Bender releases
+and packaging](releasing.md).
+
 ## GNU make
 
 On macOS or a Unix-like system with a C toolchain and GNU make:

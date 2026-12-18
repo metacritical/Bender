@@ -1,0 +1,480 @@
+# AI-authored structural specs for Bender data: a clojure.spec.alpha-style
+# library for validating, conforming, unforming and explaining values,
+# including regex specs over sequences (s/cat, s/alt, s/*, s/+, s/?).
+#
+# Bender adaptations: cat returns a struct; regex repetition returns a
+# bracket tuple. A nil struct value is absent, not a storable field.
+
+(import ./regex :as regex)
+(def- registry-table @{})
+(def- absent @[])
+(def- missing @[])
+(declare conform-value unform-value unform-node)
+
+(defn- normalize-name [x]
+  (assert (keyword? x) "spec names must be keywords")
+  (var s (string x))
+  (while (and (pos? (length s)) (= 58 (get s 0))) (set s (string/slice s 1)))
+  (keyword s))
+
+(defn- local-name [kw]
+  (last (string/split "/" (string (normalize-name kw)))))
+
+(defn- predicate? [f] (or (function? f) (cfunction? f)))
+
+(defn- specify [x]
+  (cond
+    (and (struct? x) (get x :op)) x
+    (keyword? x) (struct :op :ref :name (normalize-name x) :form (string ":" (normalize-name x)))
+    (predicate? x) (struct :op :pred :pred x :form (string x))
+    (errorf "not a spec: %v" x)))
+
+(defn- resolve-spec [spec]
+  (when (not= :ref (get spec :op)) (break spec))
+  (def seen @{})
+  (var node spec)
+  (while (= :ref (get node :op))
+    (def name (get node :name))
+    (when (get seen name) (errorf "cyclic spec alias: %v" name))
+    (put seen name true)
+    (set node (or (get registry-table name) (errorf "unregistered spec: %v" name))))
+  node)
+
+(defn- describe-of [spec]
+  (get (specify spec) :form (string spec)))
+
+(defn- pred-ok? [f v] (f v))
+
+(defn- seq->tuple [x]
+  (cond
+    (nil? x) []
+    (tuple? x) x
+    (array? x) (tuple/slice x)
+    absent))
+
+(defn- coll-elements [x] (if (nil? x) absent (seq->tuple x)))
+
+(defn- rebuild-seq [source values]
+  (cond
+    (array? source) values
+    (= :brackets (tuple/type source)) (tuple/brackets ;values)
+    (tuple/slice values)))
+
+(def invalid
+  "The sentinel returned by conform when a value does not match a spec."
+  :bender.clj.spec.alpha/invalid)
+
+(defn invalid? "True if x is the invalid result sentinel." [x] (= x invalid))
+
+# --- spec constructors -------------------------------------------------------
+
+(defn- pairs-form [op args]
+  (var s (string "(s/" op))
+  (for i 0 (/ (length args) 2)
+    (set s (string s " :" (in args (* 2 i)) " " (describe-of (in args (+ (* 2 i) 1))))))
+  (string s ")"))
+
+(defn- tagged-pairs [args op]
+  (assert (even? (length args)) (string "s/" op " expects tag/spec pairs"))
+  (def out @[])
+  (def seen @{})
+  (for i 0 (/ (length args) 2)
+    (def tag (in args (* 2 i)))
+    (assert (keyword? tag) (string "s/" op " tags must be keywords"))
+    (assert (not (get seen tag)) (string "s/" op " tags must be unique"))
+    (put seen tag true)
+    (array/push out [tag (specify (in args (+ (* 2 i) 1)))]))
+  (tuple/slice out))
+
+(defn cat
+  "Regex spec over a sequence: `(s/cat tag spec ...)`."
+  [& args] (struct :op :cat :parts (tagged-pairs args "cat") :form (pairs-form "cat" args)))
+
+(defn alt
+  "Regex/value alternative: `(s/alt tag spec ...)`."
+  [& args]
+  (assert (not (empty? args)) "s/alt expects at least one alternative")
+  (struct :op :alt :parts (tagged-pairs args "alt") :form (pairs-form "alt" args)))
+
+(defn- quantifier [op spec]
+  (struct :op op :spec (specify spec)
+          :form (string "(s/" (case op :star "*" :plus "+" "?") " " (describe-of spec) ")")))
+
+(defn star "Zero or more matches of spec (regex context)." [spec] (quantifier :star spec))
+(defn plus "One or more matches of spec (regex context)." [spec] (quantifier :plus spec))
+(defn ? "Zero or one match of spec (regex context)." [spec] (quantifier :opt spec))
+(def opt "Alias for s/?." ?)
+
+(defn and-spec "Thread a value through every spec in order." [& specs]
+  (def ss (map specify specs))
+  (struct :op :and :specs (tuple/slice ss)
+          :form (string "(s/and" (string/join (map |(string " " (describe-of $)) ss) "") ")")))
+
+(defn or-spec "Try tagged value specs; conforms to [tag value]." [& args]
+  (struct :op :or :parts (tagged-pairs args "or") :form (pairs-form "or" args)))
+
+(defn nilable "Allow nil, or conform with spec." [spec]
+  (struct :op :nilable :spec (specify spec) :form (string "(s/nilable " (describe-of spec) ")")))
+
+(defn- coll-spec [op spec &named kind min-count max-count into]
+  (struct :op op :spec (specify spec) :kind kind :min-count min-count
+          :max-count max-count :into into
+          :form (string "(s/" (string op) " " (describe-of spec) ")")))
+
+(defn coll-of
+  "Conform every element of a collection. Options: :kind pred, :min-count, :max-count, :into fn."
+  [spec &named kind min-count max-count into]
+  (coll-spec :coll-of spec :kind kind :min-count min-count :max-count max-count :into into))
+
+(defn every
+  "Like coll-of; conforms each element of a sequence."
+  [spec &named kind min-count max-count into]
+  (coll-spec :every spec :kind kind :min-count min-count :max-count max-count :into into))
+
+(defn set-spec "Conform every element of a collection (Bender result: a tuple)." [spec &named kind min-count max-count into]
+  (coll-spec :set spec :kind kind :min-count min-count :max-count max-count :into into))
+
+(defn every-kv "Conform every key and value of a map; result is a struct." [kspec vspec]
+  (struct :op :every-kv :key-spec (specify kspec) :val-spec (specify vspec)
+          :form (string "(s/every-kv " (describe-of kspec) " " (describe-of vspec) ")")))
+
+(defn map-of "Conform every key and value of a map; result is a struct." [kspec vspec]
+  (struct :op :every-kv :key-spec (specify kspec) :val-spec (specify vspec)
+          :form (string "(s/map-of " (describe-of kspec) " " (describe-of vspec) ")")))
+
+(defn tuple "Conform a fixed-length sequence elementwise." [& specs]
+  (def ss (map specify specs))
+  (struct :op :tuple :specs (tuple/slice ss)
+          :form (string "(s/tuple" (string/join (map |(string " " (describe-of $)) ss) "") ")")))
+
+(defn- norm-keywords [xs]
+  (if (nil? xs) [] (tuple/slice (map normalize-name xs))))
+
+(defn keys
+  "Conform a map by required/optional keys. :req uses full spec keywords as map keys; :req-un uses their local names."
+  [&named req opt req-un opt-un]
+  (struct :op :keys :req (norm-keywords req) :opt (norm-keywords opt)
+          :req-un (norm-keywords req-un) :opt-un (norm-keywords opt-un)
+          :form "(s/keys)"))
+
+(defn merge "Merge map specs (typically s/keys); every spec must conform." [& specs]
+  (def ss (map specify specs))
+  (struct :op :merge :specs (tuple/slice ss)
+          :form (string "(s/merge" (string/join (map |(string " " (describe-of $)) ss) "") ")")))
+
+(defn spec "Wrap a predicate or spec as a spec." [x] (specify x))
+(defn spec? "True if x is a spec object, a registered name, or a predicate function." [x]
+  (or (and (struct? x) (not (nil? (get x :op))))
+      (and (keyword? x) (not (nil? (get registry-table (normalize-name x)))))
+      (predicate? x)))
+
+# --- regex matching ----------------------------------------------------------
+
+(defn- regex-top [spec value]
+  (def [ok v] (regex/run spec value resolve-spec conform-value invalid absent))
+  (if ok v invalid))
+
+# --- value conformance -------------------------------------------------------
+
+(defn- conform-coll [spec value]
+  (when (get spec :kind) (unless (pred-ok? (get spec :kind) value) (break invalid)))
+  (def elems (coll-elements value))
+  (when (= absent elems) (break invalid))
+  (when (get spec :min-count) (when (< (length elems) (get spec :min-count)) (break invalid)))
+  (when (get spec :max-count) (when (> (length elems) (get spec :max-count)) (break invalid)))
+  (def out @[])
+  (var bad false)
+  (each e elems
+    (def cv (conform-value (get spec :spec) e))
+    (if (invalid? cv) (set bad true) (array/push out cv)))
+  (if bad invalid
+    (if (get spec :into) ((get spec :into) (tuple/slice out))
+      (rebuild-seq value out))))
+
+(defn- map-copy [m]
+  (if (struct? m) (struct/to-table m) (table/clone m)))
+
+(defn- conform-keys-entry [value full-name map-key required? result]
+  (def v (get value map-key missing))
+  (cond
+    (and required? (= missing v)) invalid
+    (= missing v) result
+    (do (def cv (conform-value (struct :op :ref :name full-name) v))
+        (if (or (invalid? cv) (nil? cv)) invalid (do (put result map-key cv) result)))))
+
+(defn- conform-keys [spec value]
+  (unless (dictionary? value) (break invalid))
+  (var result (map-copy value))
+  (each k (get spec :req)
+    (set result (conform-keys-entry value k k true result))
+    (when (invalid? result) (break invalid)))
+  (unless (invalid? result)
+    (each k (get spec :req-un)
+      (set result (conform-keys-entry value k (keyword (local-name k)) true result))
+      (when (invalid? result) (break invalid))))
+  (unless (invalid? result)
+    (each k (get spec :opt)
+      (set result (conform-keys-entry value k k false result))
+      (when (invalid? result) (break invalid))))
+  (unless (invalid? result)
+    (each k (get spec :opt-un)
+      (set result (conform-keys-entry value k (keyword (local-name k)) false result))
+      (when (invalid? result) (break invalid))))
+  (if (invalid? result) invalid
+    (if (struct? value) (table/to-struct result) result)))
+
+(defn- conform-every-kv [spec value]
+  (unless (dictionary? value) (break invalid))
+  (def out @{})
+  (var bad false)
+  (eachp [k v] value
+    (def ck (conform-value (get spec :key-spec) k))
+    (def cv (conform-value (get spec :val-spec) v))
+    (if (or (invalid? ck) (invalid? cv) (nil? ck) (nil? cv) (not= missing (get out ck missing)))
+      (set bad true) (put out ck cv)))
+  (if bad invalid (table/to-struct out)))
+
+(defn- conform-merge [spec value]
+  (var result nil)
+  (var bad false)
+  (each sub (get spec :specs)
+    (def cv (conform-value sub value))
+    (cond
+      (or (invalid? cv) (not (dictionary? cv))) (set bad true)
+      (nil? result) (set result (map-copy cv))
+      (eachp [k v] cv (put result k v))))
+  (if (or bad (nil? result)) invalid
+    (if (dictionary? value) (if (struct? value) (table/to-struct result) result) result)))
+
+(defn- conform-value [spec value]
+  (def resolved (or (resolve-spec spec) spec))
+  (case (get resolved :op)
+    :pred (if (pred-ok? (get resolved :pred) value) value invalid)
+    :cat (regex-top resolved value)
+    :alt (regex-top resolved value)
+    :star (regex-top resolved value)
+    :plus (regex-top resolved value)
+    :opt (regex-top resolved value)
+    :and (do (var acc value)
+             (each sub (get resolved :specs)
+               (set acc (conform-value sub acc))
+               (when (invalid? acc) (break)))
+             acc)
+    :or (do (var result invalid)
+            (each [tag sub] (get resolved :parts)
+              (def cv (conform-value sub value))
+              (unless (invalid? cv) (set result (tuple/brackets tag cv)) (break)))
+            result)
+    :nilable (if (nil? value) nil (conform-value (get resolved :spec) value))
+    :coll-of (conform-coll resolved value)
+    :every (conform-coll resolved value)
+    :set (conform-coll resolved value)
+    :every-kv (conform-every-kv resolved value)
+    :tuple (do (def elems (coll-elements value))
+               (if (or (= absent elems) (not= (length elems) (length (get resolved :specs)))) invalid
+                 (do (def out @[])
+                     (var ok true)
+                     (eachp [i sub] (get resolved :specs)
+                       (def cv (conform-value sub (in elems i)))
+                       (if (invalid? cv) (set ok false) (array/push out cv)))
+                     (if ok (rebuild-seq value out) invalid))))
+    :keys (conform-keys resolved value)
+    :merge (conform-merge resolved value)
+    invalid))
+
+(defn conform
+  "Conform value with spec (a spec object, registered keyword, or predicate)."
+  [spec value] (conform-value (specify spec) value))
+
+(defn valid? "True if value conforms to spec." [spec value]
+  (not (invalid? (conform spec value))))
+
+(def is-valid "Alias for valid?." valid?)
+
+# --- unforming ---------------------------------------------------------------
+
+(defn- branch [spec tag]
+  (def p (find |(= tag (first $)) (get spec :parts)))
+  (if p (in p 1) (errorf "unknown alternative tag: %v" tag)))
+
+(defn- unform-coll [spec value]
+  (rebuild-seq value (map (fn [e] (unform-value (get spec :spec) e)) value)))
+
+(defn- unform-value [spec conformed]
+  (def resolved (or (resolve-spec spec) spec))
+  (case (get resolved :op)
+    :pred conformed
+    :cat (unform-node resolved conformed)
+    :alt (unform-node resolved conformed)
+    :star (unform-node resolved conformed)
+    :plus (unform-node resolved conformed)
+    :opt (unform-node resolved conformed)
+    :and (do (var acc conformed)
+             (each sub (reverse (get resolved :specs)) (set acc (unform-value sub acc)))
+             acc)
+    :or (let [[tag v] conformed] (unform-value (branch resolved tag) v))
+    :nilable (if (nil? conformed) nil (unform-value (get resolved :spec) conformed))
+    :coll-of (unform-coll resolved conformed)
+    :every (unform-coll resolved conformed)
+    :set (unform-coll resolved conformed)
+    :every-kv (do (def out @{})
+                  (eachp [k v] conformed
+                    (put out (unform-value (get resolved :key-spec) k)
+                         (unform-value (get resolved :val-spec) v)))
+                  (table/to-struct out))
+    :tuple (rebuild-seq conformed (map unform-value (get resolved :specs) conformed))
+    :keys (do (def out (map-copy conformed))
+              (each [full-name map-key required?] (array/concat
+                    (map (fn [k] [k k true]) (get resolved :req))
+                    (map (fn [k] [k (keyword (local-name k)) true]) (get resolved :req-un))
+                    (map (fn [k] [k k false]) (get resolved :opt))
+                    (map (fn [k] [k (keyword (local-name k)) false]) (get resolved :opt-un)))
+                (def v (get out map-key missing))
+                (unless (= missing v) (put out map-key (unform-value (struct :op :ref :name full-name) v))))
+              (if (struct? conformed) (table/to-struct out) out))
+    :merge (do (def out @{})
+               (each sub (get resolved :specs)
+                 (def u (unform-value sub conformed))
+                 (when (dictionary? u) (eachp [k v] u (put out k v))))
+               (if (struct? conformed) (table/to-struct out) out))
+    conformed))
+
+(defn- unform-node [spec conformed]
+  (def resolved (or (resolve-spec spec) spec))
+  (case (get resolved :op)
+    :pred (tuple/brackets conformed)
+    :cat (do (def out @[])
+             (each [tag sub] (get resolved :parts)
+               (def v (get conformed tag absent))
+               (unless (= absent v) (each e (unform-node sub v) (array/push out e))))
+             (tuple/brackets ;out))
+    :alt (let [[tag v] conformed]
+           (unform-node (branch resolved tag) v))
+    :star (do (def out @[])
+              (each e (seq->tuple conformed) (each x (unform-node (get resolved :spec) e) (array/push out x)))
+               (tuple/brackets ;out))
+    :plus (unform-node (struct :op :star :spec (get resolved :spec)) conformed)
+    :opt (if (nil? conformed) [] (unform-node (get resolved :spec) conformed))
+    (tuple/brackets (unform-value resolved conformed))))
+
+(defn unform
+  "Reverse conform: turn a conformed value back into sequential data (a tuple for regex specs)."
+  [spec conformed] (unform-value (specify spec) conformed))
+
+# --- explain -----------------------------------------------------------------
+
+(defn- ex [spec path pred val in via]
+  (struct :spec (describe-of spec) :path (tuple/slice path) :pred pred :val val
+          :in (tuple/slice in) :via (tuple/slice via) :reason pred))
+
+(defn- regex-explain [spec value path in-path via]
+  (def [ok _ why] (regex/run spec value resolve-spec conform-value invalid absent))
+  (unless ok
+    (struct :path [;path ;(why :path)] :in [;in-path ;(why :in)] :via via
+            :pred (describe-of (why :spec)) :reason (why :reason) :val (why :val))))
+
+(defn- explain-value [spec value path in-path via]
+  (def resolved (resolve-spec spec))
+  (def via (if (= :ref (get spec :op)) (array/concat (array/slice via) @[(spec :name)]) via))
+  (when (find |(= (resolved :op) $) [:cat :alt :star :plus :opt])
+    (break (regex-explain resolved value path in-path via)))
+  (when (valid? resolved value) (break nil))
+  (case (get resolved :op)
+    :pred (ex resolved path (get resolved :form) value in-path via)
+    :ref (ex resolved path (string "spec " (get spec :name)) value in-path via)
+    :and (do (var acc value) (var failure nil)
+             (each sub (get resolved :specs)
+               (def f (explain-value sub acc path in-path via))
+               (if f (do (set failure f) (break)) (set acc (conform-value sub acc))))
+             failure)
+    :or (ex resolved path (get resolved :form) value in-path via)
+    :nilable (explain-value (get resolved :spec) value path in-path via)
+    :coll-of (do (def elems (coll-elements value)) (var failure nil)
+                 (for i 0 (length elems)
+                   (def f (explain-value (get resolved :spec) (in elems i) (array/concat path @[i]) @[i] via))
+                   (when f (set failure f) (break)))
+                 (or failure (ex resolved path (get resolved :form) value in-path via)))
+    :every (explain-value (struct :op :coll-of :spec (get resolved :spec)) value path in-path via)
+    :set (explain-value (struct :op :coll-of :spec (get resolved :spec)) value path in-path via)
+    :every-kv (do (var failure nil)
+                  (eachp [k v] (if (dictionary? value) value {})
+                    (def fk (explain-value (get resolved :key-spec) k (array/concat path @[k]) @[k] via))
+                    (def fv (when (nil? fk) (explain-value (get resolved :val-spec) v (array/concat path @[k]) @[k] via)))
+                    (when (or fk fv) (set failure (or fk fv)) (break)))
+                  (or failure (ex resolved path (get resolved :form) value in-path via)))
+    :tuple (do (def elems (seq->tuple value)) (var failure nil)
+               (for i 0 (min (length elems) (length (get resolved :specs)))
+                 (def f (explain-value (in (get resolved :specs) i) (in elems i)
+                                       (array/concat path @[i]) @[i] via))
+                 (when f (set failure f) (break)))
+               (or failure (ex resolved path (get resolved :form) value in-path via)))
+    :keys (do (var failure nil)
+              (each [full-name map-key required?] (array/concat
+                    (map (fn [k] [k k true]) (get resolved :req))
+                    (map (fn [k] [k (keyword (local-name k)) true]) (get resolved :req-un)))
+                (when (and required? (= missing (get value map-key missing)))
+                  (set failure (ex resolved (array/concat path @[map-key])
+                                   (string "contains key " map-key) value in-path (array/concat via @[full-name])))
+                  (break)))
+              (when (nil? failure)
+                (eachp [k v] (if (dictionary? value) value {})
+                  (def full-name (or (find |(or (= k $) (= (keyword (local-name $)) k))
+                                           (array/concat (map (fn [x] x) (get resolved :req)) (map (fn [x] x) (get resolved :req-un))
+                                                         (map (fn [x] x) (get resolved :opt)) (map (fn [x] x) (get resolved :opt-un))))))
+                  (when full-name
+                    (def f (explain-value (struct :op :ref :name full-name) v
+                                          (array/concat path @[k]) @[k] via))
+                    (when f (set failure f) (break)))))
+              (or failure (ex resolved path (get resolved :form) value in-path via)))
+    :merge (do (var failure nil)
+               (each sub (get resolved :specs)
+                 (def f (explain-value sub value path in-path via))
+                 (when f (set failure f) (break)))
+               (or failure (ex resolved path (get resolved :form) value in-path via)))
+    (ex resolved path (get resolved :form) value in-path via)))
+
+(defn explain-data
+  "Structured explanation map for a failed conform, or nil when valid."
+  [spec value]
+  (explain-value (specify spec) value @[] @[] @[]))
+
+(defn explain
+  "Human-readable explanation string for a failed conform, or nil when valid."
+  [spec value]
+  (def data (explain-data spec value))
+  (when data
+    (string/format "path %q input %q: %s (%s), value %q"
+                   (data :path) (data :in) (data :reason) (data :pred) (data :val))))
+
+(defn explain-out
+  "Print the explanation for value against spec. Returns nil."
+  [spec value]
+  (def s (explain spec value)) (when s (print s))
+  nil)
+
+(defn describe "Return the spec's form as a string." [spec] (describe-of (specify spec)))
+(defn form "Alias for describe." [spec] (describe spec))
+
+(defn registry "A struct copy of the current spec registry." []
+  (table/to-struct (table/clone registry-table)))
+
+# Aliases defined last: these names shadow Bender specials/macros in this
+# module only after all internal uses above have been compiled.
+(def set "Conform a collection elementwise; the result is a tuple in Bender." set-spec)
+(def or "Value alternatives: `(s/or tag spec ...)`." or-spec)
+(def and "Thread a value through specs: `(s/and spec ...)`." and-spec)
+(def + "One or more matches of spec (regex context); alias for s/plus." plus)
+(def * "Zero or more matches of spec (regex context); alias for s/star." star)
+
+(defn assert
+  "Return value if it conforms to spec, otherwise raise an error."
+  [spec value]
+  (if (valid? spec value) value
+    (errorf "spec assertion failed: %s" (explain spec value))))
+
+(defn def
+  "Register spec under a keyword name and return the name. Names may be written :app/name or ::app/name."
+  [name spec]
+  (def key (normalize-name name))
+  (put registry-table key (specify spec))
+  key)

@@ -607,9 +607,9 @@ build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile $(BEND
 ########################
 
 ifeq ($(UNAME), Darwin)
-SONAME=libbender.1.42.dylib
+SONAME=libbender.1.0.dylib
 else
-SONAME=libbender.so.1.42
+SONAME=libbender.so.1.0
 endif
 
 ifeq ($(MINGW_COMPILER), clang)
@@ -1686,6 +1686,10 @@ test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(
 	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
 	@MAKE='$(MAKE)' sh test/install-aot-tools.sh
 
+.PHONY: test-package-macos
+test-package-macos:
+	sh scripts/package-macos.sh build/dist
+
 # AI-authored refactoring guard: the working-tree tools/callgraph.ben (and
 # every module it loads) must produce byte-identical stdout, stderr, exit
 # status and emitted files to the tools of CALLGRAPH_GOLDEN_BASE (default
@@ -2630,6 +2634,8 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp lib/bender/thread.ben '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj' '$(DESTDIR)$(BENDER_PATH)/bender/math'
 	cp $(addprefix lib/bender/clj/,$(addsuffix .ben,$(BENDER_CLJ_LIB))) '$(DESTDIR)$(BENDER_PATH)/bender/clj/'
+	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
+	cp lib/bender/clj/spec/alpha.ben lib/bender/clj/spec/regex.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/'
 	cp lib/bender/ml.ben lib/bender/ui.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -2687,6 +2693,8 @@ uninstall:
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	-rm -f $(foreach file,$(BENDER_CLJ_LIB),'$(DESTDIR)$(BENDER_PATH)/bender/clj/$(file).ben')
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/alpha.ben' '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
+	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj'

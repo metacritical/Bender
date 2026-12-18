@@ -20,7 +20,7 @@
 
 project('bender', 'c',
   default_options : ['c_std=c99', 'build.c_std=c99', 'b_lundef=false', 'default_library=both'],
-  version : '1.42.1')
+  version : '1.0.0')
 
 # Global settings
 bender_path = join_paths(get_option('prefix'), get_option('libdir'), 'bender')
@@ -615,6 +615,8 @@ install_data(
   'lib/bender/clj/collections.ben', 'lib/bender/clj/functions.ben',
   'lib/bender/clj/reuse.ben', 'lib/bender/clj/syntax.ben',
   install_dir : join_paths(bender_path, 'bender', 'clj'))
+install_data('lib/bender/clj/spec/alpha.ben', 'lib/bender/clj/spec/regex.ben',
+  install_dir : join_paths(bender_path, 'bender', 'clj', 'spec'))
 install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
 install_man('bender.1')

@@ -39,8 +39,11 @@ bender --version
 ```
 
 Both install the compiler, runtime libraries, and AOT tools from source.
-There is no stable Homebrew bottle yet. See [build and install](docs/building.md)
-for prerequisites, custom prefixes, upgrades, and other platforms.
+There is no Homebrew bottle yet. See [build and install](docs/building.md)
+for prerequisites, custom prefixes, upgrades, and other platforms, or
+[Bender releases](https://github.com/metacritical/Bender/releases) for the
+macOS archives and checksums. For third-party taps or package managers, see
+[packaging Bender](docs/releasing.md#package-bender-in-another-tap-or-package-manager).
 
 ## Try it from a checkout
 
@@ -85,7 +88,8 @@ tables. `(:k obj)` dispatches a method; `(get obj :k)` looks up a key.
 From the checkout, run `build/bender -m "$PWD/lib" examples/quickstart/lazy-pipeline.ben`.
 [`bender.clj.core`](docs/clj-core.md) reuses Bender functions and adds opt-in
 collection, transducer, and syntax helpers. Programs that don't import it
-keep the same default bindings.
+keep the same default bindings. For validation and parsing token sequences,
+see [`bender.clj.spec.alpha`](docs/clj-spec.md).
 
 ### Send a message between fibers
 

@@ -1,0 +1,96 @@
+# AI-authored structural regex matcher. No text or form evaluation.
+
+(defn- path+ [path key] (tuple/brackets ;path key))
+
+(defn- cat-match [walk parts pos path finish note absent]
+  (def seen @{})
+  (defn step [i pos fields]
+    (def state [i pos])
+    (unless (get seen state)
+      (put seen state true)
+      (if (= i (length parts))
+        (finish pos fields)
+        (let [[tag sub] (in parts i) subpath (path+ path tag)]
+          (walk sub pos subpath
+            (fn [end value]
+              (cond
+                (= value absent) (step (+ i 1) end fields)
+                (nil? value) (note pos subpath sub :nil-capture)
+                (step (+ i 1) end (assoc fields tag value)))))))))
+  (step 0 pos {}))
+
+(defn- repeat-match [walk sub start path finish minimum]
+  # Worklist DFS preserves greedy order without using a call frame per
+  # token. After the first arrival at an offset, alternate captures cannot
+  # make the same remaining input match. Keep linked captures until needed.
+  (def pending @[[start nil false]])
+  (def seen @{})
+  (var result nil)
+  (while (and (not result) (not (empty? pending)))
+    (def [pos values done?] (array/pop pending))
+    (if done?
+      (do
+        (def out @[])
+        (var link values)
+        (while link
+          (array/push out (in link 1))
+          (set link (in link 0)))
+        (set result (finish pos (tuple/brackets ;(reverse out)))))
+      (unless (get seen pos)
+        (put seen pos true)
+        (when (or (= minimum 0) values)
+          (array/push pending [pos values true]))
+        (def nexts @[])
+        (walk sub pos path
+          (fn [end value]
+            (when (> end pos)
+              (array/push nexts [end [values value] false]))
+            nil))
+        (each next (reverse nexts) (array/push pending next)))))
+  result)
+
+(defn run
+  "Run a regex to end-of-input. Return `[matched? result problem]`."
+  [root input resolve conform invalid absent]
+  (unless (or (tuple? input) (array? input) (nil? input))
+    (break [false nil {:path [] :in [] :reason :not-sequential :spec root :val input}]))
+  (def tokens (or input []))
+  (def size (length tokens))
+  (var problem nil)
+  (var farthest -1)
+  (defn note [pos path spec reason]
+    (when (>= pos farthest)
+      (set farthest pos)
+      (set problem {:path path :in [pos] :reason reason :spec spec :val (get tokens pos)}))
+    nil)
+  (defn walk [unresolved pos path finish]
+    (def spec (resolve unresolved))
+    (case (spec :op)
+      :cat (cat-match walk (spec :parts) pos path finish note absent)
+      :alt (do
+             (var result nil)
+             (each [tag sub] (spec :parts)
+               (set result (walk sub pos (path+ path tag)
+                                (fn [end value] (finish end [tag (if (= value absent) nil value)]))))
+               (when result (break)))
+             result)
+      :star (repeat-match walk (spec :spec) pos path finish 0)
+      :plus (repeat-match walk (spec :spec) pos path finish 1)
+      :opt (or (walk (spec :spec) pos path
+                     (fn [end value]
+                       (if (nil? value) (note pos path spec :nil-capture)
+                         (finish end value))))
+               (finish pos absent))
+      (if (= pos size)
+        (note pos path spec :insufficient-input)
+        (let [value (conform spec (in tokens pos))]
+          (if (= invalid value) (note pos path spec :predicate)
+            (finish (+ pos 1) value))))))
+  (def match
+    (walk root 0 []
+      (fn [pos value]
+        (if (= pos size)
+          [(if (= absent value) nil value)]
+          (note pos [] root :extra-input)))))
+  (if match [true (first match) nil]
+    [false nil (or problem {:path [] :in [0] :reason :no-match :spec root})]))

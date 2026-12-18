@@ -4,10 +4,10 @@
 #define BENDERCONF_H
 
 #define BENDER_VERSION_MAJOR 1
-#define BENDER_VERSION_MINOR 43
+#define BENDER_VERSION_MINOR 0
 #define BENDER_VERSION_PATCH 0
-#define BENDER_VERSION_EXTRA "-dev"
-#define BENDER_VERSION "1.43.0-dev"
+#define BENDER_VERSION_EXTRA ""
+#define BENDER_VERSION "1.0.0"
 
 /* #define BENDER_BUILD "local" */
 

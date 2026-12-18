@@ -9,6 +9,8 @@
   (assert (= library (require "bender/clj/core")) "old loader paths share the cache")
   (assert (= library (require (string syspath "/bender/clj/core.ben"))) "literal paths share the cache")
   (assert (= (module/find "bender.clj.core") (module/find "bender/clj/core")))
+  (assert (= (require "bender.clj.spec.alpha") (require "bender/clj/spec/alpha"))
+          "the spec library registers under its dotted name")
   (assert (nil? (first (module/find "bender.clj.base"))) "no implicit dotted-path rewrite"))
 
 (assert (= (module/value (require fixture) 'marker) :literal-file))

@@ -1,7 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## Bender 1.0.0
+- First Bender release series, with source installation and macOS packages.
+  Janet's historical entries below describe the upstream project; Bender's
+  release numbering is independent.
+- AI-authored `bender.clj.spec.alpha`: opt-in predicates, structural
+  parsing of token sequences, conform/unform, and failure diagnostics.
 - AI-authored module naming: import registered libraries such as
   `bender.clj.core` by dotted name and call bindings as `alias/name`.
   Registered names do not imply a directory layout; existing file and slash

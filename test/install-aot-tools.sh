@@ -97,6 +97,7 @@ check_module() {
 }
 check_module portable-core "portable clj/core: ok"
 check_module math-namespaces "math namespaces: ok"
+check_module spec-namespaces "spec namespace: ok"
 # AI-authored: the optional report uses a lazy require, outside the import scan.
 BENDER_FACTS_REPORT=1 "$prefix/bin/bender" --no-jit "$tools/callgraph.ben" tiny.ben > facts.txt
 grep -q '^facts-v1 .*"spin"' facts.txt

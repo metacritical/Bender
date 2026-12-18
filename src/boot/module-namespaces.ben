@@ -4,6 +4,7 @@
 (def module/namespaces
   "The registered public library names and their module-loader targets."
   {"bender.clj.core" "bender/clj/core"
+   "bender.clj.spec.alpha" "bender/clj/spec/alpha"
    "bender.math.linalg" "bender/math/linalg"
    "bender.ml" "bender/ml"
    "bender.ui" "bender/ui"
