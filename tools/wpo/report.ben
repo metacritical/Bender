@@ -6,6 +6,8 @@
 (import ./effects)
 (import ./call-targets :as targets)
 (import ./summaries)
+(import ./provenance)
+(import ./captures)
 
 (defn analyze [d unit path]
   (def graph (cfg/build d))
@@ -29,15 +31,44 @@
       (unless (= false (get callee :vararg)) (set packs true))))
   (def local (effects/local graph))
   {:path path :sites sites :edges edges :reads reads :calls calls
+   :vector-sites (provenance/analyze d graph flow)
    :local (if packs (tuple #@(sort (distinct [#@local :allocate :unknown]))) local)
    :words (length (graph :rows)) :slots (graph :slotcount)
    :values (length (flow :values)) :phis (length (flow :phis))})
 
-(defn walk-unit [d unit visit]
+# Compare early names against final debug information only for diagnostics.
+# Repeated names/slots can represent unrelated scopes. Even a unique match
+# is not proof that the binding survived optimization.
+(defn- binding-index [bindings]
+  (def index @{})
+  (each b (or bindings [])
+    (when (and (= :bind (b :kind)) (symbol? (b :name)) (nat? (b :slot))
+               (tuple? (b :function-path)))
+      (def k [(b :function-path) (b :name) (b :slot)])
+      (put index k (if (has-key? index k) :ambiguous b))))
+  index)
+
+(defn- agreements [node refs index]
+  (def names @{})
+  (each r (or (node :symbolmap) [])
+    (when (= :upvalue (r 0))
+      (def key [(r 1) (r 2)])
+      (put names key (if (has-key? names key) :ambiguous (r 3)))))
+  (var matches 0)
+  (eachp [pc ref] refs
+    (def ins ((node :bytecode) pc))
+    (def name (names [(ins 2) (ins 3)]))
+    (def early (index [(ref :owner) name (ref :slot)]))
+    (when (and (dictionary? early) (or (not (ref :mutable)) (early :mutable)))
+      (++ matches)))
+  matches)
+
+(defn walk-unit [d unit visit &opt bindings]
   # Retain compact summaries, never the complete CFG and SSA for the unit.
   # Delay reporting until propagation succeeds, so a failed unit cannot
   # publish partially propagated evidence.
   (def rows @[])
+  (def nodes @{})
   (var remaining 262144)
   (defn descend [node path]
     (when (> (length path) 128) (error :wpo-tree-depth))
@@ -47,35 +78,51 @@
       (try (analyze node unit path)
         ([reason]
          (if (index-of reason [:captured-frame :ssa-size-budget :ssa-work-budget :pc-budget])
-           {:path path :refused reason :local [:unknown] :calls []}
+           {:path path :refused reason :local [:unknown] :calls [] :vector-sites {}}
            (error reason)))))
     (array/push rows row)
+    (put nodes path node)
     (eachp [i child] (node :defs)
       (descend child (tuple #@path i))))
   (descend d [])
   (def totals (summaries/propagate rows))
+  (def captured (captures/index-unit d))
+  (def index (binding-index bindings))
   (each row rows
     (def total (totals (row :path)))
     (unless total (error :missing-effect-summary))
-    (visit (merge row {:effects total}))))
+    (def output (merge row {:effects total :captures (or (captured (row :path)) {})}))
+    (put output :capture-agreements (agreements (nodes (row :path)) (output :captures) index))
+    # Early evidence belongs to the compilation, not to a particular final
+    # frame. Never attach it to children by pre-order number or name alone.
+    (when (and bindings (empty? (row :path)))
+      (put output :binding-count (length (filter |(= :bind ($ :kind)) bindings))))
+    (visit output)))
 
 (defn source [source-id text dependencies visit]
   # Trusted, self-contained units only: compile-time macros can execute.
   # The unit key is for diagnostics; no persisted evidence is consumed here.
   (def env (make-env))
   (put env :optimize 1)
+  (def bindings @[])
+  (put env :wpo-bindings bindings)
   (def code (compile (tuple 'do #@(parse-all text)) env source-id))
   (unless (function? code)
     (error (string source-id ": " (get code :error "compile failed"))))
   (def unit (ids/unit source-id text
                       (string bender/version "/" bender/build "/opt=1")
                       dependencies))
-  (walk-unit (disasm code) unit visit))
+  (walk-unit (disasm code) unit visit bindings))
 
 (defn line [row]
   (def path-text (string "path=root" (if (empty? (row :path)) ""
                       (string "/" (string/join (map string (row :path)) "/")))))
-  (def effect-text (string " effects=" (string/join (map string (row :effects)) ",")))
+  (def effect-text
+    (string " effects=" (string/join (map string (row :effects)) ",")
+            " vector-sites=" (length (row :vector-sites))
+            " capture-reads=" (length (row :captures))
+            " name-slot-agreements=" (row :capture-agreements)
+            (if (row :binding-count) (string " unit-bindings=" (row :binding-count)) "")))
   (if (row :refused)
     (string path-text " refused=" (row :refused) effect-text)
     (string path-text " words=" (row :words) " reachable=" (length (row :sites))

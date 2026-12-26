@@ -60,6 +60,26 @@ storage, including siblings and unreachable code. An absent `setu` does not
 exclude a write by the owner. Two closures with identical owner paths can
 still refer to distinct live frames.
 
+## Constructor and binding evidence
+
+`vector-sites` counts local accesses that trace back to a known typed-vector
+constructor. A matching C-function constant and agreeing SSA inputs can suggest
+a kind. Parameters, conflicting joins and opaque return values have no local
+kind. These candidates cannot remove checks for index range, aliasing, storage
+lifetime or store conversion.
+
+`unit-bindings` reports the number of `:bind` declarations from the original
+compile. Set `:wpo-bindings` to an array in the compile environment to collect
+declarations, resolved reads and writes on success. Each record's `:id` indexes
+the declaration in that array. `:function-path` and `:emission-pc` precede
+optimization and may drift when code is eliminated or moved.
+`capture-reads` counts original `ldu` sites, including unreachable ones.
+`name-slot-agreements` counts those with a matching owner path, debug upvalue
+name and slot in a single early declaration. Repeated keys and contradictory mutability
+are excluded. This cross-check cannot establish binding identity across
+different scopes. Missing or ambiguous early evidence leaves the independent
+capture analysis intact and never changes generated code.
+
 ## Checks
 
 Run `make test` for ordinary suites. On a native-executor host with a C compiler,

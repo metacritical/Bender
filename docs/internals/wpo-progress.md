@@ -75,9 +75,10 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 
 ## Phase 3 — constructor and binding provenance (active)
 
-- [ ] A: opt-in C compiler facts during the original compilation. Environment `:wpo-bindings` receives records in a caller-supplied array; no macro replay. Preserve lexical binding identity and mutation information, document any limits of PC mapping. No executable bytecode changes.
+- [x] A: `wpo/p3-bindings` in `../bender-wpo-p3-bindings`, `25e2ef131` → `2611e1491`, clean and merged after 74/74 binding assertions (default, legacy codegen and GC verification) and loader compile-GC checks. The coordinator ran 24/24 cross-check assertions using this compiler. FASTA and nbody-tvec yielded 69 and 81 declarations respectively and 76/76 combined capture reads matched by owner path, name and slot. These are diagnostic agreements only.
 - [x] B: `wpo/p3-provenance` in `../bender-wpo-p3-provenance`, `25e2ef131` → `5cb9b75a4`, clean and merged. 29/29 provenance assertions passed. Intraprocedural candidate kinds only; unknown and conflicting evidence stays absent.
 - [x] C: `wpo/p3-captures` in `../bender-wpo-p3-captures`, `25e2ef131` → `3a0d56a6d`, clean and fast-forwarded. `test/suite-wpo-captures.ben` passed 42/42 before and after integration. `captures/index-unit` tracks environment forwarding and possible `setu` across siblings. Its flag excludes owner-local writes and cannot prove immutability.
+- [ ] D: `wpo/p3-cross`, base `c845351bc`. Trace conditional vector candidates across factory returns, captured slots and calls. Local analysis sees only the store in `make-vec`, with no candidates in `advance` on nbody-tvec. Require negative cases for conflicting or mutable inputs. Never use these candidates as proof.
 - [ ] Coordinator: combine diagnostics, verify early facts against final code where possible, test real units and record coverage gaps. Keep uncertain facts out of native proofs. Review scoped branches, run integrated tests and close the provenance gate before loop optimizations.
 
 ## Pending, in order
