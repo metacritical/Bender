@@ -29,6 +29,7 @@
  *                                 which describe or pretty-print values)
  *   scan-number                   bytes parsing
  *   math/rng-uniform, math/rng-int  the core RNG abstract
+ *   ffi/write                    only explicit float32 or uint16 writes
  */
 #ifndef BENDER_AMALG
 #include "features.h"
@@ -42,6 +43,9 @@ extern Bender cfun_buffer_format(int32_t, Bender *);
 extern Bender bender_core_scannumber(int32_t, Bender *);
 extern Bender cfun_rng_uniform(int32_t, Bender *);
 extern Bender cfun_rng_int(int32_t, Bender *);
+#ifdef BENDER_FFI
+extern Bender cfun_ffi_buffer_write(int32_t, Bender *);
+#endif
 
 /* Characters scanformat may consume between '%' and the conversion. Skipping
  * a superset is safe: when scanformat stops earlier, the conversion it sees
@@ -95,6 +99,14 @@ BENDER_API BenderCFunction bender_native_leaf_cfun(Bender callee, int32_t argc,
         return leaf_format_arg_ok(argc, argv, 1) ? cf : NULL;
     if (cf == bender_core_scannumber || cf == cfun_rng_uniform || cf == cfun_rng_int)
         return cf;
+#ifdef BENDER_FFI
+    /* Reuse ffi/write itself. Its scalar conversions have no callbacks;
+     * the C frame preserves sandbox and error behavior. Other FFI types
+     * (including recursively described aggregates) stay with the VM. */
+    if (cf == cfun_ffi_buffer_write && argc == 4 &&
+            (bender_keyeq(argv[0], "float") || bender_keyeq(argv[0], "uint16")))
+        return cf;
+#endif
     return NULL;
 }
 

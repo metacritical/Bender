@@ -78,7 +78,8 @@
 # sites emit nothing, so they pay no test.
 (def- leaf-names
   {"string/format" true "buffer/format" true "scan-number" true
-   "math/rng-uniform" true "math/rng-int" true})
+   "math/rng-uniform" true "math/rng-int" true
+   "ffi/write" (not= "0" (os/getenv "BENDER_NATIVE_FFI_WRITE_LEAF"))})
 (defn- leaf-site? [d k c]
   (def bc (d :bytecode))
   (def prev (if (> k 0) (get bc (- k 1)) nil))

@@ -1,0 +1,30 @@
+# AI-authored fixture: compare scalar ffi/write effects, growth and errors.
+(defn write-vertices [n]
+  (def floats (buffer/new 1))
+  (def indices (buffer/new 1))
+  (for i 0 n
+    (assert (= floats (ffi/write :float (- i 1.5) floats (* i 4))))
+    (assert (= indices (ffi/write :uint16 (+ i 65535) indices (* i 2)))))
+  (assert (= (* n 4) (length floats)))
+  (assert (= (* n 2) (length indices)))
+  (for i 0 n
+    (assert (= (- i 1.5) (ffi/read :float floats (* i 4))))
+    (assert (= (mod (+ i 65535) 65536) (ffi/read :uint16 indices (* i 2)))))
+  (print "scalar writes " n))
+
+(defn bad-offset [buf]
+  (for i 0 8 (ffi/write :float i buf (* i 8))))
+
+(defn catch-offset []
+  (def buf (buffer/new-filled 4 255))
+  (def f (fiber/new (fn [] (bad-offset buf)) :e))
+  (def err (resume f))
+  (assert (= :error (fiber/status f)))
+  (assert (= 0 (ffi/read :float buf 0)))
+  (assert (= 4 (length buf)))
+  (print err)
+  (each frame (debug/stack f)
+    (print (frame :name) " " (frame :pc) " " (frame :c))))
+
+(write-vertices 2048)
+(catch-offset)

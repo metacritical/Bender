@@ -53,4 +53,24 @@ test -n "$exits" || { echo "no VM exit count" >&2; exit 1; }
 test "$exits" -le 200 || { echo "leaf calls reached the VM: $exits" >&2; exit 1; }
 BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_FORCE_DEOPT=1 "$root/l" >"$root/deopt.out" 2>/dev/null
 cmp "$root/deopt.out" "$root/interp.out"
+# AI-authored: compare scalar FFI bytes, buffer growth, and error frames.
+if ./build/bender -e '(os/exit (if (dyn (quote ffi/write)) 0 1))'; then
+    fixture=test/fixtures/native-scalar-ffi-leaf.ben
+    BENDER_NO_PROFILE=1 ./build/bender "$fixture" >"$root/scalar-vm.out"
+    BENDER_NO_PROFILE=1 BENDER_NATIVE_FFI_WRITE_LEAF=1 ./build/bender --aot \
+        "$fixture" --native --no-auto-pgo --no-jit --native-telemetry \
+        -o "$root/scalar" >"$root/scalar-build.log" 2>&1
+    BENDER_NO_PROFILE=1 "$root/scalar" --work-profile "$root/scalar.json" >"$root/scalar.out"
+    cmp "$root/scalar-vm.out" "$root/scalar.out"
+    python3 - "$root/scalar.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as report:
+    counters = json.load(report)["deterministic"]
+assert counters["native_ops"] > 0, counters
+# The thousands of writes stay in native regions; verification reads use the VM.
+assert counters["interpreted_calls"] < 100, counters
+PY
+fi
 echo "PASS native leaf calls, format fusion and err in loops, interpreter parity"

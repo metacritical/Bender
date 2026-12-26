@@ -235,6 +235,14 @@ value, grows the argument stack and checks GC; arguments already pushed remain
 on the fiber. `make test-executors` exercises the native path, an optional
 argument, and an invalid splice.
 
+The AI-authored scalar `ffi/write` leaf path keeps four-argument calls with
+`:float` or `:uint16` in the executor. It checks the live callee and type,
+then invokes the original C function through the leaf call path, preserving
+the poll, buffer growth, sandbox checks, and error frames.
+`BENDER_NATIVE_FFI_WRITE_LEAF=0` at AOT build time disables it for comparison.
+`make test-native-leaf-call` verifies the result bytes, growth, errors, and
+that hot writes stay in the executor.
+
 Constants use an explicit **opaque runtime load** policy. Primitive
 (nil/boolean/finite-number) constants keep exact bit matching.
 Everything else — functions, cfunctions, keywords, strings, tables,
