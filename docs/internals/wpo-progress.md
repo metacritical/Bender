@@ -80,6 +80,7 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 - [x] C: `wpo/p3-captures` in `../bender-wpo-p3-captures`, `25e2ef131` → `3a0d56a6d`, clean and fast-forwarded. `test/suite-wpo-captures.ben` passed 42/42 before and after integration. `captures/index-unit` tracks environment forwarding and possible `setu` across siblings. Its flag excludes owner-local writes and cannot prove immutability.
 - [ ] D: `wpo/p3-cross`, base `c845351bc`. Trace conditional vector candidates across factory returns, captured slots and calls. Local analysis sees only the store in `make-vec`, with no candidates in `advance` on nbody-tvec. Require negative cases for conflicting or mutable inputs. Never use these candidates as proof.
 - [ ] Coordinator: combine diagnostics, verify early facts against final code where possible, test real units and record coverage gaps. Keep uncertain facts out of native proofs. Review scoped branches, run integrated tests and close the provenance gate before loop optimizations.
+  - [x] Intermediate integration `177455f8c` (A–C only): `make -j3 all`, 564 assertions across 14 WPO suites and `make test-loader-compile-gc` passed. Legacy-codegen bindings passed 74/74 and GC/heap-verified origins passed 24/24. Two fresh processes produced byte-identical reports for both Phase 0 fixtures. The binding worker also reported a successful full suite on an earlier build; the final Phase 3 suite remains required.
 
 ## Pending, in order
 
