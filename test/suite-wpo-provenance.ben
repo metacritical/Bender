@@ -1,0 +1,181 @@
+# AI-authored regressions over compiler and assembler disassembly.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/ssa)
+(import ../tools/wpo/provenance)
+(import ./fixtures/wpo-vector :as fixture)
+(start-suite)
+
+(defn analyze [f]
+  (def d (disasm f))
+  (def graph (cfg/build d))
+  (provenance/analyze d graph (ssa/analyze graph)))
+
+(defn kinds [f]
+  (def sites (analyze f))
+  (map sites (sort (keys sites))))
+
+(defn compiled-operations [i]
+  (def a (double-array [1 2]))
+  (def b (tvec/new :float 2))
+  (def c (int-array 2 4))
+  (put a i (a i))
+  (put b 0 (get a i))
+  [(length a) (get a 0) (in b 0) (c 0) (c i)
+   (tvec/get c 0) (tvec/length b) (tvec/set a 0 3)])
+
+(assert (= [:f64 :f64 :f64 :f32 :f64 :f64 :f32 :s32 :s32 :s32 :f32 :f64]
+           (tuple #@(kinds compiled-operations)))
+        "compiler disassembly identifies reads, lengths and stores of all three kinds")
+
+(def all-ops
+  (asm {:constants [double-array 0]
+        :bytecode '[(ldc 0 0) (movf 0 400) (movn 1 400) (calli 1 1 4)
+                    (geti 2 1 0) (inim 2 1 0) (ldi 3 0) (in 2 1 3)
+                    (get 2 1 3) (len 2 1) (put 1 3 2) (puti 1 2 0)
+                    (callk 2 1 1) (calli 2 1 0) (call1 2 1 3)
+                    (push 3) (call 2 1) (push 3) (tcall 1)
+                    (len 2 1) (retn)]}))
+(assert (deep= @{4 :f64 5 :f64 7 :f64 8 :f64 9 :f64 10 :f64 11 :f64
+                 12 :f64 13 :f64 14 :f64 16 :f64 18 :f64}
+               (analyze all-ops))
+        "exact receiver PCs cover all call forms, read and write opcodes and omit dead code")
+
+(defn agreeing-branches [flag n]
+  (def v (if flag (double-array n) (tvec/new :double n)))
+  [(length v) (v 0)])
+(defn conflicting-branches [flag n]
+  (def v (if flag (double-array n) (float-array n)))
+  [(length v) (v 0)])
+(defn with-entry-branch [flag other]
+  (def v (if flag (int-array 3) other))
+  [(length v) (v 0)])
+(assert (deep= @[:f64 :f64] (kinds agreeing-branches))
+        "distinct constructor results of the same kind survive a value phi")
+(assert (empty? (analyze conflicting-branches)) "distinct kinds cannot survive a value phi")
+(assert (empty? (analyze with-entry-branch)) "an unknown entry argument at a join defeats provenance")
+
+(defn agreeing-identities [flag n]
+  (def make (if flag double-array double-array))
+  (def kind (if flag :i32 :int))
+  [(length (make n)) (length (tvec/new kind n))])
+(defn conflicting-identities [flag other]
+  (def make (if flag double-array other))
+  (length (make 2)))
+(assert (deep= @[:f64 :s32] (kinds agreeing-identities))
+        "constructor identities and canonical kind keywords can reach the call through phis")
+(assert (empty? (analyze conflicting-identities))
+        "a join of a known constructor with an unknown callee does not seed a result")
+
+(defn shadowed [n]
+  (let [make (fn double-array [size] (array/new-filled size 0))]
+    [(length (float-array n)) (length (make n))]))
+(assert (deep= @[:f32] (kinds shadowed)) "a same-named function does not inherit the C constructor kind")
+
+(def constant-spellings
+  (asm {:constants [double-array 'double-array "double-array"]
+        :bytecode '[(ldc 0 1) (calli 0 0 3) (len 1 0)
+                    (ldc 0 2) (calli 0 0 3) (len 1 0)
+                    (ldc 0 0) (calli 0 0 3) (len 1 0) (ret 1)]}))
+(assert (deep= @{8 :f64} (analyze constant-spellings))
+        "a symbol or string constant spelling a constructor name is not its identity")
+
+(defn unknown-kind [kind]
+  [(length (tvec/new kind 2)) (length (tvec/new :s64 2))])
+(assert (empty? (analyze unknown-kind)) "unknown or unsupported element kinds do not seed results")
+
+(defn other-constructors [xs buf]
+  [(length (tvec/from :s32 xs))
+   (length (tvec/from-buffer :f32 buf))
+   (length (tvec/convert (float-array xs) :f64))])
+(assert (deep= @[:s32 :f32 :f64] (kinds other-constructors))
+        "the kind argument is taken at the correct position for each core constructor")
+
+(def overwritten-push
+  (asm {:constants [:f32 tvec/new]
+        :bytecode '[(ldc 0 0) (push 0) (ldc 0 1) (calli 0 0 3) (len 0 0) (ret 0)]}))
+(assert (deep= @{4 :f32} (analyze overwritten-push))
+        "a fused call appends to pending arguments without rereading an overwritten push slot")
+
+(defn push-diamond [other-kind right-push]
+  (asm {:arity 1 :constants [:double other-kind tvec/new]
+        :bytecode (tuple #@'[(jmpif 0 4) (ldc 1 0) (push 1) (jmp 3) (ldc 1 1)]
+                         right-push #@'[(ldc 2 2) (calli 1 2 4) (len 1 1) (ret 1)])}))
+(assert (deep= @{8 :f64} (analyze (push-diamond :f64 '(push 1))))
+        "equal kind facts pushed by different predecessors survive the stack join")
+(assert (empty? (analyze (push-diamond :f32 '(push 1))))
+        "different kind facts pushed by predecessors cannot seed a result")
+(assert (empty? (analyze (push-diamond :f64 '(noop))))
+        "different pending arities at a call defeat provenance")
+
+(def opaque-spread
+  (asm {:arity 1 :constants [double-array]
+        :bytecode '[(ldc 1 0) (pusha 0) (call 2 1) (len 2 2)
+                    (calli 2 1 4) (len 2 2) (ret 2)]}))
+(assert (deep= @{5 :f64} (analyze opaque-spread))
+        "spread arguments obscure arity and a returning call clears the pending stack")
+
+(def ambiguous-callable
+  (asm {:constants [double-array]
+        :bytecode '[(ldc 0 0) (calli 0 0 4) (ldi 1 0)
+                    (call 2 0) (push 1) (calli 2 0 0)
+                    (push 1) (call 2 0) (ret 2)]}))
+(assert (deep= @{7 :f64} (analyze ambiguous-callable))
+        "a callable-vector read needs one argument even for a fused call")
+
+(defn loop-with [backedge-copy]
+  (asm {:arity 1 :constants [int-array]
+        :bytecode (tuple #@'[(ldc 1 0) (calli 1 1 4) (len 2 1)
+                             (jmpno 0 4) (movf 1 400)]
+                         backedge-copy #@'[(jmp -4) (len 2 1) (ret 2)])}))
+(assert (deep= @{2 :s32 7 :s32} (analyze (loop-with '(movn 1 400))))
+        "a vector copied through a loop-carried phi retains its kind")
+(assert (empty? (analyze (loop-with '(movn 1 0))))
+        "an unknown loop-carried input invalidates a previously known seed")
+
+(def scratch
+  (asm {:constants [double-array]
+        :bytecode '[(ldc 0 0) (calli 0 0 4) (movn 1 0)
+                    (mkscr 2 0) (len 2 0) (len 2 1)
+                    (mkscr 1 1) (len 2 1) (ret 2)]}))
+(assert (deep= @{5 :f64} (analyze scratch))
+        "opaque and definite slot clobbers erase the old kind without changing an earlier copy")
+
+(def reused (disasm fixture/wpo-slot-reuse))
+(def reused-graph (cfg/build reused))
+(def reused-flow (ssa/analyze reused-graph))
+(def reused-sites (provenance/analyze reused reused-graph reused-flow))
+(def length-pcs
+  (filter |(= 'len (get-in reused [:bytecode $ 0])) (range (length (reused :bytecode)))))
+(assert (= 2 (length length-pcs)) "the fixture has two length operations using a reused slot")
+(def [typed-len unknown-len] length-pcs)
+(assert (= (get-in reused [:bytecode typed-len 2]) (get-in reused [:bytecode unknown-len 2]))
+        "the known and opaque definitions really share the same physical receiver slot")
+(assert (and (= :f64 (reused-sites typed-len)) (nil? (reused-sites unknown-len))
+             (deep= @[:f64 :f64] (kinds fixture/wpo-slot-reuse)))
+        "only the first loop's length and callable read use constructor provenance")
+
+(def stale-uses (reused-flow :uses))
+(put stale-uses unknown-len (stale-uses typed-len))
+(assert (empty? (provenance/analyze reused reused-graph reused-flow))
+        "an otherwise valid SSA ID for the same slot must still be its reaching definition")
+(def fresh-flow (ssa/analyze reused-graph))
+(assert (empty? (provenance/analyze (merge reused {:bytecode-words []}) reused-graph fresh-flow))
+        "disassembly with contradictory bytes cannot authorize a candidate")
+(assert (empty? (provenance/analyze reused (merge reused-graph {:rows []}) fresh-flow))
+        "inconsistent graph evidence is refused")
+(assert (empty? (provenance/analyze reused reused-graph {:uses :bad}))
+        "malformed flow is refused")
+
+(defn captured-reader [v]
+  (fn [] [(length v) (length (int-array 2))]))
+(assert (deep= @[:s32] (kinds (captured-reader (double-array 2))))
+        "constructor identity is local and does not flow to an unknown upvalue")
+
+(def chain @['(ldc 0 0) '(calli 0 0 4)])
+(for _ 0 12000 (array/push chain '(movn 0 0)))
+(array/push chain '(len 1 0) '(ret 1))
+(assert (deep= @{12002 :f64} (analyze (asm {:constants [double-array] :bytecode chain})))
+        "long move chains are processed without recursive traversal")
+
+(end-suite)
