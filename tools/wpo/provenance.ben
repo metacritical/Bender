@@ -1,0 +1,180 @@
+# AI-authored constructor provenance over final disassembly and slot SSA.
+(import ./cfg)
+(import ./ssa)
+
+# Keys are the core cfunction values. A constant's printed name and the
+# source binding used to load it are not evidence of its identity.
+# Rules are [min-arity max-arity fixed-kind-or-zero-based-kind-argument].
+(def- constructors
+  {double-array [1 2 :f64] float-array [1 2 :f32] int-array [1 2 :s32]
+   tvec/new [2 3 0] tvec/from [2 2 0] tvec/from-buffer [2 2 0] tvec/convert [2 2 1]})
+(def- accessors {tvec/get 2 tvec/length 1 tvec/set 3})
+(def- literal-kinds
+  {:f64 :f64 :double :f64 :f32 :f32 :float :f32
+   :s32 :s32 :i32 :s32 :int :s32 :int32 :s32})
+(def- push-ops '{push true push2 true push3 true})
+(def- call-ops '{call true tcall true callk true calli true call1 true})
+(def- stack-consumers '{mkarr true mkbuf true mkstr true mkstu true
+                        mktab true mktup true mkbtp true mkscr true})
+(def- receiver-ops '{in true inim true get true geti true put true puti true len true})
+
+(defn- constant-fact [x]
+  (cond
+    (cfunction? x) (if (or (constructors x) (accessors x)) x :unknown)
+    (keyword? x) (get literal-kinds x :unknown)
+    :unknown))
+
+(defn- infer [flow rows seed]
+  (def records (flow :values))
+  (def facts (array/new-filled (length records) nil))
+  (def moves (array/new-filled (length rows) nil))
+  (def work @[])
+  (eachp [id record] records
+    (def fact
+      (case (record :kind)
+        :phi nil
+        :def (let [pc (record :pc) row (rows pc) op (row :op)]
+               (if (or (= op 'movn) (= op 'movf))
+                 (do (put moves pc id) nil)
+                 (seed pc row)))
+        :unknown))
+    (when fact
+      (put facts id fact)
+      (array/push work id)))
+
+  # Pending values acquire one fact, then can only become unknown. Copies
+  # around a loop preserve an agreeing seed. Opaque writes and conflicting
+  # join inputs erase it. Each reverse edge is visited at most twice.
+  (while (not (empty? work))
+    (def source (array/pop work))
+    (def fact (facts source))
+    (each user ((records source) :users)
+      (def dest (case (user :kind)
+                  :use (moves (user :pc))
+                  :phi (user :value)
+                  nil))
+      (when dest
+        (def before (facts dest))
+        (unless (or (= before :unknown) (= before fact))
+          (put facts dest (if before :unknown fact))
+          (array/push work dest)))))
+  facts)
+
+(defn- appended [pending pushed]
+  (if (or (= pending :unknown) (> (+ (length pending) (length pushed)) 3))
+    :unknown
+    (tuple #@pending #@pushed)))
+
+(defn- merge-args [before after]
+  (cond
+    (nil? before) after
+    (= before after) before
+    (or (= before :unknown) (= after :unknown)
+        (not= (length before) (length after))) :unknown
+    (tuple #@(map (fn [x y] (if (= x y) x :unknown)) before after))))
+
+(defn- operand [uses facts pc i]
+  (or (facts (((uses pc) i) :value)) :unknown))
+
+(defn- arguments [rows uses facts]
+  # The VM pushes evaluated values, so sample SSA at the push PC. Track
+  # exact heights up to three (the maximum arity we recognize), joining
+  # argument facts independently. A PC can change at most five times:
+  # first visit, loss of up to three facts, and loss of exact height.
+  (def pending (array/new-filled (length rows) nil))
+  (def work @[0])
+  (put pending 0 [])
+  (while (not (empty? work))
+    (def pc (array/pop work))
+    (def row (rows pc))
+    (def op (row :op))
+    (def before (pending pc))
+    (def after
+      (cond
+        (or (call-ops op) (stack-consumers op)) []
+        (or (= op 'pusha) (= op 'sig)) :unknown
+        (push-ops op) (appended before (map |(or (facts ($ :value)) :unknown) (uses pc)))
+        before))
+    (each successor (row :successors)
+      (def old (pending successor))
+      (def joined (merge-args old after))
+      (unless (= joined old)
+        (put pending successor joined)
+        (array/push work successor))))
+  pending)
+
+(defn- call-args [pending row uses facts constants pc]
+  # Superinstructions append one argument to any existing pending arguments.
+  (case (row :op)
+    'callk (appended pending [(get constants ((row :args) 2) :unknown)])
+    'calli (appended pending [:unknown])
+    'call1 (appended pending [(operand uses facts pc 1)])
+    pending))
+
+(defn- constructor-result [rule args]
+  (when (and rule (indexed? args) (<= (rule 0) (length args) (rule 1)))
+    (def kind (rule 2))
+    (if (keyword? kind) kind (get literal-kinds (args kind)))))
+
+(defn- candidates [constants graph flow]
+  (def {:rows rows :reachable reachable} graph)
+  (def uses (flow :uses))
+  (def literals (map constant-fact constants))
+  (def literals-by-id
+    (infer flow rows (fn [_ row]
+                       (if (= 'ldc (row :op)) (literals ((row :args) 1)) :unknown))))
+  (def literal-args (arguments rows uses literals-by-id))
+  (def kinds
+    (infer flow rows
+      (fn [pc row]
+        (or (when (call-ops (row :op))
+              (def ctor (constructors (operand uses literals-by-id pc 0)))
+              (when ctor
+                (constructor-result ctor
+                  (call-args (literal-args pc) row uses literals-by-id literals pc))))
+            :unknown))))
+  (def vector-args (when (some accessors literals) (arguments rows uses kinds)))
+  (def out @{})
+  (eachp [pc row] rows
+    (when (reachable pc)
+      (def op (row :op))
+      (def kind
+        (cond
+          (receiver-ops op) (operand uses kinds pc 0)
+          (call-ops op)
+          (let [arity (accessors (operand uses literals-by-id pc 0))
+                args (if arity
+                       (call-args (vector-args pc) row uses kinds [] pc)
+                       (call-args (literal-args pc) row uses literals-by-id literals pc))]
+            (when (and (indexed? args) (= (or arity 1) (length args)))
+              (if arity (args 0) (operand uses kinds pc 0))))))
+      (when (literal-kinds kind) (put out pc kind))))
+  out)
+
+(defn analyze
+  `Return original-PC -> :f64, :f32 or :s32 candidates from a full disassembly
+  and its matching cfg/build and ssa/analyze results. Covers get/in/length/put,
+  calls of vectors with one argument, and core tvec/get, tvec/length and tvec/set.
+  Tracks local constructor results through moves and agreeing joins. Function
+  parameters, upvalues and other callees' results are opaque. Contents,
+  bounds and store conversion are not inferred. Results are diagnostic only.
+
+  Refuse malformed, stale or over-budget evidence with an empty dictionary.`
+  [d graph flow]
+  (def evidence
+    (try
+      (let [constants (when (dictionary? d) (get d :constants))]
+        (when (and (indexed? constants) (<= (length constants) 65536)
+                   (some |(and (cfunction? $) (constructors $)) constants))
+          # A stale use can still name a valid ID for the correct slot. Check
+          # against the bounded producers to verify reaching definitions.
+          (def checked-graph (cfg/build d))
+          (when (deep= checked-graph graph)
+            (def checked-flow (ssa/analyze checked-graph))
+            (when (deep= checked-flow flow)
+              [constants checked-graph checked-flow]))))
+      ([_] nil)))
+  (if evidence
+    (let [[constants checked-graph checked-flow] evidence]
+      (candidates constants checked-graph checked-flow))
+    @{}))
