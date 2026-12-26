@@ -10,7 +10,7 @@ Do not switch backends, require LLVM libraries or tools, or route WPO through LL
 IR. Extend Bender's own C compiler/runtime where necessary. Keep the existing
 optional backend separate. Validate the ordinary C path without enabling it.
 
-## Phase 0 — baseline and existing native work (active)
+## Phase 0 — baseline and existing native work (complete)
 
 - [x] Archive the original proposal; base `000b7f623238663f07a9f07325dc670dfbc48c24`.
 - [x] Review hotpaths through `63d620748`. Local master independently advanced to `db4b19936`; its existing documentation was retained when bringing master into integration.
@@ -20,8 +20,17 @@ optional backend separate. Validate the ordinary C path without enabling it.
 - [x] Validate scoped branches, merge qualified changes locally and verify generated Linalg. Worker merges: `0f8c290d3`, `fbf6184e2`, `7c2f31ca0`. Integration checkout: `../bender-wpo` on `wpo/integration`.
   - [x] `make test-wpo-parity` at `df354b17f`: both integrated fixtures matched VM, native and forced fallback with positive native operations.
   - [x] `make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=db4b19936` at `b6dcd299e`: 542 cases byte-identical. Only this ledger changed since `df354b17f`.
-  - [ ] Combined full suite including serial tests.
-- [ ] Record evidence and disposition before activating phase 1. Existing timing run on `000b7f623` is separate; flag any concurrent build/test interference.
+  - [x] Combined `make -j4 -k test` passed (268 test files including serial, 48 examples); `make test-clojure-compat` passed 143 assertions.
+- [x] All three scoped tips integrated; no timing claim from the overlapping benchmark.
+
+## Phase 1 — diagnostic SSA (active)
+
+- [ ] A: original-PC control flow and validated slot uses/definitions, including malformed input tests.
+- [ ] B: bounded slot SSA, phi inputs, explicit def-use links, reuse/diamond/loop tests.
+- [ ] C: reproducible source, function and site identities for future profile matching; reject incompatible versions in tests.
+- [ ] Coordinator: integrate analysis-only reports and exercise real compiled functions. No emission changes. Review and test each worker branch before merging. Run parity, golden and full suite on the combined branch.
+
+Worker contract: `cfg/build d` returns `{:rows rows :preds preds :reachable flags :slotcount n}` with arrays indexed by original PC, decoded `:uses :defs :may-defs :successors`, sorted unique predecessor PCs and boolean reachability. `ssa/analyze graph` returns `{:values values :phis phis :uses uses}`; uses indexed by PC. Unsupported inputs raise errors. `identity/site unit path pc` returns an immutable site key from a versioned unit identity, lexical child-index path and original PC. All analysis is diagnostic.
 
 Rerun from the checkout root on a native-executor host with the usual build dependencies and a host C compiler: `make -j4 all`, `make test-wpo-parity`, `make -j4 test`. The VM assertions are ordinary `make test` suites. Run `make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-native-commit-probe` separately for the C callback refusal check. Phase 0 qualification overlapped the older benchmark; do not use that timing run as a clean comparison.
 
