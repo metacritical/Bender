@@ -238,6 +238,7 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
 
     max_arity = (vararg || allow_extra) ? INT32_MAX : arity;
     if (!seenopt) min_arity = arity;
+    if (max_arity == min_arity) fnscope.recur_arity = arity;
 
     /* Check for self ref (also avoid if arguments shadow own name) */
     if (selfref) {

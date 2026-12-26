@@ -195,6 +195,7 @@ struct BenderScope {
     int32_t selftail_slot;
     int32_t selftail_arity;
     int32_t selftail_header;
+    int32_t recur_arity; /* -1 for synthetic or variable-arity functions. */
 };
 
 /* Compilation state */

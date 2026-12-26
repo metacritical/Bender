@@ -1,0 +1,41 @@
+# AI-authored compiler regressions for the compatibility recur form.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def sum-down (fn [n acc] (if (zero? n) acc (recur (dec n) (+ acc n)))))
+(assert (= (sum-down 10000 0) 50005000) "anonymous function recurs in constant stack space")
+
+(def swap-once
+  (fn swap-once [x y swapped?]
+    (if swapped? [x y] (recur y x true))))
+(assert (= (swap-once :left :right false) [:right :left]) "parameter updates are simultaneous")
+
+(def snapshot-first
+  (fn snapshot-first [x y done?]
+    (if done? [x y]
+      (do (var local x)
+          (recur local (set local y) true)))))
+(assert (= (snapshot-first :old :new false) [:old :new]) "arguments evaluate left to right")
+
+(def capture
+  (fn capture [n saved]
+    (if (zero? n) (saved) (recur (dec n) (fn [] n)))))
+(assert (= (capture 3 nil) 1) "closures retain the iteration's parameters")
+
+(defn countdown
+  ([n] (if (zero? n) :done (recur (dec n))))
+  ([n done] (if (zero? n) done (recur (dec n) done))))
+(assert (= :done (countdown 7)) "recur targets the current arity")
+(assert (= :other (countdown 7 :other)))
+
+(let [recur inc]
+  (assert (= 3 (inc (recur 1))) "a binding named recur remains callable"))
+
+(each [form message] [['(recur) "requires an enclosing"]
+                      ['(fn [x] (inc (recur x))) "tail position"]
+                      ['(fn [x] (recur)) "expects 1 argument"]
+                      ['(fn [x] (recur #@[x])) "splice"]
+                      ['(fn [& xs] (recur xs)) "fixed positional"]]
+  (assert (string/find message (get (compile form) :error)) (string "reject " (describe form))))
+
+(end-suite)

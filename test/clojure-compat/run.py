@@ -14,6 +14,7 @@ FILES = {
     "if_not.cljc": ("9303734e082ded4aa9f2c077fb55ed5d7b4b7671c5ca2391727c6b85faf0411e", 13),
     "if_some.cljc": ("72061f8427f6b24053a8fd36b5228a52b79fd21ae50aeccb422d6c268fab9733", 25),
     "when_some.cljc": ("f4f9fbb40f45cdc208727bdc2038a1d457afc9b5cbfc461d8f8732f80cec6dfa", 16),
+    "loop.cljc": ("4e7250076a874415864198215c113af7c1e1c77892d831a2f55fe7a86ac92c2e", 49),
 }
 BASE = f"https://raw.githubusercontent.com/clojurenative/clojure-test-suite/{REVISION}/test/clojure/core_test"
 

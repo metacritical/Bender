@@ -4,11 +4,11 @@
 
 (def- export-env (curenv))
 (def- testing-names '[deftest testing is are])
-(def- portability-names '[when-var-exists])
+(def- portability-names '[when-var-exists thrown?])
 
 (def- core-names
-  '[inc + not true? false? nil? some? atom swap! reset! deref
-    and or if-not if-some when-some let fn range first take conj])
+  '[inc dec + * not < pos? number? str true? false? nil? some? atom swap! reset! deref
+    and or if-not if-some when-some let fn loop range first next take count map conj])
 
 (defn- binding [value] @{:value value})
 
@@ -45,6 +45,7 @@
   (expose env "clojure.core" '= (binding equal))
   (expose env "clojure.core" 'throw (binding error))
   (expose env "clojure.core" 'ex-info (binding (fn [message data] {:message message :data data})))
+  (expose env "clojure.core" 'eval (binding (fn [form] (eval form env))))
   # The selected tests use volatiles only within one fiber.
   (expose env "clojure.core" 'volatile! (binding atom))
   (expose env "clojure.core" 'vswap! (binding swap!))

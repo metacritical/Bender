@@ -317,6 +317,7 @@ core_src = [
   'src/core/specials_def.c',
   'src/core/specials_destructure.c',
   'src/core/specials_fn.c',
+  'src/core/specials_recur.c',
   'src/core/specials_table.c',
   'src/core/state.c',
   'src/core/string.c',

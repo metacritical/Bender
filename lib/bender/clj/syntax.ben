@@ -146,17 +146,20 @@
     (tuple 'def name (fn-form name forms))))
 
 (defmacro loop :shadow
-  "Sequential loop bindings; call the lexical recur function to repeat."
+  "Sequential loop bindings with a compiler-checked recur target."
   [bindings & body]
   (pairs! bindings "loop")
+  (def forms (if (empty? body) [nil] body))
   (def step (gensym))
   (def init @[])
   (def recur-params @[])
   (def recur-bindings @[])
   (def bindings-only @[])
+  (var destructures false)
   (for i 0 (/ (length bindings) 2)
     (def tmp (gensym))
     (def p (in bindings (* i 2)))
+    (unless (symbol? p) (set destructures true))
     (def lowered @[])
     (bind-pattern lowered p tmp)
     (array/push init tmp (in bindings (+ (* i 2) 1)) #@lowered)
@@ -164,15 +167,26 @@
     (array/push recur-bindings #@lowered)
     (for j 0 (/ (length lowered) 2)
       (array/push bindings-only (in lowered (* 2 j)))))
-  # Named worker receives already-expanded locals. Initial destructuring runs
-  # once, and recur computes the next iteration's locals in its own frame.
-  (def recur-fn
-    ~(fn ,(tuple/brackets #@recur-params)
-       (as-macro ,base-let ,(tuple/brackets #@recur-bindings) (,step ,#@bindings-only))))
-  (def worker ~(fn ,step ,(tuple/brackets #@bindings-only)
-                (def recur ,recur-fn)
-                ,#@body))
-  ~(as-macro ,base-let ,(tuple/brackets #@init) (,worker ,#@bindings-only)))
+  (def params (tuple/brackets #@recur-params))
+  (if destructures
+    (let [initial (gensym)
+          saved (gensym)
+          locals (tuple/brackets #@bindings-only)]
+      # Initializers see earlier destructured names. Save those values for
+      # the first body execution so default expressions are not run twice.
+      ~(as-macro ,base-let ,(tuple/brackets #@init)
+         (var ,initial [,#@bindings-only])
+         ((fn ,step ,params
+            (as-macro ,base-let
+              [,locals (if ,initial
+                         (do (def ,saved ,initial) (set ,initial nil) ,saved)
+                         (as-macro ,base-let ,(tuple/brackets #@recur-bindings) ,locals))]
+              ,#@forms))
+          ,#@recur-params)))
+    ~(as-macro ,base-let ,(tuple/brackets #@init)
+       ((fn ,step ,params
+          (as-macro ,base-let ,(tuple/brackets #@recur-bindings) ,#@forms))
+        ,#@recur-params))))
 
 (def- stop-group @[])
 (defn- stopped [] stop-group)

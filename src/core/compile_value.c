@@ -253,7 +253,7 @@ BENDERC_PRIVATE int macroexpand1(
         return 0;
     const uint8_t *name = bender_unwrap_symbol(form[0]);
     const BenderSpecial *s = benderc_special(name);
-    if (s) {
+    if (s && (s->compile != benderc_recur || !benderc_recur_shadowed(c, name))) {
         *spec = s;
         return 0;
     }

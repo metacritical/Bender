@@ -44,6 +44,7 @@ static const BenderSpecial benderc_specials[] = {
     {"if", benderc_if},
     {"quasiquote", benderc_quasiquote},
     {"quote", benderc_quote},
+    {"recur", benderc_recur},
     {"set", benderc_varset},
     {"splice", benderc_splice},
     {"unquote", benderc_unquote},

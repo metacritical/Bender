@@ -71,11 +71,10 @@ nest. The initializer is evaluated once. Defaults follow Bender's eager
 
 The qualified `fn` and `defn` support these patterns, arity clauses, and
 `:pre`/`:post` checks. `clj/doseq` shares `clj/for`'s modifiers but runs
-eagerly for effects. `clj/loop` binds a **lexical function** named `recur`;
-use it in tail position for constant stack space. It isn't the Clojure
-compiler's tail-position special form, and doesn't make `recur` available
-outside that loop. Bender's original `for`, `loop`, `fn`, and `let` keep
-their original behavior.
+eagerly for effects. `clj/loop` accepts `recur` in tail position and checks
+that it receives one argument per binding. The same special form works in
+fixed-arity functions, including a fixed clause of a multi-arity function.
+Bender's ordinary named tail calls remain available.
 
 ## Compatibility boundaries
 
@@ -95,6 +94,15 @@ The remaining gaps are intentional boundaries or separate projects:
 See [built-in Clojure-style forms](clojure-style.md) for existing Bender
 counterparts. Use an import alias (`:as clj`) rather than replacing the bare
 default names in a Bender module.
+
+### Evaluation on demand
+
+Bare `map` returns a fully computed array for ordinary collections and stays
+lazy when its first input is a lazy sequence. Use `clj/map`, `clj/filter`,
+and `clj/take` to defer work even for ordinary collections. For example,
+`(clj/vec (clj/take 3 (clj/map f xs)))` calls `f` at most three times.
+When the consumer is a reduction, compose the transducer arities and call
+`clj/transduce` to avoid materializing intermediate sequences.
 
 ## Where UI, ML, and hardware belong
 
@@ -126,10 +134,10 @@ interpreter, plain AOT, and native AOT; it needs a working native C toolchain.
 `make NATIVE_EXECUTORS=1 test-install-aot` checks the same public import
 from a staged Make installation on POSIX hosts.
 
-`make test-clojure-compat` uses Python 3, `curl`, and GitHub access to run five unchanged
+`make test-clojure-compat` uses Python 3, `curl`, and GitHub access to run six unchanged
 `.cljc` namespaces from a pinned revision of the
 [Clojure test suite](https://github.com/clojurenative/clojure-test-suite).
 The AI-authored runner in `test/clojure-compat/` verifies the upstream files and
 supplies a test-local `ns` / `clojure.test` adapter. To run offline, pass
 `CLOJURE_TEST_FILES=/path/to/test/clojure/core_test` from that revision.
-This gate covers `and`, `or`, `if-not`, `if-some`, and `when-some`.
+This gate covers `and`, `or`, `if-not`, `if-some`, `when-some`, and `loop`.

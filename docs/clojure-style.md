@@ -239,7 +239,10 @@ allowed inside the seq's own step. A seq defined as itself, such as
 
 * **`(:k m)` is a method call**, not a lookup: it calls the function stored under
   `:k`, passing `m` first. Look up with `(m :k)` or `(get m :k)`.
-* **No `recur`.** Bender has real tail calls; write the call.
+* **`recur`** is optional syntax for a checked self tail call. It targets
+  the innermost fixed-arity function or `clj/loop`; its argument count must
+  match that target. A binding named `recur` still takes precedence.
+  Ordinary named tail calls work without `recur`, including in variadic functions.
 * **`loop`, `for`, `seq`, `set`, `next`, `range`, `update`, `merge`, `keep`,
   `partition`, `every?`, `count`, `repeat`, `first`** keep their existing Bender
   meanings: `loop` is the multi-verb loop macro, `for` is the C-style counting

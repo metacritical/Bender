@@ -48,3 +48,6 @@
   (unless (get (curenv) name)
     (errorf "upstream test requires unsupported binding %v" name))
   ~(do ,#@body))
+
+(defmacro thrown? [form]
+  ~(try (do ,form false) ([_] true)))

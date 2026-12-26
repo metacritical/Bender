@@ -452,6 +452,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/specials_def.c \
 				   src/core/specials_destructure.c \
 				   src/core/specials_fn.c \
+				   src/core/specials_recur.c \
 				   src/core/specials_table.c \
 				   src/core/state.c \
 				   src/core/string.c \
@@ -2115,7 +2116,7 @@ test-aot-clj: $(NATIVE_TEST_RUNTIME)
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-clj.sh
 
 # Unchanged files from the pinned upstream Clojure suite. An optional directory
-# holds the five original test files for offline runs.
+# holds the original test files for offline runs.
 .PHONY: test-clojure-compat
 test-clojure-compat: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-clojure-compat does not support cross-RUN' >&2; exit 1; }

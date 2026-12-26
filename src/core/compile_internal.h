@@ -61,6 +61,8 @@ BENDERC_PRIVATE BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bend
 BENDERC_PRIVATE BenderSlot benderc_do(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_upscope(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_break(BenderFopts opts, int32_t argn, const Bender *argv);
+BENDERC_PRIVATE BenderSlot benderc_recur(BenderFopts opts, int32_t argn, const Bender *argv);
+BENDERC_PRIVATE int benderc_recur_shadowed(BenderCompiler *c, const uint8_t *name);
 BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bender *argv);
 

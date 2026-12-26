@@ -77,7 +77,8 @@ keyword args in single-arity functions.
 ```
 
 `for` excludes the upper bound. Use `each` to iterate values, `while` for a
-condition, and a call in tail position for recursion. No `recur` required.
+condition, and a call in tail position for recursion. `recur` is optional
+in a fixed-arity function or `clj/loop`.
 
 ### Pipelines and collections
 
