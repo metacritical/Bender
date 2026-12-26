@@ -1,0 +1,102 @@
+# AI-authored call-edge regressions over compiler/assembler disassembly and SSA.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/ssa)
+(import ../tools/wpo/call-targets)
+(start-suite)
+
+(defn resolve [f path]
+  (def graph (cfg/build (disasm f)))
+  (call-targets/resolve graph (ssa/analyze graph) path))
+
+(defn recursive-test [n]
+  (if (< n 1) n (+ 1 (recursive-test (- n 1)))))
+(def self-edges (resolve recursive-test []))
+(assert (= 1 (length self-edges)) "compiled recursion yields one call edge")
+(def self-edge (first self-edges))
+(assert (and (tuple? (self-edge :target)) (empty? (self-edge :target)))
+        "self resolves to an immutable empty path at the root")
+(assert (index-of (get-in (disasm recursive-test) [:bytecode (self-edge :pc) 0])
+                  '[call callk calli call1])
+        "compiled recursion preserves the original non-tail call PC")
+
+(defn local-child [n] ((fn inc-local [x] (+ x 1)) n))
+(def child-edges (resolve local-child @[5 3]))
+(assert (and (= 1 (length child-edges))
+             (tuple? ((first child-edges) :target))
+             (= [5 3 0] ((first child-edges) :target)))
+        "compiled lexical child extends the caller path by its definition index")
+
+(def all-calls
+  (asm '{:constants [:literal]
+         :defs [{:bytecode [(retn)]} {:bytecode [(retn)]}]
+         :bytecode [(lds 0) (movf 0 400) (movn 1 400) (clo 2 1)
+                    (call 3 400) (callk 4 2 0) (calli 4 1 5)
+                    (call1 2 2 1) (call1 4 2 1) (tcall 1)
+                    (call 3 400) (retn)]}))
+(assert (deep= @[{:pc 4 :target [3]}
+                 {:pc 5 :target [3 1]}
+                 {:pc 6 :target [3]}
+                 {:pc 7 :target [3 1]}
+                 {:pc 8 :target nil}
+                 {:pc 9 :target [3]}]
+               (resolve all-calls [3]))
+        "all call forms use the callee operand before the result write and omit dead PCs")
+
+(defn diamond [left right]
+  (asm {:arity 1
+        :defs '[{:bytecode [(retn)]} {:bytecode [(retn)]}]
+        :bytecode (tuple #@'[(jmpif 0 3)] left '(jmp 4) right
+                         #@'[(jmp 2) (clo 1 1) (tcall 1)])}))
+(assert (deep= @[{:pc 6 :target [3 0]}]
+               (resolve (diamond '(clo 1 0) '(clo 1 0)) [3]))
+        "distinct closure instances of one child agree at a phi, ignoring a dead predecessor")
+(assert (deep= @[{:pc 6 :target nil}]
+               (resolve (diamond '(clo 1 0) '(clo 1 1)) [3]))
+        "different child definitions at a join yield an unknown edge")
+(assert (deep= @[{:pc 6 :target nil}]
+               (resolve (diamond '(clo 1 0) '(movn 1 0)) [3]))
+        "one entry-derived phi input leaves the target unknown")
+
+(defn loop-with [backedge-copy]
+  (asm {:arity 1
+        :defs '[{:bytecode [(retn)]}]
+        :bytecode (tuple #@'[(clo 1 0) (call 2 1) (jmpno 0 4) (movf 1 3)]
+                         backedge-copy '(jmp -4) '(tcall 1))}))
+(assert (deep= @[{:pc 1 :target [0]} {:pc 6 :target [0]}]
+               (resolve (loop-with '(movn 1 3)) []))
+        "loop phi preserves a child copied back to the header")
+(assert (deep= @[{:pc 1 :target nil} {:pc 6 :target nil}]
+               (resolve (loop-with '(movn 1 0)) []))
+        "loop phi includes an unknown backedge even when the initial target is known")
+(def entry-loop
+  (asm '{:arity 1 :bytecode [(call 1 0) (lds 0) (jmp -2)]}))
+(assert (deep= @[{:pc 0 :target nil}] (resolve entry-loop [4]))
+        "a backedge into the first PC cannot replace the synthetic entry value")
+
+(def scratch
+  (asm '{:bytecode [(lds 0) (movn 1 0) (mkscr 2 0) (call 3 0)
+                    (call 3 1) (mkscr 1 1) (tcall 1)]}))
+(assert (deep= @[{:pc 3 :target nil} {:pc 4 :target [4]} {:pc 6 :target nil}]
+               (resolve scratch [4]))
+        "may-def and definite clobbers lose provenance without changing a prior copy")
+
+(def external
+  (asm {:constants [recursive-test] :bytecode '[(ldc 0 0) (tcall 0)]}))
+(assert (deep= @[{:pc 1 :target nil}] (resolve external [4]))
+        "a known function in the constant pool does not establish a lexical target")
+(def captures-callee ((fn [f] (fn [] (f))) recursive-test))
+(def captured-edges (resolve captures-callee [4]))
+(assert (and (= 1 (length captured-edges)) (nil? ((first captured-edges) :target)))
+        "upvalue-loaded callees remain opaque")
+(assert (deep= @[] (resolve (asm '{:bytecode [(jmp 2) (tcall 0) (retn)]}) []))
+        "a function with only dead calls has no edges")
+
+(def chain-bytecode @['(lds 0)])
+(for _ 0 12000 (array/push chain-bytecode '(movn 0 0)))
+(array/push chain-bytecode '(tcall 0))
+(assert (deep= @[{:pc 12001 :target [2]}]
+               (resolve (asm {:bytecode chain-bytecode}) [2]))
+        "long SSA move chains resolve without recursive traversal")
+
+(end-suite)

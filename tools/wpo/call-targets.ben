@@ -1,0 +1,75 @@
+# AI-authored diagnostic call edges over validated CFG and slot SSA.
+
+(def- call-ops '{call true tcall true callk true calli true call1 true})
+
+(defn- infer [rows records]
+  # Each SSA value is pending (nil), one target (:self or a child index),
+  # or :unknown. Only moves and phis can acquire a target from other values.
+  (def targets (array/new-filled (length records) nil))
+  (def move-results (array/new-filled (length rows) nil))
+  (def work @[])
+  (eachp [id value] records
+    (def target
+      (case (value :kind)
+        :phi nil
+        :def (let [pc (value :pc)
+                   row (rows pc)]
+               (case (row :op)
+                 'lds :self
+                 'clo ((row :args) 1)
+                 'movn (do (put move-results pc id) nil)
+                 'movf (do (put move-results pc id) nil)
+                 :unknown))
+        # An opaque may-def can overwrite its retained input.
+        :unknown))
+    (when target
+      (put targets id target)
+      (array/push work id)))
+
+  # Join target facts from every reaching definition. A loop that only copies a
+  # known incoming target can retain it; any conflicting evidence is absorbing.
+  # A value is enqueued at most twice, so its SSA use edges are visited at most
+  # twice even in loops. CFG and SSA already bound their row, value and edge counts.
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (def source (targets id))
+    (each user ((records id) :users)
+      (def dest
+        (case (user :kind)
+          :phi (user :value)
+          :use (move-results (user :pc))
+          nil))
+      (when dest
+        (def before (targets dest))
+        (unless (or (= before source) (= before :unknown))
+          (put targets dest (if (nil? before) source :unknown))
+          (array/push work dest)))))
+  targets)
+
+(defn resolve
+  `Return call records in ascending original-PC order from cfg/build and its
+  matching ssa/analyze result. The first SSA use at each call is the callee,
+  including fused calls; the result write does not change that use.
+
+  :target is an immutable lexical path for self or a child, or nil when the
+  reaching definitions cannot establish a single target. This identifies a
+  function definition, with no claim about the closure instance or effects.`
+  [graph flow path]
+  (unless (and (indexed? path) (<= (length path) 128) (all nat? path))
+    (error :invalid-function-path))
+  (def self (tuple #@(map |(if (= $ 0) 0 $) path)))
+  (def {:rows rows :reachable reachable} graph)
+  (def call-pcs @[])
+  (eachp [pc row] rows
+    (when (and (reachable pc) (call-ops (row :op)))
+      (array/push call-pcs pc)))
+  (if (empty? call-pcs)
+    call-pcs
+    (let [targets (infer rows (flow :values))
+          uses (flow :uses)]
+      (map (fn [pc]
+             (def target (targets (((uses pc) 0) :value)))
+             {:pc pc :target (cond (= :self target) self
+                                   (number? target) (tuple #@self target)
+                                   nil)})
+           call-pcs))))
