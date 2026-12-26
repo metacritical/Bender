@@ -1,0 +1,182 @@
+# AI-authored regression test for Track 3: typed-vector `call1`/`calli`, `len`,
+# `:s32` (`int-array`), non-vectorizable nests, and module-level `def` (`ldu`)
+# propagation in native loop strips.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp-root (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                      "/bender-native-tvec-call1-" (os/getpid)))
+(os/execute ["/bin/rm" "-rf" tmp-root] :p)
+(os/mkdir tmp-root)
+
+(def src (string tmp-root "/app.ben"))
+(spit src `
+(def g64 (double-array [1.5 2.25 3.5 4.75 5.125 6.0]))
+(def g32 (float-array [10.0 20.5 30.25 40.75 50.5 60.25]))
+
+(defn len-inside-loop [a]
+  (var s 0.0)
+  (var i 0)
+  (while (< i (length a))
+    (+= s (a i))
+    (++ i))
+  s)
+
+(defn dot-call1 [a b]
+  (def n (length a))
+  (var s 0.0)
+  (for i 0 n
+    (+= s (* (a i) (b i))))
+  s)
+
+(defn dot-poly [a b]
+  (def n (length a))
+  (var s 0.0)
+  (for i 0 n
+    (+= s (* (a i) (b i))))
+  s)
+
+(defn global-nest [x y z]
+  (def n (length x))
+  (var acc 0.0)
+  (for i 0 n
+    (var inner 0.0)
+    (for j (+ i 1) n
+      (+= inner (/ (* (+ (x i) (x j)) (y i)) (math/sqrt (+ 1.0 (* (z j) (z j)))))))
+    (put y i (+ (y i) (* 0.1 inner)))
+    (+= acc inner))
+  [(x 0) (y 0) acc])
+
+(defn s32-flip [q perm]
+  (def n (length q))
+  (for i 0 n (put q i (perm i)))
+  (var flips 0)
+  (var k (q 0))
+  (while (not= k 0)
+    (var i 0)
+    (var j k)
+    (while (< i j)
+      (def t (q i))
+      (put q i (q j))
+      (put q j t)
+      (++ i)
+      (-- j))
+    (++ flips)
+    (set k (q 0)))
+  (put q 0 -0.0)
+  [flips (q 0)])
+
+(defn s32-puti [a]
+  (var s 0)
+  (for i 0 5
+    (put a 0 (+ (a 0) i))
+    (+= s (a 0)))
+  s)
+
+(defn cap [f]
+  (try [true (f)] ([err] [false (string err)])))
+
+(defn run-all []
+  (def big64 (double-array 200 1.25))
+  (def dlen (len-inside-loop big64))
+  (def a64 (double-array [2.0 4.0 6.0 8.0 10.0 12.0]))
+  (def ddot (dot-call1 g64 a64))
+  (def dneg (dot-call1 (double-array [3.0]) (double-array [7.0])))
+  (def nres (global-nest g64 g32 g64))
+  (def q (int-array 6 0))
+  (def perm (int-array [2 4 1 5 0 3]))
+  (def fres (s32-flip q perm))
+  (def pbuf (int-array [10]))
+  (def pres (s32-puti pbuf))
+  # Verify fallback parity: wrong kind on polymorphic/typed fn, negative-zero index,
+  # OOB, and invalid int32 stores into int-array.
+  (def errs
+    [(dot-poly (double-array [1.0 2.0]) (double-array [3.0 4.0]))
+     (dot-poly (float-array [1.0 2.0]) (float-array [3.0 4.0]))
+     (cap |(dot-poly (int-array [1 2]) (int-array [3 4])))
+     (cap |(s32-flip (int-array [1 2 3]) (int-array [0 1])))
+     (cap |(s32-puti (int-array [2147483645])))
+     (cap |(do (put pbuf 0 1.5) (pbuf 0)))
+     (cap |(do (put pbuf 0 math/nan) (pbuf 0)))])
+  # -0.0 index in call1
+  (def zidx (int-array [99 100]))
+  (def zval ((fn [v] (var s 0) (for i 0 1 (+= s (v -0.0))) s) zidx))
+  [dlen ddot dneg nres fres pres (pbuf 0) zval errs])
+
+(print "tvec-call1=" (string/format "%j" (run-all)))
+`)
+
+(def env-on (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(def env-off (merge @{} env-on {"BENDER_NATIVE_TVEC_STRIP_EXTRA" "0"}))
+(def env-deopt (merge @{} env-on {"BENDER_NATIVE_FORCE_DEOPT" "1"}))
+
+(def gen-on (string tmp-root "/gen-on"))
+(def gen-off (string tmp-root "/gen-off"))
+(assert (= 0 (os/execute ["./build/bender" "tools/callgraph.ben" src
+                          "--emit-native-lib" gen-on] :e env-on))
+        "callgraph emit with Track 3 enabled succeeds")
+(assert (= 0 (os/execute ["./build/bender" "tools/callgraph.ben" src
+                          "--emit-native-lib" gen-off] :e env-off))
+        "callgraph emit with BENDER_NATIVE_TVEC_STRIP_EXTRA=0 succeeds")
+
+(def c-on (string (slurp (string gen-on "/native.c"))))
+(def c-off (string (slurp (string gen-off "/native.c"))))
+(assert (not (nil? (string/find "TV_S32" c-on)))
+        "TV_S32 typed loop strip emitted by default")
+(assert (not (nil? (string/find "nxls_tv_(" c-on)))
+        "nxls_tv_ typed strip receivers emitted by default")
+(assert (nil? (string/find "TV_S32" c-off))
+        "BENDER_NATIVE_TVEC_STRIP_EXTRA=0 omits TV_S32 strips")
+(assert (nil? (string/find "nxls_tv_(" c-off))
+        "BENDER_NATIVE_TVEC_STRIP_EXTRA=0 omits call1/len typed strips")
+
+(defn run-capture [cmd e]
+  (def p (os/spawn cmd :pe (merge @{} e {:out :pipe :err :pipe})))
+  (def [code out err] (ev/gather (os/proc-wait p) (ev/read (p :out) :all) (ev/read (p :err) :all)))
+  [code (string out) (string err)])
+
+(def [vm-code vm-out vm-err] (run-capture ["./build/bender" src] env-on))
+(assert (= 0 vm-code) (string "VM oracle failed: " vm-err))
+
+(def bin (string tmp-root "/app-native"))
+(assert (= 0 (os/execute ["./build/bender" "--aot" src "--native"
+                          "--native-telemetry" "--no-auto-pgo" "-o" bin] :e env-on))
+        "AOT native build succeeds")
+
+(def wp (string tmp-root "/work-profile.json"))
+(def [nat-code nat-out nat-err] (run-capture [bin "--work-profile" wp] env-on))
+(assert (= 0 nat-code) (string "native binary failed: " nat-err))
+
+(def [deopt-code deopt-out deopt-err] (run-capture [bin] env-deopt))
+(assert (= 0 deopt-code) (string "force-deopt run failed: " deopt-err))
+
+(defn body-lines [s]
+  (string/join
+    (filter |(not (string/has-prefix? "native_init:" $)) (string/split "\n" s))
+    "\n"))
+(assert (= (body-lines vm-out) (body-lines nat-out))
+        "native output matches VM byte-for-byte")
+(assert (= (body-lines vm-out) (body-lines deopt-out))
+        "force-deopt output matches VM byte-for-byte")
+
+(when (nil? (string/find "WITHOUT BENDER_NATIVE_EXECUTORS" nat-err))
+  (def prof-str (string (slurp wp)))
+  (defn exits-of [name]
+    (def pat (string `"name":"` name `"`))
+    (def row (find |(not (nil? (string/find pat $))) (string/split "\n" prof-str)))
+    (assert row (string "missing telemetry row for " name))
+    (def idx (string/find `"vm_exits":` row))
+    (def after (string/slice row (+ idx 11)))
+    [(scan-number (string/slice after 0 (string/find "," after))) row])
+  (def [len-ex len-row] (exits-of "len-inside-loop"))
+  (def [dot-ex dot-row] (exits-of "dot-call1"))
+  (def [nest-ex nest-row] (exits-of "global-nest"))
+  # len-inside-loop runs 200 iterations of (length a) and (a i) inside its strip (only trailing ret exits, <= 1).
+  (assert (<= len-ex 1) (string "len-inside-loop stayed in strip: " len-row))
+  # dot-call1 runs twice: at most (length a) outside loop + trailing ret per call (0 loop-body exits).
+  (assert (<= dot-ex 4) (string "dot-call1 stayed in strip: " dot-row))
+  # global-nest stays in its typed nest strip with 0 loop-body exits.
+  (assert (<= nest-ex 4) (string "global-nest stayed native: " nest-row)))
+
+(os/execute ["/bin/rm" "-rf" tmp-root] :p)
+(end-suite)

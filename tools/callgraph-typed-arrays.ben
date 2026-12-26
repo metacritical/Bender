@@ -8,7 +8,14 @@
 # loaded for every program, so it avoids gensym-producing macros: other
 # programs keep every emitted byte (test-callgraph-golden).
 
-(defn- typed-kw? [k] (if (= k :f64-array) true (= k :f32-array)))
+(def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
+
+(defn- typed-kw? [k]
+  (if (= k :f64-array) true
+    (if (= k :f32-array) true
+      (if (= k :double-array) true
+        (if (= k :float-array) true
+          (if extra-tvec (if (= k :s32-array) true (= k :int-array)) false))))))
 
 (defn- wanted? [defs name-maps]
   (var want false)
@@ -31,8 +38,10 @@
       (def names (values (get vs j)))
       (var q 0)
       (while (< q (length names))
-        (if (= (get names q) "double-array") (set want true))
-        (if (= (get names q) "float-array") (set want true))
+        (def nm (get names q))
+        (if (= nm "double-array") (set want true))
+        (if (= nm "float-array") (set want true))
+        (if (if extra-tvec (= nm "int-array") false) (set want true))
         (++ q))
       (++ j))
     (++ m))
