@@ -99,8 +99,22 @@ BENDER_API BenderCFunction bender_native_leaf_cfun(Bender callee, int32_t argc,
         return leaf_format_arg_ok(argc, argv, 0) ? cf : NULL;
     if (cf == cfun_buffer_format)
         return leaf_format_arg_ok(argc, argv, 1) ? cf : NULL;
+    /* Abstract byte views can call user code. Never probe them before the
+     * call poll, or assume the caller's entry proofs survive the callback. */
+    if (cf == cfun_string_slice) {
+        if (argc < 1 || argc > 3) return NULL;
+        switch (bender_type(argv[0])) {
+            case BENDER_STRING:
+            case BENDER_SYMBOL:
+            case BENDER_KEYWORD:
+            case BENDER_BUFFER:
+                return cf;
+            default:
+                return NULL;
+        }
+    }
     if (cf == bender_core_scannumber || cf == cfun_rng_uniform || cf == cfun_rng_int ||
-            cf == cfun_string_slice || cf == cfun_buffer_u8)
+            cf == cfun_buffer_u8)
         return cf;
 #ifdef BENDER_FFI
     /* Reuse ffi/write itself. Its scalar conversions have no callbacks;
@@ -128,19 +142,19 @@ static inline int leaf_string_slice_fast(int32_t argc, const Bender *argv,
     if (argc >= 2 && !bender_checktype(argv[1], BENDER_NIL)) {
         if (!bender_checkint(argv[1])) return 0;
         start = bender_unwrap_integer(argv[1]);
-        if (start < 0) start += len + 1;
+        if (start < 0) start = (start + 1) + len;
         if (start < 0 || start > len) return 0;
     }
     if (argc == 3 && !bender_checktype(argv[2], BENDER_NIL)) {
         if (!bender_checkint(argv[2])) return 0;
         end = bender_unwrap_integer(argv[2]);
-        if (end < 0) end += len + 1;
+        if (end < 0) end = (end + 1) + len;
         if (end < 0 || end > len) return 0;
     } else {
         end = len;
     }
     if (end < start) end = start;
-    *out_bytes = bytes + start;
+    *out_bytes = start ? bytes + start : bytes;
     *out_len = end - start;
     return 1;
 }
