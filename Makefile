@@ -3114,6 +3114,11 @@ WAVE_JOBS ?= 6
 test-wave-refresh:
 	$(PYTHON) -B bench/cross-runtime/test-wave-refresh.py
 
+.PHONY: test-ruby-native-panel
+test-parallel-group: test-ruby-native-panel
+test-ruby-native-panel:
+	$(PYTHON) -B bench/micro/panel/test_ruby_native.py
+
 bench-trampoline-wave:
 	@python3 -I bench/micro/trampoline-wave-screen/modes.py --references --table \
 	  --size "$(WAVE_HOPS)" --jobs "$(WAVE_JOBS)" \

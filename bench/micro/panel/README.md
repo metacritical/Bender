@@ -8,14 +8,14 @@ across many languages and Bender, and prints the comparison. The benchmark sourc
 
 ## Run it
 
-    bench/micro/bench-all                 # both suites (eight-row + extended), 5 blocks; builds Bender (plain `make`) first
+    bench/micro/bench-all                 # eight-row, extended, and ruby-native, 5 blocks; builds Bender first
     bench/micro/bench-all --suites extended --smoke --langs c,python,lua   # extended suite only, one check-size pass
     bench/micro/bench-all --smoke         # one run per language, no warm-start spin (a build/run check, NOT a measurement)
     make bench-all ARGS="--langs c,julia,bender --blocks 3"     # same thing through make (bench-all-smoke too)
 
 (`make bench` is the older Bender concurrency/cross-runtime benchmark and is unchanged.)
 
-Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row[,extended]` (default: both), `--include-mt`, `--build-hl` (extended: builds HashLink `hl` from source for the HL/JIT arm),
+Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row,extended,ruby-native` (default: all three), `--include-mt`, `--build-hl` (extended: builds HashLink `hl` from source for the HL/JIT arm),
 `--out DIR` (scratch/build/results dir, default `$TMPDIR/bender-micro-panel`), `--no-build-bender`.
 Output: tables on the terminal, plus `DIR/results.json` (samples, versions, commands, env, host,
 build status) and `DIR/table.md`. Re-render the eight-row tables with
@@ -29,6 +29,11 @@ bender. **Fortran is vendored and builds, but is excluded from the default set**
 run it with `--langs fortran,...` or `--all-langs`. The eight-row `lua` port is LuaJIT FFI code (the `luajit` arm); plain `lua`
 (the installed Lua, 5.5.1) exists only in the extended suite and is skipped by the eight-row suite. Missing toolchains are skipped and reported in
 the "Build status" section; they do not fail the run.
+
+The [Natalie blog companion](../ruby-native/README.md) adds `cruby`,
+`cruby-yjit`, `natalie`, and `clojurenative` for five whole-process workloads.
+Those runtimes do not have ports in the other two suites. Use the companion's
+publication gate when producing a new comparison report.
 
 ## What is measured and fairness rules
 

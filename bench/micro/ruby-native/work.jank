@@ -1,0 +1,35 @@
+;; AI-authored port. Realize every future before waiting for results.
+(defn prime-odd? [number]
+  (loop [divisor 3]
+    (cond (> (* divisor divisor) number) true
+          (zero? (rem number divisor)) false
+          :else (recur (+ divisor 2)))))
+
+(defn count-shard [id workers]
+  (loop [candidate (+ 3 (* 2 id)), total 0]
+    (if (< candidate 2000000)
+      (recur (+ candidate (* 2 workers))
+             (if (prime-odd? candidate) (inc total) total))
+      total)))
+
+(defn fib [n]
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+(defn fib-shard [workers]
+  (loop [remaining (quot 24 workers), total 0]
+    (if (zero? remaining)
+      total
+      (recur (dec remaining) (+ total (fib 30))))))
+
+(let [[workload worker-count] *command-line-args*
+      workers (parse-long worker-count)
+      primes? (= "primes" workload)]
+  (assert (and (pos? workers) (zero? (rem 24 workers))))
+  (assert (or primes? (= "fib" workload)))
+  (let [handles (mapv (fn [id] (future (if primes?
+                                         (count-shard id workers)
+                                         (fib-shard workers))))
+                      (range workers))]
+    (println (reduce (fn [total handle] (+ total @handle))
+                     (if primes? 1 0)
+                     handles))))

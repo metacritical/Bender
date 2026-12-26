@@ -74,6 +74,10 @@ document which changes actually affected execution.
 
 ## Current comparison panels
 
+For new CPU reports, run the [Natalie blog compiler companion](../bench/micro/ruby-native/README.md)
+on the same host. It adds exact-output whole-process comparisons against
+Natalie and ClojureNative (formerly jank), alongside CRuby and CRuby + YJIT.
+
 | Report | What is included |
 |---|---|
 | [18 Dec 2026: fresh million-hop wave at the 128-byte GC pace](../bench/results/wave-refresh-ccdb102e0/README.md) · [per-launch CSV](../bench/results/wave-refresh-ccdb102e0/milliseconds.csv) | Five rotated, exact-output launches each for eleven modes: Bender fibers and actors, Go, Erlang, Rust/Tokio, Python asyncio and Ruby. Separate spawn, handoff, whole process, and offline-build times. The earlier [96-byte baseline](../bench/results/wave-refresh-534d1a714/README.md) is retained for the GC comparison. |

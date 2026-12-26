@@ -68,6 +68,15 @@ class CleanBuilds(unittest.TestCase):
             clean(self.out)
         self.assertTrue(source.is_file())
 
+    def test_cleans_standalone_ruby_native_run(self):
+        self.put('results.json').write_text(json.dumps({'suites': {'ruby-native': {}}}))
+        prefix = 'build/ruby-native/run-test/natalie'
+        generated = self.put(f'{prefix}/work', b'\x7fELF')
+        generated.chmod(0o755)
+        log = self.put(f'{prefix}/work-build.log')
+        self.assertEqual(clean(self.out), [Path(f'{prefix}/work')])
+        self.assertTrue(log.is_file())
+
 
 if __name__ == '__main__':
     unittest.main()

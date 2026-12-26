@@ -39,6 +39,8 @@ def artifact_trees(out, suites):
         yield out / 'build' / 'c'
     if 'apple-matrix' in suites:
         yield out / 'apple-matrix'
+    if 'ruby-native' in suites:
+        yield out / 'build' / 'ruby-native'
     for entry in suites.get('extended', {}).get('status', {}):
         parts = entry.split('/')
         if len(parts) != 2:
@@ -71,7 +73,7 @@ def clean(out):
     with lock_output(out):
         data = json.loads(receipt.read_bytes())
         suites = data.get('suites') if isinstance(data, dict) else None
-        if not isinstance(suites, dict) or not ({'eight-row', 'extended'} & suites.keys()):
+        if not isinstance(suites, dict) or not ({'eight-row', 'extended', 'ruby-native'} & suites.keys()):
             raise ValueError(f'not a micro panel receipt: {receipt}')
         candidates = [out / 'build' / 'spin']
         for tree in artifact_trees(out, suites):

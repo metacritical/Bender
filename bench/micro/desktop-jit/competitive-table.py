@@ -7,9 +7,10 @@ from statistics import median
 import sys
 
 BENCH = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(BENCH), str(BENCH / "benchmarksgame")]
+sys.path[:0] = [str(BENCH), str(BENCH / "benchmarksgame"), str(BENCH / "micro/panel")]
 from panel_scope import EXTENDED, GAME, MICRO, extended_panel
 import game_work_policy
+import ruby_native
 
 LOOP = "bender-loop-jit"
 OFF = "bender-jit"
@@ -158,7 +159,8 @@ def matrix_section(matrix, retries):
                     "Δ vs Julia prebuilt f32 CPU, ms", "Max scaled error"], rows)]
 
 
-def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None):
+def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None,
+           ruby_native_dir=None, require_native_peer=False):
     panel = json.loads((panel_dir / "results.json").read_text())
     if extended_dir is not None:
         extended = json.loads((extended_dir / "results.json").read_text())
@@ -168,6 +170,11 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
     game = json.loads((game_dir / "results.json").read_text()) if game_dir else {}
     meta = json.loads((game_dir / "manifest.json").read_text()) if game_dir else None
     suites, issues = measures(panel, game)
+    companion = (json.loads((ruby_native_dir / "results.json").read_text()) if ruby_native_dir else panel)
+    native = companion["suites"].get(ruby_native.SUITE)
+    if (native is not None or require_native_peer) and (native is None or not ruby_native.publishable(native)):
+        raise ValueError("Natalie blog results require complete, non-smoke Bender timings "
+                         "and complete timings from Natalie or ClojureNative")
     expected = {"Warm micros": MICRO, "Extended": EXTENDED, "Benchmarks Game": GAME}
     for suite, rows in suites.items():
         required = expected[suite]
@@ -187,7 +194,10 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
     with (out / "milliseconds.csv").open("w", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["suite", "program", "arm", "median_ms", "sample_ms"])
-        for suite, rows in suites.items():
+        csv_suites = dict(suites)
+        if native is not None:
+            csv_suites["Natalie blog workloads"] = ruby_native.verified_samples(native)
+        for suite, rows in csv_suites.items():
             for name, row in rows.items():
                 for arm, samples in row.items():
                     writer.writerow([suite, name, arm, f"{median(samples):.9f}",
@@ -214,6 +224,8 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
                   *benchmark_table(rows, aot, arms)]
     retries = json.loads(matrix_retries.read_text()) if matrix_retries else None
     lines += ["## Apple matrix hardware", "", *matrix_section(panel["suites"]["apple-matrix"], retries)]
+    if native is not None:
+        lines.extend(["", ruby_native.render(native).rstrip()])
     if issues:
         lines += ["## Unavailable results", "", *("- " + x for x in issues), ""]
     (out / "README.md").write_text("\n".join(lines).rstrip() + "\n")
@@ -226,5 +238,12 @@ if __name__ == "__main__":
     parser.add_argument("--game", type=Path, help="full Benchmarks Game result directory")
     parser.add_argument("--extended", type=Path, help="separate extended panel result directory")
     parser.add_argument("--matrix-retries", type=Path, help="separately recorded Julia matrix retries, with operand hash")
+    parser.add_argument("--ruby-native", type=Path, help="separate Natalie blog suite result directory")
+    parser.add_argument("--require-native-peer", action="store_true",
+                        help="require the new compiler comparison when publishing a CPU report")
     args = parser.parse_args()
-    report(args.panel, args.out, args.game, args.extended, args.matrix_retries)
+    try:
+        report(args.panel, args.out, args.game, args.extended, args.matrix_retries,
+               args.ruby_native, args.require_native_peer)
+    except ValueError as exc:
+        parser.exit(1, f"{exc}\n")

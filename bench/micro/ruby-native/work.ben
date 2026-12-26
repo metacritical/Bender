@@ -1,0 +1,33 @@
+# AI-authored port. Run one OS thread per worker, including in the 1-worker case.
+(defn prime-odd? [number]
+  (var divisor 3)
+  (while (and (<= (* divisor divisor) number) (not= 0 (% number divisor)))
+    (+= divisor 2))
+  (> (* divisor divisor) number))
+
+(defn count-shard [[id workers]]
+  (var count 0)
+  (def step (* 2 workers))
+  (var candidate (+ 3 (* 2 id)))
+  (while (< candidate 2000000)
+    (when (prime-odd? candidate) (++ count))
+    (+= candidate step))
+  count)
+
+(defn fib [n]
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+(defn fib-shard [[_ workers]]
+  (var total 0)
+  (repeat (div 24 workers) (+= total (fib 30)))
+  total)
+
+(def [script workload worker-count] (dyn :args))
+(def workers (scan-number worker-count))
+(assert (and (int? workers) (> workers 0) (= 0 (% 24 workers))))
+(def job (case workload "primes" count-shard "fib" fib-shard (error "unknown workload")))
+(def handles @[])
+(for id 0 workers (array/push handles (thread/new job [id workers])))
+(var result (if (= workload "primes") 1 0))
+(each handle handles (+= result (thread/join handle)))
+(printf "%d" result)

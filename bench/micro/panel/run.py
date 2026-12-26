@@ -3,13 +3,13 @@
 
 Builds every available language from bench/micro/upstream/<lang> (+ panel/patches), runs the
 panel in rotating blocks, and prints/writes median tables, ratios, geomeans, peak RSS and flags.
-Suites (both run by default): `eight-row` (built in); `extended` plugs in via bench/micro/extended/suite.py (see README).
+Default suites: `eight-row`, `extended`, and `ruby-native` (see README).
 """
 import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import analyze, apple_matrix, bender_modes, langs, measure  # noqa: E402
+import analyze, apple_matrix, bender_modes, langs, measure, ruby_native  # noqa: E402
 from clean_builds import OutputBusy, lock_output  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '../../..'))
@@ -91,10 +91,10 @@ def main():
     ap.add_argument('--out', default=os.path.join(os.environ.get('TMPDIR', tempfile.gettempdir()), 'bender-micro-panel'),
                     help='scratch/build/results directory (default $TMPDIR/bender-micro-panel)')
     ap.add_argument('--blocks', type=int, default=5)
-    ap.add_argument('--langs', help='comma list; group alias bender-all = all Bender variants (default: %s)' % ','.join(langs.DEFAULT_LANGS))
+    ap.add_argument('--langs', help='comma list; group alias bender-all = all Bender variants')
     ap.add_argument('--all-langs', action='store_true', help='also run non-default languages (fortran)')
-    ap.add_argument('--suites', default='eight-row,extended',
-                    help='comma list: eight-row, extended (default: both)')
+    ap.add_argument('--suites', default='eight-row,extended,ruby-native',
+                    help='comma list: eight-row, extended, ruby-native (default: all three)')
     ap.add_argument('--include-mt', action='store_true',
                     help='extended suite: also run entries whose upstream is multi-threaded and cannot be pinned')
     ap.add_argument('--build-hl', action='store_true',
@@ -107,14 +107,17 @@ def main():
     ap.add_argument("--matrix-julia-threads", type=int,
                     help="override the Julia BLAS worker count in the matrix companion")
     a = ap.parse_args()
+    if a.blocks < 1:
+        ap.error("blocks must be positive")
     if a.matrix_threads < 1 or (a.matrix_julia_threads is not None and a.matrix_julia_threads < 1):
         ap.error("matrix worker counts must be positive")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
-    wanted = bender_modes.expand(a.langs.split(',') if a.langs else (langs.ALL_LANGS if a.all_langs else langs.DEFAULT_LANGS))
+    default_langs = langs.ALL_LANGS if a.all_langs else langs.DEFAULT_LANGS
+    wanted = bender_modes.expand(a.langs.split(',') if a.langs else [*default_langs, *ruby_native.PEERS])
     for l in wanted:
-        if l not in langs.BUILDERS:
-            sys.exit(f'unknown language {l}; known: {",".join(langs.ALL_LANGS)} (group: bender-all)')
+        if l not in langs.BUILDERS and l not in ruby_native.PEERS:
+            sys.exit(f'unknown language {l}; known: {",".join([*langs.ALL_LANGS, *ruby_native.PEERS])} (group: bender-all)')
     try:
         with lock_output(out):
             return run_panel(a, out, wanted)
@@ -133,7 +136,7 @@ def run_panel(a, out, wanted):
                'bender_modes': {}}
     suites = a.suites.split(',')
     if 'eight-row' in suites:
-        ready = prepare(ctx, [l for l in wanted if l not in langs.EXTENDED_ONLY], results)
+        ready = prepare(ctx, [l for l in wanted if l in langs.BUILDERS and l not in langs.EXTENDED_ONLY], results)
     else:
         ready = {}   # extended-only run: the suite builds its own entries from manifest.json
     ctx.ready = ready
@@ -149,6 +152,9 @@ def run_panel(a, out, wanted):
             # Bench-size extended training is an explicit measurement request.
             ctx.langs = wanted if a.langs else [l for l in wanted if l != bender_modes.PGO]
             res, md = mod.run(ctx)
+        elif s == ruby_native.SUITE:
+            ctx.langs = wanted
+            res, md = ruby_native.run(ctx)
         else:
             sys.exit(f'unknown suite {s}')
         results['suites'][s] = res
@@ -159,7 +165,7 @@ def run_panel(a, out, wanted):
         matrix, md = apple_matrix.run(ctx, wanted, ready, a, results['suites']['eight-row'])
         results['suites']['apple-matrix'] = matrix
         md_all.append(md)
-    notes = ['## Build status', ''] + [f'- {l}: {results["status"].get(l, "extended suite only (see its status section)")}' for l in wanted] + ['']
+    notes = ['## Build status', ''] + [f'- {l}: {results["status"].get(l, "see suite status section")}' for l in wanted] + ['']
     notes += ['## Versions', ''] + [f'- {l}: {v}' for l, v in results['versions'].items()] + ['']
     table = '\n'.join(md_all) + '\n' + '\n'.join(notes)
     with open(os.path.join(out, 'table.md'), 'w') as f:
@@ -176,6 +182,8 @@ def run_panel(a, out, wanted):
     failed += ext.get('failed_pgo', [])
     failed += [name for name, arm in results["suites"].get("apple-matrix", {}).get("arms", {}).items()
                if arm["status"].startswith("failed")]
+    failed += [name for name, arm in results["suites"].get(ruby_native.SUITE, {}).get("arms", {}).items()
+               if name in ruby_native.BENDER_MODES and arm["status"] != "verified"]
     return 1 if failed else 0
 
 
