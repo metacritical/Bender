@@ -11,6 +11,14 @@ Bender is maintained by Pankaj Doharey and forks [Janet](https://janet-lang.org)
 created by Calvin Rose. It retains Janet's roots, not a promise of full
 Janet, Clojure, or JVM compatibility.
 
+The default reader adopts Clojure-style forms (`;` line comments, `#@`
+splices, `@` deref, `#_` discard, `#?(...)` reader conditionals) and
+checked `recur` over tail calls in fixed-arity functions and loops; all
+`143/143` assertions in the pinned six-file upstream Clojure core-test
+pilot pass (`make test-clojure-compat`). On macOS ARM64 (`63d620748`),
+`build/bender` is **5,527,160 bytes** (~5.3 MiB) unstripped and
+**5,150,736 bytes** (~4.9 MiB) stripped (`build/libbender.a`: 6,485,328 bytes).
+
 **[Install](#install-on-macos) · [Documentation site](https://selfdotsend.com/Bender/) ·
 [Cheat sheet](docs/bender-cheatsheet.md) · [Printable PDF](docs/bender-cheatsheet.pdf) ·
 [Getting started](docs/getting-started.md) · [Examples](#examples) ·
@@ -136,7 +144,11 @@ regions it can specialize, and leaves other operations in the VM.
    taking away proper tail calls.
 2. **Cheaper data and native code.** Flat typed vectors store raw numbers;
    records can place numeric fields directly in the object. Native AOT uses
-   type analysis and can use profile data from real runs. In one matched
+   type analysis and can use profile data from real runs. Tier-B executors
+   keep non-rehashing `table` inserts/`nil` removals, `string/slice`,
+   in-capacity `buffer/push-byte`, `jmp`-terminated continuation tails, and
+   proven monomorphic typed-vector ops (`:f64`, `:f32`, `:s32`) native
+   (`perf/native-hotpaths`, `711c73944..63d620748`). In one matched
    record N-body comparison, integrated changes cut retired instructions
    from **171.48 billion to 30.64 billion**. The same panel found instruction
    regressions in record Merkle trees and LRU. These were counts, not elapsed
@@ -188,6 +200,22 @@ Float64 matrix kernel remains substantially slower than the Julia, C, and
 Rust references. See the full per-program tables and
 [reproduction instructions](bench/results/cpu-refresh-ccdb102e0/NOTES.md)
 for port differences, timing boundaries, and the earlier panel.
+
+**26 December 2026 native-hotpaths Benchmarks Game screen:** On a separate
+3-arm run (`bender-native`, `c`, `rust`; 5 interleaved pairs, all 12/12
+attempts load-flagged because external benchmark work shared cores) at
+`67ab761df` (rebased onto `master` `000b7f623` as `63d620748`), geometric
+mean across all nine canonical programs was **2.327× C** (Rust `0.689×` C):
+`revcomp` **0.134 s** (`0.730×` C), `regex-redux` **1.104 s** (`0.803×` C),
+`spectralnorm` **1.322 s** (`1.140×` C), `mandelbrot` **0.294 s** (`1.573×` C),
+`binary-trees` **0.777 s** (`3.219×` C), `fannkuch` **0.621 s** (`3.341×` C),
+`nbody` **0.826 s** (`3.469×` C), `fasta` **0.944 s** (`7.126×` C; `64.82×`
+C instructions due to captured-env continuation refusal), and `k-nucleotide`
+**1.699 s** (`7.165×` C; VM exits cut `4,000,107 → 108`). In deterministic
+`/usr/bin/time -l` counts, `fannkuch-tvec 10` dropped from `187.67B` (`off`)
+to **`13.136B`** instructions (`11.69×` C). Do not mix this 3-arm screen
+with the 18 December multi-language panel above.
+[Full report, retired-instruction table, and rerun commands](bench/results/native-hotpaths-67ab761df/README.md).
 
 **First call versus warm:** In a separate matched fresh-process test,
 pi-sum first/warm calls were loop JIT **5.391/5.332 ms**, native AOT

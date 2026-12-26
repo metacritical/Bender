@@ -15,6 +15,7 @@
    ["benchmarks-wave-final" "bench/results/wave-refresh-ccdb102e0/README.md"]
    ["benchmarks-cpu-refresh" "bench/results/cpu-refresh-ccdb102e0/README.md"]
    ["benchmarks-cpu-refresh-notes" "bench/results/cpu-refresh-ccdb102e0/NOTES.md"]
+   ["benchmarks-native-hotpaths" "bench/results/native-hotpaths-67ab761df/README.md"]
    ["benchmarks-ruby-native" "bench/micro/ruby-native/README.md"]
    ["benchmarks-indexed-jit" "docs/recovery/source-jit-indexed.md"]
    ["benchmarks-spectral-codegen" "bench/results/spectral-codegen-590193fc0/README.md"]
