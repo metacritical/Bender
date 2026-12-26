@@ -16,6 +16,17 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 
 ## Pending, in order
 
+### Required across phases: PGO feedback on successive compilations
+
+User requirement: when profile collection and reuse are enabled, persist observations from build N's execution and automatically use compatible evidence in build N+1's WPO decisions. Repeat this cycle after recompilation. Preserve the verbatim proposal separately.
+
+- Phase 1: give functions and original-PC sites reproducible identities independent of slot versions, emission order and generated native addresses. Track bytecode, dependency, compiler and profile-format compatibility.
+- Phases 2–7: separate observed facts from verified facts. Share the existing profile validation path where possible. Profile data may rank candidates; it cannot authorize removing guards, changing effects or skipping fallback.
+- Phase 8 gate: commit a reproducible build/run/rebuild test with a constrained budget and two competing sites. Show that training A changes the next build's actual specialization selection, then training B redirects the following build. Record profile provenance, accepted/rejected evidence and decisions. Require identical program results under reversed inputs and forced fallback.
+- Phase 9 gate: repeat across fresh compiler processes and warm caches. Include profile changes in plan cache invalidation. Test changed code at the same name/line, stale dependencies, ambiguous identities, malformed data, missing profiles and disabled reuse. No incompatible evidence may influence selection; retain deterministic static compilation without a usable profile and explicit errors for malformed user-specified profiles.
+
+### Implementation order
+
 1. SSA identities and def-use diagnostics.
 2. Interprocedural function and effect summaries.
 3. Constructor provenance and typed vectors.
