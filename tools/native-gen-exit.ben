@@ -54,6 +54,8 @@
     "#define NX_ARRAY_PUT bender_native_array_put_inline\n"
     "#define NX_BUFFER_PUT bender_native_buffer_put_inline\n"
     "#define NX_TABLE_PUT bender_native_table_put_fast\n"
+    (if (not= "0" (os/getenv "BENDER_NATIVE_TABLE_PUT_ANY"))
+      "#define NX_TABLE_PUT_ANY bender_native_table_put_fast_any\n" "")
     "#define NX_COMMIT_NONE\n"))
 
 (def epilogue
@@ -61,7 +63,10 @@
     "#undef NF_LEAVE\n#undef NF_EXIT\n#undef NF_UNWOUND\n#undef NF_RET\n#undef NF_RETN\n#undef NF_RET_VALUE\n"
     "#undef NX_EXIT\n#undef NX_BOUNDARY\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_RETIRE\n"
     "#undef NX_NUM\n#undef NX_INT32\n#undef NX_UINT32\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n"
-    "#undef NX_TABLE_PUT\n#undef NX_COMMIT_NONE\n"))
+    "#undef NX_TABLE_PUT\n"
+    (if (not= "0" (os/getenv "BENDER_NATIVE_TABLE_PUT_ANY"))
+      "#undef NX_TABLE_PUT_ANY\n" "")
+    "#undef NX_COMMIT_NONE\n"))
 
 # A guarded exit before the effects of the instruction at PC k.
 (defn exit-vm [k] (string "NF_EXIT(" k ", NF_UNWIND_VM)"))

@@ -1,0 +1,151 @@
+# AI-authored regression test for Track 1: keeping non-rehashing `'put` table
+# insertions and `nil` removals inside native frame/loop executors while
+# falling back cleanly on growth, stack tables, and composite keys.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp-root (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                      "/bender-native-table-put-" (os/getpid)))
+(os/execute ["/bin/rm" "-rf" tmp-root] :p)
+(os/mkdir tmp-root)
+
+(def src (string tmp-root "/app.ben"))
+(spit src `
+# Pre-sized table: non-rehashing inserts and nil removals must execute without
+# loop VM exits. Includes tombstone cycling (insert + delete repeatedly in a
+# capacity >= 2048 table so load stays below rehash threshold), prototype
+# shadowing, and GC barrier survival for heap string values.
+(defn churn-native [t vals n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (def k (mod i 16))
+    (put t k (in vals k))
+    (def rem-k (mod (+ i 8) 16))
+    (put t rem-k nil)
+    (def got (get t k))
+    (when got (+= acc (length got)))
+    (++ i))
+  acc)
+
+(defn proto-native [child n]
+  (def k0 :slot)
+  (def kl :local)
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (put child kl i)
+    (+= acc (get child k0))
+    (put child k0 11)
+    (+= acc (get child k0))
+    (put child k0 nil)
+    (+= acc (get child k0))
+    (put child kl nil)
+    (++ i))
+  (+ acc (length child) (get child :base)))
+
+(defn fallback-cases []
+  # Rehash growth from capacity 0 + composite tuple key + nil removal
+  (def grow @{})
+  (var i 0)
+  (while (< i 30)
+    (put grow i (* i 2))
+    (++ i))
+  (put grow (tuple 1 2) :comp)
+  (def vcomp (get grow (tuple 1 2)))
+  (put grow (tuple 1 2) nil)
+  (put grow 5 nil)
+  # Ensure rehash + composite tuple fallbacks produce exact length & sums
+  (var sum 0)
+  (set i 0)
+  (while (< i 30)
+    (def v (get grow i))
+    (when v (+= sum v))
+    (++ i))
+  [sum (length grow) vcomp (get grow (tuple 1 2)) (get grow 5)])
+
+(def t (table/new 1024))
+(def vals (map |(string "v-" $) (range 16)))
+(def r1 (churn-native t vals 400))
+(gccollect)
+# Verify surviving heap objects inserted by churn-native stayed intact across GC
+(var post-gc 0)
+(eachp [k v] t
+  (when (and (number? k) (string? v)) (+= post-gc (length v))))
+(def proto @{:base 100 :slot 7})
+(def child (table/setproto (table/new 512) proto))
+(def r2 (proto-native child 100))
+(def r3 (fallback-cases))
+(print "table-put-results=" (string/format "%j" [r1 post-gc (length t) r2 r3]))
+`)
+
+(def env-on (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(def env-off (merge @{} env-on {"BENDER_NATIVE_TABLE_PUT_ANY" "0"}))
+
+(def gen-on (string tmp-root "/gen-on"))
+(def gen-off (string tmp-root "/gen-off"))
+(assert (= 0 (os/execute ["./build/bender" "tools/callgraph.ben" src
+                          "--emit-native-lib" gen-on] :e env-on))
+        "callgraph emit with BENDER_NATIVE_TABLE_PUT_ANY enabled succeeds")
+(assert (= 0 (os/execute ["./build/bender" "tools/callgraph.ben" src
+                          "--emit-native-lib" gen-off] :e env-off))
+        "callgraph emit with BENDER_NATIVE_TABLE_PUT_ANY=0 succeeds")
+
+(def c-on (string (slurp (string gen-on "/native.c"))))
+(def c-off (string (slurp (string gen-off "/native.c"))))
+(assert (not (nil? (string/find "NX_TABLE_PUT_ANY" c-on)))
+        "NX_TABLE_PUT_ANY emitted by default")
+(assert (nil? (string/find "NX_TABLE_PUT_ANY" c-off))
+        "BENDER_NATIVE_TABLE_PUT_ANY=0 disables NX_TABLE_PUT_ANY emission")
+
+# Run VM oracle
+(defn run-capture [cmd e]
+  (def p (os/spawn cmd :pe (merge @{} e {:out :pipe :err :pipe})))
+  (def [code out err] (ev/gather (os/proc-wait p) (ev/read (p :out) :all) (ev/read (p :err) :all)))
+  [code (string out) (string err)])
+
+(def [vm-code vm-out vm-err] (run-capture ["./build/bender" src] env-on))
+(assert (= 0 vm-code) (string "VM oracle failed: " vm-err))
+
+# Build AOT native binary with telemetry
+(def bin (string tmp-root "/app-native"))
+(assert (= 0 (os/execute ["./build/bender" "--aot" src "--native"
+                          "--native-telemetry" "--no-auto-pgo" "-o" bin] :e env-on))
+        "AOT native build succeeds")
+
+(def wp (string tmp-root "/work-profile.json"))
+(def [nat-code nat-out nat-err] (run-capture [bin "--work-profile" wp] env-on))
+(assert (= 0 nat-code) (string "native binary failed: " nat-err))
+
+# Strip native_init telemetry banner if present before parity check
+(defn body-lines [s]
+  (string/join
+    (filter |(not (string/has-prefix? "native_init:" $)) (string/split "\n" s))
+    "\n"))
+(assert (= (body-lines vm-out) (body-lines nat-out))
+        "native binary output matches VM byte-for-byte")
+
+(when (nil? (string/find "WITHOUT BENDER_NATIVE_EXECUTORS" nat-err))
+  (def prof-str (string (slurp wp)))
+  # Both churn-native and proto-native perform inserts, removals, tombstone cycling,
+  # and proto shadowing inside pre-sized tables: only the trailing function `ret`
+  # exits (vm_exits=1), proving zero loop-body VM exits across all put ops.
+  (defn row-for [name]
+    (def pat (string `"name":"` name `"`))
+    (find |(not (nil? (string/find pat $))) (string/split "\n" prof-str)))
+  (def churn-row (row-for "churn-native"))
+  (def proto-row (row-for "proto-native"))
+  (def fb-row (row-for "fallback-cases"))
+  (assert churn-row "churn-native row recorded in work-profile")
+  (assert proto-row "proto-native row recorded in work-profile")
+  (assert fb-row "fallback-cases row recorded in work-profile")
+  (assert (nil? (string/find `"entries":0` churn-row)) "churn-native entered native executor")
+  (assert (nil? (string/find `"entries":0` proto-row)) "proto-native entered native executor")
+  (assert (string/find `"vm_exits":1,` churn-row) (string "churn-native exited only on ret: " churn-row))
+  (assert (string/find `"vm_exits":1,` proto-row) (string "proto-native exited only on ret: " proto-row))
+  (assert (and (nil? (string/find `"vm_exits":0,` fb-row))
+               (nil? (string/find `"vm_exits":1,` fb-row)))
+          (string "fallback-cases exited on rehash/tuple: " fb-row)))
+
+(os/execute ["/bin/rm" "-rf" tmp-root] :p)
+(end-suite)

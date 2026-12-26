@@ -1602,6 +1602,8 @@ BENDER_API int bender_native_array_put_fast_probe(Bender ds, Bender key, Bender 
         BenderNativeCommitHook commit, void *context);
 BENDER_API int bender_native_table_put_fast_probe(Bender ds, Bender key, Bender value,
         BenderNativeCommitHook commit, void *context);
+BENDER_API int bender_native_table_put_fast_any_probe(Bender ds, Bender key, Bender value,
+        BenderNativeCommitHook commit, void *context);
 #endif
 BENDER_API int bender_native_buffer_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_array_put_fast(Bender ds, Bender key, Bender value);
@@ -1617,6 +1619,7 @@ BENDER_API extern int bender_native_s3lite;
 BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);
 BENDER_API int bender_native_table_put_fast(Bender ds, Bender key, Bender value);
+BENDER_API int bender_native_table_put_fast_any(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_buffer_push_string_ready(Bender callee, int32_t argc,
         const Bender *argv, const uint8_t **bytes, int32_t *len);
 BENDER_API Bender bender_native_buffer_push_string_commit(int32_t argc,

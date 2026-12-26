@@ -102,12 +102,26 @@ int main(int argc, char **argv) {
     Bender tk = bender_wrap_integer(2);
     assert(!bender_native_table_put_fast_probe(t, tk, value, committed, &count));
     assert(count == 2);
+    /* AI-authored: the general 'put helper cannot insert without capacity, so
+     * capacity 0 falls back cleanly before inserting via bender_table_put. */
+    assert(!bender_native_table_put_fast_any_probe(t, tk, value, committed, &count));
+    assert(count == 2);
     bender_table_put(table, tk, bender_wrap_integer(1));
     assert(bender_native_table_put_fast_probe(t, tk, value, committed, &count));
     assert(count == 3 && bender_equals(bender_table_get(table, tk), value));
+    /* AI-authored: once capacity covers the load threshold, 'put inserts new
+     * keys and removes existing keys (value == nil) natively with commit hooks
+     * firing right after mutation. */
+    BenderTable *pre = bender_table(8);
+    Bender tp = bender_wrap_table(pre);
+    Bender tk2 = bender_wrap_integer(5);
+    assert(bender_native_table_put_fast_any_probe(tp, tk2, value, committed, &count));
+    assert(count == 4 && pre->count == 1 && bender_equals(bender_table_get(pre, tk2), value));
+    assert(bender_native_table_put_fast_any_probe(tp, tk2, bender_wrap_nil(), committed, &count));
+    assert(count == 5 && pre->count == 0 && bender_checktype(bender_table_get(pre, tk2), BENDER_NIL));
     /* Successful no-op keys are still completed bytecode operations. */
     assert(bender_native_table_put_fast_probe(t, bender_wrap_nil(), value, committed, &count));
-    assert(count == 4);
+    assert(count == 6);
     /* Forced unwind from the commit hook demonstrates that the mutation
      * precedes a nonlocal exit (a barrier panic would run after the hook). */
     if (!setjmp(after_commit)) {
@@ -115,15 +129,22 @@ int main(int argc, char **argv) {
                                     commit_then_unwind, &count);
         assert(0 && "commit hook did not unwind");
     }
-    assert(unwind_count == 1 && count == 5);
+    assert(unwind_count == 1 && count == 7);
     assert(bender_equals(array->data[0], bender_wrap_integer(19)));
     if (!setjmp(after_commit)) {
         bender_native_table_put_fast_probe(t, tk, bender_wrap_integer(23),
                                     commit_then_unwind, &count);
         assert(0 && "table commit hook did not unwind");
     }
-    assert(unwind_count == 2 && count == 6);
+    assert(unwind_count == 2 && count == 8);
     assert(bender_equals(bender_table_get(table, tk), bender_wrap_integer(23)));
+    if (!setjmp(after_commit)) {
+        bender_native_table_put_fast_any_probe(tp, bender_wrap_integer(9), bender_wrap_integer(29),
+                                    commit_then_unwind, &count);
+        assert(0 && "table any insert commit hook did not unwind");
+    }
+    assert(unwind_count == 3 && count == 9);
+    assert(bender_equals(bender_table_get(pre, bender_wrap_integer(9)), bender_wrap_integer(29)));
     puts("native fast-PUT commit contract: passed");
     bender_deinit();
     return 0;

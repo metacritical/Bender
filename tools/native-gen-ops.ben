@@ -101,14 +101,15 @@
 # barrier), buffer byte store and existing-key table store; growth, insertion
 # and every error exit before any mutation. The PC is committed first so a
 # strict-heap barrier panic reports this instruction.
-(defn- emit-put [out k a c z key-expr val-expr rec]
+(defn- emit-put [out k a c z key-expr val-expr rec any-table?]
   (out "{ Bender nxds_ = s[" (s a) "]; Bender nxkey_ = " key-expr "; Bender nxval_ = " val-expr ";")
   (out "  bender_native_set_pc_inline(f, d->bytecode + " (s k) ");")
   (when rec (out rec))
   (out (if rec "  if (!nxrh_ && !NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&"
          "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&"))
   (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
-  (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
+  (out "      !" (if (if any-table? (not= "0" (os/getenv "BENDER_NATIVE_TABLE_PUT_ANY")) false)
+                 "NX_TABLE_PUT_ANY" "NX_TABLE_PUT") "(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
   (out "    NX_BOUNDARY(" (s k) ");")
   (out "  } }"))
 
@@ -178,8 +179,8 @@
     (= op 'inim) (do (emit-in out k a c z true) true)
     (= op 'get) (do (emit-get out d k ins a c z) true)
     (= op 'geti) (do (emit-geti out k a c z) true)
-    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]") (record-arm :put d k ins)) true)
-    (= op 'puti) (do (emit-put out k a c z (string "bender_wrap_integer(" z ")") (string "s[" c "]") nil) true)
+    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]") (record-arm :put d k ins) true) true)
+    (= op 'puti) (do (emit-put out k a c z (string "bender_wrap_integer(" z ")") (string "s[" c "]") nil false) true)
     # Pushes write the argument stack directly, where the bytecode would put
     # them; capacity and maxstack are checked first and a short stack exits at
     # this push so the VM grows it or raises.

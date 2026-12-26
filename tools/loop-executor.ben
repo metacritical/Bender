@@ -426,7 +426,9 @@ static inline int nx_checkint(Bender x) {
        "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS\n"
        "#define NX_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)\n"
        "#else\n#define NX_RETIRE(K) ((void)0)\n#endif\n"
-       "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_inline\n#define NX_BUFFER_PUT bender_native_buffer_put_inline\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n"
+       (if (not= "0" (os/getenv "BENDER_NATIVE_TABLE_PUT_ANY"))
+         "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_inline\n#define NX_BUFFER_PUT bender_native_buffer_put_inline\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_TABLE_PUT_ANY bender_native_table_put_fast_any\n#define NX_COMMIT_NONE\n#endif\n"
+         "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_inline\n#define NX_BUFFER_PUT bender_native_buffer_put_inline\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n")
        (if s3-used
          (string
            # AI-authored (S3-lite): run-time kill switch, one global load
@@ -673,7 +675,9 @@ static inline int nx_checkint(Bender x) {
           (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
           (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
           (record-lower/put-term out rec-put)
-          (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
+          (out (if (not= "0" (os/getenv "BENDER_NATIVE_TABLE_PUT_ANY"))
+                 "      !NX_TABLE_PUT_ANY(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {"
+                 "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {"))
           (out "    NX_BOUNDARY(" (string k) ");")
           (out "  } }")))
 
@@ -881,7 +885,9 @@ static inline int nx_checkint(Bender x) {
   (tvec-lower/finish out)
   (out "#undef NX_NUM\n#undef NX_EXIT\n#undef NX_BOUNDARY\n"
        (if (= shift-use :unsigned) "#undef NX_UINT32\n" "")
-       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n"
+       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n"
+       (if (not= "0" (os/getenv "BENDER_NATIVE_TABLE_PUT_ANY")) "#undef NX_TABLE_PUT_ANY\n" "")
+       "#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n"
        "#ifdef NX_POLL_CACHED_\n#undef bender_native_poll\n#undef bender_native_poll_room\n#undef bender_native_poll_consume\n#undef NX_POLL_CACHED_\n#endif\n}")
   (def function-end (length b))
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
