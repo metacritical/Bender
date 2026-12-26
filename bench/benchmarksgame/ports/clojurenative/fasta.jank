@@ -1,0 +1,36 @@
+;; AI-authored port of the panel's FASTA generator.
+(def alu "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA")
+
+(defn repeated-record [n]
+  (let [wide (str alu alu)]
+    (loop [left n, offset 0]
+      (when (pos? left)
+        (let [width (min left 60)]
+          (println (subs wide offset (+ offset width)))
+          (recur (- left width) (mod (+ offset width) (count alu))))))))
+
+(defn random-record [n initial alphabet probabilities]
+  (let [cumulative (vec (rest (reductions + 0.0 probabilities)))]
+    (loop [left n, seed initial]
+      (if (zero? left) seed
+        (let [width (min left 60)
+              [line next-seed]
+              (loop [i 0, s seed, chars []]
+                (if (= i width) [chars s]
+                  (let [next (mod (+ (* s 3877) 29573) 139968)
+                        r (/ next 139968.0)
+                        index (loop [j 0]
+                                (if (or (= j (dec (count cumulative))) (< r (nth cumulative j)))
+                                  j (recur (inc j))))]
+                    (recur (inc i) next (conj chars (nth alphabet index))))))]
+          (println (apply str line))
+          (recur (- left width) next-seed))))))
+
+(let [n (parse-long (or (first *command-line-args*) "1000"))]
+  (println ">ONE Homo sapiens alu")
+  (repeated-record (* 2 n))
+  (println ">TWO IUB ambiguity codes")
+  (let [seed (random-record (* 3 n) 42 "acgtBDHKMNRSVWY"
+                            (concat [0.27 0.12 0.12 0.27] (repeat 11 0.02)))]
+    (println ">THREE Homo sapiens frequency")
+    (random-record (* 5 n) seed "acgt" [0.3029549426680 0.1979883004921 0.1975473066391 0.3015094502008])))

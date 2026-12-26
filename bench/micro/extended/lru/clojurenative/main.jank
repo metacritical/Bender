@@ -1,0 +1,44 @@
+;; AI-authored O(1) LRU. Key-indexed slots hold links, not cached results.
+;; Slot key-space is the circular list sentinel.
+(defn detach! [previous next key]
+  (let [before (+ 0 (aget previous key)), after (+ 0 (aget next key))]
+    (aset next before after)
+    (aset previous after before)))
+
+(defn append! [previous next sentinel key]
+  (let [tail (+ 0 (aget previous sentinel))]
+    (aset next tail key)
+    (aset previous key tail)
+    (aset next key sentinel)
+    (aset previous sentinel key)))
+
+(defn next-seed [seed]
+  (bit-and (+ (* 1103515245 seed) 12345) 0x7fffffff))
+
+(let [[capacity-arg count-arg] *command-line-args*
+      capacity (parse-long (or capacity-arg "100"))
+      operations (parse-long (or count-arg "1000"))
+      space (* capacity 10)
+      previous (long-array (inc space))
+      next (long-array (inc space))
+      present (long-array space)]
+  (aset previous space space)
+  (aset next space space)
+  (loop [i 0, seed0 0, seed1 1, size 0, hits 0]
+    (if (= i operations)
+      (do (println hits) (println (- operations hits)))
+      (let [s0 (next-seed seed0), s1 (next-seed seed1)
+            put-key (mod s0 space), get-key (mod s1 space)
+            existing (= 1 (aget present put-key))
+            full (= size capacity)]
+        (cond existing (detach! previous next put-key)
+              full (let [oldest (+ 0 (aget next space))]
+                     (detach! previous next oldest)
+                     (aset present oldest 0)))
+        (append! previous next space put-key)
+        (aset present put-key 1)
+        (let [found (= 1 (aget present get-key))]
+          (when found
+            (detach! previous next get-key)
+            (append! previous next space get-key))
+          (recur (inc i) s0 s1 (if (or existing full) size (inc size)) (if found (inc hits) hits)))))))

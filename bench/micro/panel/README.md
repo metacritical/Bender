@@ -30,10 +30,10 @@ run it with `--langs fortran,...` or `--all-langs`. The eight-row `lua` port is 
 (the installed Lua, 5.5.1) exists only in the extended suite and is skipped by the eight-row suite. Missing toolchains are skipped and reported in
 the "Build status" section; they do not fail the run.
 
-The [Natalie blog companion](../ruby-native/README.md) adds `cruby`,
-`cruby-yjit`, `natalie`, and `clojurenative` for five whole-process workloads.
-Those runtimes do not have ports in the other two suites. Use the companion's
-publication gate when producing a new comparison report.
+The [Natalie and ClojureNative recipe](../ruby-native/README.md) covers the
+eight-row and extended suites, the separate Benchmarks Game runner, and five
+blog workloads. `cruby` and `cruby-yjit` share Natalie's micro and extended
+sources. Use the companion's publication gate for a new comparison report.
 
 ## What is measured and fairness rules
 

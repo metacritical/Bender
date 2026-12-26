@@ -1,0 +1,22 @@
+;; AI-authored reverse complement. C++ interop reads raw stdin only.
+(require '[clojure.string :as s])
+(cpp/raw "#include <iostream>\n#include <iterator>\nstd::string bench_stdin() { return {std::istreambuf_iterator<char>(std::cin), {}}; }")
+
+(def complements
+  (zipmap "ACGTUMRWSYKVHDBNacgtumrwsykvhdbn" "TGCAAKYWSRMBDHVNTGCAAKYWSRMBDHVN"))
+
+(defn emit [lines]
+  (let [bases (apply str lines)]
+    (loop [end (count bases)]
+      (when (pos? end)
+        (let [start (if (< end 60) 0 (- end 60))]
+          (println (apply str (map #(get complements % %) (reverse (subs bases start end)))))
+          (recur start))))))
+
+(loop [lines (seq (s/split-lines (cpp/bench_stdin))), bases []]
+  (if-not lines
+    (emit bases)
+    (let [line (first lines)]
+      (if (s/starts-with? line ">")
+        (do (emit bases) (println line) (recur (next lines) []))
+        (recur (next lines) (conj bases line))))))

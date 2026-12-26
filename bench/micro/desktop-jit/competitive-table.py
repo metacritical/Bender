@@ -32,6 +32,8 @@ def measures(panel, game):
                 row[arm] = values
             elif bench != "matrix_statistics_loops":
                 issues.append(f"Warm micros / {bench} / {arm}: incomplete or below timer resolution")
+    issues.extend(f"Warm micros / {arm}: {panel['status'][arm]}" for arm in ruby_native.PEERS
+                  if arm in panel.get("status", {}) and arm not in micro["samples"])
 
     if ext := panel["suites"].get("extended"):
         suites["Extended"] = {}
@@ -219,9 +221,14 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
     for suite, rows in suites.items():
         aot = "bender-native" if suite == "Benchmarks Game" else "bender-aot-native"
         arms = ("julia", "c", "rust", "sbcl-best") if suite == "Benchmarks Game" else PEERS
+        native_arms = tuple(arm for arm in ruby_native.PEERS
+                            if any(arm in row for row in rows.values()))
         scope = "Warm time reported inside each process." if suite == "Warm micros" else "Whole process, including startup."
         lines += [f"## {suite}", "", scope + " Peer cells show `ms (Bender loop JIT minus peer, ms)`.", "",
-                  *benchmark_table(rows, aot, arms)]
+                  *benchmark_table(rows, aot, arms + native_arms)]
+        if native_arms:
+            lines += ["Native peer ports appear as individual rows; the reviewed totals above use "
+                      "the previously audited comparator arms.", ""]
     retries = json.loads(matrix_retries.read_text()) if matrix_retries else None
     lines += ["## Apple matrix hardware", "", *matrix_section(panel["suites"]["apple-matrix"], retries)]
     if native is not None:

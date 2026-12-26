@@ -1,0 +1,23 @@
+;; AI-authored k-mer histogram. C++ interop reads raw stdin only.
+(require '[clojure.string :as s])
+(cpp/raw "#include <iostream>\n#include <iterator>\nstd::string bench_stdin() { return {std::istreambuf_iterator<char>(std::cin), {}}; }")
+
+(defn histogram [bases width]
+  (let [last (- (count bases) width)]
+    (loop [i 0, counts (transient {})]
+      (if (> i last) (persistent! counts)
+        (let [key (subs bases i (+ i width))]
+          (recur (inc i) (assoc! counts key (inc (get counts key 0)))))))))
+
+(let [lines (s/split-lines (cpp/bench_stdin))
+      record (take-while #(not (s/starts-with? % ">"))
+                         (rest (drop-while #(not (s/starts-with? % ">THREE")) lines)))
+      bases (s/upper-case (apply str record))]
+  (doseq [width [1 2]]
+    (let [counts (histogram bases width)
+          total (inc (- (count bases) width))]
+      (doseq [[key n] (sort-by (fn [[key n]] [(- n) key]) counts)]
+        (println (format "{} {:.3f}" key (* 100.0 (/ n (double total))))))
+      (println)))
+  (doseq [key ["GGT" "GGTA" "GGTATT" "GGTATTTTAATT" "GGTATTTTAATTTATAGT"]]
+    (println (str (get (histogram bases (count key)) key 0) "\t" key))))

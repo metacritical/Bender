@@ -37,6 +37,7 @@ def artifact_trees(out, suites):
     if 'eight-row' in suites:
         yield out / 'build' / 'bender'
         yield out / 'build' / 'c'
+        yield out / 'build' / 'natalie'
     if 'apple-matrix' in suites:
         yield out / 'apple-matrix'
     if 'ruby-native' in suites:
@@ -47,7 +48,7 @@ def artifact_trees(out, suites):
             continue
         benchmark, lang = parts
         kind = bender_modes.VARIANTS.get(lang, {}).get('kind', '')
-        if benchmark not in ('', '.', '..') and (lang == 'c' or kind.startswith('aot')):
+        if benchmark not in ('', '.', '..') and (lang in ('c', 'natalie') or kind.startswith('aot')):
             yield out / 'extended' / benchmark / lang
 
 

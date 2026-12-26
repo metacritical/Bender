@@ -74,9 +74,9 @@ document which changes actually affected execution.
 
 ## Current comparison panels
 
-For new CPU reports, run the [Natalie blog compiler companion](../bench/micro/ruby-native/README.md)
-on the same host. It adds exact-output whole-process comparisons against
-Natalie and ClojureNative (formerly jank), alongside CRuby and CRuby + YJIT.
+For new CPU reports, use the [Natalie and ClojureNative recipe](../bench/micro/ruby-native/README.md)
+on the same host. It covers the eight warm micros, eleven extended workloads,
+nine Benchmarks Game programs, and the five Ruby compiler blog workloads.
 
 | Report | What is included |
 |---|---|

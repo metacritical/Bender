@@ -16,6 +16,10 @@ from time import perf_counter_ns
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "bench/micro/panel"))
+import ruby_native
+from langs import Skip
+
 SCREEN = HERE.parent / "micro/trampoline-wave-screen"
 WAVE = runpy.run_path(str(SCREEN / "run.py"))
 REFS = runpy.run_path(str(SCREEN / "mode_inputs.py"))
@@ -39,13 +43,50 @@ def medians(blocks):
         all_rows = [b["rows"][label] for b in blocks]
         valid = [r for r in all_rows if r["ok"]]
         result[label] = {"passes": len(valid), "attempts": len(all_rows)}
-        if valid:
+        if valid and (len(valid) == len(all_rows) or label not in NATIVE_PEERS):
             result[label].update(
                 {k: median(r["phase"][k] for r in valid) for k in PHASES},
                 wall_ms=median(r["wall_s"] for r in valid) * 1000,
                 peak_rss_mib=median(r["peak_rss_bytes"] for r in valid) / 2**20,
             )
     return result
+
+
+NATIVE_PEERS = ("natalie-fiber", "clojurenative-trampoline")
+
+
+def add_native_peers(arms, report, work, env):
+    for name, label, source in zip(ruby_native.COMPILER_PEERS, NATIVE_PEERS, ("wave.rb", "wave.jank")):
+        try:
+            tool = ruby_native.tool_setup(None, name)
+        except Skip as exc:
+            report["native_peer_skips"][label] = str(exc)
+            continue
+        version = ruby_native.capture(tool[1], tool[2], work, 30)
+        if version["rc"] != 0 or not version["stdout"].strip():
+            report["native_peer_skips"][label] = "version probe failed"
+            continue
+        report["native_peer_versions"][label] = version["stdout"].strip()
+        directory = work / label
+        directory.mkdir()
+        src = HERE / source
+        if name == "natalie":
+            exe = directory / "app"
+            cmd = [*tool[4], exe, src]
+            start = perf_counter_ns()
+            try:
+                command(cmd, {k: v for k, v in env.items() if k not in ("RUBYLIB", "RUBYOPT")}, directory)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                report["native_peer_skips"][label] = f"AOT build failed: {exc.stderr}"
+                continue
+            report["builds"][label] = {
+                "offline_build_ms": (perf_counter_ns() - start) / 1e6,
+                "artifact_sha256": sha(exe), "command": list(map(str, cmd)),
+            }
+            argv = [exe]
+        else:
+            argv = [*tool[0], src, "--"]
+        arms[label] = (argv, src, {}, False)
 
 
 def screen(args):
@@ -63,6 +104,8 @@ def screen(args):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     inputs = ["wave.ben", "wave-fiber.ben", "wave.go", "wave.erl", "wave.py",
               "wave.rb", "wave-rust/Cargo.toml", "wave-rust/Cargo.lock", "wave-rust/src/main.rs"]
+    if getattr(args, "native_peers", False):
+        inputs.append("wave.jank")
     report = {
         "schema": 1, "revision": args.revision, "bender": version, "launcher_sha256": sha(vm),
         "hops": args.hops, "rounds": args.rounds, "machine": platform.platform(),
@@ -70,6 +113,7 @@ def screen(args):
         "method": "local screen, not quiet-host qualification; original serial dependency-chain ports",
         "rss_cap_kib": RSS_KIB, "input_sha256": {p: sha(HERE / p) for p in inputs},
         "builds": {}, "checks": {}, "blocks": [], "audits": {},
+        "native_peer_skips": {}, "native_peer_versions": {},
         "python": sys.version.split()[0], "ruby": command(["ruby", "--version"], toolenv).stdout.strip(),
     }
 
@@ -90,6 +134,8 @@ def screen(args):
             "python-asyncio": ([sys.executable, HERE / "wave.py"], actors, {}, False),
             "ruby-fiber": (["ruby", HERE / "wave.rb"], actors, {}, False),
         }
+        if getattr(args, "native_peers", False):
+            add_native_peers(arms, report, work, toolenv)
         for label, flags in (("bender-fibers-plain-aot", []), ("bender-fibers-native-aot", ["--native"])):
             exe = work / label
             cmd = [vm, "--aot", fibers, "-o", exe, "--no-auto-pgo", "--no-jit", *flags]
@@ -113,9 +159,12 @@ def screen(args):
         for name in arms:
             report["checks"][name] = trial(name, -1, min(args.hops, 10_000))
         save()
-        if not all(row["ok"] for row in report["checks"].values()):
+        if not all(row["ok"] for name, row in report["checks"].items() if name not in NATIVE_PEERS):
             raise SystemExit("check-size failure; see receipt.json")
-        names = tuple(arms)
+        for name in NATIVE_PEERS:
+            if name in report["checks"] and not report["checks"][name]["ok"]:
+                report["native_peer_skips"][name] = "check-size result rejected"
+        names = tuple(name for name in arms if name not in report["native_peer_skips"])
         for i in range(args.rounds):
             order = [names[(i + (j if i % 2 == 0 else -j)) % len(names)] for j in range(len(names))]
             block = {"order": order, "rows": {}}
@@ -141,6 +190,7 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--hops", type=int, default=1_000_000)
     p.add_argument("--rounds", type=int, default=5)
+    p.add_argument("--native-peers", action="store_true", help="include Natalie AOT and ClojureNative")
     a = p.parse_args()
     if platform.system() != "Darwin" or not (1 <= a.hops <= 1_000_000 and 1 <= a.rounds <= 20):
         p.error("requires macOS, 1–1,000,000 hops and 1–20 rounds")

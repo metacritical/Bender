@@ -1,0 +1,21 @@
+;; AI-authored scalar port of the PBM workload; write bytes with stdio.
+(cpp/raw "#include <cstdio>\nvoid bench_byte(int x) { std::putchar(x); }\nvoid bench_header(int n) { std::printf(\"P4\\n%d %d\\n\", n, n); }")
+
+(defn pixel [cr ci]
+  (loop [zr 0.0, zi 0.0, i 0]
+    (cond
+      (> (+ (* zr zr) (* zi zi)) 4.0) 0
+      (= i 50) 1
+      :else (recur (+ (- (* zr zr) (* zi zi)) cr) (+ (* 2.0 zr zi) ci) (inc i)))))
+
+(let [n (parse-long (or (first *command-line-args*) "200"))]
+  (cpp/bench_header (cpp/cast int n))
+  (dotimes [y n]
+    (let [ci (- (/ (* 2.0 y) n) 1.0)]
+      (loop [x 0, bits 0, used 0]
+        (if (= x n)
+          (when (pos? used) (cpp/bench_byte (cpp/cast int (bit-shift-left bits (- 8 used)))))
+          (let [byte (+ (bit-shift-left bits 1) (pixel (- (/ (* 2.0 x) n) 1.5) ci))]
+            (if (= used 7)
+              (do (cpp/bench_byte (cpp/cast int byte)) (recur (inc x) 0 0))
+              (recur (inc x) byte (inc used)))))))))

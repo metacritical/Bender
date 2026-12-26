@@ -3118,6 +3118,7 @@ test-wave-refresh:
 test-parallel-group: test-ruby-native-panel
 test-ruby-native-panel:
 	$(PYTHON) -B bench/micro/panel/test_ruby_native.py
+	$(PYTHON) -B bench/micro/panel/test_peer_micros.py
 
 bench-trampoline-wave:
 	@python3 -I bench/micro/trampoline-wave-screen/modes.py --references --table \

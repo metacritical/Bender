@@ -1,0 +1,27 @@
+;; AI-authored scalar power method; both matrix passes compute their entries.
+(defn entry [i j]
+  (let [ij (+ i j)]
+    (/ 1.0 (+ (quot (* ij (inc ij)) 2) i 1))))
+
+(defn multiply [n input temporary output]
+  (dotimes [i n]
+    (aset temporary i
+          (loop [j 0, sum 0.0]
+            (if (= j n) sum (recur (inc j) (+ sum (* (entry i j) (aget input j))))))))
+  (dotimes [i n]
+    (aset output i
+          (loop [j 0, sum 0.0]
+            (if (= j n) sum (recur (inc j) (+ sum (* (entry j i) (aget temporary j)))))))))
+
+(let [n (parse-long (or (first *command-line-args*) "100"))
+      u (double-array (repeat n 1.0))
+      v (double-array n)
+      tmp (double-array n)]
+  (dotimes [_ 10]
+    (multiply n u tmp v)
+    (multiply n v tmp u))
+  (let [[uv vv] (loop [i 0, uv 0.0, vv 0.0]
+                  (if (= i n) [uv vv]
+                    (let [x (aget v i)]
+                      (recur (inc i) (+ uv (* (aget u i) x)) (+ vv (* x x))))))]
+    (println (format "{:.9f}" (cpp/std.sqrt (cpp/cast double (/ uv vv)))))))

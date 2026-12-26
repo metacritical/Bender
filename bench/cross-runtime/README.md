@@ -52,6 +52,12 @@ new. Build artifacts are temporary; checks, every launch, and the audit
 are retained in `receipt.json`. The CSV includes clock boundaries, host
 load and memory readings, and unsuccessful launches, if any.
 
+Add `--native-peers` to that command to include Natalie AOT and ClojureNative.
+Use `NATALIE_BIN` and `CLOJURENATIVE_BIN` for executables outside `PATH`.
+Natalie compiles `wave.rb`; `wave.jank` measures the same one-token chain
+with allocated continuations and a trampoline, without mailbox scheduling.
+The receipt records absent tools, failed builds, and failed launches.
+
 Use `wave-attribution.py` to repeat a comparison across already built
 revisions (pass `--runtime SHORT_SHA=PATH_TO_BENDER` once per runtime,
 current last). It runs the same source with hard JIT disabled, checks

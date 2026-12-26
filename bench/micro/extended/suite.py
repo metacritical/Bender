@@ -14,10 +14,11 @@ not match the expected output invalidates the sample.  Entries with single_threa
 --include-mt.  --smoke runs one check-size pass (a build/verify check, not a measurement).
 """
 import hashlib, json, math, os, re, shlex, shutil, statistics, subprocess, sys, time
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'panel'))
-import bender_modes, pgo  # noqa: E402
-from langs import BuildError  # noqa: E402
+import bender_modes, pgo, ruby_native  # noqa: E402
+from langs import BuildError, Skip  # noqa: E402
 
 EXT = os.path.dirname(os.path.abspath(__file__))
 
@@ -26,8 +27,26 @@ LANG_KEYS = {'c': ['c'], 'rust': ['rust'], 'zig': ['zig'], 'go': ['go'], 'swift'
              'javascript': ['js'], 'luajit': ['luajit'], 'lua': ['lua'], 'python': ['python'], 'java': ['java'],
              'julia': ['julia'], 'haxe': ['haxe_hlc', 'haxe_hl'], 'fortran': ['fortran']}
 LANG_KEYS.update({n: [n] for n in bender_modes.NAMES})
+LANG_KEYS.update({n: [n] for n in ruby_native.PEERS})
 KEY_LABEL = {'js': 'javascript', 'haxe_hlc': 'haxe', 'haxe_hl': 'haxe-jit'}   # column label per manifest key
 KEY_PANEL = {k: p for p, ks in LANG_KEYS.items() for k in ks}
+
+
+def peer_entries(man, repo):
+    game_rows = {'binarytrees': 'binary-trees', 'nbody': 'nbody',
+                 'spectral-norm': 'spectralnorm', 'fannkuch-redux': 'fannkuch'}
+    for benchmark, rule in man['benchmarks'].items():
+        for name in ruby_native.PEERS:
+            jank = name == 'clojurenative'
+            folder, ext = ('clojurenative', 'jank') if jank else ('ruby', 'rb')
+            if benchmark in game_rows:
+                source = Path(repo) / 'bench/benchmarksgame/ports' / folder / f'{game_rows[benchmark]}.{ext}'
+            else:
+                source = Path(EXT) / benchmark / folder / f'main.{ext}'
+            cwd = Path(EXT) / benchmark / rule['cwd'] if 'cwd' in rule else '{out}'
+            yield dict(id=f'{benchmark}/{name}', benchmark=benchmark, lang=name,
+                       src_dir='.', srcs=str(source), cwd=str(cwd), env={},
+                       check_override='md5-lines' if benchmark == 'json-serde' else None)
 
 
 def expand_bender(man):
@@ -211,6 +230,7 @@ def run(ctx):
     with open(os.path.join(EXT, 'manifest.json')) as manifest:
         man = json.load(manifest)
     bender_cmds = expand_bender(man)
+    man['entries'].extend(peer_entries(man, ctx.repo))
     out_root = os.path.join(ctx.out, 'extended')
     os.makedirs(out_root, exist_ok=True)
     x = X(ctx, man, out_root)
@@ -241,15 +261,30 @@ def run(ctx):
             notes.append(make_error)
     ents = [e for e in man['entries'] if e['lang'] in keys and (include_mt or e.get('single_thread', True))]
     skipped_mt = [e['id'] for e in man['entries'] if e['lang'] in keys and not e.get('single_thread', True) and not include_mt]
-    live, native_argv, training = [], {}, {}
+    live, native_argv, training, peer_tools, peer_builds = [], {}, {}, {}, {}
     size = 'check' if ctx.smoke else 'bench'
 
     def run_env(e, v):
         env = {k: x.sub(val, **v) for k, val in e['env'].items()}
+        if e['lang'] in peer_tools:
+            env.update(peer_tools[e['lang']][2])
         env.update(e.get('bender_env', {}))
         return env
 
     for k in keys:
+        if k in ruby_native.PEERS:
+            try:
+                tool = ruby_native.tool_setup(ctx, k)
+                _, version_cmd, env, _, _ = tool
+                probe = ruby_native.capture(version_cmd, env, out_root, 30)
+                if probe['rc'] != 0 or not probe['stdout'].strip():
+                    raise BuildError(f'version/mode probe rejected (rc={probe["rc"]})')
+                peer_tools[k] = tool
+                versions[k] = probe['stdout'].strip()
+                status[k] = 'ok'
+            except (Skip, BuildError) as exc:
+                status[k] = f'skipped: {exc}'
+            continue
         why = (make_error if k == bender_modes.PGO else None) or tool_missing(x, k)
         if why:
             status[label(k)] = f'skipped: {why}'
@@ -270,7 +305,18 @@ def run(ctx):
         os.makedirs(v['out'], exist_ok=True)
         log(f'[ext] build {e["id"]}')
         err = None
-        if e['lang'] in (bender_modes.COLD_NATIVE, bender_modes.PGO):
+        if e['lang'] in peer_tools:
+            source = Path(v['srcs'])
+            if not source.is_file():
+                status[e['id']] = 'port unavailable'
+                continue
+            exe, build = ruby_native.peer_program(peer_tools[e['lang']], source, Path(v['out']))
+            if build is not None:
+                peer_builds[e['id']] = build
+                if not build['ok']:
+                    err = f'build failed (rc={build["rc"]}); see {build["log"]}'
+            native_argv[e['id']] = exe
+        elif e['lang'] in (bender_modes.COLD_NATIVE, bender_modes.PGO):
             bender = x.sub('{bender}/build/bender')
             cwd = x.sub(e['cwd'], **v)
             env = run_env(e, v)
@@ -323,16 +369,22 @@ def run(ctx):
         env = run_env(e, v)
         if e['id'] in training:
             env = training[e['id']]['run']['env']
-        r = M.run_once(cmd, env, spin, cwd=cwd, timeout=1800)
+        timeout = ctx.peer_timeout if e['lang'] in peer_tools else 1800
+        r = M.run_once(cmd, env, spin, cwd=cwd, timeout=timeout)
         ok = r['rc'] == 0 and verify(man, e, size, r['stdout'])
-        return {'ms': r['wall_s'] * 1000.0, 'rss_mb': (r['rss_bytes'] or 0) / 2**20, 'ok': ok, 'rc': r['rc'],
-                'stderr_tail': r['stderr_tail']}
+        sample = {'ms': r['wall_s'] * 1000.0, 'rss_mb': (r['rss_bytes'] or 0) / 2**20,
+                  'ok': ok, 'rc': r['rc'], 'stderr_tail': r['stderr_tail']}
+        if e['lang'] in peer_tools:
+            sample['stdout_sha256'] = hashlib.sha256(r['stdout'].encode('utf-8')).hexdigest()
+        return sample
 
-    results = {e['id']: {'status': e['status'], 'warmup_ok': None, 'samples': []} for e in live}
+    results = {e['id']: {'status': status[e['id']], 'warmup_ok': None, 'samples': []} for e in live}
     # untimed check-size run: first exec of a fresh binary on macOS is slow (signature scan); also verifies
     for e in list(live):
         s = run_entry(e, 'check', None)
         results[e['id']]['warmup_ok'] = s['ok']
+        if e['lang'] in peer_tools:
+            results[e['id']]['check_run'] = s
         if not s['ok']:
             status[e['id']] = 'check-size output mismatch or failure: ' + (s['stderr_tail'] or f'rc={s["rc"]}')[-200:]
             log(f'[ext] {e["id"]}: CHECK FAILED')
@@ -347,7 +399,8 @@ def run(ctx):
     else:
         for blk in range(ctx.blocks):
             for bi, b in enumerate(benches):
-                es = [e for e in live if e['benchmark'] == b and results[e['id']]['warmup_ok']]
+                es = [e for e in live if e['benchmark'] == b and results[e['id']]['warmup_ok']
+                      and (e['lang'] not in peer_tools or all(s['ok'] for s in results[e['id']]['samples']))]
                 if es:
                     k = (blk + bi) % len(es)
                     es = es[k:] + es[:k]
@@ -356,7 +409,8 @@ def run(ctx):
                 for e in es:
                     s = run_entry(e, size, spin_bin)
                     results[e['id']]['samples'].append(s)
-                    log(f'[ext] block {blk} {e["id"]}: {s["ms"]:.0f} ms {s["rss_mb"]:.1f} MiB {"ok" if s["ok"] else "WRONG OUTPUT"}')
+                    verdict = 'ok' if s['ok'] else f'rejected (rc={s["rc"]})'
+                    log(f'[ext] block {blk} {e["id"]}: {s["ms"]:.0f} ms {s["rss_mb"]:.1f} MiB {verdict}')
     cols = []
     for p in ctx.langs:
         for k in LANG_KEYS.get(p, []):
@@ -367,6 +421,8 @@ def run(ctx):
     for e in live:
         ok = [s for s in results[e['id']]['samples'] if s['ok']]
         if e['lang'] == bender_modes.PGO and len(ok) != len(results[e['id']]['samples']):
+            continue
+        if e['lang'] in peer_tools and len(ok) != ctx.blocks:
             continue
         if ok:
             med['ms'][(e['benchmark'], lab_of[e['id']])] = statistics.median(s['ms'] for s in ok)
@@ -383,7 +439,8 @@ def run(ctx):
     bad = [(i, s) for i, s in status.items() if '/' in i and s not in ('verified',)]
     md += [f'- {i}: {s}' for i, s in bad]
     wrong = [i for i, r in results.items() if r['samples'] and any(not s['ok'] for s in r['samples'])]
-    md += [f'- {i}: WRONG OUTPUT in a timed run ({"row withheld" if i in training else "sample excluded"})'
+    peer_ids = {e['id'] for e in ents if e['lang'] in peer_tools}
+    md += [f'- {i}: timed result rejected ({"row withheld" if i in training or i in peer_ids else "sample excluded"})'
            for i in wrong]
     if skipped_mt:
         md.append('- not run (multi-threaded upstream, use --include-mt): ' + ', '.join(skipped_mt))
@@ -408,7 +465,7 @@ def run(ctx):
     if bender_modes.PGO in wanted and not pgo_entries:
         failed_pgo.append(bender_modes.PGO)
     res = {'bender_commands': {k: v for k, v in bender_cmds.items() if k in cols}, 'size': size, 'columns': cols, 'status': status, 'results': results, 'gaps': gaps, 'versions': versions,
-           'pgo_training': training, 'failed_pgo': failed_pgo,
+           'pgo_training': training, 'failed_pgo': failed_pgo, 'peer_builds': peer_builds,
            'median_ms': {f'{b}/{c}': v for (b, c), v in med['ms'].items()},
            'median_rss_mib': {f'{b}/{c}': v for (b, c), v in med['rss'].items()}}
     return res, '\n'.join(md) + '\n'

@@ -1,5 +1,53 @@
 # Natalie blog benchmark companion
 
+## Full CPU comparison
+
+The AI-authored Natalie and ClojureNative ports cover all **28 standard CPU
+rows**: eight warm JuliaLang micros, eleven extended workloads, and nine
+Benchmarks Game programs. The five blog workloads below are additional.
+Install the tools and set `NATALIE_BIN` and `CLOJURENATIVE_BIN` as described
+below, build Bender with `make`, and run:
+
+```sh
+bench/micro/bench-all --no-build-bender --blocks 5 \
+  --langs bender-loop-jit,bender-aot-native,natalie,clojurenative,cruby-yjit \
+  --out build/native-peer-panel
+
+# Generate this ignored input once per checkout, if absent.
+python3 -B bench/benchmarksgame/game_fasta_reference.py \
+  bench/benchmarksgame/expected/input.400000.fa
+arms=bender-loop-jit,bender-native,c,natalie,clojurenative
+python3 -B bench/benchmarksgame/compare-languages.py build build/native-peer-game --arms "$arms"
+python3 -B bench/benchmarksgame/compare-languages.py measure build/native-peer-game --arms "$arms"
+python3 -B bench/micro/desktop-jit/competitive-table.py \
+  build/native-peer-panel build/native-peer-report --game build/native-peer-game --require-native-peer
+```
+
+For a correctness pass, use `--smoke` on the micro runner and `--size small
+--pairs 1` on the Game measurement. `--peer-timeout` caps seconds per native
+peer launch in the warm and extended suites; Game uses
+`--per-language-timeout`. A failed peer case leaves a diagnostic and no
+scored cell. The Game build receipt records Natalie’s offline build times.
+
+The warm rows discard one warmup, then report the fastest of five measured
+calls per process; every call is checked. `matrix_multiply` calls single-threaded
+LP64 OpenBLAS in both peer ports (set `BENCH_OPENBLAS` to an absolute library
+path if it cannot be found via `OPENBLAS_PREFIX` or Homebrew). The other
+matrix row uses language-level loops. Random number streams and data
+representations can differ from the historical ports. Extended and Game
+measure whole processes. Extended `json-serde` digests the peers’ compact
+serializations in the harness, as it does for Bender. The ClojureNative
+prime-sieve stages use lazy filters; Natalie uses Ruby fibers. The regular
+CPU tables include per-program peer results. Existing audited subtotals
+retain their established scope.
+
+The separate [million-hop scheduler panel](../../cross-runtime/README.md)
+accepts `refresh-wave.py --native-peers`. It compares Natalie running the
+Ruby fiber port and ClojureNative running a continuation trampoline. The
+Apple Metal, MPS, and ANE panels remain hardware-specific.
+
+## Five blog workloads
+
 These AI-authored ports reproduce the five workloads described in Tim
 Morgan's [I Built a Ruby Compiler, part 2](https://mpov.timmorgan.org/i-built-a-ruby-compiler-part-2/).
 They do not import the blog's timings.

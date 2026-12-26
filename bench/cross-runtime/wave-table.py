@@ -49,6 +49,11 @@ def write_report(data, out):
     else:
         lines += ["- Rust uses current-thread Tokio; Python asyncio and lazy Ruby fibers can do initial work during handoff.",
                   "- Bender fibers are VM-local; actor rows use either one VM or 11 requested worker lanes."]
+    if data.get("native_peer_versions"):
+        lines += ["- Natalie compiles the Ruby fiber port. ClojureNative allocates continuations "
+                  "and runs a trampoline; it does not model mailbox scheduling."]
+    for name, reason in data.get("native_peer_skips", {}).items():
+        lines.append(f"- `{name}`: {reason}")
     lines.append("")
     failed = [(b["order"].index(k) + 1, i, k, r.get("guard"), r.get("exit"))
               for i, b in enumerate(blocks, 1) for k, r in b["rows"].items() if not r["ok"]]

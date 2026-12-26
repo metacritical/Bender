@@ -1,0 +1,71 @@
+;; AI-authored JSON serde port for the suite's GeoJSON input. Objects keep
+;; their field order and the harness digests both compact serializations.
+(require '[clojure.string :as s])
+(cpp/raw "#include <charconv>
+#include <string>
+std::string bench_json_double(double number) {
+  char buffer[64];
+  auto result = std::to_chars(buffer, buffer + sizeof(buffer), number, std::chars_format::general);
+  std::string text(buffer, result.ptr);
+  if (text.find_first_of(\".eE\") == std::string::npos) text += \".0\";
+  return text;
+}")
+
+(def token-pattern #"\s*(\"(?:[^\"\\]|\\.)*\"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null|[\[\]{},:])")
+(declare parse-value)
+
+(defn parse-array [tokens]
+  (if (= (first tokens) "]") [[] (next tokens)]
+    (loop [left tokens, values []]
+      (let [[value more] (parse-value left)
+            items (conj values value)]
+        (case (first more)
+          "]" [items (next more)]
+          "," (recur (next more) items)
+          (throw "expected JSON array separator"))))))
+
+(defn parse-object [tokens]
+  (if (= (first tokens) "}") [{:fields []} (next tokens)]
+    (loop [left tokens, fields []]
+      (when-not (and (s/starts-with? (first left) "\"") (= (second left) ":"))
+        (throw "expected JSON object key and colon"))
+      (let [key (read-string (first left))
+            [value more] (parse-value (nnext left))
+            pairs (conj fields [key value])]
+        (case (first more)
+          "}" [{:fields pairs} (next more)]
+          "," (recur (next more) pairs)
+          (throw "expected JSON object separator"))))))
+
+(defn parse-value [tokens]
+  (let [head (first tokens), tail (next tokens)]
+    (case head
+      "[" (parse-array tail)
+      "{" (parse-object tail)
+      "true" [true tail]
+      "false" [false tail]
+      "null" [nil tail]
+      (if-not head
+        (throw "unexpected end of JSON input")
+        [(read-string head) tail]))))
+
+(defn parse-json [text]
+  (let [tokens (map second (re-seq token-pattern text))
+        [value more] (parse-value tokens)]
+    (when more (throw "unexpected trailing JSON tokens"))
+    value))
+
+(defn serialize [value]
+  (cond
+    (map? value)
+    (str "{" (s/join "," (map (fn [[key item]] (str (pr-str key) ":" (serialize item))) (:fields value))) "}")
+    (vector? value) (str "[" (s/join "," (map serialize value)) "]")
+    (nil? value) "null"
+    (double? value) (cpp/bench_json_double (cpp/cast double value))
+    :else (pr-str value)))
+
+(let [[name repetitions] *command-line-args*
+      text (slurp (str (or name "sample") ".json"))
+      n (parse-long (or repetitions "3"))]
+  (println (serialize (parse-json text)))
+  (println (serialize (vec (repeatedly n #(parse-json text))))))

@@ -1,0 +1,18 @@
+;; AI-authored sieve of Eratosthenes port.
+(defn sieve [n]
+  (let [composite (boolean-array n)]
+    (loop [i 2, count 0]
+      (if (= i n) count
+        (if (aget composite i)
+          (recur (inc i) count)
+          (do
+            (loop [j (* i 2)]
+              (when (< j n)
+                (aset composite j true)
+                (recur (+ j i))))
+            (recur (inc i) (inc count))))))))
+
+(let [exponent (parse-long (or (first *command-line-args*) "4"))]
+  (dotimes [i 3]
+    (let [n (bit-shift-left 10000 (- exponent i))]
+      (println (format "Primes up to {:8d} {:8d}" n (sieve n))))))

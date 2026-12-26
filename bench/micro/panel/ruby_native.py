@@ -111,6 +111,22 @@ def setup(ctx, name, sources, directory, arm):
         arm["commands"][row] = base + (["--"] if suffix == "jank" and args else []) + args
 
 
+def peer_program(tool, source, directory):
+    """Prepare one optional native peer program; include an offline build receipt."""
+    run, _, env, suffix, compiler = tool
+    if suffix == "jank":
+        return [*run, str(source), "--"], None
+    if compiler is None:
+        return [*run, str(source)], None
+    binary = directory / "app"
+    argv = [*compiler, str(binary), str(source)]
+    result = capture(argv, env, directory, 600)
+    log = directory / "build.log"
+    log.write_text(result.pop("stdout") + result.pop("stderr"))
+    result.update(argv=argv, log=str(log), ok=result["rc"] == 0 and os.access(binary, os.X_OK))
+    return [str(binary)], result
+
+
 def accepted(sample, expected):
     elapsed = sample["ms"]
     return (sample["rc"] == 0 and sample["stdout"] == expected and elapsed is not None

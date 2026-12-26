@@ -1,0 +1,28 @@
+;; AI-authored serial dependency chain using one continuation per hop.
+;; ClojureNative has no lightweight mailbox scheduler in this port.
+(cpp/raw "#include <chrono>
+#include <cstdio>
+double wave_now() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+void wave_phases(long n, long result, double spawn, double handoff, double total) {
+  std::fprintf(stderr, \"procs=%ld result=%ld spawn_ms=%.0f wave_ms=%.0f total_ms=%.0f\\n\",
+               n, result, spawn, handoff, total);
+}")
+
+(let [n (parse-long (first *command-line-args*))]
+  (when-not (pos? n) (throw "usage: wave.jank HOPS"))
+  (let [start (cpp/wave_now)
+        head (loop [i 0, downstream (fn [value] value)]
+               (if (= i n) downstream
+                 (let [next-hop downstream]
+                   (recur (inc i) (fn [value] (fn [] (next-hop (inc value))))))))
+        ready (cpp/wave_now)
+        result (trampoline head 0)
+        done (cpp/wave_now)]
+    (when-not (= result n) (throw "wave result must equal hop count"))
+    (println (str "procs=" n " result=" result))
+    (cpp/wave_phases (cpp/cast long n) (cpp/cast long result)
+                     (cpp/cast double (* 1000.0 (- ready start)))
+                     (cpp/cast double (* 1000.0 (- done ready)))
+                     (cpp/cast double (* 1000.0 (- done start))))))

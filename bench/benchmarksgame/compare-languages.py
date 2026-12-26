@@ -19,21 +19,31 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO/'bench/micro/panel'))
+from ruby_native import executable as native_executable
+from langs import Skip
+
 spec = importlib.util.spec_from_file_location('tuples', HERE/'compare-tuples.py')
 t = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(t)
 ARMS = ('bender-plain', 'bender-native', 'sbcl', 'sbcl-best', 'c', 'rust',
-        'node', 'bun', 'deno', 'python', 'chez', 'lua', 'luajit', 'ruby', 'julia', 'julia-warm')
+        'node', 'bun', 'deno', 'python', 'chez', 'lua', 'luajit', 'ruby', 'julia', 'julia-warm',
+        'natalie', 'clojurenative')
+NATIVE_PEERS = ('natalie', 'clojurenative')
 SOURCE_ARMS = ('bender-jit', 'bender-loop-jit')
 INTERP = {'node': ('js', 'js'), 'bun': ('js', 'js'), 'deno': ('js', 'js'),
           'python': ('python', 'py'), 'chez': ('chez', 'ss'), 'lua': ('lua', 'lua'),
-          'luajit': ('lua', 'lua'), 'ruby': ('ruby', 'rb')}
+          'luajit': ('lua', 'lua'), 'ruby': ('ruby', 'rb'), 'clojurenative': ('clojurenative', 'jank')}
 # This JSON is the default configuration; external JSON can override it.
 DEFAULT_CONFIG = '{"perf": {}}'
 HISTORY = REPO/'docs/internals/cross-language-history.md'
 
 
 def executable(arm):
+    if arm == 'natalie':
+        return native_executable('NATALIE_BIN', 'natalie')
+    if arm == 'clojurenative':
+        return native_executable('CLOJURENATIVE_BIN', 'clojurenative', 'jank')
     names = {'julia': ['/opt/homebrew/bin/julia', 'julia'], 'julia-warm': ['/opt/homebrew/bin/julia', 'julia'], 'python': ['python3.14', 'python3'], 'ruby': ['/opt/homebrew/opt/ruby/bin/ruby', 'ruby'],
              'sbcl': [t.SBCL], 'sbcl-best': [t.SBCL], 'c': [t.CC], 'rust': ['/opt/homebrew/bin/rustc', 'rustc']}.get(arm, [arm])
     for name in names:
@@ -99,12 +109,20 @@ def build(root, arms, cases):
         if arm.startswith('bender-'):
             exe = str(REPO/'build/bender')
         else:
-            exe = executable(arm)
-        p = subprocess.run([exe, '--version'], capture_output=True, text=True, env=t.ENV)
+            try:
+                exe = executable(arm)
+            except Skip as exc:
+                tools[arm] = {'skip': str(exc)}
+                continue
+        option = 'print-binary-version' if arm == 'clojurenative' else '--version'
+        p = subprocess.run([exe, option], capture_output=True, text=True, env=t.ENV)
         tools[arm] = {'path': exe, 'version': (p.stdout or p.stderr).strip(), 'sha256': t.sha(exe)}
     files = {}
+    native_builds = {}
     for case in cases:
         for arm in arms:
+            if 'skip' in tools[arm]:
+                continue
             if arm in SOURCE_ARMS:
                 p = HERE/f'{case}.ben'
             elif arm.startswith('bender-'):
@@ -115,6 +133,29 @@ def build(root, arms, cases):
                 p = root/arm/case
             elif arm in ('julia', 'julia-warm'):
                 p = HERE/'ports/julia'/f'{case}.jl'
+            elif arm == 'natalie':
+                src = HERE/'ports/ruby'/f'{case}.rb'
+                if not src.is_file():
+                    continue
+                files[str(src)] = t.sha(src)
+                directory = root/'natalie'
+                directory.mkdir(exist_ok=True)
+                p = directory/case
+                log = directory/f'{case}.log'
+                argv = [tools[arm]['path'], '-c', str(p), str(src)]
+                start = time.perf_counter_ns()
+                with log.open('wb') as output:
+                    try:
+                        proc = subprocess.run(argv, cwd=directory, env=t.ENV, stdout=output,
+                                              stderr=subprocess.STDOUT, timeout=600)
+                        rc = proc.returncode
+                    except subprocess.TimeoutExpired:
+                        rc = None
+                ok = rc == 0 and os.access(p, os.X_OK)
+                native_builds[case] = {'rc': rc, 'ok': ok, 'log': str(log), 'argv': argv,
+                                       'ms': (time.perf_counter_ns() - start) / 1e6}
+                if not ok:
+                    continue
             else:
                 folder, ext = INTERP[arm]
                 p = HERE/'ports'/folder/f'{case}.{ext}'
@@ -127,7 +168,7 @@ def build(root, arms, cases):
     t.save(root/'manifest.json', {'schema_version': 1, 'ai_authored': True, 'arms': arms,
            'programs': cases, 'toolchains': tools, 'files': files,
            'git_head': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
-           'platform': platform.platform(), 'measurement': None})
+           'platform': platform.platform(), 'measurement': None, 'natalie_builds': native_builds})
 
 
 def quiet_check():
@@ -211,6 +252,8 @@ def command(root, manifest, case, arm, size):
     n = t.CASES[case][0 if size == 'small' else 1]
     arg = [] if n is None else [str(n)]
     env = dict(t.ENV)
+    if 'skip' in manifest['toolchains'][arm]:
+        return None, env
     if arm in SOURCE_ARMS:
         env.update(BENDER_LANES='0', BENDER_NUM_THREADS='1',
                    BENDER_JIT_LOOPS=str(int(arm == 'bender-loop-jit')))
@@ -225,6 +268,10 @@ def command(root, manifest, case, arm, size):
             env['BENCH_ARGUMENT'] = str(n)
         cmd = [manifest['toolchains'][arm]['path'], *t.SBCL_FLAGS, '--load', HERE/'harness/sbcl-timed-main.lisp']
     elif arm in ('c', 'rust'):
+        cmd = [root/arm/case, *arg]
+    elif arm == 'natalie':
+        if not manifest.get('natalie_builds', {}).get(case, {}).get('ok'):
+            return None, env
         cmd = [root/arm/case, *arg]
     elif arm in ('julia', 'julia-warm'):
         src = HERE/'ports/julia'/f'{case}.jl'
@@ -242,6 +289,8 @@ def command(root, manifest, case, arm, size):
             return None, env
         prefix = ['run'] if arm == 'deno' else ['--script'] if arm == 'chez' else []
         cmd = [manifest['toolchains'][arm]['path'], *prefix, src, *arg]
+        if arm == 'clojurenative':
+            cmd = [manifest['toolchains'][arm]['path'], 'run', src, *(['--', *arg] if arg else [])]
     return [str(x) for x in cmd], env
 
 
@@ -252,7 +301,7 @@ def measure(root, args, arms, cases):
     results_file = root/'results.json'
     if args.resume:
         for arm, tool in manifest['toolchains'].items():
-            if arm in ('c', 'rust'):
+            if arm in ('c', 'rust') or 'skip' in tool:
                 continue  # Compiled binaries are verified separately.
             path = Path(tool['path'])
             if not path.is_file() or t.sha(path) != tool['sha256']:
@@ -319,11 +368,13 @@ def measure(root, args, arms, cases):
         if inp:
             manifest['files'][str(inp)] = t.sha(inp)
         t.save(root/'manifest.json', manifest)
-        rows, skips = [], {}
+        rows, skips, failures = [], {}, {}
         for arm in arms:
             cmd, _ = command(root, manifest, case, arm, args.size)
             if cmd is None:
-                skips[arm] = 'port unavailable'
+                build = manifest.get('natalie_builds', {}).get(case) if arm == 'natalie' else None
+                skips[arm] = manifest['toolchains'][arm].get('skip') or (
+                    f'build failed; see {build["log"]}' if build else 'port unavailable')
             elif arm in skip.get(case, []):
                 skips[arm] = 'configured skip'
         print(case, 'skips:', skips, flush=True)
@@ -337,6 +388,8 @@ def measure(root, args, arms, cases):
                 try:
                     order = active[pair % len(active):] + active[:pair % len(active)] if active else []
                     for arm in order:
+                        if arm in failures:
+                            continue
                         cmd, env = command(root, manifest, case, arm, args.size)
                         t.TIMEOUT = args.per_language_timeout
                         stem = root/'trials'/case/(f'{stamp}-' if stamp else '') / f'{pair:03d}-{attempt}-{arm}' if stamp else root/'trials'/case/f'{pair:03d}-{attempt}-{arm}'
@@ -348,6 +401,10 @@ def measure(root, args, arms, cases):
                         if arm in ('sbcl', 'sbcl-best', 'julia-warm'):
                             valid = valid and row['kernel_s'] is not None
                         if not valid:
+                            if arm in NATIVE_PEERS:
+                                failures[arm] = {'pair': pair, 'attempt': attempt, **row}
+                                skips[arm] = f'output/exit rejected (status {row["status"]}); see {stem}'
+                                continue
                             raise RuntimeError(f'output, exit, timeout or kernel timer check failed: {stem} (status {row["status"]})')
                         rows.append({'pair': pair, 'attempt': attempt, 'arm': arm, **row})
                 finally:
@@ -358,8 +415,11 @@ def measure(root, args, arms, cases):
                                       for process in sample['processes_over_15_percent'])
                 attempts.append(load)
                 manifest['measurement']['pair_loads'].setdefault(case, []).append(load)
-                results[case] = {'runs': rows, 'skips': skips, 'oracle': str(path),
+                results[case] = {'runs': [r for r in rows if r['arm'] not in failures], 'skips': skips,
+                                 'oracle': str(path),
                                  'oracle_sha256': digest, 'pair_attempts': attempts}
+                if failures:
+                    results[case]['failures'] = failures
                 t.save(root/'manifest.json', manifest)
                 t.save(root/'results.json', results)
                 if not load['flagged']:
@@ -387,14 +447,18 @@ def report(root, append):
     history = []
     print('# Cross-language comparison (AI-authored)\n')
     print('Absolute times are load-caveated. Original attempts are used for statistics; retries are retained for inspection. Julia-warm uses in-process kernel time; other arms use whole-process wall time.\n')
-    for arm in ('julia', 'julia-warm'):
+    for arm in ('julia', 'julia-warm', *NATIVE_PEERS):
         if arm in m['toolchains']:
-            print(f"{arm}: {m['toolchains'][arm]['version']}\n")
+            tool = m['toolchains'][arm]
+            print(f"{arm}: {tool.get('version') or tool.get('skip')}\n")
     for case, record in data.items():
         times = {a: {r['pair']: (r['kernel_s'] if a == 'julia-warm' else r['elapsed_ns']/1e9) for r in record['runs'] if r['arm'] == a and r['pair'] >= 0 and r.get('attempt', 0) == 0} for a in arms}
         best = min((a for a in arms if a.startswith('bender-') and times.get(a)),
                    key=lambda a: statistics.median(times[a].values()), default=None)
         print(f'## {case}\n\nBest Bender: {best or "unavailable"}\n')
+        build = m.get('natalie_builds', {}).get(case)
+        if build and build['ok']:
+            print(f"Natalie offline build: {build['ms']:.3f} ms.\n")
         separate = record.get('separate_session_arms', [])
         if separate:
             print(f'Separate-session arms: {", ".join(separate)}; ratios involving them are unpaired median ratios without CI.\n')

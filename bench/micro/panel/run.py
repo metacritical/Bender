@@ -9,7 +9,7 @@ import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import analyze, apple_matrix, bender_modes, langs, measure, ruby_native  # noqa: E402
+import analyze, apple_matrix, bender_modes, langs, measure, peer_micros, ruby_native  # noqa: E402
 from clean_builds import OutputBusy, lock_output  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '../../..'))
@@ -31,10 +31,16 @@ def prepare(ctx, wanted, results):
         log(f'[build] {l}')
         t0 = time.time()
         try:
-            cmd, env = langs.BUILDERS[l](ctx)
+            if l in ruby_native.PEERS:
+                cmd, env, version, build = peer_micros.prepare(ctx, l)
+                if build is not None:
+                    results['peer_micro_builds'][l] = build
+            else:
+                cmd, env = langs.BUILDERS[l](ctx)
+                version = langs.version(l, ctx.repo)
             ready[l] = (cmd, env)
             results['status'][l] = 'built'
-            results['versions'][l] = langs.version(l, ctx.repo)
+            results['versions'][l] = version
             results['commands'][l] = cmd
             results['lang_env'][l] = env
             if l in bender_modes.VARIANTS:
@@ -53,6 +59,7 @@ def prepare(ctx, wanted, results):
 def run_eight_row(ctx, ready, blocks, smoke):
     order = list(ready)
     samples = {l: [] for l in order}
+    failures = {l: {} for l in order if l in ruby_native.PEERS}
     spin_bin = None if smoke else ctx.spin_bin
     for b in range(blocks):
         k = b % len(order) if order else 0
@@ -61,14 +68,27 @@ def run_eight_row(ctx, ready, blocks, smoke):
             seq = list(reversed(seq))
         for l in seq:
             cmd, env = ready[l]
+            if l in failures:
+                r = peer_micros.run(ctx, l, cmd, env, spin_bin, failures[l])
+                samples[l].append(dict(r, block=b))
+                log(f'[run] block {b} {l}: rows={len(r["rows"])}')
+                continue
             r = measure.run_once(cmd, env, spin_bin)
             rows = measure.parse_rows(r['stdout'])
             ok = r['rc'] == 0 and all(x in rows for x in analyze.ROWS)
             samples[l].append({'block': b, 'rc': r['rc'], 'rows': rows, 'rss_bytes': r['rss_bytes'],
                                'wall_s': r['wall_s'], 'stderr_tail': r['stderr_tail']})
             log(f'[run] block {b} {l}: rc={r["rc"]} rows={len(rows)}{"" if ok else "  <-- FAILED"}')
+    for name, rows in failures.items():
+        for sample in samples[name]:
+            for row in rows:
+                sample['rows'].pop(row, None)
     md, an = analyze.analyze(samples, order)
-    return {'order': order, 'samples': samples, 'analysis': an}, md
+    if any(failures.values()):
+        md += '\n### Native peer micro failures\n\n' + '\n'.join(
+            f'- {name}/{row}: result rejected (rc={failure["rc"]}); see results.json'
+            for name, rows in failures.items() for row, failure in rows.items()) + '\n'
+    return {'order': order, 'samples': samples, 'analysis': an, 'peer_failures': failures}, md
 
 
 def load_extended():
@@ -101,6 +121,8 @@ def main():
                     help='extended suite: build HashLink\'s hl VM from source (enables the HL/JIT haxe-jit arm)')
     ap.add_argument('--smoke', action='store_true', help='one run per language, no warm-start spin')
     ap.add_argument('--no-build-bender', action='store_true', help='do not run `make` for the repo Bender')
+    ap.add_argument('--peer-timeout', type=int, default=600,
+                    help='maximum seconds per native peer process in eight-row and extended')
     ap.add_argument("--ane-bender", help="explicitly run private ANE via this ANE-enabled Bender CLI")
     ap.add_argument("--matrix-threads", type=int, default=1,
                     help="CPU workers for the matched Float32 matrix companion only")
@@ -109,6 +131,8 @@ def main():
     a = ap.parse_args()
     if a.blocks < 1:
         ap.error("blocks must be positive")
+    if a.peer_timeout < 1:
+        ap.error("peer timeout must be positive")
     if a.matrix_threads < 1 or (a.matrix_julia_threads is not None and a.matrix_julia_threads < 1):
         ap.error("matrix worker counts must be positive")
     out = os.path.abspath(a.out)
@@ -130,13 +154,14 @@ def run_panel(a, out, wanted):
     ctx = langs.Ctx(REPO, out, log)
     ctx.build_bender = not a.no_build_bender
     ctx.include_mt, ctx.build_hl = a.include_mt, a.build_hl
+    ctx.peer_timeout = getattr(a, 'peer_timeout', 600)
     ctx.blocks, ctx.smoke, ctx.langs, ctx.measure, ctx.analyze = blocks, a.smoke, wanted, measure, analyze
     results = {'host': host_info(), 'env': measure.SINGLE_THREAD_ENV, 'blocks': blocks, 'smoke': a.smoke,
                'status': {}, 'versions': {}, 'commands': {}, 'lang_env': {}, 'suites': {},
-               'bender_modes': {}}
+               'bender_modes': {}, 'peer_micro_builds': {}}
     suites = a.suites.split(',')
     if 'eight-row' in suites:
-        ready = prepare(ctx, [l for l in wanted if l in langs.BUILDERS and l not in langs.EXTENDED_ONLY], results)
+        ready = prepare(ctx, [l for l in wanted if l not in langs.EXTENDED_ONLY], results)
     else:
         ready = {}   # extended-only run: the suite builds its own entries from manifest.json
     ctx.ready = ready
@@ -178,7 +203,8 @@ def run_panel(a, out, wanted):
     if a.langs and 'eight-row' in suites and bender_modes.PGO in wanted and bender_modes.PGO not in ready:
         failed.append(bender_modes.PGO)
     ext = results['suites'].get('extended', {})
-    failed += [i for i, r in ext.get('results', {}).items() if r.get('warmup_ok') is False]
+    failed += [i for i, r in ext.get('results', {}).items()
+               if r.get('warmup_ok') is False and i.split('/')[-1] not in ruby_native.PEERS]
     failed += ext.get('failed_pgo', [])
     failed += [name for name, arm in results["suites"].get("apple-matrix", {}).get("arms", {}).items()
                if arm["status"].startswith("failed")]

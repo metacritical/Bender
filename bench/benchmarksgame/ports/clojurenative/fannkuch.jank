@@ -1,0 +1,37 @@
+;; AI-authored count-down rotation and in-place pancake flips.
+(defn flips [perm scratch n]
+  (dotimes [i n] (aset scratch i (aget perm i)))
+  (loop [count 0]
+    (let [last (aget scratch 0)]
+      (if (zero? last) count
+        (do
+          (loop [left 0, right last]
+            (when (< left right)
+              (let [old (aget scratch left)]
+                (aset scratch left (aget scratch right))
+                (aset scratch right old)
+                (recur (inc left) (dec right)))))
+          (recur (inc count)))))))
+
+(defn advance [perm counts n]
+  (loop [r 1]
+    (if (= r n) false
+      (let [first-element (aget perm 0)]
+        (dotimes [i r] (aset perm i (aget perm (inc i))))
+        (aset perm r first-element)
+        (let [remaining (dec (aget counts r))]
+          (if (zero? remaining)
+            (do (aset counts r (inc r)) (recur (inc r)))
+            (do (aset counts r remaining) true)))))))
+
+(let [n (parse-long (or (first *command-line-args*) "7"))
+      perm (long-array (range n))
+      counts (long-array (range 1 (inc n)))
+      scratch (long-array n)]
+  (loop [checksum 0, sign 1, maximum 0]
+    (let [count (if (zero? (aget perm 0)) 0 (flips perm scratch n))
+          total (+ checksum (* sign count))
+          largest (max maximum count)]
+      (if (advance perm counts n)
+        (recur total (- sign) largest)
+        (do (println total) (println (str "Pfannkuchen(" n ") = " largest)))))))

@@ -1,0 +1,21 @@
+;; AI-authored port of the two-slot tree allocation and walk workload.
+(defn tree [depth]
+  (if (zero? depth)
+    [nil nil]
+    [(tree (dec depth)) (tree (dec depth))]))
+
+(defn check-tree [node]
+  (if (nil? (nth node 0))
+    1
+    (+ 1 (check-tree (nth node 0)) (check-tree (nth node 1)))))
+
+(let [depth (max 6 (parse-long (or (first *command-line-args*) "10")))
+      stretch (inc depth)]
+  (println (str "stretch tree of depth " stretch "\t check: " (check-tree (tree stretch))))
+  (let [long-lived (tree depth)]
+    (doseq [d (range 4 (inc depth) 2)]
+      (let [n (bit-shift-left 1 (+ (- depth d) 4))
+            total (loop [i 0, sum 0]
+                    (if (= i n) sum (recur (inc i) (+ sum (check-tree (tree d))))))]
+        (println (str n "\t trees of depth " d "\t check: " total))))
+    (println (str "long lived tree of depth " depth "\t check: " (check-tree long-lived)))))

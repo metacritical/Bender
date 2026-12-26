@@ -1,0 +1,30 @@
+;; AI-authored two-child Merkle-style tree with a mutable cached hash.
+(defn make-tree [depth]
+  (if (zero? depth)
+    (object-array [1 nil nil nil])
+    (object-array [nil (make-tree (dec depth)) (make-tree (dec depth)) nil])))
+
+(defn hash-tree [node]
+  (or (aget node 3)
+      (let [value (or (aget node 0) (+ (hash-tree (aget node 1)) (hash-tree (aget node 2))))]
+        (aset node 3 value)
+        value)))
+
+(defn check-tree [node]
+  (and (some? (aget node 3))
+       (or (some? (aget node 0))
+           (and (check-tree (aget node 1)) (check-tree (aget node 2))))))
+
+(let [depth (max 6 (parse-long (or (first *command-line-args*) "6")))
+      stretch-depth (inc depth)]
+  (let [stretch (make-tree stretch-depth)]
+    (println (str "stretch tree of depth " stretch-depth "\t root hash: " (hash-tree stretch)
+                  " check: " (check-tree stretch))))
+  (let [long-lived (make-tree depth)]
+    (doseq [d (range 4 stretch-depth 2)]
+      (let [n (bit-shift-left 1 (+ (- depth d) 4))
+            total (loop [i 0, sum 0]
+                    (if (= i n) sum (recur (inc i) (+ sum (hash-tree (make-tree d))))))]
+        (println (str n "\t trees of depth " d "\t root hash sum: " total))))
+    (println (str "long lived tree of depth " depth "\t root hash: " (hash-tree long-lived)
+                  " check: " (check-tree long-lived)))))

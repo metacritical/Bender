@@ -1,0 +1,192 @@
+;; AI-authored port of the eight JuliaLang microbenchmarks.
+(require '[clojure.string :as s])
+(cpp/raw "#include <chrono>
+#include <cstdlib>
+#include <dlfcn.h>
+#include <fstream>
+#include <stdexcept>
+#include <vector>
+double bench_now() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+long long bench_parse_hex(char const* s) { return std::strtoll(s, nullptr, 16); }
+using bench_doubles = std::vector<double>;
+void bench_store(double* data, long index, double value) { data[index] = value; }
+double bench_first(double const* data) { return data[0]; }
+void bench_dgemm(int n, double* a, double* b, double* c) {
+  using dgemm = void (*)(int,int,int,int,int,int,double,double const*,int,double const*,int,double,double*,int);
+  static dgemm call = [] {
+    auto path = std::getenv(\"BENCH_OPENBLAS\");
+    auto library = path ? dlopen(path, RTLD_NOW | RTLD_LOCAL) : nullptr;
+    auto symbol = library ? dlsym(library, \"cblas_dgemm\") : nullptr;
+    if (!symbol) throw std::runtime_error(\"could not load OpenBLAS cblas_dgemm\");
+    return reinterpret_cast<dgemm>(symbol);
+  }();
+  call(101,111,111,n,n,n,1,a,n,b,n,0,c,n);
+}")
+
+(defn fib [n]
+  (if (< n 2) n (+ (fib (dec n)) (fib (- n 2)))))
+
+(defn next-seed [state]
+  (bit-and (+ 1013904223 (* 1664525 state)) 0xffffffff))
+
+(defn random-source []
+  (let [state (volatile! 1776)]
+    (fn [] (/ (vswap! state next-seed) 4294967296.0))))
+
+(defn parse-perf []
+  (loop [i 0, seed 1776]
+    (if (= i 1000) i
+      (let [value (next-seed seed)
+            hex (format "{:x}" value)]
+        (when (not= value (cpp/bench_parse_hex (cpp/cast (:* (:const char)) hex)))
+          (throw "hex round trip failed"))
+        (recur (inc i) value)))))
+
+(defn mandel [cr ci]
+  (loop [zr cr, zi ci, count 0]
+    (if (or (= count 80) (> (+ (* zr zr) (* zi zi)) 4.0)) count
+      (recur (+ (- (* zr zr) (* zi zi)) cr) (+ (* 2.0 zr zi) ci) (inc count)))))
+
+(defn mandel-perf []
+  (reduce + (for [i (range -10 11), j (range -20 6)] (mandel (/ j 10.0) (/ i 10.0)))))
+
+(defn qsort! [values lower upper]
+  (loop [lo lower, i lower, j upper]
+    (when (< i upper)
+      (let [pivot (aget values (quot (+ lo upper) 2))
+            [left right] (loop [l i, r j]
+                           (if (> l r) [l r]
+                             (let [l2 (loop [index l]
+                                        (if (< (aget values index) pivot) (recur (inc index)) index))
+                                   r2 (loop [index r]
+                                        (if (> (aget values index) pivot) (recur (dec index)) index))]
+                               (if (<= l2 r2)
+                                 (let [old (aget values l2)]
+                                   (aset values l2 (aget values r2))
+                                   (aset values r2 old)
+                                   (recur (inc l2) (dec r2)))
+                                 [l2 r2]))))]
+        (when (< lo right) (qsort! values lo right))
+        (recur left left upper)))))
+
+(defn quicksort-perf []
+  (let [generate (random-source)
+        values (double-array 5000)]
+    (dotimes [i 5000] (aset values i (generate)))
+    (qsort! values 0 4999)
+    values))
+
+(defn pisum []
+  (loop [iteration 0, result 0.0]
+    (if (= iteration 500) result
+      (recur (inc iteration)
+             (loop [k 1, sum 0.0]
+               (if (> k 10000) sum (recur (inc k) (+ sum (/ 1.0 (* k k))))))))))
+
+(defn multiply [a b height inner width]
+  (let [output (double-array (* height width))]
+    (dotimes [i height]
+      (dotimes [k inner]
+        (let [aik (aget a (+ (* i inner) k))]
+          (dotimes [j width]
+            (let [index (+ (* i width) j)]
+              (aset output index (+ (aget output index) (* aik (aget b (+ (* k width) j))))))))))
+    output))
+
+(defn trace4 [matrix height width]
+  (let [transpose (double-array (* height width))]
+    (dotimes [i height]
+      (dotimes [j width]
+        (aset transpose (+ (* j height) i) (aget matrix (+ (* i width) j)))))
+    (let [gram (multiply transpose matrix width height width)
+          square (multiply gram gram width width width)
+          fourth (multiply square square width width width)]
+      (reduce + (map #(aget fourth (+ (* % width) %)) (range width))))))
+
+(defn normal [generate]
+  (* (cpp/std.sqrt (cpp/cast double (* -2.0 (cpp/std.log (cpp/cast double (- 1.0 (generate)))))))
+     (cpp/std.cos (cpp/cast double (* 6.283185307179586 (generate))))))
+
+(defn relative-stddev [values]
+  (let [mean (/ (reduce + values) (count values))
+        variance (/ (reduce + (map #(let [d (- % mean)] (* d d)) values)) (dec (count values)))]
+    (/ (cpp/std.sqrt (cpp/cast double variance)) mean)))
+
+(defn matrix-statistics []
+  (let [generate (random-source)
+        results
+        (loop [it 0, v [], w []]
+          (if (= it 1000) [v w]
+            (let [source (double-array 100), p (double-array 100), q (double-array 100)]
+              (dotimes [i 100] (aset source i (normal generate)))
+              (dotimes [i 5]
+                (dotimes [j 5]
+                  (let [k (+ (* i 5) j), pi (+ (* i 20) j), qi (+ (* i 10) j)
+                        a (aget source k), b (aget source (+ 25 k))
+                        c (aget source (+ 50 k)), d (aget source (+ 75 k))]
+                    (aset p pi a) (aset p (+ pi 5) b) (aset p (+ pi 10) c) (aset p (+ pi 15) d)
+                    (aset q qi a) (aset q (+ qi 5) b) (aset q (+ qi 50) c) (aset q (+ qi 55) d))))
+              (recur (inc it) (conj v (trace4 p 5 20)) (conj w (trace4 q 10 10))))))]
+    (mapv relative-stddev results)))
+
+(defn matrix-multiply []
+  (let [size 1000000, generate (random-source)
+        a (cpp/bench_doubles. (cpp/long 1000000))
+        b (cpp/bench_doubles. (cpp/long 1000000))
+        c (cpp/bench_doubles. (cpp/long 1000000))
+        ap (cpp/.data a), bp (cpp/.data b), cp (cpp/.data c)]
+    (dotimes [i size] (cpp/bench_store ap (cpp/cast long i) (cpp/cast double (generate))))
+    (dotimes [i size] (cpp/bench_store bp (cpp/cast long i) (cpp/cast double (generate))))
+    (cpp/bench_dgemm (cpp/int 1000) ap bp cp)
+    (cpp/bench_first cp)))
+
+(defn print-perf []
+  (let [file (cpp/std.ofstream. "micro-output.txt")]
+    (dotimes [i 100000]
+      (let [line (format "{} {}\n" (inc i) (+ i 2))]
+        (cpp/<< file (cpp/cast jtl.immutable_string line))))
+    (cpp/.close file)))
+
+(defn benchmark [row]
+  (case row
+    "recursion_fibonacci" (fib 20)
+    "parse_integers" (parse-perf)
+    "userfunc_mandelbrot" (mandel-perf)
+    "recursion_quicksort" (quicksort-perf)
+    "iteration_pi_sum" (pisum)
+    "matrix_statistics" (matrix-statistics)
+    "matrix_multiply" (matrix-multiply)
+    "print_to_file" (print-perf)
+    (throw (str "unknown benchmark: " row))))
+
+(defn verify [row value]
+  (when-not
+    (case row
+      "recursion_fibonacci" (= value 6765)
+      "parse_integers" (= value 1000)
+      "userfunc_mandelbrot" (= value 14791)
+      "recursion_quicksort"
+      (let [generate (random-source)
+            expected (vec (sort (repeatedly 5000 generate)))]
+        (every? #(= (aget value %) (nth expected %)) (range 5000)))
+      "iteration_pi_sum" (< (abs (- value 1.6448340718480652)) 1e-12)
+      "matrix_statistics" (every? #(< 0.1 % 1.0) value)
+      "matrix_multiply" (< 200.0 value 300.0)
+      "print_to_file"
+      (let [lines (s/split-lines (slurp "micro-output.txt"))]
+        (and (= 100000 (count lines))
+             (every? true? (map-indexed (fn [i line] (= line (str (inc i) " " (+ i 2)))) lines)))))
+    (throw (str "benchmark output check failed: " row))))
+
+(let [[row repeats] *command-line-args*]
+  (verify row (benchmark row))
+  (loop [remaining (parse-long repeats), best 1e100]
+    (if (zero? remaining)
+      (println (format "clojurenative,{},{:.6f}" row (* best 1000.0)))
+      (let [start (cpp/bench_now)
+            value (benchmark row)
+            elapsed (- (cpp/bench_now) start)]
+        (verify row value)
+        (recur (dec remaining) (min elapsed best))))))

@@ -1,0 +1,67 @@
+;; AI-authored functional benchmark port of the suite's explicit FIPS 180-4 implementation.
+(require '[clojure.string :as s])
+
+(def k
+  [0x428a2f98 0x71374491 0xb5c0fbcf 0xe9b5dba5 0x3956c25b 0x59f111f1 0x923f82a4 0xab1c5ed5
+   0xd807aa98 0x12835b01 0x243185be 0x550c7dc3 0x72be5d74 0x80deb1fe 0x9bdc06a7 0xc19bf174
+   0xe49b69c1 0xefbe4786 0x0fc19dc6 0x240ca1cc 0x2de92c6f 0x4a7484aa 0x5cb0a9dc 0x76f988da
+   0x983e5152 0xa831c66d 0xb00327c8 0xbf597fc7 0xc6e00bf3 0xd5a79147 0x06ca6351 0x14292967
+   0x27b70a85 0x2e1b2138 0x4d2c6dfc 0x53380d13 0x650a7354 0x766a0abb 0x81c2c92e 0x92722c85
+   0xa2bfe8a1 0xa81a664b 0xc24b8b70 0xc76c51a3 0xd192e819 0xd6990624 0xf40e3585 0x106aa070
+   0x19a4c116 0x1e376c08 0x2748774c 0x34b0bcb5 0x391c0cb3 0x4ed8aa4a 0x5b9cca4f 0x682e6ff3
+   0x748f82ee 0x78a5636f 0x84c87814 0x8cc70208 0x90befffa 0xa4506ceb 0xbef9a3f7 0xc67178f2])
+(def initial [0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a 0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19])
+(def mask 0xffffffff)
+
+(defn rotate [word n]
+  (bit-and mask (bit-or (bit-shift-right word n) (bit-shift-left word (- 32 n)))))
+
+(defn padded-byte [bytes size length offset]
+  (cond
+    (< offset size) (int (nth bytes offset))
+    (= offset size) 128
+    (< offset (- length 8)) 0
+    :else (bit-and 255 (bit-shift-right (* size 8) (* 8 (- (dec length) offset))))))
+
+(defn schedule! [words bytes size length off]
+  (dotimes [i 16]
+    (let [j (+ off (* 4 i))]
+      (aset words i (bit-or (bit-shift-left (padded-byte bytes size length j) 24)
+                            (bit-shift-left (padded-byte bytes size length (+ j 1)) 16)
+                            (bit-shift-left (padded-byte bytes size length (+ j 2)) 8)
+                            (padded-byte bytes size length (+ j 3))))))
+  (loop [i 16]
+    (when (< i 64)
+      (let [x (aget words (- i 15)), y (aget words (- i 2))
+            s0 (bit-xor (rotate x 7) (rotate x 18) (bit-shift-right x 3))
+            s1 (bit-xor (rotate y 17) (rotate y 19) (bit-shift-right y 10))]
+        (aset words i (bit-and mask (+ (aget words (- i 16)) s0 (aget words (- i 7)) s1))))
+      (recur (inc i)))))
+
+(defn compress [words hash]
+  (let [[a b c d e f g h] hash
+        state (loop [i 0, a a, b b, c c, d d, e e, f f, g g, h h]
+                (if (= i 64) [a b c d e f g h]
+                  (let [s1 (bit-xor (rotate e 6) (rotate e 11) (rotate e 25))
+                        choice (bit-xor (bit-and e f) (bit-and (bit-not e) g))
+                        t1 (bit-and mask (+ h s1 choice (nth k i) (aget words i)))
+                        s0 (bit-xor (rotate a 2) (rotate a 13) (rotate a 22))
+                        majority (bit-xor (bit-and a b) (bit-and a c) (bit-and b c))
+                        t2 (bit-and mask (+ s0 majority))]
+                    (recur (inc i) (bit-and mask (+ t1 t2)) a b c (bit-and mask (+ d t1)) e f g))))]
+    (mapv #(bit-and mask (+ %1 %2)) hash state)))
+
+(defn sha256 [ascii]
+  (let [size (count ascii), length (* 64 (quot (+ size 72) 64))
+        words (long-array 64)]
+    (loop [off 0, hash initial]
+      (if (= off length)
+        (apply str (map #(format "{:08x}" %) hash))
+        (do (schedule! words ascii size length off)
+            (recur (+ off 64) (compress words hash)))))))
+
+(let [rounds (parse-long (or (first *command-line-args*) "2"))
+      lines (vec (remove empty? (s/split-lines (slurp "data.txt"))))
+      hashes (s/join (for [_ (range rounds), line lines] (sha256 line)))]
+  (println (sha256 (s/join lines)))
+  (println (sha256 hashes)))

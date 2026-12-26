@@ -1,0 +1,69 @@
+;; AI-authored scalar port with mutable structure-of-arrays state.
+(def solar-mass (* 4.0 3.141592653589793 3.141592653589793))
+(def data
+  [[0.0 0.0 0.0 0.0 0.0 0.0 1.0]
+   [4.8414314424647209 -1.16032004402742839 -0.103622044471123109
+    1.66007664274403694e-3 7.69901118419740425e-3 -6.90460016972063023e-5 9.54791938424326609e-4]
+   [8.34336671824457987 4.12479856412430479 -0.403523417114321381
+    -2.76742510726862411e-3 4.99852801234917238e-3 2.30417297573763929e-5 2.85885980666130812e-4]
+   [12.894369562139131 -15.1111514016986312 -0.223307578892655734
+    2.96460137564761618e-3 2.37847173959480950e-3 -2.96589568540237556e-5 4.36624404335156298e-5]
+   [15.3796971148509165 -25.9193146099879641 0.179258772950371181
+    2.68067772490389322e-3 1.62824170038242295e-3 -9.51592254519715870e-5 5.15138902046611451e-5]])
+
+(defn root-of [x] (cpp/std.sqrt (cpp/cast double x)))
+
+(defn axis [column scale]
+  (double-array (map #(* (nth % column) scale) data)))
+
+(defn offset! [velocity mass]
+  (let [momentum (reduce + (map #(* (aget velocity %) (aget mass %)) (range 5)))]
+    (aset velocity 0 (- (/ momentum solar-mass)))))
+
+(defn advance! [[x y z vx vy vz mass]]
+  (dotimes [i 5]
+    (loop [j (inc i)]
+      (when (< j 5)
+        (let [dx (- (aget x i) (aget x j))
+              dy (- (aget y i) (aget y j))
+              dz (- (aget z i) (aget z j))
+              dsq (+ (* dx dx) (* dy dy) (* dz dz))
+              mag (/ 0.01 (* dsq (root-of dsq)))
+              mi (aget mass i)
+              mj (aget mass j)]
+          (aset vx i (- (aget vx i) (* dx mj mag)))
+          (aset vy i (- (aget vy i) (* dy mj mag)))
+          (aset vz i (- (aget vz i) (* dz mj mag)))
+          (aset vx j (+ (aget vx j) (* dx mi mag)))
+          (aset vy j (+ (aget vy j) (* dy mi mag)))
+          (aset vz j (+ (aget vz j) (* dz mi mag))))
+        (recur (inc j)))))
+  (dotimes [i 5]
+    (aset x i (+ (aget x i) (* 0.01 (aget vx i))))
+    (aset y i (+ (aget y i) (* 0.01 (aget vy i))))
+    (aset z i (+ (aget z i) (* 0.01 (aget vz i))))))
+
+(defn energy [[x y z vx vy vz mass]]
+  (loop [i 0, sum 0.0]
+    (if (= i 5) sum
+      (let [a (aget vx i), b (aget vy i), c (aget vz i)
+            mi (aget mass i)
+            kinetic (* 0.5 mi (+ (* a a) (* b b) (* c c)))
+            total (loop [j (inc i), value (+ sum kinetic)]
+                    (if (= j 5) value
+                      (let [dx (- (aget x i) (aget x j))
+                            dy (- (aget y i) (aget y j))
+                            dz (- (aget z i) (aget z j))]
+                        (recur (inc j)
+                               (- value (/ (* mi (aget mass j))
+                                           (root-of (+ (* dx dx) (* dy dy) (* dz dz)))))))))]
+        (recur (inc i) total)))))
+
+(let [n (parse-long (or (first *command-line-args*) "1000"))
+      vx (axis 3 365.24), vy (axis 4 365.24), vz (axis 5 365.24)
+      mass (axis 6 solar-mass)
+      state [(axis 0 1.0) (axis 1 1.0) (axis 2 1.0) vx vy vz mass]]
+  (doseq [velocity [vx vy vz]] (offset! velocity mass))
+  (println (format "{:.9f}" (energy state)))
+  (dotimes [_ n] (advance! state))
+  (println (format "{:.9f}" (energy state))))

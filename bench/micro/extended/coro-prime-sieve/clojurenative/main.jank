@@ -1,0 +1,7 @@
+;; AI-authored demand-driven sieve: one suspended lazy filter per prime.
+(let [n (parse-long (or (first *command-line-args*) "100"))]
+  (loop [i 0, source (iterate inc 2)]
+    (when (< i n)
+      (let [prime (first source)]
+        (println prime)
+        (recur (inc i) (filter #(not (zero? (rem % prime))) (rest source)))))))

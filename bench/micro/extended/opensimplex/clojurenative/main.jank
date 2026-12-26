@@ -1,0 +1,65 @@
+;; AI-authored OpenSimplex 2D port; the seed LCG has signed 64-bit wraparound.
+(cpp/raw "#include <cstdint>\nstd::int64_t bench_lcg(std::int64_t s) { return static_cast<std::int64_t>(static_cast<std::uint64_t>(s) * 6364136223846793005ULL + 1442695040888963407ULL); }")
+(def stretch -0.211324865405187)
+(def squish 0.366025403784439)
+(def gradients [5 2 2 5 -5 2 -2 5 5 -2 2 -5 -5 -2 -2 -5])
+
+(defn next-seed [s] (cpp/bench_lcg (cpp/cast std.int64_t s)))
+
+(defn permutation [seed]
+  (let [source (long-array (range 256))
+        perm (long-array 256)]
+    (loop [index 255, state (next-seed (next-seed (next-seed seed)))]
+      (if (neg? index) perm
+        (let [s (next-seed state)
+              slot (mod (+ s 31) (inc index))]
+          (aset perm index (aget source slot))
+          (aset source slot (aget source index))
+          (recur (dec index) s))))))
+
+(defn contribution [perm xi yi dx dy]
+  (let [a (- 2.0 (* dx dx) (* dy dy))]
+    (if (<= a 0.0) 0.0
+      (let [g (bit-and 14 (aget perm (bit-and 255 (+ (aget perm (bit-and 255 xi)) yi))))
+            square (* a a)]
+        (* square square (+ (* (nth gradients g) dx) (* (nth gradients (inc g)) dy)))))))
+
+(defn noise [perm x y]
+  (let [offset (* (+ x y) stretch), xs (+ x offset), ys (+ y offset)
+        xb (long (cpp/std.floor (cpp/cast double xs)))
+        yb (long (cpp/std.floor (cpp/cast double ys)))
+        sq (* (+ xb yb) squish)
+        dx (- x (+ xb sq)), dy (- y (+ yb sq))
+        fx (- xs xb), fy (- ys yb), sum (+ fx fy)
+        v1 (contribution perm (inc xb) yb (- dx 1 squish) (- dy squish))
+        v2 (contribution perm xb (inc yb) (- dx squish) (- dy 1 squish))
+        double-squish (* 2 squish)
+        [ex ey edx edy] (if (<= sum 1)
+                         (let [z (- 1 sum)]
+                           (if (or (> z fx) (> z fy))
+                             (if (> fx fy)
+                               [(inc xb) (dec yb) (dec dx) (inc dy)]
+                               [(dec xb) (inc yb) (inc dx) (dec dy)])
+                             [(inc xb) (inc yb) (- dx 1 double-squish) (- dy 1 double-squish)]))
+                         (let [z (- 2 sum)]
+                           (if (or (< z fx) (< z fy))
+                             (if (> fx fy)
+                               [(+ xb 2) yb (- dx 2 double-squish) (- dy double-squish)]
+                               [xb (+ yb 2) (- dx double-squish) (- dy 2 double-squish)])
+                             [xb yb dx dy])))
+        v3 (if (<= sum 1)
+             (contribution perm xb yb dx dy)
+             (contribution perm (inc xb) (inc yb) (- dx 1 double-squish) (- dy 1 double-squish)))
+        v4 (contribution perm ex ey edx edy)]
+    (/ (+ v1 v2 v3 v4) 47.0)))
+
+(let [passes (parse-long (or (first *command-line-args*) "1"))
+      total (loop [p 0, sum 0.0]
+              (if (= p passes) sum
+                (let [perm (permutation p)
+                      value (loop [index 0, acc sum]
+                              (if (= index 1048576) acc
+                                (recur (inc index) (+ acc (noise perm (/ (rem index 1024) 64.0)
+                                                                (/ (quot index 1024) 64.0))))))]
+                  (recur (inc p) value))))]
+  (println (format "{:.6f}" total)))

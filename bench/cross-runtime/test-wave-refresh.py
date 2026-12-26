@@ -11,6 +11,13 @@ write_report = runpy.run_path(str(HERE / "wave-table.py"))["write_report"]
 
 
 class WaveRefresh(unittest.TestCase):
+    def test_native_peer_needs_every_launch(self):
+        good = {"ok": True, "wall_s": 0.012, "peak_rss_bytes": 1024,
+                "phase": {"spawn_ms": 4, "wave_ms": 5, "total_ms": 9}}
+        blocks = [{"order": ["natalie-fiber"], "rows": {"natalie-fiber": row}}
+                  for row in (good, {"ok": False})]
+        self.assertEqual(medians(blocks)["natalie-fiber"], {"passes": 1, "attempts": 2})
+
     def test_failed_rows_are_visible_but_not_scored(self):
         host = {"load": [3.5], "free_percent": 32, "swap": "example"}
         good = {"ok": True, "n": 100, "exit": 0, "wall_s": 0.012,
