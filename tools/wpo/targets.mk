@@ -7,6 +7,10 @@ cp $(WPO_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
 endef
 
 # Native-only qualification; VM suites are discovered by make test.
+.PHONY: test-wpo-compare
+test-wpo-compare:
+	$(PYTHON) -B bench/test_wpo_compare.py
+
 .PHONY: test-wpo-parity
 test-wpo-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

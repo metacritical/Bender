@@ -23,6 +23,15 @@ reports, review failed/missing cells and compare matched accepted results
 against the preceding phase. Investigate regressions before promotion.
 Never run competing panels concurrently. Mark timing interference explicitly.
 
+Run `make test-wpo-compare` (Python 3), then
+`python3 -B bench/wpo_compare.py OLD/report/results.csv NEW/report/results.csv > NEW/delta.csv`.
+Exit 1 flags any slower median, lost accepted Bender cell or load warning;
+exit 2 means no matching data. Treat each flagged slowdown as a lead.
+Repeat affected cases on both commits in alternating order on an idle host.
+If reproducible, bisect the phase's scoped changes with the same workload,
+fix or hold the culprit and repeat the gates before promotion. Preserve
+commit IDs and results under `../wpo-runs/` beside the integration checkout.
+
 Retroactive runs for previously passed correctness gates (pending timing review):
 
 - [ ] Phase 0 `df354b17f`
@@ -67,7 +76,7 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 ## Phase 3 — constructor and binding provenance (active)
 
 - [ ] A: opt-in C compiler facts during the original compilation. Environment `:wpo-bindings` receives records in a caller-supplied array; no macro replay. Preserve lexical binding identity and mutation information, document any limits of PC mapping. No executable bytecode changes.
-- [ ] B: `provenance/analyze [d graph flow]` returns a dictionary from original PC to candidate vector kind (`:f64`, `:f32`, `:s32`) for callable-vector reads, length and stores via known constructor results, SSA moves and joins. Unknown/conflicting evidence stays absent.
+- [x] B: `wpo/p3-provenance` in `../bender-wpo-p3-provenance`, `25e2ef131` → `5cb9b75a4`, clean and merged. 29/29 provenance assertions passed. Intraprocedural candidate kinds only; unknown and conflicting evidence stays absent.
 - [x] C: `wpo/p3-captures` in `../bender-wpo-p3-captures`, `25e2ef131` → `3a0d56a6d`, clean and fast-forwarded. `test/suite-wpo-captures.ben` passed 42/42 before and after integration. `captures/index-unit` tracks environment forwarding and possible `setu` across siblings. Its flag excludes owner-local writes and cannot prove immutability.
 - [ ] Coordinator: combine diagnostics, verify early facts against final code where possible, test real units and record coverage gaps. Keep uncertain facts out of native proofs. Review scoped branches, run integrated tests and close the provenance gate before loop optimizations.
 
