@@ -1,0 +1,89 @@
+# AI-authored tests for diagnostic effects on reachable original PCs.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/effects)
+(start-suite)
+
+(defn local [f]
+  (effects/local (cfg/build (disasm f))))
+
+(defn read-only-identity [x] (if x x nil))
+(assert (= [] (local read-only-identity)) "slot loads, branch and return are effect-free")
+(assert (tuple? (local read-only-identity)) "empty result is a tuple")
+
+(each [expected instructions]
+  '[[[] [(noop) (ldn 0) (ldt 0) (ldf 0) (ldi 0 1) (ldc 0 0) (lds 0)
+         (movn 0 0) (movf 0 0) (lazyp 0 0)
+         (eqim 0 0 1) (neqim 0 0 1) (ltim 0 0 1) (gtim 0 0 1)]]
+    [[:throw] [(err 0) (call 1 0) (tcall 0) (callk 1 0 0) (calli 1 0 1)
+               (call1 1 0 0) (push 0) (push2 0 0) (push3 0 0 0)]]
+    [[:throw :unknown]
+     [(add 0 0 0) (addim 0 0 1) (addd 0 0 0) (sub 0 0 0) (subim 0 0 1) (subd 0 0 0)
+      (mul 0 0 0) (mulim 0 0 1) (muld 0 0 0) (div 0 0 0) (divim 0 0 1) (divd 0 0 0)
+      (divf 0 0 0) (mod 0 0 0) (rem 0 0 0)
+      (band 0 0 0) (bor 0 0 0) (bxor 0 0 0) (bnot 0 0)
+      (bandim 0 0 1) (borim 0 0 1) (bxorim 0 0 1)
+      (sl 0 0 0) (sr 0 0 0) (sru 0 0 0) (slim 0 0 1) (srim 0 0 1) (sruim 0 0 1)
+      (eq 0 0 0) (neq 0 0 0) (cmp 0 0 0) (gt 0 0 0) (gte 0 0 0) (lt 0 0 0) (lte 0 0 0)
+      (tchck 0 :number)]]
+    [[:read-heap :throw :unknown] [(get 0 0 0) (geti 0 0 0) (in 0 0 0) (inim 0 0 0)
+                                 (len 0 0) (pusha 0)]]
+    [[:read-heap :suspend :throw :unknown] [(next 0 0 0)]]
+    [[:allocate :throw :unknown :write-heap] [(put 0 0 0) (puti 0 0 0)]]
+    [[:allocate :throw :write-heap] [(mkscr 0 0)]]
+    [[:allocate] [(mkarr 0)]]
+    [[:allocate :throw :unknown] [(mktup 0) (mkbtp 0) (mktab 0) (mkstu 0)]]
+    [[:allocate :read-heap :throw :unknown] [(mkstr 0) (mkbuf 0)]]
+    [[:signal :suspend :throw :unknown] [(res 0 0 0) (cncl 0 0 0) (prop 0 0 0)]]
+    [[:throw] [(sig 0 0 1)]]
+    [[:signal] [(sig 0 0 0) (sig 0 0 4) (sig 0 0 8)]]
+    [[:signal :suspend] [(sig 0 0 2) (sig 0 0 3) (sig 0 0 9) (sig 0 0 11)]]]
+  (each ins instructions
+    (def actual (local (asm {:constants [:arg] :bytecode [ins '(retn)]})))
+    (assert (= (tuple #@expected) actual)
+            (string/format "local effects for %q: expected %q, got %q" ins expected actual))))
+
+(defn capture-pair [initial]
+  (var current initial)
+  [(fn [] current) (fn [value] (set current value) nil)])
+(def [read-value write-value] (capture-pair 0))
+(assert (= [:read-capture :throw] (local read-value)) "captured read")
+(assert (= [:throw :write-capture] (local write-value)) "captured write")
+(write-value 42)
+(assert (= 42 (read-value)) "captured mutation is visible to a sibling closure")
+(assert (= [:allocate] (local (fn [] (fn [] 42)))) "constructing a closure does not execute it")
+
+(defn implicit-add [x y] (+ x y))
+(def changes @[])
+(def receiver @{:+ (fn [_ y] (array/push changes y) y)})
+(assert (= 42 (implicit-add receiver 42)) "generic arithmetic invokes the receiver's method")
+(assert (deep= @[42] changes) "the implicit method has an observable effect")
+(assert (= [:throw :unknown] (local implicit-add)) "hidden arithmetic call is unknown locally")
+
+(def lazy-read (asm '{:arity 1 :bytecode [(geti 1 0 0) (ret 1)]}))
+(def deferred (lazy-seq/new (fn [_] (array/push changes :pulled) :value)))
+(assert (= :value (lazy-read deferred)) "an indexed lookup can realize a lazy sequence")
+(assert (deep= @[42 :pulled] changes) "the lookup ran the sequence's callback")
+(assert (= [:read-heap :throw :unknown] (local lazy-read)) "hidden lazy pull is unknown locally")
+
+(def unreachable
+  (asm '{:bytecode [(jmp 3) (put 0 0 0) (err 0) (retn)]}))
+(assert (= [] (local unreachable)) "dead store and error are excluded")
+(def dead-after-signal
+  (asm '{:bytecode [(sig 0 0 1) (put 0 0 0) (retn)]}))
+(assert (= [:throw] (local dead-after-signal)) "error signal excludes dead continuation")
+(def live-after-yield
+  (asm '{:bytecode [(sig 0 0 3) (put 0 0 0) (retn)]}))
+(assert (= [:allocate :signal :suspend :throw :unknown :write-heap] (local live-after-yield))
+        "resumable signal includes its continuation")
+
+(def joined
+  (asm '{:bytecode [(jmpif 0 4) (put 0 0 0) (puti 0 0 0) (jmp 2)
+                    (get 0 0 0) (retn)]}))
+(assert (= [:allocate :read-heap :throw :unknown :write-heap] (local joined))
+        "both branches contribute sorted, unique effects and unknown retains known effects")
+
+(assert (= [:throw :unknown] (effects/local {:rows [{:op 'future-op}] :reachable [true]}))
+        "an unclassified future opcode fails closed")
+
+(end-suite)
