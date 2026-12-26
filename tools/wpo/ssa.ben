@@ -1,0 +1,265 @@
+# AI-authored analysis-only slot SSA. All reported instruction sites are original PCs.
+
+(def- max-pcs 16384)
+(def- max-slots 65536)
+(def- max-slot-cells 262144)
+(def- max-work 2097152)
+
+(defn- natural-in? [x limit]
+  (and (number? x) (<= 0 x limit) (= x (math/floor x))))
+
+(defn- spend [fuel units]
+  (put fuel 0 (- (fuel 0) units))
+  (when (< (fuel 0) 0) (error :ssa-work-budget)))
+
+(defn- grid [n slots]
+  (def cells (array/new-filled n nil))
+  (for pc 0 n (put cells pc (array/new-filled slots nil)))
+  cells)
+
+(defn- reverse-postorder [rows reachable]
+  (def n (length rows))
+  (def seen (array/new-filled n false))
+  (def order @[])
+  (def work @[0])
+  (while (not (empty? work))
+    (def site (array/pop work))
+    (cond
+      (neg? site) (array/push order (- -1 site))
+      (not (seen site))
+      (do
+        (put seen site true)
+        (array/push work (- -1 site))
+        (each target ((rows site) :successors) (array/push work target)))))
+  (for pc 0 n
+    (unless (= (reachable pc) (seen pc)) (error :ssa-reachability)))
+  (reverse order))
+
+(defn- prepare [graph fuel]
+  (unless (dictionary? graph) (error :ssa-graph-shape))
+  (def {:rows rows :preds preds :reachable reachable :slotcount slots} graph)
+  (unless (and (indexed? rows) (indexed? preds) (indexed? reachable)
+               (= (length rows) (length preds) (length reachable)))
+    (error :ssa-graph-shape))
+  (def n (length rows))
+  (unless (and (<= 1 n max-pcs) (natural-in? slots max-slots)
+               (<= (* n slots) max-slot-cells))
+    (error :ssa-size-budget))
+
+  (def expected (grid n 0))
+  (def writes (grid n slots))
+  (for pc 0 n
+    (def row (rows pc))
+    (unless (and (dictionary? row) (indexed? (preds pc)) (boolean? (reachable pc)))
+      (error :ssa-graph-shape))
+    (each field [:uses :defs :may-defs :successors]
+      (unless (indexed? (row field)) (error :ssa-row-shape))
+      (spend fuel (length (row field))))
+    (each slot (row :uses)
+      (unless (natural-in? slot (- slots 1)) (error :ssa-slot-bound)))
+    # One result per slot, even if listed twice. If both kinds are present,
+    # retain the opaque may-write result; the row does not give a write order.
+    (each kind [:def :may-def]
+      (each slot (row (if (= kind :def) :defs :may-defs))
+        (unless (natural-in? slot (- slots 1)) (error :ssa-slot-bound))
+        (put (writes pc) slot kind)))
+    (each target (row :successors)
+      (unless (natural-in? target (- n 1)) (error :ssa-successor-bound))
+      (unless (= pc (last (expected target))) (array/push (expected target) pc))))
+
+  (def order (reverse-postorder rows reachable))
+  (def incoming (grid n 0))
+  # Index n is the synthetic entry; only PC 0 has this additional edge.
+  (array/push (incoming 0) n)
+  (for pc 0 n
+    (unless (= (length (preds pc)) (length (expected pc))) (error :ssa-predecessors))
+    (eachp [i p] (expected pc)
+      (unless (= p ((preds pc) i)) (error :ssa-predecessors))
+      (when (and (reachable pc) (reachable p)) (array/push (incoming pc) p))))
+  {:rows rows :order order :incoming incoming :writes writes :slots slots})
+
+(defn- intersect [idom rank left right fuel]
+  (var a left)
+  (var b right)
+  (while (not= a b)
+    (spend fuel 1)
+    (if (> (rank a) (rank b))
+      (set a (idom a))
+      (set b (idom b))))
+  a)
+
+(defn- dominators [order incoming fuel]
+  (def root (length incoming))
+  (def idom (array/new-filled (+ root 1) nil))
+  (def rank (array/new-filled (+ root 1) 0))
+  (put idom root root)
+  (eachp [i pc] order (put rank pc (+ i 1)))
+  # Iterating in reverse postorder also handles irreducible control flow.
+  (var changed true)
+  (while changed
+    (set changed false)
+    (each pc order
+      (spend fuel (+ 1 (length (incoming pc))))
+      (var parent nil)
+      (each p (incoming pc)
+        (when (idom p)
+          (set parent (if (nil? parent) p (intersect idom rank parent p fuel)))))
+      (when (not= parent (idom pc))
+        (put idom pc parent)
+        (set changed true))))
+  idom)
+
+(defn- dominance-frontiers [incoming idom fuel]
+  (def n (length incoming))
+  (def frontiers (grid n 0))
+  (for pc 0 n
+    (def preds (incoming pc))
+    (when (> (length preds) 1)
+      (def stop (idom pc))
+      (each p preds
+        (var runner p)
+        # For this join, a visited runner implies its remaining ancestors
+        # up to stop have already been visited as well.
+        (while (and (not= runner stop) (not= pc (last (frontiers runner))))
+          (spend fuel 1)
+          (array/push (frontiers runner) pc)
+          (set runner (idom runner))))))
+  frontiers)
+
+(defn- mark-live [live work pc slot]
+  (unless ((live pc) slot)
+    (put (live pc) slot true)
+    (array/push work [pc slot])))
+
+(defn- live-in [rows order incoming writes slots fuel]
+  (def n (length rows))
+  (def live (grid n slots))
+  (def work @[])
+  (each pc order
+    (each slot ((rows pc) :uses) (mark-live live work pc slot))
+    # A conditional clobber can retain the old slot, even when the opcode
+    # does not explicitly read it. Its input is always tracked.
+    (each slot ((rows pc) :may-defs) (mark-live live work pc slot)))
+  (while (not (empty? work))
+    (def [pc slot] (array/pop work))
+    (spend fuel (+ 1 (length (incoming pc))))
+    (each p (incoming pc)
+      (when (and (< p n) (nil? ((writes p) slot)))
+        (mark-live live work p slot))))
+  live)
+
+(defn- place-phis [order writes live frontiers slots fuel]
+  (def marks (grid (length writes) slots))
+  (for slot 0 slots
+    (def work @[])
+    (each pc order
+      (when ((writes pc) slot) (array/push work pc)))
+    # Entry dominates everything and has an empty frontier. The remaining
+    # definition sites and inserted phis drive the iterated frontier.
+    (while (not (empty? work))
+      (def pc (array/pop work))
+      (spend fuel (+ 1 (length (frontiers pc))))
+      (each join (frontiers pc)
+        (when (and ((live join) slot) (not ((marks join) slot)))
+          (put (marks join) slot true)
+          (array/push work join)))))
+  marks)
+
+(defn- new-value [records kind pc slot]
+  (def id (length records))
+  (array/push records @{:id id :kind kind :pc pc :slot slot :users @[]})
+  id)
+
+(defn- assign-ids [records writes marks reachable slots]
+  (def entry @[])
+  (for slot 0 slots (array/push entry (new-value records :entry nil slot)))
+  (for pc 0 (length writes)
+    (when (reachable pc)
+      (for slot 0 slots
+        (when ((marks pc) slot)
+          (put (marks pc) slot (new-value records :phi pc slot))))
+      (for slot 0 slots
+        (def kind ((writes pc) slot))
+        (when kind (put (writes pc) slot (new-value records kind pc slot))))))
+  entry)
+
+(defn- rename [records rows order idom writes marks slots entry uses]
+  (def n (length rows))
+  (def outgoing (array/new-filled (+ n 1) nil))
+  (put outgoing n entry)
+  # An immediate dominator is earlier in RPO. Its exit versions either
+  # dominate this point or are overridden by a phi before reads here.
+  (each pc order
+    (def state (array/slice (outgoing (idom pc))))
+    (for slot 0 slots
+      (def id ((marks pc) slot))
+      (when id (put state slot id)))
+    (each slot ((rows pc) :uses)
+      (array/push (uses pc) {:slot slot :value (state slot)}))
+    (for slot 0 slots
+      (def id ((writes pc) slot))
+      (when id
+        (def record (records id))
+        (when (= :may-def (record :kind)) (put record :input (state slot)))
+        (put state slot id)))
+    (put outgoing pc state))
+  outgoing)
+
+(defn- link-uses [records uses incoming outgoing]
+  (def root (length incoming))
+  (def phis @[])
+  (eachp [pc reads] uses
+    (eachp [i read] reads
+      (array/push ((records (read :value)) :users) {:kind :use :pc pc :index i})))
+  (each record records
+    (def id (record :id))
+    (case (record :kind)
+      :phi
+      (do
+        (def inputs @[])
+        (each p (incoming (record :pc))
+          (def pred (if (= p root) :entry p))
+          (def source ((outgoing p) (record :slot)))
+          (array/push inputs {:pred pred :value source})
+          (array/push ((records source) :users) {:kind :phi :value id :pred pred}))
+        (put record :inputs inputs)
+        (array/push phis record))
+      :may-def
+      (array/push ((records (record :input)) :users) {:kind :may-def :value id})))
+  phis)
+
+(defn analyze
+  `Build pruned slot SSA from a validated original-PC graph (or raise on unsupported input).
+
+  :values is indexed by value ID. Records have :id, :slot, :pc (nil for entry),
+  :kind (:entry, :def, :may-def or :phi), and :users. :phis contains the same
+  phi records in ID order, each with :inputs [{:pred pc-or-:entry :value id} ...].
+  Entry IDs come first, then reachable PCs in ascending order, phis before
+  writes (each in slot order). Inputs are ordered by predecessor PC, with
+  the synthetic :entry edge first when present.
+  An opaque :may-def result has :input id for the value it could preserve.
+
+  :uses[pc] is in operand order, including duplicate reads, as {:slot s :value id};
+  dead PCs have empty lists. Each :users record names an operand (:kind :use,
+  :pc and :index), a phi edge (:kind :phi, :value and :pred), or a clobber's
+  retained input (:kind :may-def and :value).
+
+  Limits on dimensions and traversal work raise :ssa-size-budget or
+  :ssa-work-budget rather than returning partial SSA.`
+  [graph]
+  (def fuel @[max-work])
+  (def {:rows rows :order order :incoming incoming :writes writes :slots slots} (prepare graph fuel))
+  (def idom (dominators order incoming fuel))
+  (def frontiers (dominance-frontiers incoming idom fuel))
+  (def live (live-in rows order incoming writes slots fuel))
+  (def marks (place-phis order writes live frontiers slots fuel))
+  (def records @[])
+  (def uses (grid (length rows) 0))
+  (def entry (assign-ids records writes marks (graph :reachable) slots))
+  (def outgoing (rename records rows order idom writes marks slots entry uses))
+  # Bound even dense phi input streams before allocating result edges.
+  (each record records
+    (when (= :phi (record :kind))
+      (spend fuel (length (incoming (record :pc))))))
+  (def phis (link-uses records uses incoming outgoing))
+  {:values records :phis phis :uses uses})

@@ -1,0 +1,150 @@
+# AI-authored SSA regressions using only synthetic original-PC graphs.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/ssa :as ssa)
+(start-suite)
+
+(defn row [successors &opt uses defs may-defs]
+  {:successors successors :uses (or uses []) :defs (or defs []) :may-defs (or may-defs [])})
+
+(defn graph [slots rows preds &opt reachable]
+  {:slotcount slots :rows rows :preds preds :reachable (or reachable (array/new-filled (length rows) true))})
+
+(defn read-ids [result pc]
+  (map |($ :value) ((result :uses) pc)))
+
+(defn version [result kind pc slot]
+  (find |(and (= ($ :kind) kind) (= ($ :pc) pc) (= ($ :slot) slot)) (result :values)))
+
+(defn phi-inputs [phi]
+  (map |[($ :pred) ($ :value)] (phi :inputs)))
+
+(def linear
+  (ssa/analyze (graph 2 [(row [1] [1] [0]) (row [2] [0 0] [0]) (row [] [0 1])]
+                      [[] [0] [1]])))
+(assert (empty? (linear :phis)) "straight-line slot reuse needs no phis")
+(assert (deep= @[1] (read-ids linear 0)) "reads can use a per-slot unknown entry value")
+(assert (deep= @[2 2] (read-ids linear 1)) "read/overwrite sees both copies of the previous slot version")
+(assert (deep= @[3 1] (read-ids linear 2)) "only the overwritten slot gets a new version")
+(assert (deep= @[{:kind :use :pc 1 :index 0} {:kind :use :pc 1 :index 1}]
+               (((linear :values) 2) :users))
+        "both duplicate operands are reverse-linked by PC and operand index")
+
+(def diamond-graph
+  (graph 3 [(row [2 1] [] [1 2]) (row [3] [] [0 2]) (row [3]) (row [5] [0 1] [2])
+            (row [3] [0 1] [0]) (row [] [2])]
+         [[] [0] [0] [1 2 4] [] [3]] [true true true true false true]))
+(def diamond (ssa/analyze diamond-graph))
+(def merge-0 (version diamond :phi 3 0))
+(def left-0 (version diamond :def 1 0))
+(assert (= 1 (length (diamond :phis))) "no phi for an unchanged input or a slot killed before use")
+(assert (deep= @[[1 (left-0 :id)] [2 0]] (phi-inputs merge-0))
+        "diamond merges a write and an unknown in predecessor order, omitting the dead predecessor")
+(assert (deep= @[(merge-0 :id) ((version diamond :def 0 1) :id)] (read-ids diamond 3))
+        "a join reads the phi for the changed slot and the dominating definition for the invariant slot")
+(assert (deep= @[{:kind :phi :value (merge-0 :id) :pred 1}] (left-0 :users))
+        "the definition is reverse-linked to the specific phi edge")
+(assert (and (empty? ((diamond :uses) 4)) (nil? (version diamond :def 4 0)))
+        "dead PCs retain their index without contributing reads or writes")
+(assert (deep= diamond (ssa/analyze diamond-graph)) "repeated analyses produce identical reports")
+(def reordered-rows (array #@(diamond-graph :rows)))
+(put reordered-rows 0 (row [1 2 1] [] [1 2]))
+(assert (deep= diamond (ssa/analyze (merge diamond-graph {:rows reordered-rows})))
+        "successor order and duplicate branch targets do not alter SSA identities or links")
+
+(def loop-result
+  (ssa/analyze (graph 2 [(row [1] [] [0]) (row [2 3] [0 1]) (row [1] [0] [0]) (row [] [0])]
+                      [[] [0 2] [1] [1]])))
+(def header (version loop-result :phi 1 0))
+(def initial (version loop-result :def 0 0))
+(def latch (version loop-result :def 2 0))
+(assert (= 1 (length (loop-result :phis))) "loop-invariant entry value does not need a phi")
+(assert (deep= @[[0 (initial :id)] [2 (latch :id)]] (phi-inputs header))
+        "loop phi has its preheader and latch values")
+(assert (and (deep= @[(header :id) 1] (read-ids loop-result 1))
+             (deep= @[(header :id)] (read-ids loop-result 2))
+             (deep= @[(header :id)] (read-ids loop-result 3)))
+        "header phi reaches the header, update operands and exit")
+
+(def at-entry
+  (ssa/analyze (graph 2 [(row [1 2] [0 1]) (row [] [0]) (row [0] [] [0])]
+                      [[2] [0] [0]])))
+(def entry-phi (version at-entry :phi 0 0))
+(assert (= 1 (length (at-entry :phis))) "entry backedge creates a phi only for the changed slot")
+(assert (deep= @[[:entry 0] [2 ((version at-entry :def 2 0) :id)]] (phi-inputs entry-phi))
+        "PC 0 has a synthetic first-execution edge in addition to its backedge")
+(assert (deep= @[(entry-phi :id) 1] (read-ids at-entry 0)) "entry reads the merge and the invariant unknown")
+
+(def self-edge (ssa/analyze (graph 1 [(row [0] [0] [0])] [[0]])))
+(assert (deep= @[[:entry 0] [0 2]] (phi-inputs (version self-edge :phi 0 0)))
+        "the entry sentinel is distinct from a self-loop at PC 0")
+
+(def irreducible
+  (ssa/analyze (graph 1 [(row [1 2] [] [0]) (row [2 3] [0]) (row [1 3] [0] [0]) (row [] [0])]
+                      [[] [0 2] [0 1] [1 2]])))
+(def a (version irreducible :phi 1 0))
+(def b (version irreducible :phi 2 0))
+(def exit-value (version irreducible :phi 3 0))
+(def start-id ((version irreducible :def 0 0) :id))
+(def next-id ((version irreducible :def 2 0) :id))
+(assert (= 3 (length (irreducible :phis))) "a two-entry cycle and its exit each need their own merge")
+(assert (deep= @[[0 start-id] [2 next-id]] (phi-inputs a)) "first cycle entry receives the second's write")
+(assert (deep= @[[0 start-id] [1 (a :id)]] (phi-inputs b))
+        "second cycle entry reads the iterated-frontier phi before writing its slot")
+(assert (deep= @[[1 (a :id)] [2 next-id]] (phi-inputs exit-value))
+        "cycle exit selects different reaching versions for its two edges")
+
+(def clobber
+  (ssa/analyze (graph 1 [(row [1 2] [] [0]) (row [3] [0] [] [0]) (row [3])
+                         (row [4] [0]) (row [5] [] [0] [0]) (row [] [0])]
+                      [[] [0] [0] [1 2] [3] [4]])))
+(def before ((version clobber :def 0 0) :id))
+(def opaque (version clobber :may-def 1 0))
+(def merged (version clobber :phi 3 0))
+(def overlap (version clobber :may-def 4 0))
+(assert (and (= before (opaque :input)) (deep= @[before] (read-ids clobber 1)))
+        "a clobber is opaque and may preserve the value visible to the instruction's reads")
+(assert (deep= @[[1 (opaque :id)] [2 before]] (phi-inputs merged))
+        "the clobber result cannot be replaced with the pre-clobber version at the join")
+(assert (deep= @[{:kind :use :pc 1 :index 0} {:kind :may-def :value (opaque :id)}
+                 {:kind :phi :pred 2 :value (merged :id)}]
+               (((clobber :values) before) :users))
+        "reads, conditional preservation and phi edges all have reverse links")
+(assert (and (= (merged :id) (overlap :input)) (deep= @[(overlap :id)] (read-ids clobber 5))
+             (nil? (version clobber :def 4 0)))
+        "overlapping definite and conditional writes produce one conservative value")
+
+(def implicit-read
+  (ssa/analyze (graph 1 [(row [1 2]) (row [3] [] [0]) (row [3] [] [0]) (row [] [] [] [0])]
+                      [[] [0] [0] [1 2]])))
+(assert (and (= 1 (length (implicit-read :phis)))
+             (= ((version implicit-read :phi 3 0) :id) ((version implicit-read :may-def 3 0) :input))
+             (empty? ((implicit-read :uses) 3)))
+        "implicit clobber preservation keeps the incoming slot live without inventing an operand")
+
+(def no-slots (ssa/analyze (graph 0 [(row [])] [[]])))
+(assert (and (empty? (no-slots :values)) (empty? (no-slots :phis))
+             (deep= @[@[]] (no-slots :uses))) "zero-slot functions have an empty use row")
+(assert-error-value "an invalid slot is rejected even at a dead PC" :ssa-slot-bound
+  (ssa/analyze (graph 1 [(row []) (row [] [1])] [[] []] [true false])))
+(assert-error-value "fractional successors are rejected" :ssa-successor-bound
+  (ssa/analyze (graph 1 [(row [0.5])] [[]])))
+(assert-error-value "predecessors must be the sorted unique inverse of successors" :ssa-predecessors
+  (ssa/analyze (graph 0 [(row [2]) (row [2]) (row [])] [[] [] [1 0]] [true false true])))
+(assert-error-value "reachability must agree with entry-rooted control flow" :ssa-reachability
+  (ssa/analyze (graph 1 [(row []) (row [])] [[] []])))
+(assert-error-value "oversized PC-by-slot state is refused before allocation" :ssa-size-budget
+  (ssa/analyze (graph 65536 [(row []) (row []) (row []) (row []) (row [])] [[] [] [] [] []])))
+
+# A compact fan-in/fan-out graph whose phi operands would exceed the work budget.
+(def wide-rows @[(row (range 1 65))])
+(def wide-preds @[[]])
+(for _ 1 65
+  (array/push wide-rows (row (range 65 129) [] (range 192)))
+  (array/push wide-preds [0]))
+(for _ 65 129
+  (array/push wide-rows (row [] (range 192)))
+  (array/push wide-preds (range 1 65)))
+(assert-error-value "bounded analysis raises instead of returning a partial result" :ssa-work-budget
+  (ssa/analyze (graph 192 wide-rows wide-preds)))
+
+(end-suite)
