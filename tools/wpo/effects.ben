@@ -1,0 +1,68 @@
+# AI-authored opcode effects for diagnostics on cfg/build rows.
+(def- rules
+  (let [by-op @{}]
+    (each [effects ops]
+      '[[[] [noop ret retn movf movn jmp jmpif jmpno jmpni jmpnn
+             ldn ldt ldf ldi ldc lds lazyp eqim neqim gtim ltim]]
+        # Call edges cover dispatch, argument packing and callee effects.
+        # Retain setup errors such as stack overflow or arity mismatch here.
+        [[:throw] [call tcall callk calli call1 err push push2 push3]]
+        # vm.c arithmetic (including guarded NUM aliases) dispatches methods
+        # on non-numbers. value.c comparisons can call abstract comparators
+        # even through nested tuples/structs. Immediate comparisons cannot:
+        # their number operand either matches a number or orders by type.
+        [[:throw :unknown]
+         [addim add addd subim sub subd mulim mul muld divim div divd divf mod rem
+          band bandim bor borim bxor bxorim bnot sl slim sr srim sru sruim
+          eq neq cmp gt gte lt lte
+          # vm_assert_types uses %v, which can invoke abstract tostring.
+          tchck]]
+        [[:read-capture :throw] [ldu]]
+        [[:throw :write-capture] [setu]]
+        # Abstract getters/length/next, dictionary hash/equality, lazy-seq
+        # pulls, and (next fiber) can run user code without explicit calls.
+        # pusha only reads arrays/tuples; %v can invoke abstract tostring
+        # when it formats an invalid operand.
+        [[:read-heap :throw :unknown] [in inim get geti len pusha]]
+        [[:read-heap :suspend :throw :unknown] [next]]
+        # Writes may also grow the receiver's backing storage.
+        [[:allocate :throw :unknown :write-heap] [put puti]]
+        [[:allocate :throw :write-heap] [mkscr]]
+        [[:allocate] [clo mkarr]]
+        # Tuple creation hashes its elements. Table/struct creation hashes
+        # keys and can compare them on collisions. The result is fresh.
+        [[:allocate :throw :unknown] [mktup mkbtp mktab mkstu]]
+        # String/buffer constructors can read a buffer or invoke tostring.
+        [[:allocate :read-heap :throw :unknown] [mkstr mkbuf]]
+        [[:signal :suspend :throw :unknown] [res cncl prop]]]
+      (each op ops (put by-op op effects)))
+    (table/to-struct by-op)))
+
+(defn- signal-effects [code]
+  # cfg/build admits OK through USER7. Even OK can exit the entire fiber
+  # when the current function is not its entrance frame.
+  (cond
+    (= code 1) [:throw]
+    (or (<= 2 code 3) (<= 9 code 11)) [:signal :suspend]
+    [:signal]))
+
+(defn local
+  `Return the sorted, unique tuple of effects from reachable cfg/build rows.
+  With no operand facts, keep possible type-dependent effects. :unknown
+  means arbitrary effects and does not erase more specific entries.
+  Calls contribute their own possible errors; dispatch and callee effects
+  belong to the call edges. VM housekeeping (GC/finalizers, scheduler
+  polls, trace/profile instrumentation and allocator exhaustion) is outside
+  this diagnostic.`
+  [graph]
+  (def rows (graph :rows))
+  (def seen @{})
+  (eachp [pc reachable] (graph :reachable)
+    (when reachable
+      (def row (rows pc))
+      (def op (row :op))
+      (def effects (if (= op 'sig)
+                     (signal-effects ((row :args) 2))
+                     (get rules op [:throw :unknown])))
+      (each effect effects (put seen effect true))))
+  (tuple #@(sort (keys seen))))
