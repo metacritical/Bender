@@ -8,6 +8,28 @@
 #include <string.h>
 #include "state.h"
 #include "gc.h"
+#include "native_leaf_call.h"
+
+/* AI-authored: admission must not run a byte-view callback before a poll. */
+extern Bender cfun_string_slice(int32_t, Bender *);
+static unsigned view_calls;
+static BenderByteView probe_bytes(void *p, size_t len) {
+    (void)p;
+    (void)len;
+    ++view_calls;
+    BenderByteView view = {0};
+    return view;
+}
+static void check_slice_admission(void) {
+    static const BenderAbstractType type = {.name = "probe/bytes", .bytes = probe_bytes};
+    Bender slice = bender_wrap_cfunction(cfun_string_slice);
+    Bender arg = bender_cstringv("abc");
+    assert(bender_native_leaf_cfun(slice, 1, &arg) == cfun_string_slice);
+    assert(!bender_native_leaf_cfun(slice, 0, NULL));
+    arg = bender_wrap_abstract(bender_abstract(&type, 1));
+    assert(!bender_native_leaf_cfun(slice, 1, &arg));
+    assert(view_calls == 0);
+}
 
 static jmp_buf after_commit;
 static unsigned unwind_count;
@@ -81,6 +103,7 @@ int main(int argc, char **argv) {
     bender_native_work_counters(1); /* AI-authored: the work counters are opt-in since P3h */
     bender_init();
 
+    check_slice_admission();
     BenderArray *array = bender_array(1);
     bender_array_push(array, bender_wrap_nil());
     Bender a = bender_wrap_array(array);
