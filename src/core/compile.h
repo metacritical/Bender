@@ -98,6 +98,14 @@ typedef struct BenderFunOptimizer BenderFunOptimizer;
 typedef struct BenderSpecial BenderSpecial;
 typedef struct BenderRetainedDef BenderRetainedDef;
 typedef struct BenderNumericHint BenderNumericHint;
+typedef struct BenderWpoBinding BenderWpoBinding;
+typedef struct BenderWpoFunction BenderWpoFunction;
+
+typedef enum {
+    BENDERC_WPO_BIND,
+    BENDERC_WPO_READ,
+    BENDERC_WPO_WRITE
+} BenderWpoBindingKind;
 
 /* AI-authored compiler-only candidates; independent of analysis retention. */
 struct BenderNumericHint {
@@ -150,6 +158,7 @@ typedef struct SymPair {
     uint32_t birth_pc;
     uint32_t death_pc;
     int declared; /* AI-authored: a var made by `declare`, not yet filled */
+    int32_t wpo_binding; /* Index of the diagnostic declaration, or -1. */
 } SymPair;
 
 typedef struct BenderEnvRef {
@@ -189,6 +198,10 @@ struct BenderScope {
 
     int32_t bytecode_start;
     int flags;
+
+    uint32_t wpo_scope_id;
+    int32_t wpo_function;
+    int32_t wpo_record_start;
 
     /* AI-authored self tail jumps (compile_selftail.c): the fn's self slot
      * (-1 when not eligible), its fixed arity and the loop header pc. */
@@ -236,6 +249,12 @@ struct BenderCompiler {
     BenderRetainedDef *retained_defs;
     BenderNumericHint *numeric_hints;
     int retain_hinted_exports_for_analysis;
+
+    /* Opt-in WPO evidence from emission. The sink and names are pinned. */
+    BenderArray *wpo_bindings;
+    BenderWpoBinding *wpo_records;
+    BenderWpoFunction *wpo_functions;
+    uint32_t wpo_next_scope_id;
 
     /* Cached version of (dyn *redef*) and (dyn *optimize*) */
     int is_redef;
@@ -362,7 +381,7 @@ BenderFuncDef *benderc_pop_funcdef(BenderCompiler *c, BenderString name);
 BenderSlot benderc_cslot(Bender x);
 
 /* Search for a symbol, and mark any found symbols as "used" for dead code elimination and linting */
-BenderSlot benderc_resolve(BenderCompiler *c, const uint8_t *sym);
+BenderSlot benderc_resolve(BenderCompiler *c, const uint8_t *sym, BenderWpoBindingKind use);
 
 /* Check if a symbol is already in scope for shadowing lints */
 Shadowing benderc_shadowcheck(BenderCompiler *c, const uint8_t *sym);

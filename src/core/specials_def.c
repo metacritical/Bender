@@ -55,7 +55,7 @@ BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const 
     if (bender_checktype(argv[0], BENDER_SYMBOL)) {
         /* Normal var - (set a 1) */
         const uint8_t *sym = bender_unwrap_symbol(argv[0]);
-        BenderSlot dest = benderc_resolve(opts.compiler, sym);
+        BenderSlot dest = benderc_resolve(opts.compiler, sym, BENDERC_WPO_WRITE);
         if (!(dest.flags & BENDER_SLOT_MUTABLE)) {
             benderc_cerror(opts.compiler, "cannot set constant");
             return benderc_cslot(bender_wrap_nil());
@@ -458,6 +458,8 @@ BENDERC_PRIVATE int defleaf(
         if (pair && pair->declared && !(tab && bender_truthy(bender_table_get_keyword(tab, "macro")))) {
             BenderSlot dest = pair->slot;
             pair->declared = 0;
+            if (c->wpo_bindings)
+                benderc_wpo_record(c, pair, BENDERC_WPO_WRITE);
             benderc_copy(c, dest, s);
             return 1;
         }

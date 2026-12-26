@@ -218,7 +218,7 @@ static int cj_branch(BenderCompiler *c, Bender x, const uint8_t *known_sym, int 
                      int want, BendercJumps *j) {
     int truth;
     if (known_sym && bender_checktype(x, BENDER_SYMBOL) && bender_unwrap_symbol(x) == known_sym) {
-        benderc_resolve(c, known_sym); /* same compile-time effects as reading it */
+        benderc_resolve(c, known_sym, BENDERC_WPO_READ); /* same compile-time effects as reading it */
         return known_truth ? BENDERC_CJ_TRUE : BENDERC_CJ_FALSE;
     }
     if (cj_literal(x, &truth)) return truth ? BENDERC_CJ_TRUE : BENDERC_CJ_FALSE;

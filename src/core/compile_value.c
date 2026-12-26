@@ -385,7 +385,7 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
             break;
             /* Data Constructors */
             case BENDER_SYMBOL:
-                ret = benderc_resolve(c, bender_unwrap_symbol(x));
+                ret = benderc_resolve(c, bender_unwrap_symbol(x), BENDERC_WPO_READ);
                 break;
             case BENDER_ARRAY:
                 ret = benderc_array(opts, x);
