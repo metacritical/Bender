@@ -262,7 +262,7 @@
 # function stops before each instruction executes.
 
 (defn- stops
-  "Run (f ;args) stopping before every instruction of f; call (visit
+  "Run (f #@args) stopping before every instruction of f; call (visit
   frame) at each stop. Returns [status value]."
   [f args visit]
   (def n (length ((disasm f) :bytecode)))

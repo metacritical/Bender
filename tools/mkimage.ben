@@ -1180,7 +1180,7 @@
           bender_gcunroot(bender_wrap_fiber(fiber));
       }
       /* run-main parity: the interpreter's run-context calls
-      ** (main ;subargs) after the script chunk completes (boot.ben
+      ** (main #@subargs) after the script chunk completes (boot.ben
       ** run-main). AOT binaries skipped that step entirely — scripts
       ** that only define main ran as silent empty binaries. Mirror
       ** it: look up main in the script env and run it with argv[1..]

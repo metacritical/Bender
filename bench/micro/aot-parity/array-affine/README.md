@@ -74,7 +74,8 @@ short-input fallback, mixed types, nonfinite values, arithmetic overflow,
 nondefault FP mode, collection pressure, and a backing-array change after a
 park. The steady-state application bodies are linked without proof hooks.
 The timing runner alternates focused A/B pairs, records process time separately,
-and checks the unchanged `randmatstat(1000)` result against the VM.
+and checks the scalar `randmatstat-loops(1000)` result against the VM. The
+timing receipt retains the historical `randmatstat` row name.
 
 The full-suite transfer screen uses the unchanged vendored Bender and Julia
 ports. The small CBLAS adapter forwards Bender's call to the same single-threaded

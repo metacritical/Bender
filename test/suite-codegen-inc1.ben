@@ -35,7 +35,7 @@
 (defn- count-op [f op] (length (filter |(= op $) (ops f))))
 
 (defn- outcome
-  "Run (f ;args) in a fresh fiber. Errors report the message plus the
+  "Run (f #@args) in a fresh fiber. Errors report the message plus the
   innermost bytecode frame's opcode at the faulting pc and its sourcemap."
   [f args]
   (def fib (fiber/new (fn [] (f #@args)) :e))

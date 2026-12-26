@@ -1,6 +1,6 @@
-"""AI-authored phase screen for unchanged randmatstat(t=1000).
+"""AI-authored phase screen for the scalar randmatstat-loops(t=1000).
 
-Splits the vendored definitions at the BLAS section, appends a driver that
+Splits the vendored definitions before the linalg variant, appends a driver that
 times one iteration body and sub-bodies in the same function shape, and
 checks that the parts reconcile with the whole. It calls the vendored
 fill/gram/matmul/trace code unchanged, enabling one phase at a time in the
@@ -62,7 +62,7 @@ DRIVER = r'''
   (if do-trace (+ (trace4 g 20) (trace4 h 10)) (+ (g 0) (h 0))))
 (defn run [f] (var s 0) (for i 0 20 (f)) (for i 0 100 (+= s (ns f))) (/ s 100))
 (def arms
-  [["whole" (fn [] (randmatstat 1000))]
+  [["whole" (fn [] (randmatstat-loops 1000))]
    ["iteration" (fn [] (iter rng st true true true))]
    ["fills_pq" (fn [] (iter rng st true false false))]
    ["gram" (fn [] (iter rng st false true false))]
@@ -75,14 +75,14 @@ DRIVER = r'''
    ["t4_10" (fn [] (trace4 H0 10))]])
 (each [name f] arms
   (print (string/format "{\"arm\":\"%s\",\"ns\":%0.1f}" name (run f))))
-(print (string/format "{\"arm\":\"check\",\"value\":%0.17g}" (randmatstat 10)))
+(print (string/format "{\"arm\":\"check\",\"value\":%0.17g}" (randmatstat-loops 10)))
 '''
 
 
 def run(out: Path, affine: bool):
     out.mkdir(parents=True, exist_ok=False)
     src = PERF.read_text()
-    cut = src.index("# --------------------------------------------------- matrix multiply BLAS --")
+    cut = src.index("\n(defn randmatstat [t]\n")
     source = out / "app.ben"
     source.write_text(src[:cut] + DRIVER)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "SCAN_", "CLIP_"))}
@@ -103,7 +103,7 @@ def run(out: Path, affine: bool):
     assert abs(total - iter_ns) / iter_ns < 0.20, (total, iter_ns)
     assert abs(by["whole"] / 1000 - iter_ns) / iter_ns < 0.25, (by["whole"], iter_ns)
     receipt = {
-        "authorship": "AI-authored phase screen for unchanged randmatstat",
+        "authorship": "AI-authored phase screen for randmatstat-loops",
         "perf_sha256": hashlib.sha256(PERF.read_bytes()).hexdigest(),
         "machine": platform.machine(), "platform": platform.platform(),
         "flags": {k: env[k] for k in ("BENDER_NATIVE_EXECUTORS", "BENDER_JIT", "BENDER_NATIVE_ARRAY_AFFINE")},

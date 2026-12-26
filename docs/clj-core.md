@@ -91,6 +91,10 @@ The remaining gaps are intentional boundaries or separate projects:
 | `defprotocol`, `deftype`, `reify`, JVM interop, STM and Vars | Not implemented by this library. Bender records, exact-key multimethods, and same-VM atoms have separate documented contracts. |
 | JVM numeric classes, arbitrary precision, character and regex contracts | Keep Bender numbers, bytes, and parsing libraries. |
 
+When you pass a file path directly to `bender`, `.ben`, `.clj`, and `.cljc`
+all use the same reader. The extension does not select a Clojure evaluator
+or add those extensions to Bender's module lookup.
+
 See [built-in Clojure-style forms](clojure-style.md) for existing Bender
 counterparts. Use an import alias (`:as clj`) rather than replacing the bare
 default names in a Bender module.

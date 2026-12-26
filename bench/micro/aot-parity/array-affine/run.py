@@ -23,14 +23,14 @@ PLAN_NEGATIVES = """
 (def sites (plans d))
 (assert (= 1 (length sites)))
 (def h ((sites 0) :header))
-(def words (array ;(d :bytecode-words)))
+(def words (array #@(d :bytecode-words)))
 (def read-pc (+ h 4))
 (put words read-pc (+ 128 (words read-pc)))
 (assert (empty? (plans (merge d {:bytecode-words words}))))
 
 # Change the backedge in both representations: a matching disassembly
 # still cannot authorize a region whose latch targets a different PC.
-(def bc (array ;(d :bytecode)))
+(def bc (array #@(d :bytecode)))
 (def latch (+ h 12))
 (put bc latch '(jmp -11))
 (put words read-pc ((d :bytecode-words) read-pc))
@@ -60,10 +60,10 @@ DRIVER = """
       (def expected (tuple #@(matmul! out left right n)))
       (for trial 0 5
         (timed "matmul" (fn [] (matmul! out left right n))
-          (fn [x] (assert (deep= expected (tuple ;x)))))
-        (timed "randmatstat" (fn [] (randmatstat 1000))
+          (fn [x] (assert (deep= expected (tuple #@x)))))
+        (timed "randmatstat" (fn [] (randmatstat-loops 1000))
           (fn [x] (assert (= 0.8104067694291972 x))))))
-    (print (string/format "%.17g" (randmatstat 1000)))))
+    (print (string/format "%.17g" (randmatstat-loops 1000)))))
 """
 
 
@@ -89,7 +89,10 @@ def run(out, blocks, sanitize):
                                   stdout=subprocess.PIPE, stderr=err, timeout=180).stdout
 
     perf = PERF.read_bytes()
-    definitions, _, _ = perf.partition(b"# --------------------------------------------------- matrix multiply BLAS --")
+    # Keep the explicit loop implementation and omit the separate linalg workloads.
+    definitions, separator, _ = perf.partition(b"\n(defn randmatstat [t]\n")
+    if not separator:
+        raise ValueError(f"{PERF}: could not separate scalar definitions from the linalg workloads")
     source = out / "app.ben"
     source.write_bytes(definitions + DRIVER.encode())
     planner = out / "plan.ben"

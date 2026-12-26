@@ -52,7 +52,7 @@
        (filter |(get $ :function) (debug/stack fib))))
 
 (defn- outcome
-  "Run (f ;args) in a fresh fiber: the value, or the error with every
+  "Run (f #@args) in a fresh fiber: the value, or the error with every
   bytecode frame (name, line, column, tail flag, kind of faulting op)."
   [f args]
   (def fib (fiber/new (fn [] (f #@args)) :e))
