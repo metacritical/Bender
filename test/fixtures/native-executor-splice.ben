@@ -1,0 +1,19 @@
+# AI-authored: exercise a splice reached from a native loop. Keep fixed
+# arguments on both sides to detect dropped or repeated pushes on VM exit.
+(defn sum-with-splice [n &opt items]
+  (var total 0)
+  (for i 0 n
+    (set total (+ total (* i i) (* i 2) 3))
+    (when (= i 2)
+      (if (nil? items)
+        (+= total 1)
+        (do
+          (assert (deep= (tuple :before ;items :after) [:before 7 8 :after]))
+          (+= total 2)))))
+  total)
+
+(assert (= 43026 (sum-with-splice 50)))
+(assert (= 43027 (sum-with-splice 50 @[7 8])))
+(def rejected (try (sum-with-splice 50 42) ([err] err)))
+(assert (string? rejected))
+(assert (string/find "expected" rejected))

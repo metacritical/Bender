@@ -21,8 +21,10 @@
 # rules. An in-range put can run natively despite appearing in this table.
 # `err` (AI-authored, Phase 3e): an assert/error inside a loop raises in the
 # VM at its own PC; it no longer keeps the whole function interpreted.
+# AI-authored: `pusha` also exits before effects so a cold splice doesn't
+# keep the surrounding loop interpreted.
 (def boundaries {'tcall true 'err true
-                 'put true
+                 'put true 'pusha true
                  'mkarr true 'mkbuf true 'mktup true
                  'mkstr true 'mkstu true 'mktab true 'mkbtp true})
 # AI-authored (Phase 3b): lowered exactly (tools/native-exact-divide.ben).

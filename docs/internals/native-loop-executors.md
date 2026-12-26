@@ -228,6 +228,13 @@ and ordinary dispatch performs the effect exactly once. No native local pointer
 or cached value survives the exit. `PUSH` state is on the live scanned fiber
 stack, so a fallback after pushes is ordinary VM state.
 
+The AI-authored splice admission fix treats `pusha` (`JOP_PUSH_ARRAY`) as
+another pre-effect boundary. A function can keep its surrounding loops native
+even when one branch splices arguments. The VM still validates the spliced
+value, grows the argument stack and checks GC; arguments already pushed remain
+on the fiber. `make test-executors` exercises the native path, an optional
+argument, and an invalid splice.
+
 Constants use an explicit **opaque runtime load** policy. Primitive
 (nil/boolean/finite-number) constants keep exact bit matching.
 Everything else — functions, cfunctions, keywords, strings, tables,

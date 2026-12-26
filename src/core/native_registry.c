@@ -192,6 +192,9 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
              * emitted through the same call ladder as JOP_CALL. */
             case JOP_CALL_K: case JOP_CALL_I: case JOP_CALL_1:
             case JOP_PUSH: case JOP_PUSH_2: case JOP_PUSH_3:
+            /* AI-authored: emitted as a pre-effect VM boundary. The VM
+             * validates the splice, grows the argument stack and polls GC. */
+            case JOP_PUSH_ARRAY:
             case JOP_GET: case JOP_IN: case JOP_IN_IMMEDIATE: case JOP_GET_INDEX:
             case JOP_LENGTH: case JOP_NEXT:
             case JOP_PUT: case JOP_PUT_INDEX:

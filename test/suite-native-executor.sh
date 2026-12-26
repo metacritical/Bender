@@ -92,6 +92,23 @@ fi
 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot test/fixtures/native-executor.ben --native --native-telemetry --no-auto-pgo -o "$root/image" > "$root/image-build.log" 2>&1
 "$root/image" > "$root/image.log" 2>&1
 grep 'image-executor' "$root/image.log"
+# AI-authored: an emitted splice boundary must actually attach and execute.
+splice=test/fixtures/native-executor-splice.ben
+./build/bender "$splice"
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$splice" --native --native-telemetry \
+    --no-auto-pgo -o "$root/splice" > "$root/splice-build.log" 2>&1
+grep -q 'NX_BOUNDARY([0-9][0-9]*); /\* pusha: VM executes once \*/' \
+    "$root/splice-native/native.c"
+BENDER_JIT=off "$root/splice" --work-profile "$root/splice.json"
+python3 - "$root/splice.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as report:
+    rows = json.load(report)["top_native_ops"]
+assert any(row["name"] == "sum-with-splice" and row["ops"] > 0
+           and row["vm_exits"] > 0 for row in rows), rows
+PY
 # Stage 2's guarded geti/next/string equality, scratch tuple and FFI alias
 # call require the *actual* executor-enabled runtime (the generic C harness
 # below also checks budget-1/2 PCs). Build a tiny struct-by-value dylib in
