@@ -47,3 +47,14 @@ a claim that its toolchain is installed or every benchmark is ported. The
 catalog reuses existing sources rather than adding duplicate ports for
 execution modes. `make bench ARGS="--list"` is the authoritative per-case
 list; it says which ports exist before any runtime is contacted.
+
+## When to add a port
+
+The inventory is a coverage map, not a target to fill every cell. Add a port
+when it gives a distinct, comparable measurement with a checkable result.
+Keep using the original Scheme workloads for the Stalin/Chez comparison, and
+use Bender and other runtimes where the case isolates something useful to the
+compiler (such as direct call graphs, higher-order calls, or allocation).
+Reuse one source across execution modes where possible. Leave pairs that
+would primarily measure an emulation layer, have no scored output, or simply
+repeat an existing comparison without a new port.

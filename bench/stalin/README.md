@@ -32,3 +32,13 @@ observable output, including the file written by `fprint`. Benchmarks whose
 original programs complete silently are recorded as **exit only** unless
 they have a checked output; their launches do not get a ranked timing.
 Source and input digests, build results, and trial receipts are retained.
+
+## Targeted native comparisons
+
+| Case | Native ports added | Why this is useful |
+|---|---|---|
+| `takr` | Bender, C, SBCL | Extends `tak` from self-recursion to the original 100 mutually recursive call targets. The adapter generates native sources from Richard Gabriel's public-domain call graph and refuses a changed program shape. |
+| `integ` | Julia and SBCL, alongside Bender | Tests higher-order calls in a numeric kernel with the same nested integration and exact `0.0` result. |
+| `gold`, `gold2` | Bender | Compares the original continuation returns with the linked-list return variant of the same floating-point search. Each accepts one finite numeric result within `1e-10` relative error of the original Chez run. |
+
+There is no timing qualification for these new ports yet.

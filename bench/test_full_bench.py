@@ -12,6 +12,7 @@ import bench_all
 import full_catalog as catalog
 from full_report import reduce_cell, write
 from stalin import suite
+from stalin import takr
 
 
 class FullBench(unittest.TestCase):
@@ -25,6 +26,9 @@ class FullBench(unittest.TestCase):
         self.assertEqual(catalog.extended_id('nbody', 'deno'), 'nbody/deno')
         self.assertTrue(catalog.available('stalin', 'earley', 'stalin'))
         self.assertFalse(catalog.available('stalin', 'earley', 'rust'))
+        self.assertTrue(catalog.available('stalin', 'takr', 'bender-aot-native'))
+        self.assertTrue(catalog.available('stalin', 'gold2', 'bender-loop-jit'))
+        self.assertTrue(catalog.available('stalin', 'integ', 'sbcl'))
 
     def test_listing_never_invokes_a_tool(self):
         argv = ['bench', '--list', '--suites', 'ruby-native', '--arms', 'c,stalin']
@@ -89,6 +93,31 @@ class FullBench(unittest.TestCase):
         self.assertIn(';;; begin shared section', suite.select_dialect(text, 'Chez'))
         with self.assertRaisesRegex(ValueError, 'unterminated'):
             suite.select_dialect(';;; begin Chez\n', 'Chez')
+
+    def test_takr_generator_preserves_distinct_targets(self):
+        source = '\n'.join(
+            f'(define (tak{i} x y z) (cond ((not (< y x)) z) '
+            f'(else (tak{(i + 1) % 100} (tak{i} (- x 1) y z) (tak99 (- y 1) z x) (tak0 (- z 1) x y)))))'
+            for i in range(100)
+        ) + '\n(do ((i 0 (+ i 1))) ((= i 1000)) (write (tak0 18 12 6)) (newline))'
+        graph = takr.call_graph(source)
+        self.assertEqual(graph[0], (1, 0, 99, 0))
+        self.assertEqual(graph[99], (0, 99, 99, 0))
+        self.assertEqual(sum(line.startswith('(defn tak') for line in takr.bender_source(graph)), 100)
+        self.assertIn('    return tak0(a, b, c);', '\n'.join(takr.c_source(graph)))
+        with self.assertRaisesRegex(ValueError, 'invalid TAKR call graph'):
+            takr.call_graph(source.replace('(tak99 (- y 1)', '(tak100 (- y 1)', 1))
+        with self.assertRaisesRegex(ValueError, 'unsupported TAKR driver'):
+            takr.call_graph(source.replace('(= i 1000)', '(= i 1)'))
+
+    def test_gold_numeric_oracle_rejects_invalid_or_wrong_results(self):
+        self.assertIsNone(suite.finite_number(b'nan\n'))
+        self.assertIsNone(suite.finite_number(b'1.0\n2.0\n'))
+        self.assertEqual(suite.finite_number(b'6.050001e6\n'), 6050001.0)
+        expected = (6050001.0, {})
+        self.assertTrue(suite.matches('gold', {'numeric_stdout': 6050001.00001, 'files': {}}, expected))
+        self.assertFalse(suite.matches('gold', {'numeric_stdout': 6050000.5, 'files': {}}, expected))
+        self.assertFalse(suite.matches('gold2', {'numeric_stdout': None, 'files': {}}, expected))
 
 
 if __name__ == '__main__':

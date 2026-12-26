@@ -1,0 +1,102 @@
+# AI-authored ports of Stalin gold.sc and gold2.sc.
+# The variants preserve continuation returns versus linked-list returns.
+(def ratio 1.61803399)
+(def limit 100.0)
+(def tiny 1.0e-20)
+(def tolerance 1.0e-3)
+
+(defn bracket-step [f finish ax fa bx fb cx fc]
+  (if (< fb fc)
+    (finish ax fa bx fb cx fc)
+    (do
+      (def r (* (- bx ax) (- fb fc)))
+      (def q (* (- bx cx) (- fb fa)))
+      (def difference (- q r))
+      (def magnitude (max (math/abs difference) tiny))
+      (def signed (if (< difference 0.0) (- 0.0 magnitude) magnitude))
+      (def ux (- bx (/ (- (* (- bx cx) q) (* (- bx ax) r)) (* signed 2.0))))
+      (def upper (+ bx (* (- cx bx) limit)))
+      (cond
+        (> (* (- bx ux) (- ux cx)) 0.0)
+        (let [fu (f ux)]
+          (cond (< fu fc) (finish bx fb ux fu cx fc)
+                (> fu fb) (finish ax fa bx fb ux fu)
+                (let [vx (+ cx (* (- cx bx) ratio))]
+                  (bracket-step f finish bx fb cx fc vx (f vx)))))
+
+        (> (* (- cx ux) (- ux upper)) 0.0)
+        (let [fu (f ux)]
+          (if (< fu fc)
+            (let [vx (+ ux (* (- ux cx) ratio))]
+              (bracket-step f finish cx fc ux fu vx (f vx)))
+            (bracket-step f finish bx fb cx fc ux fu)))
+
+        (>= (* (- ux upper) (- upper cx)) 0.0)
+        (bracket-step f finish bx fb cx fc upper (f upper))
+
+        (let [vx (+ cx (* (- cx bx) ratio))]
+          (bracket-step f finish bx fb cx fc vx (f vx)))))))
+
+(defn bracket [f finish ax bx]
+  (def fa (f ax))
+  (def fb (f bx))
+  (if (> fb fa)
+    (let [vx (+ ax (* (- ax bx) ratio))]
+      (bracket-step f finish bx fb ax fa vx (f vx)))
+    (let [vx (+ bx (* (- bx ax) ratio))]
+      (bracket-step f finish ax fa bx fb vx (f vx)))))
+
+(defn golden [f finish ax bx cx]
+  (def r (- ratio 1.0))
+  (def c (- 1.0 r))
+  (defn step [x0 x1 f1 x2 f2 x3]
+    (if (<= (math/abs (- x3 x0)) (* tolerance (+ (math/abs x1) (math/abs x2))))
+      (if (< f1 f2) (finish x1 f1) (finish x2 f2))
+      (if (< f2 f1)
+        (let [x (+ (* r x2) (* c x3))]
+          (step x1 x2 f2 x (f x) x3))
+        (let [x (+ (* r x1) (* c x0))]
+          (step x0 x (f x) x1 f1 x2)))))
+  (if (> (math/abs (- cx bx)) (math/abs (- bx ax)))
+    (let [x2 (+ bx (* c (- cx bx)))]
+      (step ax bx (f bx) x2 (f x2) cx))
+    (let [x1 (- bx (* c (- bx ax)))]
+      (step ax x1 (f x1) bx (f bx) cx))))
+
+(defn square [x] (* x x))
+
+(defn objective [x]
+  (+ (square (- x 1.2)) (square (- x 2.3)) (square (- x 3.4)) (square (- x 4.5))))
+
+(defn solve-with-callbacks [lo hi]
+  (bracket objective
+    (fn [ax _fa bx _fb cx _fc]
+      (golden objective (fn [_x value] value) ax bx cx))
+    lo hi))
+
+(defn bracket-list [ax fa bx fb cx fc]
+  [ax [fa [bx [fb [cx [fc nil]]]]]])
+
+(defn minimum-list [x value] [x [value nil]])
+
+(defn solve-with-lists [lo hi]
+  (def positions (bracket objective bracket-list lo hi))
+  (def first (positions 0))
+  (def middle ((positions 1) 1))
+  (def final ((middle 1) 1))
+  (def minimum (golden objective minimum-list first (middle 0) (final 0)))
+  ((minimum 1) 0))
+
+(def solve
+  (case (get (dyn :args) 1)
+    "gold" solve-with-callbacks
+    "gold2" solve-with-lists
+    (error "expected gold or gold2")))
+
+(def eps (array/new-filled 1000 0.0))
+(for i 0 1000 (put eps i (/ 1.0 (+ 2.0 i))))
+(var result 0.0)
+(for i 0 1000
+  (for j 0 1000
+    (+= result (solve (- 1.0 (eps i)) (+ 5.0 (eps j))))))
+(printf "%.17g" result)

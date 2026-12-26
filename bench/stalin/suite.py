@@ -1,12 +1,14 @@
 """AI-authored adapter for the local Stalin old and FDLCC benchmark suites."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
+from . import takr
 
 
 HERE = Path(__file__).resolve().parent
@@ -32,6 +34,7 @@ OUTPUTS = {'fprint': ('fprint.tst',), 'nfm': ('pick-up-flow.pgm',)}
 KNOWN_STDOUT = {**dict.fromkeys(('tak', 'takr', 'ctak', 'cpstak'), b'7\n' * 1000),
                 'takl': b'(7 6 5 4 3 2 1)\n' * 1000, 'fannkuch': b'38\n' * 10,
                 'integ': b'0.0\n'}
+NUMERIC_STDOUT = {'gold': 1e-10, 'gold2': 1e-10}
 DIALECTS = ('Chez', 'Stalin', 'Scheme->C', 'Gambit-C', 'Bigloo', 'Chicken')
 
 
@@ -47,17 +50,18 @@ def port_path(case, arm):
     if suffix is None:
         return None
     source = HERE / 'ports' / f'{case}.{suffix}'
-    shared = HERE / 'ports' / f'tak-family.{suffix}'
-    if case in ('tak', 'cpstak') and shared.is_file():
-        return shared
-    shared = HERE / 'ports' / f'div-family.{suffix}'
-    if case in ('div-iter', 'div-rec') and shared.is_file():
-        return shared
+    families = {'tak': 'tak', 'cpstak': 'tak', 'div-iter': 'div', 'div-rec': 'div',
+                'gold': 'gold', 'gold2': 'gold'}
+    if case in families:
+        shared = HERE / 'ports' / f'{families[case]}-family.{suffix}'
+        if shared.is_file():
+            return shared
     return source if source.is_file() else None
 
 
 def has_port(case, arm):
-    return arm in ('stalin', 'chez') or port_path(case, arm) is not None
+    return (arm in ('stalin', 'chez') or (case == 'takr' and arm in takr.TARGETS)
+            or port_path(case, arm) is not None)
 
 
 def source_directory(path):
@@ -141,7 +145,10 @@ def prepare(case, arm, source, dest, env, builds):
                           '-do-not-index-constant-structure-types-by-expression', '-treat-all-symbols-as-external'))
         return [compile_program([stalin, *flags, 'app'], dest, env, builds)]
 
-    program = port_path(case, arm)
+    if case == 'takr' and arm in takr.TARGETS:
+        program = takr.stage(source / 'takr.sc', dest, arm)
+    else:
+        program = port_path(case, arm)
     args = [case] if program.stem.endswith('-family') else []
     if arm.startswith('bender-'):
         bender = ROOT / 'build/bender'
@@ -186,6 +193,8 @@ def launch(case, argv, source, dest, env, timeout):
             if output.is_file():
                 files[name] = digest(output.read_bytes())
         result.update(stdout_sha256=digest(stdout), stdout_bytes=len(stdout), files=files)
+        if case in NUMERIC_STDOUT:
+            result['numeric_stdout'] = finite_number(stdout)
         return result
 
 
@@ -193,8 +202,27 @@ def observable(sample):
     return sample['stdout_bytes'] > 0 or bool(sample['files'])
 
 
-def signature(sample):
-    return sample['stdout_sha256'], sample['files']
+def finite_number(stdout):
+    try:
+        number = float(stdout)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def signature(case, sample):
+    value = sample['numeric_stdout'] if case in NUMERIC_STDOUT else sample['stdout_sha256']
+    return value, sample['files']
+
+
+def matches(case, sample, expected):
+    value, files = signature(case, sample)
+    reference, expected_files = expected
+    if files != expected_files or value is None or reference is None:
+        return False
+    if case in NUMERIC_STDOUT:
+        return math.isclose(value, reference, rel_tol=NUMERIC_STDOUT[case])
+    return value == reference
 
 
 def run_case(case, arms, source, out, blocks, timeout, env):
@@ -225,7 +253,9 @@ def run_case(case, arms, source, out, blocks, timeout, env):
     if case in KNOWN_STDOUT:
         expected = digest(KNOWN_STDOUT[case]), {}
     elif reference and reference['rc'] == 0:
-        expected = signature(reference)
+        expected = signature(case, reference)
+        if expected[0] is None:
+            expected = None
 
     for arm in arms:
         row = rows[arm]
@@ -233,7 +263,7 @@ def run_case(case, arms, source, out, blocks, timeout, env):
             continue
         if expected is None:
             row['status'] = 'no output reference'
-        elif signature(row['check']) != expected or set(row['check']['files']) != set(OUTPUTS.get(case, ())):
+        elif not matches(case, row['check'], expected) or set(row['check']['files']) != set(OUTPUTS.get(case, ())):
             row['status'] = 'reference output mismatch'
         elif not observable(row['check']):
             row['status'] = 'exit only (no output oracle)'
@@ -246,7 +276,7 @@ def run_case(case, arms, source, out, blocks, timeout, env):
                 continue
             sample = launch(case, commands[arm], source, out / case / arm, env, timeout)
             row['samples'].append(sample)
-            if sample['rc'] != 0 or signature(sample) != expected:
+            if sample['rc'] != 0 or not matches(case, sample, expected):
                 row['status'] = f'timed result rejected ({sample["rc"]})'
     for row in rows.values():
         if row['status'] == 'ready':
