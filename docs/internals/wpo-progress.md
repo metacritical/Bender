@@ -45,6 +45,11 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 
 ## Pending, in order
 
+The [Stalin optimization addendum](wpo-stalin.md) records user-proposed
+extensions, the evidence for them and acceptance tests. Expand its numbered
+items into the matching phase's task tree. Phase 2 remains the only active
+phase. Preserve the original 17-section proposal unchanged.
+
 ### Required across phases: PGO feedback on successive compilations
 
 User requirement: when profile collection and reuse are enabled, persist observations from build N's execution and automatically use compatible evidence in build N+1's WPO decisions. Repeat this cycle after recompilation. Preserve the verbatim proposal separately.
@@ -65,5 +70,6 @@ User requirement: when profile collection and reuse are enabled, persist observa
 7. Escape analysis and scalar replacement.
 8. Profile-guided specialization budgets.
 9. Cached summaries and selective import.
+10. Research gate: opt-in closed-world compilation with verified module boundaries and strict runtime semantics. Evaluate only after measuring the Phase 1–9 implementation.
 
 For each phase expand its task tree before implementation. Apply sections 14–16 throughout. Require positive optimization evidence, fallback and differential tests, disabled-mode identity and full integration tests. Record refusal or blockers explicitly; a diagnostic alone cannot qualify an optimization.
