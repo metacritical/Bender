@@ -1,0 +1,127 @@
+# AI-authored effect propagation regressions using synthetic lexical-unit graphs.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/summaries)
+(start-suite)
+
+(defn node [path effects calls]
+  {:path path :local effects :calls calls})
+
+(defn edge [pc target]
+  {:pc pc :target target})
+
+(assert (= {} (summaries/propagate [])) "an empty graph has an empty summary dictionary")
+
+(def diamond
+  [(node [] [:root :alloc :root] [(edge 3 [0]) (edge 8 [1]) (edge 10 [0])])
+   (node [0] [:write] [(edge 3 [0 0])])
+   (node [1] @[:read] [(edge 4 [0 0])])
+   (node [0 0] [:alloc :error] [])
+   (node [9] [:suspend] [])])
+(def diamond-result (summaries/propagate diamond))
+(assert (= [:alloc :error :read :root :write] (diamond-result []))
+        "the root gets the sorted union through both branches, with duplicate effects removed")
+(assert (= [:alloc :error :write] (diamond-result [0]))
+        "a caller gets its callee effects without gaining effects from its callers")
+(assert (= [:alloc :error :read] (diamond-result [1]))
+        "the shared callee contributes to each branch")
+(assert (= [:alloc :error] (diamond-result [0 0])) "the leaf retains exactly its local effects")
+(assert (= [:suspend] (diamond-result [9])) "disconnected nodes keep separate effects")
+(def reordered
+  (map (fn [record]
+         (node (record :path) (reverse (record :local)) (reverse (record :calls))))
+       (reverse diamond)))
+(assert (= diamond-result (summaries/propagate reordered))
+        "node, call and local-effect order do not affect the immutable result")
+
+(def recursive
+  (summaries/propagate
+    [(node [] [:root] [(edge 3 [0])])
+     (node [0] [:write] [(edge 3 [1]) (edge 4 [0])])
+     (node [1] [:read] [(edge 3 [2]) (edge 4 [1 0])])
+     (node [2] [:error] [(edge 3 [0]) {:pc 5}])
+     (node [1 0] [:alloc] [])
+     (node [3] [] [(edge 3 [4])])
+     (node [4] [] [(edge 3 [3])])]))
+(each path [[0] [1] [2]]
+  (assert (= [:alloc :error :read :unknown :write] (recursive path))
+          "every recursive member receives the reachable effects and unknown marker"))
+(assert (= [:alloc :error :read :root :unknown :write] (recursive []))
+        "effects from the whole recursive group reach an outside caller")
+(assert (= [:alloc] (recursive [1 0])) "a cycle's outgoing callee does not inherit the cycle")
+(assert (and (= [] (recursive [3])) (= [] (recursive [4])))
+        "a closed cycle without local effects contributes no effects")
+
+(def unresolved
+  (summaries/propagate
+    [(node [] [:write] [(edge 2 [0]) (edge 4 [1]) (edge 6 [2])])
+     (node [0] [:read] [(edge 3 [0 0])])
+     (node [1] [:alloc] [(edge 2 nil)])
+     (node [2] [:error :unknown] [])]))
+(assert (= [:read :unknown] (unresolved [0])) "a valid target path absent from the graph adds unknown")
+(assert (= [:alloc :unknown] (unresolved [1])) "a nil target adds unknown")
+(assert (= [:error :unknown] (unresolved [2])) "local unknown retains local known effects")
+(assert (= [:alloc :error :read :unknown :write] (unresolved []))
+        "unknown propagates transitively without hiding any known effects")
+
+(def mutable-path @[0])
+(def normalized
+  (summaries/propagate
+    [(node [] [] [(edge 3 (tuple/brackets -0.0))])
+     (node mutable-path [:read] [])]))
+(put mutable-path 0 7)
+(assert (and (= [:read] (normalized [])) (= [:read] (normalized [0])) (nil? (normalized [7])))
+        "path keys are immutable normalized tuples and match equivalent targets")
+
+(def chain @[])
+(for i 0 1023 (array/push chain (node [i] [] [(edge 0 [(+ i 1)])])))
+(array/push chain (node [1023] [:write] []))
+(def chain-result (summaries/propagate chain))
+(assert (and (= 1024 (length chain-result)) (= [:write] (chain-result [0])))
+        "a long chain propagates without recursive calls in the analysis")
+
+(assert-error-value "nodes must be indexed" :summaries-nodes-shape
+  (summaries/propagate {:path []}))
+(assert-error-value "node entries must be records" :summaries-node-shape
+  (summaries/propagate [nil]))
+(assert-error-value "a node must supply indexed local effects" :summaries-node-shape
+  (summaries/propagate [{:path [0] :calls []}]))
+(assert-error-value "a node must supply indexed calls" :summaries-node-shape
+  (summaries/propagate [(node [] [] :not-indexed)]))
+(assert-error-value "duplicate paths cannot overwrite effects" :summaries-duplicate-path
+  (summaries/propagate [(node [0] [:write] []) (node @[-0.0] [:read] [])]))
+(assert-error-value "child indices must be non-negative integers" :summaries-path-shape
+  (summaries/propagate [(node [-1] [] [])]))
+(assert-error-value "all local effects must be keywords" :summaries-effect-shape
+  (summaries/propagate [(node [] ["read"] [])]))
+(assert-error-value "call entries must be records" :summaries-edge-shape
+  (summaries/propagate [(node [] [] [nil])]))
+(assert-error-value "an inherited call target cannot stand in for an explicit target" :summaries-edge-shape
+  (summaries/propagate [(node [] [] [(table/setproto @{} @{:target []})])]))
+(assert-error-value "a non-nil malformed target cannot be confused with a missing target" :summaries-path-shape
+  (summaries/propagate [(node [] [] [(edge 0 false)])]))
+(assert-error-value "target paths must also contain valid child indices" :summaries-path-shape
+  (summaries/propagate [(node [] [] [(edge 0 [0.5])])]))
+(assert-error-value "oversized node inputs are refused before traversal" :summaries-size-budget
+  (summaries/propagate (array/new-filled 16385 nil)))
+(assert-error-value "oversized path keys are refused before copying" :summaries-size-budget
+  (summaries/propagate [(node (array/new-filled 129 0) [] [])]))
+
+(defn effect-kinds [n]
+  (map |(keyword (string "effect-" $)) (range n)))
+(assert-error-value "oversized transitive summaries are refused, not truncated" :summaries-size-budget
+  (summaries/propagate
+    [(node [] [:extra] [(edge 0 [0])])
+     (node [0] (effect-kinds 256) [])]))
+
+# Each of 128 independent effects crosses 128 x 128 edges: just the
+# transfers would consume the entire budget, before input and pop costs.
+(def wide @[])
+(def kinds (effect-kinds 128))
+(def wide-calls (map |(edge $ [1 $]) (range 128)))
+(for i 0 128
+  (array/push wide (node [0 i] [] wide-calls))
+  (array/push wide (node [1 i] kinds [])))
+(assert-error-value "exhausted transfer fuel refuses a partial fixed point" :summaries-work-budget
+  (summaries/propagate wide))
+
+(end-suite)

@@ -1,0 +1,92 @@
+# AI-authored, analysis-only transitive effect summaries for one lexical unit.
+(def- max-nodes 16384)
+(def- max-path-depth 128)
+(def- max-effects-per-node 256)
+(def- max-work 2097152)
+
+(defn- spend [fuel units]
+  (put fuel 0 (- (fuel 0) units))
+  (when (neg? (fuel 0)) (error :summaries-work-budget)))
+
+(defn- path-key [path fuel]
+  (unless (indexed? path) (error :summaries-path-shape))
+  (when (> (length path) max-path-depth) (error :summaries-size-budget))
+  (spend fuel (+ 1 (length path)))
+  (def indices @[])
+  (each index path
+    (unless (nat? index) (error :summaries-path-shape))
+    (array/push indices (if (= 0 index) 0 index)))
+  (tuple/slice indices))
+
+(defn- plain-record? [record]
+  (and (dictionary? record) (nil? (getproto record))))
+
+(defn- add-effect [known work node effect]
+  (def effects (known node))
+  (unless (effects effect)
+    (when (>= (length effects) max-effects-per-node) (error :summaries-size-budget))
+    (put effects effect true)
+    (array/push work [node effect])))
+
+(defn propagate :shadow
+  ``Compute transitive effects for indexed {:path path :local effects :calls edges}
+    records. Paths are indexed sequences of non-negative int32 lexical child
+    indices; [] names the root. Nodes and calls are dictionaries without
+    prototypes. Local effects are indexed keywords. Each call's :target may
+    be a path, nil, or absent. Other edge fields (including the original PC)
+    do not affect the summary.
+
+    Return an immutable dictionary from path tuples to sorted unique effect
+    tuples. An unknown target, an absent callee, or a local :unknown makes the
+    summary conservative without discarding any more specific known effects.
+    Duplicate paths and malformed inputs raise an error. Bounds on nodes, path
+    depth and effects per node raise :summaries-size-budget; the operation
+    raises :summaries-work-budget on exhausted fuel. No partial result is returned.``
+  [nodes]
+  (unless (indexed? nodes) (error :summaries-nodes-shape))
+  (def n (length nodes))
+  (when (> n max-nodes) (error :summaries-size-budget))
+  (def fuel @[max-work])
+  (def by-path @{})
+  (def paths @[])
+  (def callers @[])
+  (def known @[])
+  (def work @[])
+  (eachp [node record] nodes
+    (unless (and (plain-record? record) (indexed? (record :local)) (indexed? (record :calls)))
+      (error :summaries-node-shape))
+    (def path (path-key (record :path) fuel))
+    (when (by-path path) (error :summaries-duplicate-path))
+    (put by-path path node)
+    (array/push paths path)
+    (array/push callers @[])
+    (array/push known @{})
+    (spend fuel (+ (length (record :local)) (length (record :calls))))
+    (each effect (record :local)
+      (unless (keyword? effect) (error :summaries-effect-shape))
+      (add-effect known work node effect)))
+
+  (eachp [node record] nodes
+    (each edge (record :calls)
+      (unless (plain-record? edge) (error :summaries-edge-shape))
+      (def target (edge :target))
+      (def callee (and (not (nil? target)) (by-path (path-key target fuel))))
+      (if callee
+        (do
+          (def incoming (callers callee))
+          # All sites in this caller are processed together.
+          (unless (= node (last incoming)) (array/push incoming node)))
+        (add-effect known work node :unknown))))
+
+  # A fact is queued only when first learned. It crosses each reverse edge
+  # once, so cycles need neither recursion nor a separate SCC pass.
+  (while (not (empty? work))
+    (def [node effect] (array/pop work))
+    (def incoming (callers node))
+    (spend fuel (+ 1 (length incoming)))
+    (each caller incoming (add-effect known work caller effect)))
+
+  (def result @{})
+  (eachp [node path] paths
+    (put result path (tuple/slice (sort (keys (known node))))))
+  (table/to-struct result))
