@@ -53,6 +53,9 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
         }
     }
 
+    /* A folded literal starts out in a C slot, outside the traced constant
+     * table. A sibling expression can allocate or expand a macro before the
+     * emitter consumes this slot. */
     if (can_inline && (op == JOP_MAKE_STRUCT)) {
         BenderKV *st = bender_struct_begin(bender_v_count(slots) / 2);
         for (int32_t i = 0; i < bender_v_count(slots); i += 2) {
@@ -61,6 +64,7 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
             bender_struct_put(st, k, v);
         }
         retslot = benderc_cslot(bender_wrap_struct(bender_struct_end(st)));
+        benderc_pin(c, retslot.constant);
         benderc_freeslots(c, slots);
     } else if (can_inline && (op == JOP_MAKE_TUPLE)) {
         Bender *tup = bender_tuple_begin(bender_v_count(slots));
@@ -68,6 +72,7 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
             tup[i] = slots[i].constant;
         }
         retslot = benderc_cslot(bender_wrap_tuple(bender_tuple_end(tup)));
+        benderc_pin(c, retslot.constant);
         benderc_freeslots(c, slots);
     } else {
         benderc_pushslots(c, slots);
@@ -359,6 +364,7 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                 /* Empty tuple is tuple literal */
                 if (bender_tuple_length(tup) == 0) {
                     ret = benderc_cslot(bender_wrap_tuple(bender_tuple_n(NULL, 0)));
+                    benderc_pin(c, ret.constant);
                 } else if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) { /* [] tuples are not function call */
                     ret = benderc_tuple(opts, x);
                 } else {

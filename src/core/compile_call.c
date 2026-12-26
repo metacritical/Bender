@@ -219,7 +219,6 @@ static int function_can_inline(BenderFopts opts, BenderFunction *func, BenderSlo
  * no unrooted GC object is live across allocations; bender_stringv
  * copies into a fresh interned string. */
 static int benderc_fold_string(BenderFopts opts, BenderSlot *slots, BenderSlot *out) {
-    (void) opts;
     int32_t i, len = bender_v_count(slots);
     if (len < 1) return 0;
     int32_t total = 0;
@@ -241,6 +240,7 @@ static int benderc_fold_string(BenderFopts opts, BenderSlot *slots, BenderSlot *
         }
     }
     *out = benderc_cslot(bender_stringv(scratch, total));
+    benderc_pin(opts.compiler, out->constant);
     bender_sfree(scratch);
     return 1;
 }
