@@ -1,0 +1,127 @@
+# AI-authored standalone VM/native AOT fixture. The exact stdout oracle is
+# test/suite-wpo-mutation.ben. The named loops keep the mutation sites visible
+# in native work profiles.
+# VM: ./build/bender test/fixtures/wpo-mutation.ben
+# AOT: ./build/bender --aot test/fixtures/wpo-mutation.ben --native --no-auto-pgo --no-jit -o "$bin"
+
+(defn table-churn [target alias test-keys n]
+  (var i 0)
+  (var value-total 0)
+  (var live-count 0)
+  (while (< i n)
+    (def key (get test-keys (mod i 4)))
+    (put target key (+ i 1))
+    (+= value-total (get alias key 10000))
+    (+= live-count (length alias))
+    (put alias key (+ i 101))
+    (+= value-total (get target key 10000))
+    (+= live-count (length target))
+    (put target key nil)
+    (put alias :missing nil)
+    (+= value-total (get alias key 0))
+    (+= live-count (length alias))
+    (++ i))
+  [value-total live-count (length alias) (get alias :keep)])
+
+(defn table-grow [target alias n]
+  (var i 0)
+  (while (< i n)
+    (put target i (+ i 10))
+    (++ i))
+  (var removed 0)
+  (set i 0)
+  (while (< i n)
+    (+= removed (get alias i 10000))
+    (put alias i nil)
+    (+= i 3))
+  (var correct 0)
+  (set i 0)
+  (while (< i n)
+    (def expected (if (= 0 (mod i 3)) nil (+ i 10)))
+    (when (= expected (get target i)) (++ correct))
+    (++ i))
+  (put target (string "key-" n) (string "value-" n))
+  [removed correct (length alias)])
+
+(defn table-shadow [target alias proto key]
+  (def inherited (get alias key))
+  (put target key "local")
+  (def shadowed (get alias key))
+  (put alias key nil)
+  (def raw (table/rawget target key))
+  (def restored (get target key))
+  (put target (tuple 7 9) :compound)
+  (def compound (get alias (tuple 7 9)))
+  (put alias (tuple 7 9) nil)
+  [inherited shadowed raw restored (get proto key) (length target)
+   compound (get target (tuple 7 9))])
+
+(defn slice-loop [bytes n]
+  (var i 0)
+  (var byte-total 0)
+  (var last-fragment "")
+  (while (< i n)
+    (def start (mod i 4))
+    (def fragment (string/slice bytes start (+ start 2)))
+    (+= byte-total (get fragment 0) (get fragment 1))
+    (set last-fragment fragment)
+    (++ i))
+  [byte-total last-fragment])
+
+(defn slice-args [bytes]
+  [(string/slice bytes)
+   (string/slice bytes 2)
+   (string/slice bytes nil 2)
+   (string/slice bytes 2 nil)
+   (string/slice bytes -3 -1)
+   (string/slice bytes 4 2)
+   (string/slice bytes 6)
+   (string/slice 'sym 1 3)
+   (string/slice :kw 0 1)])
+
+(defn push-bytes [target alias start end]
+  (var i start)
+  (var returned-alias 0)
+  (while (< i end)
+    (def result (buffer/push-byte target (+ 321 (mod i 26))))
+    (when (= result alias) (++ returned-alias))
+    (++ i))
+  returned-alias)
+
+(defn leaf-errors [buf]
+  [(try (do (string/slice buf 100) false) ([_] true))
+   (try (do (string/slice 123 0 1) false) ([_] true))
+   (try (do (buffer/push-byte buf "x") false) ([_] true))])
+
+# A sized table churns existing slots and tombstones; an empty one must
+# rehash. Use the same object through two arguments at each mutation site.
+(def sized (table/new 64))
+(put sized :keep :kept)
+(printf "table-churn=%j" (table-churn sized sized [0 "str" true :keyword] 32))
+(def growing (table/new 0))
+(def grown (table-grow growing growing 65))
+(gccollect)
+(printf "table-grow=%j" [#@grown (get growing "key-65")])
+(def proto @{:slot "inherited"})
+(def child (table/setproto (table/new 16) proto))
+(printf "table-shadow=%j" (table-shadow child child proto :slot))
+
+(def text "abcdef")
+(printf "slice-loop=%j" (slice-loop text 32))
+(printf "slice-args=%j" (slice-args text))
+
+# Fill the original capacity exactly, then cross it and later growth
+# boundaries at the same call site. The first slice must remain a string
+# snapshot even after reallocations and a write through the buffer alias.
+(def bytes (buffer/new 4))
+(def alias bytes)
+(def in-capacity (push-bytes bytes alias 0 4))
+(def snapshot (string/slice alias))
+(def across-growth (push-bytes bytes alias 4 65))
+(put alias 0 90)
+(def prefix (string/slice bytes nil 65))
+(def tail (buffer/push-byte alias -1 256 257))
+(printf "errors=%j" (leaf-errors alias))
+(printf "buffer=%j"
+        [in-capacity across-growth (= tail bytes) (length bytes) (string? snapshot)
+         snapshot prefix (get bytes 65) (get bytes 66) (get bytes 67)])

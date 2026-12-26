@@ -1,0 +1,29 @@
+# AI-authored exact stdout regression for table puts/removals, string slices
+# and byte-buffer appends (711c73944 and 12cb01f32).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def fixture (string (module/expand-path "./fixtures/wpo-mutation.ben" ":cur:/:all:")))
+(def captured @"")
+(def fixture-env (make-env))
+(put fixture-env *out* captured)
+(dofile fixture :exit true :env fixture-env)
+
+# Include the final newline in the oracle. Keep each case on its own line
+# so a parity failure points to the affected operation.
+(def expected
+  ["table-churn=(4256 160 1 :kept)"
+   `table-grow=(913 65 44 "value-65")`
+   `table-shadow=("inherited" "local" nil "inherited" "inherited" 0 :compound nil)`
+   `slice-loop=(6336 "de")`
+   `slice-args=("abcdef" "cdef" "ab" "cdef" "ef" "" "" "ym" "k")`
+   "errors=(true true true)"
+   `buffer=(4 61 true 68 true "ABCD" "ZBCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLM" 255 0 1)`
+   ""])
+(def actual (string/split "\n" (string captured)))
+(assert (= (length expected) (length actual)) (string "unexpected stdout: " captured))
+(for i 0 (length expected)
+  (assert (= (expected i) (get actual i))
+          (string/format "line %d: expected %j, got %j" (+ i 1) (expected i) (get actual i))))
+
+(end-suite)
