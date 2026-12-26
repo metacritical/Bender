@@ -10,6 +10,26 @@ Do not switch backends, require LLVM libraries or tools, or route WPO through LL
 IR. Extend Bender's own C compiler/runtime where necessary. Keep the existing
 optional backend separate. Validate the ordinary C path without enabling it.
 
+## Mandatory per-phase benchmark (user direction)
+
+Merge each reviewed worker after its tests pass. Build and test the combined
+phase tip and run the full sequential `make bench` panel for that exact build
+before closing the phase. Retain the final master retest and benchmark.
+Use `sh bench/wpo-phase.sh PHASE COMMIT /absolute/output/parent` with
+`CLOJURE_TEST_FILES` pointing to the pinned upstream inputs and the normal
+benchmark toolchain environment. This creates a detached checkout, builds,
+tests, and runs five blocks with the existing 150-second cap. Preserve all
+reports, review failed/missing cells and compare matched accepted results
+against the preceding phase. Investigate regressions before promotion.
+Never run competing panels concurrently. Mark timing interference explicitly.
+
+Retroactive runs for previously passed correctness gates (pending timing review):
+
+- [ ] Phase 0 `df354b17f`
+- [ ] Phase 1 `afc6cdc5e`
+- [ ] Phase 2 `b022907c5`
+- [ ] Phase 3 after integrated validation
+
 ## Phase 0 — baseline and existing native work (complete)
 
 - [x] Archive the original proposal; base `000b7f623238663f07a9f07325dc670dfbc48c24`.
