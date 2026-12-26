@@ -1,0 +1,170 @@
+# AI-authored tests for original-PC CFG and local-slot effects.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cfg)
+(start-suite)
+
+(defn signature [row]
+  [(row :op) (row :uses) (row :defs) (row :may-defs)])
+
+# Compiler-generated loop plus a tail call and a generic lookup.
+(defn loop-and-use [limit f]
+  (var i 0)
+  (while (> limit i) (set i (+ i 1)))
+  (if f (f i) (get limit i)))
+(def compiled (disasm loop-and-use))
+(def compiled-graph (cfg/build compiled))
+(def compiled-rows (compiled-graph :rows))
+(assert (= (compiled :slotcount) (compiled-graph :slotcount)) "slot count from disasm")
+(assert (deep= (map |($ :pc) compiled-rows) (range (length (compiled :bytecode))))
+        "all rows indexed by original PC")
+(assert (deep= (map |($ :word) compiled-rows) (compiled :bytecode-words))
+        "raw words retained at original PCs")
+(assert (all identity (compiled-graph :reachable)) "both paths and loop are reachable")
+(def loop-jump (find |(= 'jmp ($ :op)) compiled-rows))
+(def header (+ (loop-jump :pc) ((loop-jump :args) 0)))
+(assert (and (< header (loop-jump :pc))
+             (deep= (loop-jump :successors) [header])
+             (deep= ((compiled-graph :preds) header) @[(- header 1) (loop-jump :pc)]))
+        "signed 24-bit backward branch and sorted loop-header predecessors")
+(def tail-call (find |(= 'tcall ($ :op)) compiled-rows))
+(assert (and (deep= (tail-call :uses) [1])
+             (empty? (tail-call :successors))) "tail call reads callee and exits")
+
+# Branches with the same target, unreachable incoming edges, and a self-loop.
+(def flow
+  (cfg/build (disasm (asm '{:bytecode [(jmpif 0 1) (jmp 2) (jmp 1) (jmpnn 0 0) (retn)]}))))
+(assert (deep= (map |($ :successors) (flow :rows)) @[[1] [3] [3] [4 3] []])
+        "coincident branch and fallthrough are one edge")
+(assert (deep= (flow :preds) @[@[] @[0] @[] @[1 2 3] @[3]])
+        "predecessors are sorted, unique, and include dead code and self-loops")
+(assert (deep= (flow :reachable) @[true true false true true]) "dead code stays unreachable")
+(def infinite (cfg/build (disasm (asm '{:bytecode [(jmp 0)]}))))
+(assert (deep= (infinite :preds) @[@[0]]) "a loop can target entry PC zero")
+(assert (deep= (infinite :reachable) @[true]) "entry self-loop terminates the CFG walk")
+(def back-branch (cfg/build (disasm (asm '{:bytecode [(noop) (jmpni 0 -1) (retn)]}))))
+(assert (deep= (((back-branch :rows) 1) :successors) [2 0])
+        "signed 16-bit conditional displacement is relative to the current PC")
+
+(def long-pcs 65536)
+(def long-code (array/new-filled long-pcs '[noop]))
+(def long-words (array/new-filled long-pcs 0))
+(put long-code (- long-pcs 1) '[retn])
+(put long-words (- long-pcs 1) 4)
+(def long-graph (cfg/build {:bytecode long-code :bytecode-words long-words :slotcount 0}))
+(assert (and (= long-pcs (length (long-graph :rows)))
+             (all identity (long-graph :reachable)))
+        "the PC budget is inclusive and traversal is iterative")
+
+# Real assembler/disassembler layouts. The 16-bit E slot is a destination in
+# movf, is read by movn/push2/call, and is read plus conditionally written by mkscr.
+(def wide-disasm
+  (disasm (asm '{:bytecode [(movf 0 400) (movn 1 400) (push2 0 400)
+                           (call 2 400) (mkscr 3 400) (mkscr 3 3) (ret 400)]})))
+(def wide (cfg/build wide-disasm))
+(assert (= 401 (wide :slotcount)) "far operands can exceed byte-size slots")
+(assert (deep= (map signature (wide :rows))
+               @[['movf [0] [400] []] ['movn [400] [1] []] ['push2 [0 400] [] []]
+                 ['call [400] [2] []] ['mkscr [400] [3] [400]] ['mkscr [3] [3] []]
+                 ['ret [400] [] []]])
+        "far slot roles, and scratch alias makes its definition mandatory")
+
+# asm currently only accepts 16-bit source operands in JINT_S. Check the
+# full-width runtime encoding separately, including a uint32 word with bit 31 set.
+(def max-wide {:slotcount 0x1000000 :bytecode '[(lds 0xffffff) (ret 0xffffff)]
+               :bytecode-words [0xffffff2e 0xffffff03]})
+(assert (deep= (map signature ((cfg/build max-wide) :rows))
+               @[['lds [] [0xffffff] []] ['ret [0xffffff] [] []]])
+        "24-bit slots are unsigned and no storage is allocated per slot")
+
+(def local-effects
+  (cfg/build (disasm (asm '{:constants [:literal]
+                           :bytecode [(ldc 0 0) (callk 1 0 0) (calli 2 1 255)
+                                      (call1 2 2 2) (put 0 1 2) (puti 0 2 255)
+                                      (geti 2 0 255) (slim 2 1 -128)
+                                      (bandim 0 2 255) (add 0 0 0)
+                                      (tchck 0 65535) (push3 0 1 2)
+                                      (mktup 3) (err 3)]}))))
+(assert (deep= (map signature (local-effects :rows))
+               @[['ldc [] [0] []] ['callk [0] [1] []] ['calli [1] [2] []]
+                 ['call1 [2 2] [2] []] ['put [0 1 2] [] []] ['puti [0 2] [] []]
+                 ['geti [0] [2] []] ['slim [1] [2] []] ['bandim [2] [0] []]
+                 ['add [0 0] [0] []] ['tchck [0] [] []] ['push3 [0 1 2] [] []]
+                 ['mktup [] [3] []] ['err [3] [] []]])
+        "constants, immediates, heap mutation and argument-stack traffic are not slot writes")
+(assert (empty? ((last (local-effects :rows)) :successors)) "error exits the frame's CFG")
+
+(def pending (cfg/build (disasm (fn [x] (yield x)))))
+(assert (deep= (signature ((pending :rows) 0)) ['sig [0] [1] []])
+        "yield reads B and the continuation receives its resume value in A")
+(assert (deep= (((pending :rows) 0) :successors) [1]) "resumable signal falls through")
+(def terminal (cfg/build (disasm (asm '{:bytecode [(sig 0 1 1) (retn)]}))))
+(assert (deep= (signature ((terminal :rows) 0)) ['sig [1] [] []])
+        "terminal signal only reads B")
+(assert (deep= (terminal :reachable) @[true false]) "terminal signal has no continuation")
+
+(def plain (disasm (fn [] (fn [] 17))))
+(assert (deep= (signature (((cfg/build plain) :rows) 0)) ['clo [] [0] []])
+        "noncapturing closure defines its local destination")
+(def capturing (disasm (fn [initial] (var x initial) (fn [v] (set x v) x))))
+(def child ((capturing :defs) 0))
+(assert (deep= (map signature ((cfg/build child) :rows))
+               @[['setu [0] [] []] ['ldu [] [1] []] ['ret [1] [] []]])
+        "upvalue operands designate a different frame")
+(assert-error-value "reject local frame aliases" :captured-frame (cfg/build capturing))
+
+(assert-error-value "input must be a dictionary" :definition-shape (cfg/build []))
+(assert-error-value "raw words are required" :missing-bytecode
+  (cfg/build {:bytecode '[(retn)] :slotcount 0}))
+(assert-error-value "empty bytecode" :pc-budget
+  (cfg/build {:bytecode [] :bytecode-words [] :slotcount 0}))
+(assert-error-value "PC budget is checked before inspecting rows" :pc-budget
+  (cfg/build {:bytecode @[] :bytecode-words (array/new-filled 65537 nil) :slotcount 0}))
+(assert-error-value "symbolic and raw lengths differ" :word-count
+  (cfg/build (merge max-wide {:bytecode-words [4]})))
+(assert-error-value "bad slot count" :slot-budget
+  (cfg/build (merge max-wide {:slotcount 0x1000001})))
+(assert-error-value "24-bit slot cannot equal slotcount" :slot-bound
+  (cfg/build (merge max-wide {:slotcount 0xffffff})))
+(assert-error-value "far scratch slot must be in bounds" :slot-bound
+  (cfg/build (merge wide-disasm {:bytecode '[(mkscr 3 401) (retn)]
+                                  :bytecode-words [0x01910351 4]})))
+(assert-error-value "unsigned 32-bit words only" :raw-word
+  (cfg/build (merge max-wide {:bytecode-words [-1 4]})))
+(assert-error-value "fractional raw word" :raw-word
+  (cfg/build (merge max-wide {:bytecode-words [3.5 4]})))
+(assert-error-value "reject a marked word even when symbolic opcode looks normal" :breakpoint
+  (cfg/build (merge max-wide {:bytecode-words [0xffffffae 0xffffff03]})))
+(assert-error-value "unknown opcode in unreachable instruction" :unsupported-opcode
+  (cfg/build {:slotcount 0 :bytecode '[(jmp 2) (noop) (retn)] :bytecode-words [540 127 4]}))
+(assert-error-value "malformed symbolic operands" :symbolic-instruction
+  (cfg/build (merge max-wide {:bytecode '[(lds []) (ret 0xffffff)]})))
+(assert-error-value "raw and symbolic scalar operands differ" :raw-symbolic-mismatch
+  (cfg/build (merge max-wide {:bytecode '[(lds 0xffffff) (ret 0xfffffe)]})))
+(assert-error-value "raw and symbolic extended operands differ" :raw-symbolic-mismatch
+  (cfg/build (merge max-wide {:bytecode '[(lds 0xfffffe) (ret 0xffffff)]})))
+(assert-error-value "negative jump target" :successor-bound
+  (cfg/build {:slotcount 0 :bytecode '[(jmp -1)] :bytecode-words [0xffffff1c]}))
+(assert-error-value "branch target equal to length" :successor-bound
+  (cfg/build {:slotcount 1 :bytecode '[(jmpni 0 2) (retn)] :bytecode-words [0x2001f 4]}))
+(assert-error-value "branch fallthrough out of range even if taken edge is valid" :successor-bound
+  (cfg/build {:slotcount 1 :bytecode '[(jmpni 0 0)] :bytecode-words [31]}))
+(assert-error-value "extended opcode cannot fall off the physical end" :successor-bound
+  (cfg/build {:slotcount 1 :bytecode '[(push 0)] :bytecode-words [49]}))
+(assert-error-value "terminal signal is not an allowed physical last opcode" :final-instruction
+  (cfg/build {:slotcount 1 :bytecode '[(sig 0 0 1)] :bytecode-words [0x01000038]}))
+(assert-error-value "literal constant index must exist" :constant-bound
+  (cfg/build {:slotcount 1 :bytecode '[(ldc 0 0) (retn)] :bytecode-words [44 4]}))
+(assert-error-value "fused call constant is also checked" :constant-bound
+  (cfg/build {:slotcount 1 :bytecode '[(callk 0 0 1) (retn)]
+              :bytecode-words [0x1000052 4] :constants [:one]}))
+(assert-error-value "environment index must exist" :environment-index
+  (cfg/build (merge child {:environments []})))
+(assert-error-value "false is not an environment pool" :environments
+  (cfg/build (merge child {:environments false})))
+(assert-error-value "nested def index must exist" :def-index
+  (cfg/build (merge plain {:defs []})))
+(assert-error-value "reserved signal immediates are not bytecode signals" :signal-index
+  (cfg/build {:slotcount 1 :bytecode '[(sig 0 0 12) (retn)]
+              :bytecode-words [0x0c000038 4]}))
+
+(end-suite)
