@@ -1,0 +1,209 @@
+# AI-authored cross-function diagnostics for guarded vector specialization.
+(import ./captures)
+(import ./cfg)
+(import ./provenance :as prov)
+(import ./ssa)
+
+(def- arg-limit 32)
+(def- slot-cell-limit 1048576)
+(def- kinds {:f64 true :f32 true :s32 true})
+(def- branch-ops '{jmp true jmpif true jmpno true jmpni true jmpnn true})
+
+(defn- fixed-arity [d]
+  (def arity (d :arity))
+  (when (and (nat? arity) (<= arity arg-limit) (<= arity (d :slotcount))
+             (= arity (d :min-arity) (d :max-arity))
+             (= false (d :vararg) (d :structarg)) (not (d :namedargs)))
+    arity))
+
+(defn- root-graph [d]
+  # captures/index-unit has already validated every real environment and
+  # both instruction streams. Request only the root's local slot effects
+  # from cfg; handle precisely the root slots writable via setu separately.
+  (def child-stubs (map (fn [_] {:environments []}) (d :defs)))
+  (def graph (cfg/build (merge d {:defs child-stubs})))
+  (def rows (graph :rows))
+  (eachp [pc row] rows
+    (def successors (if (= (+ pc 1) (length rows)) [] [(+ pc 1)]))
+    (unless (and (not (branch-ops (row :op))) (deep= successors (row :successors)))
+      (error :cross-vector-root-control)))
+  graph)
+
+(defn- unit-nodes [d root]
+  (def nodes @{})
+  (def root-writes @{})
+  (var remaining slot-cell-limit)
+  (defn descend [node path root-envs]
+    (def graph (if (empty? path) root (cfg/build node)))
+    (-= remaining (* (length (graph :rows)) (graph :slotcount)))
+    (when (neg? remaining) (error :cross-vector-unit-budget))
+    (def flow (ssa/analyze graph))
+    (put nodes path {:d node :graph graph :flow flow :arity (fixed-arity node)})
+    # Only the verified root uses SSA across a captured frame. Poison any
+    # slots writable via setu, even when the unit never loads them with ldu.
+    (each row (graph :rows)
+      (when (= 'setu (row :op))
+        (def [_ env slot] (row :args))
+        (when (root-envs env) (put root-writes slot true))))
+    (eachp [i child] (node :defs)
+      (def child-root-envs
+        (map (fn [entry] (if (= -1 entry) (empty? path) (root-envs entry)))
+             (child :environments)))
+      (descend child (tuple #@path i) child-root-envs)))
+  (descend d [] [])
+  [nodes root-writes])
+
+(defn- constructor-return [graph flow constructors]
+  (def facts (prov/value-facts graph flow (fn [record _]
+    (when (= :def (record :kind)) (constructors (record :pc))))))
+  (def {:rows rows :reachable reachable} graph)
+  (var found nil)
+  (eachp [pc row] rows
+    (when (and (reachable pc) (empty? (row :successors)) (not= 'err (row :op)))
+      (def kind
+        (case (row :op)
+          'ret (prov/operand (flow :uses) facts pc 0)
+          'tcall (constructors pc)
+          nil))
+      (set found (if (and (kinds kind) (or (nil? found) (= found kind))) kind :unknown))))
+  (when (kinds found) found))
+
+(defn- closure-value [row path]
+  (case (row :op)
+    'clo (tuple #@path ((row :args) 1))
+    'lds path
+    nil))
+
+(defn- matching-args? [node args]
+  (and (indexed? args) (= (get node :arity) (length args))))
+
+(defn- root-bindings [nodes summaries constructors root-writes]
+  (def {:graph graph :flow flow} (nodes []))
+  (def closures
+    (prov/value-facts graph flow (fn [record row]
+      (cond
+        (root-writes (record :slot)) :unknown
+        (= :def (record :kind)) (closure-value row [])))))
+  (def call-kinds @{})
+  (eachp [pc {:callee callee :args args}] (prov/call-facts graph flow closures [] arg-limit)
+    (when (and (tuple? callee) (matching-args? (nodes callee) args))
+      (put call-kinds pc (summaries callee))))
+  (def facts
+    (prov/value-facts graph flow (fn [record row]
+      (cond
+        (root-writes (record :slot)) :unknown
+        (= :def (record :kind))
+        (or (closure-value row []) (constructors (record :pc)) (call-kinds (record :pc)))))))
+  (def creation @{})
+  (eachp [pc row] (graph :rows)
+    (when (= 'clo (row :op))
+      (def child ((row :args) 1))
+      (unless (creation child) (put creation child pc))))
+  (def writes @{})
+  # Earlier writes can belong to unrelated locals that reused the slot.
+  # For an ldu, the last write must already precede the reader's creation.
+  (eachp [id record] (flow :values)
+    (def {:kind kind :pc pc :slot slot} record)
+    (when (or (= kind :def) (= kind :may-def))
+      (put writes slot
+        (if (= kind :may-def) :unknown [pc (facts id)]))))
+  {:facts facts :writes writes :creation creation})
+
+(defn- captured-binding [site creation writes]
+  (when (and site creation (= [] (site :owner)) (not (site :mutable)))
+    (def write (writes (site :slot)))
+    (when (and (tuple? write) (< (write 0) creation)) (write 1))))
+
+(defn- caller-values [node path sites root constructors]
+  (def {:graph graph :flow flow} node)
+  (if (empty? path)
+    (root :facts)
+    (let [creation ((root :creation) (first path))
+          writes (root :writes)]
+      (prov/value-facts graph flow (fn [record row]
+        (when (= :def (record :kind))
+          (def pc (record :pc))
+          (or (closure-value row path) (constructors pc)
+              (when (= 'ldu (row :op)) (captured-binding (sites pc) creation writes)))))))))
+
+(defn- admit-call [inputs nodes target args]
+  (def node (nodes target))
+  (when-let [arity (get node :arity)]
+    (def before (inputs target))
+    (if (matching-args? node args)
+      (unless (= before :unknown)
+        (put inputs target (tuple #@(map (fn [i]
+          (def kind (args i))
+          (if (and (kinds kind) (or (nil? before) (= kind (before i)))) kind :unknown))
+          (range arity)))))
+      (put inputs target :unknown))))
+
+(defn- reject-ambiguous-callees [inputs node facts unresolved]
+  # A mixed phi can hide one of our lexical callees alongside an unrelated
+  # value. Veto those targets rather than silently ignore the conflicting call.
+  (def {:graph graph :flow flow} node)
+  (def records (flow :values))
+  (def uses (flow :uses))
+  (def work (map |(((uses $) 0) :value) unresolved))
+  (def seen @{})
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (seen id)
+      (put seen id true)
+      (def fact (facts id))
+      (if (tuple? fact)
+        (put inputs fact :unknown)
+        (let [{:kind kind :pc pc :inputs incoming :input previous} (records id)]
+          (case kind
+            :phi (each edge incoming (array/push work (edge :value)))
+            :may-def (array/push work previous)
+            :def (when (index-of (get-in graph [:rows pc :op]) ['movn 'movf])
+                   (array/push work (((uses pc) 0) :value)))
+            nil))))))
+
+(defn- candidate-sites [node args]
+  (def {:d d :graph graph :flow flow} node)
+  (def facts (prov/value-facts graph flow (fn [record _]
+    (when (= :entry (record :kind)) (get args (record :slot))))))
+  (prov/access-sites d graph flow facts))
+
+(defn- analyze-unit [d]
+  (def captures (captures/index-unit d))
+  (def [nodes root-writes] (unit-nodes d (root-graph d)))
+  (def constructors @{})
+  (def summaries @{})
+  (eachp [path {:d node :graph graph :flow flow}] nodes
+    (def local (prov/constructor-calls node graph flow (when (empty? path) root-writes)))
+    (put constructors path local)
+    (when (and (not (empty? path)) (not (empty? local)))
+      (put summaries path (constructor-return graph flow local))))
+  (def root (root-bindings nodes summaries (constructors []) root-writes))
+  (def inputs @{})
+  (eachp [path node] nodes
+    (def facts (caller-values node path (captures path) root (constructors path)))
+    (def unresolved @[])
+    (eachp [pc {:callee callee :args args}]
+        (prov/call-facts (node :graph) (node :flow) facts [] arg-limit)
+      (cond
+        (tuple? callee) (admit-call inputs nodes callee args)
+        (= :unknown callee) (array/push unresolved pc)))
+    (reject-ambiguous-callees inputs node facts unresolved))
+  (def result @{})
+  (eachp [path args] inputs
+    (when (and (not (empty? path)) (tuple? args) (some kinds args))
+      (def sites (candidate-sites (nodes path) args))
+      (unless (empty? sites) (put result path sites))))
+  result)
+
+(defn analyze
+  `Return lexical path -> {original-PC kind} from a full final disassembly.
+  Infer conditional parameter candidates from agreeing known calls. Follow
+  local core constructor returns through straight-line root bindings and
+  stable root captures. Unknown values/paths are absent. Unknown external
+  callers remain possible; kinds are for guarded diagnostics only.
+
+  Refuse malformed or unsupported units without partial results. Only fixed
+  arity non-root callees up to 32 parameters, root-owned captures and frames
+  accepted by the local CFG (except the separately checked root) are supported.`
+  [d]
+  (try (analyze-unit d) ([_] @{})))

@@ -24,20 +24,27 @@
     (keyword? x) (get literal-kinds x :unknown)
     :unknown))
 
-(defn- infer [flow rows seed]
+(defn value-facts
+  `Propagate facts supplied by seed [SSA-record row-or-nil] through copies
+  and agreeing joins of a verified graph and its SSA. A nil seed leaves the
+  ordinary copy/join behavior in place. :unknown is absorbing.`
+  [graph flow seed]
+  (def rows (graph :rows))
   (def records (flow :values))
   (def facts (array/new-filled (length records) nil))
   (def moves (array/new-filled (length rows) nil))
   (def work @[])
   (eachp [id record] records
+    (def pc (record :pc))
+    (def row (get rows pc))
     (def fact
-      (case (record :kind)
-        :phi nil
-        :def (let [pc (record :pc) row (rows pc) op (row :op)]
-               (if (or (= op 'movn) (= op 'movf))
-                 (do (put moves pc id) nil)
-                 (seed pc row)))
-        :unknown))
+      (or (seed record row)
+          (case (record :kind)
+            :phi nil
+            :def (if (or (= (row :op) 'movn) (= (row :op) 'movf))
+                   (do (put moves pc id) nil)
+                   :unknown)
+            :unknown)))
     (when fact
       (put facts id fact)
       (array/push work id)))
@@ -60,8 +67,8 @@
           (array/push work dest)))))
   facts)
 
-(defn- appended [pending pushed]
-  (if (or (= pending :unknown) (> (+ (length pending) (length pushed)) 3))
+(defn- appended [pending pushed limit]
+  (if (or (= pending :unknown) (> (+ (length pending) (length pushed)) limit))
     :unknown
     (tuple #@pending #@pushed)))
 
@@ -73,14 +80,13 @@
         (not= (length before) (length after))) :unknown
     (tuple #@(map (fn [x y] (if (= x y) x :unknown)) before after))))
 
-(defn- operand [uses facts pc i]
+(defn operand [uses facts pc i]
   (or (facts (((uses pc) i) :value)) :unknown))
 
-(defn- arguments [rows uses facts]
+(defn- arguments [rows uses facts limit]
   # The VM pushes evaluated values, so sample SSA at the push PC. Track
-  # exact heights up to three (the maximum arity we recognize), joining
-  # argument facts independently. A PC can change at most five times:
-  # first visit, loss of up to three facts, and loss of exact height.
+  # exact heights up to limit, joining argument facts independently. A PC
+  # can change on first visit, loss of a fact, and loss of exact height.
   (def pending (array/new-filled (length rows) nil))
   (def work @[0])
   (put pending 0 [])
@@ -93,7 +99,7 @@
       (cond
         (or (call-ops op) (stack-consumers op)) []
         (or (= op 'pusha) (= op 'sig)) :unknown
-        (push-ops op) (appended before (map |(or (facts ($ :value)) :unknown) (uses pc)))
+        (push-ops op) (appended before (map |(or (facts ($ :value)) :unknown) (uses pc)) limit)
         before))
     (each successor (row :successors)
       (def old (pending successor))
@@ -103,37 +109,65 @@
         (array/push work successor))))
   pending)
 
-(defn- call-args [pending row uses facts constants pc]
+(defn- call-args [pending row uses facts constants pc limit]
   # Superinstructions append one argument to any existing pending arguments.
   (case (row :op)
-    'callk (appended pending [(get constants ((row :args) 2) :unknown)])
-    'calli (appended pending [:unknown])
-    'call1 (appended pending [(operand uses facts pc 1)])
+    'callk (appended pending [(get constants ((row :args) 2) :unknown)] limit)
+    'calli (appended pending [:unknown] limit)
+    'call1 (appended pending [(operand uses facts pc 1)] limit)
     pending))
 
-(defn- constructor-result [rule args]
-  (when (and rule (indexed? args) (<= (rule 0) (length args) (rule 1)))
-    (def kind (rule 2))
-    (if (keyword? kind) kind (get literal-kinds (args kind)))))
-
-(defn- candidates [constants graph flow]
+(defn call-facts
+  `Return reachable call PC -> {:callee fact :args tuple-or-:unknown} from
+  verified input and one domain of value and fused-constant facts.`
+  [graph flow facts constants limit]
   (def {:rows rows :reachable reachable} graph)
   (def uses (flow :uses))
+  (def pending (arguments rows uses facts limit))
+  (def out @{})
+  (eachp [pc row] rows
+    (when (and (reachable pc) (call-ops (row :op)))
+      (put out pc {:callee (operand uses facts pc 0)
+                   :args (call-args (pending pc) row uses facts constants pc limit)})))
+  out)
+
+(defn- literal-calls [constants graph flow opaque-slots]
   (def literals (map constant-fact constants))
-  (def literals-by-id
-    (infer flow rows (fn [_ row]
-                       (if (= 'ldc (row :op)) (literals ((row :args) 1)) :unknown))))
-  (def literal-args (arguments rows uses literals-by-id))
-  (def kinds
-    (infer flow rows
-      (fn [pc row]
-        (or (when (call-ops (row :op))
-              (def ctor (constructors (operand uses literals-by-id pc 0)))
-              (when ctor
-                (constructor-result ctor
-                  (call-args (literal-args pc) row uses literals-by-id literals pc))))
-            :unknown))))
-  (def vector-args (when (some accessors literals) (arguments rows uses kinds)))
+  (def facts
+    (value-facts graph flow (fn [record row]
+      (cond
+        (get opaque-slots (record :slot)) :unknown
+        (and (= :def (record :kind)) (= 'ldc (row :op)))
+        (literals ((row :args) 1))))))
+  (call-facts graph flow facts literals 3))
+
+(defn constructor-calls
+  `Return original call PC -> kind for verified calls to local core vector
+  constructors, including tail calls. opaque-slots (if supplied) are source
+  slots whose reaching literal facts cannot be trusted.`
+  [d graph flow &opt opaque-slots]
+  (def constants (get d :constants []))
+  (def result @{})
+  (when (some |(and (cfunction? $) (constructors $)) constants)
+    (def calls (literal-calls constants graph flow opaque-slots))
+    (eachp [pc {:callee callee :args args}] calls
+      (def rule (constructors callee))
+      (when (and rule (indexed? args) (<= (rule 0) (length args) (rule 1)))
+        (def kind (rule 2))
+        (put result pc (if (keyword? kind) kind (literal-kinds (args kind)))))))
+  result)
+
+(defn access-sites
+  `Return original access PC -> kind using supplied SSA kind facts and
+  verified local evidence. This reports only candidate receivers.`
+  [d graph flow kinds]
+  (def {:rows rows :reachable reachable} graph)
+  (def uses (flow :uses))
+  (def constants (get d :constants []))
+  (def vector-calls (call-facts graph flow kinds [] 3))
+  (def core-calls
+    (when (some |(and (cfunction? $) (accessors $)) constants)
+      (literal-calls constants graph flow nil)))
   (def out @{})
   (eachp [pc row] rows
     (when (reachable pc)
@@ -142,12 +176,10 @@
         (cond
           (receiver-ops op) (operand uses kinds pc 0)
           (call-ops op)
-          (let [arity (accessors (operand uses literals-by-id pc 0))
-                args (if arity
-                       (call-args (vector-args pc) row uses kinds [] pc)
-                       (call-args (literal-args pc) row uses literals-by-id literals pc))]
+          (let [arity (accessors (get-in core-calls [pc :callee]))
+                {:callee callee :args args} (vector-calls pc)]
             (when (and (indexed? args) (= (or arity 1) (length args)))
-              (if arity (args 0) (operand uses kinds pc 0))))))
+              (if arity (args 0) callee)))))
       (when (literal-kinds kind) (put out pc kind))))
   out)
 
@@ -172,9 +204,12 @@
           (when (deep= checked-graph graph)
             (def checked-flow (ssa/analyze checked-graph))
             (when (deep= checked-flow flow)
-              [constants checked-graph checked-flow]))))
+              [checked-graph checked-flow]))))
       ([_] nil)))
   (if evidence
-    (let [[constants checked-graph checked-flow] evidence]
-      (candidates constants checked-graph checked-flow))
+    (let [[checked-graph checked-flow] evidence
+          constructors-at (constructor-calls d checked-graph checked-flow)
+          kinds (value-facts checked-graph checked-flow (fn [record _]
+                  (when (= :def (record :kind)) (constructors-at (record :pc)))))]
+      (access-sites d checked-graph checked-flow kinds))
     @{}))

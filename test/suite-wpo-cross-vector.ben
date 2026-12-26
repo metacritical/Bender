@@ -1,0 +1,147 @@
+# AI-authored cross-function provenance regressions over final disassembly.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cross-vector :as cross)
+(start-suite)
+
+(defn compile-source [text &opt filename]
+  (def env (make-env))
+  (put env :optimize 1)
+  (def compiled (compile (tuple 'do #@(parse-all text)) env (or filename "cross-vector.ben")))
+  (unless (function? compiled) (error (compiled :error)))
+  compiled)
+
+(defn analyze [text]
+  (cross/analyze (disasm (compile-source text))))
+
+(defn child-path [d name]
+  (def i (find-index |(= name ($ :name)) (d :defs)))
+  (when (nil? i) (error (string "missing fixture function " name)))
+  (tuple i))
+
+(def positive `(defn make-a [n]
+  (def a (double-array n))
+  (for i 0 n (put a i i))
+  a)
+(defn make-b [n] (tvec/new :float n))
+(defn make-c [n] (int-array n))
+(def a (make-a 3))
+(def b (make-b 3))
+(def c (make-c 3))
+(def d (make-a 3))
+(defn consume [x a b c d]
+  (put a 0 (c 0))
+  [(a 0) (length b) (get c 0) (tvec/get d 0) (length x)])
+(defn entry [] (consume [0 1] a b c d))
+(entry)`)
+
+(def positive-fn (compile-source positive))
+(def positive-d (disasm positive-fn))
+(def consumer (child-path positive-d "consume"))
+(def consumer-code (get-in positive-d [:defs (consumer 0) :bytecode]))
+(def positive-sites (cross/analyze positive-d))
+(def sites (positive-sites consumer))
+(assert (= [0 3 0 0 2] (positive-fn)) "the compiled closure pipeline executes unchanged")
+(assert (= [consumer] (tuple #@(keys positive-sites)))
+        "candidate paths identify the callee with parameter accesses")
+(assert (deep= @[:s32 :f64 :f64 :f32 :s32 :f64] (map sites (sort (keys sites))))
+        "pushes preserve five ordered arguments across slot reuse, tail constructors and casts")
+(def len-pcs (filter |(= 'len (get-in consumer-code [$ 0])) (range (length consumer-code))))
+(assert (and (= 2 (length len-pcs)) (= :f32 (sites (first len-pcs)))
+             (nil? (sites (last len-pcs))))
+        "only the vector length is tagged at its original PC")
+
+(def fixture-prefix `(defn make [n] (double-array n))
+(defn consume [a] (length a))
+`)
+(defn check-empty [name text]
+  (assert (empty? (analyze (string fixture-prefix text))) name))
+
+(check-empty "a known call with a non-vector defeats an agreeing captured argument" `
+(def v (make 3))
+(defn run [] (consume v))
+(consume [1 2 3])
+(run)`)
+(check-empty "two known calls with distinct vector kinds do not agree" `
+(def v (make 3))
+(def w (float-array 3))
+(defn run [] (consume v))
+(defn other [] (consume w))
+(run)
+(other)`)
+(check-empty "a spread invocation of a known target vetoes an otherwise known kind" `
+(def v (make 3))
+(defn run [] (consume v))
+(defn spread [args] (consume #@args))
+(spread [v])
+(run)`)
+(check-empty "an ambiguous sibling target can alias a known local callee" `
+(def v (make 3))
+(defn other [a] (length a))
+(defn run [flag]
+  (consume v)
+  ((if flag consume other) [1 2 3]))
+(run true)`)
+(check-empty "an owner-local reassignment after closure creation is opaque" `
+(var v (make 3))
+(defn run [] (consume v))
+(set v [1 2 3])
+(run)`)
+(check-empty "a sibling setu makes the captured data slot opaque, even without a writer call" `
+(var v (make 3))
+(defn write [x] (set v x))
+(defn run [] (consume v))
+[write (run)]`)
+(check-empty "a sibling setu makes a captured closure binding opaque" `
+(def v (make 3))
+(var use consume)
+(defn write [x] (set use x))
+(defn run [] (use v))
+[write (run)]`)
+(check-empty "conditional root initialization is refused, even for agreeing kinds" `
+(def v (if (dyn :choose) (make 2) (make 3)))
+(defn run [] (consume v))
+(run)`)
+(check-empty "a same-named non-core constructor cannot seed a kind" `
+(def double-array (fn double-array [n] (array/new-filled n 0)))
+(defn fake [n] (double-array n))
+(def v (fake 3))
+(defn run [] (consume v))
+(run)`)
+(check-empty "a wrapper with a conflicting successful return is opaque" `
+(defn mixed [n] (if (> n 1) (make n) (float-array n)))
+(def v (mixed 3))
+(defn run [] (consume v))
+(run)`)
+
+(def adjacently-mutated
+  (asm {:bytecode '[(clo 0 0) (call 1 0) (clo 2 1) (call 3 2)
+                    (movn 4 1) (clo 5 2) (tcall 5)]
+        :defs [{:constants [double-array]
+                :bytecode '[(ldc 0 0) (calli 1 0 3) (ret 1)]}
+               {:environments [-1]
+                :bytecode '[(mkarr 0) (setu 0 0 1) (retn)]}
+               {:environments [-1]
+                :bytecode '[(ldu 0 0 4) (clo 1 0) (push 0) (tcall 1)]
+                :defs [{:arity 1 :bytecode '[(len 1 0) (ret 1)]}]}]}))
+(assert (= 0 (adjacently-mutated)) "the slot is changed indirectly before the root copies it")
+(assert (empty? (cross/analyze (disasm adjacently-mutated)))
+        "setu must poison root SSA even if there is no ldu of the actual written slot")
+
+(def corrupt (merge positive-d {:bytecode-words []}))
+(assert (empty? (cross/analyze corrupt)) "mismatched root byte streams are refused")
+(def corrupt-children (array/slice (positive-d :defs)))
+(put corrupt-children 0 (merge (corrupt-children 0) {:bytecode-words []}))
+(assert (empty? (cross/analyze (merge positive-d {:defs corrupt-children})))
+        "invalid child bytecode cannot leave partial unit results")
+
+(def benchmark "bench/benchmarksgame/nbody-tvec.ben")
+(def nbody-d (disasm (compile-source (string (slurp benchmark)) benchmark)))
+(def advance (child-path nbody-d "advance"))
+(def nbody-sites (cross/analyze nbody-d))
+(def advance-sites (nbody-sites advance))
+(assert (and (= 33 (length advance-sites)) (all |(= :f64 $) (values advance-sites)))
+        "the actual nbody-tvec advance exposes all 33 f64 parameter accesses")
+(assert (deep= @{advance 33 (child-path nbody-d "offset-momentum") 9 (child-path nbody-d "energy") 15}
+               (table #@(mapcat (fn [[path pcs]] [path (length pcs)]) (pairs nbody-sites))))
+        "the actual unit finds the three vector-parameter callers' targets")
+(end-suite)
