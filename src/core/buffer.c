@@ -357,6 +357,30 @@ BENDER_HOT BENDER_API Bender bender_native_buffer_push_string_commit(
     return argv[0];
 }
 
+/* AI-authored: exact two-argument buffer/push-byte call with capacity already
+ * available. Growth, varargs, and invalid arguments fall through cleanly. */
+BENDER_HOT BENDER_API int bender_native_buffer_push_byte_ready(
+    Bender callee, int32_t argc, const Bender *argv, uint8_t *byte) {
+    BenderBuffer *buffer;
+    if (argc != 2) return 0;
+    if (!bender_checktype(callee, BENDER_CFUNCTION)) return 0;
+    if (bender_unwrap_cfunction(callee) != cfun_buffer_u8) return 0;
+    if (!bender_checktype(argv[0], BENDER_BUFFER)) return 0;
+    buffer = bender_unwrap_buffer(argv[0]);
+    if (!bender_checkint(argv[1])) return 0;
+    if (buffer->count >= buffer->capacity) return 0;
+    *byte = (uint8_t)(bender_unwrap_integer(argv[1]) & 0xFF);
+    return 1;
+}
+
+BENDER_HOT BENDER_API Bender bender_native_buffer_push_byte_commit(
+    int32_t argc, const Bender *argv, uint8_t byte) {
+    BenderBuffer *buffer = bender_unwrap_buffer(argv[0]);
+    (void)argc;
+    buffer->data[buffer->count++] = byte;
+    return argv[0];
+}
+
 static int should_reverse_bytes(const Bender *argv, int32_t argc) {
     BenderKeyword order_kw = bender_getkeyword(argv, argc);
     if (!bender_cstrcmp(order_kw, "le")) {

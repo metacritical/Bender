@@ -39,7 +39,9 @@
 #include <stddef.h>
 
 extern Bender cfun_string_format(int32_t, Bender *);
+extern Bender cfun_string_slice(int32_t, Bender *);
 extern Bender cfun_buffer_format(int32_t, Bender *);
+extern Bender cfun_buffer_u8(int32_t, Bender *);
 extern Bender bender_core_scannumber(int32_t, Bender *);
 extern Bender cfun_rng_uniform(int32_t, Bender *);
 extern Bender cfun_rng_int(int32_t, Bender *);
@@ -97,7 +99,8 @@ BENDER_API BenderCFunction bender_native_leaf_cfun(Bender callee, int32_t argc,
         return leaf_format_arg_ok(argc, argv, 0) ? cf : NULL;
     if (cf == cfun_buffer_format)
         return leaf_format_arg_ok(argc, argv, 1) ? cf : NULL;
-    if (cf == bender_core_scannumber || cf == cfun_rng_uniform || cf == cfun_rng_int)
+    if (cf == bender_core_scannumber || cf == cfun_rng_uniform || cf == cfun_rng_int ||
+            cf == cfun_string_slice || cf == cfun_buffer_u8)
         return cf;
 #ifdef BENDER_FFI
     /* Reuse ffi/write itself. Its scalar conversions have no callbacks;
@@ -108,6 +111,38 @@ BENDER_API BenderCFunction bender_native_leaf_cfun(Bender callee, int32_t argc,
         return cf;
 #endif
     return NULL;
+}
+
+/* AI-authored: fast validation for non-throwing string/slice calls so valid
+ * tight-loop slicing avoids pushing a C frame / setjmp per slice while invalid
+ * arguments or out-of-range indices still raise via cfun_string_slice. */
+static inline int leaf_string_slice_fast(int32_t argc, const Bender *argv,
+                                         const uint8_t **out_bytes,
+                                         int32_t *out_len) {
+    const uint8_t *bytes = NULL;
+    int32_t len = 0;
+    int32_t start = 0;
+    int32_t end;
+    if (argc < 1 || argc > 3) return 0;
+    if (!bender_bytes_view(argv[0], &bytes, &len)) return 0;
+    if (argc >= 2 && !bender_checktype(argv[1], BENDER_NIL)) {
+        if (!bender_checkint(argv[1])) return 0;
+        start = bender_unwrap_integer(argv[1]);
+        if (start < 0) start += len + 1;
+        if (start < 0 || start > len) return 0;
+    }
+    if (argc == 3 && !bender_checktype(argv[2], BENDER_NIL)) {
+        if (!bender_checkint(argv[2])) return 0;
+        end = bender_unwrap_integer(argv[2]);
+        if (end < 0) end += len + 1;
+        if (end < 0 || end > len) return 0;
+    } else {
+        end = len;
+    }
+    if (end < start) end = start;
+    *out_bytes = bytes + start;
+    *out_len = end - start;
+    return 1;
 }
 
 /* One leaf call at a native CALL PC, JOP_CALL's C-function branch step for
@@ -132,6 +167,27 @@ BENDER_API int bender_native_leaf_call(BenderFiber *f, Bender callee, int32_t ar
                 f->stacktop + 1 > f->capacity) return 0;
     } else if (f->stacktop > f->maxstack) {
         return 0; /* JOP_CALL raises "stack overflow" after its poll. */
+    }
+    if (cf == cfun_string_slice) {
+        const uint8_t *sl_bytes = NULL;
+        int32_t sl_len = 0;
+        if (leaf_string_slice_fast(argc, argv, &sl_bytes, &sl_len)) {
+            if (bender_native_poll(1)) return 2;
+            *out = bender_stringv(sl_bytes, sl_len);
+            if (!fused_arg) f->stacktop = f->stackstart;
+            return bender_native_gc_due() ? 3 : 1;
+        }
+    } else if (cf == cfun_buffer_u8 && argc == 2 &&
+               bender_checktype(argv[0], BENDER_BUFFER) &&
+               bender_checkint(argv[1])) {
+        BenderBuffer *buf = bender_unwrap_buffer(argv[0]);
+        if (buf->count < buf->capacity) {
+            if (bender_native_poll(1)) return 2;
+            buf->data[buf->count++] = (uint8_t)(bender_unwrap_integer(argv[1]) & 0xFF);
+            *out = argv[0];
+            if (!fused_arg) f->stacktop = f->stackstart;
+            return bender_native_gc_due() ? 3 : 1;
+        }
     }
     if (bender_native_poll(1)) return 2;
     if (fused_arg) f->data[f->stacktop++] = fused_arg[0];
