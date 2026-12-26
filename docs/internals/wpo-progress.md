@@ -27,7 +27,7 @@ optional backend separate. Validate the ordinary C path without enabling it.
 
 - [ ] A: original-PC control flow and validated slot uses/definitions, including malformed input tests.
 - [ ] B: bounded slot SSA, phi inputs, explicit def-use links, reuse/diamond/loop tests.
-- [ ] C: reproducible source, function and site identities for future profile matching; reject incompatible versions in tests.
+- [x] C: `wpo/p1-identity` in `../bender-wpo-p1-identity`, `1424ffcf2` → `1bbf5537b`, clean and fast-forwarded. `./build/bender test/suite-wpo-identity.ben` passed 99/99 before and after integration. Versioned diagnostic keys cover exact source/dependency bytes, compiler ID, lexical path and original PC. Bytecode comparison is separate; these keys alone cannot authorize persisted profile reuse.
 - [ ] Coordinator: integrate analysis-only reports and exercise real compiled functions. No emission changes. Review and test each worker branch before merging. Run parity, golden and full suite on the combined branch.
 
 Worker contract: `cfg/build d` returns `{:rows rows :preds preds :reachable flags :slotcount n}` with arrays indexed by original PC, decoded `:uses :defs :may-defs :successors`, sorted unique predecessor PCs and boolean reachability. `ssa/analyze graph` returns `{:values values :phis phis :uses uses}`; uses indexed by PC. Unsupported inputs raise errors. `identity/site unit path pc` returns an immutable site key from a versioned unit identity, lexical child-index path and original PC. All analysis is diagnostic.
