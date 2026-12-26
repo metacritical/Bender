@@ -21,7 +21,10 @@
 # and length are fixed for its lifetime and the receiver slot is never
 # written in the region, so both are read once at entry.
 
+(import ./native-loop-strip-array :as lsa)
+
 (def- source-file (dyn :current-file))
+(def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 
 (defn- layout-text []
   (def path (with-dyns [:current-file source-file]
@@ -30,9 +33,9 @@
     ([_] (slurp (string (with-dyns [:current-file source-file]
                           (module/expand-path "tvec_layout.h" ":cur:/:all:")))))))
 
-(defn typed? [kind] (or (= kind :f64) (= kind :f32)))
-(defn- ctype [kind] (if (= kind :f64) "double" "float"))
-(defn- tvkind [kind] (if (= kind :f64) "TV_F64" "TV_F32"))
+(defn typed? [kind] (or (= kind :f64) (= kind :f32) (and extra-tvec (= kind :s32))))
+(defn- ctype [kind] (case kind :f64 "double" :f32 "float" :s32 "int32_t" "double"))
+(defn- tvkind [kind] (case kind :f64 "TV_F64" :f32 "TV_F32" :s32 "TV_S32" "TV_F64"))
 (defn- elems [slot] (string "nxls_e" slot "_"))
 (defn- cnt [slot] (string "nxls_n" slot "_"))
 
@@ -87,7 +90,10 @@
   (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
 
 (defn load-expr [kind ptr ix]
-  (string "nxls_ld_" (if (= kind :f64) "f64" "f32") "_(" ptr ", " ix ")"))
+  (case kind
+    :f64 (string "nxls_ld_f64_(" ptr ", " ix ")")
+    :f32 (string "nxls_ld_f32_(" ptr ", " ix ")")
+    (string "(double)" ptr "[" ix "]")))
 
 (defn plain-load-expr
   "A load from a receiver without foreign NaN bits (BenderTVec.foreign_nan
@@ -96,12 +102,13 @@
   (if (= kind :f64) (string ptr "[" ix "]") (string "(double)" ptr "[" ix "]")))
 
 (defn store-stmt [kind ptr ix val]
-  (if (= kind :f64)
-    (string ptr "[" ix "] = " val ";")
-    (string ptr "[" ix "] = (float)" val ";")))
+  (case kind
+    :f64 (string ptr "[" ix "] = " val ";")
+    :f32 (string ptr "[" ix "] = (float)" val ";")
+    (string ptr "[" ix "] = (int32_t)" val ";")))
 
 (defn emit-read
-  "in/get (slot key) or inim/geti (immediate key) from a typed receiver."
+  "call1/calli/in/get (slot/imm key) or inim/geti from a typed receiver."
   [out0 p pc row local xb]
   (defn out [& xs] (out0 #@(map string xs)))
   (def op (row :op))
@@ -109,11 +116,19 @@
   (def recv (args 1))
   (def kind ((p :receivers) recv))
   (out "{")
-  (if (or (= op 'inim) (= op 'geti))
-    (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
-        (out "  " (local (args 0) :num) " = " (load-expr kind (elems recv) (string (args 2))) ";"))
-    (do (index-guard out (local (args 2) :num) recv xb)
-        (out "  " (local (args 0) :num) " = " (load-expr kind (elems recv) "nxls_ix_") ";")))
+  (def imm? (or (= op 'inim) (= op 'geti) (= op 'calli)))
+  (def ix (if imm?
+            (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+                (string (args 2)))
+            (do (index-guard out (local (args 2) :num) recv xb)
+                "nxls_ix_")))
+  (def val-expr (load-expr kind (elems recv) ix))
+  (if (or (= op 'call1) (= op 'calli))
+    (do
+      (out "  double nxls_rv_ = " val-expr ";")
+      (lsa/charge-call out p xb)
+      (out "  " (local (args 0) :num) " = nxls_rv_;"))
+    (out "  " (local (args 0) :num) " = " val-expr ";"))
   (out "}"))
 
 (defn emit-write
@@ -124,9 +139,19 @@
   (def recv (args 0))
   (def kind ((p :receivers) recv))
   (out "{")
-  (if (= 'put (row :op))
-    (do (index-guard out (local (args 1) :num) recv xb)
-        (out "  " (store-stmt kind (elems recv) "nxls_ix_" (local (args 2) :num))))
-    (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
-        (out "  " (store-stmt kind (elems recv) (string (args 2)) (local (args 1) :num)))))
+  (def imm? (= 'puti (row :op)))
+  (def ix (if imm?
+            (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+                (string (args 2)))
+            (do (index-guard out (local (args 1) :num) recv xb)
+                "nxls_ix_")))
+  (def val (local (if imm? (args 1) (args 2)) :num))
+  (if (= kind :s32)
+    (do
+      (out "  double nxls_sv_ = " val ";")
+      (out "  if (!(__builtin_isgreaterequal(nxls_sv_, -2147483648.0) && __builtin_islessequal(nxls_sv_, 2147483647.0))) goto " xb ";")
+      (out "  int32_t nxls_si_ = (int32_t)nxls_sv_;")
+      (out "  if ((double)nxls_si_ != nxls_sv_) goto " xb ";")
+      (out "  " (elems recv) "[" ix "] = nxls_si_;"))
+    (out "  " (store-stmt kind (elems recv) ix val)))
   (out "}"))

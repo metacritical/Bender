@@ -734,7 +734,7 @@ static const BenderNativeConstant lanx_2_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_2_mask[] = {0x000e20f81e200001};
+static const uint64_t lanx_2_mask[] = {0x003e60f81e200001};
 static BenderNativeStep lanx_2(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -774,11 +774,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -2375,7 +2377,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 50);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(50);
   } }
 L51:;
@@ -2388,7 +2390,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 51);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(51);
   } }
 L52:;
@@ -2428,6 +2430,7 @@ laNX_BOUNDARY(56); /* tcall: VM executes once */
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -2739,11 +2742,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -4158,6 +4163,7 @@ laNX_BOUNDARY(31);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -4527,11 +4533,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -13589,7 +13597,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 269);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(269);
   } }
 L270:;
@@ -18481,6 +18489,7 @@ laNX_BOUNDARY(455);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -19115,11 +19124,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -19202,7 +19213,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 4);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(4);
   } }
 L5:;
@@ -19226,6 +19237,7 @@ laNX_BOUNDARY(7);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -19490,7 +19502,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_17_retired_overflow[33];
 static const uint32_t lanx_17_words[] = {3371,202182179,1969694,218173190,251662395,218304774,285348411,218632454,285676347,319951114,286265862,218370310,285347899,218697990,285676347,319820042,286396422,218435846,285348411,218763526,285676347,319951114,286265862,218501382,285347899,218829062,285676347,319820042,286396422,269418556,17632517,4294959644,3};
 static const BenderNativeConstant lanx_17_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_17_mask[] = {0x000000003fffffff};
+static const uint64_t lanx_17_mask[] = {0x00000000ffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -20214,11 +20226,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -20721,7 +20735,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 29);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(29);
   } }
 L30:;
@@ -20745,6 +20759,7 @@ laNX_BOUNDARY(32);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -21529,11 +21544,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -21748,7 +21765,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 11);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(11);
   } }
 L12:;
@@ -21772,6 +21789,7 @@ laNX_BOUNDARY(14);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -22037,7 +22055,7 @@ static const uint32_t lanx_19_words[] = {3371,202182179,2231838,218173190,218501
 static const BenderNativeConstant lanx_19_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_19_mask[] = {0x00000002001fffff};
+static const uint64_t lanx_19_mask[] = {0x0000000e001fffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -22982,11 +23000,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -23859,7 +23879,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 33);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(33);
   } }
 L34:;
@@ -23883,6 +23903,7 @@ laNX_BOUNDARY(36);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -24678,11 +24699,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -24985,7 +25008,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 12);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(12);
   } }
 L13:;
@@ -25009,6 +25032,7 @@ laNX_BOUNDARY(15);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -25273,7 +25297,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_21_retired_overflow[82];
 static const uint32_t lanx_21_words[] = {6187,387455267,5183774,403053062,436542267,403118598,436542523,403184134,436542779,403249670,436543035,403315206,436543291,403380742,436543547,403446278,436543803,403511814,436544059,403642886,437134139,403708422,437134395,403773958,437134651,403839494,437134907,403905030,437135163,403970566,437135419,404036102,437135675,404101638,437135931,402725382,436218683,588983306,741027078,605826058,741157638,622668810,741027078,639511562,741157638,723124284,402790918,436218683,656092170,741027078,672934922,741157638,689777674,741027078,706620426,741157638,723124284,402856454,436218683,589245450,741027078,606088202,741157638,622930954,741027078,639773706,741157638,723124284,402921990,436218683,656354314,741027078,673197066,741157638,690039818,741027078,706882570,741157638,723124284,18356229,4294947100,3};
 static const BenderNativeConstant lanx_21_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_21_mask[] = {0xffffffffffffffff,0x0000000000007fff};
+static const uint64_t lanx_21_mask[] = {0xffffffffffffffff,0x000000000001ffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -27153,11 +27177,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -28019,7 +28045,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 45);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(45);
   } }
 L46:;
@@ -28125,7 +28151,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 56);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(56);
   } }
 L57:;
@@ -28231,7 +28257,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 67);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(67);
   } }
 L68:;
@@ -28337,7 +28363,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 78);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(78);
   } }
 L79:;
@@ -28361,6 +28387,7 @@ laNX_BOUNDARY(81);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -28626,7 +28653,7 @@ static const uint32_t lanx_22_words[] = {6187,387455267,6232350,403053062,436542
 static const BenderNativeConstant lanx_22_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_22_mask[] = {0x000e001fffffffff,0x0000000040038007};
+static const uint64_t lanx_22_mask[] = {0x000e001fffffffff,0x00000001c0038007};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -30926,11 +30953,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -32186,7 +32215,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 49);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(49);
   } }
 L50:;
@@ -32660,7 +32689,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 64);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(64);
   } }
 L65:;
@@ -33134,7 +33163,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 79);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(79);
   } }
 L80:;
@@ -33608,7 +33637,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 94);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(94);
   } }
 L95:;
@@ -33632,6 +33661,7 @@ laNX_BOUNDARY(97);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -33898,7 +33928,7 @@ static const BenderNativeConstant lanx_23_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_23_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0x0fffffffffffffff};
+static const uint64_t lanx_23_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0x3fffffffffffffff};
 static BenderNativeStep lanx_23(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -33938,11 +33968,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -35690,6 +35722,7 @@ laNX_BOUNDARY(190);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -35957,7 +35990,7 @@ static const BenderNativeConstant lanx_24_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_24_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0x7fffffffffffffff,0x0000000000000000};
+static const uint64_t lanx_24_mask[] = {0xfffffffffffffff8,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0xffffffffffffffff,0x0000000000000001};
 static BenderNativeStep lanx_24(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -35997,11 +36030,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -40348,6 +40383,7 @@ laNX_BOUNDARY(449);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -40610,7 +40646,7 @@ static const uint32_t lanx_25_words[] = {66347,16974883,1246238,197915,1579,8428
 static const BenderNativeConstant lanx_25_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_25_mask[] = {0x000000000007ffff};
+static const uint64_t lanx_25_mask[] = {0x00000000001fffff};
 static BenderNativeStep lanx_25(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -40650,11 +40686,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -40907,6 +40945,7 @@ laNX_BOUNDARY(21);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -41172,7 +41211,7 @@ static const BenderNativeConstant lanx_26_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_26_mask[] = {0x000000003fffffff};
+static const uint64_t lanx_26_mask[] = {0x00000000ffffffff};
 static BenderNativeStep lanx_26(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -41212,11 +41251,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -41812,6 +41853,7 @@ laNX_BOUNDARY(32);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -42099,7 +42141,7 @@ static const BenderNativeConstant lanx_27_constants[] = {
 {BENDER_NUMBER,65536.000000000000},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_27_mask[] = {0xfffffffc7c7fffff,0x000000000007ffff};
+static const uint64_t lanx_27_mask[] = {0xfffffffc7c7fffff,0x00000000001fffff};
 static BenderNativeStep lanx_27(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -42139,11 +42181,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -43432,6 +43476,7 @@ laNX_BOUNDARY(85);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -43720,7 +43765,7 @@ static const BenderNativeConstant lanx_28_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_28_mask[] = {0xfffffffc7c7fffff,0x000000000007ffff};
+static const uint64_t lanx_28_mask[] = {0xfffffffc7c7fffff,0x00000000001fffff};
 static BenderNativeStep lanx_28(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -43760,11 +43805,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -45053,6 +45100,7 @@ laNX_BOUNDARY(85);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -45322,7 +45370,7 @@ static const BenderNativeConstant lanx_29_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_29_mask[] = {0x000011ffffffffff};
+static const uint64_t lanx_29_mask[] = {0x000071ffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -46089,11 +46137,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -47118,7 +47168,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 44);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(44);
   } }
 L45:;
@@ -47142,6 +47192,7 @@ laNX_BOUNDARY(47);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -47455,11 +47506,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -49005,6 +49058,7 @@ laNX_BOUNDARY(35); /* tcall: VM executes once */
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -49291,7 +49345,7 @@ static const BenderNativeConstant lanx_40_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_40_mask[] = {0x0000000003000e03};
+static const uint64_t lanx_40_mask[] = {0x0000000803000e03};
 static BenderNativeStep lanx_40(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -49331,11 +49385,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -50160,6 +50216,7 @@ laNX_BOUNDARY(36);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -50424,7 +50481,7 @@ static const BenderNativeConstant lanx_43_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_43_mask[] = {0x00000ffffffff8ff};
+static const uint64_t lanx_43_mask[] = {0x00003ffffffff8ff};
 static BenderNativeStep lanx_43(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -50464,11 +50521,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -51041,7 +51100,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 20);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(20);
   } }
 L21:;
@@ -51117,7 +51176,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 27);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(27);
   } }
 L28:;
@@ -51251,7 +51310,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 41);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(41);
   } }
 L42:;
@@ -51307,6 +51366,7 @@ laNX_BOUNDARY(46);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -51588,7 +51648,7 @@ static const BenderNativeConstant lanx_44_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_44_mask[] = {0xffffe3f8f881f801,0xfffff8fffff8ffff,0xff1e3fffffc78fff,0x0c70fffffff8ffff,0xffc3e3ffc7c47807,0x01ffffffffe0f8f0};
+static const uint64_t lanx_44_mask[] = {0xffffe3f8f981f801,0xfffff8fffff8ffff,0xff1e3fffffc78fff,0x0c70fffffff8ffff,0xffc3e3ffc7c47847,0x07ffffffffe0f9f0};
 static BenderNativeStep lanx_44(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -51628,11 +51688,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -59844,6 +59906,7 @@ laNX_BOUNDARY(379);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -60135,7 +60198,7 @@ static const BenderNativeConstant lanx_47_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_47_mask[] = {0x8003000000001000,0x3fc0007f83e00003,0x31fe1fe300000000,0x000000010180ffe0};
+static const uint64_t lanx_47_mask[] = {0x8003000000001000,0x1fc0007f83e00003,0x31fe1fe300000000,0x000000310181ffe0};
 static BenderNativeStep lanx_47(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -60175,11 +60238,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -61556,7 +61621,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 42);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(42);
   } }
 L43:;
@@ -63228,7 +63293,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 100);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(100);
   } }
 L101:;
@@ -65760,6 +65825,7 @@ laNX_BOUNDARY(230);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -66076,11 +66142,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -68099,6 +68167,7 @@ laNX_BOUNDARY(56); /* tcall: VM executes once */
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -68843,11 +68912,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -69022,7 +69093,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 9);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(9);
   } }
 L10:;
@@ -69046,6 +69117,7 @@ laNX_BOUNDARY(12);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -69790,11 +69862,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -69969,7 +70043,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 9);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(9);
   } }
 L10:;
@@ -69993,6 +70067,7 @@ laNX_BOUNDARY(12);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -70737,11 +70812,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -70916,7 +70993,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 9);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(9);
   } }
 L10:;
@@ -70940,6 +71017,7 @@ laNX_BOUNDARY(12);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -71686,11 +71764,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -71858,7 +71938,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 9);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(9);
   } }
 L10:;
@@ -71882,6 +71962,7 @@ laNX_BOUNDARY(12);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -72577,11 +72658,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -72714,7 +72797,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -72738,6 +72821,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -73433,11 +73517,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -73570,7 +73656,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -73594,6 +73680,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -74289,11 +74376,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -74426,7 +74515,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -74450,6 +74539,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -75147,11 +75237,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -75279,7 +75371,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -75303,6 +75395,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -75998,11 +76091,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -76135,7 +76230,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -76159,6 +76254,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -76854,11 +76950,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -76991,7 +77089,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -77015,6 +77113,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -77710,11 +77809,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -77847,7 +77948,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -77871,6 +77972,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -78568,11 +78670,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -78700,7 +78804,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -78724,6 +78828,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -78988,7 +79093,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_69_retired_overflow[63];
 static const uint32_t lanx_69_words[] = {2598,985630,2859,151718947,3804190,184683782,84610570,235147014,251858491,134942474,252121094,268832571,252579846,269287740,17500933,4294964252,16780070,985886,3115,151785763,2756894,201461254,84676362,251924486,268635963,135008266,268898822,302387259,269423112,302907708,17566725,4294964252,33557542,986142,4395,152112419,1707294,285347590,85004298,268702214,302190651,135336458,302453510,319164987,303043338,319750460,17895685,4294964252,4395,152112419,789790,285347590,85004298,268702214,302190651,135336458,302453510,319164987,303043340,319750460,17895685,4294964252,259};
 static const BenderNativeConstant lanx_69_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_69_mask[] = {0x0fffffffffffffff};
+static const uint64_t lanx_69_mask[] = {0x3fffffffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -81083,11 +81188,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -81329,7 +81436,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 13);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(13);
   } }
 L14:;
@@ -81511,7 +81618,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 29);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(29);
   } }
 L30:;
@@ -81693,7 +81800,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 45);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(45);
   } }
 L46:;
@@ -81865,7 +81972,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 59);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(59);
   } }
 L60:;
@@ -81889,6 +81996,7 @@ laNX_BOUNDARY(62);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -82199,11 +82307,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -83361,6 +83471,7 @@ laNX_BOUNDARY(67);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -83627,7 +83738,7 @@ static const BenderNativeConstant lanx_72_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_72_mask[] = {0x0001c7ffe3f8ffc1};
+static const uint64_t lanx_72_mask[] = {0x0031c7ffe3f8ffc1};
 static BenderNativeStep lanx_72(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -83667,11 +83778,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -84499,6 +84612,7 @@ laNX_BOUNDARY(56); /* tcall: VM executes once */
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -84764,7 +84878,7 @@ static const BenderNativeConstant lanx_73_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_73_mask[] = {0x00000000018f1fc1};
+static const uint64_t lanx_73_mask[] = {0x00000000319f3fc1};
 static BenderNativeStep lanx_73(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -84804,11 +84918,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -85563,6 +85679,7 @@ laNX_BOUNDARY(32); /* tcall: VM executes once */
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -85840,7 +85957,7 @@ static const BenderNativeConstant lanx_74_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_74_mask[] = {0xffffff800003f001,0x0000000000ffffff};
+static const uint64_t lanx_74_mask[] = {0xffffff800003f001,0x0000000003ffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -87019,11 +87136,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -89922,7 +90041,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 87);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(87);
   } }
 L88:;
@@ -89946,6 +90065,7 @@ laNX_BOUNDARY(90);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -90605,11 +90725,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -90745,6 +90867,7 @@ laNX_BOUNDARY(9);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -91454,11 +91577,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -91594,6 +91719,7 @@ laNX_BOUNDARY(9);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -92298,11 +92424,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -92459,7 +92587,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -92483,6 +92611,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -93178,11 +93307,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -93337,7 +93468,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -93361,6 +93492,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -93667,11 +93799,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -94430,6 +94564,7 @@ laNX_BOUNDARY(42);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -94696,7 +94831,7 @@ static const BenderNativeConstant lanx_87_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_87_mask[] = {0x00000000003c7fc7};
+static const uint64_t lanx_87_mask[] = {0x0000000000fc7fcf};
 static BenderNativeStep lanx_87(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -94736,11 +94871,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -95184,7 +95321,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 21);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(21);
   } }
 L22:;
@@ -95208,6 +95345,7 @@ laNX_BOUNDARY(24);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -95488,7 +95626,7 @@ static const BenderNativeConstant lanx_88_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NUMBER,-0.0000000000000000},
 {BENDER_NIL,0}};
-static const uint64_t lanx_88_mask[] = {0x1ff0f07f023f00e3,0x0000007e63c4000e};
+static const uint64_t lanx_88_mask[] = {0x1ff0f07f022f00e3,0x000001fe63c4000e};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -95864,11 +96002,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -97857,6 +97997,7 @@ laNX_BOUNDARY(105);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -98576,11 +98717,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -98856,6 +98999,7 @@ laNX_BOUNDARY(13);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -99635,11 +99779,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -99934,7 +100080,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 11);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(11);
   } }
 L12:;
@@ -99958,6 +100104,7 @@ laNX_BOUNDARY(14);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -100230,7 +100377,7 @@ static const BenderNativeConstant lanx_99_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_99_mask[] = {0x3ffffffff18fc7ff,0x0000000000000000};
+static const uint64_t lanx_99_mask[] = {0xfffffffff18fc7ff,0x0000000000000000};
 static BenderNativeStep lanx_99(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -100270,11 +100417,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -101875,6 +102024,7 @@ laNX_BOUNDARY(64);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -102139,7 +102289,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_102_retired_overflow[128];
 static const uint32_t lanx_102_words[] = {922139,252842787,8196894,168956938,169088262,169154054,169219846,335943686,402987323,352720902,402987579,369498118,402987835,386275334,402988091,336009222,402988347,352786438,402988603,369563654,402988859,386340870,402989115,336074758,402989371,352851974,402989627,369629190,402989883,386406406,402990139,336140294,402990395,352917510,402990651,369694726,402990907,386471942,402991163,219289610,403450118,220796934,219687430,220867334,1059867,288107811,5188894,738274822,771764027,740896774,806039867,823734282,808399110,739782662,806039355,790245386,808529670,740962310,806039867,823865354,808399110,741027846,806039355,790376458,808529670,791543868,738340358,771764027,740896774,806039867,823996426,808399110,739782662,806039355,790507530,808529670,740962310,806039867,824127498,808399110,741027846,806039355,790638602,808529670,791543868,738405894,771764027,740896774,806039867,824258570,808399110,739782662,806039355,790769674,808529670,740962310,806039867,824389642,808399110,741027846,806039355,790900746,808529670,791543868,738471430,771764027,740896774,806039867,824520714,808399110,739782662,806039355,791031818,808529670,740962310,806039867,824651786,808399110,741027846,806039355,791162890,808529670,791543868,19672069,4294947100,68293125,4294935324,3};
 static const BenderNativeConstant lanx_102_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_102_mask[] = {0xffffffffffffffff,0x1fffffffffffffff};
+static const uint64_t lanx_102_mask[] = {0xffffffffffffffff,0x7fffffffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -103249,11 +103399,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -104385,7 +104537,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 65);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(65);
   } }
 L66:;
@@ -104639,7 +104791,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 84);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(84);
   } }
 L85:;
@@ -104893,7 +105045,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 103);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(103);
   } }
 L104:;
@@ -105147,7 +105299,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 122);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(122);
   } }
 L123:;
@@ -105181,6 +105333,7 @@ laNX_BOUNDARY(127);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -105445,7 +105598,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_103_retired_overflow[49];
 static const uint32_t lanx_103_words[] = {527387,151784739,3018014,67898890,235081478,251793467,68095750,251793723,235081478,68095750,68095750,251793979,235081478,68095750,68095750,68095750,251794235,118230794,252056582,118755078,118428934,118822406,661275,186062883,1447966,385947910,419437115,387193606,453319739,470817546,454695942,386865926,453319227,437328650,454826502,387259142,453319739,470948618,454695942,387324678,453319227,437459722,454826502,437846076,18290437,4294961692,67898373,4294955548,3};
 static const BenderNativeConstant lanx_103_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_103_mask[] = {0x00003fffffffffff};
+static const uint64_t lanx_103_mask[] = {0x0000ffffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -106033,11 +106186,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -106642,7 +106797,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 43);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(43);
   } }
 L44:;
@@ -106676,6 +106831,7 @@ laNX_BOUNDARY(48);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -106940,7 +107096,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_104_retired_overflow[23];
 static const uint32_t lanx_104_words[] = {527387,151784739,1314078,67898890,235081478,251792955,118230794,252055558,659227,185536803,659742,251728390,301994811,252711942,335877435,353244170,336794886,353501244,17764101,4294964764,17566725,4294962204,3};
 static const BenderNativeConstant lanx_104_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_104_mask[] = {0x00000000000fffff};
+static const uint64_t lanx_104_mask[] = {0x00000000003fffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -107408,11 +107564,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -107668,7 +107826,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 17);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(17);
   } }
 L18:;
@@ -107702,6 +107860,7 @@ laNX_BOUNDARY(22);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -107967,7 +108126,7 @@ static const uint32_t lanx_105_words[] = {922139,252842787,9245470,168956938,169
 static const BenderNativeConstant lanx_105_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_105_mask[] = {0x01ffffffffffffff,0x3ff8007ff000ffe0,0x0000000000001c00};
+static const uint64_t lanx_105_mask[] = {0x01ffffffffffffff,0x3ff8007ff000ffe0,0x0000000000007c00};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -109370,11 +109529,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -110900,7 +111061,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 69);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(69);
   } }
 L70:;
@@ -111522,7 +111683,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 92);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(92);
   } }
 L93:;
@@ -112144,7 +112305,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 115);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(115);
   } }
 L116:;
@@ -112766,7 +112927,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 138);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(138);
   } }
 L139:;
@@ -112800,6 +112961,7 @@ laNX_BOUNDARY(143);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -113065,7 +113227,7 @@ static const uint32_t lanx_106_words[] = {527387,151784739,3280158,67898890,2350
 static const BenderNativeConstant lanx_106_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_106_mask[] = {0x00038007ffffffff};
+static const uint64_t lanx_106_mask[] = {0x000f8007ffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -113751,11 +113913,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -114730,7 +114894,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 47);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(47);
   } }
 L48:;
@@ -114764,6 +114928,7 @@ laNX_BOUNDARY(52);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -115029,7 +115194,7 @@ static const uint32_t lanx_107_words[] = {527387,151784739,1379614,67898890,2350
 static const BenderNativeConstant lanx_107_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_107_mask[] = {0x00000000001c7fff};
+static const uint64_t lanx_107_mask[] = {0x00000000007c7fff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -115506,11 +115671,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -115854,7 +116021,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 18);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(18);
   } }
 L19:;
@@ -115888,6 +116055,7 @@ laNX_BOUNDARY(23);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -116152,7 +116320,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_108_retired_overflow[44];
 static const uint32_t lanx_108_words[] = {922139,252842787,2691870,168956938,335942918,352654907,336008454,352655163,336073990,352655419,336139526,352655675,219288842,353114630,1053979,286595875,1645342,354032646,470490427,352394246,469769787,487989002,522067974,538705980,352459782,469769787,488054538,522067974,538705980,352525318,469769787,488120074,522067974,538705980,352590854,469769787,488185610,522067974,538705980,18158853,4294960924,17961477,4294956828,3};
 static const BenderNativeConstant lanx_108_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_108_mask[] = {0x000001ffffffffff};
+static const uint64_t lanx_108_mask[] = {0x000007ffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -116815,11 +116983,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -117213,7 +117383,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 23);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(23);
   } }
 L24:;
@@ -117277,7 +117447,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 28);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(28);
   } }
 L29:;
@@ -117341,7 +117511,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 33);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(33);
   } }
 L34:;
@@ -117405,7 +117575,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 38);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(38);
   } }
 L39:;
@@ -117439,6 +117609,7 @@ laNX_BOUNDARY(43);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -117703,7 +117874,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_109_retired_overflow[23];
 static const uint32_t lanx_109_words[] = {527387,151784739,1314078,67898890,235081478,251792955,118230794,252055558,659227,185536803,659742,251728390,301994811,252711942,335877435,353244170,336794886,353501244,17764101,4294964764,17566725,4294962204,3};
 static const BenderNativeConstant lanx_109_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_109_mask[] = {0x00000000000fffff};
+static const uint64_t lanx_109_mask[] = {0x00000000003fffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -118171,11 +118342,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -118431,7 +118604,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 17);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(17);
   } }
 L18:;
@@ -118465,6 +118638,7 @@ laNX_BOUNDARY(22);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -118734,7 +118908,7 @@ static const BenderNativeConstant lanx_110_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_110_mask[] = {0xffffffffffffc7f1,0xffffffffffffffff,0x00000000000fffff};
+static const uint64_t lanx_110_mask[] = {0xffffffffffffc7f1,0xffffffffffffffff,0x00000000003fffff};
 static BenderNativeStep lanx_110(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -118774,11 +118948,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -120773,6 +120949,7 @@ laNX_BOUNDARY(150);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -121037,7 +121214,7 @@ static const BenderNativeConstant lanx_111_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_111_mask[] = {0x000fffffffffff8f};
+static const uint64_t lanx_111_mask[] = {0x003fffffffffff8f};
 static BenderNativeStep lanx_111(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -121077,11 +121254,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -121746,6 +121925,7 @@ laNX_BOUNDARY(54);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -122010,7 +122190,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_112_retired_overflow[20];
 static const uint32_t lanx_112_words[] = {66603,50595107,1115422,263707,1835,101124131,722974,33949962,151063046,118098438,34015498,151063302,101387014,184551739,151650364,17237765,4294964508,17040389,4294962972,3};
 static const BenderNativeConstant lanx_112_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_112_mask[] = {0x000000000001ffff};
+static const uint64_t lanx_112_mask[] = {0x000000000007ffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -123053,11 +123233,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -123270,7 +123452,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 14);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(14);
   } }
 L15:;
@@ -123304,6 +123486,7 @@ laNX_BOUNDARY(19);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -123571,7 +123754,7 @@ static const BenderNativeConstant lanx_113_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_113_mask[] = {0x007ffffff1ff18fc};
+static const uint64_t lanx_113_mask[] = {0x01fffffff1ff18fc};
 static BenderNativeStep lanx_113(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -123611,11 +123794,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -124775,6 +124960,7 @@ laNX_BOUNDARY(57);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -125086,11 +125272,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -126425,6 +126613,7 @@ laNX_BOUNDARY(90);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -126689,7 +126878,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_116_retired_overflow[24];
 static const uint32_t lanx_116_words[] = {1579,1835,84346915,1312798,34015498,151063046,167774523,67570186,167971590,184551995,168365128,527390,168365383,199966,3627,540,69163,920347,540,68395,184944134,17237765,4294962204,1539};
 static const BenderNativeConstant lanx_116_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_116_mask[] = {0x00000000001fffff};
+static const uint64_t lanx_116_mask[] = {0x00000000007fffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -127102,11 +127291,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -127346,6 +127537,7 @@ laNX_BOUNDARY(23);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -127617,7 +127809,7 @@ static const BenderNativeConstant lanx_117_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_117_mask[] = {0x01ffffffffe3f1ff};
+static const uint64_t lanx_117_mask[] = {0x07ffffffffe3f3ff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -128176,11 +128368,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -129988,6 +130182,7 @@ laNX_BOUNDARY(59);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -130234,7 +130429,7 @@ static const BenderNativeConstant lanx_120_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_120_mask[] = {0xffc7ffffffc47c70,0x000000788fc7ff8f,0x0000000000000000};
+static const uint64_t lanx_120_mask[] = {0xffcfffffffcc7c70,0x000000789fcfff9f,0x0000000000000000};
 static BenderNativeStep lanx_120(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -130274,11 +130469,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -134158,6 +134355,7 @@ laNX_BOUNDARY(131);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -134453,7 +134651,7 @@ static const BenderNativeConstant lanx_124_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_124_mask[] = {0x000881e000001ff1,0x0000000000000003};
+static const uint64_t lanx_124_mask[] = {0x000881e000001ff1,0x0000000000000803};
 static BenderNativeStep lanx_124(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -134493,11 +134691,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -136478,6 +136678,7 @@ laNX_BOUNDARY(76);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -136750,11 +136951,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -137697,6 +137900,7 @@ laNX_BOUNDARY(22);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -138319,11 +138523,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -138517,6 +138723,7 @@ laNX_BOUNDARY(13);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -139167,11 +139374,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -139455,6 +139664,7 @@ laNX_BOUNDARY(14);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -139733,7 +139943,7 @@ static const BenderNativeConstant lanx_141_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_141_mask[] = {0xfffff007f8fff001,0x0000000001ffffff};
+static const uint64_t lanx_141_mask[] = {0xfffff007f9fff001,0x0000000007ffffff};
 static BenderNativeStep lanx_141(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -139773,11 +139983,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -143099,6 +143311,7 @@ laNX_BOUNDARY(91);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -143377,7 +143590,7 @@ static const BenderNativeConstant lanx_147_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_147_mask[] = {0xfff0000000ff0001,0x000000003fffffff};
+static const uint64_t lanx_147_mask[] = {0xfff0000000ff0001,0x00000000ffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -146874,11 +147087,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -148945,7 +149160,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 84);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(84);
   } }
 L85:;
@@ -148991,7 +149206,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 87);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(87);
   } }
 L88:;
@@ -149045,6 +149260,7 @@ laNX_BOUNDARY(96);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -149964,11 +150180,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -150574,6 +150792,7 @@ laNX_BOUNDARY(38);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -150851,7 +151070,7 @@ static const BenderNativeConstant lanx_152_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_152_mask[] = {0xffffffc7f8800001,0x00000000007fffff};
+static const uint64_t lanx_152_mask[] = {0xffffffc3f8800001,0x0000000001ffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -152953,11 +153172,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -155068,7 +155289,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 75);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(75);
   } }
 L76:;
@@ -155180,7 +155401,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 84);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(84);
   } }
 L85:;
@@ -155214,6 +155435,7 @@ laNX_BOUNDARY(89);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -155490,7 +155712,7 @@ static const BenderNativeConstant lanx_153_constants[] = {
 {BENDER_NUMBER,0.50000000011641532},
 {BENDER_NUMBER,2.3283065492957279e-10},
 {BENDER_NIL,0}};
-static const uint64_t lanx_153_mask[] = {0xffffffffffffffff,0x00000fffffffffff};
+static const uint64_t lanx_153_mask[] = {0xffffffffffffffff,0x00003fffffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -156975,11 +157197,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -157761,7 +157985,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 88);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(88);
   } }
 L89:;
@@ -157784,7 +158008,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 91);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(91);
   } }
 L92:;
@@ -157807,7 +158031,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 94);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(94);
   } }
 L95:;
@@ -157830,7 +158054,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 97);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(97);
   } }
 L98:;
@@ -157853,7 +158077,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 100);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(100);
   } }
 L101:;
@@ -157876,7 +158100,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 103);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(103);
   } }
 L104:;
@@ -157906,7 +158130,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 107);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(107);
   } }
 L108:;
@@ -157930,6 +158154,7 @@ laNX_BOUNDARY(110);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -158618,11 +158843,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -158747,7 +158974,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 6);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(6);
   } }
 L7:;
@@ -158771,6 +158998,7 @@ laNX_BOUNDARY(9);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -159044,7 +159272,7 @@ static const BenderNativeConstant lanx_160_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_160_mask[] = {0xffffffe3c7fffff1,0x000000000000003f};
+static const uint64_t lanx_160_mask[] = {0xffffffe3c7fffff1,0x00000000000000ff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -159723,11 +159951,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -161308,7 +161538,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 51);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(51);
   } }
 L52:;
@@ -161341,7 +161571,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 56);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(56);
   } }
 L57:;
@@ -161474,7 +161704,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 69);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(69);
   } }
 L70:;
@@ -161498,6 +161728,7 @@ laNX_BOUNDARY(72);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -161764,7 +161995,7 @@ static const BenderNativeConstant lanx_162_constants[] = {
 {BENDER_NUMBER,-0.49999998509883881},
 {BENDER_NUMBER,6755399441055744.0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_162_mask[] = {0x00000007ffffffff};
+static const uint64_t lanx_162_mask[] = {0x0000001fffffffff};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -162754,11 +162985,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -163123,7 +163356,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 31);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(31);
   } }
 L32:;
@@ -163139,7 +163372,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 33);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(33);
   } }
 L34:;
@@ -163169,6 +163402,7 @@ laNX_BOUNDARY(37);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -163480,11 +163714,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -165956,7 +166192,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 154);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(154);
   } }
 L155:;
@@ -165982,7 +166218,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 158);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(158);
   } }
 L159:;
@@ -165996,6 +166232,7 @@ laNX_BOUNDARY(159);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -166599,11 +166836,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -166736,7 +166975,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -166760,6 +166999,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -167520,11 +167760,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -167657,7 +167899,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 7);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(7);
   } }
 L8:;
@@ -167681,6 +167923,7 @@ laNX_BOUNDARY(10);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -167946,7 +168189,7 @@ static const BenderNativeConstant lanx_168_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_168_mask[] = {0x7ffc7c47c1c788f8,0x0000000000000000};
+static const uint64_t lanx_168_mask[] = {0x7ffc7c47c1df88f8,0x0000000000000000};
 static BenderNativeStep lanx_168(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -167986,11 +168229,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -169273,6 +169518,7 @@ laNX_BOUNDARY(69);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -169553,7 +169799,7 @@ static const BenderNativeConstant lanx_179_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_179_mask[] = {0x020c1000ffc00001,0x3fff1ffe08fc0e20,0x0000000000000000};
+static const uint64_t lanx_179_mask[] = {0x060c3001ffc00001,0xffff1ffe08fc0e20,0x0000000000000000};
 static BenderNativeStep lanx_179(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -169593,11 +169839,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -170616,7 +170864,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 23);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(23);
   } }
 L24:;
@@ -171216,7 +171464,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 45);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(45);
   } }
 L46:;
@@ -174025,6 +174273,7 @@ laNX_BOUNDARY(128);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -174326,11 +174575,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -174437,6 +174688,7 @@ laNX_BOUNDARY(8);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -174703,7 +174955,7 @@ static const BenderNativeConstant lanx_189_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_189_mask[] = {0x00000000000011e3};
+static const uint64_t lanx_189_mask[] = {0x00000000000071e3};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -175367,11 +175619,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -175582,7 +175836,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 10);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(10);
   } }
 L11:;
@@ -175719,6 +175973,7 @@ laNX_BOUNDARY(17); /* tcall: VM executes once */
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -175988,7 +176243,7 @@ static const BenderNativeConstant lanx_194_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_194_mask[] = {0x040fe08000000004,0x0000000000000000};
+static const uint64_t lanx_194_mask[] = {0x1c09e08000000004,0x0000000000000000};
 static BenderNativeStep lanx_194(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -176028,11 +176283,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -177866,7 +178123,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 58);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(58);
   } }
 L59:;
@@ -177992,6 +178249,7 @@ laNX_BOUNDARY(66);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -178264,7 +178522,7 @@ static const BenderNativeConstant lanx_220_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_220_mask[] = {0x3e3ffffff0000000,0x0000000000000000};
+static const uint64_t lanx_220_mask[] = {0x7e3ffffff0000000,0x0000000000000000};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -179929,11 +180187,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -182106,7 +182366,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 49);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(49);
   } }
 L50:;
@@ -182119,7 +182379,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 50);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(50);
   } }
 L51:;
@@ -182305,7 +182565,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 60);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(60);
   } }
 L61:;
@@ -182337,6 +182597,7 @@ laNX_BOUNDARY(65);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -182606,7 +182867,7 @@ static const BenderNativeConstant lanx_223_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_223_mask[] = {0xfff18fc471ffff1f,0x0000000000000003};
+static const uint64_t lanx_223_mask[] = {0xfff18fc4f1ffff1f,0x000000000000000f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -183716,11 +183977,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -184254,7 +184517,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 34);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(34);
   } }
 L35:;
@@ -184663,7 +184926,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 55);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(55);
   } }
 L56:;
@@ -184782,7 +185045,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 65);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(65);
   } }
 L66:;
@@ -184806,6 +185069,7 @@ laNX_BOUNDARY(68);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -185070,7 +185334,7 @@ static BENDER_THREAD_LOCAL uint8_t lanx_224_retired_overflow[69];
 static const uint32_t lanx_224_words[] = {151522826,235343622,3627,4139,17305861,286265891,1905182,1053467,269096020,1578014,152245514,352785926,319558971,5931,6187,152574243,923934,403642886,436411195,404101638,436345915,471538186,437720838,404101638,436608315,454368266,471670278,505022012,18356229,4294963740,387124540,387258378,403574278,17829893,4294959900,4139,17305861,286265891,1970718,1053467,269096020,1643550,152245514,352785926,319558971,319625019,236394504,353048330,404166410,5419,152377379,989214,353312518,353769990,520362811,436280379,471276810,488315910,471794748,436542267,520100923,471276810,488315910,471467324,18158853,4294963484,17829893,4294959644,4};
 static const BenderNativeConstant lanx_224_constants[] = {
 {BENDER_NIL,0}};
-static const uint64_t lanx_224_mask[] = {0xfffffe3ffffffe3f,0x0000000000000003};
+static const uint64_t lanx_224_mask[] = {0xfffffe3ffffffe3f,0x000000000000000f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -186436,11 +186700,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 laNX_ENTRY();
@@ -186909,7 +187175,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 27);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(27);
   } }
 L28:;
@@ -186932,7 +187198,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 30);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(30);
   } }
 L31:;
@@ -187331,7 +187597,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 58);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(58);
   } }
 L59:;
@@ -187418,7 +187684,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 63);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(63);
   } }
 L64:;
@@ -187452,6 +187718,7 @@ laNX_BOUNDARY(68);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -187687,7 +187954,7 @@ static const BenderNativeConstant lanx_227_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_227_mask[] = {0xe38ffc63f107f1e0,0x00000038ffe3e38f};
+static const uint64_t lanx_227_mask[] = {0xe39ffce7f307f3e0,0x00000079ffe3e39f};
 static BenderNativeStep lanx_227(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -187727,11 +187994,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -189368,6 +189637,7 @@ laNX_BOUNDARY(105);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -189639,7 +189909,7 @@ static const BenderNativeConstant lanx_229_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_229_mask[] = {0x0001ffffc470001f};
+static const uint64_t lanx_229_mask[] = {0x0007ffffc470001f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -192953,11 +193223,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -194406,7 +194678,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 44);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(44);
   } }
 L45:;
@@ -194450,6 +194722,7 @@ laNX_BOUNDARY(51);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -194724,7 +194997,7 @@ static const BenderNativeConstant lanx_230_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_230_mask[] = {0xffffc47800000007,0x000000000000001f};
+static const uint64_t lanx_230_mask[] = {0xffffc47800000007,0x000000000000003f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -198587,11 +198860,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -200383,7 +200658,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 60);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(60);
   } }
 L61:;
@@ -200433,7 +200708,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 63);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(63);
   } }
 L64:;
@@ -200484,6 +200759,7 @@ laNX_BOUNDARY(72);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -200754,7 +201030,7 @@ static const BenderNativeConstant lanx_232_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_232_mask[] = {0x000fffffc7f0000f};
+static const uint64_t lanx_232_mask[] = {0x003fffffc7f0000f};
 #if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)
 #ifndef laNXLS_OPAQUE
 #define laNXLS_OPAQUE(x) ({ double lanxls_o_ = (x); __asm__("" : "+w"(lanxls_o_)); lanxls_o_; })
@@ -201566,11 +201842,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -202142,7 +202420,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 32);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(32);
   } }
 L33:;
@@ -202315,7 +202593,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 51);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(51);
   } }
 L52:;
@@ -202496,6 +202774,7 @@ laNX_BOUNDARY(61);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -202770,7 +203049,7 @@ static const BenderNativeConstant lanx_233_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_233_mask[] = {0xc30fffff04000001,0x00000000000001ff};
+static const uint64_t lanx_233_mask[] = {0xc30fffff04000001,0x00000000000003ff};
 static BenderNativeStep lanx_233(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -202810,11 +203089,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -204747,6 +205028,7 @@ laNX_BOUNDARY(76);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK
@@ -205017,7 +205299,7 @@ static const BenderNativeConstant lanx_240_constants[] = {
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {((BenderType)BENDER_NATIVE_OPAQUE),0},
 {BENDER_NIL,0}};
-static const uint64_t lanx_240_mask[] = {0x00000ffffff00001};
+static const uint64_t lanx_240_mask[] = {0x00003ffffff00001};
 static BenderNativeStep lanx_240(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
 Bender *s = f->data + f->frame;
 BenderNativePollCache lanxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) lanxpc_;
@@ -205057,11 +205339,13 @@ uint64_t lanxl_edges_ = 0, lanxl_fallbacks_ = 0, lanxl_ops_ = 0, lanxl_vmexits_ 
 #define laNX_ARRAY_PUT bender_native_array_put_fast_probe
 #define laNX_BUFFER_PUT bender_native_buffer_put_fast_probe
 #define laNX_TABLE_PUT bender_native_table_put_fast_probe
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any_probe
 #define laNX_COMMIT_NONE , 0, 0
 #else
 #define laNX_ARRAY_PUT bender_native_array_put_inline
 #define laNX_BUFFER_PUT bender_native_buffer_put_inline
 #define laNX_TABLE_PUT bender_native_table_put_fast
+#define laNX_TABLE_PUT_ANY bender_native_table_put_fast_any
 #define laNX_COMMIT_NONE
 #endif
 const int lanxs3_ = bender_native_s3lite;
@@ -206457,7 +206741,7 @@ laNX_TICK();
   bender_native_set_pc_inline(f, d->bytecode + 43);
   if (!laNX_ARRAY_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
       !laNX_BUFFER_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE) &&
-      !laNX_TABLE_PUT(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
+      !laNX_TABLE_PUT_ANY(lanxds_, lanxkey_, lanxval_ laNX_COMMIT_NONE)) {
     laNX_BOUNDARY(43);
   } }
 L44:;
@@ -206481,6 +206765,7 @@ laNX_BOUNDARY(46);
 #undef laNX_ARRAY_PUT
 #undef laNX_BUFFER_PUT
 #undef laNX_TABLE_PUT
+#undef laNX_TABLE_PUT_ANY
 #undef laNX_ENTRY
 #undef laNX_EDGE
 #undef laNX_TICK

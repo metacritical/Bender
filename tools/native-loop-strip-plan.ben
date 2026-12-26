@@ -355,22 +355,27 @@
 # takes that kind instead of :seq/:arr, unless a call1 uses it (a tvec callee
 # is a real call, not the container fast path). Written without
 # gensym-producing macros: this module is loaded for every strip.
+(def extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
+
 (defn- typed-receivers [rows h l out]
   (def typed-at (dyn :native-typed-array-slots))
   (def typed (if typed-at (typed-at h) nil))
   (if (nil? typed) out
     (do
       (def called @{})
-      (var pc h)
-      (while (<= pc l)
-        (if (if (call-read? ((rows pc) :op)) true (= 'len ((rows pc) :op))) (put called (((rows pc) :args) 1) true))
-        (++ pc))
+      (if extra-tvec nil
+        (do
+          (var pc h)
+          (while (<= pc l)
+            (if (if (call-read? ((rows pc) :op)) true (= 'len ((rows pc) :op))) (put called (((rows pc) :args) 1) true))
+            (++ pc))))
       (def ks (keys out))
       (var i 0)
       (while (< i (length ks))
         (def s (ks i))
         (def k (typed s))
-        (if (if (if (= k :f64) true (= k :f32)) (nil? (called s)) false) (put out s k))
+        (def tk (if (= k :f64) true (if (= k :f32) true (if extra-tvec (= k :s32) false))))
+        (if (if tk (nil? (called s)) false) (put out s k))
         (++ i))
       out)))
 
@@ -491,18 +496,48 @@
   (each [s t] (pairs (solved :guards)) (note s t))
   (def recv @{})
   (each [s t] (pairs (solved :guards))
-    (if (if (recv/container? t) true (if (= t :f64) true (= t :f32))) (put recv s t)))
+    (if (if (recv/container? t) true (if (= t :f64) true (if (= t :f32) true (if extra-tvec (= t :s32) false))))
+      (put recv s t)))
   # AI-authored (Phase 3h step 7): a nest never takes typed (:f64/:f32
-  # tvec) receivers: its inner loops would run as scalar strip code instead
-  # of their own strips' vector kernels (tools/native-loop-strip-vector.ben).
-  # Record strips also leave mixed tvec regions to the boxed executor.
+  # tvec) receivers when an inner loop looks like a vectorizable kernel
+  # (native-loop-strip-vector.ben). Record strips still leave typed
+  # receivers to the boxed executor; :s32 and call/call1 nests run directly.
+  (defn- float-vec-inner? [ih il]
+    (var free true)
+    (var ipc ih)
+    (while (if free (<= ipc il) false)
+      (def iop ((rows ipc) :op))
+      (if (if (call-read? iop) true (= iop 'callk)) (set free false))
+      (if (if (= iop 'call) true (if (= iop 'tcall) true (= iop 'calli)))
+        (if (if (> ipc (+ ih 1)) (fma-site d rows (- ipc 2)) false) nil (set free false)))
+      (++ ipc))
+    free)
   (if (if (cx :records) false (if (empty? inner) (empty? extra) false)) nil
     (do (def rks (values recv))
+        (var has-float false)
         (var ri 0)
         (while (< ri (length rks))
-          (check (if (= :f64 (rks ri)) false (not= :f32 (rks ri)))
-                 (if (cx :records) :typed-record-strip :typed-nest))
-          (++ ri))))
+          (if (if (= :f64 (rks ri)) true (= :f32 (rks ri))) (set has-float true))
+          (++ ri))
+        (if (cx :records)
+          (if (if has-float true (if extra-tvec (cfg/contains? rks :s32) false))
+            (error :typed-record-strip))
+          (if (if extra-tvec has-float true)
+            (if extra-tvec
+              (if has-float
+                (do
+                  (def ihs (keys inner))
+                  (var ii 0)
+                  (while (< ii (length ihs))
+                    (def ih (ihs ii))
+                    (if (float-vec-inner? ih (inner ih)) (error :typed-nest))
+                    (++ ii)))
+                nil)
+              (do
+                (var ri2 0)
+                (while (< ri2 (length rks))
+                  (check (if (= :f64 (rks ri2)) false (not= :f32 (rks ri2))) :typed-nest)
+                  (++ ri2))))))))
   # Slots a container read or move writes have container locals whether
   # or not guarded; :cread (read PC -> kind) and :cmove (move PCs).
   (def ct (cx :ct))

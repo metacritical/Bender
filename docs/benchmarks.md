@@ -76,6 +76,35 @@ The separate [SBCL/Clang code-generation audit](../bench/results/spectral-codege
 and [two-observation AOT PGO experiment](../bench/results/spectral-warmup-pgo/README.md)
 document which changes actually affected execution.
 
+## 26 December 2026: native hotpath optimizations (Benchmarks Game)
+
+A separate **3-arm screen** (`bender-native`, `c`, `rust`) was run at
+`67ab761df` (the same four native-hotpath commits `76c8df9e5..d3b37e4f5` plus
+regenerated `linalg_native_gen.c`, rebased onto `master` `000b7f623` as
+`711c73944..63d620748`). Five interleaved pairs per program; all 12/12
+attempts per program were load-flagged because external benchmark work was
+active on other cores. Deterministic `/usr/bin/time -l` instruction counts
+cover all nine canonical programs plus the three `-tvec` variants.
+
+| Program | Bender wall (s) | C wall (s) | Bender / C (95% CI) | Bender instrs (B) | C instrs (B) |
+|---|---:|---:|---:|---:|---:|
+| `revcomp` | 0.134 | 0.184 | 0.730 [0.715, 0.984] | 3.009 (1.23x C) | 2.450 |
+| `regex-redux` | 1.104 | 1.377 | 0.803 [0.796, 0.808] | 18.884 (0.96x C) | 19.685 |
+| `spectralnorm` | 1.322 | 1.157 | 1.140 [1.137, 1.146] | 4.121 (3.39x C) | 1.214 |
+| `mandelbrot` | 0.294 | 0.187 | 1.573 [1.554, 1.646] | 3.938 (4.12x C) | 0.956 |
+| `binary-trees` | 0.777 | 0.241 | 3.219 [3.033, 3.319] | 12.401 (2.46x C) | 5.049 |
+| `fannkuch` | 0.621 | 0.184 | 3.341 [3.314, 3.454] | 10.861 (9.67x C) | 1.123 |
+| `nbody` | 0.826 | 0.241 | 3.469 [3.260, 3.503] | 17.212 (7.12x C) | 2.418 |
+| `fasta` | 0.944 | 0.132 | 7.126 [7.048, 7.407] | 16.596 (64.82x C) | 0.256 |
+| `k-nucleotide` | 1.699 | 0.237 | 7.165 [7.005, 7.511] | 30.578 (10.89x C) | 2.807 |
+
+Geometric mean across all nine programs: Bender **`2.327x` C**, Rust
+`0.689x` C. Track 4 also cut `k-nucleotide 400000` VM exits from `4,000,107`
+to `108` (`31.72B -> 30.60B` instrs) and `fannkuch-tvec 10` from `187.67B`
+(`off`) / `16.11B` (Track 3 alone) to `13.15B` instrs (`13.136B` in the
+cross-language run).
+[Full report, `-tvec` counts, remaining gaps, and reproduction commands](../bench/results/native-hotpaths-67ab761df/README.md).
+
 ## Current comparison panels
 
 For new CPU reports, use the [Natalie and ClojureNative recipe](../bench/micro/ruby-native/README.md)
@@ -84,6 +113,7 @@ nine Benchmarks Game programs, and the five Ruby compiler blog workloads.
 
 | Report | What is included |
 |---|---|
+| [26 Dec 2026: native hotpath optimizations (Benchmarks Game)](../bench/results/native-hotpaths-67ab761df/README.md) | Separate 3-arm (`bender-native`, C, Rust) 5-pair load-caveated screen at `67ab761df` (rebased as `63d620748`), plus deterministic `/usr/bin/time -l` instruction counts including `-tvec` variants, `k-nucleotide`/`fannkuch-tvec` Track 4 deltas, and remaining `fasta` hotpath analysis. |
 | [18 Dec 2026: fresh million-hop wave at the 128-byte GC pace](../bench/results/wave-refresh-ccdb102e0/README.md) · [per-launch CSV](../bench/results/wave-refresh-ccdb102e0/milliseconds.csv) | Five rotated, exact-output launches each for eleven modes: Bender fibers and actors, Go, Erlang, Rust/Tokio, Python asyncio and Ruby. Separate spawn, handoff, whole process, and offline-build times. The earlier [96-byte baseline](../bench/results/wave-refresh-534d1a714/README.md) is retained for the GC comparison. |
 | [18 Dec 2026: CPU comparison and Apple matrix hardware](../bench/results/cpu-refresh-ccdb102e0/README.md) · [CSV](../bench/results/cpu-refresh-ccdb102e0/milliseconds.csv) · [notes](../bench/results/cpu-refresh-ccdb102e0/NOTES.md) | Warm microbenchmarks, extended workloads, and the Benchmarks Game at `ccdb102e0`. Bender source loop-off/on and verified native AOT versus Julia, C, Rust, and SBCL. Metal/MPS timings have separate resident and transfer-inclusive rows; ANE was not run. All Game blocks were load-flagged. |
 | [17 Dec 2026: loop-JIT comparison](../bench/results/hot-loop-ef017bec6/README.md) · [CSV](../bench/results/hot-loop-ef017bec6/milliseconds.csv) | Previous CPU panel at `766ed4f10`/`590193fc0`, retained for the loop-JIT coverage history. |

@@ -76,11 +76,14 @@
 # re-proves the live callee by function pointer (and string/format's format
 # by content) at every call; anything else falls through unchanged. Other
 # sites emit nothing, so they pay no test.
+(def- extra-leaf (not= "0" (os/getenv "BENDER_NATIVE_EXTRA_LEAF")))
 (def- leaf-names
   {"string/format" true "buffer/format" true "scan-number" true
    "math/rng-uniform" true "math/rng-int" true
+   "string/slice" extra-leaf
+   "buffer/push-byte" extra-leaf
    "ffi/write" (not= "0" (os/getenv "BENDER_NATIVE_FFI_WRITE_LEAF"))})
-(defn- leaf-site? [d k c]
+(defn- leaf-cfunction-name [d k c]
   (def bc (d :bytecode))
   (def prev (if (> k 0) (get bc (- k 1)) nil))
   (def consts (if (d :constants) (d :constants) []))
@@ -89,10 +92,13 @@
       (if (cfunction? v)
         (let [nm (string v)]
           (if (string/has-prefix? "<cfunction " nm)
-            (if (get leaf-names (string/slice nm 11 -2)) true false)
-            false))
-        false))
-    false))
+            (string/slice nm 11 -2)
+            nil))
+        nil))
+    nil))
+(defn- leaf-site? [d k c]
+  (let [nm (leaf-cfunction-name d k c)]
+    (if nm (if (get leaf-names nm) true false) false)))
 
 (defn- emit-leaf-cfun [out k a fused]
   (def ks (string k))
@@ -312,6 +318,17 @@
       (if s4b-on (do (out "    if (nxfn_) {") (emit-pure-cfun out k a "nxfn_" argv) (out "    }")) nil)
       (out "    break; }")
       (out "  case BENDER_CFUNCTION: {")
+      (if (if extra-leaf (if (not fused) (= "buffer/push-byte" (leaf-cfunction-name d k c)) false) false)
+        (do
+          (out "    { uint8_t nxbyte_ = 0;")
+          (out "      if (f->stacktop <= f->maxstack && bender_native_buffer_push_byte_ready(nxcallee_, nxargc_, " argv ", &nxbyte_)) {")
+          (out "        if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+          (out "        Bender nxret_ = bender_native_buffer_push_byte_commit(nxargc_, " argv ", nxbyte_);")
+          (out "        s[" (string a) "] = nxret_;")
+          (out "        f->stacktop = f->stackstart;")
+          (out "        goto L" (string (+ k 1)) ";")
+          (out "      } }"))
+        nil)
       # AI-authored (Phase 3e): a leaf core C function site tries its own
       # path first; its callee can never be buffer/push-string or a pure
       # math function (distinct function pointers), so order is free.
@@ -424,8 +441,9 @@
       (out "    }")
       (out "    break; }")
       (if (record-lower/enabled?)
-        (record-lower/callable out k a argv0 tvec-lower/enabled)
-        (tvec-lower/callable out k a argv0))
+        (record-lower/callable out k a argv0 tvec-lower/enabled
+                               (tvec-lower/callable-cond k c argv0 "nxrc_"))
+        (tvec-lower/callable out k a argv0 c))
       (out "  default: break;")
       (out "  }")
       (out "  if (nxfn_) {")

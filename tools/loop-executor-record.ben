@@ -155,10 +155,11 @@
 # Callable records, (n :field): the call ladder's abstract arm. With the
 # typed-vector lowering on too, one arm serves both (a C switch has one
 # BENDER_ABSTRACT case).
-(defn callable [out k a argv0 tvec-enabled]
+(defn callable [out k a argv0 tvec-enabled &opt extra-cond]
   (out "  case BENDER_ABSTRACT: {")
   (out "    Bender nxrc_; if (nxargc_ == 1 && (bender_record_native_get(nxcallee_, " argv0 ", &nxrc_)"
-       (if tvec-enabled (string " || tv_inline_get(nxcallee_, " argv0 ", &nxrc_)") "") ")) {")
+       (if extra-cond (string " || " extra-cond)
+         (if tvec-enabled (string " || tv_inline_get(nxcallee_, " argv0 ", &nxrc_)") "")) ")) {")
   (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
   (out "      s[" (string a) "] = nxrc_; f->stacktop = f->stackstart; goto L" (string (+ k 1)) "; }")
   (out "    break; }"))

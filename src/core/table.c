@@ -348,11 +348,14 @@ BENDER_HOT BENDER_API int bender_native_container_call_fast(Bender callee, int32
     }
 }
 
-/* Native-executor table write fast path for an already-present,
- * primitive key. bender_table_put's existing-key branch is just a value
- * store plus both generational barriers; insertion (which may rehash and
- * allocate) and nil removal stay in the VM. */
-static int native_table_put_fast_impl(Bender ds, Bender key, Bender value
+/* Native-executor table write fast path. When `allow_insert_remove` is 0,
+ * only already-present primitive keys are mutated (keeping existing puti and
+ * commit-probe contracts). When `allow_insert_remove` is 1, AI-authored
+ * widening handles nil removal and non-rehashing insertions of callback-free
+ * keys on heap tables without leaving to the VM; rehash and stack tables
+ * still fall back to JOP_PUT so VM collection pacing stays exact. */
+static int native_table_put_fast_impl(Bender ds, Bender key, Bender value,
+        int allow_insert_remove
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
         , BenderNativeCommitHook commit, void *context
 #endif
@@ -378,22 +381,48 @@ static int native_table_put_fast_impl(Bender ds, Bender key, Bender value
 #endif
         return 1;
     }
-    if (bender_checktype(value, BENDER_NIL)) return 0;
-    switch (bender_type(key)) {
-        case BENDER_NUMBER:
-        case BENDER_BOOLEAN:
-        case BENDER_STRING:
-        case BENDER_SYMBOL:
-        case BENDER_KEYWORD:
-            break;
-        default:
-            return 0;
-    }
     {
         BenderTable *t = bender_unwrap_table(ds);
+        if (allow_insert_remove) {
+            if (t->gc.flags & BENDER_TABLE_FLAG_STACK) return 0;
+            if (!bender_key_probe_callback_free(key)) return 0;
+            if (bender_checktype(value, BENDER_NIL)) {
+                bender_table_remove(t, key);
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+                if (commit) commit(context);
+#endif
+                return 1;
+            }
+        } else {
+            if (bender_checktype(value, BENDER_NIL)) return 0;
+            switch (bender_type(key)) {
+                case BENDER_NUMBER:
+                case BENDER_BOOLEAN:
+                case BENDER_STRING:
+                case BENDER_SYMBOL:
+                case BENDER_KEYWORD:
+                    break;
+                default:
+                    return 0;
+            }
+        }
         BenderKV *bucket = bender_table_find(t, key);
-        if (NULL == bucket || bender_checktype(bucket->key, BENDER_NIL)) return 0;
+        if (NULL != bucket && !bender_checktype(bucket->key, BENDER_NIL)) {
+            bucket->value = value;
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+            if (commit) commit(context);
+#endif
+            bender_gc_barrier_table(t, key);
+            bender_gc_barrier_table(t, value);
+            return 1;
+        }
+        if (!allow_insert_remove) return 0;
+        if (NULL == bucket || 2 * (t->count + t->deleted + 1) > t->capacity) return 0;
+        if (bender_checktype(bucket->value, BENDER_BOOLEAN))
+            --t->deleted;
+        bucket->key = key;
         bucket->value = value;
+        ++t->count;
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
         if (commit) commit(context);
 #endif
@@ -405,15 +434,27 @@ static int native_table_put_fast_impl(Bender ds, Bender key, Bender value
 
 BENDER_API int bender_native_table_put_fast(Bender ds, Bender key, Bender value) {
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
-    return native_table_put_fast_impl(ds, key, value, NULL, NULL);
+    return native_table_put_fast_impl(ds, key, value, 0, NULL, NULL);
 #else
-    return native_table_put_fast_impl(ds, key, value);
+    return native_table_put_fast_impl(ds, key, value, 0);
+#endif
+}
+
+BENDER_API int bender_native_table_put_fast_any(Bender ds, Bender key, Bender value) {
+#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
+    return native_table_put_fast_impl(ds, key, value, 1, NULL, NULL);
+#else
+    return native_table_put_fast_impl(ds, key, value, 1);
 #endif
 }
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
 BENDER_API int bender_native_table_put_fast_probe(Bender ds, Bender key, Bender value,
         BenderNativeCommitHook commit, void *context) {
-    return native_table_put_fast_impl(ds, key, value, commit, context);
+    return native_table_put_fast_impl(ds, key, value, 0, commit, context);
+}
+BENDER_API int bender_native_table_put_fast_any_probe(Bender ds, Bender key, Bender value,
+        BenderNativeCommitHook commit, void *context) {
+    return native_table_put_fast_impl(ds, key, value, 1, commit, context);
 }
 #endif
 

@@ -72,7 +72,8 @@
            (require (string (if (empty? slashes) "./" (string/slice strip-source 0 (+ (last slashes) 1)))
                             file)))))
   (((typed-envs file) sym) :value))
-(defn- typed-kind? [k] (if (= k :f64) true (= k :f32)))
+(def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
+(defn- typed-kind? [k] (if (= k :f64) true (if (= k :f32) true (if extra-tvec (= k :s32) false))))
 # AI-authored: a speculative twin pays entry guards and keeps int64 shadows
 # of its header candidates in step with their doubles (a conversion per
 # update). It is emitted only when a speculative fact reaches an op whose

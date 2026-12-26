@@ -1,0 +1,127 @@
+# AI-authored regression test for Track 4A: preserving native region_mask entry
+# bits after continuation/inline calls when the loop ends with `jmp -k; ret`
+# (`BENDER_NATIVE_JMP_RUN` in tools/loop-executor-plan.ben).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp-root (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                      "/bender-native-jmp-run-" (os/getpid)))
+(os/execute ["/bin/rm" "-rf" tmp-root] :p)
+(os/mkdir tmp-root)
+
+(def src (string tmp-root "/app.ben"))
+(spit src `
+(defn accum-step [t key delta]
+  (def prev (get t key))
+  (def next-v (+ (if prev prev 0) delta))
+  (put t key next-v)
+  next-v)
+
+(defn loop-ending-in-call [n]
+  (def t (table/new 16))
+  (def a (+ n 1))
+  (def b (+ n 2))
+  (def c (+ n 3))
+  (def lim (- (+ a b c) (+ (* 2 n) 6)))
+  (var i 0)
+  (while (< i lim)
+    (def k (% i 7))
+    (accum-step t k i)
+    (++ i))
+  t)
+
+(defn loop-branch-err [n bad]
+  (def t (table/new 8))
+  (var i 0)
+  (while (< i n)
+    (when (and bad (= i 5)) (error "boom"))
+    (accum-step t (% i 4) i)
+    (++ i))
+  (get t 2))
+
+(defn cap [f]
+  (try [true (f)] ([err] [false (string err)])))
+
+(defn run-all []
+  [(loop-ending-in-call 4000)
+   (loop-branch-err 10 false)
+   (cap |(loop-branch-err 10 true))])
+
+(print "jmp-run=" (string/format "%j" (run-all)))
+`)
+
+(def env-on (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(def env-off (merge @{} env-on {"BENDER_NATIVE_JMP_RUN" "0"}))
+(def env-deopt (merge @{} env-on {"BENDER_NATIVE_FORCE_DEOPT" "1"}))
+
+(def gen-on (string tmp-root "/gen-on"))
+(def gen-off (string tmp-root "/gen-off"))
+(assert (= 0 (os/execute ["./build/bender" "tools/callgraph.ben" src
+                          "--emit-native-lib" gen-on] :e env-on))
+        "callgraph emit with BENDER_NATIVE_JMP_RUN=1 succeeds")
+(assert (= 0 (os/execute ["./build/bender" "tools/callgraph.ben" src
+                          "--emit-native-lib" gen-off] :e env-off))
+        "callgraph emit with BENDER_NATIVE_JMP_RUN=0 succeeds")
+
+(defn extract-mask [c-text fn-id]
+  (def pat (string "static const uint64_t nx_" fn-id "_mask[] = {"))
+  (def i (string/find pat c-text))
+  (assert i (string "missing mask for nx_" fn-id))
+  (def start (+ i (length pat)))
+  (def end (string/find "};" c-text start))
+  (string/slice c-text start end))
+
+(def c-on (string (slurp (string gen-on "/native.c"))))
+(def c-off (string (slurp (string gen-off "/native.c"))))
+# loop-ending-in-call returns from accum-step immediately before (++ i); jmp -k; ret,
+# so BENDER_NATIVE_JMP_RUN=1 admits more post-call entry bits in its mask.
+(assert (not= (extract-mask c-on 2) (extract-mask c-off 2))
+        "BENDER_NATIVE_JMP_RUN admits post-call backedge tail bit in loop-ending-in-call")
+
+(defn run-capture [cmd e]
+  (def p (os/spawn cmd :pe (merge @{} e {:out :pipe :err :pipe})))
+  (def [code out err] (ev/gather (os/proc-wait p) (ev/read (p :out) :all) (ev/read (p :err) :all)))
+  [code (string out) (string err)])
+
+(def [vm-code vm-out vm-err] (run-capture ["./build/bender" src] env-on))
+(assert (= 0 vm-code) (string "VM oracle failed: " vm-err))
+
+(def bin (string tmp-root "/app-native"))
+(assert (= 0 (os/execute ["./build/bender" "--aot" src "--native"
+                          "--native-telemetry" "--no-auto-pgo" "-o" bin] :e env-on))
+        "AOT native build succeeds")
+
+(def wp (string tmp-root "/work-profile.json"))
+(def [nat-code nat-out nat-err] (run-capture [bin "--work-profile" wp] env-on))
+(assert (= 0 nat-code) (string "native binary failed: " nat-err))
+
+(def [deopt-code deopt-out deopt-err] (run-capture [bin] env-deopt))
+(assert (= 0 deopt-code) (string "force-deopt run failed: " deopt-err))
+
+(defn body-lines [s]
+  (string/join
+    (filter |(not (string/has-prefix? "native_init:" $)) (string/split "\n" s))
+    "\n"))
+(assert (= (body-lines vm-out) (body-lines nat-out))
+        "native output matches VM byte-for-byte")
+(assert (= (body-lines vm-out) (body-lines deopt-out))
+        "force-deopt output matches VM byte-for-byte")
+
+(when (nil? (string/find "WITHOUT BENDER_NATIVE_EXECUTORS" nat-err))
+  (def prof-str (string (slurp wp)))
+  (def idx (string/find `"name":"loop-ending-in-call"` prof-str))
+  (assert idx "missing telemetry row for loop-ending-in-call")
+  (def line-end (or (string/find "\n" prof-str idx) (length prof-str)))
+  (def row (string/slice prof-str idx line-end))
+  (defn field [k]
+    (def p (string `"` k `":`))
+    (def i (string/find p row))
+    (assert i (string "missing telemetry field " k " in " row))
+    (def a (string/slice row (+ i (length p))))
+    (scan-number (string/slice a 0 (or (string/find "," a) (string/find "}" a)))))
+  (assert (<= (field "entries") 4) (string "loop-ending-in-call re-entered unexpectedly: " row))
+  (assert (<= (field "vm_exits") 1) (string "loop-ending-in-call exited unexpectedly: " row))
+  (assert (>= (field "chained_calls") 4000) (string "expected 4000 chained calls: " row)))
+
+(os/execute ["/bin/rm" "-rf" tmp-root] :p)
+(end-suite)

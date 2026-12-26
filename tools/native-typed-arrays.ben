@@ -19,8 +19,16 @@
 # (flow-insensitive; a parameter's entry value counts as a definition).
 (import ./native-tvec-decode :as dec)
 
-(def hint-kinds {:f64-array :f64 :f32-array :f32})
-(def constructor-kinds {"double-array" :f64 "float-array" :f32})
+(def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
+(def hint-kinds
+  (if extra-tvec
+    {:f64-array :f64 :double-array :f64 :f32-array :f32 :float-array :f32
+     :s32-array :s32 :int-array :s32}
+    {:f64-array :f64 :f32-array :f32}))
+(def constructor-kinds
+  (if extra-tvec
+    {"double-array" :f64 "float-array" :f32 "int-array" :s32}
+    {"double-array" :f64 "float-array" :f32}))
 
 (defn- param-hints [h]
   (def out @[])
@@ -41,8 +49,11 @@
   (if ok rows nil))
 
 (defn- push-args [rows pc]
-  # Slots pushed for the call at pc (push/push2/push3 since the previous
-  # call); nil when the arguments cannot be read (pusha, a jump target).
+  # [push-pc slot] pairs pushed for the call at pc (push/push2/push3 since
+  # the previous call); nil when the arguments cannot be read (pusha, jump).
+  # Tracking each argument's push PC avoids reading clobbered values when the
+  # compiler reuses a push source register (e.g. to load the callee right
+  # before `call`).
   (def args @[])
   (var k (- pc 1))
   (var done false)
@@ -50,9 +61,14 @@
   (while (and (not done) (>= k 0))
     (def op ((rows k) :op))
     (case op
-      'push (array/insert args 0 #@((rows k) :args))
-      'push2 (array/insert args 0 #@((rows k) :args))
-      'push3 (array/insert args 0 #@((rows k) :args))
+      'push (each s ((rows k) :args) (array/insert args 0 [k s]))
+      'push2 (let [[a b] ((rows k) :args)]
+               (array/insert args 0 [k b])
+               (array/insert args 0 [k a]))
+      'push3 (let [[a b c] ((rows k) :args)]
+               (array/insert args 0 [k c])
+               (array/insert args 0 [k b])
+               (array/insert args 0 [k a]))
       'pusha (do (set ok false) (set done true))
       (if (or (= op 'call) (= op 'tcall) (= op 'call1) (= op 'callk) (= op 'calli))
         (set done true)))
@@ -72,6 +88,47 @@
   (def params (map (fn [h] (array/slice h)) hinted-params))
   (def rets (array/slice hinted-rets))
   (def kinds (array/new-filled n nil))
+  # AI-authored: resolve closure parent links via callgraph's pre-order def
+  # tree and track immutable upvalue slots so module-level `def` typed
+  # vectors (read via `ldu`) propagate their element kind into callees.
+  (def parent @{})
+  (defn mark-children [pid]
+    (def kids (or (get-in defs [pid :d :defs]) []))
+    (var cid (+ pid 1))
+    (var sz 1)
+    (var ki 0)
+    (while (and (< ki (length kids)) (< cid n))
+      (put parent cid pid)
+      (def csz (mark-children cid))
+      (+= cid csz)
+      (+= sz csz)
+      (++ ki))
+    sz)
+  (var rid 0)
+  (while (< rid n) (+= rid (mark-children rid)))
+  (defn resolve-up [id e u]
+    (var cur-id id)
+    (var cur-e e)
+    (var owner nil)
+    (var steps 0)
+    (while (and (nil? owner) (< steps 32))
+      (++ steps)
+      (def pid (parent cur-id))
+      (when (nil? pid) (break))
+      (def envs (or (get-in defs [cur-id :d :environments]) []))
+      (def link (get envs cur-e))
+      (if (and link (>= link 0))
+        (do (set cur-id pid) (set cur-e link))
+        (set owner [pid u])))
+    owner)
+  (def mutated-env @{})
+  (when extra-tvec
+    (for id 0 n
+      (each r (or (rows id) [])
+        (when (= (r :op) 'setu)
+          (def o (resolve-up id ((r :args) 1) ((r :args) 2)))
+          (when o (put mutated-env o true))))))
+  (var env-kinds @{})
   (defn callee-name [id pc]
     (var nm nil)
     (each m extern-maps (if (nil? nm) (set nm (get (get m id) pc))))
@@ -102,6 +159,9 @@
             (each s (r :defs)
               (def k (case op
                        'movn (st ((r :uses) 0))
+                       'ldu (when extra-tvec
+                              (def o (resolve-up id ((r :args) 1) ((r :args) 2)))
+                              (if (and o (nil? (mutated-env o))) (env-kinds o) nil))
                        'call (call-kind id (r :pc))
                        'call1 (call-kind id (r :pc))
                        'callk (call-kind id (r :pc))
@@ -138,12 +198,13 @@
           (def tid (get (get call-map id) pc))
           (when tid
             # callk/calli take a constant/immediate argument: no kind.
-            (def args (if (= op 'call1) [((r :args) 2)]
+            (def args (if (= op 'call1) [[pc ((r :args) 2)]]
                         (if (or (= op 'call) (= op 'tcall)) (push-args rs pc) nil)))
             (if args
               (for i 0 (length args)
                 (def t (seen-args tid))
-                (def ak (get (k pc) (args i)))
+                (def [apc aslot] (args i))
+                (def ak (get (k apc) aslot))
                 (put t i (if (has-key? t i) (if (= (t i) ak) ak nil) ak)))
               (put (seen-args tid) :opaque true)))
           (def rv (case op 'ret (get (k pc) ((r :args) 0)) 'retn nil 'tcall (if tid (rets tid) nil) :skip))
@@ -160,7 +221,28 @@
       (for i 0 arity
         (if (nil? (get np i))
           (put np i (if (or (t :opaque) (not (has-key? t i))) nil (t i)))))
-      (unless (deep= np (params tid)) (put params tid np) (set changed true))))
+      (unless (deep= np (params tid)) (put params tid np) (set changed true)))
+    (when extra-tvec
+      (def next-env @{})
+      (for oid 0 n
+        (def rs (rows oid))
+        (def kmap (kinds oid))
+        (when (and rs kmap)
+          (def obs @{})
+          (each r rs
+            (when (or (= (r :op) 'ret) (= (r :op) 'retn) (= (r :op) 'tcall))
+              (def st (kmap (r :pc)))
+              (when st
+                (eachp [s kv] st
+                  (when kv
+                    (def prev (obs s))
+                    (put obs s (if (nil? prev) kv (if (= prev kv) kv :bad))))))))
+          (eachp [s kv] obs
+            (when (and kv (not= kv :bad) (nil? (mutated-env [oid s])))
+              (put next-env [oid s] kv)))))
+      (unless (deep= next-env env-kinds)
+        (set env-kinds next-env)
+        (set changed true))))
   (def out @{})
   (def log (= "1" (os/getenv "BENDER_NATIVE_LOOP_STRIP_LOG")))
   (for id 0 n
