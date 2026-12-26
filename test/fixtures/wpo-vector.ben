@@ -1,0 +1,83 @@
+# AI-authored numerical parity fixture for typed-vector loop strips.
+# Run directly in the VM or compile with --aot --native --no-auto-pgo.
+# Exact expected stdout lines are in test/suite-wpo-vector.ben.
+
+(def- weights (double-array [1.5 -2.0 3.25 0.5]))
+
+(defn- make-scan [offset-values]
+  (def offsets (float-array offset-values))
+  (defn wpo-captured-triangle []
+    # Read the module and factory captures before entering the nest.
+    (def x weights)
+    (def y offsets)
+    (var total 0.0)
+    (var i 0)
+    (while (< i (length x))
+      (for j 0 (+ i 1)
+        (+= total (* (x j) (y i))))
+      (++ i))
+    total)
+  wpo-captured-triangle)
+
+(defn- wpo-shift-add! {:hint {:params [:s32-array :s32-array]}} [dst src]
+  (var written-sum 0)
+  (var i 1)
+  (while (< i (length dst))
+    (put dst i (- (src (- i 1)) (* 2 i)))
+    (+= written-sum (dst i))
+    (++ i))
+  written-sum)
+
+(defn wpo-slot-reuse [make-fallback]
+  (var total 0.0)
+  (do
+    (def v (double-array [1.5 -2.0 4.25]))
+    (var i 0)
+    (while (< i (length v))
+      (+= total (v i))
+      (++ i)))
+  (do
+    # The compiler can reuse the first loop's receiver slot here. The
+    # callback can return either an ordinary array or a different tvec kind.
+    (def v (make-fallback))
+    (var i 0)
+    (while (< i (length v))
+      (put v i (+ (v i) i))
+      (+= total (* (+ i 1) (v i)))
+      (++ i))
+    [total (v 0) (v 1) (v 2)]))
+
+(defn- wpo-halve! {:hint {:params [:s32-array]}} [v]
+  (var i 0)
+  (while (< i (length v))
+    (put v i (/ (v i) 2))
+    (++ i)))
+
+(defn report []
+  (def scan-a (make-scan [0.5 2.0 -1.25 4.0]))
+  (def scan-b (make-scan [2.0 -1.0 0.5 -0.5]))
+  (def captured [(scan-a) (scan-b) (scan-a)])
+  (def src (int-array [7 -3 4 0]))
+  (def dst (int-array [10 20 30 40]))
+  (def distinct-sum (wpo-shift-add! dst src))
+  (def separate [distinct-sum [(dst 0) (dst 1) (dst 2) (dst 3)]
+                              [(src 0) (src 1) (src 2) (src 3)]])
+  (def alias-sum (wpo-shift-add! src src))
+  (def aliased [alias-sum [(src 0) (src 1) (src 2) (src 3)]])
+  (def reused-array (wpo-slot-reuse (fn [] @[8 -3 2])))
+  (def reused-f32 (wpo-slot-reuse (fn [] (float-array [-1.25 0.5 4.5]))))
+  (def integers (int-array [8 -6 5 12]))
+  (def [stored?] (protect (wpo-halve! integers)))
+  (def doubles (double-array [8.0 -6.0 5.0 12.0]))
+  (wpo-halve! doubles)
+  [(string/format "captured %j" captured)
+   (string/format "distinct %j" separate)
+   (string/format "aliased %j" aliased)
+   (string/format "reused-array %j" reused-array)
+   (string/format "reused-f32 %j" reused-f32)
+   (string/format "s32-store %j" [stored? (integers 0) (integers 1) (integers 2) (integers 3)])
+   (string/format "f64-fallback %j" [(doubles 0) (doubles 1) (doubles 2) (doubles 3)])])
+
+(defn main [&]
+  (each line (report)
+    (print line)))

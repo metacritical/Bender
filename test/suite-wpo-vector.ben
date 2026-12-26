@@ -1,0 +1,29 @@
+# AI-authored regressions for captured and reused typed-vector receivers.
+(import ./helper :prefix "" :exit true)
+(import ./fixtures/wpo-vector :as fixture)
+(start-suite)
+
+# Each entry is one exact stdout line from the standalone fixture. In the
+# alias case, later reads must see earlier stores. The s32 failure commits
+# the first two stores once and stops at the first fractional value.
+(def expected
+  ["captured (9.3125 3.25 9.3125)"
+   "distinct (-4 (10 5 -7 -2) (7 -3 4 0))"
+   "aliased (1 (7 5 1 -5))"
+   "reused-array (19.75 8 -2 4)"
+   "reused-f32 (25 -1.25 1.5 6.5)"
+   "s32-store (false 4 -3 5 12)"
+   "f64-fallback (4 -3 2.5 6)"])
+
+(def receiver-slots
+  (map last (filter |(= 'len ($ 0)) (disasm fixture/wpo-slot-reuse :bytecode))))
+(assert (and (= 2 (length receiver-slots)) (= (receiver-slots 0) (receiver-slots 1)))
+        "typed and fallback loops use the same receiver slot")
+
+(def actual (fixture/report))
+(assert (= (length expected) (length actual)) "fixture output line count")
+(eachp [i line] expected
+  (assert (= line (get actual i))
+          (string "expected " line ", got " (get actual i))))
+
+(end-suite)
