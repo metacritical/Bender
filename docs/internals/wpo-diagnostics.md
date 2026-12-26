@@ -68,6 +68,13 @@ a kind. Parameters, conflicting joins and opaque return values have no local
 kind. These candidates cannot remove checks for index range, aliasing, storage
 lifetime or store conversion.
 
+`parameter-sites` counts separate candidates inferred from known calls to
+fixed-arity functions with up to 32 parameters. A straight-line root can
+connect a factory return to a closure reading an earlier root binding.
+Indirect writes, conflicting known calls and unsupported units suppress
+inference. External callers may still pass different values. These counts
+never change effect summaries or authorize unguarded accesses.
+
 `unit-bindings` reports the number of `:bind` declarations from the original
 compile. Set `:wpo-bindings` to an array in the compile environment to collect
 declarations, resolved reads and writes on success. Each record's `:id` indexes

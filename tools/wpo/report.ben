@@ -8,6 +8,7 @@
 (import ./summaries)
 (import ./provenance)
 (import ./captures)
+(import ./cross-vector :as cross)
 
 (defn analyze [d unit path]
   (def graph (cfg/build d))
@@ -87,11 +88,13 @@
   (descend d [])
   (def totals (summaries/propagate rows))
   (def captured (captures/index-unit d))
+  (def candidates (cross/analyze d))
   (def index (binding-index bindings))
   (each row rows
     (def total (totals (row :path)))
     (unless total (error :missing-effect-summary))
-    (def output (merge row {:effects total :captures (or (captured (row :path)) {})}))
+    (def output (merge row {:effects total :captures (or (captured (row :path)) {})
+                            :parameter-sites (or (candidates (row :path)) {})}))
     (put output :capture-agreements (agreements (nodes (row :path)) (output :captures) index))
     # Early evidence belongs to the compilation, not to a particular final
     # frame. Never attach it to children by pre-order number or name alone.
@@ -120,6 +123,7 @@
   (def effect-text
     (string " effects=" (string/join (map string (row :effects)) ",")
             " vector-sites=" (length (row :vector-sites))
+            " parameter-sites=" (length (row :parameter-sites))
             " capture-reads=" (length (row :captures))
             " name-slot-agreements=" (row :capture-agreements)
             (if (row :binding-count) (string " unit-bindings=" (row :binding-count)) "")))

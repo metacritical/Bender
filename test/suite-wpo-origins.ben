@@ -44,4 +44,16 @@
 (assert (= 0 (observed [(merge early {:function-path [1]})])) "unrelated owner")
 (assert (= 1 (observed [early (merge early {:kind :read})])) "reads do not duplicate bindings")
 (assert (= 0 (observed [])) "missing compiler evidence")
+(def indirect @[])
+(report/source "factory.ben"
+  `(defn factory [n] (double-array n 0.0))
+   (def xs (factory 4))
+   (defn consume [v] (length v))
+   (defn run [] (consume xs))
+   (run)` {}
+  (fn [row] (array/push indirect row)))
+(def consumer (indirect 2))
+(assert (empty? (consumer :vector-sites)) "no local constructor in consumer")
+(assert (deep= @[:f64] (values (consumer :parameter-sites))) "candidate crosses captured factory result")
+(assert (index-of :unknown (consumer :effects)) "parameter evidence preserves unknown effects")
 (end-suite)
