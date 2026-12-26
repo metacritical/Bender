@@ -48,7 +48,7 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 
 - [ ] A: opt-in C compiler facts during the original compilation. Environment `:wpo-bindings` receives records in a caller-supplied array; no macro replay. Preserve lexical binding identity and mutation information, document any limits of PC mapping. No executable bytecode changes.
 - [ ] B: `provenance/analyze [d graph flow]` returns a dictionary from original PC to candidate vector kind (`:f64`, `:f32`, `:s32`) for callable-vector reads, length and stores via known constructor results, SSA moves and joins. Unknown/conflicting evidence stays absent.
-- [ ] C: `captures/index-unit [d]` maps lexical path tuples to dictionaries from original `ldu` PC to `{:owner path :slot slot :mutable boolean}`. Track environment forwarding and possible `setu` across siblings. This identifies storage, never a unique closure instance.
+- [x] C: `wpo/p3-captures` in `../bender-wpo-p3-captures`, `25e2ef131` → `3a0d56a6d`, clean and fast-forwarded. `test/suite-wpo-captures.ben` passed 42/42 before and after integration. `captures/index-unit` tracks environment forwarding and possible `setu` across siblings. Its flag excludes owner-local writes and cannot prove immutability.
 - [ ] Coordinator: combine diagnostics, verify early facts against final code where possible, test real units and record coverage gaps. Keep uncertain facts out of native proofs. Review scoped branches, run integrated tests and close the provenance gate before loop optimizations.
 
 ## Pending, in order

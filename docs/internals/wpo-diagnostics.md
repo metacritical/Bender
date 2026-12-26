@@ -50,6 +50,16 @@ driver supplies no dependency manifest. Its site keys must not authorize
 cross-build reuse. Persistent profile matching must also validate dependencies,
 compiler options, bytecode and profile compatibility before accepting evidence.
 
+## Captured storage
+
+`captures/index-unit` requires a complete disassembled tree whose root has
+no external environments. It checks both bytecode views, then follows each
+`ldu` through forwarded environments to a lexical owner path and slot.
+The `:mutable` field records a `setu` anywhere in the tree targeting that
+storage, including siblings and unreachable code. An absent `setu` does not
+exclude a write by the owner. Two closures with identical owner paths can
+still refer to distinct live frames.
+
 ## Checks
 
 Run `make test` for ordinary suites. On a native-executor host with a C compiler,
