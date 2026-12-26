@@ -1,0 +1,84 @@
+# AI-authored identities for Phase 1 diagnostics.
+# Layout changes require a new format version. These tuples are in-memory keys.
+(def format-version 1)
+
+(defn- tagged-tuple? [key tag size]
+  (and (tuple? key) (= size (length key)) (= tag (key 0))))
+
+(defn- dependency-pair? [pair]
+  (and (tuple? pair) (= 2 (length pair))
+       (string? (pair 0)) (string? (pair 1))))
+
+(defn- dependency-list? [rows]
+  (var previous nil)
+  (and (tuple? rows)
+       (all (fn [pair]
+              (and (dependency-pair? pair)
+                   (or (nil? previous) (< previous (pair 0)))
+                   (do (set previous (pair 0)) true)))
+            rows)))
+
+(defn- unit-key? [key]
+  (and (tagged-tuple? key :wpo-unit 6) (= format-version (key 1))
+       (string? (key 2)) (string? (key 3)) (string? (key 4))
+       (dependency-list? (key 5))))
+
+(defn- function-key? [key]
+  (and (tagged-tuple? key :wpo-function 3) (unit-key? (key 1))
+       (tuple? (key 2)) (all nat? (key 2))))
+
+(defn unit
+  ``Return a versioned key for the exact source and dependency bytes.
+    Supply a stable source ID and a compiler ID that includes bytecode-affecting
+    compiler settings. Dependencies must be a plain dictionary of IDs to byte
+    strings. The dependency snapshot is ordered by ID.``
+  [source-id source-bytes compiler-id dependencies]
+  (unless (string? source-id) (error :invalid-source-id))
+  (unless (string? source-bytes) (error :invalid-source-bytes))
+  (unless (string? compiler-id) (error :invalid-compiler-id))
+  (unless (and (dictionary? dependencies) (nil? (getproto dependencies)))
+    (error :invalid-dependencies))
+  (def rows (pairs dependencies))
+  (unless (all dependency-pair? rows) (error :invalid-dependency-entry))
+  [:wpo-unit format-version source-id source-bytes compiler-id (tuple #@(sort-by first rows))])
+
+(defn- canonical-index [index]
+  # Signed zero names the same index, so give it the same representation.
+  (if (= 0 index) 0 index))
+
+(defn function-key
+  ``Return a key for a function's zero-based lexical child indices.
+    The root function has an empty path.``
+  [unit-id path]
+  (unless (unit-key? unit-id) (error :invalid-unit-key))
+  (unless (and (indexed? path) (all nat? path)) (error :invalid-function-path))
+  [:wpo-function unit-id (tuple #@(map canonical-index path))])
+
+(defn site
+  ``Return an immutable key for an original bytecode PC in a lexical function.
+    Indices must be non-negative int32s; the caller checks actual bounds.``
+  [unit-id path pc]
+  (unless (nat? pc) (error :invalid-pc))
+  [:wpo-site (function-key unit-id path) (canonical-index pc)])
+
+(defn compatible?
+  ``Check exact equality of current-format unit, function or site identities.
+    Unknown versions and malformed keys are incompatible.``
+  [expected candidate]
+  (and (or (unit-key? expected)
+           (function-key? expected)
+           (and (tagged-tuple? expected :wpo-site 3)
+                (function-key? (expected 1))
+                (nat? (expected 2))))
+       (= expected candidate)))
+
+(defn bytecode-compatible?
+  ``Compare exact raw bytecode words in original PC order. This independently
+    checks the instruction stream; it does not identify constants or captures.``
+  [expected candidate]
+  (and (indexed? expected) (indexed? candidate) (= (length expected) (length candidate))
+       (all (fn [pc]
+              (def word (expected pc))
+              (and (number? word) (<= 0 word 4294967295) (= word (math/floor word))
+                   (= word (candidate pc))))
+            (range (length expected)))))

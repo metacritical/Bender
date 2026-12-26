@@ -1,0 +1,105 @@
+# AI-authored regression suite for diagnostic WPO identity keys.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/identity :as identity)
+(start-suite)
+
+(def dependencies @{"lib\0b" "y\0b" "lib\0a" "x"})
+(def path @[0 3])
+(def unit (identity/unit "app.ben" "source\0body\n" "compiler/opts" dependencies))
+(def function-key (identity/function-key unit path))
+(def site (identity/site unit path 5))
+(def fresh-unit
+  (identity/unit (string "app" ".ben") (string "source\0" "body\n") "compiler/opts"
+                 {"lib\0a" "x" "lib\0b" (string "y\0" "b")}))
+(def fresh-function (identity/function-key fresh-unit [0 3]))
+(def fresh-site (identity/site fresh-unit [0 3] 5))
+(each [original fresh] [[unit fresh-unit] [function-key fresh-function] [site fresh-site]]
+  (assert (identity/compatible? original fresh) "fresh keys match by exact value")
+  (assert (= (string/format "%j" original) (string/format "%j" fresh))
+          "dependency insertion order and input container types do not change representation")
+  (assert (= :present (get (table original :present) fresh)) "fresh keys work as table keys"))
+
+(put dependencies "lib\0b" "changed")
+(put path 1 4)
+(array/push path 2)
+(assert (identity/compatible? unit fresh-unit) "the dependency snapshot is immutable")
+(assert (identity/compatible? function-key fresh-function) "the lexical path is immutable")
+(assert (identity/compatible? site fresh-site) "the site retains immutable snapshots")
+(assert (identity/compatible? (identity/site fresh-unit [] 0)
+                             (identity/site fresh-unit @[] -0.0))
+        "the empty path names the root and signed zero names PC zero")
+(assert (= (string/format "%j" (identity/site fresh-unit [0] 0))
+           (string/format "%j" (identity/site fresh-unit [-0.0] -0.0)))
+        "zero indices have a single representation")
+
+(def fresh-deps {"lib\0a" "x" "lib\0b" "y\0b"})
+(each [reason source bytes compiler deps]
+      [[:source-id "./app.ben" "source\0body\n" "compiler/opts" fresh-deps]
+       [:source-bytes "app.ben" "source\0body!" "compiler/opts" fresh-deps]
+       [:compiler-id "app.ben" "source\0body\n" "compiler/new-opts" fresh-deps]
+       [:dependency-id "app.ben" "source\0body\n" "compiler/opts" {"lib\0a" "x" "lib\0c" "y\0b"}]
+       [:dependency-bytes "app.ben" "source\0body\n" "compiler/opts" {"lib\0a" "x" "lib\0b" "y\0a"}]
+       [:removed-dependency "app.ben" "source\0body\n" "compiler/opts" {"lib\0a" "x"}]
+       [:added-dependency "app.ben" "source\0body\n" "compiler/opts"
+        {"lib\0a" "x" "lib\0b" "y\0b" "lib\0c" ""}]]
+  (def changed (identity/unit source bytes compiler deps))
+  (assert (not (identity/compatible? unit changed)) (string "unit rejects changed " reason))
+  (assert (not (identity/compatible? site (identity/site changed [0 3] 5)))
+          (string "site rejects changed " reason)))
+
+(assert (not (identity/compatible? function-key (identity/function-key unit [3 0])))
+        "the ordered child-index path identifies a lexical function")
+(assert (not (identity/compatible? site (identity/site unit [0 4] 5)))
+        "the same PC in a sibling function is a different site")
+(assert (not (identity/compatible? site (identity/site unit [0 3] 6)))
+        "the original PC identifies the site within a function")
+(assert (not (identity/compatible? unit function-key)) "different key kinds are incompatible")
+(assert (not (identity/compatible? function-key site)) "function and site keys are incompatible")
+
+(def version identity/format-version)
+(def stale-unit [:wpo-unit (+ version 1) (unit 2) (unit 3) (unit 4) (unit 5)])
+(def stale-function [:wpo-function stale-unit [0 3]])
+(def stale-site [:wpo-site stale-function 5])
+(each [current stale] [[unit stale-unit] [function-key stale-function] [site stale-site]]
+  (assert (not (identity/compatible? current stale)) "version mismatch is incompatible")
+  (assert (not (identity/compatible? stale stale)) "unknown versions never match"))
+
+(assert-error-value "source ID must be a string" :invalid-source-id
+  (identity/unit :app "code" "compiler" {}))
+(assert-error-value "source bytes must be an immutable string" :invalid-source-bytes
+  (identity/unit "app" @"code" "compiler" {}))
+(assert-error-value "compiler ID must be a string" :invalid-compiler-id
+  (identity/unit "app" "code" 1 {}))
+(each bad [nil [] (table/setproto @{} @{"inherited" "bytes"})
+                 (struct/with-proto {"inherited" "bytes"} "own" "bytes")]
+  (assert-error-value "dependencies must be a plain dictionary" :invalid-dependencies
+    (identity/unit "app" "code" "compiler" bad)))
+(each bad [{:id "bytes"} {1 "bytes"} {"id" @"bytes"} {"id" ["bytes"]}]
+  (assert-error-value "dependency IDs and contents must be strings" :invalid-dependency-entry
+    (identity/unit "app" "code" "compiler" bad)))
+(each bad [nil [] stale-unit
+           [:wpo-unit version "app" "code" "compiler" @[["dep" "bytes"]]]
+           [:wpo-unit version "app" "code" "compiler" [["dep" @"bytes"]]]
+           [:wpo-unit version "app" "code" "compiler" [["dep" "a"] ["dep" "b"]]]
+           [:wpo-unit version "app" "code" "compiler" [["z" "a"] ["a" "b"]]]]
+  (assert-error-value "site requires a valid current unit key" :invalid-unit-key
+    (identity/site bad [] 0))
+  (assert (not (identity/compatible? bad bad)) "malformed unit keys never match"))
+(each bad [nil "" {} [nil] [0 -1] [0 1.5] [0 2147483648] ["0"] [(/ 0 0)]]
+  (assert-error-value "a path must contain valid child indices" :invalid-function-path
+    (identity/site unit bad 0)))
+(each bad [nil "0" -1 1.5 2147483648 (/ 1 0) (/ 0 0)]
+  (assert-error-value "PC must be a non-negative int32" :invalid-pc
+    (identity/site unit [] bad))
+  (def malformed [:wpo-site function-key bad])
+  (assert (not (identity/compatible? malformed malformed)) "malformed site keys never match"))
+
+(assert (identity/bytecode-compatible? @[0 4294967295 3] [0 4294967295 3])
+        "fresh raw instruction streams are compatible")
+(each changed [[0 4294967294 3] [4294967295 0 3] [0 4294967295]]
+  (assert (not (identity/bytecode-compatible? [0 4294967295 3] changed))
+          "changed instruction words, order or count are incompatible"))
+(each bad [nil {} [-1] [4294967296] [1.5] ["3"] [(/ 1 0)] [(/ 0 0)]]
+  (assert (not (identity/bytecode-compatible? bad bad)) "malformed word streams never match"))
+
+(end-suite)
