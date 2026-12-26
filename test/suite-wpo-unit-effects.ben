@@ -1,0 +1,49 @@
+# AI-authored interprocedural regression over fresh compiler output.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/report)
+(import ../tools/wpo/identity :as ids)
+(start-suite)
+
+(defn rows-for [src]
+  (def out @[])
+  (report/source "effects.ben" src {} (fn [r] (array/push out r)))
+  out)
+
+(def indirect `(defn apply-one [cb] (cb 1)) (apply-one print)`)
+(def rows (rows-for indirect))
+(def root (rows 0))
+(def child (rows 1))
+(assert (= 1 (length (root :calls))) "one root call")
+(assert (deep= [0] (get-in root [:calls 0 :target])) "direct lexical target")
+(assert (= 1 (length (child :calls))) "one callback call")
+(assert (nil? (get-in child [:calls 0 :target])) "parameter target unknown")
+(assert (index-of :unknown (child :effects)) "unknown callback effects")
+(assert (index-of :unknown (root :effects)) "callback effects propagate to caller")
+(assert (string/find "unresolved=1" (report/line child)) "diagnose unresolved call")
+(assert (deep= rows (rows-for indirect)) "stable summary and site order")
+
+(def throwing (rows-for `(defn fail [x] (error x)) (fail 4)`))
+(assert (index-of :throw (get-in throwing [1 :local])) "explicit error")
+(assert (index-of :throw (get-in throwing [0 :effects])) "caller can throw")
+(assert (nil? (index-of :unknown (get-in throwing [0 :effects])))
+        "resolved child with known effects")
+
+(def packed (rows-for `(defn pack [& xs] 2) (pack 1 2)`))
+(assert (index-of :unknown (get-in packed [0 :local])) "rest packing may invoke hash")
+(assert (empty? (get-in packed [1 :local])) "constant body has no local effects")
+
+(def captured (rows-for `(var x 0) (defn update-x [y] (set x y)) (update-x 4)`))
+(assert (= :captured-frame (get-in captured [0 :refused])) "unsupported parent")
+(assert (index-of :unknown (get-in captured [0 :effects])) "refusal never means pure")
+(assert (index-of :write-capture (get-in captured [1 :effects])) "child writes an upvalue")
+
+# A good parent and corrupt child must not publish a partial summary.
+(def tree (disasm (fn [] (fn [] 17))))
+(put (get-in tree [:defs 0 :bytecode-words]) 0 128)
+(def delivered @[])
+(def [accepted reason]
+  (protect (report/walk-unit tree (ids/unit "broken" "" "test" {})
+                             (fn [r] (array/push delivered r)))))
+(assert (and (not accepted) (= reason :breakpoint)) "malformed child rejected")
+(assert (empty? delivered) "no partial summaries delivered")
+(end-suite)

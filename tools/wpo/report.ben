@@ -3,6 +3,9 @@
 (import ./cfg)
 (import ./ssa)
 (import ./identity :as ids)
+(import ./effects)
+(import ./call-targets :as targets)
+(import ./summaries)
 
 (defn analyze [d unit path]
   (def graph (cfg/build d))
@@ -15,23 +18,46 @@
       (array/push sites (ids/site unit path pc))
       (+= edges (length (get-in graph [:rows pc :successors])))
       (+= reads (length (get-in flow [:uses pc])))))
-  {:path path :sites sites :edges edges :reads reads
+  (def calls (targets/resolve graph flow path))
+  # Rest argument packing can hash values through abstract callbacks before
+  # executing the first callee instruction. Charge that effect to the caller.
+  (var packs false)
+  (each edge calls
+    (def target (edge :target))
+    (when target
+      (def callee (if (= target path) d (get-in d [:defs (last target)])))
+      (unless (= false (get callee :vararg)) (set packs true))))
+  (def local (effects/local graph))
+  {:path path :sites sites :edges edges :reads reads :calls calls
+   :local (if packs (tuple #@(sort (distinct [#@local :allocate :unknown]))) local)
    :words (length (graph :rows)) :slots (graph :slotcount)
    :values (length (flow :values)) :phis (length (flow :phis))})
 
 (defn walk-unit [d unit visit]
-  # Visit surviving definitions in lexical child-index order. Release the
-  # analysis of each function before descending into the next one.
+  # Retain compact summaries, never the complete CFG and SSA for the unit.
+  # Delay reporting until propagation succeeds, so a failed unit cannot
+  # publish partially propagated evidence.
+  (def rows @[])
+  (var remaining 262144)
   (defn descend [node path]
     (when (> (length path) 128) (error :wpo-tree-depth))
-    (visit (try (analyze node unit path)
-             ([reason]
-              (if (index-of reason [:captured-frame :ssa-size-budget :ssa-work-budget :pc-budget])
-                {:path path :refused reason}
-                (error reason)))))
+    (-= remaining (+ 1 (length (node :bytecode-words))))
+    (when (< remaining 0) (error :wpo-unit-budget))
+    (def row
+      (try (analyze node unit path)
+        ([reason]
+         (if (index-of reason [:captured-frame :ssa-size-budget :ssa-work-budget :pc-budget])
+           {:path path :refused reason :local [:unknown] :calls []}
+           (error reason)))))
+    (array/push rows row)
     (eachp [i child] (node :defs)
       (descend child (tuple #@path i))))
-  (descend d []))
+  (descend d [])
+  (def totals (summaries/propagate rows))
+  (each row rows
+    (def total (totals (row :path)))
+    (unless total (error :missing-effect-summary))
+    (visit (merge row {:effects total}))))
 
 (defn source [source-id text dependencies visit]
   # Trusted, self-contained units only: compile-time macros can execute.
@@ -49,9 +75,13 @@
 (defn line [row]
   (def path-text (string "path=root" (if (empty? (row :path)) ""
                       (string "/" (string/join (map string (row :path)) "/")))))
+  (def effect-text (string " effects=" (string/join (map string (row :effects)) ",")))
   (if (row :refused)
-    (string path-text " refused=" (row :refused))
+    (string path-text " refused=" (row :refused) effect-text)
     (string path-text " words=" (row :words) " reachable=" (length (row :sites))
             " edges=" (row :edges) " slots=" (row :slots)
             " values=" (row :values) " phis=" (row :phis)
-            " reads=" (row :reads))))
+            " reads=" (row :reads)
+            " calls=" (length (row :calls))
+            " unresolved=" (length (filter |(nil? ($ :target)) (row :calls)))
+            effect-text)))

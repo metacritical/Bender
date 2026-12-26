@@ -1,6 +1,6 @@
 # Reading a WPO diagnostic
 
-AI-authored Phase 1 tooling. From a host build (`make -j4 all`):
+AI-authored WPO tooling. From a host build (`make -j4 all`):
 
 ```sh
 ./build/bender tools/wpo/driver.ben bench/benchmarksgame/nbody-tvec.ben bench/benchmarksgame/fasta.ben
@@ -23,6 +23,26 @@ frequency or speed. No value identity proves object contents are unchanged.
 `refused=captured-frame` means a closure can access the parent's slots. The
 parent receives no SSA result. Its children are analyzed independently.
 Resource budget refusals are also reported; malformed bytecode raises an error.
+
+## Interprocedural effects
+
+`calls` counts reachable explicit call sites. `unresolved` counts those whose
+callee cannot be assigned a single lexical function path. `effects` includes
+local effects and those of transitively reachable callees. An `unknown` entry
+means arbitrary behavior remains possible, even when the report also lists
+specific effects. A function can have zero unresolved calls and still inherit
+`unknown` from a callee or a hidden callback. A refused frame reports `unknown`.
+
+For example, in `(defn invoke [f] (f 1)) (invoke print)` the thunk can identify
+`invoke` from its closure instruction. Inside `invoke` the callee comes from
+a parameter. Both functions therefore have unknown effects. The report does
+not infer a target by matching a symbol's spelling.
+
+Each callback passed to `report/walk-unit` receives `:local`, `:calls` and
+`:effects`. A call links an original `:pc` to a lexical `:target` path or nil.
+Reports are delivered in tree order after propagation. The driver limits a
+unit to 262,144 combined bytecode words and function records. Exceeding this
+limit aborts the unit before any function reports are published.
 
 `report/walk-unit` accepts disassembly and a unit identity from the caller, so tools
 that already compiled a program can avoid repeating expansion. The standalone

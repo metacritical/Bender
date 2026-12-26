@@ -628,6 +628,7 @@ install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('lib
 install_data(
   'tools/wpo/driver.ben', 'tools/wpo/report.ben', 'tools/wpo/cfg.ben',
   'tools/wpo/ssa.ben', 'tools/wpo/identity.ben',
+  'tools/wpo/effects.ben', 'tools/wpo/call-targets.ben', 'tools/wpo/summaries.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
 install_data(
