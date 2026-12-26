@@ -1,0 +1,219 @@
+# AI-authored capture storage diagnostics over final disassembly.
+(import ../bytecode-types :as types)
+
+(def- max-depth 128)
+(def- max-pcs 65536)
+(def- unit-budget 262144)
+
+# Opcode order and operand widths from src/core/bytecode.c and src/core/asm.c.
+# This pass cannot use cfg/build, which excludes frames captured by a child.
+# Match both views of every instruction so neither can hide an upvalue access.
+(def- encodings
+  [['noop]
+   ['err    :s24]
+   ['tchck  :s8 :u16]
+   ['ret    :s24]
+   ['retn]
+   ['addim  :s8 :s8 :i8]
+   ['add    :s8 :s8 :s8]
+   ['subim  :s8 :s8 :i8]
+   ['sub    :s8 :s8 :s8]
+   ['mulim  :s8 :s8 :i8]
+   ['mul    :s8 :s8 :s8]
+   ['divim  :s8 :s8 :i8]
+   ['div    :s8 :s8 :s8]
+   ['divf   :s8 :s8 :s8]
+   ['mod    :s8 :s8 :s8]
+   ['rem    :s8 :s8 :s8]
+   ['band   :s8 :s8 :s8]
+   ['bor    :s8 :s8 :s8]
+   ['bxor   :s8 :s8 :s8]
+   ['bnot   :s8 :s16]
+   ['sl     :s8 :s8 :s8]
+   ['slim   :s8 :s8 :i8]
+   ['sr     :s8 :s8 :s8]
+   ['srim   :s8 :s8 :i8]
+   ['sru    :s8 :s8 :s8]
+   ['sruim  :s8 :s8 :u8]
+   ['movf   :s8 :s16]
+   ['movn   :s8 :s16]
+   ['jmp    :j24]
+   ['jmpif  :s8 :j16]
+   ['jmpno  :s8 :j16]
+   ['jmpni  :s8 :j16]
+   ['jmpnn  :s8 :j16]
+   ['gt     :s8 :s8 :s8]
+   ['gtim   :s8 :s8 :i8]
+   ['lt     :s8 :s8 :s8]
+   ['ltim   :s8 :s8 :i8]
+   ['eq     :s8 :s8 :s8]
+   ['eqim   :s8 :s8 :i8]
+   ['cmp    :s8 :s8 :s8]
+   ['ldn    :s24]
+   ['ldt    :s24]
+   ['ldf    :s24]
+   ['ldi    :s8 :i16]
+   ['ldc    :s8 :c16]
+   ['ldu    :s8 :e8 :u8]
+   ['lds    :s24]
+   ['setu   :s8 :e8 :u8]
+   ['clo    :s8 :d16]
+   ['push   :s24]
+   ['push2  :s8 :s16]
+   ['push3  :s8 :s8 :s8]
+   ['pusha  :s24]
+   ['call   :s8 :s16]
+   ['tcall  :s24]
+   ['res    :s8 :s8 :s8]
+   ['sig    :s8 :s8 :sig8]
+   ['prop   :s8 :s8 :s8]
+   ['in     :s8 :s8 :s8]
+   ['get    :s8 :s8 :s8]
+   ['put    :s8 :s8 :s8]
+   ['geti   :s8 :s8 :u8]
+   ['puti   :s8 :s8 :u8]
+   ['len    :s8 :s16]
+   ['mkarr  :s24]
+   ['mkbuf  :s24]
+   ['mkstr  :s24]
+   ['mkstu  :s24]
+   ['mktab  :s24]
+   ['mktup  :s24]
+   ['mkbtp  :s24]
+   ['gte    :s8 :s8 :s8]
+   ['lte    :s8 :s8 :s8]
+   ['next   :s8 :s8 :s8]
+   ['neq    :s8 :s8 :s8]
+   ['neqim  :s8 :s8 :i8]
+   ['cncl   :s8 :s8 :s8]
+   ['inim   :s8 :s8 :u8]
+   ['bandim :s8 :s8 :u8]
+   ['borim  :s8 :s8 :u8]
+   ['bxorim :s8 :s8 :u8]
+   ['mkscr  :s8 :s16]
+   ['callk  :s8 :s8 :c8]
+   ['calli  :s8 :s8 :u8]
+   ['call1  :s8 :s8 :s8]
+   ['addd   :s8 :s8 :s8]
+   ['subd   :s8 :s8 :s8]
+   ['muld   :s8 :s8 :s8]
+   ['divd   :s8 :s8 :s8]
+   ['lazyp  :s8 :s16]])
+
+# [field span, signed?, bound category]. All limits are exclusive.
+(def- fields
+  {:s8 [256 false :slot] :s16 [65536 false :slot] :s24 [16777216 false :slot]
+   :i8 [256 true] :i16 [65536 true] :u8 [256 false] :u16 [65536 false]
+   :c8 [256 false :constant] :c16 [65536 false :constant]
+   :e8 [256 false :environment] :d16 [65536 false :def] :sig8 [256 false :signal]
+   :j16 [65536 true :jump] :j24 [16777216 true :jump]})
+
+(def- bound-errors
+  {:slot :captures-slot-bound :constant :captures-constant-bound
+   :environment :captures-env-bound :def :captures-def-bound
+   :signal :captures-signal-bound :jump :captures-jump-bound})
+
+(def- final-ops '{jmp true ret true retn true err true tcall true})
+
+(defn- check-instruction [limits pc word ins]
+  (types/require! (types/natural? word 4294967295) :captures-raw-word)
+  (def opcode (mod word 256))
+  (types/require! (< opcode 128) :captures-breakpoint)
+  (def encoding (get encodings opcode))
+  (types/require! encoding :captures-opcode)
+  (def op (encoding 0))
+  (types/require! (and (indexed? ins) (= (length ins) (length encoding)) (= (ins 0) op))
+                  :captures-raw-symbolic-mismatch)
+  (var remaining (math/floor (/ word 256)))
+  (for i 1 (length encoding)
+    (def [span signed? kind] (fields (encoding i)))
+    (def bits (mod remaining span))
+    (def operand (if (and signed? (>= bits (/ span 2))) (- bits span) bits))
+    (types/require! (= operand (ins i)) :captures-raw-symbolic-mismatch)
+    (when kind
+      (def index (if (= kind :jump) (+ pc operand) operand))
+      (types/require! (<= 0 index (- (limits kind) 1)) (bound-errors kind)))
+    (set remaining (math/floor (/ remaining span))))
+  op)
+
+(defn- resolve-envs [entries parent parent-envs]
+  (unless parent (types/require! (empty? entries) :captures-root-env))
+  (def owners @[])
+  (each inherit entries
+    # VM JOP_CLOSURE uses -1 for the creating frame; any other valid
+    # entry copies an env pointer from the creating closure's own env list.
+    (if (= inherit -1)
+      (array/push owners parent)
+      (do
+        (types/require! (types/natural? inherit (- (length parent-envs) 1))
+                        :captures-env-forward)
+        (array/push owners (parent-envs inherit)))))
+  owners)
+
+(defn index-unit
+  ``Index a full lexical unit from its final disasm. Return an immutable
+    dictionary from lexical :defs paths (root []) to dictionaries keyed by
+    original `ldu` PC. Each value is {:owner path :slot slot :mutable boolean}.
+
+    :mutable means a `setu` targeting that owner and slot occurs somewhere
+    in the unit, including siblings and unreachable code. Owner-local
+    writes are separate and are not reflected in this flag. The result
+    describes lexical storage for diagnostics; it identifies neither a
+    unique dynamic closure/frame nor the value or lifetime of a binding.
+
+    Malformed or unsupported evidence raises an error with no partial
+    result. The root must have no external environments. The walk is
+    bounded by path depth, PCs per function, and a unit budget for paths,
+    environment entries and PCs. Breakpoint-marked words are unsupported.``
+  [d]
+  (def readers @{})
+  (var remaining unit-budget)
+  (defn descend [node path parent parent-envs]
+    (types/require! (<= (length path) max-depth) :captures-depth-budget)
+    (types/require! (and (dictionary? node) (nil? (getproto node))) :captures-definition)
+    (def words (node :bytecode-words))
+    (def code (node :bytecode))
+    (def defs (node :defs))
+    (def entries (node :environments))
+    (def constants (get node :constants []))
+    (def slots (node :slotcount))
+    (types/require! (and (indexed? words) (indexed? code)) :captures-bytecode)
+    (types/require! (<= 1 (length words) max-pcs) :captures-pc-budget)
+    (types/require! (= (length words) (length code)) :captures-word-count)
+    (types/require! (and (indexed? defs) (<= (length defs) 65536)) :captures-defs)
+    (types/require! (and (indexed? entries) (<= (length entries) 256)) :captures-environments)
+    (types/require! (indexed? constants) :captures-constants)
+    (types/require! (types/natural? slots 0x1000000) :captures-slotcount)
+    (-= remaining (+ 1 (length path) (length entries) (length words)))
+    (types/require! (>= remaining 0) :captures-unit-budget)
+
+    (def owners (resolve-envs entries parent parent-envs))
+    (def frame {:path path :slots slots :written @{}})
+    (def limits {:slot slots :def (length defs) :environment (length owners)
+                 :constant (length constants) :signal 12 :jump (length words)})
+    (def sites @{})
+    (put readers path sites)
+    (eachp [pc ins] code
+      (def op (check-instruction limits pc (words pc) ins))
+      (when (or (= op 'ldu) (= op 'setu))
+        (def owner (owners (ins 2)))
+        (def slot (ins 3))
+        (types/require! (< slot (owner :slots)) :captures-owner-slot-bound)
+        (if (= op 'ldu)
+          (put sites pc [owner slot])
+          (put (owner :written) slot true))))
+    (types/require! (final-ops ((last code) 0)) :captures-final-instruction)
+    (eachp [i child] defs
+      (descend child (tuple #@path i) frame owners)))
+
+  (descend d [] nil [])
+  # Wait for the whole unit to validate and all sibling/descendant writers
+  # to be collected before constructing any output facts.
+  (def result @{})
+  (eachp [path sites] readers
+    (def captures @{})
+    (eachp [pc [owner slot]] sites
+      (put captures pc {:owner (owner :path) :slot slot
+                        :mutable (get (owner :written) slot false)}))
+    (put result path (table/to-struct captures)))
+  (table/to-struct result))

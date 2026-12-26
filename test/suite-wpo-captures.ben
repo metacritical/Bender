@@ -1,0 +1,156 @@
+# AI-authored regressions for final-disasm capture storage diagnostics.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/captures)
+(start-suite)
+
+(defn fixture [initial]
+  (var root initial)
+  [(fn [outer]
+     (fn [inner]
+       [(fn [] [inner outer root])
+        (fn [value] (set root value) nil)]))
+   (fn [] root)])
+
+(def unit (disasm fixture))
+(def index (captures/index-unit unit))
+(def root-slot ((find |(= 'root ($ 3)) (unit :symbolmap)) 2))
+(assert (= index
+           {(tuple) {} (tuple 0) {} (tuple 0 0) {}
+            (tuple 0 0 0) {0 {:owner (tuple 0 0) :slot 0 :mutable false}
+                           1 {:owner (tuple 0) :slot 0 :mutable false}
+                           2 {:owner (tuple) :slot root-slot :mutable true}}
+            (tuple 0 0 1) {}
+            (tuple 1) {0 {:owner (tuple) :slot root-slot :mutable true}}})
+        "direct and forwarded reads use original PCs; only ldu adds sites")
+(assert (and (struct? index) (all struct? (values index)))
+        "index and per-path dictionaries are immutable")
+
+(def [make-middle root-reader] (fixture 10))
+(def [nested-reader nested-writer] ((make-middle 20) 30))
+(def [_ other-root-reader] (fixture 99))
+(assert (= [30 20 10] (nested-reader)) "read three distinct owning frames")
+(nested-writer 40)
+(assert (and (= [30 20 40] (nested-reader)) (= 40 (root-reader)))
+        "a nested write is visible to readers with different forwarding paths")
+(assert (= 99 (other-root-reader)) "lexical storage does not identify an activation")
+
+(defn local-writer [initial new-value]
+  (var value initial)
+  (def reader (fn [] value))
+  (set value new-value)
+  reader)
+(def local-index (captures/index-unit (disasm local-writer)))
+(assert (= 8 ((local-writer 1 8))) "an owner-local write can change the value")
+(assert (= false (get-in local-index [[0] 0 :mutable]))
+        "mutable records setu only, not ordinary writes in the owner")
+
+(def wide
+  (disasm (asm '{:bytecode [(ldn 255) (clo 0 0) (clo 1 1) (ret 0)]
+                 :defs [{:environments [-1] :bytecode [(noop) (ldu 0 0 255) (ret 0)]}
+                        {:environments [-1] :bytecode [(jmp 2) (setu 0 0 255) (retn)]}]})))
+(assert (= (captures/index-unit wide)
+           '{() {} (0) {1 {:owner () :slot 255 :mutable true}} (1) {}})
+        "unsigned uint32 operands and unreachable sibling setu")
+
+(defn with-node [node path fields]
+  (if (empty? path)
+    (merge node fields)
+    (do
+      (def children (array/slice (node :defs)))
+      (def i (first path))
+      (put children i (with-node (children i) (tuple/slice path 1) fields))
+      (merge node {:defs children}))))
+
+(assert (= (captures/index-unit (with-node wide [0]
+                                 {:environments [-1 -1]
+                                  :bytecode '[(noop) (ldu 0 1 255) (ret 0)]
+                                  :bytecode-words [0 0xff01002d 3]}))
+           (captures/index-unit wide))
+        "two environment entries may designate the same owner")
+
+(defn leaf [path]
+  (var node unit)
+  (each i path (set node ((node :defs) i)))
+  node)
+
+(def reader-path [0 0 0])
+(def writer-path [0 0 1])
+(def writer (leaf writer-path))
+(def root-limit (unit :slotcount))
+(def inner-limit ((leaf [0 0]) :slotcount))
+(def min-def (disasm (fn [] nil)))
+
+(assert-error-value "definition must be a plain dictionary" :captures-definition
+  (captures/index-unit []))
+(assert-error-value "a definition cannot inherit fields via a table prototype" :captures-definition
+  (captures/index-unit (table/setproto @{} (merge @{} unit))))
+(assert-error-value "standalone disasm of a capturing closure lacks the owner" :captures-root-env
+  (captures/index-unit (disasm root-reader)))
+(assert-error-value "all definitions require both instruction streams" :captures-bytecode
+  (captures/index-unit (with-node unit writer-path {:bytecode-words false})))
+(assert-error-value "the streams must have equal PC counts" :captures-word-count
+  (captures/index-unit (with-node unit writer-path {:bytecode-words [47]})))
+(assert-error-value "environment lists are mandatory even if unused" :captures-environments
+  (captures/index-unit (with-node unit [1] {:environments false})))
+(assert-error-value "environment indices have only 8 bits" :captures-environments
+  (captures/index-unit (with-node unit [1] {:environments (array/new-filled 257 -1)})))
+(assert-error-value "each child must be a real definition" :captures-definition
+  (captures/index-unit (with-node unit [1] {:defs [false]})))
+(assert-error-value "even unused inherit entries must be valid" :captures-env-forward
+  (captures/index-unit (with-node unit [1] {:environments [-1 0]})))
+(assert-error-value "negative values other than -1 are invalid" :captures-env-forward
+  (captures/index-unit (with-node unit writer-path {:environments [-2]})))
+(assert-error-value "forwarding is through the immediate parent's actual env list" :captures-env-forward
+  (captures/index-unit (with-node unit writer-path {:environments [2]})))
+(assert-error-value "inherit entries must be integer indices" :captures-env-forward
+  (captures/index-unit (with-node unit writer-path {:environments [0.5]})))
+(assert-error-value "the owning frame slotcount is bounded" :captures-slotcount
+  (captures/index-unit (with-node unit [0 0] {:slotcount 0x1000001})))
+
+(each [word reason]
+  [[-1 :captures-raw-word] [47.5 :captures-raw-word] [4294967296 :captures-raw-word]
+   [175 :captures-breakpoint] [90 :captures-opcode] [0 :captures-raw-symbolic-mismatch]]
+  (assert-error-value (string "reject malformed sibling writer word " word) reason
+    (captures/index-unit (with-node unit writer-path {:bytecode-words [word 4]}))))
+(assert-error-value "a raw writer cannot be hidden by a symbolic read" :captures-raw-symbolic-mismatch
+  (captures/index-unit (with-node unit writer-path {:bytecode '[(ldu 0 0 1) (retn)]})))
+(assert-error-value "writer operands must agree with the raw word" :captures-raw-symbolic-mismatch
+  (captures/index-unit (with-node unit writer-path {:bytecode '[(setu 0 0 0) (retn)]})))
+(assert-error-value "writer source slot must fit its own frame" :captures-slot-bound
+  (captures/index-unit (with-node unit writer-path {:slotcount 0})))
+(assert-error-value "writer environment operand must fit its own env list" :captures-env-bound
+  (captures/index-unit (with-node unit writer-path {:environments []})))
+(assert-error-value "writer slot must fit the forwarded owner frame" :captures-owner-slot-bound
+  (captures/index-unit (with-node unit writer-path
+                       {:bytecode [(tuple 'setu 0 0 root-limit) '(retn)]
+                        :bytecode-words [(+ 47 (* 16777216 root-limit)) 4]})))
+(assert-error-value "reader slot must fit the immediate owner frame" :captures-owner-slot-bound
+  (captures/index-unit (with-node unit reader-path
+                       {:bytecode [(tuple 'ldu 0 0 inner-limit) '(ret 0)]
+                        :bytecode-words [(+ 45 (* 16777216 inner-limit)) 3]})))
+(assert-error-value "the original closure instruction must name a valid child" :captures-def-bound
+  (captures/index-unit (with-node unit [0]
+                       {:bytecode '[(clo 1 1) (ret 1)] :bytecode-words [0x00010130 259]})))
+(assert-error-value "unrelated instruction spellings are also checked" :captures-raw-symbolic-mismatch
+  (captures/index-unit (merge min-def {:bytecode '[(ret 0)] :bytecode-words [4]})))
+(assert-error-value "backward displacements cannot leave the frame" :captures-jump-bound
+  (captures/index-unit (merge min-def {:bytecode '[(jmp -1)] :bytecode-words [0xffffff1c]})))
+(assert-error-value "an oversized function is rejected before scanning words" :captures-pc-budget
+  (captures/index-unit (merge min-def {:bytecode-words (array/new-filled 65537 nil)})))
+
+(def cyclic (merge @{} min-def))
+(put cyclic :defs [cyclic])
+(assert-error-value "cyclic definitions hit the depth budget" :captures-depth-budget
+  (captures/index-unit cyclic))
+
+(def long-words (array/new-filled 65536 0))
+(def long-code (array/new-filled 65536 '(noop)))
+(put long-words 65535 4)
+(put long-code 65535 '(retn))
+(def long-def (merge min-def {:bytecode-words long-words :bytecode long-code}))
+(assert-error-value "a unit of individually bounded bodies still has a total work limit"
+  :captures-unit-budget
+  (captures/index-unit (merge min-def {:defs [long-def long-def long-def long-def]})))
+(assert (= index (captures/index-unit unit)) "failures leave no partial state in later calls")
+(assert (= 47 (band ((writer :bytecode-words) 0) 255)) "input writer words were not changed")
+(end-suite)
