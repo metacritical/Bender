@@ -243,6 +243,12 @@ the poll, buffer growth, sandbox checks, and error frames.
 `make test-native-leaf-call` verifies the result bytes, growth, errors, and
 that hot writes stay in the executor.
 
+The AI-authored struct read path keeps `get` with callback-free keys in
+the executor, including misses. It uses the same `bender_struct_get` and
+key guard as the callable-struct path; potentially user-defined equality
+or hashing still goes through ordinary VM dispatch. `make test-executors`
+checks that dynamic numeric struct reads preserve results and stay native.
+
 Constants use an explicit **opaque runtime load** policy. Primitive
 (nil/boolean/finite-number) constants keep exact bit matching.
 Everything else — functions, cfunctions, keywords, strings, tables,

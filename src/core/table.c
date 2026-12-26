@@ -232,9 +232,8 @@ static int bender_key_probe_callback_free(Bender key) {
     }
 }
 
-/* Native-executor table read fast path (see bender_key_probe_callback_free for the
- * admitted key types). Same lookup, prototype walk and miss result as the
- * VM's bender_get on a table. */
+/* Native-executor table and struct reads, with the VM's lookup and miss
+ * result. Only callback-free key probes can stay inside the executor. */
 /* AI-authored: the record probes (record_fast.c) serve every native emitter
  * through the shared helpers below, so a defrecord field read or write in
  * function-level native code stays native. Each probe is the VM's own
@@ -244,11 +243,18 @@ BENDER_API int bender_record_native_get(Bender x, Bender key, Bender *out);
 BENDER_API int bender_record_native_put(Bender x, Bender key, Bender value);
 
 BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) {
-    if (!bender_checktype(ds, BENDER_TABLE))
-        return bender_checktype(ds, BENDER_ABSTRACT) ? bender_record_native_get(ds, key, out) : 0;
-    if (!bender_key_probe_callback_free(key)) return 0;
-    *out = bender_table_get(bender_unwrap_table(ds), key);
-    return 1;
+    if (bender_checktype(ds, BENDER_TABLE)) {
+        if (!bender_key_probe_callback_free(key)) return 0;
+        *out = bender_table_get(bender_unwrap_table(ds), key);
+        return 1;
+    }
+    /* AI-authored: share the callback-free key policy used by callable structs. */
+    if (bender_checktype(ds, BENDER_STRUCT)) {
+        if (!bender_key_probe_callback_free(key)) return 0;
+        *out = bender_struct_get(bender_unwrap_struct(ds), key);
+        return 1;
+    }
+    return bender_checktype(ds, BENDER_ABSTRACT) ? bender_record_native_get(ds, key, out) : 0;
 }
 
 /* AI-authored (S3-lite). Executors inline the common case of a keyword

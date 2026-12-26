@@ -32,6 +32,16 @@
 (assert (= nil (get @[99] :non-index)))
 (assert (= nil (get (tuple 99) :non-index)))
 
+# AI-authored: keep struct hits and misses with primitive keys native.
+(def get-struct @[{0 1 1 2} {0 3 1 4} {0 -5}])
+(def get-exits (get (get (curenv) 'executor-exit-stat) :value))
+(def get-word ((get (disasm O/get-loop) :bytecode-words) (index-of 'get get-ops)))
+(def get-opcode (% get-word 256))
+(def get-exits-before (when get-exits (get-exits get-opcode)))
+(assert (= 20 (O/get-loop get-struct 12)))
+(when (os/getenv "NATIVE_OPS_STATS")
+  (assert (= get-exits-before (get-exits get-opcode)) "struct get exited to VM"))
+
 # Identical buffer and array loops exercise the new register-key read and
 # existing-index write fast paths; 257..258 wrap to byte 1..2 on buffers.
 (def bytes (buffer/new-filled 8 0))
