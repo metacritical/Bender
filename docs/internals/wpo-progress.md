@@ -39,8 +39,8 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 ## Phase 2 — interprocedural effects (active)
 
 - [ ] A: local effects from reachable instructions. `effects/local [graph]` returns a sorted unique tuple of keywords. Use `:unknown` for arbitrary effects (including hidden callbacks). Exclude explicit calls, whose edges are handled separately; include their own potential errors.
-- [ ] B: `call-targets/resolve [graph flow path]` returns an indexed list of `{:pc pc :target path-or-nil}` for every reachable call, including tail and fused calls. Resolve self and lexical child targets from SSA only; no name guesses.
-- [ ] C: `summaries/propagate [nodes]` accepts indexed `{:path path :local effects :calls edges}` records. Return a dictionary mapping immutable path tuples to sorted unique transitive effect tuples. Unknown or missing callees add `:unknown` (top, retain known effects). Bound work, include recursive groups.
+- [x] B: `wpo/p2-targets` (`../bender-wpo-p2-targets`, `736fba3ce` → `aa3622180`), clean and merged. `test/suite-wpo-targets.ben` passed 16/16. Self and lexical child targets resolve through SSA moves and agreeing joins; upvalues and conflicting targets stay unknown.
+- [x] C: `wpo/p2-summaries` (`../bender-wpo-p2-summaries`, `736fba3ce` → `ec2ca5fe2`), clean and merged. `test/suite-wpo-summaries.ben` passed 34/34. Bounded reverse-edge propagation includes recursion and preserves known effects alongside `:unknown`.
 - [ ] Coordinator: compose diagnostics per lexical unit, report unresolved calls and conservative summaries, test actual compiled functions and refusals. Review and test each worker before merge, then run integrated gates. No code generation changes.
 
 ## Pending, in order
