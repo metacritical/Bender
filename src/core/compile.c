@@ -130,7 +130,10 @@ void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint3
     sp.slot.flags |= BENDER_SLOT_NAMED;
     sp.birth_pc = cnt ? cnt - 1 : 0;
     sp.death_pc = UINT32_MAX;
+    sp.wpo_binding = -1;
     bender_v_push(c->scope->syms, sp);
+    if (c->wpo_bindings)
+        benderc_wpo_record(c, &bender_v_last(c->scope->syms), BENDERC_WPO_BIND);
 }
 
 /* Create a slot with a constant */
@@ -165,6 +168,9 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
     scope.bytecode_start = bender_v_count(c->buffer);
     scope.flags = flags;
     scope.parent = c->scope;
+    scope.wpo_scope_id = 0;
+    scope.wpo_function = -1;
+    scope.wpo_record_start = 0;
     scope.selftail_slot = -1;
     scope.selftail_arity = 0;
     scope.selftail_header = 0;
@@ -181,12 +187,15 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
         c->scope->child = s;
     c->scope = s;
     *s = scope;
+    if (c->wpo_bindings) benderc_wpo_enter_scope(c);
 }
 
 /* Leave a scope. */
 void benderc_popscope(BenderCompiler *c) {
     BenderScope *oldscope = c->scope;
     BenderScope *newscope = oldscope->parent;
+    if ((oldscope->flags & BENDER_SCOPE_UNUSED) && c->wpo_bindings)
+        benderc_wpo_discard_scope(c);
     /* A failed/unused function may pop without producing a FuncDef. Never
      * leave its stack address available for a later sibling scope to reuse. */
     for (int32_t i = 0; i < bender_v_count(c->retained_defs); i++) {
@@ -328,7 +337,8 @@ Shadowing benderc_shadowcheck(BenderCompiler *c, const uint8_t *sym) {
 /* Allow searching for symbols. Return information about the symbol */
 BenderSlot benderc_resolve(
     BenderCompiler *c,
-    const uint8_t *sym) {
+    const uint8_t *sym,
+    BenderWpoBindingKind use) {
 
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     BenderScope *scope = c->scope;
@@ -418,6 +428,9 @@ BenderSlot benderc_resolve(
 
     /* Symbol was found */
 found:
+
+    if (c->wpo_bindings)
+        benderc_wpo_record(c, pair, use);
 
     /* Constants can be returned immediately (they are stateless) */
     if (ret.flags & (BENDER_SLOT_CONSTANT | BENDER_SLOT_REF))

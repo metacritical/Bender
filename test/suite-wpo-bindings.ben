@@ -1,0 +1,163 @@
+# AI-authored regression suite for opt-in lexical compiler evidence.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn with-sink [sink]
+  (def env (make-env))
+  (put env :wpo-bindings sink)
+  env)
+
+(defn sites [facts name kind]
+  (filter |(and (= name ($ :name)) (= kind ($ :kind))) facts))
+
+(def program
+  (parse (string "(do\n"
+                 "  (var x 1)\n"
+                 "  (def inner\n"
+                 "    (fn [n]\n"
+                 "      (set x (+ x n))\n"
+                 "      (do (def x n) (+ x n))))\n"
+                 "  [(inner 4) x])")))
+(def source "wpo-bindings-fixture.ben")
+(def facts @[:existing])
+(def env (with-sink facts))
+(def off-env (make-env))
+(def off-lints @[])
+(def on-lints @[])
+(def off (compile program off-env source off-lints))
+(def on (compile program env source on-lints))
+
+(assert (= [8 5] (on) (off)) "entry point executes identically with or without evidence")
+(assert (deep= (disasm off) (disasm on)) "evidence leaves finalized code and debug metadata identical")
+(assert (= (string (marshal off)) (string (marshal on))) "evidence is not part of the function image")
+(assert (deep= off-lints on-lints) "evidence leaves compiler lints identical")
+(assert (nil? (off-env :wpo-bindings)) "compiling without an opt-in does not create a sink")
+(assert (= :existing (facts 0)) "the caller's existing contents remain in place")
+(assert (= facts (env :wpo-bindings)) "the original caller-supplied array gets the records")
+
+(def rows (slice facts 1))
+(each site rows
+  (assert (and (struct? site)
+               (= 1 (site :batch))
+               (= source (site :source))
+               (symbol? (site :name))
+               (boolean? (site :mutable))
+               (>= (site :slot) 0)
+               (>= (site :scope) 0)
+               (>= (site :emission-pc) 0)
+               (pos? (site :line))
+               (pos? (site :column)))
+          "record contains typed binding and site metadata")
+  (def declaration (facts (site :id)))
+  (assert (= [:bind (site :name) (site :slot) (site :mutable)]
+             [(declaration :kind) (declaration :name) (declaration :slot) (declaration :mutable)])
+          "a site's ID locates the declaration of its exact binding"))
+
+(def xs (sites rows 'x :bind))
+(assert (= 2 (length xs)) "the two x declarations both survive")
+(def [outer inner] xs)
+(def param (first (sites rows 'n :bind)))
+(assert (= [2 3] [(outer :line) (outer :column)]) "a declaration uses its enclosing parsed form's location")
+(assert (= [true false] [(outer :mutable) (inner :mutable)]) "var is mutable, def is immutable")
+(assert (not= (outer :id) (inner :id)) "a shadowed name resolves to a distinct lexical identity")
+(assert (not= (outer :scope) (inner :scope)) "shadowing happened in a distinct lexical scope")
+(assert (= (param :slot) (inner :slot)) "the immutable alias shares the argument's register")
+(assert (not= (param :id) (inner :id)) "sharing storage does not merge source bindings")
+(assert (= [[] [0]] [(outer :function-path) (inner :function-path)]) "function paths are relative to the compiled thunk")
+(def writes (sites rows 'x :write))
+(assert (= 1 (length writes)) "the explicit captured set is recorded once")
+(def writer (first writes))
+(assert (= (outer :id) (writer :id)) "the capture writes the outer binding")
+(assert (= (outer :slot) (writer :slot)) "capture evidence gives the owner's slot")
+(assert (= [0] (writer :function-path)) "capture evidence identifies the writing function")
+(def x-reads (sites rows 'x :read))
+(assert (deep= @[(outer :id) (inner :id) (outer :id)] (map |($ :id) x-reads))
+        "reads resolve to the captured, shadowing and outer bindings in order")
+
+(def before-failure (length facts))
+(def failure (parse "(do (def wpo-before-error 7) wpo-unknown-symbol)"))
+(assert (deep= (compile failure off-env source) (compile failure env source))
+        "a failed compile reports its ordinary error")
+(assert (= before-failure (length facts)) "a failed compile appends nothing, even after a declaration")
+(def next-thunk (compile '(do (def x 10) x) env))
+(assert (= 10 (next-thunk)) "the same sink can be reused by a successful compile")
+(def next-bind (facts before-failure))
+(assert (= before-failure (next-bind :id) (next-bind :batch))
+        "appended batches use declaration IDs in the destination array")
+(assert (nil? (next-bind :source)) "source is absent when the caller omits it")
+
+(each bad [nil false 12 :enabled [] @{:bad true}]
+  (def bad-env (with-sink bad))
+  (assert (deep= (disasm off) (disasm (compile program bad-env source)))
+          "non-array settings are ignored")
+  (assert (= bad (bad-env :wpo-bindings)) "malformed settings are left alone"))
+(def inherited @[])
+(def inherited-env (make-env (with-sink inherited)))
+(assert (= [8 5] ((compile program inherited-env source))) "an inherited sink does not affect compilation")
+(assert (empty? inherited) "only the environment's own array opts in")
+
+(def dropped-facts @[])
+(def with-dead-branch
+  (compile '(do
+              (if true :yes (do (def dropped (fn [dead-arg] dead-arg)) dropped))
+              (def kept (fn [live-arg] live-arg))
+              (kept 7))
+           (with-sink dropped-facts)))
+(assert (= 7 (with-dead-branch)) "constant branch example runs")
+(assert (and (empty? (sites dropped-facts 'dropped :bind))
+             (empty? (sites dropped-facts 'dead-arg :bind)))
+        "the compiler's discarded scope and its nested function leave no evidence")
+(assert (and (= [1] ((first (sites dropped-facts 'live-arg :bind)) :function-path))
+             (= 1 (length ((disasm with-dead-branch) :defs))))
+        "an emission-time child path can differ from the optimized child numbering")
+
+(def loop-facts @[])
+(def loop-thunk
+  (compile '(do (var i 0)
+                (while (< i 1)
+                  (def loop-child (fn [a] a))
+                  (set i (loop-child 1)))
+                i)
+           (with-sink loop-facts)))
+(assert (= 1 (loop-thunk)) "closure-producing while runs after lowering to a function")
+(assert (= 1 (length (sites loop-facts 'loop-child :bind)) (length (sites loop-facts 'i :write)))
+        "the discarded first lowering of a closure-producing loop contributes no duplicate evidence")
+
+(defn macro-env [hits]
+  (def target-env (make-env))
+  (put target-env :wpo-expansions hits)
+  (eval '(defmacro wpo-expand []
+           (array/push (dyn :wpo-expansions) :expanded)
+           (when (dyn :wpo-replacement)
+             (setdyn :wpo-bindings (dyn :wpo-replacement)))
+           ~(do (def wpo-generated :from-macro) wpo-generated))
+        target-env)
+  target-env)
+
+(def macro-call (parse "(wpo-expand)"))
+(def macro-off-hits @[])
+(def macro-off (compile macro-call (macro-env macro-off-hits) source))
+(def macro-on-hits @[])
+(def macro-on-env (macro-env macro-on-hits))
+(def macro-facts @[])
+(def replacement @[])
+(put macro-on-env :wpo-bindings macro-facts)
+(put macro-on-env :wpo-replacement replacement)
+(def old-interval (gcinterval))
+(gccollect)
+(gcsetinterval 1)
+(def macro-on (compile macro-call macro-on-env source))
+(gcsetinterval old-interval)
+(gccollect)
+(assert (and (deep= macro-off-hits @[:expanded]) (deep= macro-on-hits @[:expanded]))
+        "opting in does not execute the macro an extra time")
+(assert (= :from-macro (macro-off) (macro-on)) "the macro's result is unchanged")
+(assert (deep= (disasm macro-off) (disasm macro-on)) "macro-generated executable code is unchanged")
+(assert (and (= replacement (macro-on-env :wpo-bindings)) (empty? replacement))
+        "a macro can change the environment but cannot redirect the active compile's sink")
+(assert (= 1 (length (sites macro-facts 'wpo-generated :bind)))
+        "the original sink records the lexical name introduced by the expansion")
+(assert (= source ((first (sites macro-facts 'wpo-generated :bind)) :source))
+        "source and macro-generated binding evidence survive collection")
+
+(end-suite)

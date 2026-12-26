@@ -49,6 +49,11 @@
 BENDERC_PRIVATE int benderc_numeric_requested(const BenderCompiler *c);
 BENDERC_PRIVATE void benderc_numeric_finalize(BenderCompiler *c, BenderFuncDef *root);
 
+/* AI-authored lexical evidence; these hooks are used only with a sink. */
+BENDERC_PRIVATE void benderc_wpo_enter_scope(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_wpo_discard_scope(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_wpo_record(BenderCompiler *c, SymPair *pair, BenderWpoBindingKind kind);
+
 /* Special forms, referenced by the table in specials_table.c. */
 BENDERC_PRIVATE BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_splice(BenderFopts opts, int32_t argn, const Bender *argv);

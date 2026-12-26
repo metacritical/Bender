@@ -57,6 +57,151 @@ static int benderc_legacy_codegen_requested(BenderTable *env) {
     return v && v[0] && !(v[0] == '0' && v[1] == '\0');
 }
 
+/* AI-authored WPO evidence. Only the environment's own array opts in; a
+ * malformed or inherited setting is ignored. Capture the sink at entry so
+ * changes to the environment during a macro do not redirect this compile. */
+struct BenderWpoBinding {
+    const uint8_t *name;
+    BenderSourceMapping mapping;
+    uint32_t scope;
+    int32_t function;
+    int32_t pc;
+    int32_t declaration;
+    int32_t slot;
+    BenderWpoBindingKind kind;
+    int mutable;
+};
+
+struct BenderWpoFunction {
+    int32_t parent;
+    int32_t child_index;
+    int32_t depth;
+    int32_t bytecode_start;
+    BenderTuple path; /* Built and pinned during publication. */
+};
+
+BENDERC_PRIVATE void benderc_wpo_enter_scope(BenderCompiler *c) {
+    BenderScope *scope = c->scope;
+    scope->wpo_scope_id = c->wpo_next_scope_id++;
+    scope->wpo_record_start = bender_v_count(c->wpo_records);
+    if (!(scope->flags & BENDER_SCOPE_FUNCTION)) {
+        scope->wpo_function = scope->parent->wpo_function;
+        return;
+    }
+
+    BenderWpoFunction fn = {-1, -1, 0, scope->bytecode_start, NULL};
+    if (scope->parent) {
+        BenderScope *owner = scope->parent;
+        while (!(owner->flags & BENDER_SCOPE_FUNCTION)) owner = owner->parent;
+        fn.parent = owner->wpo_function;
+        fn.child_index = bender_v_count(owner->defs);
+        fn.depth = c->wpo_functions[fn.parent].depth + 1;
+    }
+    scope->wpo_function = bender_v_count(c->wpo_functions);
+    bender_v_push(c->wpo_functions, fn);
+}
+
+BENDERC_PRIVATE void benderc_wpo_discard_scope(BenderCompiler *c) {
+    /* This covers both throwaway code and the first lowering of a while
+     * that has to be compiled again as a function by the ordinary compiler. */
+    if (c->wpo_records) bender_v__cnt(c->wpo_records) = c->scope->wpo_record_start;
+}
+
+BENDERC_PRIVATE void benderc_wpo_record(BenderCompiler *c, SymPair *pair, BenderWpoBindingKind kind) {
+    if (kind == BENDERC_WPO_BIND) {
+        /* Only lexical bindings with frame storage have a meaningful slot. */
+        if (pair->slot.index < 0 || pair->slot.envindex >= 0 ||
+                (pair->slot.flags & (BENDER_SLOT_REF | BENDER_SLOT_CONSTANT))) return;
+        pair->wpo_binding = bender_v_count(c->wpo_records);
+        benderc_pin(c, bender_wrap_symbol(pair->sym));
+    } else if (pair->wpo_binding < 0) {
+        return;
+    }
+    int32_t function = c->scope->wpo_function;
+    BenderWpoBinding record = {
+        pair->sym, c->current_mapping, c->scope->wpo_scope_id, function,
+        bender_v_count(c->buffer) - c->wpo_functions[function].bytecode_start,
+        pair->wpo_binding, pair->slot.index, kind, !!(pair->slot.flags & BENDER_SLOT_MUTABLE)
+    };
+    bender_v_push(c->wpo_records, record);
+}
+
+static BenderTuple benderc_wpo_path(BenderCompiler *c, int32_t index) {
+    BenderWpoFunction *fn = c->wpo_functions + index;
+    if (fn->path) return fn->path;
+    Bender *path = bender_tuple_begin(fn->depth);
+    for (int32_t i = fn->depth; i > 0; i--) {
+        BenderWpoFunction *part = c->wpo_functions + index;
+        path[i - 1] = bender_wrap_integer(part->child_index);
+        index = part->parent;
+    }
+    fn->path = bender_tuple_end(path);
+    benderc_pin(c, bender_wrap_tuple(fn->path));
+    return fn->path;
+}
+
+/* Publish one contiguous batch only after a successful compile. :id is the
+ * destination index of the :bind record, shared by every resolution of that
+ * binding. :slot is always the binding owner's frame slot. :mutable describes
+ * the compiler's slot flag; :write describes a resolved set or declare fill.
+ *
+ * :function-path, :scope and :emission-pc describe the site of the recorded
+ * event. The path uses child indices at emission and PC is the buffer cursor
+ * relative to that function, not necessarily an instruction for this event.
+ * Optimizers can delete, move or inline code and renumber child indices, so
+ * consumers must verify possible matches against finalized code. :line and
+ * :column are the compiler's form mapping (-1 if unknown), not token spans.
+ * :source is present only when provided to compile. */
+static void benderc_wpo_publish(BenderCompiler *c) {
+    BenderArray *sink = c->wpo_bindings;
+    int32_t count = bender_v_count(c->wpo_records);
+    if (!sink || !count || count > INT32_MAX - sink->count) return;
+    int32_t start = sink->count;
+    int32_t total = start + count;
+    if ((uint64_t)total > SIZE_MAX / sizeof(Bender)) return;
+    bender_array_ensure(sink, total, (uint64_t)total * 2 > SIZE_MAX / sizeof(Bender) ? 1 : 2);
+
+    static const char *const key_names[] = {
+        "id", "batch", "kind", "name", "slot", "mutable", "scope",
+        "function-path", "emission-pc", "line", "column", "source"
+    };
+    static const char *const kind_names[] = {"bind", "read", "write"};
+    Bender keys[sizeof(key_names) / sizeof(*key_names)];
+    Bender kinds[sizeof(kind_names) / sizeof(*kind_names)];
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+        keys[i] = bender_ckeywordv(key_names[i]);
+        benderc_pin(c, keys[i]);
+    }
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(*kinds); i++) {
+        kinds[i] = bender_ckeywordv(kind_names[i]);
+        benderc_pin(c, kinds[i]);
+    }
+    for (int32_t i = 0; i < count; i++) {
+        const BenderWpoBinding *site = c->wpo_records + i;
+        BenderTuple path = benderc_wpo_path(c, site->function);
+        Bender values[] = {
+            bender_wrap_integer(start + site->declaration),
+            bender_wrap_integer(start),
+            kinds[site->kind],
+            bender_wrap_symbol(site->name),
+            bender_wrap_integer(site->slot),
+            site->mutable ? bender_wrap_true() : bender_wrap_false(),
+            bender_wrap_number(site->scope),
+            bender_wrap_tuple(path),
+            bender_wrap_integer(site->pc),
+            bender_wrap_integer(site->mapping.line),
+            bender_wrap_integer(site->mapping.column),
+            c->source ? bender_wrap_string(c->source) : bender_wrap_nil()
+        };
+        int32_t field_count = (int32_t)(sizeof(values) / sizeof(*values)) - !c->source;
+        BenderKV *record = bender_struct_begin(field_count);
+        for (int32_t j = 0; j < field_count; j++)
+            bender_struct_put(record, keys[j], values[j]);
+        /* Capacity is already reserved; no allocation to grow the sink. */
+        bender_array_push(sink, bender_wrap_struct(bender_struct_end(record)));
+    }
+}
+
 /* Initialize a compiler */
 static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *where, BenderArray *lints) {
     c->scope = NULL;
@@ -79,6 +224,10 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
         bender_checktype(retain, BENDER_BOOLEAN) && bender_truthy(retain);
     c->retained_defs = NULL;
     c->numeric_hints = NULL;
+    c->wpo_bindings = NULL;
+    c->wpo_records = NULL;
+    c->wpo_functions = NULL;
+    c->wpo_next_scope_id = 0;
     /* Rooted pin array for compiler-held values (see benderc_pin). The
      * gcroot itself never triggers a collection, so creating and pinning
      * the empty array is atomic. */
@@ -94,6 +243,14 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->result.macrofiber = NULL;
     c->result.error_mapping.line = -1;
     c->result.error_mapping.column = -1;
+    static const uint8_t option[] = "wpo-bindings";
+    const BenderKV *sink = env ?
+        bender_dict_find_keyword(env->data, env->capacity, option, sizeof(option) - 1) : NULL;
+    if (sink && bender_checktype(sink->key, BENDER_KEYWORD) && bender_checktype(sink->value, BENDER_ARRAY)) {
+        c->wpo_bindings = bender_unwrap_array(sink->value);
+        bender_gcroot(sink->value);
+        if (where) bender_gcroot(bender_wrap_string(where));
+    }
 }
 
 /* Deinitialize a compiler struct */
@@ -102,6 +259,12 @@ static void benderc_deinit(BenderCompiler *c) {
     bender_v_free(c->mapbuffer);
     bender_v_free(c->retained_defs);
     bender_v_free(c->numeric_hints);
+    bender_v_free(c->wpo_records);
+    bender_v_free(c->wpo_functions);
+    if (c->wpo_bindings) {
+        if (c->source) bender_gcunroot(bender_wrap_string(c->source));
+        bender_gcunroot(bender_wrap_array(c->wpo_bindings));
+    }
     bender_gcunroot(bender_wrap_array(c->pins));
     bender_vm.compiler_stack = c->compiler_next;
     c->env = NULL;
@@ -183,8 +346,9 @@ BenderCompileResult bender_compile_lint(Bender source,
             bender_table_put(env, bender_ckeywordv("analysis-retained-hint-paths"),
                             bender_wrap_table(paths));
             bender_table_put(env, bender_ckeywordv("analysis-retained-profile-paths"),
-                            bender_wrap_table(profile_paths));
+                             bender_wrap_table(profile_paths));
         }
+        benderc_wpo_publish(&c);
     } else {
         c.result.error_mapping = c.current_mapping;
         benderc_popscope(&c);
