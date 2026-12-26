@@ -23,18 +23,25 @@ optional backend separate. Validate the ordinary C path without enabling it.
   - [x] Combined `make -j4 -k test` passed (268 test files including serial, 48 examples); `make test-clojure-compat` passed 143 assertions.
 - [x] All three scoped tips integrated; no timing claim from the overlapping benchmark.
 
-## Phase 1 — diagnostic SSA (active)
+## Phase 1 — diagnostic SSA (complete)
 
 - [x] A: `wpo/p1-cfg` in `../bender-wpo-p1-cfg`, `1424ffcf2` → `a0b662154`, clean and merged. `./build/bender test/suite-wpo-cfg.ben` passed 51/51. Captured parent frames are conservatively refused.
 - [x] B: `wpo/p1-ssa` in `../bender-wpo-p1-ssa`, `1424ffcf2` → `a6bb6cbf1`, clean and merged. `./build/bender test/suite-wpo-ssa.ben` passed 35/35 before and after integration. Bounded pruned SSA includes entry versions, loop and join inputs, opaque conditional writes and reverse def-use links.
 - [x] C: `wpo/p1-identity` in `../bender-wpo-p1-identity`, `1424ffcf2` → `1bbf5537b`, clean and fast-forwarded. `./build/bender test/suite-wpo-identity.ben` passed 99/99 before and after integration. Versioned diagnostic keys cover exact source/dependency bytes, compiler ID, lexical path and original PC. Bytecode comparison is separate; these keys alone cannot authorize persisted profile reuse.
 - [x] Coordinator: [analysis-only reports](wpo-diagnostics.md), 20/20 integration assertions. The driver analyzed all 5 nbody-tvec and 9 FASTA children; both root frames explicitly refused due to captures. No emission changes.
 - [x] Combined `afc6cdc5e`: `make -j4 test-install-aot`, `python3 -B test/meson-aot-manifest.py`, all 205 focused assertions, and `make test-wpo-parity` passed. Both parity fixtures matched across VM, native and forced fallback. `make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=f6e37b744` passed 542 byte-identical cases. All three worker tips are ancestors of the tested commit.
-- [ ] Full `make -j6 -k test` including serial checks; require successful exit before Phase 2.
+- [x] `make -j6 -k test` exited successfully including serial checks (272 test files, 48 examples); six upstream files passed 143 assertions.
 
 Worker contract: `cfg/build d` returns `{:rows rows :preds preds :reachable flags :slotcount n}` with arrays indexed by original PC, decoded `:uses :defs :may-defs :successors`, sorted unique predecessor PCs and boolean reachability. `ssa/analyze graph` returns `{:values values :phis phis :uses uses}`; uses indexed by PC. Unsupported inputs raise errors. `identity/site unit path pc` returns an immutable site key from a versioned unit identity, lexical child-index path and original PC. All analysis is diagnostic.
 
 Rerun from the checkout root on a native-executor host with the usual build dependencies and a host C compiler: `make -j4 all`, `make test-wpo-parity`, `make -j4 test`. The VM assertions are ordinary `make test` suites. Run `make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-native-commit-probe` separately for the C callback refusal check. Phase 0 qualification overlapped the older benchmark; do not use that timing run as a clean comparison.
+
+## Phase 2 — interprocedural effects (active)
+
+- [ ] A: local effects from reachable instructions. `effects/local [graph]` returns a sorted unique tuple of keywords. Use `:unknown` for arbitrary effects (including hidden callbacks). Exclude explicit calls, whose edges are handled separately; include their own potential errors.
+- [ ] B: `call-targets/resolve [graph flow path]` returns an indexed list of `{:pc pc :target path-or-nil}` for every reachable call, including tail and fused calls. Resolve self and lexical child targets from SSA only; no name guesses.
+- [ ] C: `summaries/propagate [nodes]` accepts indexed `{:path path :local effects :calls edges}` records. Return a dictionary mapping immutable path tuples to sorted unique transitive effect tuples. Unknown or missing callees add `:unknown` (top, retain known effects). Bound work, include recursive groups.
+- [ ] Coordinator: compose diagnostics per lexical unit, report unresolved calls and conservative summaries, test actual compiled functions and refusals. Review and test each worker before merge, then run integrated gates. No code generation changes.
 
 ## Pending, in order
 
