@@ -2106,7 +2106,7 @@ test-aot-same-file-macros: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-aot-same-file-macros does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-same-file-macros.sh
-
+include test/wpo.mk
 # AI-authored AOT parity gate for the Clojure-style library: interpreter,
 # --aot and --aot --native print the same (test/fixtures/aot-clj).
 .PHONY: test-aot-clj

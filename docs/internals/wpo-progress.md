@@ -5,12 +5,14 @@ AI-authored implementation record under user direction. Preserve [the original p
 ## Phase 0 — baseline and existing native work (active)
 
 - [x] Archive the original proposal; base `000b7f623238663f07a9f07325dc670dfbc48c24`.
-- [ ] Record and review the separate hotpaths delta through `63d620748`. Exclude unrelated documentation changes.
-  - [ ] Worker A: deterministic typed-vector numerical parity fixture and regression tests.
-  - [ ] Worker B: table and byte-buffer semantic parity fixture and regression tests.
-  - [ ] Coordinator: compare VM and native outputs, verify positive native execution and review existing native tests.
+- [x] Review hotpaths through `63d620748`. Local master independently advanced to `db4b19936`; its existing documentation was retained when bringing master into integration.
+  - [x] Worker A: `wpo/p0-vector` (`../bender-wpo-p0-vector`, `0f8c290d3`), 9/9 VM assertions.
+  - [x] Worker B: `wpo/p0-mutation` (`../bender-wpo-p0-mutation`, `690266463`), 9/9 VM assertions. Both workers started at `6f1fa5dfd`, finished clean and merged locally.
+  - [x] Coordinator: `wpo/p0-qualify` (`../bender-wpo-qualify`, `63d620748` → `a4082f03f`). Restrict string slice leaf admission to built-in byte receivers before any callback. Native commit probe, leaf-call gate, Linalg freshness and identity, and 81 hotpath suite assertions passed. Both fixtures matched VM/native/forced fallback, with positive native operations in all eight named functions.
 - [ ] Validate scoped branches, merge qualified changes locally, verify generated Linalg and run integrated tests.
 - [ ] Record evidence and disposition before activating phase 1. Existing timing run on `000b7f623` is separate; flag any concurrent build/test interference.
+
+Rerun from the checkout root on a native-executor host with the usual build dependencies and a host C compiler: `make -j4 all`, `make test-wpo-parity`, `make -j4 test`. The VM assertions are ordinary `make test` suites. Run `make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-native-commit-probe` separately for the C callback refusal check. Phase 0 qualification overlapped the older benchmark; do not use that timing run as a clean comparison.
 
 ## Pending, in order
 
