@@ -1,9 +1,11 @@
 """AI-authored checks for native peer coverage and per-row isolation."""
 import contextlib
 import io
+import importlib.util
 import json
 from pathlib import Path
 import runpy
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -48,6 +50,43 @@ class NativePeerCoverage(unittest.TestCase):
         self.assertEqual(receipt['peer_failures']['natalie'][bad_row]['rc'], -10)
         for sample in receipt['samples']['natalie']:
             self.assertEqual(set(sample['rows']), set(analyze.ROWS) - {bad_row})
+
+    def test_game_retains_peer_failure_without_scoring_prior_launches(self):
+        runner = ROOT / 'bench/benchmarksgame/compare-languages.py'
+        spec = importlib.util.spec_from_file_location('native_game_test', runner)
+        game = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(game)
+        arms, cases = ['bender-loop-jit', 'natalie'], ['binary-trees']
+        args = SimpleNamespace(resume=False, skip_config=None, size='small', pairs=2,
+                               per_language_timeout=1, skip_quiet_check=True)
+        oracle, digest = game.ref(cases[0], args.size)
+        seen = 0
+
+        def launch(stem, argv, *_args, **_kwargs):
+            nonlocal seen
+            fail = argv[0] == 'natalie' and seen == 1
+            if argv[0] == 'natalie':
+                seen += 1
+            stem.parent.mkdir(parents=True, exist_ok=True)
+            stem.with_suffix('.stdout').write_bytes(oracle.read_bytes())
+            return {'status': -10 if fail else 0, 'stdout_sha256': digest}
+
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            manifest = {'arms': arms, 'programs': cases, 'files': {}, 'measurement': None,
+                        'toolchains': {arm: {'path': arm} for arm in arms},
+                        'natalie_builds': {cases[0]: {'ok': True}}}
+            (out / 'manifest.json').write_text(json.dumps(manifest))
+            with (patch.object(game, 'command', side_effect=lambda _r, _m, _c, arm, _s: ([arm], {})),
+                  patch.object(game, 'PairSampler') as sampler,
+                  patch.object(game.t, 'run', side_effect=launch),
+                  contextlib.redirect_stdout(io.StringIO())):
+                sampler.return_value.finish.return_value = []
+                game.measure(out, args, arms, cases)
+            record = json.loads((out / 'results.json').read_text())[cases[0]]
+        self.assertEqual(seen, 2)
+        self.assertEqual([row['arm'] for row in record['runs']], ['bender-loop-jit'] * 3)
+        self.assertEqual(record['failures']['natalie']['status'], -10)
 
 
 if __name__ == '__main__':

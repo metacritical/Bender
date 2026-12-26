@@ -77,14 +77,14 @@ def gap(n):
     return ("+" if n >= 0 else "−") + ms(abs(n))
 
 
-def benchmark_table(rows, aot, arms):
+def benchmark_table(rows, aot, arms, baseline=LOOP):
     def at(cell, arm):
         return ms(median(cell[arm])) if arm in cell else "—"
 
     def peer(cell, arm):
-        if LOOP not in cell or arm not in cell:
+        if baseline not in cell or arm not in cell:
             return at(cell, arm)
-        return f"{at(cell, arm)} ({gap(median(cell[LOOP]) - median(cell[arm]))})"
+        return f"{at(cell, arm)} ({gap(median(cell[baseline]) - median(cell[arm]))})"
 
     return table(["Program", "Bender loop JIT", "Bender loop off", "Bender native AOT", *arms],
                  ([bench, at(cell, LOOP), at(cell, OFF), at(cell, aot),
@@ -162,7 +162,7 @@ def matrix_section(matrix, retries):
 
 
 def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None,
-           ruby_native_dir=None, require_native_peer=False):
+           ruby_native_dir=None, require_native_peer=False, game_aot_baseline=False):
     panel = json.loads((panel_dir / "results.json").read_text())
     if extended_dir is not None:
         extended = json.loads((extended_dir / "results.json").read_text())
@@ -178,11 +178,13 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
         raise ValueError("Natalie blog results require complete, non-smoke Bender timings "
                          "and complete timings from Natalie or ClojureNative")
     expected = {"Warm micros": MICRO, "Extended": EXTENDED, "Benchmarks Game": GAME}
+    game_baseline = "bender-native" if game_aot_baseline else LOOP
     for suite, rows in suites.items():
         required = expected[suite]
-        missing = [name for name in required if LOOP not in rows.get(name, {})]
+        baseline = game_baseline if suite == "Benchmarks Game" else LOOP
+        missing = [name for name in required if baseline not in rows.get(name, {})]
         if missing:
-            raise ValueError(f"missing accepted loop JIT data in {suite}: {', '.join(missing)}")
+            raise ValueError(f"missing accepted {baseline} data in {suite}: {', '.join(missing)}")
     game_note = ""
     if meta:
         game_blocks = meta["measurement"]["pairs"]
@@ -224,8 +226,10 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
         native_arms = tuple(arm for arm in ruby_native.PEERS
                             if any(arm in row for row in rows.values()))
         scope = "Warm time reported inside each process." if suite == "Warm micros" else "Whole process, including startup."
-        lines += [f"## {suite}", "", scope + " Peer cells show `ms (Bender loop JIT minus peer, ms)`.", "",
-                  *benchmark_table(rows, aot, arms + native_arms)]
+        baseline = game_baseline if suite == "Benchmarks Game" else LOOP
+        baseline_label = "Bender native AOT" if baseline == "bender-native" else "Bender loop JIT"
+        lines += [f"## {suite}", "", scope + f" Peer cells show `ms ({baseline_label} minus peer, ms)`.", "",
+                  *benchmark_table(rows, aot, arms + native_arms, baseline)]
         if native_arms:
             lines += ["Native peer ports appear as individual rows; the reviewed totals above use "
                       "the previously audited comparator arms.", ""]
@@ -248,9 +252,11 @@ if __name__ == "__main__":
     parser.add_argument("--ruby-native", type=Path, help="separate Natalie blog suite result directory")
     parser.add_argument("--require-native-peer", action="store_true",
                         help="require the new compiler comparison when publishing a CPU report")
+    parser.add_argument("--game-aot-baseline", action="store_true",
+                        help="use Bender native AOT for Game differences in an AOT-only panel")
     args = parser.parse_args()
     try:
         report(args.panel, args.out, args.game, args.extended, args.matrix_retries,
-               args.ruby_native, args.require_native_peer)
+               args.ruby_native, args.require_native_peer, args.game_aot_baseline)
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
