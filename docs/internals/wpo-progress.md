@@ -2,6 +2,14 @@
 
 AI-authored implementation record under user direction. Preserve [the original plan](wpo-plan.md) verbatim. Its 17 sections describe the architecture; section 13 orders the work. Only one phase may be active. Every worker owns a separate branch and worktree, commits tests with changes, and reports its base, tip, scope, validation and status. Review and test each branch before merging into `wpo/integration`, then test the combined result before proceeding. Keep local `master` at the integration boundary until all phases pass; retest on master before a fresh full benchmark.
 
+## Backend constraint (user direction)
+
+Keep the existing portable C implementation and C emission path throughout WPO.
+Borrow LLVM techniques such as SSA, sparse propagation and summary-based analysis.
+Do not switch backends, require LLVM libraries or tools, or route WPO through LLVM
+IR. Extend Bender's own C compiler/runtime where necessary. Keep the existing
+optional backend separate. Validate the ordinary C path without enabling it.
+
 ## Phase 0 — baseline and existing native work (active)
 
 - [x] Archive the original proposal; base `000b7f623238663f07a9f07325dc670dfbc48c24`.
@@ -9,7 +17,10 @@ AI-authored implementation record under user direction. Preserve [the original p
   - [x] Worker A: `wpo/p0-vector` (`../bender-wpo-p0-vector`, `0f8c290d3`), 9/9 VM assertions.
   - [x] Worker B: `wpo/p0-mutation` (`../bender-wpo-p0-mutation`, `690266463`), 9/9 VM assertions. Both workers started at `6f1fa5dfd`, finished clean and merged locally.
   - [x] Coordinator: `wpo/p0-qualify` (`../bender-wpo-qualify`, `63d620748` → `a4082f03f`). Restrict string slice leaf admission to built-in byte receivers before any callback. Native commit probe, leaf-call gate, Linalg freshness and identity, and 81 hotpath suite assertions passed. Both fixtures matched VM/native/forced fallback, with positive native operations in all eight named functions.
-- [ ] Validate scoped branches, merge qualified changes locally, verify generated Linalg and run integrated tests.
+- [x] Validate scoped branches, merge qualified changes locally and verify generated Linalg. Worker merges: `0f8c290d3`, `fbf6184e2`, `7c2f31ca0`. Integration checkout: `../bender-wpo` on `wpo/integration`.
+  - [x] `make test-wpo-parity` at `df354b17f`: both integrated fixtures matched VM, native and forced fallback with positive native operations.
+  - [x] `make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=db4b19936` at `b6dcd299e`: 542 cases byte-identical. Only this ledger changed since `df354b17f`.
+  - [ ] Combined full suite including serial tests.
 - [ ] Record evidence and disposition before activating phase 1. Existing timing run on `000b7f623` is separate; flag any concurrent build/test interference.
 
 Rerun from the checkout root on a native-executor host with the usual build dependencies and a host C compiler: `make -j4 all`, `make test-wpo-parity`, `make -j4 test`. The VM assertions are ordinary `make test` suites. Run `make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-native-commit-probe` separately for the C callback refusal check. Phase 0 qualification overlapped the older benchmark; do not use that timing run as a clean comparison.
