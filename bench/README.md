@@ -1,0 +1,49 @@
+# Cross-language benchmark catalog
+
+The AI-authored catalog contains **80 case rows**. The original 33 comprise
+8 warm micros, 11 extended workloads, 9 Benchmarks Game workloads, and 5
+Ruby compiler blog workloads. The [Stalin adapter](stalin/README.md) adds 47
+distinct entries from the upstream old and FDLCC lists. Workloads that occur in
+different suites retain their own inputs and output checks.
+
+```sh
+make bench ARGS="--list --out build/inventory" # inventory only, with coverage.csv
+make bench ARGS="--out build/full-comparison"   # five blocks per suite
+```
+
+The runner executes the micro panel, Benchmarks Game, and Stalin suites
+sequentially. It writes the port matrix to `coverage.csv`, per-case medians and
+samples to `results.csv`, a detailed `README.md` table, and each suite's own
+receipt and build logs in the output directory. Missing ports, absent tools,
+failed output checks, and timeouts have separate statuses. `—` means no
+accepted timing. Game records load flags for the original attempts; this
+command doesn't require a quiet host. Warm micros time within each process.
+The other suites include process startup and exclude offline compilation.
+
+Use `--arms` or `--suites` to select a subset, `--blocks` for the number of
+blocks, and `--timeout` to cap Game, Stalin, and native peer trials.
+`--require-complete` fails if any requested cell lacks an accepted timing.
+With `--list`, it fails on missing ports without building or running anything.
+The standalone concurrency suite is still available as `make bench-concurrency`;
+Apple matrix results remain in the micro panel's own report.
+
+## Comparison modes
+
+| Language | Modes |
+|---|---|
+| Bender | Native AOT and source loop JIT |
+| C, Rust, Julia, Go, Zig, Swift, Java, Fortran | One column each; C uses the configured compiler, Clang by default on macOS |
+| Common Lisp | SBCL, using the existing SBCL-best arm for Game |
+| JavaScript | Node.js, Bun, Deno, sharing sources where compatible |
+| Python | CPython |
+| Lua | Lua and LuaJIT |
+| Haxe | HashLink/C and HashLink JIT |
+| Ruby | CRuby, CRuby + YJIT, Natalie AOT |
+| Clojure | ClojureNative (formerly jank) |
+| Scheme | Chez Scheme and Stalin Scheme |
+
+These are **25 execution modes**. A listed mode is a comparison target, not
+a claim that its toolchain is installed or every benchmark is ported. The
+catalog reuses existing sources rather than adding duplicate ports for
+execution modes. `make bench ARGS="--list"` is the authoritative per-case
+list; it says which ports exist before any runtime is contacted.

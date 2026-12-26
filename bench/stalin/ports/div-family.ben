@@ -1,0 +1,35 @@
+# AI-authored ports of the public-domain Stalin div-iter.sc and div-rec.sc.
+# Each linked tuple is one cons cell. Build the input only once.
+(var input nil)
+(repeat 200 (set input [nil input]))
+
+(defn divide-iterative [xs]
+  (var rest xs)
+  (var output nil)
+  (while rest
+    (set output [(rest 0) output])
+    (set rest ((rest 1) 1)))
+  output)
+
+(defn divide-recursive [xs]
+  (when xs [(xs 0) (divide-recursive ((xs 1) 1))]))
+
+(defn run [divide]
+  (var last nil)
+  (repeat 1000
+    (repeat 300
+      (divide input)
+      (divide input)
+      (divide input)
+      (set last (divide input))))
+  # Upstream is silent. Require a valid result without adding stdout.
+  (var count 0)
+  (while last
+    (++ count)
+    (set last (last 1)))
+  (assert (= count 100)))
+
+(case (get (dyn :args) 1)
+  "div-iter" (run divide-iterative)
+  "div-rec" (run divide-recursive)
+  (error "expected div-iter or div-rec"))

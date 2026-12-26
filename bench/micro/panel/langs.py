@@ -14,7 +14,7 @@ DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript
                  'python', 'java', 'haxe'] + bender_modes.DEFAULT_NAMES
 # Languages with no eight-row port: they run in the extended suite only (plain Lua: the installed 5.5.1).
 EXTENDED_ONLY = ['lua']
-ALL_LANGS = DEFAULT_LANGS + ['fortran']
+ALL_LANGS = DEFAULT_LANGS + ['fortran', 'bun', 'deno']
 # TODO(windows): no Windows toolchain recipes yet. Linux paths follow the Homebrew defaults
 # when the tools are on PATH; adjust OPENBLAS_PREFIX for distro layouts.
 
@@ -146,6 +146,19 @@ def b_javascript(c):
     return [c.tool('node'), os.path.join(c.up, 'javascript/perf.js')], {}
 
 
+def b_bun(c):
+    return [c.tool('bun'), 'run', os.path.join(c.up, 'javascript/perf.js')], {}
+
+
+def b_deno(c):
+    deno = c.tool('deno')
+    directory = os.path.join(c.build, 'deno')
+    os.makedirs(directory, exist_ok=True)
+    staged = os.path.join(directory, 'perf.cjs')
+    shutil.copyfile(os.path.join(c.up, 'javascript/perf.js'), staged)
+    return [deno, 'run', '--no-prompt', '--allow-write=/dev/null', staged], {}
+
+
 def b_python(c):
     py = c.tool('python3')
     r = subprocess.run([py, '-c', 'import numpy'], capture_output=True)
@@ -237,14 +250,15 @@ def b_lua(c):
 
 BUILDERS = {'lua': b_lua, 'c': b_c, 'fortran': b_fortran, 'rust': b_rust, 'go': b_go, 'swift': b_swift, 'zig': b_zig,
             'haxe': b_haxe, 'julia': b_julia, 'sbcl': b_sbcl, 'javascript': b_javascript,
-            'python': b_python, 'luajit': b_luajit, 'java': b_java}
+            'python': b_python, 'luajit': b_luajit, 'java': b_java, 'bun': b_bun, 'deno': b_deno}
 for _n in bender_modes.NAMES:
     BUILDERS[_n] = (lambda n: lambda c: b_bender_variant(c, n))(_n)
 
 VERSION_CMDS = {'c': ['cc', '--version'], 'fortran': ['gfortran', '--version'], 'rust': ['rustc', '--version'],
                 'go': ['go', 'version'], 'swift': ['swift', '--version'], 'zig': ['zig', 'version'],
                 'haxe': ['haxe', '--version'], 'julia': ['julia', '--version'], 'sbcl': ['sbcl', '--version'],
-                'javascript': ['node', '--version'], 'python': ['python3', '--version'],
+                'javascript': ['node', '--version'], 'bun': ['bun', '--version'], 'deno': ['deno', '--version'],
+                'python': ['python3', '--version'],
                 'luajit': ['luajit', '-v'], 'lua': ['lua', '-v'], 'java': ['java', '-version']}
 
 

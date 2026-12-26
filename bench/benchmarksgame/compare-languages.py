@@ -31,9 +31,11 @@ ARMS = ('bender-plain', 'bender-native', 'sbcl', 'sbcl-best', 'c', 'rust',
         'natalie', 'clojurenative')
 NATIVE_PEERS = ('natalie', 'clojurenative')
 SOURCE_ARMS = ('bender-jit', 'bender-loop-jit')
+EXTRA_ARMS = ('ruby-yjit',)
 INTERP = {'node': ('js', 'js'), 'bun': ('js', 'js'), 'deno': ('js', 'js'),
           'python': ('python', 'py'), 'chez': ('chez', 'ss'), 'lua': ('lua', 'lua'),
-          'luajit': ('lua', 'lua'), 'ruby': ('ruby', 'rb'), 'clojurenative': ('clojurenative', 'jank')}
+          'luajit': ('lua', 'lua'), 'ruby': ('ruby', 'rb'), 'ruby-yjit': ('ruby', 'rb'),
+          'clojurenative': ('clojurenative', 'jank')}
 # This JSON is the default configuration; external JSON can override it.
 DEFAULT_CONFIG = '{"perf": {}}'
 HISTORY = REPO/'docs/internals/cross-language-history.md'
@@ -44,6 +46,10 @@ def executable(arm):
         return native_executable('NATALIE_BIN', 'natalie')
     if arm == 'clojurenative':
         return native_executable('CLOJURENATIVE_BIN', 'clojurenative', 'jank')
+    if arm in ('ruby', 'ruby-yjit') and os.environ.get('RUBY_BIN'):
+        return native_executable('RUBY_BIN', 'ruby')
+    if arm == 'ruby-yjit':
+        arm = 'ruby'
     names = {'julia': ['/opt/homebrew/bin/julia', 'julia'], 'julia-warm': ['/opt/homebrew/bin/julia', 'julia'], 'python': ['python3.14', 'python3'], 'ruby': ['/opt/homebrew/opt/ruby/bin/ruby', 'ruby'],
              'sbcl': [t.SBCL], 'sbcl-best': [t.SBCL], 'c': [t.CC], 'rust': ['/opt/homebrew/bin/rustc', 'rustc']}.get(arm, [arm])
     for name in names:
@@ -80,15 +86,19 @@ def ref(case, size):
     return path, digest
 
 
-def input_path(case, size):
-    return HERE/'expected'/('input.1000.fa' if size == 'small' else 'input.400000.fa') if t.CASES[case][0] is None else None
+def input_path(case, size, root=None):
+    if t.CASES[case][0] is not None:
+        return None
+    if size == 'perf' and root is not None and (root/'input.400000.fa').is_file():
+        return root/'input.400000.fa'
+    return HERE/'expected'/('input.1000.fa' if size == 'small' else 'input.400000.fa')
 
 
 def invoke(argv, **kwargs):
     subprocess.run([str(x) for x in argv], check=True, **kwargs)
 
 
-def build(root, arms, cases):
+def build(root, arms, cases, keep_going=False):
     root.mkdir(parents=True, exist_ok=True)
     checkout = root/'checkout'
     if checkout.exists() and checkout.resolve() != REPO:
@@ -98,24 +108,59 @@ def build(root, arms, cases):
     tuple_arms = [a.removeprefix('bender-') for a in arms
                   if a.startswith('bender-') and a not in SOURCE_ARMS]
     sbcl_arms = [a for a in arms if a in ('sbcl', 'sbcl-best')]
+    tools = {}
+
+    def build_group(names, argv):
+        try:
+            invoke(argv)
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+            if not keep_going:
+                raise
+            tools.update({name: {'skip': f'build failed: {exc}'} for name in names})
+
     for action, selected in [('build', tuple_arms), ('sbcl-build', sbcl_arms)]:
-        if selected:
-            invoke([sys.executable, HERE/'compare-tuples.py', action, root, '--arms', ','.join(selected), '--programs', ','.join(cases)])
+        groups = [[arm] for arm in selected] if keep_going else [selected]
+        for group in groups:
+            if not group:
+                continue
+            names = [f'bender-{arm}' for arm in group] if action == 'build' else group
+            build_group(names, [sys.executable, HERE/'compare-tuples.py', action, root,
+                                '--arms', ','.join(group), '--programs', ','.join(cases)])
+            if keep_going and names[0] not in tools:
+                receipt = root/('builds.json' if action == 'build' else 'sbcl-builds.json')
+                if receipt.is_file():
+                    receipt.rename(root/f'builds-{names[0]}.json')
     for arm in ('c', 'rust'):
         if arm in arms:
-            invoke([HERE/'ports'/arm/'build.sh', root/arm])
-    tools = {}
+            build_group([arm], [HERE/'ports'/arm/'build.sh', root/arm])
     for arm in arms:
+        if arm in tools:
+            continue
         if arm.startswith('bender-'):
             exe = str(REPO/'build/bender')
         else:
             try:
                 exe = executable(arm)
-            except Skip as exc:
+            except (Skip, RuntimeError) as exc:
+                if not keep_going and not isinstance(exc, Skip):
+                    raise
                 tools[arm] = {'skip': str(exc)}
                 continue
         option = 'print-binary-version' if arm == 'clojurenative' else '--version'
-        p = subprocess.run([exe, option], capture_output=True, text=True, env=t.ENV)
+        probe = [exe, option]
+        probe_env = dict(t.ENV)
+        if arm in ('ruby', 'ruby-yjit'):
+            yjit = arm == 'ruby-yjit'
+            option = '--yjit' if yjit else '--disable-yjit'
+            expected = 'true' if yjit else 'false'
+            probe = [exe, option, '-e',
+                     f'abort unless !!(defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?) == {expected}; puts RUBY_DESCRIPTION']
+            for variable in ('RUBYOPT', 'RUBYLIB'):
+                probe_env.pop(variable, None)
+        p = subprocess.run(probe, capture_output=True, text=True, env=probe_env)
+        if arm in ('ruby', 'ruby-yjit') and p.returncode:
+            tools[arm] = {'skip': 'Ruby execution-mode probe failed'}
+            continue
         tools[arm] = {'path': exe, 'version': (p.stdout or p.stderr).strip(), 'sha256': t.sha(exe)}
     files = {}
     native_builds = {}
@@ -254,6 +299,9 @@ def command(root, manifest, case, arm, size):
     env = dict(t.ENV)
     if 'skip' in manifest['toolchains'][arm]:
         return None, env
+    if arm in ('ruby', 'ruby-yjit', 'natalie'):
+        for variable in ('RUBYOPT', 'RUBYLIB'):
+            env.pop(variable, None)
     if arm in SOURCE_ARMS:
         env.update(BENDER_LANES='0', BENDER_NUM_THREADS='1',
                    BENDER_JIT_LOOPS=str(int(arm == 'bender-loop-jit')))
@@ -277,7 +325,7 @@ def command(root, manifest, case, arm, size):
         src = HERE/'ports/julia'/f'{case}.jl'
         if arm == 'julia-warm':
             env['BENCH_JULIA_SOURCE'] = str(src)
-            env['BENCH_INPUT'] = str(input_path(case, size) or '/dev/null')
+            env['BENCH_INPUT'] = str(input_path(case, size, root) or '/dev/null')
             if n is not None:
                 env['BENCH_ARGUMENT'] = str(n)
             src = HERE/'harness/julia-timed-main.jl'
@@ -287,7 +335,8 @@ def command(root, manifest, case, arm, size):
         src = HERE/'ports'/folder/f'{case}.{ext}'
         if not src.is_file():
             return None, env
-        prefix = ['run'] if arm == 'deno' else ['--script'] if arm == 'chez' else []
+        prefix = {'deno': ['run'], 'chez': ['--script'],
+                  'ruby': ['--disable-yjit'], 'ruby-yjit': ['--yjit']}.get(arm, [])
         cmd = [manifest['toolchains'][arm]['path'], *prefix, src, *arg]
         if arm == 'clojurenative':
             cmd = [manifest['toolchains'][arm]['path'], 'run', src, *(['--', *arg] if arg else [])]
@@ -361,9 +410,13 @@ def measure(root, args, arms, cases):
             t.save(root/'interrupted'/f'{stamp}-{case}.json', results[case])
             t.save(root/'manifest.json', manifest)
         path, digest = ref(case, args.size)
-        inp = input_path(case, args.size)
+        inp = input_path(case, args.size, root)
         if inp and not inp.is_file():
             raise RuntimeError(f'missing input {inp}')
+        if inp and args.size == 'perf' and inp.parent == root:
+            expected = (HERE/'expected/perf/input.400000.fa.sha256').read_text().strip()
+            if t.sha(inp) != expected:
+                raise RuntimeError(f'input digest mismatch: {inp}')
         manifest['files'][str(path)] = t.sha(path)
         if inp:
             manifest['files'][str(inp)] = t.sha(inp)
@@ -401,7 +454,7 @@ def measure(root, args, arms, cases):
                         if arm in ('sbcl', 'sbcl-best', 'julia-warm'):
                             valid = valid and row['kernel_s'] is not None
                         if not valid:
-                            if arm in NATIVE_PEERS:
+                            if arm in NATIVE_PEERS or getattr(args, 'keep_going', False):
                                 failures[arm] = {'pair': pair, 'attempt': attempt, **row}
                                 skips[arm] = f'output/exit rejected (status {row["status"]}); see {stem}'
                                 continue
@@ -521,13 +574,14 @@ def main():
     p.add_argument('--skip-quiet-check', action='store_true')
     p.add_argument('--append-history', action='store_true')
     p.add_argument('--resume', action='store_true', help='preserve completed programs and rerun incomplete ones')
+    p.add_argument('--keep-going', action='store_true', help='retain per-arm failures and run the remaining arms')
     a = p.parse_args()
     if a.pairs < 1 or a.per_language_timeout < 1:
         p.error('pairs and timeout must be positive')
-    arms, cases = selection(a.arms, ARMS + SOURCE_ARMS), selection(a.programs, t.CASES)
+    arms, cases = selection(a.arms, ARMS + SOURCE_ARMS + EXTRA_ARMS), selection(a.programs, t.CASES)
     root = a.root.resolve()
     if a.action == 'build':
-        build(root, arms, cases)
+        build(root, arms, cases, a.keep_going)
     elif a.action == 'measure':
         measure(root, a, arms, cases)
     else:

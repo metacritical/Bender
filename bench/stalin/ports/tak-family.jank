@@ -1,0 +1,22 @@
+;; AI-authored ports of the public-domain Stalin tak.sc and cpstak.sc.
+(defn tak [x y z]
+  (if (< y x)
+    (tak (tak (dec x) y z) (tak (dec y) z x) (tak (dec z) x y))
+    z))
+
+(defn cps-step [x y z continuation]
+  (if (< y x)
+    (fn []
+      (cps-step (dec x) y z
+        (fn [a]
+          (cps-step (dec y) z x
+            (fn [b]
+              (cps-step (dec z) x y
+                (fn [c] (cps-step a b c continuation))))))))
+    (fn [] (continuation z))))
+
+(let [benchmark (case (first *command-line-args*)
+                  "tak" #(tak 18 12 6)
+                  "cpstak" #(trampoline cps-step 18 12 6 identity)
+                  (throw "expected tak or cpstak"))]
+  (dotimes [_ 1000] (println (benchmark))))

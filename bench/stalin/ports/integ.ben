@@ -1,0 +1,36 @@
+# AI-authored port of Stalin benchmarks/integ.sc, with its original
+# callback-based trapezoidal integrations and nested error accumulation.
+(defn integrate-1d [lower upper f]
+  (def step (/ (- upper lower) 8.0))
+  (* step (+ (* (f lower) 0.5)
+             (f (+ lower step))
+             (f (+ lower (* 2.0 step)))
+             (f (+ lower (* 3.0 step)))
+             (f (+ lower (* 4.0 step)))
+             (f (- upper (* 3.0 step)))
+             (f (- upper (* 2.0 step)))
+             (f (- upper step))
+             (* (f upper) 0.5))))
+
+(defn integrate-2d [low-x high-x low-y high-y f]
+  (integrate-1d low-y high-y
+    (fn [y] (integrate-1d low-x high-x (fn [x] (f x y))))))
+
+(defn numeric-total [n]
+  (var sum 0.0)
+  (for i 1 (+ n 1)
+    (+= sum (integrate-2d 0.0 (* i 1.0) 0.0 (* i 2.0) *)))
+  sum)
+
+(defn analytical-total [n]
+  (var sum 0.0)
+  (for i 1 (+ n 1)
+    (def square (* i i 1.0))
+    (+= sum (* square square)))
+  sum)
+
+(var total 0.0)
+(for i 1 1001
+  (def e (- (numeric-total i) (analytical-total i)))
+  (+= total (* e e)))
+(printf "%.1f" total)

@@ -5,6 +5,10 @@ The tables below link to complete recorded reports, not new measurements
 from building the site. Read the matching rules before ranking a row:
 some ports have different numeric, library, or scheduling semantics.
 
+The [full 80-case runner and inventory](../bench/README.md) cover the standard
+CPU suites and the Stalin old and FDLCC benchmarks. `make bench ARGS="--list"`
+shows port coverage without executing a workload.
+
 ## Per-program JIT, AOT, and language results
 
 The complete per-program milliseconds are here, not only the suite totals:

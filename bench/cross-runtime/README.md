@@ -5,7 +5,7 @@ emits one machine-readable line, and `run.sh` turns them into one table.
 
 ```
 ./bench/cross-runtime/run.sh [N]        # default N=1000000
-make bench                              # same, plus Bender's micro-benchmarks
+make bench-concurrency                  # same, plus Bender's concurrency microbenchmarks
 make bench-bender                        # Bender only, no Erlang/Go needed
 ```
 

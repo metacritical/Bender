@@ -1,0 +1,23 @@
+# AI-authored port of the public-domain Stalin takl.sc.
+# A cons cell is represented by a two-slot tuple; nil is the empty list.
+(defn countdown-list [n]
+  (if (zero? n) nil [n (countdown-list (- n 1))]))
+
+(defn shorter? [x y]
+  (and y (or (nil? x) (shorter? (x 1) (y 1)))))
+
+(defn mas [x y z]
+  (if (shorter? y x)
+    (mas (mas (x 1) y z) (mas (y 1) z x) (mas (z 1) x y))
+    z))
+
+(def x (countdown-list 18))
+(def y (countdown-list 12))
+(def z (countdown-list 6))
+(repeat 1000
+  (var result (mas x y z))
+  (def values @[])
+  (while result
+    (array/push values (string (result 0)))
+    (set result (result 1)))
+  (print "(" (string/join values " ") ")"))

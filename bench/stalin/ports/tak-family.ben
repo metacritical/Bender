@@ -1,0 +1,27 @@
+# AI-authored Bender ports of the public-domain Stalin tak.sc and cpstak.sc.
+# Both use the upstream (18, 12, 6) workload, repeated 1,000 times.
+(defn tak [x y z]
+  (if (< y x)
+    (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y))
+    z))
+
+(defn cps-step [x y z k]
+  (if (< y x)
+    (fn []
+      (cps-step (- x 1) y z
+        (fn [a]
+          (cps-step (- y 1) z x
+            (fn [b]
+              (cps-step (- z 1) x y
+                (fn [c] (cps-step a b c k))))))))
+    (fn [] (k z))))
+
+(defn cpstak []
+  (var step (cps-step 18 12 6 identity))
+  (while (function? step) (set step (step)))
+  step)
+
+(case (get (dyn :args) 1)
+  "tak" (repeat 1000 (print (tak 18 12 6)))
+  "cpstak" (repeat 1000 (print (cpstak)))
+  (error "expected tak or cpstak"))

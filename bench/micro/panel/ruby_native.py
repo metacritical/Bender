@@ -15,6 +15,7 @@ import measure
 
 SUITE = "ruby-native"
 PEERS = ("cruby", "cruby-yjit", "natalie", "clojurenative")
+OTHER_PEERS = ("c", "rust", "julia", "go", "python", "javascript", "bun", "deno")
 COMPILER_PEERS = ("natalie", "clojurenative")
 BENDER_MODES = (
     "bender-interp", "bender-jit", "bender-loop-jit", "bender-aot-native", "bender-aot-native-jit",
@@ -77,6 +78,21 @@ def tool_setup(ctx, name):
     if name == "natalie":
         natalie = executable("NATALIE_BIN", "natalie")
         return [], [natalie, "--version"], {"RUBYOPT": None, "RUBYLIB": None}, "rb", (natalie, "-c")
+    if name in OTHER_PEERS:
+        tools = {
+            "c": ("CC", "cc", "c", ["-O2", "-pthread", "-o"], []),
+            "rust": ("RUSTC", "rustc", "rs", ["-O", "-o"], []),
+            "go": ("GO_BIN", "go", "go", ["build", "-o"], []),
+            "python": ("PYTHON_BIN", "python3", "py", None, []),
+            "julia": ("JULIA_BIN", "julia", "jl", None, ["--startup-file=no"]),
+            "javascript": ("NODE_BIN", "node", "js", None, []),
+            "bun": ("BUN_BIN", "bun", "js", None, ["run"]),
+            "deno": ("DENO_BIN", "deno", "js", None, ["run", "--no-prompt"]),
+        }
+        variable, tool, suffix, compiler, flags = tools[name]
+        exe = executable(variable, tool)
+        return [exe, *flags], [exe, "version" if name == "go" else "--version"], {}, suffix, (
+            tuple([exe, *compiler]) if compiler is not None else None)
     clojure = executable("CLOJURENATIVE_BIN", "clojurenative", "jank")
     return [clojure, "run"], [clojure, "print-binary-version"], {}, "jank", None
 
@@ -89,12 +105,18 @@ def setup(ctx, name, sources, directory, arm):
     arm.update(version=probe["stdout"].strip(), env=env)
     templates = {}
     for program in ("hello", "work"):
-        source = str(sources / f"{program}.{suffix}")
+        source = sources / f"{program}.{suffix}"
+        if name == "deno":
+            staged = directory / f"{program}.cjs"
+            shutil.copyfile(source, staged)
+            templates[program] = [*run, f"--allow-read={directory}", str(staged)]
+            continue
+        source = str(source)
         if compiler is None:
             templates[program] = [*run, source]
             continue
         binary = str(directory / program)
-        if suffix == "rb":
+        if suffix != "ben":
             argv = [*compiler, binary, source]
         else:
             bender, aot, *flags = compiler
@@ -108,6 +130,8 @@ def setup(ctx, name, sources, directory, arm):
         templates[program] = [binary]
     for row, (args, _) in CASES.items():
         base = templates["work" if args else "hello"]
+        if suffix == "jl" and args:
+            base = [*base[:-1], "--threads", args[1], base[-1]]
         arm["commands"][row] = base + (["--"] if suffix == "jank" and args else []) + args
 
 
@@ -184,7 +208,7 @@ def render(result):
 
 def run(ctx):
     sources = Path(ctx.repo) / "bench/micro/ruby-native"
-    wanted = [name for name in ctx.langs if name in (*BENDER_MODES, *PEERS)]
+    wanted = [name for name in ctx.langs if name in (*BENDER_MODES, *PEERS, *OTHER_PEERS)]
     result = {"blocks": ctx.blocks, "smoke": ctx.smoke, "arms": {}}
     if not wanted:
         return result, ""

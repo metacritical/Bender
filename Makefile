@@ -750,10 +750,19 @@ CALLGRIND_COMMAND=$(RUN) valgrind --tool=callgrind
 valgrind: $(BENDER_TARGET)
 	$(VALGRIND_COMMAND) ./$(BENDER_TARGET)
 
-# Benchmarks: micro-benchmarks plus the cross-runtime comparison.
-# BENCH_N sets the process count for the cross-runtime tables.
+# Complete standard cross-language suites and detailed Markdown/CSV receipts.
+# `make bench ARGS="--list"` inventories ports without running workloads.
+.PHONY: bench bench-concurrency test-full-bench
+bench:
+	$(PYTHON) -B bench/bench_all.py $(ARGS)
+
+test-parallel-group: test-full-bench
+test-full-bench:
+	$(PYTHON) -B bench/test_full_bench.py
+
+# Standalone concurrency comparison.
 BENCH_N ?= 1000000
-bench: $(BENDER_TARGET)
+bench-concurrency: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) bench/concurrency.ben
 	@echo
 	@sh bench/cross-runtime/run.sh $(BENCH_N)

@@ -112,7 +112,7 @@ def main():
                     help='scratch/build/results directory (default $TMPDIR/bender-micro-panel)')
     ap.add_argument('--blocks', type=int, default=5)
     ap.add_argument('--langs', help='comma list; group alias bender-all = all Bender variants')
-    ap.add_argument('--all-langs', action='store_true', help='also run non-default languages (fortran)')
+    ap.add_argument('--all-langs', action='store_true', help='also run Fortran, Bun and Deno')
     ap.add_argument('--suites', default='eight-row,extended,ruby-native',
                     help='comma list: eight-row, extended, ruby-native (default: all three)')
     ap.add_argument('--include-mt', action='store_true',

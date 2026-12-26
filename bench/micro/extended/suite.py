@@ -28,6 +28,8 @@ LANG_KEYS = {'c': ['c'], 'rust': ['rust'], 'zig': ['zig'], 'go': ['go'], 'swift'
              'julia': ['julia'], 'haxe': ['haxe_hlc', 'haxe_hl'], 'fortran': ['fortran']}
 LANG_KEYS.update({n: [n] for n in bender_modes.NAMES})
 LANG_KEYS.update({n: [n] for n in ruby_native.PEERS})
+JS_PEERS = ('bun', 'deno')
+LANG_KEYS.update({n: [n] for n in JS_PEERS})
 KEY_LABEL = {'js': 'javascript', 'haxe_hlc': 'haxe', 'haxe_hl': 'haxe-jit'}   # column label per manifest key
 KEY_PANEL = {k: p for p, ks in LANG_KEYS.items() for k in ks}
 
@@ -47,6 +49,14 @@ def peer_entries(man, repo):
             yield dict(id=f'{benchmark}/{name}', benchmark=benchmark, lang=name,
                        src_dir='.', srcs=str(source), cwd=str(cwd), env={},
                        check_override='md5-lines' if benchmark == 'json-serde' else None)
+
+
+def js_peer_entries(man):
+    """Use the existing JS sources from the Node arm in compatible runtimes."""
+    for entry in man['entries']:
+        if entry['lang'] == 'js':
+            for peer in JS_PEERS:
+                yield dict(entry, lang=peer, id=f'{entry["benchmark"]}/{peer}')
 
 
 def expand_bender(man):
@@ -127,7 +137,8 @@ def tool_missing(x, key):
     """Return a reason string if the toolchain for manifest language `key` is not available."""
     need = {'c': ['cc'], 'rust': ['cargo'], 'zig': ['zig'], 'go': ['go'], 'swift': ['swiftc'], 'sbcl': ['sbcl'],
             'js': ['node'], 'luajit': ['luajit'], 'lua': ['lua'], 'python': ['python3'], 'julia': ['julia'],
-            'haxe_hlc': ['haxe', 'cc'], 'haxe_hl': ['haxe'], 'fortran': ['gfortran'], 'java': []}.get(key, [])
+            'haxe_hlc': ['haxe', 'cc'], 'haxe_hl': ['haxe'], 'fortran': ['gfortran'], 'java': [],
+            'bun': ['bun'], 'deno': ['deno']}.get(key, [])
     for t in need:
         if not shutil.which(t):
             return f'{t} not found'
@@ -230,7 +241,7 @@ def run(ctx):
     with open(os.path.join(EXT, 'manifest.json')) as manifest:
         man = json.load(manifest)
     bender_cmds = expand_bender(man)
-    man['entries'].extend(peer_entries(man, ctx.repo))
+    man['entries'].extend((*peer_entries(man, ctx.repo), *js_peer_entries(man)))
     out_root = os.path.join(ctx.out, 'extended')
     os.makedirs(out_root, exist_ok=True)
     x = X(ctx, man, out_root)
@@ -305,7 +316,15 @@ def run(ctx):
         os.makedirs(v['out'], exist_ok=True)
         log(f'[ext] build {e["id"]}')
         err = None
-        if e['lang'] in peer_tools:
+        if e['lang'] in JS_PEERS:
+            if e['lang'] == 'bun':
+                native_argv[e['id']] = ['bun', 'run', v['srcs']]
+            else:
+                staged = os.path.join(v['out'], 'app.cjs')
+                shutil.copyfile(v['srcs'], staged)
+                native_argv[e['id']] = ['deno', 'run', '--no-prompt',
+                                        '--allow-read=' + x.sub(e['cwd'], **v), staged]
+        elif e['lang'] in peer_tools:
             source = Path(v['srcs'])
             if not source.is_file():
                 status[e['id']] = 'port unavailable'
