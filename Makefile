@@ -85,7 +85,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-facts.ben \
 	tools/sa-literal-shapes.ben \
 	tools/sa-types.ben
-BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/sa-copy-census.ben \
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-libraries.ben tools/doc-benchmarks.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \
@@ -2106,7 +2106,7 @@ test-aot-same-file-macros: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-aot-same-file-macros does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-same-file-macros.sh
-include test/wpo.mk
+include tools/wpo/targets.mk
 # AI-authored AOT parity gate for the Clojure-style library: interpreter,
 # --aot and --aot --native print the same (test/fixtures/aot-clj).
 .PHONY: test-aot-clj
@@ -2680,8 +2680,8 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_MANPATH)'
 	cp bender.1 '$(DESTDIR)$(BENDER_MANPATH)'
-	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools'
-	cp $(BENDER_INSTALLED_TOOLS) src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_index.h src/core/tvec_store.h src/core/tvec_inline.h '$(DESTDIR)$(LIBDIR)/bender/tools'
+	$(install_wpo_tools)
+	cp $(filter-out $(WPO_TOOLS),$(BENDER_INSTALLED_TOOLS)) src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_index.h src/core/tvec_store.h src/core/tvec_inline.h '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(LIBDIR)/bender/build/'

@@ -25,10 +25,11 @@ optional backend separate. Validate the ordinary C path without enabling it.
 
 ## Phase 1 — diagnostic SSA (active)
 
-- [ ] A: original-PC control flow and validated slot uses/definitions, including malformed input tests.
-- [ ] B: bounded slot SSA, phi inputs, explicit def-use links, reuse/diamond/loop tests.
+- [x] A: `wpo/p1-cfg` in `../bender-wpo-p1-cfg`, `1424ffcf2` → `a0b662154`, clean and merged. `./build/bender test/suite-wpo-cfg.ben` passed 51/51. Captured parent frames are conservatively refused.
+- [x] B: `wpo/p1-ssa` in `../bender-wpo-p1-ssa`, `1424ffcf2` → `a6bb6cbf1`, clean and merged. `./build/bender test/suite-wpo-ssa.ben` passed 35/35 before and after integration. Bounded pruned SSA includes entry versions, loop and join inputs, opaque conditional writes and reverse def-use links.
 - [x] C: `wpo/p1-identity` in `../bender-wpo-p1-identity`, `1424ffcf2` → `1bbf5537b`, clean and fast-forwarded. `./build/bender test/suite-wpo-identity.ben` passed 99/99 before and after integration. Versioned diagnostic keys cover exact source/dependency bytes, compiler ID, lexical path and original PC. Bytecode comparison is separate; these keys alone cannot authorize persisted profile reuse.
-- [ ] Coordinator: integrate analysis-only reports and exercise real compiled functions. No emission changes. Review and test each worker branch before merging. Run parity, golden and full suite on the combined branch.
+- [x] Coordinator: [analysis-only reports](wpo-diagnostics.md), 20/20 integration assertions. The driver analyzed all 5 nbody-tvec and 9 FASTA children; both root frames explicitly refused due to captures. No emission changes.
+- [ ] Run installation, parity, golden and full suite on the combined branch.
 
 Worker contract: `cfg/build d` returns `{:rows rows :preds preds :reachable flags :slotcount n}` with arrays indexed by original PC, decoded `:uses :defs :may-defs :successors`, sorted unique predecessor PCs and boolean reachability. `ssa/analyze graph` returns `{:values values :phis phis :uses uses}`; uses indexed by PC. Unsupported inputs raise errors. `identity/site unit path pc` returns an immutable site key from a versioned unit identity, lexical child-index path and original PC. All analysis is diagnostic.
 

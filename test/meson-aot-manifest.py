@@ -8,7 +8,8 @@ make = (root / 'Makefile').read_text()
 meson = (root / 'meson.build').read_text()
 make = make[make.index('CALLGRAPH_MODULES='):make.index('BENDER_MANPATH?=')]
 meson = meson[meson.index('# Complete Make BENDER_INSTALLED_TOOLS'):meson.index('patched_bender =')]
-pattern = r'tools/[\w.-]+\.(?:ben|c)'
+make += (root / 'tools/wpo/targets.mk').read_text()
+pattern = r'tools/(?:wpo/)?[\w.-]+\.(?:ben|c)'
 missing = sorted(set(re.findall(pattern, make)) - set(re.findall(pattern, meson)))
 if missing:
     raise SystemExit('Meson missing Make AOT tools: ' + ', '.join(missing))

@@ -626,6 +626,11 @@ install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-direct.
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
 install_data(
+  'tools/wpo/driver.ben', 'tools/wpo/report.ben', 'tools/wpo/cfg.ben',
+  'tools/wpo/ssa.ben', 'tools/wpo/identity.ben',
+  install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
+)
+install_data(
   'tools/bender-doc.ben',
   'tools/doc-extract.ben',
   'tools/doc-libraries.ben',

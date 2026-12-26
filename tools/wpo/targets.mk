@@ -1,0 +1,12 @@
+# AI-authored WPO tools preserve relative imports under tools/wpo.
+WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
+define install_wpo_tools
+mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
+cp $(WPO_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
+endef
+
+# Native-only qualification; VM suites are discovered by make test.
+.PHONY: test-wpo-parity
+test-wpo-parity: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	CC='$(HOSTCC)' sh test/wpo-parity.sh test/fixtures/wpo-vector.ben test/fixtures/wpo-mutation.ben

@@ -1,0 +1,57 @@
+# AI-authored diagnostics over final disassembly. This module never installs
+# executors or supplies type proofs to code generation.
+(import ./cfg)
+(import ./ssa)
+(import ./identity :as ids)
+
+(defn analyze [d unit path]
+  (def graph (cfg/build d))
+  (def flow (ssa/analyze graph))
+  (def sites @[])
+  (var edges 0)
+  (var reads 0)
+  (eachp [pc live] (graph :reachable)
+    (when live
+      (array/push sites (ids/site unit path pc))
+      (+= edges (length (get-in graph [:rows pc :successors])))
+      (+= reads (length (get-in flow [:uses pc])))))
+  {:path path :sites sites :edges edges :reads reads
+   :words (length (graph :rows)) :slots (graph :slotcount)
+   :values (length (flow :values)) :phis (length (flow :phis))})
+
+(defn walk-unit [d unit visit]
+  # Visit surviving definitions in lexical child-index order. Release the
+  # analysis of each function before descending into the next one.
+  (defn descend [node path]
+    (when (> (length path) 128) (error :wpo-tree-depth))
+    (visit (try (analyze node unit path)
+             ([reason]
+              (if (index-of reason [:captured-frame :ssa-size-budget :ssa-work-budget :pc-budget])
+                {:path path :refused reason}
+                (error reason)))))
+    (eachp [i child] (node :defs)
+      (descend child (tuple #@path i))))
+  (descend d []))
+
+(defn source [source-id text dependencies visit]
+  # Trusted, self-contained units only: compile-time macros can execute.
+  # The unit key is for diagnostics; no persisted evidence is consumed here.
+  (def env (make-env))
+  (put env :optimize 1)
+  (def code (compile (tuple 'do #@(parse-all text)) env source-id))
+  (unless (function? code)
+    (error (string source-id ": " (get code :error "compile failed"))))
+  (def unit (ids/unit source-id text
+                      (string bender/version "/" bender/build "/opt=1")
+                      dependencies))
+  (walk-unit (disasm code) unit visit))
+
+(defn line [row]
+  (def path-text (string "path=root" (if (empty? (row :path)) ""
+                      (string "/" (string/join (map string (row :path)) "/")))))
+  (if (row :refused)
+    (string path-text " refused=" (row :refused))
+    (string path-text " words=" (row :words) " reachable=" (length (row :sites))
+            " edges=" (row :edges) " slots=" (row :slots)
+            " values=" (row :values) " phis=" (row :phis)
+            " reads=" (row :reads))))

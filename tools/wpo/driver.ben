@@ -1,0 +1,7 @@
+# AI-authored opt-in diagnostics. No imports from the AOT or VM entry points.
+(import ./report)
+(defn main [exe & files]
+  (when (empty? files) (error "usage: bender tools/wpo/driver.ben FILE ..."))
+  (each file files
+    (print "unit=" file)
+    (report/source file (string (slurp file)) {} (fn [row] (print (report/line row))))))

@@ -12,6 +12,11 @@ prefix="$root/prefix"
 ${MAKE:-make} install PREFIX="$prefix" LDCONFIG= > "$root/install.log" 2>&1 || {
     cat "$root/install.log" >&2; echo "make install failed" >&2; exit 1; }
 tools="$prefix/lib/bender/tools"
+printf '%s\n' '(defn square [x] (* x x)) (error (square 7))' > "$root/wpo.ben"
+"$prefix/bin/bender" "$tools/wpo/driver.ben" "$root/wpo.ben" > "$root/wpo.out"
+grep -q '^path=root/0 .* reads=[1-9]' "$root/wpo.out"
+./build/bender tools/wpo/driver.ben "$root/wpo.ben" > "$root/wpo.repo"
+cmp "$root/wpo.repo" "$root/wpo.out"
 # Every sibling module a tool imports (`(import ./name`) -- including the
 # tools/callgraph-*.ben phase modules callgraph.ben imports -- and the
 # template callgraph slurps from its own directory, must be installed with it.
