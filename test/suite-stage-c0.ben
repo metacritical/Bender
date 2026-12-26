@@ -41,7 +41,7 @@
 (reject (merge d {:constants [negative-zero true nil]}) c "negative zero bit binding")
 # Symbolic disassembly is not an input to either raw decoder.
 (assert ((v/verify (merge d {:bytecode ['bad]}) c) :ok) "symbolic disassembly ignored")
-(reject d (merge c {:cfg (tuple ;(slice (c :cfg) 0 3))}) "missing row")
+(reject d (merge c {:cfg (tuple #@(slice (c :cfg) 0 3))}) "missing row")
 (reject d (merge c {:edges [ {:from 0 :to 1 :writebacks [{:slot 0 :rep :R}]}
                             ((c :edges) 1) ((c :edges) 2)]}) "forged writeback")
 # Deterministic bounded single-word and contract mutations, including ignored bits.
@@ -50,7 +50,7 @@
   (set seed (mod (+ (* seed 75) 19 i) 65521))
   (def pc (mod seed 4))
   (def bit (math/pow 2 (mod (math/floor (/ seed 4)) 24)))
-  (def mutated (array ;(d :bytecode-words)))
+  (def mutated (array #@(d :bytecode-words)))
   (put mutated pc (bxor (mutated pc) bit))
   (reject (merge d {:bytecode-words mutated}) c "deterministic word mutation"))
 (end-suite)

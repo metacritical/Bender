@@ -276,7 +276,7 @@
   (def n (length bc))
   (def nslots (cd :slotcount))
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@(map string xs)) (buffer/push-string b "\n"))
   (out exact-divide/prelude)
   (out "static int " fname "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {")
   (out "    const Bender *K = cd->constants;")
@@ -463,7 +463,7 @@
 # identity for bender_native_inline_ok.
 (defn emit-shape [id d]
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@(map string xs)) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
   (def n (length (d :bytecode)))
   (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))

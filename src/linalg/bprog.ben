@@ -339,7 +339,7 @@
       (def per (math/ceil (/ nn t)))
       (def tasks (seq [s :range [0 nn per]] [prog consts rbuf total out nn s (min nn (+ s per))]))
       (unless (linalg/parallel 'linalg/bprog-task tasks t)
-        (each tk tasks (la-bprog-run ;tk)))))
+        (each tk tasks (la-bprog-run #@tk)))))
   # Results: [n ...shape] tensors, iteration-major.
   (seq [p :in places]
     (if (= 1 (length p)) (linalg/fill (p 0) nn)
@@ -347,7 +347,7 @@
         (if (= e 1)
           (tvec/copy res 0 out (* at nn) nn)
           (for b 0 nn (la-copy-strided64! res (* b e) out (+ (* at nn) b) nn e)))
-        (la-make :f64 res [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu)))))
+        (la-make :f64 res [nn #@shape] (la-row-major [nn #@shape]) 0 :cpu)))))
 
 (defn- la-stack [rs nn]
   # Per-iteration results (numbers or tensors) -> [N ...shape].
@@ -358,7 +358,7 @@
       (def e (la-numel-of shape))
       (def out (la-alloc ((rs 0) :dtype) (* e nn)))
       (eachp [b r] rs (def c (linalg/contiguous r)) (tvec/copy out (* b e) (c :data) (c :offset) e))
-      (la-make ((rs 0) :dtype) out [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu))))
+      (la-make ((rs 0) :dtype) out [nn #@shape] (la-row-major [nn #@shape]) 0 :cpu))))
 
 (defn linalg/map-eval
   ``(linalg/map-eval graph n &keys :fp :threads) - evaluate a graph (or a
@@ -384,4 +384,4 @@
       (do
         (def per (seq [_ :range [0 n]] (la-eval-outs outs rngs (o :fp))))
         (seq [k :range [0 (length outs)]] (la-stack (map |($ k) per) n)))))
-  (if (g :tuple) (tuple ;res) (res 0)))
+  (if (g :tuple) (tuple #@res) (res 0)))

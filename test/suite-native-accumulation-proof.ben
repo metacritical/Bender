@@ -23,7 +23,7 @@
 (assert ((proof/prove d zero) :ok))
 # Raw/symbolic mutations must never acquire a new theorem accidentally.
 (for pc 0 (length (d :bytecode-words))
-  (def bad (merge @{} d)) (put bad :bytecode-words (array ;(d :bytecode-words)))
+  (def bad (merge @{} d)) (put bad :bytecode-words (array #@(d :bytecode-words)))
   (put (bad :bytecode-words) pc (+ 1 ((bad :bytecode-words) pc)))
   (assert (not ((proof/prove bad guards) :ok))))
 (defn dependent [n scale] (var i 0) (var total 1) (while (< i n) (+= total (* total scale)) (++ i)) total)

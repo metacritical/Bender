@@ -178,7 +178,7 @@
     (def row ((r :decoded) pc)) (def a (row :args)) (def op (row :op))
     (def w ((d :bytecode-words) pc))
     (planner/check (= w (row :word)) :emitter-word)
-    (planner/check (deep= (tuple op ;a) (tuple ;((d :bytecode) pc))) :emitter-operands)
+    (planner/check (deep= (tuple op #@a) (tuple #@((d :bytecode) pc))) :emitter-operands)
     # Independently encode operands, without calling the planner decoder.
     (var id 0)
     (while (and (< id (length encoding/names)) (not= op (encoding/names id))) (++ id))
@@ -195,27 +195,27 @@
     (planner/check (deep= row original) :emitter-row)
     (each s (original :defs) (put written s true))
     (each s (original :may-defs) (put written s true))
-    (set schedule (array ;(incoming pc)))
+    (set schedule (array #@(incoming pc)))
     (planner/check (not (nil? (incoming pc))) :emitter-unreachable)
     (def failure ((r :failure-exits) pc))
-    (planner/check (and (= pc (failure :resume)) (deep= (tuple ;schedule) (failure :polls-before))) :emitter-failure)
+    (planner/check (and (= pc (failure :resume)) (deep= (tuple #@schedule) (failure :polls-before))) :emitter-failure)
     (if (planner/member? '[call1 calli] op) (array/push schedule pc))
     (if (= pc (r :L)) (array/push schedule pc))
     (each target (original :successors)
       (cond (= target (r :E)) (put exits pc true)
         (= pc (r :L)) nil
         true (do
-          (if (incoming target) (planner/check (deep= (tuple ;schedule) (incoming target)) :emitter-poll-join))
-          (put incoming target (tuple ;schedule)))))
+          (if (incoming target) (planner/check (deep= (tuple #@schedule) (incoming target)) :emitter-poll-join))
+          (put incoming target (tuple #@schedule)))))
     (if (and (planner/member? planner/accesses op) (not (planner/sqrt-call? d (r :decoded) pc))) (put receivers (if (planner/member? '[put puti] op) (a 0) (a 1)) true))
     (++ pc))
   (eachk s written (planner/check ((r :dirty) s) :emitter-dirty))
-  (planner/check (and (deep= (tuple ;schedule) (r :poll-pcs)) (= (length schedule) (r :p))) :emitter-polls)
+  (planner/check (and (deep= (tuple #@schedule) (r :poll-pcs)) (= (length schedule) (r :p))) :emitter-polls)
   (planner/check (= (length exits) (length (r :normal-exits))) :emitter-exits)
   (planner/check (= (+ 1 (- (r :L) (r :H))) (length (r :failure-exits))) :emitter-failure-count)
   (eachk pc exits
     (def exit ((r :normal-exits) pc))
-    (planner/check (and (= (r :E) (exit :resume)) (deep= (exit :polls) (tuple ;(incoming pc)))) :emitter-exit-map))
+    (planner/check (and (= (r :E) (exit :resume)) (deep= (exit :polls) (tuple #@(incoming pc)))) :emitter-exit-map))
   # Type facts may remain planner-derived, but bind every guard to fresh words.
   (def fresh (planner/analyze d true))
   (planner/check (fresh :ok) :emitter-guard-analysis)
@@ -243,7 +243,7 @@
         (do
           (var result text)
           (each r rs
-            (planner/check (deep= ((r :binding) :words) (tuple ;(d :bytecode-words))) :emitter-word-binding)
+            (planner/check (deep= ((r :binding) :words) (tuple #@(d :bytecode-words))) :emitter-word-binding)
             (def b @"") (defn out [& xs] (each x xs (buffer/push-string b (string x))) (buffer/push-string b "\n"))
             (def h (r :H))
             (out "L" h ":;\n#if FLT_EVAL_METHOD == 0")

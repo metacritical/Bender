@@ -3,7 +3,7 @@
 (defmacro with-timing
   [tag & body]
   ~(let [start (os/clock)
-         result (do ,;body)]
+         result (do ,#@body)]
      (printf "%s: %.3f ms" ,tag (* 1000 (- (os/clock) start)))
      result))
 

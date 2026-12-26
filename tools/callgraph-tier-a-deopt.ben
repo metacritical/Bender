@@ -50,7 +50,7 @@
     (and backjump (or (> k 0) (not (empty? extern-lines))
                       (some |(string/has-prefix? "@@NXTA_SAVE|" $) lines)))
     {:bad "deopt guard in a loop with side effects"}
-    {:lines [;decls ;out "nxta_deopt_:" ;restores "    *nxta_dp = 1;"
+    {:lines [#@decls #@out "nxta_deopt_:" #@restores "    *nxta_dp = 1;"
              (if (= ct "void") "    return;"
                (string "    { " ct " nxta_z_; memset(&nxta_z_, 0, sizeof nxta_z_); return nxta_z_; }"))]
      :deopt true}))

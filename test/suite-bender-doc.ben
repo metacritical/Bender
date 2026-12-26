@@ -53,7 +53,7 @@
   bad)
 
 (defn gen-site [dir & args]
-  (bd/main nil ;args "-o" dir "-q")
+  (bd/main nil #@args "-o" dir "-q")
   dir)
 
 # --- docstring and name utilities ----------------------------------------------
@@ -316,7 +316,7 @@
 (assert (= "src/core/a.c" (html/repo-path "docs/../src/./core/a.c")) "repo-path resolves . and ..")
 (each form [["doc"] ["--doc"]]
   (def cli-out (string out "/cli-" (first form)))
-  (def code (os/execute ["./build/bender" ;form fixture "-o" cli-out "-q"] :p))
+  (def code (os/execute ["./build/bender" #@form fixture "-o" cli-out "-q"] :p))
   (assert (= 0 code) (string "bender " (first form) " exits 0"))
   (assert (os/stat (string cli-out "/m-shapes.html")) (string "bender " (first form) " writes the site")))
 (def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))

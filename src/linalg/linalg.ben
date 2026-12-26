@@ -20,7 +20,7 @@
 
 # Every function of the library, for linalg/native-attach.
 (put la-late :roots
-     (tuple ;(seq [[k v] :pairs (curenv)
+     (tuple #@(seq [[k v] :pairs (curenv)
                   :when (and (symbol? k) (dictionary? v) (function? (v :value))
                              (or (string/has-prefix? "linalg" k) (string/has-prefix? "la-" k)
                                  (string/has-prefix? "rng-" k) (string/has-prefix? "zig-" k)))]

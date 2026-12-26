@@ -89,7 +89,7 @@
                  (buffer/push-string sig ")\n")
                  (set ci (+ ci 1)))
                (array/push modifiers (string sig "\n" docstr))
-               ~(def ,name ,;modifiers (fn/multi ,name ,;(tuple/slice more start))))))
+               ~(def ,name ,#@modifiers (fn/multi ,name ,#@(tuple/slice more start))))))
     # Strip ^type hint symbols out of the arglist: [x ^long y] binds
     # two parameters, x (unhinted) and y (:long). Every parameter gets
     # a positional hint entry, `:number` when unmarked.
@@ -126,7 +126,7 @@
     (if (if hinted true ret-hint)
       (do
         (def hm @{})
-        (if hinted (put hm :params (tuple ;param-hints)) nil)
+        (if hinted (put hm :params (tuple #@param-hints)) nil)
         (if ret-hint (put hm :returns ret-hint) nil)
         # def metadata accepts structs (a table here is rejected by the
         # compiler's attribute handling)
@@ -145,7 +145,7 @@
     # Build return value
     # (bracketed so the fn special never mistakes a destructured first
     # parameter for a multi-arity clause)
-    ~(def ,name ,;modifiers (fn ,name ,(tuple/brackets ;pargs) ,;(tuple/slice more (+ start 1))))))
+    ~(def ,name ,#@modifiers (fn ,name ,(tuple/brackets #@pargs) ,#@(tuple/slice more (+ start 1))))))
 
 (defn defmacro :macro :flycheck
   "Define a macro."
@@ -160,7 +160,7 @@
   unwanted variable capture of `my-custom-macro`.
   ``
   [f & args]
-  (f ;args))
+  (f #@args))
 
 (defmacro defmacro- :flycheck
   "Define a private macro that will not be exported."
@@ -175,12 +175,12 @@
 (defmacro def-
   "Define a private value that will not be exported."
   [name & more]
-  ~(def ,name :private ,;more))
+  ~(def ,name :private ,#@more))
 
 (defmacro var-
   "Define a private var that will not be exported."
   [name & more]
-  ~(var ,name :private ,;more))
+  ~(var ,name :private ,#@more))
 
 (defmacro toggle
   "Set a value to its boolean inverse. Same as `(set value (not value))`."
@@ -243,11 +243,11 @@
 (defn dec "Returns x - 1." [x] (- x 1))
 (defmacro ++ "Increments the var x by 1." [x] ~(set ,x (,+ ,x ,1)))
 (defmacro -- "Decrements the var x by 1." [x] ~(set ,x (,- ,x ,1)))
-(defmacro += "Shorthand for (set x (+ x ;ns))." [x & ns] ~(set ,x (,+ ,x ,;ns)))
-(defmacro -= "Shorthand for (set x (- x ;ns))." [x & ns] ~(set ,x (,- ,x ,;ns)))
-(defmacro *= "Shorthand for (set x (* x ;ns))." [x & ns] ~(set ,x (,* ,x ,;ns)))
-(defmacro /= "Shorthand for (set x (/ x ;ns))." [x & ns] ~(set ,x (,/ ,x ,;ns)))
-(defmacro %= "Shorthand for (set x (% x ;ns))." [x & ns] ~(set ,x (,% ,x ,;ns)))
+(defmacro += "Shorthand for (set x (+ x #@ns))." [x & ns] ~(set ,x (,+ ,x ,#@ns)))
+(defmacro -= "Shorthand for (set x (- x #@ns))." [x & ns] ~(set ,x (,- ,x ,#@ns)))
+(defmacro *= "Shorthand for (set x (* x #@ns))." [x & ns] ~(set ,x (,* ,x ,#@ns)))
+(defmacro /= "Shorthand for (set x (/ x #@ns))." [x & ns] ~(set ,x (,/ ,x ,#@ns)))
+(defmacro %= "Shorthand for (set x (% x #@ns))." [x & ns] ~(set ,x (,% ,x ,#@ns)))
 
 (defmacro assert :flycheck # should top level assert flycheck?
   "Throw an error if x is not truthy. Will not evaluate `err` if x is truthy."
@@ -271,7 +271,7 @@
   (assert (= 42 (get alias 0) (get alias (- (length alias) 1))) "name must have leading and trailing '*' characters")
   (def prefix (dyn :defdyn-prefix))
   (def kw (keyword prefix (slice alias 1 -2)))
-  ~(def ,alias :dyn ,;more ,kw))
+  ~(def ,alias :dyn ,#@more ,kw))
 
 (defdyn *macro-form*
   "Inside a macro, is bound to the source form that invoked the macro")
@@ -303,14 +303,14 @@
       (def [l c] (if (tuple? form) (tuple/sourcemap form) [nil nil]))
       (def l (if (not= -1 l) l))
       (def c (if (not= -1 c) c))
-      (def msg (string/format fmt ;args))
+      (def msg (string/format fmt #@args))
       (array/push lints [level l c msg])))
   nil)
 
 (defn errorf
-  "A combination of `error` and `string/format`. Equivalent to `(error (string/format fmt ;args))`."
+  "A combination of `error` and `string/format`. Equivalent to `(error (string/format fmt #@args))`."
   [fmt & args]
-  (error (string/format fmt ;args)))
+  (error (string/format fmt #@args)))
 
 (defmacro assertf
   "Convenience macro that combines `assert` and `string/format`."
@@ -320,7 +320,7 @@
      (def ,v ,x)
      (if ,v
        ,v
-       (,errorf ,fmt ,;args))))
+       (,errorf ,fmt ,#@args))))
 
 (defmacro default
   ``Define a default value for an optional argument.
@@ -340,12 +340,12 @@
 (defmacro when
   "Evaluates the body when the condition is true. Otherwise returns nil."
   [condition & body]
-  ~(if ,condition (do ,;body)))
+  ~(if ,condition (do ,#@body)))
 
 (defmacro unless
-  "Shorthand for `(when (not condition) ;body)`. "
+  "Shorthand for `(when (not condition) #@body)`. "
   [condition & body]
-  ~(if ,condition nil (do ,;body)))
+  ~(if ,condition nil (do ,#@body)))
 
 (defmacro cond
   ``
@@ -408,7 +408,7 @@
   error, and the second is the return value or error.`
   [& body]
   (let [f (gensym) r (gensym)]
-    ~(let [,f (,fiber/new (fn :protect [] ,;body) :ie)
+    ~(let [,f (,fiber/new (fn :protect [] ,#@body) :ie)
            ,r (,resume ,f)]
        [(,not= :error (,fiber/status ,f)) ,r])))
 
@@ -465,7 +465,7 @@
          (do
            ,(if err ~(def ,err ,r))
            ,(if fib ~(def ,fib ,f))
-           ,;(tuple/slice catch 1))
+           ,#@(tuple/slice catch 1))
          ,r))))
 
 (defmacro with-syms
@@ -477,14 +477,14 @@
   (while (< i len)
     (array/push accum (in syms i) [gensym])
     (++ i))
-  ~(let (,;accum) ,;body))
+  ~(let (,#@accum) ,#@body))
 
 (defn- defer-impl
   "Defer but allow custom name for stack traces"
   [name form body]
   (with-syms [f r]
     ~(do
-       (def ,f (,fiber/new (fn ,name [] ,;body) :ti))
+       (def ,f (,fiber/new (fn ,name [] ,#@body) :ti))
        (def ,r (,resume ,f))
        ,form
        (if (= (,fiber/status ,f) :dead)
@@ -503,7 +503,7 @@
   [form & body]
   (with-syms [f r]
     ~(do
-       (def ,f (,fiber/new (fn :edefer [] ,;body) :ti))
+       (def ,f (,fiber/new (fn :edefer [] ,#@body) :ti))
        (def ,r (,resume ,f))
        (if (= (,fiber/status ,f) :dead)
          ,r
@@ -515,7 +515,7 @@
   [tag & body]
   (with-syms [res target payload fib]
     ~(do
-       (def ,fib (,fiber/new (fn :prompt [] [,tag (do ,;body)]) :i0))
+       (def ,fib (,fiber/new (fn :prompt [] [,tag (do ,#@body)]) :i0))
        (def ,res (,resume ,fib))
        (def [,target ,payload] ,res)
        (if (,= ,tag ,target)
@@ -599,12 +599,12 @@
     (def st (if (idempotent? step) step (gensym)))
     (def loop-body
       ~(while (,comparison ,i ,s)
-         ,;body
+         ,#@body
          (set ,i (,delta ,i ,st))))
     ~(do
        (var ,i ,start)
        (def ,s ,stop)
-       ,;(if (= st step) [] [~(def ,st ,step)])
+       ,#@(if (= st step) [] [~(def ,st ,step)])
        ,(if (and (number? st) (> st 0))
           loop-body
           ~(if (,> ,st 0) ,loop-body)))))
@@ -613,7 +613,7 @@
   [binding start stop step comparison delta body]
   (def i (gensym))
   (for-var-template i start stop step comparison delta
-                    [~(def ,binding ,i) ;body]))
+                    [~(def ,binding ,i) #@body]))
 
 (defn- check-indexed [x]
   (if (indexed? x)
@@ -644,7 +644,7 @@
               :each ~(,in ,ds ,k)
               :keys k
               :pairs ~[,k (,in ,ds ,k)]))
-         ,;body
+         ,#@body
          (set ,k (,next ,ds ,k))))))
 
 (defn- iterate-template
@@ -661,7 +661,7 @@
 
   # Terminate recursion
   (when (<= (length head) i)
-    (break ~(do ,;body)))
+    (break ~(do ,#@body)))
 
   (def {i binding
         (+ i 1) verb} head)
@@ -744,12 +744,12 @@
   "Evaluate body n times. If n is negative, body will be evaluated 0 times. Evaluates to nil."
   [n & body]
   (with-syms [iter]
-    ~(do (var ,iter ,n) (while (,> ,iter 0) ,;body (as-macro ,-- ,iter)))))
+    ~(do (var ,iter ,n) (while (,> ,iter 0) ,#@body (as-macro ,-- ,iter)))))
 
 (defmacro forever
   "Evaluate body forever in a loop, or until a break statement."
   [& body]
-  ~(while true ,;body))
+  ~(while true ,#@body))
 
 (defn- check-empty-body
   [body]
@@ -845,7 +845,7 @@
   [head & body]
   (def $accum (gensym))
   (check-empty-body body)
-  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/push ,$accum (do ,;body))) ,$accum))
+  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/push ,$accum (do ,#@body))) ,$accum))
 
 (defmacro catseq
   ``Similar to `loop`, but concatenates each element from the loop body into an array and returns that.
@@ -853,31 +853,31 @@
   [head & body]
   (def $accum (gensym))
   (check-empty-body body)
-  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/concat ,$accum (do ,;body))) ,$accum))
+  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/concat ,$accum (do ,#@body))) ,$accum))
 
 (defmacro tabseq
   ``Similar to `loop`, but accumulates key value pairs into a table.
   See `loop` for details.``
   [head key-body & value-body]
   (def $accum (gensym))
-  ~(do (def ,$accum @{}) (as-macro ,loop ,head (,put ,$accum ,key-body (do ,;value-body))) ,$accum))
+  ~(do (def ,$accum @{}) (as-macro ,loop ,head (,put ,$accum ,key-body (do ,#@value-body))) ,$accum))
 
 (defmacro generate
   ``Create a generator expression using the `loop` syntax. Returns a fiber
   that yields all values inside the loop in order. See `loop` for details.``
   [head & body]
   (check-empty-body body)
-  ~(,fiber/new (fn :generate [] (as-macro ,loop ,head (,yield (do ,;body)))) :yi))
+  ~(,fiber/new (fn :generate [] (as-macro ,loop ,head (,yield (do ,#@body)))) :yi))
 
 (defmacro coro
-  "A wrapper for making fibers that may yield multiple values (coroutine). Same as `(fiber/new (fn [] ;body) :yi)`."
+  "A wrapper for making fibers that may yield multiple values (coroutine). Same as `(fiber/new (fn [] #@body) :yi)`."
   [& body]
-  (tuple fiber/new (tuple 'fn :coro '[] ;body) :yi))
+  (tuple fiber/new (tuple 'fn :coro '[] #@body) :yi))
 
 (defmacro fiber-fn
-  "A wrapper for making fibers. Same as `(fiber/new (fn [] ;body) flags)`."
+  "A wrapper for making fibers. Same as `(fiber/new (fn [] #@body) flags)`."
   [flags & body]
-  (tuple fiber/new (tuple 'fn :fiber-fn '[] ;body) flags))
+  (tuple fiber/new (tuple 'fn :fiber-fn '[] #@body) flags))
 
 (defn sum
   ``
@@ -939,9 +939,9 @@
   accum)
 
 (defmacro when-let
-  "Same as `(if-let bindings (do ;body))`."
+  "Same as `(if-let bindings (do #@body))`."
   [bindings & body]
-  ~(as-macro ,if-let ,bindings (do ,;body)))
+  ~(as-macro ,if-let ,bindings (do ,#@body)))
 
 (defn comp
   `Takes multiple functions and returns a function that is the composition
@@ -950,12 +950,12 @@
   (case (length functions)
     0 nil
     1 (in functions 0)
-    2 (let [[f g] functions] (fn :comp [& x] (f (g ;x))))
-    3 (let [[f g h] functions] (fn :comp [& x] (f (g (h ;x)))))
-    4 (let [[f g h i] functions] (fn :comp [& x] (f (g (h (i ;x))))))
+    2 (let [[f g] functions] (fn :comp [& x] (f (g #@x))))
+    3 (let [[f g h] functions] (fn :comp [& x] (f (g (h #@x)))))
+    4 (let [[f g h i] functions] (fn :comp [& x] (f (g (h (i #@x))))))
     (let [[f g h i] functions]
       (comp (fn :comp [x] (f (g (h (i x)))))
-            ;(tuple/slice functions 4 -1)))))
+            #@(tuple/slice functions 4 -1)))))
 
 (defn identity
   "A function that returns its argument."
@@ -1176,7 +1176,7 @@
   [f x]
   (if (tuple? x)
     (let [sorted (sort-by f (array/slice x))]
-      (if (= :brackets (tuple/type x)) (tuple/brackets ;sorted) (tuple/slice sorted)))
+      (if (= :brackets (tuple/type x)) (tuple/brackets #@sorted) (tuple/slice sorted)))
     (sort x (fn :sort-by-comp [i j] (< (f i) (f j))))))
 
 (defn sorted
@@ -1290,11 +1290,11 @@
   [n maptype res f ind inds]
   ~(do
      (def ,(seq [k :range [0 n]] (symbol 'ind k)) ,inds)
-     ,;(seq [k :range [0 n]] ~(var ,(symbol 'key k) nil))
+     ,#@(seq [k :range [0 n]] ~(var ,(symbol 'key k) nil))
      (each x ,ind
-       ,;(seq [k :range [0 n]]
+       ,#@(seq [k :range [0 n]]
            ~(if (= nil (set ,(symbol 'key k) (next ,(symbol 'ind k) ,(symbol 'key k)))) (break)))
-       (map-aggregator ,maptype ,res (,f x ,;(seq [k :range [0 n]] ~(in ,(symbol 'ind k) ,(symbol 'key k))))))))
+       (map-aggregator ,maptype ,res (,f x ,#@(seq [k :range [0 n]] ~(in ,(symbol 'ind k) ,(symbol 'key k))))))))
 
 (defmacro- map-template
   [maptype res f ind inds]
@@ -1318,7 +1318,7 @@
                  (do (set done true) (break))
                  (do (set (iter-keys i) new-key) (set (call-buffer i) (in ii new-key))))))
            (if done (break))
-           (map-aggregator ,maptype ,res (,f x ;call-buffer)))))))
+           (map-aggregator ,maptype ,res (,f x #@call-buffer)))))))
 
 (defn map
   ``
@@ -1874,7 +1874,7 @@
   (fn :juxt* [& args]
     (def ret @[])
     (each f funs
-      (array/push ret (f ;args)))
+      (array/push ret (f #@args)))
     (tuple/slice ret 0)))
 
 (defmacro juxt
@@ -1947,8 +1947,8 @@
     (do
       (def res (if (= :parens (tuple/type before))
                  (tuple/slice after)
-                 (tuple/brackets ;after)))
-      (tuple/setmap res ;(tuple/sourcemap before)))
+                 (tuple/brackets #@after)))
+      (tuple/setmap res #@(tuple/sourcemap before)))
     after))
 
 (defn keep-syntax!
@@ -2092,12 +2092,12 @@
   (def dyn-forms
     (seq [i :range [0 (length bindings) 2]]
       ~(setdyn ,(bindings i) ,(bindings (+ i 1)))))
-  ~(,resume (,fiber/new (fn :with-dyns [] ,;dyn-forms ,;body) :p)))
+  ~(,resume (,fiber/new (fn :with-dyns [] ,#@dyn-forms ,#@body) :p)))
 
 (defmacro with-env
   `Run a block of code with a given environment table`
   [env & body]
-  ~(,resume (,fiber/new (fn :with-env [] ,;body) : ,env)))
+  ~(,resume (,fiber/new (fn :with-env [] ,#@body) : ,env)))
 
 (defmacro with-vars
   ``Evaluates `body` with each var in `vars` temporarily bound. Similar signature to
@@ -2111,17 +2111,17 @@
   (def restoreold (seq [i :range [0 len 2]] ['set (vars i) (temp (/ i 2))]))
   (with-syms [ret f s]
     ~(do
-       ,;saveold
-       (def ,f (,fiber/new (fn :with-vars [] ,;setnew ,;body) :ti))
+       ,#@saveold
+       (def ,f (,fiber/new (fn :with-vars [] ,#@setnew ,#@body) :ti))
        (def ,ret (,resume ,f))
-       ,;restoreold
+       ,#@restoreold
        (if (= (,fiber/status ,f) :dead) ,ret (,propagate ,ret ,f)))))
 
 (defn partial
   "Partial function application."
   [f & more]
   (if (zero? (length more)) f
-    (fn :partial [& r] (f ;more ;r))))
+    (fn :partial [& r] (f #@more #@r))))
 
 (defn every?
   ``
@@ -2270,7 +2270,7 @@
       (set d v)))
   (def last-key (get ks len-1))
   (def last-val (get d last-key))
-  (put d last-key (f last-val ;args))
+  (put d last-key (f last-val #@args))
   x)
 
 (defn put-in
@@ -2313,7 +2313,7 @@
   ``
   [x key f & args]
   (def old (get x key))
-  (put x key (f old ;args)))
+  (put x key (f old #@args)))
 
 (defn merge-into
   ``
@@ -2461,7 +2461,7 @@
   type with suitable `get` and `next` methods.
   ``
   [& xs]
-  (mapcat tuple ;xs))
+  (mapcat tuple #@xs))
 
 (defn distinct
   "Returns an array of the deduplicated values in `xs`."
@@ -2708,7 +2708,7 @@
   [name dispatch-val & fntail]
   (let [install multi-install]
     ~(,install ,name ',name ,dispatch-val
-               (fn ,(first fntail) ,;(tuple/slice fntail 1)))))
+               (fn ,(first fntail) ,#@(tuple/slice fntail 1)))))
 
 ###
 ###
@@ -2735,7 +2735,7 @@
   (and (table? x) (= :atom (get x :kind))))
 
 (defn deref
-  "Read an atom's current value."
+  "Read an atom's current value. `@a` is shorthand for `(deref a)`."
   [a]
   (if (atom? a)
     (get a :state)
@@ -2798,9 +2798,8 @@
   * `_` symbol -- the last special case is the `_` symbol, which is a wildcard
     that will match any value without creating a binding.
 
-  While a symbol pattern will ordinarily match any value, the pattern `(@ <sym>)`,
-  where `<sym>` is any symbol, will attempt to match `x` against a value
-  already bound to `<sym>`, rather than matching and rebinding it.
+  While a symbol pattern will ordinarily match any value, `@name` in a
+  pattern matches the value already bound to `name` instead of rebinding it.
 
   Any other value pattern will only match if it is equal to `x`.
   Quoting a pattern with `'` will also treat the value as a literal value to match against.
@@ -2817,6 +2816,8 @@
   (def x-sym (if (idempotent? x) x (gensym)))
   (def accum @[])
   (if (not= x x-sym) (array/push accum ['def x-sym x]))
+  # The old (@ name) tuple can still occur in a generated pattern.
+  (def pin-heads {'deref true (symbol "@") true})
 
   # Table of gensyms
   (def symbols @{[nil nil] x-sym})
@@ -2889,7 +2890,7 @@
           (visit-pattern-1 b2g s i sub-pattern)))
 
       # match global unification
-      (and (= t :tuple) (= 2 (length pattern)) (= '@ (pattern 0)))
+      (and (= t :tuple) (= 2 (length pattern)) (get pin-heads (pattern 0)))
       (break)
 
       # match predicated binding
@@ -2932,7 +2933,7 @@
       (array/push anda ['= s pattern])
 
       # match global unification
-      (and (= t :tuple) (= 2 (length pattern)) (= '@ (pattern 0)))
+      (and (= t :tuple) (= 2 (length pattern)) (get pin-heads (pattern 0)))
       (if-let [x (in gun (pattern 1))]
         (array/push x s)
         (put gun (pattern 1) @[s]))
@@ -2940,7 +2941,7 @@
       # match predicated binding
       (and (= t :tuple) (>= (length pattern) 2))
       (do
-        (array/push preds ;(slice pattern 1))
+        (array/push preds #@(slice pattern 1))
         (visit-pattern-2 anda gun preds parent-sym key (pattern 0)))
 
       # match literal
@@ -2958,10 +2959,10 @@
     (def unify @[])
     (each syms b2g
       (when (< 1 (length syms))
-        (array/push unify [= ;syms])))
+        (array/push unify [= #@syms])))
     # Global unification
     (eachp [binding syms] gun
-      (array/push unify [= binding ;syms]))
+      (array/push unify [= binding #@syms]))
     (sort unify)
     (array/concat anda unify)
     # Final binding
@@ -2969,12 +2970,12 @@
     (def unused-defs (seq [[k v] :in (sort (pairs b2g))] ['def k :unused (first v)]))
     # Predicates
     (unless (empty? preds)
-      (def pred-join ~(do ,;unused-defs (and ,;preds)))
+      (def pred-join ~(do ,#@unused-defs (and ,#@preds)))
       (array/push anda pred-join))
     # Use `unused-defs` instead of `defs` when we have predicates to avoid unused binding lint
     # e.g. (match x (n (even? n)) :yes :no) should not warn on unused binding `n`.
     # This is unfortunately not perfect since one programmer written binding is expanded for use in multiple places.
-    (emit-branch (tuple/slice anda) ['do ;(if (next preds) unused-defs defs) expression]))
+    (emit-branch (tuple/slice anda) ['do #@(if (next preds) unused-defs defs) expression]))
 
   # Expand branches
   (def stack @[else])
@@ -2986,12 +2987,12 @@
                        ,(case (length stack)
                           0 nil
                           1 (stack 0)
-                          ~(do ,;(reverse stack))))]
+                          ~(do ,#@(reverse stack))))]
         (array/remove stack 0 (length stack))
         (array/push stack if-form))
       (array/push stack el)))
 
-  ~(do ,;(reverse stack)))
+  ~(do ,#@(reverse stack)))
 
 ###
 ###
@@ -3037,31 +3038,31 @@
 
   (defn expandall [t]
     (def args (map recur (tuple/slice t 1)))
-    (tuple (in t 0) ;args))
+    (tuple (in t 0) #@args))
 
   (defn expandfn [t]
     (def t1 (in t 1))
     (if (symbol? t1)
       (do
         (def args (map recur (tuple/slice t 3)))
-        (keep-syntax t (tuple 'fn t1 (in t 2) ;args)))
+        (keep-syntax t (tuple 'fn t1 (in t 2) #@args)))
       (do
         (def args (map recur (tuple/slice t 2)))
-        (keep-syntax t (tuple 'fn t1 ;args)))))
+        (keep-syntax t (tuple 'fn t1 #@args)))))
 
   (defn expandqq [t]
     (defn qq [x]
       (case (type x)
         :tuple (if (= :brackets (tuple/type x))
-                 ~[,;(map qq x)]
+                 ~[,#@(map qq x)]
                  (do
                    (def x0 (get x 0))
                    (if (= 'unquote x0)
                      (tuple x0 (recur (get x 1)))
                      (tuple/slice (map qq x)))))
         :array (map qq x)
-        :table (table ;(map qq (kvs x)))
-        :struct (struct ;(map qq (kvs x)))
+        :table (table #@(map qq (kvs x)))
+        :struct (struct #@(map qq (kvs x)))
         x))
     (tuple (in t 0) (qq (in t 1))))
 
@@ -3087,13 +3088,13 @@
     (def m? (in entry :macro))
     (cond
       s (keep-syntax t (s t))
-      m? (do (setdyn *macro-form* t) (m ;(tuple/slice t 1)))
+      m? (do (setdyn *macro-form* t) (m #@(tuple/slice t 1)))
       (keep-syntax! t (map recur t))))
 
   (def ret
     (case (type x)
       :tuple (if (= (tuple/type x) :brackets)
-               (tuple/brackets ;(map recur x))
+               (tuple/brackets #@(map recur x))
                (dotup x))
       :array (map recur x)
       :struct (table/to-struct (dotable x recur))
@@ -3276,7 +3277,7 @@
   (def x (gensym))
   ~(upscope
      (def ,name ,(string "Record type " name " " (string/format "%j" fields) ".")
-       (,record/define ,(string name) (quote ,(tuple/brackets ;fields)) ,module))
+       (,record/define ,(string name) (quote ,(tuple/brackets #@fields)) ,module))
      (defn ,(symbol name "?")
        ,(string "Check if x is a " name " record.")
        [,x] (= (,record/type ,x) ,name))))
@@ -3373,7 +3374,7 @@
   (def expanded (macex arg on-binding))
   (def name-splice (if name [name] [:short-fn]))
   (def fn-args (seq [i :range [0 (+ 1 max-param-seen)]] (symbol prefix '$ i)))
-  ~(fn ,;name-splice [,;fn-args ,;(if vararg ['& (symbol prefix '$&)] [])] ,expanded))
+  ~(fn ,#@name-splice [,#@fn-args ,#@(if vararg ['& (symbol prefix '$&)] [])] ,expanded))
 
 ###
 ###
@@ -3647,7 +3648,7 @@
 
   (defn produce []
     (def tup (p-produce p true))
-    [(in tup 0) ;(tuple/sourcemap tup)])
+    [(in tup 0) #@(tuple/sourcemap tup)])
 
   # Loop
   (def buf @"")
@@ -3677,7 +3678,7 @@
         (while (> len pindex)
           (+= pindex (p-consume p buf pindex))
           (while (p-has-more p)
-            (eval1 ;(produce))
+            (eval1 #@(produce))
             (if (env :exit) (break)))
           (when (= (p-status p) :error)
             (parse-err p where)
@@ -3686,7 +3687,7 @@
   # Check final parser state
   (unless (env :exit)
     (while (p-has-more p)
-      (eval1 ;(produce))
+      (eval1 #@(produce))
       (if (env :exit) (break)))
     (when (= (p-status p) :error)
       (parse-err p where)))
@@ -3861,7 +3862,7 @@
           :keys (let [kv (gensym)]
                   # Forward as an immutable tuple (a captured struct would
                   # read as mutable state and force local placement).
-                  (array/push prebind ~(def ,kv (,tuple ;(,kvs ,arg))))
+                  (array/push prebind ~(def ,kv (,tuple #@(,kvs ,arg))))
                   (array/push fwd ~(splice ,kv)))
           (array/push fwd arg)))
       (errorf "defproc %s: bad parameter %q (expected a symbol or a destructuring pattern)"
@@ -3876,10 +3877,10 @@
                         "\n\nSpawns a process running `(" impl " ...)` and "
                         "returns its handle (defproc)."))
   ~(upscope
-     (defn ,impl ,impl-doc ,params ,;body)
-     (defn ,name ,ctor-doc ,(tuple/brackets ;wparams)
-       ,;prebind
-       (,proc/spawn (fn ,name [] (,impl ,;fwd)) ,;spawn-args))))
+     (defn ,impl ,impl-doc ,params ,#@body)
+     (defn ,name ,ctor-doc ,(tuple/brackets #@wparams)
+       ,#@prebind
+       (,proc/spawn (fn ,name [] (,impl ,#@fwd)) ,#@spawn-args))))
 
 (defn proc/lane-worker
   "Resident dispatcher for one proc lane. Takes one launch tuple
@@ -4084,10 +4085,10 @@
     fals))
 
 (defmacro compwhen
-  "Check the condition `cnd` at compile time -- if truthy, compile `(upscope ;body)`, else compile nil."
+  "Check the condition `cnd` at compile time -- if truthy, compile `(upscope #@body)`, else compile nil."
   [cnd & body]
   (if (eval cnd)
-    ~(upscope ,;body)))
+    ~(upscope ,#@body)))
 
 (defn make-image
   ``Create an image from an environment returned by `require`.
@@ -4181,8 +4182,8 @@
     (def pattern (first entry))
     (when (and (string? pattern) (string/has-prefix? ":sys:/" pattern))
       (set last-index index)
-      (array/push copies [(string/replace ":sys:" path pattern) ;(drop 1 entry)])))
-  (array/insert mp (+ 1 last-index) ;copies)
+      (array/push copies [(string/replace ":sys:" path pattern) #@(drop 1 entry)])))
+  (array/insert mp (+ 1 last-index) #@copies)
   mp)
 
 (module/add-paths ":native:" :native)
@@ -4254,7 +4255,7 @@
                          (module/expand-path path t))))
           paths (filter identity (map expander mp))
           str-parts (interpose "\n    " paths)]
-      [nil (string "could not find module " requested ":\n    " ;str-parts)])))
+      [nil (string "could not find module " requested ":\n    " #@str-parts)])))
 
 (def module/loading
   `A table, mapping currently loading modules to true. Used to prevent
@@ -4412,12 +4413,12 @@
               (def ml (dyn *module-loading* module/loading))
               (put ml path true)
               (defer (put ml path nil)
-                (dofile path ;args)))
+                (dofile path #@args)))
     :preload (fn preload-loader [path & args]
                (def mc (dyn *module-cache* module/cache))
                (when-let [m (in mc path)]
                  (if (function? m)
-                   (set (mc path) (m path ;args))
+                   (set (mc path) (m path #@args))
                    m)))
     :image (fn image-loader [path &] (load-image (slurp path)))})
 
@@ -4447,7 +4448,7 @@
   `module/paths`. Returns the new environment
   returned from compiling and running the file.``
   [path & args]
-  (require-1 path args (struct ;args)))
+  (require-1 path args (struct #@args)))
 
 (defn merge-module
   ``Merge a module source into the `target` environment with a `prefix`, as with the `import` macro.
@@ -4466,7 +4467,7 @@
   and other symbol parameters should be strings instead.``
   [path & args]
   (def env (curenv))
-  (def kargs (table ;args))
+  (def kargs (table #@args))
   (def {:as as
         :prefix prefix
         :export ep
@@ -4492,13 +4493,13 @@
               (assertf (keyword? k) "expected keyword, got %s: %n" (type k) k)
               [k (case k :as (string v) :only ~(quote ,v) v)])
             ps))
-  (tuple import* (string path) ;argm))
+  (tuple import* (string path) #@argm))
 
 (defmacro use
   ``Similar to `import`, but imported bindings are not prefixed with a module
   identifier. Can also import multiple modules in one shot.``
   [& modules]
-  ~(do ,;(map |~(,import* ,(string $) :prefix "") modules)))
+  ~(do ,#@(map |~(,import* ,(string $) :prefix "") modules)))
 
 ###
 ###
@@ -5128,21 +5129,21 @@
     Returns a task fiber that is scheduled to run the function.
     ```
     [f & args]
-    (ev/go (fn :call [&] (f ;args))))
+    (ev/go (fn :call [&] (f #@args))))
 
   (defmacro ev/spawn
     ``
     Run some code in a new task fiber. This is shorthand for
-    `(ev/go (fn [] ;body))`.
+    `(ev/go (fn [] #@body))`.
     ``
     [& body]
-    ~(,ev/go (fn :spawn [&] ,;body)))
+    ~(,ev/go (fn :spawn [&] ,#@body)))
 
   (defmacro ev/do-thread
     ``Run some code in a new thread. Suspends the current fiber until the thread is complete, and
     evaluates to nil.``
     [& body]
-    ~(,ev/thread (fn :do-thread [&] ,;body)))
+    ~(,ev/thread (fn :do-thread [&] ,#@body)))
 
   (defn- acquire-release
     [acq rel lock body]
@@ -5151,7 +5152,7 @@
        (def ,l ,lock)
        (,acq ,l)
        (defer (,rel ,l)
-         ,;body)))
+         ,#@body)))
 
   (defmacro ev/with-lock
     ``Run a body of code after acquiring a lock. Will automatically release the lock when done.``
@@ -5171,7 +5172,7 @@
   (defmacro ev/spawn-thread
     ``Run some code in a new thread. Like `ev/do-thread`, but returns nil immediately.``
     [& body]
-    ~(,ev/thread (fn :spawn-thread [&] ,;body) nil :n))
+    ~(,ev/thread (fn :spawn-thread [&] ,#@body) nil :n))
 
   (defmacro ev/with-deadline
     ``
@@ -5186,7 +5187,7 @@
     ``
     [sec & body]
     (with-syms [f]
-      ~(as-macro ,let [,f (as-macro ,coro ,;body)]
+      ~(as-macro ,let [,f (as-macro ,coro ,#@body)]
                  (,ev/deadline ,sec nil ,f)
                  (,resume ,f))))
 
@@ -5515,7 +5516,7 @@
           ,state
           (do
             (set ,loaded true)
-            (set ,state (do ,;forms))))))))
+            (set ,state (do ,#@forms))))))))
 
 (compwhen (dyn 'ffi/native)
 
@@ -5549,28 +5550,28 @@
     (def arg-pairs (partition 2 (last body)))
     (def formal-args (map 0 arg-pairs))
     (def type-args (map 1 arg-pairs))
-    (def computed-type-args (eval ~[,;type-args]))
+    (def computed-type-args (eval ~[,#@type-args]))
     (if (dyn *flychecking*)
-      (break ~(defn ,alias ,;meta [,;formal-args] nil)))
+      (break ~(defn ,alias ,#@meta [,#@formal-args] nil)))
     (def {:native lib
           :lazy lazy
           :native-lazy llib
           :map-symbols ms} (assert (dyn *ffi-context*) "no ffi context found"))
     (def raw-symbol (ms name))
     (defn make-sig []
-      (ffi/signature :default real-ret-type ;computed-type-args))
+      (ffi/signature :default real-ret-type #@computed-type-args))
     (defn make-ptr []
       (assertf (ffi/lookup (if lazy (llib) lib) raw-symbol) "failed to find ffi symbol %v" raw-symbol))
     (if lazy
-      ~(as-macro ,defn ,alias ,;meta {:ffi-alias true} [,;formal-args]
-                 (,ffi/call (,(delay (make-ptr))) (,(delay (make-sig))) ,;formal-args))
-      ~(as-macro ,defn ,alias ,;meta {:ffi-alias true} [,;formal-args]
-                 (,ffi/call ,(make-ptr) ,(make-sig) ,;formal-args))))
+      ~(as-macro ,defn ,alias ,#@meta {:ffi-alias true} [,#@formal-args]
+                 (,ffi/call (,(delay (make-ptr))) (,(delay (make-sig))) ,#@formal-args))
+      ~(as-macro ,defn ,alias ,#@meta {:ffi-alias true} [,#@formal-args]
+                 (,ffi/call ,(make-ptr) ,(make-sig) ,#@formal-args))))
 
   (defmacro ffi/defbind :flycheck
     "Generate bindings for native functions in a convenient manner."
     [name ret-type & body]
-    ~(as-macro ,ffi/defbind-alias ,name ,name ,ret-type ,;body)))
+    ~(as-macro ,ffi/defbind-alias ,name ,name ,ret-type ,#@body)))
 
   (defn- ffi/struct-field-hint
     "Boxed Bender type of an ffi primitive field (what ffi/read returns)."
@@ -5604,25 +5605,25 @@
     (def ftypes (map 1 pairs))
     # layout: align-up walk with ffi size/align, shared with records
     # (src/core/record_layout.c; same rules defbind uses)
-    (def layout (ffi/layout ;ftypes))
+    (def layout (ffi/layout #@ftypes))
     (def offs (layout :offsets))
     (def size (layout :size))
-    (def descriptor (tuple ;(map (fn [ft] ft) ftypes)))
+    (def descriptor (tuple #@(map (fn [ft] ft) ftypes)))
     (defn acc-name [kind fnm] (symbol name kind fnm))
     (def forms @[(tuple 'def (symbol name "/descriptor") (tuple 'quote descriptor))
                  (tuple 'def (symbol name "/size") size)
                  (tuple 'def (symbol name "/offsets")
-                        (struct ;(interleave (map keyword fnames) offs)))])
+                        (struct #@(interleave (map keyword fnames) offs)))])
     # tuple constructor (compat path)
     (array/push forms
-      (tuple 'defn (symbol name "/new") (tuple ;(map (fn [fnm] fnm) fnames))
-             (tuple 'tuple ;(map (fn [fnm] fnm) fnames))))
+      (tuple 'defn (symbol name "/new") (tuple #@(map (fn [fnm] fnm) fnames))
+             (tuple 'tuple #@(map (fn [fnm] fnm) fnames))))
     # native allocator + free
     (array/push forms
-      (tuple 'defn (symbol name "/malloc") (tuple ;(map (fn [fnm] fnm) fnames))
+      (tuple 'defn (symbol name "/malloc") (tuple #@(map (fn [fnm] fnm) fnames))
              (tuple 'do
                     (tuple 'def 'p (tuple 'unsafe/calloc 1 size))
-                    ;(map (fn [pr off]
+                    #@(map (fn [pr off]
                            (tuple 'unsafe/poke (pr 1) 'p (pr 0) off))
                          pairs offs)
                     'p)))
@@ -5658,7 +5659,7 @@
     (unless (dyn *flychecking*)
       (def menv (curenv))
       (each f forms (eval f menv)))
-    (tuple 'do ;forms))
+    (tuple 'do #@forms))
 
 ###
 ###
@@ -5705,7 +5706,7 @@
   (put new-env *module-loading* @{})
   (put new-env *module-make-env* (fn :make-flycheck-env [&] (make-env new-env)))
   (try
-    (dofile path :evaluator flycheck-evaluator ;(kvs kwargs) :env new-env)
+    (dofile path :evaluator flycheck-evaluator #@(kvs kwargs) :env new-env)
     ([e f]
       (debug/stacktrace f e "")))
   nil)
@@ -5741,7 +5742,7 @@
 (defn- flycheck-importer
   [thunk source env where]
   (let [[l c] (tuple/sourcemap source)
-        newtup (tuple/setmap (tuple ;source :evaluator flycheck-evaluator) l c)]
+        newtup (tuple/setmap (tuple #@source :evaluator flycheck-evaluator) l c)]
     ((compile newtup env where))))
 
 (defn- flycheck-use
@@ -5888,7 +5889,7 @@
     (os/cd (get module :workdir "."))
     (defer (os/cd dir)
       (print "running hook " hook " for bundle " bundle-name)
-      (hookf ;args)))
+      (hookf #@args)))
 
   (defn bundle/list
     "Get a list of all installed bundles in lexical order."
@@ -6113,7 +6114,7 @@
               (copyrf (string backup-bundle-source s "old-bundle") (bundle-dir bundle-name))
               (rmrf backup-bundle-source))
       (bundle-uninstall-unchecked bundle-name)
-      (bundle/install path :name bundle-name ;(kvs config) ;(kvs new-config)))
+      (bundle/install path :name bundle-name #@(kvs config) #@(kvs new-config)))
     (rmrf backup-bundle-source)
     bundle-name)
 
@@ -6122,7 +6123,7 @@
     [bundle-name &keys new-config]
     (def manifest (bundle/manifest bundle-name))
     (def path (get manifest :local-source))
-    (bundle/replace bundle-name path ;(kvs new-config))
+    (bundle/replace bundle-name path #@(kvs new-config))
     bundle-name)
 
   (defn bundle/add-directory
@@ -6215,7 +6216,7 @@
     "Reinstall all bundles."
     [&keys configs]
     (each bundle (bundle/topolist)
-      (bundle/reinstall bundle ;(kvs configs)))))
+      (bundle/reinstall bundle #@(kvs configs)))))
 
 ###
 ###
@@ -6234,7 +6235,7 @@
   (when-let [main (module/value env 'main true)]
     (def guard (if (get env :debug) :ydt :y))
     (defn wrap-main [&]
-      (main ;subargs))
+      (main #@subargs))
     (def f (fiber/new wrap-main guard env))
     (var res nil)
     (while (fiber/can-resume? f)
@@ -6362,7 +6363,7 @@
 (defn- aot-run-tool [tooldir name toolargs]
   (def toolpath (string tooldir "/" name))
   (def env (make-env))
-  (put env *args* (tuple toolpath ;toolargs))
+  (put env *args* (tuple toolpath #@toolargs))
   (dofile toolpath :exit true :env env))
 
 # Auto-PGO cache: standard location shared with AOT binaries (which
@@ -6485,7 +6486,7 @@
             (if (and tooldir
                      (= 0 (os/execute [exe (string tooldir "/profile-merge.ben")
                                        "--accumulate" "--out" candidate
-                                       ;(map (fn [path] (string "run=" path)) paths)]
+                                       #@(map (fn [path] (string "run=" path)) paths)]
                                       (if (string/find "/" exe) :e :ep)
                                       (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"})))
                      (> (or (os/stat candidate :size) 0) 0))
@@ -6654,14 +6655,14 @@
   (def exe (dyn *executable* "bender"))
   (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-merge.ben")
                              "--accumulate" "--out" dest
-                             ;(map (fn [path] (string "home=" path)) paths)]
+                             #@(map (fn [path] (string "home=" path)) paths)]
                             (if (string/find "/" exe) :e :ep)))
     (error "profile accumulation failed")))
 
 (defn- aot-report-divergence [paths]
   (when (> (length paths) 1)
     (def exe (dyn *executable* "bender"))
-    (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-divergence.ben") ;paths]
+    (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-divergence.ben") #@paths]
                            (if (string/find "/" exe) :e :ep)))
       (error "profile divergence report failed"))))
 
@@ -6738,7 +6739,7 @@
   (def tag (aot-sources-tag sources))
   (def ptag (and src (aot-path-tag src)))
   (def candidates [(string cdir "/" key ".jdn")
-                   ;(map (fn [name] (string cdir "/" name))
+                   #@(map (fn [name] (string cdir "/" name))
                          (aot-cache-sidecars cdir key))])
   (each path candidates
     (cond
@@ -6957,8 +6958,8 @@
         (when (os/getenv "BENDER_PGO_FAIL_BEFORE_MANIFEST")
           (error "injected pre-manifest PGO cache failure"))
         (os/rename metatmp meta)
-        (aot-cache-gc cdir key [aggregate ;(map (fn [r] (string (get r :profile))) records)
-                                ;(map (fn [r] (string (get r :oracle))) records)])
+        (aot-cache-gc cdir key [aggregate #@(map (fn [r] (string (get r :profile))) records)
+                                #@(map (fn [r] (string (get r :oracle))) records)])
         (eprint "bender --aot: cached PGO profiles for " (length records) " workloads")
         true))))
     ([e] (eprint "bender --aot: PGO cache publication failed: " e) false)))
@@ -7199,7 +7200,7 @@
           (unless (os/stat stdin-path) (aot-die "UPX parity stdin is missing" 1))
           (set fin (file/open stdin-path :r))
           (put renv :in fin))
-        (def code (os/execute [exe ;(aot-words workload)] :e renv))
+        (def code (os/execute [exe #@(aot-words workload)] :e renv))
         (file/close fout)
         (when fin (file/close fin))
         code)
@@ -7263,12 +7264,12 @@
           # lets LLVM hoist/simplify double code without reassociation
           # (oracle-identical, unlike -ffast-math).
           (def target (if size-opt (string out ".size-tmp") out))
-          (aot-run-cc [cc optflag ;(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
-                       "-fno-math-errno" "-fno-trapping-math" ;release-flags
+          (aot-run-cc [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
+                       "-fno-math-errno" "-fno-trapping-math" #@release-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile (aot-vm-runtime root) ;jit-link ;metal-link ;ane-link
-                       ;sizelink "-lm" "-lpthread" "-o" target])
+                       cfile (aot-vm-runtime root) #@jit-link #@metal-link #@ane-link
+                       #@sizelink "-lm" "-lpthread" "-o" target])
           (size-finish target)
           (when size-opt (os/rename target out))
           (unless run-mode (print "built " out)))))
@@ -7330,7 +7331,7 @@
           (put penv :in infile))
         (def pout (file/open expected :w))
         (put penv :out pout)
-        (def expargs [exe src ;pargs])
+        (def expargs [exe src #@pargs])
         (def pcode (os/execute expargs (if (string/find "/" exe) :e :ep) penv))
         (file/close pout)
         (when infile (file/close infile))
@@ -7352,12 +7353,12 @@
             (aot-cache-transaction cdir key (fn []
               (when (os/stat meta-path)
                 (set prior-cache-meta (string (slurp meta-path))))
-              (set prior (aot-cache-load cdir key [src ;includes ;extrac] true))))
+              (set prior (aot-cache-load cdir key [src #@includes #@extrac] true))))
             ([e] (aot-die (string "PGO cache busy or unreadable: " e) 1)))
           (def recorded (try (parse prior-cache-meta) ([_] nil)))
           (when (and (= 3 (get recorded :version))
                      (deep= (get recorded :sources)
-                            (aot-source-identity [src ;includes ;extrac]))
+                            (aot-source-identity [src #@includes #@extrac]))
                      (nil? prior))
             (aot-die "corrupt compatible v3 PGO cache; refusing collection" 1))
           (when prior
@@ -7379,7 +7380,7 @@
                   (put oenv :in oin))
                 (put oenv :out oout)
                 (def oexe (aot-abs-exe))
-                (def ocode (os/execute [oexe src ;(aot-words (get r :args))]
+                (def ocode (os/execute [oexe src #@(aot-words (get r :args))]
                                        (if (string/find "/" oexe) :e :ep) oenv))
                 (file/close oout)
                 (when oin (file/close oin))
@@ -7388,9 +7389,9 @@
               (array/push prior-oracles oracle)
               (array/push gate-records {:args (get r :args) :stdin replay-stdin
                                         :oracle oracle}))
-            (aot-report-divergence [;(map (fn [r] (get r :profile)) prior)
+            (aot-report-divergence [#@(map (fn [r] (get r :profile)) prior)
                                     (string ndir "/profile.raw.jdn")])
-            (aot-merge-profiles [;(map (fn [r] (get r :profile)) prior)
+            (aot-merge-profiles [#@(map (fn [r] (get r :profile)) prior)
                                  (string ndir "/profile.raw.jdn")]
                                 (string ndir "/profile.joined.jdn"))
             (os/rename (string ndir "/profile.joined.jdn") prof)))
@@ -7421,7 +7422,7 @@
         (def cdir (aot-cache-dir))
         (when (and cdir (os/stat cdir))
           (def key (aot-cache-key out))
-          (def sources [src ;includes ;extrac])
+          (def sources [src #@includes #@extrac])
           (try
             (aot-cache-transaction cdir key (fn []
               (if (aot-cache-load cdir key sources)
@@ -7446,7 +7447,7 @@
         (unless (and cdir (os/stat cdir))
           (pa-die "--pgo-auto found no PGO cache; run the training binary first"))
         (def key (aot-cache-key out))
-        (def sources [src ;includes ;extrac])
+        (def sources [src #@includes #@extrac])
         (var groups nil)
         (var rejected nil)
         (var prior nil)
@@ -7483,7 +7484,7 @@
           (def input-path (string ndir "/auto-stdin-" gi))
           (when (get g :has-stdin) (spit input-path (get g :stdin-bytes)))
           (def otimeout (aot-replay-timeout (get g :wall-ms) :oracle))
-          (def ocode (aot-replay [exe src ;(get g :argv)] (if (string/find "/" exe) :e :ep)
+          (def ocode (aot-replay [exe src #@(get g :argv)] (if (string/find "/" exe) :e :ep)
                                  oracle (if (get g :has-stdin) input-path nil)
                                  (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}) otimeout))
           (unless (= 0 ocode)
@@ -7534,7 +7535,7 @@
             (aot-cache-transaction cdir key (fn []
               (set meta (try (parse (slurp (string cdir "/" key ".meta"))) ([_] nil)))
               (when (= 3 (get meta :version))
-                (set records (aot-cache-load cdir key [src ;includes ;extrac])))))
+                (set records (aot-cache-load cdir key [src #@includes #@extrac])))))
             ([e] (set cache-busy true)
                  (eprint "bender --aot: PGO cache busy or unreadable; building unoptimized")))
           (when (= 3 (get meta :version))
@@ -7577,7 +7578,7 @@
                    (and (os/stat cmeta) (os/stat cwork) (os/stat cstdin)
                      (= :file (os/stat cprof :mode))
                      (def recorded (try (parse (slurp cmeta)) ([_] nil)))
-                     (def current-sources (aot-source-identity [src ;includes ;extrac]))
+                     (def current-sources (aot-source-identity [src #@includes #@extrac]))
                      current-sources
                      (deep= recorded
                        {:version 2 :args (string (slurp cwork))
@@ -7613,7 +7614,7 @@
                   (def wpargs (aot-words wargs))
                   (var wstdin "")
                   (when (get (parse (slurp cmeta)) :has-stdin) (set wstdin cinput))
-                  (def wcode (aot-replay [exe src ;wpargs] (if (string/find "/" exe) :e :ep)
+                  (def wcode (aot-replay [exe src #@wpargs] (if (string/find "/" exe) :e :ep)
                                          expected wstdin
                                          (if release (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"})
                                            (merge @{} (os/environ)))
@@ -7647,14 +7648,14 @@
       (unless (os/stat ndir) (os/mkdir ndir))
       (when (os/stat dce-excluded-file) (try (os/rm dce-excluded-file) ([_] nil)))
       (aot-run-tool tooldir "callgraph.ben"
-                    [src ;inc-args ;profile-args "--emit-native-lib" ndir
-                     ;(if native-fib-frame ["--native-fib-frame"] [])
-                     ;(if dce ["--dce"] [])
-                     ;(if externs ["--externs" externs] [])])
+                    [src #@inc-args #@profile-args "--emit-native-lib" ndir
+                     #@(if native-fib-frame ["--native-fib-frame"] [])
+                     #@(if dce ["--dce"] [])
+                     #@(if externs ["--externs" externs] [])])
       (aot-run-tool tooldir "mkimage.ben"
                     [src "--native" (string ndir "/native-names.txt")
                      (or jit-policy "--jit=auto")
-                     ;(if (and dce (os/stat dce-excluded-file))
+                     #@(if (and dce (os/stat dce-excluded-file))
                         ["--dce-excluded" dce-excluded-file] [])
                      cfile])
       (when print-c
@@ -7668,16 +7669,16 @@
           # -ffp-contract=off: native kernels must round like the boxed VM
           # (no fused multiply-add). The emitted native.c also carries the
           # pragmas; the flag covers compilers that ignore them.
-          (def ccbase [cc optflag ;(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
+          (def ccbase [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
-                       "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags ;telemetry-flags
-                       ;(if-let [tag (aot-sources-tag [src ;includes ;extrac])]
+                       "-w" "-DBENDER_AOT_NATIVE_INIT" #@release-flags #@telemetry-flags
+                       #@(if-let [tag (aot-sources-tag [src #@includes #@extrac])]
                           [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")
                            (string "-DBENDER_AOT_PATH_TAG=\"" (aot-path-tag src) "\"")] [])
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile native-c ;extrac libbender ;jit-link ;metal-link ;ane-link
-                       ;(aot-words ldflags) ;sizelink "-lm" "-lpthread" "-o"])
+                       cfile native-c #@extrac libbender #@jit-link #@metal-link #@ane-link
+                       #@(aot-words ldflags) #@sizelink "-lm" "-lpthread" "-o"])
           (var gate-fallback false)
           (when gate
             # phase 1+2 (seeded build, parity gate): binary goes to a
@@ -7687,7 +7688,7 @@
             # break the build for a stale cache).
             (do (def candidate (string out ".pgo-tmp"))
               # The gated binary is trained: it must not keep profiling its runs.
-              (aot-run-cc [;(array/slice ccbase 0 (- (length ccbase) 1))
+              (aot-run-cc [#@(array/slice ccbase 0 (- (length ccbase) 1))
                            "-DBENDER_AOT_TRAINED=1" "-o" candidate])
               (def actual (string ndir "/actual.out"))
               (for idx 0 (length gate-records)
@@ -7696,7 +7697,7 @@
                 (when (and (not (empty? input)) (not (os/stat input)))
                   (aot-die (string "gate stdin file is gone for workload " idx) 1))
                 (def gtimeout (aot-replay-timeout (get rec :wall-ms) :candidate))
-                (def acode (aot-replay [candidate ;(or (get rec :argv)
+                (def acode (aot-replay [candidate #@(or (get rec :argv)
                                                         (aot-words (get rec :args)))]
                                        :e actual input
                                        (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"})
@@ -7735,7 +7736,7 @@
                       # previous binary and previous published cache state.
                       (when pgo
                         (unless (aot-cache-store out ndir gate-workload pgo-stdin
-                                                 [src ;includes ;extrac] captured-stdin
+                                                 [src #@includes #@extrac] captured-stdin
                                                  prior-oracles prior-cache-meta)
                           (aot-die "PGO cache publication failed; no binary installed" 1)))
                       # --pgo-auto publishes one gateable v3 record per
@@ -7753,7 +7754,7 @@
                           (def snapshot (if (os/stat cmeta) (string (slurp cmeta)) nil))
                           (unless (aot-cache-store out ndir (get g :args)
                                                    (get rec :stdin)
-                                                   [src ;includes ;extrac]
+                                                   [src #@includes #@extrac]
                                                    (if (get g :has-stdin)
                                                      (get g :stdin-bytes) nil)
                                                    @[] snapshot (get g :wall-ms))
@@ -7770,14 +7771,14 @@
             (aot-die "--upx cannot package an unverified fallback" 1))
           (unless (and gate (not gate-fallback))
             (do (def target (if size-opt (string out ".size-tmp") out))
-              (aot-run-cc [;ccbase target])
+              (aot-run-cc [#@ccbase target])
               (size-finish target)
               (when size-opt (os/rename target out))
               (unless run-mode (print "built " out))))))))
   (when run-mode
     # -E: run the staged app with the remaining args, clean up, and
     # propagate its exit code (like exec in the shell driver).
-    (def code (os/execute [out ;appargs]))
+    (def code (os/execute [out #@appargs]))
     (if native
       (do (def ndir (string out "-native"))
         (aot-clean [out cfile (string ndir "/native.c")
@@ -7797,7 +7798,7 @@
     (eprint "bender doc: cannot locate tools/bender-doc.ben (set BENDER_TOOLS)")
     (os/exit 2))
   (def env (make-env))
-  (def argv (tuple path ;subargs))
+  (def argv (tuple path #@subargs))
   (put env *args* argv)
   (dofile path :exit true :env env)
   (run-main env argv)
@@ -7959,7 +7960,7 @@
            (def src ~(short-fn ,(parse (in args (+ i 1))) E-expression))
            (def thunk (compile src))
            (if (function? thunk)
-             ((thunk) ;subargs)
+             ((thunk) #@subargs)
              (error (get thunk :error)))
            math/inf)
      "b"
@@ -8190,7 +8191,7 @@
   (def image
     (let [env-pairs (pairs (env-lookup root-env))
           essential-pairs (filter (fn [[k v]] (or (cfunction? v) (abstract? v))) env-pairs)
-          lookup (table ;(mapcat identity essential-pairs))
+          lookup (table #@(mapcat identity essential-pairs))
           reverse-lookup (invert lookup)]
       # Check no duplicate values
       (def temp @{})
@@ -8400,6 +8401,7 @@
      "src/core/net.c"
      "src/core/os.c"
      "src/core/parse.c"
+     "src/core/parse_dispatch.inc"
      "src/core/peg.c"
      "src/core/pp.c"
      "src/core/proc.c" "src/core/gc_nursery_proc.c"

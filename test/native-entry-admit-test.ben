@@ -60,7 +60,7 @@
 
 # Straight-line code: entry-min instructions before an exit repay the
 # transition, fewer do not. Allocation always exits a Tier-B executor.
-(defn straight [n] (tuple ;(seq [_ :range [0 n]] '(addim 0 0 1)) '(mktab 1) '(ret 0)))
+(defn straight [n] (tuple #@(seq [_ :range [0 n]] '(addim 0 0 1)) '(mktab 1) '(ret 0)))
 (def long-run (straight (+ admit/entry-min 2)))
 (def lf (admit/worth {:bytecode long-run} @{} @{} nil nil))
 (check (lf 0) "a long straight run before an exit is an entry")

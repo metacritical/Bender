@@ -15,7 +15,7 @@
 
 (defn main [& argv]
   # The interpreter passes the script path first; an image does not.
-  (def args (if (string/has-suffix? ".ben" (get argv 0 "")) argv [nil ;argv]))
+  (def args (if (string/has-suffix? ".ben" (get argv 0 "")) argv [nil #@argv]))
   (def mode (keyword (get args 1 "record")))
   (def depth (scan-number (get args 2 "19")))
   (def count

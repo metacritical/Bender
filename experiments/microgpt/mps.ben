@@ -14,7 +14,7 @@
   (def info (if (= device :mps) (linalg/mps-info) (linalg/metal-info)))
   (assert (info :available) (or (info :reason) "GPU backend unavailable"))
   (def layers (seq [w :in (model :layers)]
-    (table ;(mapcat (fn [k] [k (weight (w k) device)]) [:wq :wk :wv :wo :fc1 :fc2]))))
+    (table #@(mapcat (fn [k] [k (weight (w k) device)]) [:wq :wk :wv :wo :fc1 :fc2]))))
   {:model model :device device :layers layers :head (weight (model :lm-head) device)})
 
 (defn- project [prepared rows w]

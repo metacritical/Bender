@@ -51,7 +51,7 @@
   (while (<= pc latch)
     (when (seen pc) (array/push result pc))
     (++ pc))
-  (tuple ;result))
+  (tuple #@result))
 
 (defn- numeric-entry! [c slot]
   (require! (some (fn [guard] (deep= guard [slot :number])) (c :guards))

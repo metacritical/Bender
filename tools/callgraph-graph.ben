@@ -73,7 +73,7 @@
     (each e edges
       (def kind (e 0))
       (if (and (number? (e 1)) (get canonical-redirect (e 1)))
-        (array/push redirected [kind (canon-id (e 1)) ;(tuple/slice e 2)])
+        (array/push redirected [kind (canon-id (e 1)) #@(tuple/slice e 2)])
         (array/push redirected e)))
     (def fixed @[])
     (each e redirected
@@ -81,7 +81,7 @@
                (>= (length e) 3)
                (number? (e 2))
                (get canonical-redirect (e 2)))
-        (array/push fixed [(e 0) (e 1) (canon-id (e 2)) ;(tuple/slice e 3)])
+        (array/push fixed [(e 0) (e 1) (canon-id (e 2)) #@(tuple/slice e 3)])
         (array/push fixed e)))
     (array/clear edges)
     (each e fixed (array/push edges e)))

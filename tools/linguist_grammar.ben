@@ -129,8 +129,8 @@
     "    },\n"
 
     "    \"comment\": {\n"
-    "      \"match\": \"(#).*$\",\n"
-    "      \"name\": \"comment.line.number-sign.bender\",\n"
+    "      \"match\": \"(;|#(?![@?_])).*$\",\n"
+    "      \"name\": \"comment.line.bender\",\n"
     "      \"captures\": {\"1\": {\"name\": \"punctuation.definition.comment.bender\"}}\n"
     "    },\n"
 
@@ -158,7 +158,7 @@
     "    },\n"
 
     "    \"readermac\": {\n"
-    "      \"match\": \"['~;,]\",\n"
+    "      \"match\": \"['~,]|#(?:@|_|[?]@?)|(?<![.\\\\w_!@\\\\$%^&?/<>*+=:-])@(?![({\\\\[\\\"`])\",\n"
     "      \"name\": \"punctuation.other.readermacro.bender\"\n"
     "    },\n"
 

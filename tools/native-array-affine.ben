@@ -25,8 +25,8 @@
                  [j j 1] [-12]])
   (def slots [test j n x i cx c y k by b factor])
   (dec/check (= (length slots) (length (distinct slots))) :affine-slot-alias)
-  (dec/check (deep= (tuple ;args) expected) :affine-operands)
-  (dec/check (deep= (tuple ;(map |($ :op) rows)) ops) :affine-ops)
+  (dec/check (deep= (tuple #@args) expected) :affine-operands)
+  (dec/check (deep= (tuple #@(map |($ :op) rows)) ops) :affine-ops)
   {:header h :exit (+ h 13)
    :binding {:flags (d :flags) :slotcount (d :slotcount) :words (map |($ :word) rows)}
    :slots {:test test :j j :n n :x x :i i :cx cx :c c :y y :k k :by by :b b :factor factor}
@@ -42,7 +42,7 @@
   (when (if (indexed? words) (= (length bc) (length words)) false)
     (for h 0 (- (length bc) (length ops))
       (when (= 'lt ((bc h) 0))
-        (when (deep= ops (tuple ;(map first (tuple/slice bc h (+ h (length ops))))))
+        (when (deep= ops (tuple #@(map first (tuple/slice bc h (+ h (length ops))))))
           (def f (fiber/new (fn [] (annotate d h)) :ie))
           (def p (resume f))
           (when (= :dead (fiber/status f)) (array/push found p))))))

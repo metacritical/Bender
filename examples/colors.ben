@@ -40,7 +40,7 @@
   [c & xs]
   (def code (get colormap c))
   (if (not code) (error (string "color " c " unknown")))
-  (string "\e[" code "m" ;xs "\e[0m"))
+  (string "\e[" code "m" #@xs "\e[0m"))
 
 # Print all colors
 

@@ -38,7 +38,7 @@
 (defn capture [argv env]
   (def err-path (path "capture.err"))
   (def err-file (file/open err-path :w))
-  (def p (os/spawn ["perl" "-e" "alarm 120; exec @ARGV" ;argv] :ep
+  (def p (os/spawn ["perl" "-e" "alarm 120; exec @ARGV" #@argv] :ep
                    (merge @{} env {:out :pipe :err err-file})))
   (def out (string (:read (p :out) :all)))
   (def status (os/proc-wait p))

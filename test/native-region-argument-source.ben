@@ -12,7 +12,7 @@
 (def code @['(noop)])
 (each ins (original :bytecode) (array/push code ins))
 (put d :bytecode code)
-(put d :bytecode-words (array 0 ;(original :bytecode-words)))
+(put d :bytecode-words (array 0 #@(original :bytecode-words)))
 # A live -0 constant must remain -0 rather than integer-token -0 becoming +0.
 (put d :constants [(/ -1 math/inf)])
 (put code 1 '(ldc 2 0))

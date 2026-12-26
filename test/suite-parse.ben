@@ -135,14 +135,20 @@
 (check-indent "\r\n    Hello, world!\r\n   dedented text\r\n    " 4)
 (check-indent "\r\n    Hello, world!\r\n    indented text\r\n    " 4)
 
-# Symbols with @ character
-# d68eae9
-(def @ 1)
-(assert (= @ 1) "@ symbol")
-(def @-- 2)
-(assert (= @-- 2) "@-- symbol")
-(def @hey 3)
-(assert (= @hey 3) "@hey symbol")
+# Shared reader forms.
+(def box (atom 42))
+(assert (= 42 @box))
+(assert (= '(deref (atom 42)) (parse "@ (atom 42)")))
+(assert (array? (parse "@[1]")))
+(assert (= '(splice xs) (parse "#@xs")))
+(assert (deep= @[1 2] (parse-all "1;without a space\n# still a comment\n2")))
+(assert (deep= @[1 2] (parse-all "1; comment\r2")))
+(assert (deep= @[1 2] (parse-all "1 #_[:discard this] 2")))
+(assert (deep= @[1 nil 2] (parse-all "1 #?(:bender nil :default false) 2")))
+(assert (deep= @[1 2] (parse-all "1 #?(:cljs :missing) 2")))
+(assert (deep= @[1 :yes 4] (parse-all "1 #?(:cljs :no :default :yes) 4")))
+(assert (deep= [1 2 3 4] (parse "[1 #?@(:cljs [:no] :default [2 3]) 4]")))
+(assert (= {:a 1 :b 2} (parse "{:a 1 #?@(:bender [:b 2])}")))
 
 # Parser clone
 # 43520ac67
@@ -161,6 +167,18 @@
   (parser/consume p input)
   (parser/error p))
 
+(each input ["#?@(:bender [1])" "#?@(:cljs [1])" "#?(:bender)"
+             "#?(not-a-keyword 1)" "#?[1]" "[#?@(:bender 1)]"]
+  (assert (parse-error input) input))
+
+(def split-condition (parser/new))
+(parser/consume split-condition "[#?@(:bender")
+(def split-copy (parser/clone split-condition))
+(parser/consume split-condition " [2 3])]")
+(parser/consume split-copy " [4])]")
+(assert (deep= [2 3] (parser/produce split-condition)))
+(assert (deep= [4] (parser/produce split-copy)))
+
 # Invalid utf-8 sequences
 (assert (not= nil (parse-error @"\xc3\x28")) "reject invalid utf-8 symbol")
 (assert (not= nil (parse-error @":\xc3\x28")) "reject invalid utf-8 keyword")
@@ -171,7 +189,7 @@
   (def p (parser/new))
   (parser/consume p input)
   (if location
-    (parser/where p ;location)
+    (parser/where p #@location)
     (parser/where p)))
 
 (assert (= [1 7] (parser-location @"(+ 1 2)")) "parser location 1")

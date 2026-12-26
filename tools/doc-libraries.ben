@@ -33,7 +33,7 @@
   (each form (parse-all (slurp path))
     (when (and (tuple? form) (= 'import (first form)))
       (def [_ module & args] form)
-      (def opts (struct ;args))
+      (def opts (struct #@args))
       (def prefix (get opts :prefix))
       (when (and (= "" prefix) (opts :export))
         (def part (string/slice (string module) 2))

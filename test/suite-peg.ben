@@ -430,7 +430,7 @@
       :. (* "." (constant (prinf "%c" (get DATA POS))))
       :loop (/ (* "[" :main "]") ,(fn [& captures]
                                     ~(while (not= (get DATA POS) 0)
-                                       ,;captures)))
+                                       ,#@captures)))
       :main (any (+ :s :loop :+ :- :> :< :.))}))
 
 (defn bf
@@ -439,7 +439,7 @@
   (eval
     ~(let [DATA (array/new-filled 100 0)]
        (var POS 50)
-       ,;(peg/match bf-peg text))))
+       ,#@(peg/match bf-peg text))))
 
 (defn test-bf
   "Test some bf for expected output."

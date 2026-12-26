@@ -93,12 +93,12 @@
 (while (> reps 0)
   (-- reps)
   (each [lbl mk] [["buffer" |(buffer "0123456789abcdef")] ["string" |"0123456789abcdef"]
-                  ["array" |(array ;(string/bytes "0123456789abcdef"))]]
+                  ["array" |(array #@(string/bytes "0123456789abcdef"))]]
     (drive (string lbl "-call") (fn [out start] (b-call (mk) keys-in out start n)))
     (drive (string lbl "-in") (fn [out start] (b-in (mk) keys-in out start n)))
     (drive (string lbl "-get") (fn [out start] (b-get (mk) keys-in out start n)))
     (drive (string lbl "-imm") (fn [out start] (b-imm (mk) keys-in out start n))))
-  (each [lbl mk] [["buffer" |(buffer "0123456789abcdef")] ["array" |(array ;(string/bytes "0123456789abcdef"))]]
+  (each [lbl mk] [["buffer" |(buffer "0123456789abcdef")] ["array" |(array #@(string/bytes "0123456789abcdef"))]]
     (def b1 (mk))
     (drive (string lbl "-put") (fn [out start] (b-put b1 keys-in vals-in out start n)))
     (print lbl "-put-final " (string/format "%q" b1))

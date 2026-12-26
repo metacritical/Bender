@@ -77,7 +77,7 @@
 (def bender-nan-bits (distinct (map dbits bender-nans)))
 (each b bender-nan-bits
   (assert (not (unsafe-nan? b)) (string/format "bender NaN %v has a tag nibble" b)))
-(def preserved-bits (distinct [;bender-nan-bits (u64 "0xFFF8000000000000")
+(def preserved-bits (distinct [#@bender-nan-bits (u64 "0xFFF8000000000000")
                                (u64 "0x7FF8000000000000")]))
 
 (defn- check-boxed [what bits x]

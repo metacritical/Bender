@@ -202,7 +202,7 @@
            (var s 0)
            # (get v 0) keeps each statement from constant-folding away,
            # so the body really spans ~400 instructions (100 -> 416).
-           ,;(seq [i :range [0 100]] ~(set s (+ s (get v 0) ,i)))
+           ,#@(seq [i :range [0 100]] ~(set s (+ s (get v 0) ,i)))
            (var i 0)
            (while (< i 2)
              (set s (+ s (get v 0) (get r :k) (math/abs i)))

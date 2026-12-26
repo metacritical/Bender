@@ -11,11 +11,11 @@
                 (def entries @[])
                 (eachp [k child] node (array/push entries k (walk child)))
                 (def proto (struct/getproto node))
-                (struct/with-proto (when proto (walk proto)) ;entries))
+                (struct/with-proto (when proto (walk proto)) #@entries))
       :tuple (let [children (map walk node)]
                (if (= :brackets (tuple/type node))
-                 (tuple/brackets ;children)
-                 (tuple ;children)))
+                 (tuple/brackets #@children)
+                 (tuple #@children)))
       :array (do
                (when (get active-arrays node) (error "training tree: cyclic array"))
                (put active-arrays node true)

@@ -106,7 +106,7 @@
       (var i 0)
       (while (< i (length uses))
         (when (not (input (uses i))) (put needed (uses i) true)) (++ i))
-      (def after (array ;input))
+      (def after (array #@input))
       (def defs (row :defs))
       (set i 0)
       (while (< i (length defs)) (put after (defs i) true) (++ i))
@@ -117,7 +117,7 @@
         (when (> target pc)
           (when (<= target extent)
             (def prior (before target))
-            (if (nil? prior) (put before target (array ;after))
+            (if (nil? prior) (put before target (array #@after))
               (do
                 (var s 0)
                 (while (< s slots)
@@ -128,7 +128,7 @@
   (var s 0)
   (while (< s slots)
     (when (needed s) (array/push guards [s :number])) (++ s))
-  {:header header :latch latch :extent extent :guards (tuple ;guards)})
+  {:header header :latch latch :extent extent :guards (tuple #@guards)})
 
 # The verifier establishes numeric semantic purity, not raw-local validity.
 # Concrete per-PC source types plus MUST-definition/entry guards establish
@@ -397,7 +397,7 @@
                  :write-tags write-tags})
   (def slots (d :slotcount))
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (out "#if FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_SCALAR_LOOP) || BENDER_NATIVE_SCALAR_LOOP)")
   (out "{")
   (out "#ifdef NX_SCALAR_LOOP_ENTER")

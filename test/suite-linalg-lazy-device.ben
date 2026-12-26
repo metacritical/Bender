@@ -20,7 +20,7 @@
    (tbits (r :aux)) (tbits (r :abuf)) (r :apos)])
 
 (defn assert-counters [crossings evals maps msg]
-  (assert (deep= {:crossings crossings :evals evals :map-evals maps} (struct ;(kvs (linalg/stats)))) msg))
+  (assert (deep= {:crossings crossings :evals evals :map-evals maps} (struct #@(kvs (linalg/stats)))) msg))
 
 (defn assert-next [r control msg]
   (assert (= (tensor-bits (linalg/rand 103 :rng r)) (tensor-bits (linalg/rand 103 :rng control)))
@@ -123,8 +123,8 @@
     (def unused-before (rng-snapshot unused))
     (def n 4)
     (def mk (fn [stream]
-      (def a (linalg/rand 9 :rng stream :dtype dt ;opts))
-      (def b (linalg/randn 9 :rng stream :dtype dt ;opts))
+      (def a (linalg/rand 9 :rng stream :dtype dt #@opts))
+      (def b (linalg/randn 9 :rng stream :dtype dt #@opts))
       (outputs a b)))
     (linalg/stats-reset!)
     (def g (linalg/graph (fn []

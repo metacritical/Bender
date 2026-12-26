@@ -11,14 +11,14 @@
         (let [kvs @[]]
           (each [k v] (pairs value) (array/push kvs k (if (= k key) next v)))
           (unless (has-key? value key) (array/push kvs key next))
-          (struct ;kvs))
+          (struct #@kvs))
         (let [items @[]]
           (for i 0 (length value) (array/push items (if (= i key) next (get value i))))
-          (tuple ;items))))))
+          (tuple #@items))))))
 (defn without-key [value key]
   (def kvs @[])
   (each [k v] (pairs value) (unless (= k key) (array/push kvs k v)))
-  (struct ;kvs))
+  (struct #@kvs))
 (defn assembled [arity slots bc]
   (disasm (asm {:arity arity :slotcount slots :bytecode bc})))
 (defn checked [d role]
@@ -140,10 +140,10 @@
 (bad-field ld lc [:pcs 0 :effects :may-throw] true)
 (refused d lc "leaf candidate is not a caller candidate")
 (refused ld c "caller candidate is not a leaf candidate")
-(refused d (table ;(kvs c)) "mutable canonical root refuses")
+(refused d (table #@(kvs c)) "mutable canonical root refuses")
 (def cycle @{}) (put cycle :self cycle)
 (bad-field d c [:boundary] cycle)
-(bad-field d c [:pcs] (tuple ;(array/new-filled 10000 {})))
+(bad-field d c [:pcs] (tuple #@(array/new-filled 10000 {})))
 
 # Raw words and symbolic operations must both agree, including PUSH2/CALL
 # operands in the high 16 bits and breakpoint bits, not mnemonic-only matches.
@@ -161,7 +161,7 @@
 (each flag [0x10000 0x20000 0x200000 0x1000000 0x2000000 -2147483648]
   (rejected (merge d {:flags (bor (d :flags) flag)}) "unsupported source flag"))
 (rejected (merge d {:slotcount 2}) "all raw destination and operand slots bounded")
-(rejected (merge d {:bytecode-words (tuple ;(array/new-filled 65 0))}) "PC shape cap")
+(rejected (merge d {:bytecode-words (tuple #@(array/new-filled 65 0))}) "PC shape cap")
 (def hinted (merge d {:params [:function :number :number]
                       :hint {:callee-identity :sum :return :number} :profile {:return :number}}))
 (def hc (checked hinted :caller))

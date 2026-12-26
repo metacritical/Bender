@@ -83,7 +83,7 @@
 # Many fields: the perfect-hash lookup, and a large (malloc) record.
 (def many (seq [i :range [0 200]] (symbol "f" i)))
 (def Big (record/define "Big" many "record-fast"))
-(def big (Big ;(range 200)))
+(def big (Big #@(range 200)))
 (var acc 0)
 (each i (range 200)
   (def key (keyword "f" i))
@@ -92,7 +92,7 @@
   (+= acc (get big key)))
 (show acc (big :f199) (get big :nope))
 (def Huge (record/define "Huge" (seq [i :range [0 1024]] (symbol "h" i)) "record-fast"))
-(def huge (Huge ;(range 1024)))
+(def huge (Huge #@(range 1024)))
 (put huge :h1023 @[:young])
 (show (huge :h1023) (in huge :h0) (get huge :h512))
 (print "transcript done")

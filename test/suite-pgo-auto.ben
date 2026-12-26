@@ -27,7 +27,7 @@
 (defn build [source name opts logname]
   (def log (file/open (path logname) :w))
   (def status (os/execute ["./build/bender" "--aot" (path source) "--native"
-                          ;opts "-o" (path name)] :ep (merge @{} quiet-env {:out log :err log})))
+                          #@opts "-o" (path name)] :ep (merge @{} quiet-env {:out log :err log})))
   (file/close log)
   status)
 
@@ -189,7 +189,7 @@
 # Review follow-ups: replayability, replay limits, cache hygiene.
 # =========================================================================
 (defn old-touch [p &opt link]
-  (os/execute ["touch" ;(if link ["-h"] []) "-t" "200001010000" p] :p))
+  (os/execute ["touch" #@(if link ["-h"] []) "-t" "200001010000" p] :p))
 (defn cache-files [key] # everything in the cache that belongs to a key
   (filter (fn [n] (string/has-prefix? key n)) (or (os/dir (cache "")) @[])))
 (def build-env-extra @{})
@@ -198,7 +198,7 @@
   (def e (merge @{} quiet-env extra-env {:out log :err log}))
   (when stdin-mode (put e :in stdin-mode))
   (def status (os/execute ["./build/bender" "--aot" (path source) "--native"
-                          ;opts "-o" (path name)] :ep e))
+                          #@opts "-o" (path name)] :ep e))
   (file/close log)
   status)
 

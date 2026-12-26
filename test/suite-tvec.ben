@@ -237,8 +237,8 @@
 # from and to-array
 (each k [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
   (def xs [0 1 2 100 127])
-  (assert (deep= (array ;xs) (tvec/to-array (tvec/from k xs))) (string k " from tuple"))
-  (assert (deep= (array ;xs) (tvec/to-array (tvec/from k (array ;xs)))) (string k " from array")))
+  (assert (deep= (array #@xs) (tvec/to-array (tvec/from k xs))) (string k " from tuple"))
+  (assert (deep= (array #@xs) (tvec/to-array (tvec/from k (array #@xs)))) (string k " from array")))
 (assert (deep= @[-1.5 0.25] (tvec/to-array (tvec/from :f64 @[-1.5 0.25]))) "from f64")
 (assert (= 0 (length (tvec/from :f64 [])))) "from empty"
 (assert-error "from with a bad element" (tvec/from :u8 [1 2 300]))

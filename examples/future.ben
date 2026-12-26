@@ -140,7 +140,7 @@
   resolve anywhere).``
   [& body]
   (let [mk future* getpool default-pool]
-    ~((fn [m* p*] (m* (p*) (fn [] ,;body))) ,mk ,getpool)))
+    ~((fn [m* p*] (m* (p*) (fn [] ,#@body))) ,mk ,getpool)))
 
 (defn deref
   ``Block until `fut-or-prom` delivers. With `timeout` (seconds) raises

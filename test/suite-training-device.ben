@@ -12,7 +12,7 @@
     (def output (string dir "/output.txt"))
     (def status
       (with [f (file/open output :w)]
-        (os/execute [(dyn :executable) script corpus dest ;args] :p {:out f :err f})))
+        (os/execute [(dyn :executable) script corpus dest #@args] :p {:out f :err f})))
     [status (string (slurp output))])
 
   (defn check-state [dest dtype steps]
@@ -58,7 +58,7 @@
   (each [args message] [[[:metal] "unknown training device"]
                        [["cpu" "0"] "steps must be a positive integer"]
                        [["cpu" "1" "0.5"] "batch size must be a positive integer"]]
-    (def [status output] (run invalid ;(map string args)))
+    (def [status output] (run invalid #@(map string args)))
     (assert (not= 0 status) output)
     (assert (string/find message output) output)
     (assert (not (os/lstat invalid))))

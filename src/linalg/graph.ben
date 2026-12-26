@@ -25,10 +25,10 @@
 (defn- la-node-shape [op args attrs]
   (case op
     :transpose (let [s (la-shape-of (args 0)) p (or (attrs :perm) (reverse (range (length s))))]
-                 (tuple ;(map |(s $) p)))
-    :cat (let [axis (attrs :axis) s (array ;(la-shape-of (args 0)))]
+                 (tuple #@(map |(s $) p)))
+    :cat (let [axis (attrs :axis) s (array #@(la-shape-of (args 0)))]
            (put s axis (sum (map |((la-shape-of $) axis) args)))
-           (tuple ;s))
+           (tuple #@s))
     :matmul (let [a (la-shape-of (args 0)) b (la-shape-of (args 1))]
               (unless (= (a 1) (b 0)) (errorf "linalg/matmul: shapes %v and %v do not multiply" a b))
               [(a 0) (b 1)])
@@ -49,7 +49,7 @@
 
 (defn- la-node [op args attrs]
   (++ la-node-id)
-  @{:linalg/node true :op op :args (tuple ;args) :attrs (or attrs {})
+  @{:linalg/node true :op op :args (tuple #@args) :attrs (or attrs {})
     :shape (la-node-shape op args (or attrs {}))
     :dtype (if (some |(= :f64 (la-dtype-of $)) args) :f64 :f32)
     :id la-node-id})
@@ -66,7 +66,7 @@
   with linalg/eval or linalg/map-eval.``
   [f]
   (def out (with-dyns [:linalg/lazy true] (f)))
-  @{:linalg/graph true :outputs (if (and (indexed? out) (not (table? out))) (tuple ;out) [out])
+  @{:linalg/graph true :outputs (if (and (indexed? out) (not (table? out))) (tuple #@out) [out])
     :tuple (and (indexed? out) (not (table? out)))})
 
 (defn- la-walk [x seen order]
@@ -231,5 +231,5 @@
       (def outs (if graph? (x :outputs) [x]))
       (def rngs (la-validate-rng-devices (la-rng-nodes (la-walk-all outs))))
       (def r (la-eval-outs outs rngs fp))
-      (if (and graph? (x :tuple)) (tuple ;r) (r 0)))
+      (if (and graph? (x :tuple)) (tuple #@r) (r 0)))
     x))

@@ -81,7 +81,7 @@
   (array/clear acc))
 (defn snapshot []
   (tuple (get shared "n") (get shared :tag) (length shared) (length acc)
-         (if (empty? acc) nil (tuple ;acc))))
+         (if (empty? acc) nil (tuple #@acc))))
 
 # Container-as-function call, kept separate from boundary so the callee is
 # a runtime parameter and the function has no opaque literal constants.

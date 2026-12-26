@@ -187,7 +187,7 @@
   {:schema "bender-sa-index-evidence-v1" :live-authority :none
    :name (d :name) :source (d :source)
    :sites
-   (tuple ;(seq [pc :in sites
+   (tuple #@(seq [pc :in sites
                  :let [[_ _ base-slot index-slot] (code pc)]]
      (def state (get states pc))
      (def base (get state base-slot))

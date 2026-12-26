@@ -59,7 +59,7 @@
 
 (defn- union-types [a b]
   (if (and (nil? a) (nil? b)) nil
-    (types [;(types a) ;(types b)])))
+    (types [#@(types a) #@(types b)])))
 
 (defn- bound [v]
   (cond (number? v) v
@@ -116,7 +116,7 @@
 (defn- merge-signatures [a b]
   (def x (signatures a)) (def y (signatures b))
   (if (or (= x :open) (= y :open)) :open
-      (signatures [;x ;y])))
+      (signatures [#@x #@y])))
 
 # Branch successor pairs indexed by original bytecode PC. Missing or
 # incompatible profiles cannot assert a closed edge history.
@@ -255,10 +255,10 @@
     (nil? right) left
     (or (= left :open) (= right :open)) :open
     (case field
-      :vals (check-vals-slot [;left ;right])
-      :shapes (check-shapes-slot [;left ;right])
+      :vals (check-vals-slot [#@left #@right])
+      :shapes (check-shapes-slot [#@left #@right])
       :keysets (let [req (filter |(index-of $ (right 0)) (left 0))]
-                 (check-keysets-slot @[req [;(left 1) ;(right 1)]])))))
+                 (check-keysets-slot @[req [#@(left 1) #@(right 1)]])))))
 
 (defn- merge-slot-field [field a b]
   (def x (normalize-slots field (get a field)))
@@ -288,8 +288,8 @@
     (def [lo hi] (range-union (get ma i) (get xa i)
                               (get mb i) (get xb i)))
     (array/push mn lo) (array/push mx hi))
-  (def from (sorted (distinct [;(origins (get a :from :home))
-                                ;(origins (get b :from :home))])))
+  (def from (sorted (distinct [#@(origins (get a :from :home))
+                                #@(origins (get b :from :home))])))
   (def type-origins @[])
   (for i 0 (length ps)
     (def by-type @{})
@@ -299,8 +299,8 @@
       (def previous (get (get info :type-from @[]) i))
       (when (and previous (not (table? previous))) (bad "invalid type provenance"))
       (each t (types (get (get info :params @[]) i))
-        (put by-type t (sorted (distinct [;(or (get by-type t) @[])
-                                          ;(origins (or (get previous t) fs))])))))
+        (put by-type t (sorted (distinct [#@(or (get by-type t) @[])
+                                          #@(origins (or (get previous t) fs))])))))
     (array/push type-origins by-type))
   @{:calls (+ ca cb) :params ps :elems ea :mins mn :maxs mx
     :rets (union-types (get a :rets) (get b :rets)) :from from

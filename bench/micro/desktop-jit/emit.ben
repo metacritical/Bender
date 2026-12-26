@@ -6,7 +6,7 @@
 (def env (make-env))
 # Match callgraph's single top-level compilation unit so sibling definitions
 # can close over one another instead of loading a constant from the prior eval.
-(def program (tuple/slice @['do ;(parse-all (slurp input)) (symbol name)] 0))
+(def program (tuple/slice @['do #@(parse-all (slurp input)) (symbol name)] 0))
 (def thunk (compile program env input))
 (assert (function? thunk) (string "could not compile " input))
 (def fn-value (thunk))

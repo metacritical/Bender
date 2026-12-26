@@ -29,8 +29,8 @@
       ]
     },
     "comment": {
-      "match": "(#).*$",
-      "name": "comment.line.number-sign.bender",
+      "match": "(;|#(?![@?_])).*$",
+      "name": "comment.line.bender",
       "captures": {"1": {"name": "punctuation.definition.comment.bender"}}
     },
     "string": {
@@ -55,7 +55,7 @@
       "name": "string.quoted.triple.bender"
     },
     "readermac": {
-      "match": "['~;,]",
+      "match": "['~,]|#(?:@|_|[?]@?)|(?<![.\\w_!@\\$%^&?/<>*+=:-])@(?![({\\[\"`])",
       "name": "punctuation.other.readermacro.bender"
     },
     "parens": {

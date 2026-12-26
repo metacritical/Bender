@@ -32,7 +32,7 @@
   (def workdir (string root "/" workdir-suffix))
   (def result
     (os/execute ["./build/bender" "tools/dce-crosscheck.ben" src workdir
-                ;strip-names] :e env))
+                #@strip-names] :e env))
   result)
 
 # --- Correct case: stripping a genuinely unused function (zero

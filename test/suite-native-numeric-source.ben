@@ -12,7 +12,7 @@
 (assert (empty? (or (d :environments) [])))
 (assert (= 9 (length (d :bytecode))))
 (each pc (range 9)
-  (assert (= (expected pc) (tuple ;((d :bytecode) pc))) "exact source instruction and operands"))
+  (assert (= (expected pc) (tuple #@((d :bytecode) pc))) "exact source instruction and operands"))
 (assert (= 9 (length (d :bytecode-words))))
 # malloc(0) may yield NULL: both presence-bit representations are harmless
 # only when the actual environment list is empty. Preserve the real d below.
@@ -27,7 +27,7 @@
                    [:vararg true] [:structarg true] [:namedargs true]
                    [:constants [1]] [:defs [d]] [:environments [0]]]
   (reject {key value} (string "nonmatching metadata " key)))
-(def changed (map |(tuple ;$) (d :bytecode)))
+(def changed (map |(tuple #@$) (d :bytecode)))
 (put changed 4 '(add 5 3 1))
 (reject {:bytecode changed} "changed arithmetic shape")
 (reject {:bytecode (slice (d :bytecode) 0 8)} "truncated body")

@@ -81,7 +81,7 @@
   "Map then concatenate lazily, or return a map-and-concatenate transducer."
   ([f] (comp (b/map f) cat))
   ([f xs & more]
-    (def input (b/map f xs ;more))
+    (def input (b/map f xs #@more))
     (var cursor nil)
     (var inner nil)
     (var index nil)

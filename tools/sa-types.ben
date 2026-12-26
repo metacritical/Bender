@@ -460,9 +460,9 @@
   [id]
   (st-run)
   (unless (or (st-box :incomplete) (get tainted id))
-    (defn classes [cs] (if (empty? cs) :top (tuple ;cs)))
+    (defn classes [cs] (if (empty? cs) :top (tuple #@cs)))
     (def arity (get-in defs [id :d :arity]))
-    {:params (tuple ;(seq [i :range [0 arity]]
+    {:params (tuple #@(seq [i :range [0 arity]]
                        (classes (st-input-classes id i))))
      :return (classes (st-classes (get st-ret id) (get st-rettop id)))}))
 

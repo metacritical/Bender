@@ -34,7 +34,7 @@
   (let [walk (reduce (fn [acc k]
                        (let [sz (kind-size k)
                              off (round-up (acc :end) sz)]
-                         {:offsets [;(acc :offsets) off]
+                         {:offsets [#@(acc :offsets) off]
                           :end (+ off sz)
                           :align (max (acc :align) sz)}))
                      {:offsets [] :end 0 :align 1}
@@ -72,8 +72,8 @@
   (when (and (string? name) (string? module) (tuple? fields))
     (let [[ok t] (protect (record/define name fields module))]
       (when ok
-        (let [names (tuple ;(map string (record/fields t)))
-              kinds (tuple ;(map kind-index (record/kinds t)))
+        (let [names (tuple #@(map string (record/fields t)))
+              kinds (tuple #@(map kind-index (record/kinds t)))
               lay (layout kinds)]
           {:module module :name name :fields names :kinds kinds
            :offsets (lay :offsets) :size (lay :size)})))))
@@ -160,7 +160,7 @@
   (reduce (fn [acc t]
             (reduce (fn [acc2 i]
                       (let [f ((t :fields) i)]
-                        (put acc2 f [;(or (get acc2 f) [])
+                        (put acc2 f [#@(or (get acc2 f) [])
                                      [(t :index) ((t :offsets) i) ((t :kinds) i)]])))
                     acc
                     (range (length (t :fields)))))
@@ -185,7 +185,7 @@
   `fields`: the field names in emission order."
   [types fields]
   (let [b @""
-        out (fn [& xs] (buffer/push-string b (string ;xs) "\n"))]
+        out (fn [& xs] (buffer/push-string b (string #@xs) "\n"))]
     (out "#include <bender-native-record.h>\n#include <float.h>\n#include <math.h>")
     (out (shared "tvec_layout.h"))
     (out (shared "num_kind.h"))

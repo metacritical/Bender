@@ -16,7 +16,7 @@
 # (boxed numeric constant dedup compares them equal).
 (defn neg-zero [] (/ -1.0 math/inf))
 (defn matrix-input [xs]
-  (if (os/getenv "BENDER_SMALL_MATRIX_CANDIDATE") (tvec/from :f64 xs) (array ;xs)))
+  (if (os/getenv "BENDER_SMALL_MATRIX_CANDIDATE") (tvec/from :f64 xs) (array #@xs)))
 
 (defn matrix-witness [tag a b n expected]
   (def left (matrix-input a))

@@ -4,9 +4,9 @@
 (defn- need [x why] (core/need x why))
 (defn apply-guards [state guards pc]
   (if (= state :unreachable) state
-    (do (def s (array ;state))
+    (do (def s (array #@state))
         (each g guards (when (= pc (g :pc)) (put s (g :slot) (core/guard-fact g))))
-        (tuple ;s))))
+        (tuple #@s))))
 (defn recognize [d rows header latch guards induction initial]
   (def counter (induction :slot)) (def bound (induction :bound))
   (def comparison (induction :comparison))
@@ -44,20 +44,20 @@
       (when (get candidates slot)
         (need (if (get sites pc) (= slot ((sites pc) :slot)) false) :accumulation-dependent-contribution))))
   (def slots (d :slotcount))
-  (def seed (array ;initial))
+  (def seed (array #@initial))
   (for pc header (+ latch 1) (each slot ((rows pc) :defs) (put seed slot core/top)))
   (put seed counter {:kind :exact-i32 :lo 0 :hi n})
   (def before (array/new-filled (length rows) :unreachable))
-  (put before header (tuple ;seed))
+  (put before header (tuple #@seed))
   (def counts (array/new-filled (length rows) nil))
-  (put counts header (tuple ;(array/new-filled slots 0)))
+  (put counts header (tuple #@(array/new-filled slots 0)))
   (def maxima @{})
   (for pc header (+ latch 1)
     (def incoming (apply-guards (before pc) guards pc))
     (when (not= incoming :unreachable)
       (def row (rows pc))
       (var outgoing (core/transfer d row incoming))
-      (def visits (array ;(counts pc)))
+      (def visits (array #@(counts pc)))
       (when (sites pc)
         (def site (sites pc)) (def slot (site :slot))
         (def f (incoming (site :contribution)))
@@ -69,11 +69,11 @@
         (def to (e :pc))
         (when (if (> to pc) (<= to latch) false)
           (when (if (= pc (induction :branch)) (= to (+ comparison 2)) false)
-            (def s (array ;outgoing))
+            (def s (array #@outgoing))
             (put s counter {:kind :exact-i32 :lo 0 :hi (max 0 (- n 1))})
-            (set outgoing (tuple ;s)))
+            (set outgoing (tuple #@s)))
           (put before to (core/state-join (before to) outgoing))
-          (put counts to (if (counts to) (tuple ;(map max (counts to) visits)) (tuple ;visits)))))))
+          (put counts to (if (counts to) (tuple #@(map max (counts to) visits)) (tuple #@visits)))))))
   (def proofs @[]) (var radius (math/pow 2 -1022))
   (each slot accs
     (need (has-key? maxima slot) :unreachable-accumulation)
@@ -88,8 +88,8 @@
     (while (< r target) (set r (* r 2)))
     (set radius (max radius r))
     (array/push proofs {:slot slot :initial init :contribution-bound b :iterations n
-      :radius r :sites (tuple ;(filter (fn [pc] (= slot ((sites pc) :slot))) (sort (keys sites))))}))
-  {:rule :bounded-additive-accumulation :slots (tuple ;accs) :radius radius
-   :iterations n :contributions (tuple ;proofs) :write-sites (table/to-struct sites)
+      :radius r :sites (tuple #@(filter (fn [pc] (= slot ((sites pc) :slot))) (sort (keys sites))))}))
+  {:rule :bounded-additive-accumulation :slots (tuple #@accs) :radius radius
+   :iterations n :contributions (tuple #@proofs) :write-sites (table/to-struct sites)
    :rounding :rn-gamma-n-plus-subnormal :counter-proof induction
    :comparison comparison :proof-edges [[latch header]]})

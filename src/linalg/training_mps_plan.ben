@@ -28,7 +28,7 @@
   (default eps 1e-5)
   (assert (and (indexed? shape) (not (empty? shape)))
           "ml/mps-norm-plan: expected a nonempty shape")
-  (def shape (tuple ;shape))
+  (def shape (tuple #@shape))
   (each d shape
     (assert (and (number? d) (< 0 d math/inf) (= d (math/floor d)))
             "ml/mps-norm-plan: expected positive integer dimensions"))

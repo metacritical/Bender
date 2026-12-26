@@ -1,0 +1,30 @@
+# AI-authored offline regression for the upstream Clojure test adapter.
+(import ./helper :prefix "" :exit true)
+(import ./clojure-compat/compat :as compat)
+(start-suite)
+
+(def example ``
+  (ns fixture
+    (:require [clojure.test :as t :refer [deftest are]]
+              [clojure.core-test.portability #?(:cljs :refer-macros :default :refer) [when-var-exists]]))
+  (when-var-exists clojure.core/if-some
+    (deftest example
+      (are [x expected] (= expected (if-some [v x] v :missing))
+        false false
+        nil :missing
+        #?@(:bender [42 42]))
+      (t/testing "reports failures"
+        (t/is false)
+        (t/is (throw (ex-info "not a pass" {}))))))
+  ``)
+
+(assert (= {:tests 1 :assertions 5 :failures 2}
+           (compat/run-test-source example "example.cljc"))
+        "all assertions are counted, including false results and exceptions")
+(assert-error "unsupported bindings are not skipped"
+  (compat/run-test-source
+    "(ns fixture (:require [clojure.core-test.portability :refer [when-var-exists]]))
+     (when-var-exists imaginary-binding)"
+    "missing.cljc"))
+
+(end-suite)

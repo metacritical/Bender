@@ -12,7 +12,7 @@
   (def status
     (with [out (file/open output :w)]
       (with [err (file/open errors :w)]
-        (os/execute [(dyn :executable) (string tools "/callgraph.ben") ;args] :ep
+        (os/execute [(dyn :executable) (string tools "/callgraph.ben") #@args] :ep
           (merge @{} child-env {"BENDER_FACTS_REPORT" enabled :out out :err err})))))
   (when (not= 0 status) (error (slurp errors)))
   (string/split "\n" (slurp output)))
@@ -55,7 +55,7 @@
 (assert (empty? (snapshots plain "optional")) "optional arity is outside the snapshot scope")
 
 # Isolate each identity change while leaving the rest of the descriptor intact.
-(def changed-words (array ;(live :bytecode-words)))
+(def changed-words (array #@(live :bytecode-words)))
 (put changed-words 0 (bxor (first changed-words) 1))
 (each [field changes]
       [["source" {:source other}]

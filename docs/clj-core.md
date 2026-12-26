@@ -84,7 +84,8 @@ The remaining gaps are intentional boundaries or separate projects:
 
 | Clojure feature | Bender status |
 |---|---|
-| `#(...)`, `#{…}`, `#_`, `;` comments, syntax quote, `@x`, `^` metadata | No Clojure reader. Bender uses `|`, `#` comments, `~` quasiquote, `,` unquote, `;` splicing, and `(deref x)`; `@` introduces mutable literals. |
+| `;` comments, `#_`, `#?` / `#?@`, `@x` | Supported by the default reader. Conditionals select the first `:bender` or `:default` branch; other branches must still be readable. Mutable literals such as `@[]` keep their Bender meaning. |
+| `#(...)`, `#{…}`, syntax quote, `^` metadata | Still Bender reader syntax: `|` for shorthand functions, `~` for quasiquote, `,` for unquote, and `#@` for splice. |
 | `ns`/`:require`, namespaced auto-resolving keywords | Use Bender `import` with a [registered library name or file path](module-namespaces.md); there is no Clojure `ns` form or auto-resolving keyword syntax. |
 | Persistent lists, vectors, sets, sorted maps, transients | Not implemented; use tuples, dictionaries, and memoizing sequences. `clj/list` returns a lazy sequence, not a separate list type. |
 | Nil keys or stored nil map values, structural equality across collection types | Bender dictionaries and equality keep their existing rules. Lazy views do not snapshot mutable collections. |
@@ -107,6 +108,15 @@ default names in a Bender module.
 Dialect code imports the same [ML and linear algebra modules](ml.md) as
 ordinary Bender. Nothing in this core library imports them.
 
+## Reader migration
+
+Replace the old `;form` splice with `#@form`. In a quasiquote, replace
+`,;forms` with `,#@forms`. The long spelling `(splice form)` also works.
+`;` now starts a comment anywhere outside literals. Existing `#` comments
+still work except for the reserved `#@`, `#_`, and `#?` dispatch prefixes.
+Rename bare symbols that start with `@`: `@value` now means `(deref value)`.
+In a `match` pattern, use `@name` in place of `(@ name)`.
+
 ## Verification
 
 `make NATIVE_EXECUTORS=1 test` discovers the portable, extended, and syntax
@@ -115,3 +125,11 @@ regressions (`test/suite-clj-{portable,extended,syntax}.ben`).
 interpreter, plain AOT, and native AOT; it needs a working native C toolchain.
 `make NATIVE_EXECUTORS=1 test-install-aot` checks the same public import
 from a staged Make installation on POSIX hosts.
+
+`make test-clojure-compat` uses Python 3, `curl`, and GitHub access to run five unchanged
+`.cljc` namespaces from a pinned revision of the
+[Clojure test suite](https://github.com/clojurenative/clojure-test-suite).
+The AI-authored runner in `test/clojure-compat/` verifies the upstream files and
+supplies a test-local `ns` / `clojure.test` adapter. To run offline, pass
+`CLOJURE_TEST_FILES=/path/to/test/clojure/core_test` from that revision.
+This gate covers `and`, `or`, `if-not`, `if-some`, and `when-some`.

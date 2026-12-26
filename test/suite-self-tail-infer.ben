@@ -48,7 +48,7 @@
 
 (each fixture ["app4" "app2" "app6" "p1" "p2" "p4"]
   (def got (types-of fixture))
-  (assert (deep= (tuple ;got) (tuple ;(expected fixture)))
+  (assert (deep= (tuple #@got) (tuple #@(expected fixture)))
           (string fixture " types match proper-tail-call inference: " (string/join got ", "))))
 
 (end-suite)

@@ -57,7 +57,7 @@ DRIVER = """
         (put left i (* (- (mod i 17) 8) 0.25))
         (put right i (* (- (mod i 23) 11) 0.125)))
       (def out (array/new-filled (* n n) 0))
-      (def expected (tuple ;(matmul! out left right n)))
+      (def expected (tuple #@(matmul! out left right n)))
       (for trial 0 5
         (timed "matmul" (fn [] (matmul! out left right n))
           (fn [x] (assert (deep= expected (tuple ;x)))))

@@ -69,7 +69,7 @@
   (def log (string root "/" tag ".log"))
   (def log-fh (file/open log :w))
   (def env (merge @{} build-env {:out log-fh :err log-fh}))
-  (def code (os/execute ["./build/bender" "--aot" app "--native" ;flags
+  (def code (os/execute ["./build/bender" "--aot" app "--native" #@flags
                          "-o" out] :e env))
   (file/close log-fh)
   [code (string (slurp log))])

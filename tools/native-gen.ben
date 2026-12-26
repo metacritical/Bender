@@ -79,7 +79,7 @@
 # `ctx`: {:defs defs :rep rep :primitive? fn}
 (defn emit-light [id d info ctx]
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
   (def code (d :bytecode))
   (def n (length code))

@@ -31,7 +31,7 @@
   (def err (string root "/" tag ".err"))
   (def fout (file/open out :w))
   (def ferr (file/open err :w))
-  (def code (os/execute ["perl" "-e" "alarm 300; exec @ARGV" ;argv] :ep (merge env {:out fout :err ferr})))
+  (def code (os/execute ["perl" "-e" "alarm 300; exec @ARGV" #@argv] :ep (merge env {:out fout :err ferr})))
   (file/close fout)
   (file/close ferr)
   [code (string (slurp out)) (string (slurp err))])

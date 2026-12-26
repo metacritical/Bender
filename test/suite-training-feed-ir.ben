@@ -24,7 +24,7 @@
 (assert-error "invalid extent" (ir/ml/private-feed-plan [{:op :feed :shape [65536 65536] :dtype :f32 :inputs []}] [0]))
 (assert-error "float and index feeds are distinct"
   (ir/ml/private-feed-plan [index-feed norm] [1]))
-(assert-error "mutable attributes rejected" (ir/ml/private-feed-plan [(table ;(kvs a))] [0]))
+(assert-error "mutable attributes rejected" (ir/ml/private-feed-plan [(table #@(kvs a))] [0]))
 (def activation {:op :feed :shape [2 4 3] :dtype :f32 :inputs []})
 (def weights {:op :feed :shape [3 5] :dtype :f32 :inputs []})
 (def project {:op :linear :shape [2 4 5] :dtype :f32 :inputs [0 1]})

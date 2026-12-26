@@ -76,12 +76,12 @@
   argument in place and keeps that meaning.)
   ``
   [m k f & args]
-  (assoc m k (f (get m k) ;args)))
+  (assoc m k (f (get m k) #@args)))
 
 (defn adjust-in
   "The non-mutating counterpart of `update-in`: returns a copy of `m` with the value at path `ks` replaced by `(f old & args)`."
   [m ks f & args]
-  (assoc-in m ks (f (get-in m ks) ;args)))
+  (assoc-in m ks (f (get-in m ks) #@args)))
 
 (defn select-keys
   "A dictionary of the entries of `m` whose keys are in `ks`: a struct for a struct, a new table for a table."
@@ -107,4 +107,4 @@
 (defn hash-map
   "A struct of the given alternating keys and values: `(hash-map :a 1 :b 2)`."
   [& kvs]
-  (struct ;kvs))
+  (struct #@kvs))

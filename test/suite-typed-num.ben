@@ -16,7 +16,7 @@
     (set value (thunk)))
   value)
 (defn error-value [f args]
-  (try (f ;args) ([e] e)))
+  (try (f #@args) ([e] e)))
 
 (each level [0 1 2]
   (each [operator opcode] [["+" 'addd] ["-" 'subd] ["*" 'muld] ["/" 'divd]]
@@ -27,9 +27,9 @@
     (assert (not (typed? off)) "kill switch keeps generic bytecode")
     (assert (not (typed? (load-source src :legacy level))) "legacy keeps generic bytecode")
     (each args [[10 4] [1.5 -2.5] [0 -129] [-0.0 2] [1 0] [-1 0]]
-      (assert (= (string (on ;args)) (string (off ;args)))
+      (assert (= (string (on #@args)) (string (off #@args)))
               "numeric output agrees with generic")
-      (assert (= (string (marshal (on ;args))) (string (marshal (off ;args))))
+      (assert (= (string (marshal (on #@args))) (string (marshal (off #@args))))
               "numeric result bits agree with generic"))
     (assert (= (error-value on [:bad 1]) (error-value off [:bad 1])) "wrong hint preserves error")
     (assert (=  (on 10 4) ((unmarshal (marshal on)) 10 4)) "marshal round trip")

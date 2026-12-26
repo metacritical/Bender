@@ -17,7 +17,7 @@
         {:kind (if (if (= (a :kind) :exact-i32) (= (b :kind) :exact-i32) false) :exact-i32 :finite-f64)
          :lo (min (a :lo) (b :lo)) :hi (max (a :hi) (b :hi))} top)))))
 (defn state-join [a b]
-  (if (= a :unreachable) b (if (= b :unreachable) a (tuple ;(map join a b)))))
+  (if (= a :unreachable) b (if (= b :unreachable) a (tuple #@(map join a b)))))
 (defn identity [d]
   (need (dictionary? d) :definition-shape)
   (def words (d :bytecode-words)) (def code (d :bytecode))
@@ -39,8 +39,8 @@
   (def cs (or (d :constants) [])) (need (indexed? cs) :constants)
   (need (<= (length cs) 64) :constant-budget)
   (def constants (map (fn [x] (literal x) (if (number? x) [:number (bits x)] [(type x) x])) cs))
-  {:words (tuple ;words) :constants-bits (tuple ;constants) :arity (d :arity)
-   :slots (d :slotcount) :flags flags :env-shape (tuple ;envs) :defs-shape []})
+  {:words (tuple #@words) :constants-bits (tuple #@constants) :arity (d :arity)
+   :slots (d :slotcount) :flags flags :env-shape (tuple #@envs) :defs-shape []})
 (defn decode [d pc]
   (def w ((d :bytecode-words) pc))
   (if (= (mod w 256) 45)
@@ -48,7 +48,7 @@
       (def a (mod (math/floor (/ w 256)) 256))
       (def b (mod (math/floor (/ w 65536)) 256))
       (def c (math/floor (/ w 16777216)))
-      (need (deep= ['ldu a b c] (tuple ;((d :bytecode) pc))) :raw-symbolic-mismatch)
+      (need (deep= ['ldu a b c] (tuple #@((d :bytecode) pc))) :raw-symbolic-mismatch)
       (need (< a (d :slotcount)) :slot-bound)
       (need (< b (length (or (d :environments) []))) :environment-index)
       (need (< (+ pc 1) (length (d :bytecode))) :successor-bound)
@@ -90,9 +90,9 @@
             (def operation (cond (get '{add true addd true addim true} op) :add
                                  (get '{sub true subd true subim true} op) :sub :mul))
             (set value (arithmetic operation left right))))
-      (def after (array ;before))
+      (def after (array #@before))
       (each slot (row :defs) (put after slot value))
-      (tuple ;after))))
+      (tuple #@after))))
 (defn guard-fact [g]
   (need (= (g :predicate) :ordered-range) :guard-predicate)
   (need (if (finite? (g :lo)) (finite? (g :hi)) false) :guard-bounds)

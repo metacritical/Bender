@@ -80,13 +80,13 @@
 # return the final counter rather than the last element read.
 (defn induction-loop [initial &opt edits]
   (asm {:arity 1 :constants [(get edits :items '(:a :b :c)) initial]
-        :bytecode ~[(ldc 1 0) (ldc 2 1) ,;(get edits :before ())
+        :bytecode ~[(ldc 1 0) (ldc 2 1) ,#@(get edits :before ())
                      :length (len 3 ,(get edits :len-base 1))
                      :header (lt 4 2 3) (jmpno 4 :exit)
-                     :read (in ,(get edits :read-dst 5) 1 2) ,;(get edits :after-read ())
+                     :read (in ,(get edits :read-dst 5) 1 2) ,#@(get edits :after-read ())
                      (addim 2 2 ,(get edits :step 1))
                      (jmp ,(if (get edits :hoist?) :header :length))
-                     :exit ,;(get edits :after-loop '[(ret 2)])]}))
+                     :exit ,#@(get edits :after-loop '[(ret 2)])]}))
 
 (def last-index (induction-loop 2))
 (def last-proof ((site last-index) :induction))

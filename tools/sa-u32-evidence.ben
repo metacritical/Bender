@@ -124,4 +124,4 @@
         (set refusal {:decision :unsupported-prefix :blocking-pc pc :blocking-opcode op}))))
   {:schema "bender-sa-u32-evidence-v1" :live-authority :none
    :name (d :name) :source (d :source)
-   :live-requirements live-requirements :sites (tuple ;sites)})
+   :live-requirements live-requirements :sites (tuple #@sites)})

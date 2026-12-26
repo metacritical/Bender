@@ -22,7 +22,7 @@
       (def symbolic ((d :bytecode) pc))
       (require! (indexed? symbolic) :symbolic-instruction)
       (require! (= 3 (length symbolic)) :raw-symbolic-mismatch)
-      (require! (deep= (tuple op ;args) (tuple ;symbolic)) :raw-symbolic-mismatch)
+      (require! (deep= (tuple op #@args) (tuple #@symbolic)) :raw-symbolic-mismatch)
       (require! (types/natural? a (- (d :slotcount) 1)) :slot-bound)
       (require! (types/natural? e (- (d :slotcount) 1)) :slot-bound)
       {:pc pc :word word :op op :args args
@@ -34,21 +34,21 @@
 (defn- annotated [d raw before]
   (def kind (raw :kind))
   (def special (if (= kind :push) true (= kind :call)))
-  (def changed (array ;before))
+  (def changed (array #@before))
   (when (= kind :call) (put changed ((raw :defs) 0) :dynamic-boxed))
   (def transferred
-    (if special {:after (tuple ;changed) :effects types/cold-effects}
+    (if special {:after (tuple #@changed) :effects types/cold-effects}
       (types/transfer d raw before)))
   (def successors @[])
   (each edge (raw :successors) (array/push successors (edge :pc)))
   {:pc (raw :pc) :word (raw :word) :op (raw :op) :args (raw :args)
-   :uses (raw :uses) :defs (raw :defs) :successors (tuple ;successors)
+   :uses (raw :uses) :defs (raw :defs) :successors (tuple #@successors)
    :before before :after (transferred :after) :effects (transferred :effects)})
 
 (defn- initial-state [slots parameters]
-  (def state (array ;(types/dynamic-state slots)))
+  (def state (array #@(types/dynamic-state slots)))
   (each slot parameters (put state slot :number))
-  (tuple ;state))
+  (tuple #@state))
 
 (defn- annotate-all [d rows initial]
   (def pcs @{})
@@ -106,9 +106,9 @@
   # finite guard can justify the separate raw-cache facts below. Exact runtime
   # leaf identity, call/return polls, GC roots and frame state remain obligations
   # of the bridge; no caller certificate identifies or trusts a callee value.
-  (def resume-before (array ;((pcs 3) :before)))
+  (def resume-before (array #@((pcs 3) :before)))
   (put resume-before result :number)
-  (def guarded-before (tuple ;resume-before))
+  (def guarded-before (tuple #@resume-before))
   (def guarded (types/transfer d post guarded-before))
   {:schema :private-scalar-call-v1 :identity identity :role :caller
    :guards [[1 :number :finite] [2 :number :finite]] :pcs pcs

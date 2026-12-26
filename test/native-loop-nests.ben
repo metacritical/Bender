@@ -176,7 +176,7 @@
   (def out (array/new-filled 2 nil))
   (show "mat-short-out" (guarded "mat-short-out" (fn [] (n-mat (fill-mat) @[1 2 3 4] out N))) out)
   (show "mat-short-b" (guarded "mat-short-b" (fn [] (n-mat (fill-mat) @[1 2] (array/new-filled N 0) N))) nil)
-  (show "mat-tuple" (guarded "mat-tuple" (fn [] (n-mat (tuple ;(fill-mat)) [1 2 3 4] (array/new-filled N 0) N))) nil)
+  (show "mat-tuple" (guarded "mat-tuple" (fn [] (n-mat (tuple #@(fill-mat)) [1 2 3 4] (array/new-filled N 0) N))) nil)
   # Aliasing: the output is the matrix (and the vector) being read.
   (def am (fill-mat))
   (show "mat-alias" (n-mat am @[1 2 3 4] am N) am)
@@ -251,7 +251,7 @@
   (show "rows-mixed" (guarded "rows-mixed" (fn [] (r-sum-rows @[[1 2] "ab" @[6]] 3))) nil)
   (def x @[1 2 3])
   (def y @[10 20 30])
-  (show "swap" (r-swap x y 7) [;x ;y])
+  (show "swap" (r-swap x y 7) [#@x #@y])
   (show "swap-alias" (r-swap x x 5) x)
   (show "swap-tuple" (guarded "swap-tuple" (fn [] (r-swap @[1 2] [3 4] 3))) nil))
 

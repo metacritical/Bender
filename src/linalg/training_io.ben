@@ -76,7 +76,7 @@
   (assert (and (int? context) (> context 0)) "byte-batches: expected positive :context")
   (assert (and (int? steps) (>= steps 0)) "byte-batches: expected nonnegative :steps")
   (assert (int? seed) "byte-batches: expected integer :seed")
-  (def docs (tuple ;documents))
+  (def docs (tuple #@documents))
   (var total 0)
   (def ends
     (seq [i :range [0 (length docs)]]
@@ -110,7 +110,7 @@
     (do
       (assert (not (x :linalg/node)) "save-checkpoint!: expected concrete tensors")
       {:linalg/checkpoint-tensor true :dtype (linalg/dtype x)
-       :shape (tuple ;(linalg/shape x)) :data (linalg/to-array x)})
+       :shape (tuple #@(linalg/shape x)) :data (linalg/to-array x)})
 
     (or (dictionary? x) (indexed? x))
     (do
@@ -123,9 +123,9 @@
               (assert (or (keyword? k) (symbol? k) (string? k) (number? k) (boolean? k))
                       "save-checkpoint!: expected scalar dictionary keys")
               (put out k (training-io-materialize v ancestors)))
-            (if (struct? x) (struct ;(kvs out)) out))
+            (if (struct? x) (struct #@(kvs out)) out))
           (let [items (map |(training-io-materialize $ ancestors) x)]
-            (if (tuple? x) (tuple ;items) items))))
+            (if (tuple? x) (tuple #@items) items))))
       (put ancestors x nil)
       portable)
 

@@ -30,7 +30,7 @@
   (assert (and (>= (length left) 2) (= 2 (length right))
                (= (get left (- (length left) 1)) (right 0)))
           "feed IR: invalid linear shapes")
-  (tuple ;(tuple/slice left 0 (- (length left) 1)) (right 1)))
+  (tuple #@(tuple/slice left 0 (- (length left) 1)) (right 1)))
 
 (defn- la-feed-check-row [row descriptors]
   (assert (struct? row) "feed IR: nodes must be immutable records")
@@ -82,4 +82,4 @@
     (array/push descriptors {:shape (node :shape) :dtype (node :dtype)})
     node))
   (each id outputs (la-feed-ref descriptors id))
-  {:version 1 :nodes (tuple ;canonical) :feeds (tuple ;feeds) :outputs (tuple ;outputs)})
+  {:version 1 :nodes (tuple #@canonical) :feeds (tuple #@feeds) :outputs (tuple #@outputs)})

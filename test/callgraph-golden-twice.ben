@@ -8,7 +8,7 @@
 (def toolargs (tuple/slice (dyn :args) 2))
 (defn run-once []
   (def env (make-env))
-  (put env *args* (tuple toolpath ;toolargs))
+  (put env *args* (tuple toolpath #@toolargs))
   (def out @"")
   # dofile runs every form in env, so *out* must be bound there, not in the
   # calling fiber, or the tool writes straight to process stdout.

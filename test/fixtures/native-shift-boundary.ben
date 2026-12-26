@@ -60,7 +60,7 @@
 (var calls 0)
 (defn- show [f & args]
   (++ calls)
-  (def fiber (fiber/new (fn [] (f ;args)) :e))
+  (def fiber (fiber/new (fn [] (f #@args)) :e))
   (def result (resume fiber))
   # %q prints overload tuples by content; error texts can name the overload
   # table's method addresses, which differ between runs.
@@ -90,11 +90,11 @@
                         :r>>> (fn [self n] (seen :reverse-logical self n))})
 (def bad-operands [:bad "str" nil overload])
 (def signed-lhs-edge [0.5 1.5 -1.5 math/nan math/inf (- math/inf) 2147483648
-                      -2147483649 4294967295 1e10 ;bad-operands])
+                      -2147483649 4294967295 1e10 #@bad-operands])
 (def unsigned-lhs-edge [-1 -0.5 0.5 1.5 math/nan math/inf (- math/inf)
-                        4294967296 -4294967295 1e10 ;bad-operands])
+                        4294967296 -4294967295 1e10 #@bad-operands])
 (def counts-edge [0.5 -1.5 math/nan math/inf (- math/inf) 2147483648
-                  -2147483649 4294967296 ;bad-operands (int/s64 3) (int/u64 2)])
+                  -2147483649 4294967296 #@bad-operands (int/s64 3) (int/u64 2)])
 # Abstract integer receivers run their own 64-bit :<< / :>> / :>>> methods
 # (:>>> is logical for int/s64), which
 # mask each count to 6 bits (src/core/inttypes.c, src/core/util.h), so every
@@ -108,7 +108,7 @@
 (def abstract-counts [-128 -65 -64 -1 0 1 31 32 33 63 64 65 127 4294967297
                       (int/s64 -1) (int/s64 65) (int/u64 64)
                       (int/u64 "18446744073709551615")])
-(def abstract-immediates [;signed-immediates ;unsigned-immediates])
+(def abstract-immediates [#@signed-immediates #@unsigned-immediates])
 
 (when domain?
   (each f [left right]

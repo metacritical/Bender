@@ -103,7 +103,7 @@
 
 # Born-holding: a large tuple of young strings held by an old array.
 (let [arr (tenure! @[])]
-  (array/push arr (tuple ;(map (fn [i] (string "s" i)) (range 100))))
+  (array/push arr (tuple #@(map (fn [i] (string "s" i)) (range 100))))
   (survives! "large tuple of young strings" (fn [] ((arr 0) 99)) "s99"))
 
 # Unmarshal into a fresh graph stored in an old table.

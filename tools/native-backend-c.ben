@@ -103,7 +103,7 @@
   (def observe (if (nil? instrumented) true instrumented))
   (types/require! (boolean? observe) :backend-instrumented)
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (out "/* AI-authored generated offline C backend; original bytecode PCs. */")
   (out "#include \"native-backend-state.h\"")
   (out "#include <float.h>")

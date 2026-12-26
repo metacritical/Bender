@@ -21,7 +21,7 @@
        {:pc 2 :class :comparison-immediate :op 34 :uses [1] :destination 0 :constant nil :successors [[2 :next]] :predecessors [[1 :next]] :in [:boolean :number :boxed] :out [:boolean :number :boxed] :guards [] :finite-result-guard false :numeric-op ng :branch-mode nil :poll-obligation nil :exit-writebacks [{:slot 0 :rep :boolean} {:slot 1 :rep :number}]}
        {:pc 3 :class :return :op 3 :uses [0] :destination nil :constant nil :successors [] :predecessors [[2 :next]] :in [:boolean :number :boxed] :out [:boolean :number :boxed] :guards [] :finite-result-guard false :numeric-op nil :branch-mode nil :poll-obligation nil :exit-writebacks [{:slot 0 :rep :boolean} {:slot 1 :rep :number}]}]
  :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []} {:id [1 :next] :from 1 :to 2 :kind :next :poll false :writebacks []} {:id [2 :next] :from 2 :to 3 :kind :next :poll false :writebacks []}]})
-(defn imm [x] (struct ;(kvs x)))
+(defn imm [x] (struct #@(kvs x)))
 (defn alter [obj changes] (imm (merge obj changes)))
 (defn candidate [record] (alter c {:cfg [((c :cfg) 0) ((c :cfg) 1) (alter ((c :cfg) 2) {:numeric-op record}) ((c :cfg) 3)]}))
 (defn reject [record why] (assert (not ((v/verify s (candidate record)) :ok)) why))
@@ -100,7 +100,7 @@
 
 (defn c2-control [contract]
   (alter contract {:format :stage-c3-preop-typed-cfg-v1
-    :cfg (tuple ;(seq [r :in (contract :cfg)]
+    :cfg (tuple #@(seq [r :in (contract :cfg)]
       (alter {:destination nil :constant nil :branch-mode nil :poll-obligation nil :numeric-op nil} r)))}))
 (def loopc (c2-control lc))
 (assert ((v/verify ls loopc) :ok) "manual poll positive")

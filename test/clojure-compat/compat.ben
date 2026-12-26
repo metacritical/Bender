@@ -1,0 +1,110 @@
+# AI-authored test environment for a portable slice of the Clojure test suite.
+(import ../../lib/bender/clj/core :as clj)
+(import ./test-adapter :as t)
+
+(def- export-env (curenv))
+(def- testing-names '[deftest testing is are])
+(def- portability-names '[when-var-exists])
+
+(def- core-names
+  '[inc + not true? false? nil? some? atom swap! reset! deref
+    and or if-not if-some when-some let fn range first take conj])
+
+(defn- binding [value] @{:value value})
+
+(defn- sequential? [value] (or (tuple? value) (lazy-seq? value)))
+
+(defn- equal-pair [left right]
+  (if (= left right) true
+    (if (and (sequential? left) (sequential? right))
+      (do
+        (var a (clj/seq left))
+        (var b (clj/seq right))
+        (var equal true)
+        (while (and a b equal)
+          (set equal (equal-pair (clj/first a) (clj/first b)))
+          (when equal
+            (set a (clj/next a))
+            (set b (clj/next b))))
+        (and equal (nil? a) (nil? b)))
+      false)))
+
+(defn- equal [left & others]
+  (all |(equal-pair left $) others))
+
+(defn- expose [env qualifier name entry]
+  (assert entry (string "compatibility binding not found: " qualifier "/" name))
+  (put env name entry)
+  (put env (symbol qualifier "/" name) entry))
+
+(defn- new-environment []
+  (def env (make-env))
+  (each name core-names
+    (def entry (or (get export-env (symbol "clj/" name)) (get export-env name)))
+    (expose env "clojure.core" name entry))
+  (expose env "clojure.core" '= (binding equal))
+  (expose env "clojure.core" 'throw (binding error))
+  (expose env "clojure.core" 'ex-info (binding (fn [message data] {:message message :data data})))
+  # The selected tests use volatiles only within one fiber.
+  (expose env "clojure.core" 'volatile! (binding atom))
+  (expose env "clojure.core" 'vswap! (binding swap!))
+  env)
+
+(defn- require-shim [env spec]
+  (assert (tuple? spec) "expected a vector in ns :require")
+  (def namespace (first spec))
+  (def names
+    (case namespace
+      'clojure.test testing-names
+      'clojure.core-test.portability portability-names
+      (errorf "compatibility namespace is not available: %v" namespace)))
+  (assert (odd? (length spec)) "ns :require option needs a value")
+  (var alias nil)
+  (var refers [])
+  (for i 0 (div (length spec) 2)
+    (def index (+ 1 (* i 2)))
+    (case (spec index)
+      :as (do (assert (symbol? (spec (+ index 1))) ":as requires a symbol")
+              (set alias (spec (+ index 1))))
+      :refer (do (assert (tuple? (spec (+ index 1))) ":refer requires a vector")
+                 (set refers (spec (+ index 1))))
+      (errorf "unsupported ns :require option %v" (spec index))))
+  (each name names
+    (def entry (get export-env (symbol "t/" name)))
+    (assert entry (string "adapter binding is missing: " name))
+    (put env (symbol namespace "/" name) entry)
+    (when alias (put env (symbol alias "/" name) entry)))
+  (each name refers
+    (assert (has-value? names name) (string namespace "/" name " is not supported"))
+    (put env name (get env (symbol namespace "/" name)))))
+
+(defn- load-namespace [env header]
+  (assert (and (tuple? header) (= 'ns (first header)) (symbol? (get header 1)))
+          "expected an (ns name ...) form")
+  (each clause (drop 2 header)
+    (unless (and (tuple? clause) (= :require (first clause)))
+      (errorf "unsupported ns clause %v" clause))
+    (each spec (drop 1 clause) (require-shim env spec))))
+
+(defn run-test-source
+  `Read an unchanged portable Clojure test namespace and run the tests in Bender.
+   Returns test and assertion counts. Unsupported input is reported as an error.`
+  [text source]
+  (def forms (parse-all text))
+  (def env (new-environment))
+  (load-namespace env (first forms))
+  (def context @{:tests @[] :assertions 0 :failures 0})
+  (with-dyns [t/*suite-context* context]
+    (each form (drop 1 forms)
+      (def thunk (compile form env source))
+      (unless (function? thunk) (errorf "%s: %s" source (get thunk :error)))
+      (thunk))
+    (each [name run] (context :tests)
+      (with-dyns [t/*testing-context* [name]]
+        (try (run)
+          ([err]
+           (update context :failures inc)
+           (eprintf "%s: %v" name err))))))
+  {:tests (length (context :tests))
+   :assertions (context :assertions)
+   :failures (context :failures)})

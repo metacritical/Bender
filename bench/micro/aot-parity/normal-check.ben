@@ -102,7 +102,7 @@
   (assert (= :normal-pause (resume worker)))
   (assert (= sentinel (out (- n 1))) "a peer must stop an unfinished stream")
   (def captured-rng (unmarshal (marshal stream)))
-  (def captured-st (array ;st))
+  (def captured-st (array #@st))
   (var done 0)
   (while (not= sentinel (out done)) (++ done))
   (assert (and (< 0 done) (< done n)))

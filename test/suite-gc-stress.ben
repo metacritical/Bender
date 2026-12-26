@@ -133,7 +133,7 @@
   (var young nil)
   (do
     (set young [(string "bulk" 1) (string "bulk" 2) (string "bulk" 3)])
-    (array/push arr ;young))
+    (array/push arr #@young))
   (set young nil)
   # Heavy allocation churn forces nursery minors; unrecorded edges
   # would let the young strings be swept out from under the old array.

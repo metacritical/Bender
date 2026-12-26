@@ -102,7 +102,7 @@
         (break))
       psl
       # extend the pending arg run
-      (array/push args ;psl)
+      (array/push args #@psl)
       (and rd (find |(= $ slot) rd))
       # a live read outside a dead-key position
       (do (set res false) (break))

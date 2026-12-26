@@ -7,10 +7,10 @@
   (assert (and (indexed? valid) (> (length valid) 0) (indexed? (valid 0))
                (> (length (valid 0)) 0)) "causal-mask: expected nonempty batch and time axes")
   (def time (length (valid 0)))
-  (tuple ;(seq [row :in valid]
+  (tuple #@(seq [row :in valid]
     (assert (and (indexed? row) (= time (length row)) (all boolean? row))
             "causal-mask: expected rectangular boolean rows")
-    (tuple ;row))))
+    (tuple #@row))))
 
 (defn- la-attention-shape [shapes mask]
   (def q (shapes 0))

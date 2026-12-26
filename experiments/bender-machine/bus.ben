@@ -44,10 +44,10 @@
       (assert (= device (get devices name)) "device handle has been revoked")
       (def method (get allowed op))
       (assert method "operation not granted")
-      (method ;args)))
+      (method #@args)))
 
   (defn inventory []
     (tuple/brackets
-      ;(map |[$ ((in devices $) :kind)] (sort-by string (keys devices)))))
+      #@(map |[$ ((in devices $) :kind)] (sort-by string (keys devices)))))
 
   {:attach attach :detach detach :open open :inventory inventory})

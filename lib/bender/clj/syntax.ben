@@ -75,7 +75,7 @@
 (defmacro let :shadow
   "Sequential bindings, with Clojure-style positional and associative destructuring."
   [bindings & body]
-  ~(as-macro ,base-let ,(tuple/brackets ;(bind-pairs bindings "let")) ,;body))
+  ~(as-macro ,base-let ,(tuple/brackets #@(bind-pairs bindings "let")) ,#@body))
 
 (defn- contract-body [body]
   (def spec (first body))
@@ -87,10 +87,10 @@
       (def checks (fn [conditions message]
                     (map (fn [test] ~(if ,test nil (,error ,message))) conditions)))
       (def pre-forms (checks pre "fn precondition failed"))
-      (if (empty? post) (tuple ;pre-forms ;(drop 1 body))
-        (tuple ;pre-forms
-               ~(let [% (do ,;(drop 1 body))]
-                  ,;(checks post "fn postcondition failed")
+      (if (empty? post) (tuple #@pre-forms #@(drop 1 body))
+        (tuple #@pre-forms
+               ~(let [% (do ,#@(drop 1 body))]
+                  ,#@(checks post "fn postcondition failed")
                   %))))
     body))
 
@@ -114,8 +114,8 @@
         (let [tmp (gensym)]
           (array/push slots tmp)
           (bind-pattern bindings p tmp)))))
-  (tuple (tuple/brackets ;slots)
-         ~(as-macro ,base-let ,(tuple/brackets ;bindings) ,;(contract-body body))))
+  (tuple (tuple/brackets #@slots)
+         ~(as-macro ,base-let ,(tuple/brackets #@bindings) ,#@(contract-body body))))
 
 (defn- fn-form [name forms]
   (assert (not (empty? forms)) "fn needs a parameter vector or arity clauses")
@@ -128,7 +128,7 @@
                (assert (and (tuple? clause) (not (bracket? clause))) "invalid fn arity clause")
                (fn-clause (first clause) (drop 1 clause)))
              forms))))
-  (if name (tuple 'fn name ;clauses) (tuple 'fn ;clauses)))
+  (if name (tuple 'fn name #@clauses) (tuple 'fn #@clauses)))
 
 (defmacro fn :shadow
   "Function with portable destructuring patterns. Supports named and multi-arity forms."
@@ -159,20 +159,20 @@
     (def p (in bindings (* i 2)))
     (def lowered @[])
     (bind-pattern lowered p tmp)
-    (array/push init tmp (in bindings (+ (* i 2) 1)) ;lowered)
+    (array/push init tmp (in bindings (+ (* i 2) 1)) #@lowered)
     (array/push recur-params tmp)
-    (array/push recur-bindings ;lowered)
+    (array/push recur-bindings #@lowered)
     (for j 0 (/ (length lowered) 2)
       (array/push bindings-only (in lowered (* 2 j)))))
   # Named worker receives already-expanded locals. Initial destructuring runs
   # once, and recur computes the next iteration's locals in its own frame.
   (def recur-fn
-    ~(fn ,(tuple/brackets ;recur-params)
-       (as-macro ,base-let ,(tuple/brackets ;recur-bindings) (,step ,;bindings-only))))
-  (def worker ~(fn ,step ,(tuple/brackets ;bindings-only)
+    ~(fn ,(tuple/brackets #@recur-params)
+       (as-macro ,base-let ,(tuple/brackets #@recur-bindings) (,step ,#@bindings-only))))
+  (def worker ~(fn ,step ,(tuple/brackets #@bindings-only)
                 (def recur ,recur-fn)
-                ,;body))
-  ~(as-macro ,base-let ,(tuple/brackets ;init) (,worker ,;bindings-only)))
+                ,#@body))
+  ~(as-macro ,base-let ,(tuple/brackets #@init) (,worker ,#@bindings-only)))
 
 (def- stop-group @[])
 (defn- stopped [] stop-group)
@@ -212,7 +212,7 @@
           (assert bound? "comprehension modifiers need a preceding collection binding")
           (def tail (clauses forms (+ i 2) leaf runner true))
           (case p
-            :let (tuple 'let (tuple/brackets ;(bind-pairs expr ":let")) tail)
+            :let (tuple 'let (tuple/brackets #@(bind-pairs expr ":let")) tail)
             :when ~(if ,expr ,tail nil)
             :while ~(if ,expr ,tail (,stopped))
             (errorf "unknown comprehension modifier %v" p)))
@@ -220,7 +220,7 @@
           (bind-pattern locals p tmp)
           ~(,runner (fn [] ,expr)
                     (fn [,tmp]
-                      (let ,(tuple/brackets ;locals)
+                      (let ,(tuple/brackets #@locals)
                         ,(clauses forms (+ i 2) leaf runner true)))))))))
 
 (defmacro for :shadow
@@ -235,7 +235,7 @@
   [bindings & body]
   (pairs! bindings "doseq")
   (assert (not (empty? bindings)) "doseq expects at least one collection binding")
-  (clauses bindings 0 ~(do ,;body nil) eager-group false))
+  (clauses bindings 0 ~(do ,#@body nil) eager-group false))
 
 (defmacro when-first
   "Run body with its binding set to the first element of a nonempty sequence."
@@ -246,10 +246,10 @@
   (def locals @[])
   (bind-pattern locals (in binding 0) ~(,b/first ,seq-name))
   ~(let [,seq-name (,b/seq ,(in binding 1))]
-     (when ,seq-name (let ,(tuple/brackets ;locals) ,;body))))
+     (when ,seq-name (let ,(tuple/brackets #@locals) ,#@body))))
 
 (defmacro when-not "Evaluate the body when test is falsey." [test & body]
-  ~(if ,test nil (do ,;body)))
+  ~(if ,test nil (do ,#@body)))
 
 (defn- branch-binding [bindings consequent alternative presence?]
   (pairs! bindings "conditional binding")
@@ -259,17 +259,17 @@
   (bind-pattern locals (in bindings 0) value)
   ~(as-macro ,base-let [,value ,(in bindings 1)]
      (if ,(if presence? ~(,some? ,value) value)
-       (as-macro ,base-let ,(tuple/brackets ;locals) ,consequent)
+       (as-macro ,base-let ,(tuple/brackets #@locals) ,consequent)
        ,alternative)))
 
 (defmacro if-let :shadow "Bind a pattern and evaluate then if its value is truthy." [bindings then &opt otherwise]
   (branch-binding bindings then otherwise false))
 (defmacro when-let :shadow "Bind a pattern and evaluate the body if its value is truthy." [bindings & body]
-  (branch-binding bindings ~(do ,;body) nil false))
+  (branch-binding bindings ~(do ,#@body) nil false))
 (defmacro if-some :shadow "Like if-let, but treats false as present." [bindings then &opt otherwise]
   (branch-binding bindings then otherwise true))
 (defmacro when-some :shadow "Like when-let, but treats false as present." [bindings & body]
-  (branch-binding bindings ~(do ,;body) nil true))
+  (branch-binding bindings ~(do ,#@body) nil true))
 
 (defn- condp-tail [pred x arms i]
   (case (- (length arms) i)

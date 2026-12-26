@@ -47,7 +47,7 @@
 (defn- module-path [here]
   (def p (os/realpath here))
   (def cuts (array/concat @[-1] (string/find-all "/" p) (string/find-all "\\" p)))
-  (string (string/slice p 0 (+ 1 (max ;cuts))) "aot-same-file-macros.ben"))
+  (string (string/slice p 0 (+ 1 (max #@cuts))) "aot-same-file-macros.ben"))
 
 (def- path (module-path (dyn :current-file)))
 (var- loaded nil)

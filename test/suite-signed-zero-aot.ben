@@ -50,14 +50,14 @@
   (def base (string root "/" arm))
   (def env (if native? (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"}) run-env))
   (def [code log err]
-    (sh-run ["./build/bender" "--aot" (or src fixture) ;(if native? ["--native"] [])
+    (sh-run ["./build/bender" "--aot" (or src fixture) #@(if native? ["--native"] [])
              "--no-auto-pgo" "--no-jit" "-c" "-o" base] env (string arm "-aot")))
   (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log err))
   (def [ccode _ cerr]
     (sh-run [cc "-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
-             ;(if native? ["-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT"] [])
+             #@(if native? ["-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT"] [])
              "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"
-             (string base ".c") ;(if native? [(string base "-native/native.c")] [])
+             (string base ".c") #@(if native? [(string base "-native/native.c")] [])
              "build/libbender.a" "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
             run-env (string arm "-cc")))
   (assert (= 0 ccode) (string arm ": image compiles\n" cerr))

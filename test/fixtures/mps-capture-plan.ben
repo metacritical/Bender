@@ -62,7 +62,7 @@
 (def batch {:tokens [[0 4 1 4] [1 2 4 4]] :targets [[1 -1 2 :ignored] [2 0 99 -1]]
             :valid [[true false true false] [true true false false]]})
 (defn bind [state batch]
-  (ml/private-mps-bind plan state batch (fn [tensor _] tensor) |(tuple ;$) identity))
+  (ml/private-mps-bind plan state batch (fn [tensor _] tensor) |(tuple #@$) identity))
 (def bound (bind state batch))
 (def bound2 (bind (merge state {:updates 2}) (merge batch {:tokens [[1 4 1 4] [1 2 4 4]]})))
 (assert (deep= (tuple 0 4 1 4 1 2 4 4) (bound 33)))
@@ -77,7 +77,7 @@
 # checked live feeds. Compare against the unchanged objective on the same data.
 (defn cast [x] (linalg/astype x :f64))
 (defn rows [flat map-f]
-  (tuple ;(seq [i :range [0 2]] (tuple ;(map map-f (slice flat (* i 4) (* (+ i 1) 4)))))))
+  (tuple #@(seq [i :range [0 2]] (tuple #@(map map-f (slice flat (* i 4) (* (+ i 1) 4)))))))
 (defn forward-loss [bound]
   (def work @[])
   (for i 0 (+ 1 (outputs 0))
@@ -92,19 +92,19 @@
                 (bound i))
         :embed (ml/embed {:token (args 0) :position (args 1)} (args 2))
         :rmsnorm (ml/rmsnorm (args 0) :eps (attrs 0))
-        :linear (ml/linear ;args)
+        :linear (ml/linear #@args)
         :split-head ((ml/split-heads (args 0) (attrs 0) :heads (attrs 1)) (attrs 2))
-        :merge-heads (ml/merge-heads ;args)
+        :merge-heads (ml/merge-heads #@args)
         :attention (ml/attention (args 0) (args 1) (args 2) :mask (ml/causal-mask (args 3)))
-        :relu (ml/relu ;args)
-        :add (ml/residual ;args)
+        :relu (ml/relu #@args)
+        :add (ml/residual #@args)
         :cross-entropy (ml/cross-entropy (args 0) (args 1) :valid (args 2))
         (errorf "unexpected forward operation %v" op))))
   (work (outputs 0)))
 (def reference-params
   {:embedding {:token (cast (get-in params [:embedding :token]))
                :position (cast (get-in params [:embedding :position]))}
-   :blocks (seq [block :in (params :blocks)] (struct ;(mapcat (fn [[k v]] [k (cast v)]) (pairs block))))
+   :blocks (seq [block :in (params :blocks)] (struct #@(mapcat (fn [[k v]] [k (cast v)]) (pairs block))))
    :head (cast (params :head))})
 (def reference ((binding 'objective) reference-params batch config))
 (assert (< (math/abs (- reference (forward-loss bound))) 1e-12) "replayed feed plan matches the exact objective")

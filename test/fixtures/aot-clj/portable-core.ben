@@ -20,4 +20,7 @@
                [0 1 0]))
 (assert (deep= (clj/vec (clj/sequence (clj/partition-all 2) [1 nil 3])) [[1 nil] [3]]))
 (assert (= (clj/-> 2 inc) 3))
+#_ (error "discarded reader form must not compile")
+(def reader-box (atom #?(:bender 42 :default 0)))
+(assert (= [42 43] [@reader-box #?@(:bender [(inc @reader-box)])]))
 (print "portable clj/core: ok")

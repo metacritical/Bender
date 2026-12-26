@@ -47,7 +47,7 @@
        (filter |(get $ :function) (debug/stack fib))))
 
 (defn- outcome [f args]
-  (def fib (fiber/new (fn [] (f ;args)) :e))
+  (def fib (fiber/new (fn [] (f #@args)) :e))
   (def v (resume fib))
   (def v (if (string? v) (peg/replace-all '(* "0x" (some :h)) "0xADDR" v) v))
   (if (= :error (fiber/status fib)) [:error v (frames fib)] [:ok v]))
@@ -267,7 +267,7 @@
   [f args visit]
   (def n (length ((disasm f) :bytecode)))
   (for pc 0 n (debug/fbreak f pc))
-  (def fib (fiber/new (fn [] (f ;args)) :d))
+  (def fib (fiber/new (fn [] (f #@args)) :d))
   (var v (resume fib))
   (var guard 0)
   (while (and (= :debug (fiber/status fib)) (< guard 5000))

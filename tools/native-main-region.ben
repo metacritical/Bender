@@ -53,7 +53,7 @@
             (when (if (< pc header) true (> pc latch)) (error :main-region-side-entry)))))
         (def entries @[header])
         (each pc (sort (keys (selected :boundaries))) (array/push entries (+ pc 1)))
-        (put selected :entries (tuple ;entries))) selected)))
+        (put selected :entries (tuple #@entries))) selected)))
 (defn eligible? [d]
   (def worker (fiber/new (fn [] (plan d)) :ie)) (def p (resume worker))
   (if (= :dead (fiber/status worker)) (not (nil? p)) false))

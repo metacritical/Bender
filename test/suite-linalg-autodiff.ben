@@ -161,7 +161,7 @@
     (def ga (grads 0))
     (assert (= loss (reference 0) (pow-loss pow-view p fp)) "matrix power retains eager forward value")
     (assert (and (deep= [2 2] (ga :shape)) (= :cpu (ga :device)) (= :f64 (ga :dtype))
-                 (deep= (array ;(reference 1)) (arr ga))) "noncommuting matrix power pullback")))
+                 (deep= (array #@(reference 1)) (arr ga))) "noncommuting matrix power pullback")))
 (def [pow-tv pow-tg] (linalg/value-and-grad (fn [a] (linalg/trace (linalg/pow a 2 :fp :fma))) [pow-view]))
 (assert (and (= 29 pow-tv) (deep= @[2 6 4 8] (arr (pow-tg 0)))) "fused trace of square still differentiates")
 (def [pow-t4v pow-t4g] (linalg/value-and-grad (fn [a] (linalg/trace (linalg/pow a 4))) [pow-view]))

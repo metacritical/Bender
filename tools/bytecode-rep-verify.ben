@@ -36,10 +36,10 @@
     (insist (integer-in (w i) 4294967295) :invalid-word)
     (insist (= 0 (band (w i) 128)) :breakpoint)
     (array/push words (w i)) (++ i))
-  {:words (tuple ;words) :flags fl :slotcount sc :arity (d :arity)
+  {:words (tuple #@words) :flags fl :slotcount sc :arity (d :arity)
    :min-arity (d :min-arity) :max-arity (d :max-arity)
    :vararg false :structarg false :namedargs nil :defs [] :environments []
-   :constants (tuple ;ids)})
+   :constants (tuple #@ids)})
 (defn- decode [word pc n slots]
   (def id (band word 127))
   (def a (band (math/floor (/ word 256)) 255))
@@ -51,7 +51,7 @@
   (def reads (if (= id 3) [d] (if (= id 26) [a] (if (= id 27) [e] []))))
   (def dests (if (= id 26) [e] (if (= id 27) [a]
                  (if (or (= id 40) (= id 41) (= id 42)) [d] []))))
-  (each s (tuple ;reads ;dests) (insist (integer-in s (- slots 1)) :slot-bound))
+  (each s (tuple #@reads #@dests) (insist (integer-in s (- slots 1)) :slot-bound))
   (def stops (or (= id 3) (= id 4)))
   (unless stops (insist (< (+ pc 1) n) :successor-bound))
   {:pc pc :class kind :successors (if stops [] [(+ pc 1)])
@@ -86,7 +86,7 @@
     (each target (row :successors)
       (array/push edges {:from pc :to target :writebacks []}))
     (++ pc))
-  (def expected {:format :stage-c0-boxed-only :binding id :cfg (tuple ;rows) :edges (tuple ;edges)})
+  (def expected {:format :stage-c0-boxed-only :binding id :cfg (tuple #@rows) :edges (tuple #@edges)})
   (insist (equal-bounded c expected @[100000] 0) :contract-mismatch)
   {:ok true :contract expected})
 (defn verify [d c &opt opts]

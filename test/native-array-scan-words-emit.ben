@@ -13,7 +13,7 @@
 (def contract (scans/typed-scans d))
 (assert (= 2 (length contract)))
 (def b @"")
-(defn out [& xs] (buffer/push-string b ;(map string xs) "\n"))
+(defn out [& xs] (buffer/push-string b #@(map string xs) "\n"))
 (out "static const uint32_t qsort_words[] = {")
 (each w (d :bytecode-words) (out (string/format "0x%08x," w)))
 (out "};")

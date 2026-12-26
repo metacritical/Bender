@@ -108,5 +108,5 @@
 (print
   prelude
   (make-title)
-  ;(interpose "<hr>\n" parts)
+  #@(interpose "<hr>\n" parts)
   postlude)

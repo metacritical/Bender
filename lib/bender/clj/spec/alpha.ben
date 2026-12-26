@@ -57,7 +57,7 @@
 (defn- rebuild-seq [source values]
   (cond
     (array? source) values
-    (= :brackets (tuple/type source)) (tuple/brackets ;values)
+    (= :brackets (tuple/type source)) (tuple/brackets #@values)
     (tuple/slice values)))
 
 (def invalid
@@ -330,12 +330,12 @@
              (each [tag sub] (get resolved :parts)
                (def v (get conformed tag absent))
                (unless (= absent v) (each e (unform-node sub v) (array/push out e))))
-             (tuple/brackets ;out))
+             (tuple/brackets #@out))
     :alt (let [[tag v] conformed]
            (unform-node (branch resolved tag) v))
     :star (do (def out @[])
               (each e (seq->tuple conformed) (each x (unform-node (get resolved :spec) e) (array/push out x)))
-               (tuple/brackets ;out))
+               (tuple/brackets #@out))
     :plus (unform-node (struct :op :star :spec (get resolved :spec)) conformed)
     :opt (if (nil? conformed) [] (unform-node (get resolved :spec) conformed))
     (tuple/brackets (unform-value resolved conformed))))
@@ -353,7 +353,7 @@
 (defn- regex-explain [spec value path in-path via]
   (def [ok _ why] (regex/run spec value resolve-spec conform-value invalid absent))
   (unless ok
-    (struct :path [;path ;(why :path)] :in [;in-path ;(why :in)] :via via
+    (struct :path [#@path #@(why :path)] :in [#@in-path #@(why :in)] :via via
             :pred (describe-of (why :spec)) :reason (why :reason) :val (why :val))))
 
 (defn- explain-value [spec value path in-path via]

@@ -376,7 +376,7 @@
         (not (indexed? r)) (set bad true)
         (nil? acc) (set acc (map (fn [x] x) r))
         (not= (length acc) (length r)) (set bad true)
-        (set acc (map (fn [x y] (cond (nil? x) y (nil? y) x [;x ;y])) acc r)))
+        (set acc (map (fn [x y] (cond (nil? x) y (nil? y) x [#@x #@y])) acc r)))
       (++ i))
     (if bad nil acc))
   # AI-authored (S1-b): tail sites, nested/linked callees and the extra body

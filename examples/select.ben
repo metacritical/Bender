@@ -11,7 +11,7 @@
 
 (defn reader [name]
   (forever
-    (def [_ c x] (ev/rselect ;channels))
+    (def [_ c x] (ev/rselect #@channels))
     (print "reader " name " got " x " from " c)))
 
 # Readers

@@ -1,0 +1,19 @@
+# AI-authored runner for unchanged upstream test files.
+(import ./compat :as compat)
+
+(def args (drop 1 (dyn :args)))
+(assert (and (not (empty? args)) (even? (length args)))
+        "pass one or more .cljc paths, each followed by an expected assertion count")
+(var failed false)
+(each [path expected] (partition 2 args)
+  (try
+    (let [{:tests tests :assertions assertions :failures failures}
+          (compat/run-test-source (slurp path) path)]
+      (printf "%s: %d tests, %d assertions, %d failures" path tests assertions failures)
+      (when (or (not= 1 tests) (not= (scan-number expected) assertions) (pos? failures))
+        (eprintf "%s: expected 1 test, %s assertions, and no failures" path expected)
+        (set failed true)))
+    ([err]
+      (eprintf "%s: %v" path err)
+      (set failed true))))
+(when failed (os/exit 1))

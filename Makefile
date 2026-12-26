@@ -544,6 +544,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
 build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
+build/core/parse.boot.o build/core/parse.bin.o build/c/bender.c: src/core/parse_dispatch.inc
 build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/boot/module-namespaces.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
@@ -2112,6 +2113,13 @@ test-aot-clj: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-aot-clj does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-clj.sh
+
+# Unchanged files from the pinned upstream Clojure suite. An optional directory
+# holds the five original test files for offline runs.
+.PHONY: test-clojure-compat
+test-clojure-compat: $(BENDER_TARGET)
+	@test -z '$(RUN)' || { echo 'test-clojure-compat does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) -B test/clojure-compat/run.py ./$(BENDER_TARGET) $(if $(CLOJURE_TEST_FILES),"$(CLOJURE_TEST_FILES)")
 
 # AI-authored gate for the --native regression fixes: region-entry cost
 # model, unit-thunk slot analysis and native/interpreter output parity.

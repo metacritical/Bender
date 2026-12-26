@@ -4,7 +4,7 @@
 
 (def- bender-conj conj)
 
-(defn vector "Build an immutable bracket tuple." [& xs] (tuple/brackets ;xs))
+(defn vector "Build an immutable bracket tuple." [& xs] (tuple/brackets #@xs))
 (defn vector? "True for Bender tuples, the immutable vector representation." [x] (tuple? x))
 (defn map? "True for a struct or table." [x] (dictionary? x))
 (defn seq? "True for a memoizing sequence object, rather than any iterable." [x] (lazy-seq? x))
@@ -21,7 +21,7 @@
   ([xs x & more]
     (if (or (nil? xs) (lazy-seq? xs))
       (b/reduce (fn [tail y] (s/cons y tail)) (s/cons x xs) more)
-      (bender-conj xs x ;more))))
+      (bender-conj xs x #@more))))
 
 (defn contains? :shadow
   "Test key presence, not value membership. An indexed nil slot is present."
@@ -57,11 +57,11 @@
 
 (defn update :shadow
   "Non-mutating update: pass the previous value (or nil) to f."
-  [xs key f & args] (adjust xs key f ;args))
+  [xs key f & args] (adjust xs key f #@args))
 
 (defn update-in :shadow
   "Non-mutating update at a nested key path."
-  [xs path f & args] (adjust-in xs path f ;args))
+  [xs path f & args] (adjust-in xs path f #@args))
 
 (defn update-keys "Apply f to each map key, returning a new struct." [m f]
   (def out @{})
@@ -92,7 +92,7 @@
     (if (struct? m) (table/to-struct out) out)))
 
 (defn merge :shadow "Merge maps in order, using later entries on conflict." [& maps]
-  (merge-with (fn [_ x] x) ;maps))
+  (merge-with (fn [_ x] x) #@maps))
 
 (defn reduce-kv :shadow
   "Reduce (f acc key value) over a finite collection, honoring reduced."

@@ -95,7 +95,7 @@
     (when (and m (>= (get m 0) 0)) m)))
 (defn- with-map [x m]
   (if (and m (tuple? x))
-    (tuple/setmap (if (= :brackets (tuple/type x)) (tuple/brackets ;x) (tuple ;x)) (m 0) (m 1))
+    (tuple/setmap (if (= :brackets (tuple/type x)) (tuple/brackets #@x) (tuple #@x)) (m 0) (m 1))
     x))
 
 (defn- macro-fn [env sym]
@@ -298,7 +298,7 @@
 (defn- make-recorder [s real]
   (def w (fn [& args]
            (when (> (s :dep-depth) 0) (put s :dep-macro-uses (+ 1 (s :dep-macro-uses))))
-           (def out (real ;args))
+           (def out (real #@args))
            (when (= 0 (s :build-depth))
              (put s :last-use (max (s :last-use) (s :pos)))
              (array/push (s :expansions) out))
@@ -320,7 +320,7 @@
     (when (> (++ n) 200) (error "recursed too deeply in macro expansion"))
     (put E :macro-form x)
     (unless (get (s :wrappers) m) (set same-file false))
-    (set x (m ;(tuple/slice x 1)))
+    (set x (m #@(tuple/slice x 1)))
     (when same-file (set sf x))
     (when-let [mm (smap x)] (set last-map mm)))
   [(if (or (not (tuple? x)) (smap x) (= last-map (smap f))) x (with-map x last-map)) sf])
@@ -359,7 +359,7 @@
           (when (and (not nested) (inert-def? s pos x)) (put (s :inert-pos) pos true)))
         x)
       (= 'upscope (head x))
-      (with-map (tuple 'upscope ;(map |(tuple block-sym $) (tuple/slice x 1))) (smap x))
+      (with-map (tuple 'upscope #@(map |(tuple block-sym $) (tuple/slice x 1))) (smap x))
       (and (literal-setdyn? x) (= setdyn (get (get (s :env) 'setdyn) :value))
            (nil? (get (s :defs) 'setdyn)))
       (do
@@ -391,7 +391,7 @@
   `The (do ...) program: markers stay, every other form is wrapped.`
   [forms]
   (tuple/slice
-    @['do ;(map (fn [f] (if (marker? f) f (with-map (tuple form-sym f) (smap f)))) forms)] 0))
+    @['do #@(map (fn [f] (if (marker? f) f (with-map (tuple form-sym f) (smap f)))) forms)] 0))
 
 # Runtime code: original non-macro forms, head expansions, same-file
 # expansions compiled into the image (AOT-generated forms are not program code).
@@ -440,7 +440,7 @@
   # imported module; imports after the first macro definition.
   (when (walk-any? rt |(get meta-eval-syms $))
     (refuse "runtime code uses eval/macex/compile/curenv/env reflection; the AOT image has no build environment"))
-  (def first-macro (if (next (s :macro-pos)) (min ;(keys (s :macro-pos))) math/inf))
+  (def first-macro (if (next (s :macro-pos)) (min #@(keys (s :macro-pos))) math/inf))
   (def loaded @{})
   (eachp [j f] (s :orig)
     (when (and (get import-heads (head f)) (>= (length f) 2))
@@ -474,7 +474,7 @@
       (refuse "a same-file macro is used as a runtime value")))
   (eachp [j f] (s :orig)
     (when (and (get import-heads (head f)) (>= (length f) 2))
-      (def kargs (try (table ;(tuple/slice f 2)) ([_] @{})))
+      (def kargs (try (table #@(tuple/slice f 2)) ([_] @{})))
       (def path (string (f 1)))
       (def modenv (try (with-dyns [:current-file (s :src)] (require path)) ([_] nil)))
       (def pfx (cond (get kargs :as) (string (get kargs :as) "/")
@@ -487,8 +487,8 @@
             (def n (symbol pfx k))
             (def ps (map first (array/concat @[] (or (get (s :defs) n) [])
                                              (or (get (s :versions) n) []))))
-            (when (and (next ps) (< (min ;ps) j))
-              (fail s (min ;ps) (string "`" n "` is defined here and also bound by a later "
+            (when (and (next ps) (< (min #@ps) j))
+              (fail s (min #@ps) (string "`" n "` is defined here and also bound by a later "
                                         (head f) "; AOT merges imports before the file")))))))))
 
 (defn- own-keywords [env]

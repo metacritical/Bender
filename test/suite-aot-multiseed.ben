@@ -10,7 +10,7 @@
 (def env (merge @{} (os/environ)
                 {"XDG_CACHE_HOME" cache "BENDER_NO_PROFILE" "1"}))
 (defn build [opts]
-  (os/execute ["./build/bender" "--aot" source "--native" ;opts "-o" binary] :e env))
+  (os/execute ["./build/bender" "--aot" source "--native" #@opts "-o" binary] :e env))
 (assert (= 0 (build ["--pgo" "42"])) "first workload")
 (def dir (string cache "/bender/pgo"))
 (def first-meta-path (string dir "/app.meta"))

@@ -142,6 +142,12 @@ DEF_PARSER_STACK(_pushstate, BenderParseState, states, statecount, statecap)
 #define PFLAG_ATSYM 0x10000
 #define PFLAG_COMMENT 0x20000
 #define PFLAG_TOKEN 0x40000
+#define PFLAG_DISCARD 0x400000
+#define PFLAG_CONDITIONAL 0x800000
+#define PFLAG_CONDITIONAL_SPLICE 0x1000000
+
+static int hash_dispatch(BenderParser *p, BenderParseState *state, uint8_t c);
+static int select_reader_branch(BenderParser *p, BenderParseState frame, Bender *value);
 
 static void pushstate(BenderParser *p, Consumer consumer, int flags) {
     BenderParseState s;
@@ -183,6 +189,7 @@ static void popstate(BenderParser *p, Bender val) {
                 (c == '\'') ? "quote" :
                 (c == ',') ? "unquote" :
                 (c == ';') ? "splice" :
+                (c == '@') ? "deref" :
                 (c == '|') ? "short-fn" :
                 (c == '~') ? "quasiquote" : "<unknown>";
             t[0] = bender_csymbolv(which);
@@ -191,7 +198,14 @@ static void popstate(BenderParser *p, Bender val) {
             bender_tuple_sm_line(t) = (int32_t) newtop->line;
             bender_tuple_sm_column(t) = (int32_t) newtop->column;
             val = bender_wrap_tuple(bender_tuple_end(t));
+        } else if (newtop->flags & PFLAG_CONDITIONAL) {
+            if (select_reader_branch(p, *newtop, &val)) {
+                p->statecount--;
+                return;
+            }
+            /* Deliver the selected form at the conditional's source location. */
         } else {
+            if (newtop->flags & PFLAG_DISCARD) p->statecount--;
             return;
         }
     }
@@ -493,7 +507,7 @@ static int tokenchar(BenderParser *p, BenderParseState *state, uint8_t c) {
 
 static int comment(BenderParser *p, BenderParseState *state, uint8_t c) {
     (void) state;
-    if (c == '\n') {
+    if (c == '\n' || c == '\r') {
         p->statecount--;
         p->bufcount = 0;
     } else {
@@ -587,30 +601,34 @@ static int longstring(BenderParser *p, BenderParseState *state, uint8_t c) {
 static int root(BenderParser *p, BenderParseState *state, uint8_t c);
 
 static int atsign(BenderParser *p, BenderParseState *state, uint8_t c) {
-    (void) state;
-    p->statecount--;
+    int flags;
+    Consumer consumer = root;
     switch (c) {
         case '{':
-            pushstate(p, root, PFLAG_CONTAINER | PFLAG_CURLYBRACKETS | PFLAG_ATSYM);
-            return 1;
-        case '"':
-            pushstate(p, stringchar, PFLAG_BUFFER | PFLAG_STRING);
-            return 1;
-        case '`':
-            pushstate(p, longstring, PFLAG_BUFFER | PFLAG_LONGSTRING);
-            return 1;
-        case '[':
-            pushstate(p, root, PFLAG_CONTAINER | PFLAG_SQRBRACKETS | PFLAG_ATSYM);
-            return 1;
-        case '(':
-            pushstate(p, root, PFLAG_CONTAINER | PFLAG_PARENS | PFLAG_ATSYM);
-            return 1;
-        default:
+            flags = PFLAG_CONTAINER | PFLAG_CURLYBRACKETS | PFLAG_ATSYM;
             break;
+        case '"':
+            consumer = stringchar;
+            flags = PFLAG_BUFFER | PFLAG_STRING;
+            break;
+        case '`':
+            consumer = longstring;
+            flags = PFLAG_BUFFER | PFLAG_LONGSTRING;
+            break;
+        case '[':
+            flags = PFLAG_CONTAINER | PFLAG_SQRBRACKETS | PFLAG_ATSYM;
+            break;
+        case '(':
+            flags = PFLAG_CONTAINER | PFLAG_PARENS | PFLAG_ATSYM;
+            break;
+        default:
+            state->consumer = root;
+            state->flags = PFLAG_READERMAC | '@';
+            return 0;
     }
-    pushstate(p, tokenchar, PFLAG_TOKEN);
-    push_buf(p, '@'); /* Push the leading at-sign that was dropped */
-    return 0;
+    p->statecount--;
+    pushstate(p, consumer, flags);
+    return 1;
 }
 
 /* The root state of the parser */
@@ -626,7 +644,6 @@ static int root(BenderParser *p, BenderParseState *state, uint8_t c) {
             return 0;
         case '\'':
         case ',':
-        case ';':
         case '~':
         case '|':
             pushstate(p, root, PFLAG_READERMAC | c);
@@ -635,6 +652,9 @@ static int root(BenderParser *p, BenderParseState *state, uint8_t c) {
             pushstate(p, stringchar, PFLAG_STRING);
             return 1;
         case '#':
+            pushstate(p, hash_dispatch, PFLAG_COMMENT);
+            return 1;
+        case ';':
             pushstate(p, comment, PFLAG_COMMENT);
             return 1;
         case '@':
@@ -691,6 +711,10 @@ static void bender_parser_checkdead(BenderParser *parser) {
     if (parser->flag) bender_panic("parser is dead, cannot consume");
     if (parser->error) bender_panic("parser has unchecked error, cannot consume");
 }
+
+#ifndef BENDER_AMALG
+#include "parse_dispatch.inc"
+#endif
 
 /* Public API */
 
@@ -1146,11 +1170,16 @@ static Bender bender_wrap_parse_state(BenderParseState *s, Bender *args,
         add_buffer = 1;
     } else if (s->flags & PFLAG_ATSYM) {
         type = "at";
+    } else if (s->flags & PFLAG_DISCARD) {
+        type = "discard";
+    } else if (s->flags & PFLAG_CONDITIONAL) {
+        type = "reader-conditional";
     } else if (s->flags & PFLAG_READERMAC) {
         int c = s->flags & 0xFF;
         type = (c == '\'') ? "quote" :
                (c == ',') ? "unquote" :
                (c == ';') ? "splice" :
+               (c == '@') ? "deref" :
                (c == '~') ? "quasiquote" : "<reader>";
     } else {
         type = "root";

@@ -137,7 +137,7 @@
   (def n (length (d :bytecode-words)))
   (def tag (string "nx_" id))
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (out "#include <bender-native-private.h>\n#include <math.h>\n#include <float.h>")
   (out "#if FLT_EVAL_METHOD != 0 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024\n#error Native private ABI requires binary64 double evaluation\n#endif")
   (out "typedef char " tag "_binary64_size[(sizeof(double) == sizeof(uint64_t)) ? 1 : -1];")

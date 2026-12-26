@@ -25,7 +25,7 @@
 (assert (= '(4) (root :allocation-sites)) "inventory records the original allocation PC")
 (assert (= 1 (root :allocation-site-count)) "one syntactic site in the root")
 (each [subject summary] [[local-array root] [read-length reader] [relay forwarded]]
-  (assert (= (tuple ;((disasm subject) :bytecode-words)) (summary :words))
+  (assert (= (tuple #@((disasm subject) :bytecode-words)) (summary :words))
           "the summary names the actual original words")
   (assert (= :none (summary :argument-retention)) "no retaining effect in the modeled frame"))
 (each [caller summary target] [[local-array root read-length] [read-length reader relay]]
@@ -133,7 +133,7 @@
 # Keep the root words and the callee's name, while swapping the exact constant.
 (def namesake (asm '{:name "read-length" :arity 1 :bytecode [(ret 0)]}))
 (def alternate (asm (merge (disasm local-array) {:constants [namesake]})))
-(assert (= (root :words) (tuple ;((disasm alternate) :bytecode-words)))
+(assert (= (root :words) (tuple #@((disasm alternate) :bytecode-words)))
         "the root instruction words alone cannot distinguish the call targets")
 (assert (= :returned-allocation ((escape/analyze alternate) :reason))
         "a same-name constant that forwards the argument changes the answer")

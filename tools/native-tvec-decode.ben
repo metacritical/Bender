@@ -19,7 +19,7 @@
     (= fmt :si) [a (signed e 16)]
     (or (= fmt :ss) (= fmt :st) (= fmt :sc) (= fmt :sd)) [a e]
     (= fmt :ssi) [a b (signed c 8)] [a b c]))
-  (check (deep= (tuple op ;args) (tuple ;((d :bytecode) pc))) :raw-symbolic-mismatch)
+  (check (deep= (tuple op #@args) (tuple #@((d :bytecode) pc))) :raw-symbolic-mismatch)
   (var uses @[]) (var defs @[]) (var slots @[]) (def may-defs @[])
   # Operand slots, including cold operations, must be validated globally.
   (cond

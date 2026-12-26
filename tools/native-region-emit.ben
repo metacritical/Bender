@@ -20,7 +20,7 @@
     (when (if (= (row :kind) :capture) (= ((row :args) 0) (counter :bound)) false)
       (array/push result {:pc (+ (row :pc) 1) :slot (counter :bound)
         :predicate :ordered-range :lo 0 :hi 2147483647})))
-  (tuple ;result))
+  (tuple #@result))
 (defn- attempt [f]
   (def worker (fiber/new f :ie)) (def x (resume worker))
   (if (= :dead (fiber/status worker)) {:ok true :value x} {:ok false :reason x}))
@@ -36,7 +36,7 @@
     (each inv (certificate :invariants)
       (if (inv :slots) (each slot (inv :slots) (put carried slot true))
         (put carried (inv :slot) true))))
-  (def out @"") (defn line [& xs] (buffer/push-string out ;(map string xs) "\n"))
+  (def out @"") (defn line [& xs] (buffer/push-string out #@(map string xs) "\n"))
   (defn box [slot] (string (if resident "nxrg_" "s") "[" slot "]"))
   (defn value [slot] (if (get carried slot) (string "nxrv_" slot) (string "bender_unwrap_number(" (box slot) ")")))
   (defn assign [slot expr] (if (get carried slot) (do (line "nxrv_" slot " = " expr ";") (line "nxrg_[" slot "] = bender_wrap_number(nxrv_" slot ");"))

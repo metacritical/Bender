@@ -142,41 +142,41 @@
 
 (defn advance-runs []
   (def b (bodies))
-  (for s 0 50 (p-advance 0.01 ;b 5))
-  (show "adv" 0 ;b)
+  (for s 0 50 (p-advance 0.01 #@b 5))
+  (show "adv" 0 #@b)
   # Coincident bodies (division by zero), special values in every position.
   (each v specials
     (for k 0 5
       (def c (bodies))
       (put (c 0) k v)
       (put (c 6) (% (+ k 2) 5) v)
-      (p-advance 0.01 ;c 5)
-      (show (string "adv-special " (bits v) " " k) 0 ;c)))
+      (p-advance 0.01 #@c 5)
+      (show (string "adv-special " (bits v) " " k) 0 #@c)))
   (def z (bodies))
   (put (z 0) 1 0.0) (put (z 1) 1 0.0) (put (z 2) 1 0.0)
-  (p-advance 0.01 ;z 5)
-  (show "adv-coincident" 0 ;z)
+  (p-advance 0.01 #@z 5)
+  (show "adv-coincident" 0 #@z)
   # Aliasing: written velocity arrays are the read position arrays, or the same array.
   (def c (bodies))
   (p-advance 0.01 (c 0) (c 1) (c 2) (c 0) (c 1) (c 2) (c 6) 5)
-  (show "adv-alias-pos" 0 ;c)
+  (show "adv-alias-pos" 0 #@c)
   (def c2 (bodies))
   (p-advance 0.01 (c2 0) (c2 0) (c2 0) (c2 3) (c2 3) (c2 3) (c2 3) 5)
-  (show "adv-alias-one" 0 ;c2)
+  (show "adv-alias-one" 0 #@c2)
   # Poisoned elements and short arrays raise at their own PC.
   (for slot 0 7
     (for k 0 5
       (def c3 (bodies))
       (put (c3 slot) k :bad)
       (show (string "adv-poison " slot " " k)
-            (guarded (string "adv-poison " slot " " k) (fn [] (p-advance 0.01 ;c3 5))) ;c3)))
+            (guarded (string "adv-poison " slot " " k) (fn [] (p-advance 0.01 #@c3 5))) #@c3)))
   (for slot 0 7
     (def c4 (bodies))
     (array/pop (c4 slot))
     (show (string "adv-short " slot)
-          (guarded (string "adv-short " slot) (fn [] (p-advance 0.01 ;c4 5))) ;c4))
+          (guarded (string "adv-short " slot) (fn [] (p-advance 0.01 #@c4 5))) #@c4))
   (def c5 (bodies))
-  (show "adv-tuple" (guarded "adv-tuple" (fn [] (p-advance 0.01 (tuple ;(c5 0)) ;(slice c5 1) 5))) ;c5))
+  (show "adv-tuple" (guarded "adv-tuple" (fn [] (p-advance 0.01 (tuple #@(c5 0)) #@(slice c5 1) 5))) #@c5))
 
 (defn inner-runs []
   (def n 3000)
@@ -293,7 +293,7 @@
       (if (r 0) (+= acc (r 1)) (++ errs))
       (def r2 (protect (i-scale shared 1.0 2000)))
       (if (r2 0) nil (++ errs))
-      (p-advance 0.01 ;bs 5)
+      (p-advance 0.01 #@bs 5)
       (+= acc ((bs 0) 1)))
     (ev/give done [:a (bits acc) errs])))
   (ev/go (fn []

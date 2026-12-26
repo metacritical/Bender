@@ -61,7 +61,7 @@
   (def p (get (strip/plan d true) header))
   (def ints ((p :proof) :integers))
   (def inputs (map first (c :guards)))
-  (def outputs (sort (filter |(= :number ((p :types) $)) (array ;(c :modified)))))
+  (def outputs (sort (filter |(= :number ((p :types) $)) (array #@(c :modified)))))
   (def homes @{})
   (var i 0) (var j 0)
   (each s (sort (keys (p :types)))

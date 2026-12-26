@@ -20,7 +20,7 @@
     (if (= b :unreachable) a (if (= a b) a :dynamic-boxed))))
 
 (defn dynamic-state [slots]
-  (tuple ;(array/new-filled slots :dynamic-boxed)))
+  (tuple #@(array/new-filled slots :dynamic-boxed)))
 
 # ID -> [exact disassembly spelling, raw operand format, semantic rule].
 # Guarded NUM aliases have EXACTLY the generic arithmetic semantic rule.
@@ -95,11 +95,11 @@
   (var i 0)
   (while (< i (length constants))
     (array/push ids (constant-id (constants i))) (++ i))
-  {:flags flags :words (tuple ;words) :arity (d :arity)
+  {:flags flags :words (tuple #@words) :arity (d :arity)
    :min-arity (d :min-arity) :max-arity (d :max-arity)
    :slotcount (d :slotcount) :vararg (d :vararg)
    :structarg (d :structarg) :namedargs (d :namedargs)
-   :constants (tuple ;ids) :defs [] :environments []})
+   :constants (tuple #@ids) :defs [] :environments []})
 
 (defn decode [d pc]
   (def words (d :bytecode-words))
@@ -127,7 +127,7 @@
   (def ins ((d :bytecode) pc))
   (require! (indexed? ins) :symbolic-instruction)
   (require! (= (length ins) (+ 1 (length args))) :raw-symbolic-mismatch)
-  (require! (deep= (tuple op ;args) (tuple ;ins)) :raw-symbolic-mismatch)
+  (require! (deep= (tuple op #@args) (tuple #@ins)) :raw-symbolic-mismatch)
   (def uses
     (cond (= kind :return) (if (= fmt :wide) [wide] [])
           (= kind :move-far) [a] (= kind :move) [e]
@@ -143,7 +143,7 @@
           (= kind :division) [a] (= kind :compare) [a] []))
   (var i 0)
   (def slots (d :slotcount))
-  (def operands (tuple ;uses ;defs))
+  (def operands (tuple #@uses #@defs))
   (while (< i (length operands))
     (require! (natural? (operands i) (- slots 1)) :slot-bound) (++ i))
   (var ct nil)
@@ -167,7 +167,7 @@
     (cond (= kind :arith) cold-effects (= kind :division) cold-effects
           (= kind :compare) cold-effects pure-effects))
   {:pc pc :word word :op op :kind kind :args args :uses uses :defs defs
-   :successors (tuple ;edges) :generic-effects generic-effects
+   :successors (tuple #@edges) :generic-effects generic-effects
    :constant-type ct :supported (not= kind :division)
    :reason (if (= kind :division) :unsupported-division-proof nil)})
 
@@ -175,7 +175,7 @@
   (if (= before :unreachable) {:after :unreachable :effects pure-effects}
     (do
       (def kind (annotation :kind))
-      (def after (array ;before))
+      (def after (array #@before))
       (def uses (annotation :uses))
       (var numeric true)
       (var i 0)
@@ -196,7 +196,7 @@
       (def defs (annotation :defs))
       (set i 0)
       (while (< i (length defs)) (put after (defs i) result) (++ i))
-      {:after (tuple ;after) :effects effects})))
+      {:after (tuple #@after) :effects effects})))
 
 (defn- attempt [f]
   (def worker (fiber/new f :ie))

@@ -50,9 +50,9 @@
   (while (and (not done) (>= k 0))
     (def op ((rows k) :op))
     (case op
-      'push (array/insert args 0 ;((rows k) :args))
-      'push2 (array/insert args 0 ;((rows k) :args))
-      'push3 (array/insert args 0 ;((rows k) :args))
+      'push (array/insert args 0 #@((rows k) :args))
+      'push2 (array/insert args 0 #@((rows k) :args))
+      'push3 (array/insert args 0 #@((rows k) :args))
       'pusha (do (set ok false) (set done true))
       (if (or (= op 'call) (= op 'tcall) (= op 'call1) (= op 'callk) (= op 'calli))
         (set done true)))

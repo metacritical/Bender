@@ -39,7 +39,7 @@
   [(os/proc-wait p) (string out) (scrub (string err))])
 
 (defn run-mode [mode & args]
-  (capture [bender ;args]
+  (capture [bender #@args]
            (merge @{} base-env {"BENDER_FIBER_STACK_CACHE" mode})))
 
 # --- In-process: the introspection table and the cache at work. ---

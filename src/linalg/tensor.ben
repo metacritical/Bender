@@ -42,7 +42,7 @@
     (put st i s)
     (set s (* s (shape i)))
     (-- i))
-  (tuple ;st))
+  (tuple #@st))
 
 (defn- la-make [dtype data shape strides offset device]
   (la-check-device-dtype device dtype)
@@ -80,7 +80,7 @@
       (errorf "linalg: expected dimensions then :key value options, got %v" args))
     (put opts (args i) (args (+ i 1)))
     (+= i 2))
-  [(tuple ;dims) opts])
+  [(tuple #@dims) opts])
 
 (defn- la-opt-dtype [opts] (la-dtype-ok (or (opts :dtype) :f64)))
 (defn- la-opt-device [opts] (linalg/resolve-device (or (opts :device) :auto)))
@@ -107,14 +107,14 @@
 (defn linalg/ones
   "(linalg/ones dims... &keys :dtype :device) - a tensor of ones."
   [& args]
-  (linalg/fill 1.0 ;args))
+  (linalg/fill 1.0 #@args))
 
 (defn linalg/eye
   "(linalg/eye n &keys :dtype :device) - the n x n identity matrix."
   [n & args]
   (def [_ opts] (la-parse-args args))
   (def dev (la-check-device-dtype (la-opt-device opts) (la-opt-dtype opts)))
-  (def t (if (= dev :cpu) (linalg/zeros n n ;args)
+  (def t (if (= dev :cpu) (linalg/zeros n n #@args)
            (linalg/zeros n n :dtype :f32 :device :cpu)))
   (def d (t :data))
   (for i 0 n (put d (* i (+ n 1)) 1.0))
@@ -177,7 +177,7 @@
     (let [acc @[] shape @[]]
       (la-flatten-into x acc shape 0)
       (def d (if (= dt :f32) (float-array acc) (double-array acc)))
-      (la-make dt d (tuple ;shape) (la-row-major shape) 0 (la-opt-device opts)))))
+      (la-make dt d (tuple #@shape) (la-row-major shape) 0 (la-opt-device opts)))))
 
 (defn linalg/from-array
   ``(linalg/from-array flat dims... &keys :dtype :device) - a tensor from a

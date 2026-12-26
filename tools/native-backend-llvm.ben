@@ -10,7 +10,7 @@
 (def- predicates {"<" "olt" ">" "ogt" "<=" "ole" ">=" "oge"})
 
 (defn- line [e & xs]
-  (buffer/push-string (e :buffer) (string ;xs) "\n"))
+  (buffer/push-string (e :buffer) (string #@xs) "\n"))
 
 (defn- temporary [e]
   (def n (e :serial))

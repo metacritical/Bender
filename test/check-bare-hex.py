@@ -29,7 +29,7 @@ def corpus():
     body = [r'''(defn emit [v]
   (print (string/format "%x" v) "|" (string/format "%X" v)))
 (defn caught [fmt & args]
-  (try (do (string/format fmt ;args) nil) ([msg] msg)))
+  (try (do (string/format fmt #@args) nil) ([msg] msg)))
 (defn refuse [v]
   (each pair [["%x" "%1x"] ["%X" "%1X"]]
     (def want (caught (pair 1) v))

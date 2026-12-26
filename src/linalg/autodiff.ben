@@ -12,7 +12,7 @@
     (unless (and (number? v) (= v (math/floor v)) (>= v 0) (< v nd) (not (seen v)))
       (error "linalg/grad: invalid transpose permutation"))
     (put seen v true) (put inv v i))
-  (tuple ;inv))
+  (tuple #@inv))
 
 (defn- la-ad-walk [x colors order]
   (when (la-ad-node? x)
@@ -44,9 +44,9 @@
     (for i 0 rank
       (unless (or (= i axis) (= (shape i) (dims i))) (error "linalg/grad: cat shape mismatch")))
     (+= extent (dims axis)))
-  (def output (array ;shape))
+  (def output (array #@shape))
   (put output axis extent)
-  (unless (deep= (tuple ;output) (node :shape)) (error "linalg/grad: cat shape mismatch")))
+  (unless (deep= (tuple #@output) (node :shape)) (error "linalg/grad: cat shape mismatch")))
 
 (defn- la-ad-preflight [order leaves first-id kinds]
   (each n order
@@ -322,7 +322,7 @@
     (def n @{:linalg/node true :op :input :args [] :attrs {} :shape (x :shape) :dtype :f64 :id la-node-id})
     (put leaves n true) (put vals n x) (array/push traced n))
   (def first-id la-node-id)
-  (def loss (with-dyns [:linalg/lazy true] (f ;traced)))
+  (def loss (with-dyns [:linalg/lazy true] (f #@traced)))
   (unless (or (number? loss) (la-ad-node? loss))
     (error "linalg/grad: expected scalar numeric loss"))
   (def order (la-ad-walk loss @{} @[]))
@@ -337,7 +337,7 @@
   (when (la-ad-node? loss)
     (put grads loss 1.0)
     (each n (reverse order) (when (get grads n) (la-ad-back n (grads n) vals grads))))
-  [value (tuple ;(map (fn [n] (or (get grads n) (linalg/zeros (n :shape) :dtype :f64 :device :cpu))) traced))])
+  [value (tuple #@(map (fn [n] (or (get grads n) (linalg/zeros (n :shape) :dtype :f64 :device :cpu))) traced))])
 
 (defn linalg/grad
   "Return only the gradient tuple from linalg/value-and-grad."

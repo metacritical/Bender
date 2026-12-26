@@ -2,11 +2,11 @@
 # or macro (and its docstring); do not load a duplicate implementation.
 (defmacro- expose [& names]
   (def env (curenv))
-  ~(upscope ,;(map (fn [name]
+  ~(upscope ,#@(map (fn [name]
                      (def entry (get env name))
                      (assert entry (string "missing core binding " name))
                      (def flags (if (entry :macro) [:macro :shadow] [:shadow]))
-                     ~(def ,name ,;flags ,(get entry :doc "") ,(entry :value)))
+                     ~(def ,name ,#@flags ,(get entry :doc "") ,(entry :value)))
                    names)))
 
 # These names keep Bender's types, numeric rules, and mutability contracts.

@@ -7,7 +7,7 @@
 (def result (snap/snapshot f))
 (assert (result :ok) (string "compiled function snapshot " result))
 (def s (result :snapshot))
-(assert (deep= (s :words) (tuple ;(dis :bytecode-words))) "exact compiled words")
+(assert (deep= (s :words) (tuple #@(dis :bytecode-words))) "exact compiled words")
 (each k [:flags :slotcount :arity :min-arity :max-arity]
   (assert (= (s k) (dis k)) (string "definition field " k)))
 (assert (deep= result (snap/snapshot f)) "deterministic snapshot")
@@ -24,7 +24,7 @@
 (def captured (closure 1))
 (def captured-snapshot (snap/snapshot captured))
 (assert (deep= ((captured-snapshot :snapshot) :environments)
-               (tuple ;((disasm captured) :environments))) "definition environment descriptors preserved")
+               (tuple #@((disasm captured) :environments))) "definition environment descriptors preserved")
 (def opaque (snap/snapshot (fixture "opaque")))
 (assert (= (opaque :reason) :constant-identity-unavailable) "opaque constants refused")
 # Mutations are real assembled definitions, not fabricated disassembly inputs.

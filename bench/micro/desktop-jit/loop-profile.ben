@@ -31,13 +31,13 @@
   (file/close report))
 
 (def env (make-env))
-(put env :args @[source ;args])
+(put env :args @[source #@args])
 (put env 'os/exit @{:value (fn [code]
                             (save-profile)
                             (os/exit code))})
 (debug/profile-start)
 (dofile source :env env :exit true)
 (when-let [main (module/value env 'main true)]
-  (def f (fiber/new (fn [] (main source ;args)) :y env))
+  (def f (fiber/new (fn [] (main source #@args)) :y env))
   (while (fiber/can-resume? f) (resume f)))
 (save-profile)

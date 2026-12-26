@@ -17,11 +17,11 @@
           (each [k v] (pairs value)
             (array/push kvs k (if (= k key) next v)))
           (unless (has-key? value key) (array/push kvs key next))
-          (struct ;kvs))
+          (struct #@kvs))
         (let [items @[]]
           (for i 0 (length value)
             (array/push items (if (= i key) next (get value i))))
-          (tuple ;items))))))
+          (tuple #@items))))))
 (defn checked [d guards &opt opts]
   (def result (tv/analyze d guards opts))
   (assert (result :ok) (string "analysis accepts: " (result :reason)))
@@ -155,7 +155,7 @@
 
 # Exact source matching includes raw full words, not decoded mnemonic alone.
 (each bit [0x80 0x1000000 -2147483648]
-  (def words (tuple ;(weighted :bytecode-words)))
+  (def words (tuple #@(weighted :bytecode-words)))
   (def altered (replace-at weighted [:bytecode-words 4] (bxor (words 4) bit)))
   (refused altered c (string "full raw word bit " bit)))
 (each [key value] [[:flags (bxor (weighted :flags) 1)] [:arity 1] [:min-arity 1]

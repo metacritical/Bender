@@ -140,7 +140,7 @@
   (def ins (bc k))
   (def op (bc-compat/canonical-op (ins 0)))
   (def nslots (cx :nslots))
-  (defn line [& xs] (out ;xs))
+  (defn line [& xs] (out #@xs))
   (defn deopt [] (string "NXS_DEOPT(" k ");"))
   (defn num-of [x]
     # C double for slot x; checks and caches it when not already known.
@@ -657,7 +657,7 @@
 (defn- emit-body [cx id d bucket]
   (def tag (string "nx_" id))
   (def b @"")
-  (put cx :out (fn [& xs] (buffer/push-string b ;(map cs xs)) (buffer/push-string b "\n")))
+  (put cx :out (fn [& xs] (buffer/push-string b #@(map cs xs)) (buffer/push-string b "\n")))
   (def guards (param-tags d bucket))
   (def ef (st-new))
   (put cx :dslots0 @{})
@@ -758,7 +758,7 @@
 (defn- emit-early [id d entries]
   (def tag (string "nx_" id))
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;(map cs xs)) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@(map cs xs)) (buffer/push-string b "\n"))
   (def n (length (d :bytecode)))
   (def mask (region-words n entries))
   (out "/* AI-authored (S4) whole-function specialized executor for " (d :name) " (tools/native-spec.ben). */")

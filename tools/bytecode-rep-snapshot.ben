@@ -36,10 +36,10 @@
     (array/push ws w))
   # Exact immutable structured binding; no hash substitutes for equality.
   {:format :stage-c1-definition-snapshot
-   :words (tuple ;ws) :flags (d :flags) :slotcount slots
+   :words (tuple #@ws) :flags (d :flags) :slotcount slots
    :arity (d :arity) :min-arity (d :min-arity) :max-arity (d :max-arity)
    :vararg false :structarg false :namedargs nil :defs []
-   :environments (tuple ;es) :constants (tuple ;cs)})
+   :environments (tuple #@es) :constants (tuple #@cs)})
 (defn snapshot [f]
   (def fiber (fiber/new (fn [] (extract f)) :ie))
   (def result (resume fiber))

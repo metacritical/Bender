@@ -33,7 +33,7 @@
     (if (= dtype (linalg/dtype tree)) tree (linalg/astype tree dtype))
 
     (struct? tree)
-    (struct ;(mapcat (fn [[key value]] [key (cast-weights value dtype)]) (pairs tree)))
+    (struct #@(mapcat (fn [[key value]] [key (cast-weights value dtype)]) (pairs tree)))
 
     (array? tree) (map |(cast-weights $ dtype) tree)
     (error "unexpected Clojuresque parameter leaf")))

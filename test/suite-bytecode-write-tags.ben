@@ -12,14 +12,14 @@
         (let [kvs @[]]
           (each [k v] (pairs value) (array/push kvs k (if (= k key) next v)))
           (unless (has-key? value key) (array/push kvs key next))
-          (struct ;kvs))
+          (struct #@kvs))
         (let [items @[]]
           (for i 0 (length value) (array/push items (if (= i key) next (get value i))))
-          (tuple ;items))))))
+          (tuple #@items))))))
 (defn without-key [value key]
   (def kvs @[])
   (each [k v] (pairs value) (unless (= k key) (array/push kvs k v)))
-  (struct ;kvs))
+  (struct #@kvs))
 (defn assembled [slots bc]
   (disasm (asm {:arity 2 :slotcount slots :bytecode bc})))
 (defn premise [d guards]
@@ -145,12 +145,12 @@
 (bad-field mixed mc mt [:writes 2 2] :number)
 (bad-field dead dc dt [:writes] [[0 8 :bool] [3 6 :bool] [4 6 :number]
                                 [5 7 :number] [6 3 :number]])
-(refused conditional cc (table ;(kvs ct)) "mutable root candidate refuses")
+(refused conditional cc (table #@(kvs ct)) "mutable root candidate refuses")
 (def cyclic @{})
 (put cyclic :self cyclic)
 (bad-field conditional cc ct [:writes] cyclic)
 (bad-field conditional cc ct [:write-tags] (array/new-filled 10000 [3 :number]))
-(bad-field conditional cc ct [:writes] (tuple ;(array/new-filled 10000 [0 8 :bool])))
+(bad-field conditional cc ct [:writes] (tuple #@(array/new-filled 10000 [0 8 :bool])))
 
 (each bit [0x80 0x1000000 -2147483648]
   (def changed (replace-at conditional [:bytecode-words 3]
@@ -166,7 +166,7 @@
   (refused (merge conditional {key value}) cc ct (string "stale metadata " key)))
 (refused numbers nc ct "candidate from another source is stale")
 (refused conditional nc ct "separate scalar contract from another source is stale")
-(def oversized (merge conditional {:bytecode-words (tuple ;(array/new-filled 65 0))}))
+(def oversized (merge conditional {:bytecode-words (tuple #@(array/new-filled 65 0))}))
 (assert (not ((tags/analyze oversized cc) :ok)) "raw PC cap is enforced")
 (assert (not ((tags/analyze (merge conditional {:slotcount 65}) cc) :ok))
         "raw slot cap is enforced")

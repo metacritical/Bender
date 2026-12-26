@@ -104,7 +104,7 @@
           [(string "    if (!bender_checkintrange((double)(" vexpr "))) bender_panicf(\"bad slot #%d, expected 32 bit signed integer, got %v\", 2, bender_wrap_number((double)(" vexpr ")));")]
           []))
       # Deopt undo record (kept only when a later guard can deopt).
-      (break [[;int-check
+      (break [[#@int-check
                (string "@@NXTA_SAVE|" cty "|(" cty "*)((char*)(" pexpr ") + " koff ")")
                (string "    " mem " = (" cty ")(" vexpr ");")
                (string "    s" dest " = " vexpr ";")]]))))
@@ -470,7 +470,7 @@
           # arm resets pending before the emission cond runs -- snapshot
           # the arg list first (same pattern as ta-now).
           (def mk-now
-            (when (= op 'mktab) (array ;pending)))
+            (when (= op 'mktab) (array #@pending)))
           # Check direct-call args against their PRE-call types. The VM
           # may reuse an argument register for the call's destination;
           # after the state update, that register has the return type.
@@ -1300,7 +1300,7 @@
                   # nxta_dp; its effects are already undone, so we undo
                   # ours and deopt too (the boxed replay redoes both).
                   (def cdeopt (and tid (get tier-a-deopt-ids tid)))
-                  (def cargs (string/join (if cdeopt [;pending "nxta_dp"] pending) ", "))
+                  (def cargs (string/join (if cdeopt [#@pending "nxta_dp"] pending) ", "))
                   (def ccheck "    if (*nxta_dp) NXTA_DEOPT(\"callee deopt\");")
                   (if (and tid cname (= trt :nil) (not spread) (not= op 'tcall)
                             args-now)
@@ -1358,7 +1358,7 @@
   (if bad
     [nil bad]
     [{:code (string ct " " (emit-c-name (string (or (d :name) "?"))) "("
-             (string/join (if (dpo :deopt) [;pdecls "int *nxta_dp"] pdecls) ", ")
+             (string/join (if (dpo :deopt) [#@pdecls "int *nxta_dp"] pdecls) ", ")
              ") {\n" (string/join (dpo :lines) "\n") "\n}")
       :externs used-externs
       :deopt (dpo :deopt)}

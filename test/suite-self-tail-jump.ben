@@ -111,7 +111,7 @@
 (assert (= :inner ((first (self-capture 2 @[])))) "captured self still callable")
 
 # Variadic, optional, keyed, named and destructured parameters fall back
-(defn var-rest [n & rest] (if (= n 0) rest (var-rest (- n 1) ;rest)))
+(defn var-rest [n & rest] (if (= n 0) rest (var-rest (- n 1) #@rest)))
 (assert (tail-calls? var-rest) "variadic falls back")
 (assert (deep= [1 2] (var-rest 3 1 2)) "variadic result")
 (defn var-extra [n &] (if (= n 0) :done (var-extra (- n 1) :ignored)))
@@ -129,7 +129,7 @@
 (defn destr [[n acc]] (if (= n 0) acc (destr [(- n 1) (+ acc 1)])))
 (assert (tail-calls? destr) "destructured parameter falls back")
 (assert (= 6 (destr [6 0])) "destructured result")
-(defn spliced [a b] (if (= a 0) b (spliced ;[(- a 1) (+ b 1)])))
+(defn spliced [a b] (if (= a 0) b (spliced #@[(- a 1) (+ b 1)])))
 (assert (tail-calls? spliced) "spliced call falls back")
 (assert (= 3 (spliced 3 0)) "spliced result")
 (assert-error "wrong arity still errors" ((identity count-down) 1))

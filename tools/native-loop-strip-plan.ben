@@ -128,8 +128,8 @@
 
 (defn- fma-check [d rows facts live pc]
   # The planner's conditions on a site (see fma-site).
-  (check (deep= @[pc] (array ;((facts :predecessors) (+ pc 1)))) :fma-side-entry)
-  (check (deep= @[(+ pc 1)] (array ;((facts :predecessors) (+ pc 2)))) :fma-side-entry)
+  (check (deep= @[pc] (array #@((facts :predecessors) (+ pc 1)))) :fma-side-entry)
+  (check (deep= @[(+ pc 1)] (array #@((facts :predecessors) (+ pc 2)))) :fma-side-entry)
   (def t (((rows (+ pc 1)) :args) 0))
   (def dst (((rows (+ pc 2)) :args) 0))
   (if (= t dst) nil
@@ -474,7 +474,7 @@
       (if (fmas (- pc 1)) nil
         (if (cfg/contains? constants ((row :args) 1)) nil (array/push constants ((row :args) 1)))))
     (++ pc))
-  (def slots (distinct (array/concat (array ;written) (keys (solved :guards)))))
+  (def slots (distinct (array/concat (array #@written) (keys (solved :guards)))))
   (check (<= (length slots) max-slots) :resident-budget)
   # Every local type a slot ever takes, so the emitter can declare it, and
   # the lazy slots, which need a written-flag.

@@ -20,7 +20,7 @@
 (defn map-tree [tree f]
   (cond
     (linalg/tensor? tree) (f tree)
-    (struct? tree) (struct ;(mapcat (fn [[k v]] [k (map-tree v f)]) (pairs tree)))
+    (struct? tree) (struct #@(mapcat (fn [[k v]] [k (map-tree v f)]) (pairs tree)))
     (array? tree) (map |(map-tree $ f) tree)
     (error "unexpected fixture tree type")))
 
@@ -38,16 +38,16 @@
   (cond
     (struct? reference)
     (do (assert (and (struct? device) (= (length device) (length reference))))
-        (eachp [k v] reference (compare-tree (device k) v [;path k] abs-tol rel-tol)))
+        (eachp [k v] reference (compare-tree (device k) v [#@path k] abs-tol rel-tol)))
     (array? reference)
     (do (assert (and (array? device) (= (length device) (length reference))))
-        (eachp [i v] reference (compare-tree (device i) v [;path i] abs-tol rel-tol)))
+        (eachp [i v] reference (compare-tree (device i) v [#@path i] abs-tol rel-tol)))
     (do
       (assert (and (resident? device) (deep= (linalg/shape device) (linalg/shape reference)))
               (string "resident f32 output shape at " path))
       (def actual (linalg/to-array device))
       (def expected (linalg/to-array reference))
-      (eachp [i x] actual (assert-near x (expected i) abs-tol rel-tol [;path i])))))
+      (eachp [i x] actual (assert-near x (expected i) abs-tol rel-tol [#@path i])))))
 
 (defn rejects? [f]
   (def task (fiber/new f :e))

@@ -162,7 +162,7 @@
   (def f (st :f))
   (def nslots (length f))
   (var fail false)
-  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@(map string xs)) (buffer/push-string b "\n"))
   (defn R [i] (string "hr" i))
   (defn X [i] (string "hx" i))
   (defn C [i] (string "hc" i))
@@ -524,7 +524,7 @@
       (if (or (not ok) (> count max-ops)) nil
         (do
           (def b @"")
-          (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+          (defn out [& xs] (buffer/push-string b #@(map string xs)) (buffer/push-string b "\n"))
           (out "static int " fname "(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g) {")
           (out "#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0")
           (out "    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) g; return 0;")

@@ -13,7 +13,7 @@
   (each suffix ["" "-idiomatic"]
     (def path (string "bench/micro/extended/" name "/bender/" name suffix ".ben"))
     (def forms (parse-all (slurp path)))
-    (def compiled (compile (tuple/slice @['do ;forms] 0) (make-env) path))
+    (def compiled (compile (tuple/slice @['do #@forms] 0) (make-env) path))
     (unless (function? compiled) (errorf "%s: %v" path compiled))
     (def report (inspect compiled))
     (when (report :refused) (errorf "%s: %v" path (report :refused)))

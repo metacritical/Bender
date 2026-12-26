@@ -8,7 +8,7 @@
       (if (nil? items)
         (+= total 1)
         (do
-          (assert (deep= (tuple :before ;items :after) [:before 7 8 :after]))
+          (assert (deep= (tuple :before #@items :after) [:before 7 8 :after]))
           (+= total 2)))))
   total)
 

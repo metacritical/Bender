@@ -55,7 +55,7 @@
   "Run (f ;args) in a fresh fiber: the value, or the error with every
   bytecode frame (name, line, column, tail flag, kind of faulting op)."
   [f args]
-  (def fib (fiber/new (fn [] (f ;args)) :e))
+  (def fib (fiber/new (fn [] (f #@args)) :e))
   (def v (resume fib))
   # Each mode compiles its own constants and closures: printed heap
   # addresses in messages are not part of the comparison.
@@ -89,7 +89,7 @@
                   ["(fn [t] (def x (t true)) x)" "boolean key"]
                   ["(fn [t] (def x (t 256)) x)" "integer above 255"]
                   ["(fn [t] (def x (t -1)) x)" "negative integer"]
-                  ["(fn [t xs] (def x (t ;xs)) x)" "spliced argument"]]
+                  ["(fn [t xs] (def x (t #@xs)) x)" "spliced argument"]]
   (assert (not (has-superop? (load-src src :superops))) (string what ": no superinstruction")))
 (assert (has-superop? (load-src "(fn [t] (def x (t 1.5)) x)" :superops)) "float key -> callk")
 (assert (has-superop? (load-src "(fn [t] (def x (t \"s\")) x)" :superops)) "string key -> callk")
@@ -210,10 +210,10 @@
 (def rt (asm (disasm big)))
 (assert (deep= ((disasm rt) :bytecode) ((disasm big) :bytecode)) "asm (disasm f) round-trips")
 (def args [{:k 1} [0 1 2 3] {5 :five} 5])
-(assert (deep= (rt ;args) (big ;args)) "round-tripped function computes the same")
+(assert (deep= (rt #@args) (big #@args)) "round-tripped function computes the same")
 (def um (unmarshal (marshal big (invert (env-lookup root-env))) (env-lookup root-env)))
 (assert (deep= ((disasm um) :bytecode) ((disasm big) :bytecode)) "marshal round-trips the bytecode")
-(assert (deep= (um ;args) (big ;args)) "unmarshalled function computes the same")
+(assert (deep= (um #@args) (big #@args)) "unmarshalled function computes the same")
 
 # ---------------------------------------------------------------------------
 # 3b. Hand-assembled differential for the fallback paths the compiler never
@@ -228,7 +228,7 @@
 # Every form starts with (ldn 3) so both sides have the same four-slot frame:
 # asm sizes the frame from the slots used, and a different frame size would
 # move the stack-overflow boundary by itself.
-(defn- hand [words] (asm {:arity 2 :constants [:k] :bytecode ['(ldn 3) ;words]}))
+(defn- hand [words] (asm {:arity 2 :constants [:k] :bytecode ['(ldn 3) #@words]}))
 (def hand-pairs
   # [label superinstruction-form legacy-form]
   [["callk" '[(callk 2 0 0) (ret 2)] '[(ldc 3 0) (push 3) (call 2 0) (ret 2)]]
@@ -253,7 +253,7 @@
   (def fl (hand lw))
   (each c hand-callees
     (each x [0 1 :k "s"]
-      (each m [nil ;(range 0 48)]
+      (each m [nil #@(range 0 48)]
         (def a (hand-outcome fs c x m))
         (def b (hand-outcome fl c x m))
         (++ hand-cases)
@@ -394,7 +394,7 @@
 (def itr (map interrupt-trace modes))
 (ev/timeslice was-on)
 (assert (> (length (itr 0)) 5) "the hog was preempted repeatedly")
-(assert (all |(< ;$) itr) "one sample per preemption (strictly increasing progress)")
+(assert (all |(< #@$) itr) "one sample per preemption (strictly increasing progress)")
 (assert (and (deep= (itr 0) (itr 1)) (deep= (itr 0) (itr 2))) (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr))))
 
 # ---------------------------------------------------------------------------

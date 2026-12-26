@@ -97,7 +97,7 @@
 
 # A type with many fields (perfect hash or linear lookup).
 (def Many (record/define "Many" (seq [i :range [0 300]] (symbol "m" i)) "suite-record-fast"))
-(def m (Many ;(range 300)))
+(def m (Many #@(range 300)))
 (var ok true)
 (for i 0 300
   (def key (keyword "m" i))

@@ -49,8 +49,8 @@
   (assert (deep= shape (grad :shape)) "embed: cotangent shape must match [batch time width]")
   (def [batch time width] shape)
   (def gd (la-embed-data grad))
-  (def dtoken (la-new :f64 (tuple ;token-shape) :cpu))
-  (def dposition (la-new :f64 (tuple ;position-shape) :cpu))
+  (def dtoken (la-new :f64 (tuple #@token-shape) :cpu))
+  (def dposition (la-new :f64 (tuple #@position-shape) :cpu))
   (def dt (dtoken :data))
   (def dp (dposition :data))
   (for b 0 batch

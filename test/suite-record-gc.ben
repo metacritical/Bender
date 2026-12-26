@@ -56,12 +56,12 @@
 (def child-code ``
 (defrecord Small [f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15])
 (def nbig 80)
-(def Big (record/define "Big" (tuple ;(seq [i :range [0 nbig]] (symbol "f" i)))))
+(def Big (record/define "Big" (tuple #@(seq [i :range [0 nbig]] (symbol "f" i)))))
 (def fields-small (record/fields Small))
 (def fields-big (record/fields Big))
 (defn fields-of [t] (if (Small? t) fields-small fields-big))
 (defn new-t [mode]
-  (if (= mode :large) (Big ;(seq [i :range [0 nbig]] nil)) (Small ;(seq [i :range [0 16]] nil))))
+  (if (= mode :large) (Big #@(seq [i :range [0 nbig]] nil)) (Small #@(seq [i :range [0 16]] nil))))
 (defn tiny-maker [ch mode] (ev/give ch (new-t mode)))
 (defn own-page-fresh [make]
   (def me (debug/fiber-owner))
@@ -232,7 +232,7 @@
 (defn run-script [script args env]
   (def out-file (string script "-" (string/join args "-") ".out"))
   (def f (file/open out-file :w))
-  (def proc (os/spawn [(dyn *executable*) script ;args] :ep (merge child-env env {:out f :err f})))
+  (def proc (os/spawn [(dyn *executable*) script #@args] :ep (merge child-env env {:out f :err f})))
   (def waited (protect (ev/with-deadline 60 (os/proc-wait proc))))
   (unless (waited 0) (protect (os/proc-kill proc)))
   (file/close f)

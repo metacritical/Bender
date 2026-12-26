@@ -89,8 +89,8 @@
     (print tag " " (if ok "ok " "error ") (shown v))))
 
 (defn both [tag at light & args]
-  (report (string tag "/loop") (fn [] (at ;args 3)))
-  (report (string tag "/light") (fn [] (light ;args 3))))
+  (report (string tag "/loop") (fn [] (at #@args 3)))
+  (report (string tag "/light") (fn [] (light #@args 3))))
 
 (defn main [&]
   (let [t (build 10)]

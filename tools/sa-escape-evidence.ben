@@ -25,10 +25,10 @@
   (def code (d :bytecode))
   (def constants (d :constants))
   # Inventory original PCs independently of where the modeled walk stops.
-  (def sites (tuple ;(seq [[k ins] :pairs code
+  (def sites (tuple #@(seq [[k ins] :pairs code
                            :when (and (tuple? ins) (= 'mkarr (ins 0)))]
                         k)))
-  (def table-sites (tuple ;(seq [[k ins] :pairs code
+  (def table-sites (tuple #@(seq [[k ins] :pairs code
                                  :when (and (tuple? ins) (= 'mktab (ins 0)))]
                               k)))
   (var slots @{})
@@ -44,14 +44,14 @@
   (var pc nil)
   (var op nil)
   (defn report [fields]
-    (def summary (merge {:source (d :source) :name (d :name) :words (tuple ;words)
+    (def summary (merge {:source (d :source) :name (d :name) :words (tuple #@words)
                          :allocation-sites sites :allocation-site-count (length sites)
-                         :allocation-pc site :calls (tuple ;calls)} fields))
+                         :allocation-pc site :calls (tuple #@calls)} fields))
     (unless (empty? table-sites)
       (put summary :table-allocation-sites table-sites)
       (put summary :table-allocation-site-count (length table-sites))
       (put summary :table-allocation-pc table-site))
-    (unless (empty? branches) (put summary :branches (tuple ;branches)))
+    (unless (empty? branches) (put summary :branches (tuple #@branches)))
     (table/to-struct summary))
   (defn note-use [value]
     (when (= :candidate (value :kind))
@@ -59,7 +59,7 @@
   (defn refuse [reason &opt stores]
     (report {:refusal reason :pc pc :op op :result-alias :unknown
              :effects :unknown :argument-retention (if stores :may-retain :unknown)
-             :possible-stores (tuple ;(or stores []))}))
+             :possible-stores (tuple #@(or stores []))}))
   (defn result [value]
     (cond
       (nil? value) (refuse :unproven-slot)
@@ -206,7 +206,7 @@
             (when (= :candidate (value :kind))
               (array/push forwarded i)
               (note-use value)))
-          (array/push calls {:pc pc :op op :constant ci :candidate-arguments (tuple ;forwarded)
+          (array/push calls {:pc pc :op op :constant ci :candidate-arguments (tuple #@forwarded)
                              :callee child})
           (when (child :refusal) (break (refuse :callee-refused)))
           (def alias (child :result-alias))

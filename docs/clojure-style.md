@@ -109,7 +109,7 @@ Limits: `&opt` and `&named` are not available in multi-arity clauses; use
 | `cond->`, `cond->>` | same | |
 | `some->`, `some->>` | same | |
 | `atom`, `swap!`, `reset!`, `compare-and-set!` | same (already existed) | atoms are tables |
-| `@a` / `(deref a)` | `(deref a)` | `@` is Bender's mutable-literal reader (`@[]`, `@{}`), so deref is a function only |
+| `@a` / `(deref a)` | same | `@a` reads as `(deref a)`; `@` directly before a literal delimiter still introduces a mutable literal |
 
 ## Map functions
 
@@ -248,7 +248,6 @@ allowed inside the seq's own step. A seq defined as itself, such as
   `every?` takes one collection, `count` takes a predicate. Clojure's
   versions are reached through the names above (`doseq`, `dotimes`, `adjust`,
   `adjust-in`, `ints`, `replicate`).
-* **`deref` is a function**; `@` is the mutable-literal reader.
 * **No persistent structures.** Structs and tuples are the immutable values;
   `assoc` and friends copy. Cost is O(size) per call.
 * **`conj` appends** to tuples (no list type).

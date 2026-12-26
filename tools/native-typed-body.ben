@@ -49,7 +49,7 @@
     (def uses (cond (= op 3) [wide] (= op 26) [a] (= op 27) [e] []))
     (def writes (cond (= op 26) [e] (= op 27) [a]
                       (<= 40 op 42) [wide] []))
-    (each slot (tuple ;uses ;writes) (need (nat slot (- slots 1)) :slot-bound))
+    (each slot (tuple #@uses #@writes) (need (nat slot (- slots 1)) :slot-bound))
     (def terminal (or (= op 3) (= op 4)))
     (when (not terminal) (need (< (+ pc 1) (length ws)) :successor-bound))
     (def successors (if terminal [] [(+ pc 1)]))
@@ -57,11 +57,11 @@
     (array/push rows {:pc pc :class class :successors successors
                       :uses uses :writes writes :representation :boxed})
     (++ pc))
-  {:format :stage-c0-boxed-only :binding {:words (tuple ;words) :flags flags
+  {:format :stage-c0-boxed-only :binding {:words (tuple #@words) :flags flags
     :slotcount slots :arity (d :arity) :min-arity (d :min-arity)
     :max-arity (d :max-arity) :vararg false :structarg false :namedargs nil
-    :defs [] :environments [] :constants (tuple ;constants)}
-   :cfg (tuple ;rows) :edges (tuple ;edges)})
+    :defs [] :environments [] :constants (tuple #@constants)}
+   :cfg (tuple #@rows) :edges (tuple #@edges)})
 (defn analyze [d &opt opts]
   (def f (fiber/new (fn [] (produce d (or opts {}))) :ie))
   (def result (resume f))

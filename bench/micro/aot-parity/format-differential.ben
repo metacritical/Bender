@@ -16,7 +16,7 @@
 (defn run-case [id & args]
   (++ total)
   (try
-    (emit-result id (string/format ;args))
+    (emit-result id (string/format #@args))
     ([err]
       (def text (describe err))
       # Fiber descriptions contain a process-specific address; normalize only it.

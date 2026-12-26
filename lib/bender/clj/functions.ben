@@ -6,20 +6,20 @@
 
 (defn juxt :shadow
   "Return a first-class function that applies each supplied function to its arguments."
-  [& funcs] (juxt* ;funcs))
+  [& funcs] (juxt* #@funcs))
 
 (defn fnil
   "Wrap f so explicit nil in up to three leading positions uses a default."
   [f x & more]
   (assert (<= (length more) 2) "fnil expects one to three default values")
-  (def defaults [x ;more])
+  (def defaults [x #@more])
   (def minimum (min 2 (length defaults)))
   (fn [& args]
     (assert (>= (length args) minimum) "not enough arguments for fnil")
     (def out (array/slice args))
     (for i 0 (min (length defaults) (length out))
       (when (nil? (in out i)) (put out i (in defaults i))))
-    (f ;out)))
+    (f #@out)))
 
 (defn every-pred
   "Compose predicates using short-circuiting AND. Tests arguments left to right."
@@ -48,6 +48,6 @@
   (fn [& xs]
     (if-let [hit (get cache xs)]
       (in hit 0)
-      (let [result (f ;xs)]
+      (let [result (f #@xs)]
         (put cache xs [result])
         result))))

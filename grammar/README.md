@@ -46,13 +46,13 @@ For a real tokenizer check, the grammar is compatible with `vscode-textmate` +
 
 ## Highlighted constructs
 
-- line comments (`# ...`)
+- line comments (`; ...` and `# ...`)
 - double-quoted and buffer strings (`"..."`, `@"..."`)
 - long/backtick strings (`` `...` ``, multiple backticks)
 - keywords (`:name`, with `:hint` called out separately)
 - booleans and `nil`
 - decimal, hex, and radix numbers
-- reader macros (`'`, `~`, `,`, `;`)
+- reader macros (`'`, `~`, `,`, `#@`, `#_`, `#?`, `#?@`, `@value`)
 - recursive `()`, `[]`, `{}` and their `@` mutable forms
 - special forms and macros as control keywords
 - core functions as support functions

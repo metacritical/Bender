@@ -14,7 +14,7 @@
         :successors [] :predecessors [[0 :next]] :in [:boolean] :out [:boolean]
         :guards [] :finite-result-guard false :exit-writebacks [{:slot 0 :rep :boolean}]}]
  :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []}]})
-(defn immutable [t] (struct ;(kvs t)))
+(defn immutable [t] (struct #@(kvs t)))
 (def r (v/verify s c))
 (assert (r :ok) (string "manual contract accepted " r))
 (assert (not ((v/verify s (immutable (merge c {:extra true}))) :ok)) "extra fields rejected")

@@ -62,7 +62,7 @@
   # scalar header invariant makes these types valid on every loop iteration.
   # A finite-result refusal commits no write, so cannot invalidate this fact.
   {:schema :scalar-write-tags-v1 :identity identity :scalar-contract c
-   :write-tags (tuple ;write-tags) :writes (tuple ;writes)})
+   :write-tags (tuple #@write-tags) :writes (tuple #@writes)})
 
 (defn- attempt [f]
   (def worker (fiber/new f :ie))

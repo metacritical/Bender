@@ -68,13 +68,13 @@
       (def per (* 1024 (math/ceil (/ n (* 1024 t)))))
       (def tasks (seq [s :range [0 n per]] [op o s a (+ ao s) b (+ bo s) (min per (- n s))]))
       (unless (linalg/parallel 'linalg/ew-task tasks t)
-        (each tk tasks (linalg/ew-task ;tk)))))
+        (each tk tasks (linalg/ew-task #@tk)))))
   o)
 
 (defn- la-bshape [sa sb]
   (def na (length sa)) (def nb (length sb))
   (def n (max na nb))
-  (tuple ;(seq [k :range [0 n]]
+  (tuple #@(seq [k :range [0 n]]
             (def da (if (< (- k (- n na)) 0) 1 (sa (- k (- n na)))))
             (def db (if (< (- k (- n nb)) 0) 1 (sb (- k (- n nb)))))
             (cond (= da db) da (= da 1) db (= db 1) da
@@ -85,7 +85,7 @@
   (def n (length shape))
   (def ts (t :shape)) (def tst (t :strides))
   (def off (- n (length ts)))
-  (tuple ;(seq [k :range [0 n]]
+  (tuple #@(seq [k :range [0 n]]
             (if (< k off) 0 (if (= 1 (ts (- k off))) 0 (tst (- k off)))))))
 
 (defn- la-ew-scalar [op t s scalar-first]
@@ -218,7 +218,7 @@
           (def per (math/ceil (/ nb t)))
           (def tasks (seq [b :range [0 nb per]] [x64 o64 n b (min nb (+ b per)) parts]))
           (unless (linalg/parallel 'linalg/sum-task tasks t)
-            (each tk tasks (linalg/sum-task ;tk)))))
+            (each tk tasks (linalg/sum-task #@tk)))))
       (var s -0.0)
       (for b 0 nb (set s (+ s (get parts b))))
       s)))

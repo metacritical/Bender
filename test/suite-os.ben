@@ -142,7 +142,7 @@
 
 # os/execute with environment variables
 # issue #636 - 7e2c433ab
-(assert (= 0 (os/execute [;run bender "-e" "(+ 1 2 3)"] :pe
+(assert (= 0 (os/execute [#@run bender "-e" "(+ 1 2 3)"] :pe
                          (merge (os/environ) {"HELLO" "WORLD"})))
         "os/execute with env")
 
@@ -150,14 +150,14 @@
 # pr #1686
 # native MinGW can't find system DLLs without PATH, SystemRoot, etc. and so fails
 # Also fails for address sanitizer builds on windows.
-(def result (os/execute [;run bender "-e" "(+ 1 2 3)"] :pe {}))
+(def result (os/execute [#@run bender "-e" "(+ 1 2 3)"] :pe {}))
 (assert (or (= result -1073741515) (= result 0))
         "os/execute with minimal env")
 
 # os/execute regressions
 # 427f7c362
 (for i 0 10
-  (assert (= i (os/execute [;run bender "-e"
+  (assert (= i (os/execute [#@run bender "-e"
                             (string/format "(os/exit %d)" i)] :p))
           (string "os/execute " i)))
 
@@ -170,7 +170,7 @@
                                "/dev/null"))
                    (os/open path :w))
                  (with [dn (devnull)]
-                   (os/execute [;run bender
+                   (os/execute [#@run bender
                                 "-e"
                                 "(print :foo) (eprint :bar)"]
                                :px
@@ -185,7 +185,7 @@
                                "/dev/null"))
                    (os/open path (if (= os :windows) :wWI :wW)))
                  (with [dn (devnull)]
-                   (os/execute [;run bender
+                   (os/execute [#@run bender
                                 "-e"
                                 "(print :foo) (eprint :bar)"]
                                :px

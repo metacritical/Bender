@@ -269,9 +269,8 @@ so `(x =>> ch)` becomes `(1 ch ...)` once `x` holds `1`: "1 expects 1 argument,
 got 2". The macro must be in head position -- that is the whole constraint, and
 it costs nothing to obey.
 
-One caveat found the hard way: a `;` comment at the END of a line inside a
-`defmacro` form breaks the parser ("splice can only be used in function
-parameters"). Put macro comments on their own line or use `#` above it.
+Both `;` and `#` can start a comment inside a `defmacro` form. Use `#@` to
+splice forms.
 
 ### The whole two-level pattern, with the arrows
 

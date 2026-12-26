@@ -93,7 +93,7 @@
   # Longer bodies exercise the useful-region mask rather than small-def exemption.
   (defn long-def [op]
     (disasm (asm {:arity 2 :slotcount 3 :bytecode
-      (tuple ;(seq [_ :range [0 18]] [op 2 0 1]) '(ret 2))})))
+      (tuple #@(seq [_ :range [0 18]] [op 2 0 1]) '(ret 2))})))
   (def ld (long-def generic))
   (def la (long-def alias))
   (check (= (executor/region-entry? ld) (executor/region-entry? la)) "region-entry decision matches generic")

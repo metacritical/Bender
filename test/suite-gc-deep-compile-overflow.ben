@@ -51,7 +51,7 @@
 (defn depths [op rows] (map |($ 1) (filter |(= op ($ 0)) rows)))
 (def sane (and (= (length out) (+ (length oks) (length errs)))
                (all |(and (pos? (length (depths $ oks))) (pos? (length (depths $ errs)))
-                          (< (max ;(depths $ oks)) (min ;(depths $ errs))))
+                          (< (max #@(depths $ oks)) (min #@(depths $ errs))))
                     ['and 'or])))
 (print (if sane "spans-limit" "bad-results") " " (length oks) " " (length errs))
 ```)

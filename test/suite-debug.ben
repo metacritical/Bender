@@ -36,7 +36,7 @@
 (defn- stop-everywhere [f args visit]
   (def n (length ((disasm f) :bytecode)))
   (for pc 0 n (debug/fbreak f pc))
-  (def fib (fiber/new (fn [] (f ;args)) :d))
+  (def fib (fiber/new (fn [] (f #@args)) :d))
   (resume fib)
   (while (= :debug (fiber/status fib))
     (visit (first (debug/stack fib)))

@@ -9,7 +9,7 @@
 (def env (make-env))
 (put env :retain-hinted-exports-for-analysis true)
 (def forms (parse-all (slurp source)))
-(def program (tuple/slice @['do ;forms] 0))
+(def program (tuple/slice @['do #@forms] 0))
 (def thunk (compile program env source))
 (assert (= :function (type thunk)) (string "suite compile failed: " thunk))
 (def defs @[])

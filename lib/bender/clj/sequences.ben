@@ -36,7 +36,7 @@
   "Take one item per input in turn, stopping at the shortest input."
   ([] [])
   ([xs] (b/sequence-view xs))
-  ([xs ys & more] (xf/mapcat tuple xs ys ;more)))
+  ([xs ys & more] (xf/mapcat tuple xs ys #@more)))
 
 (defn split-at
   "Return two lazy views split after the first n elements."

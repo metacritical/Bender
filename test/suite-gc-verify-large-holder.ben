@@ -23,9 +23,9 @@
 
 (def body ```
 (gcsetinterval 4000000000)
-(defn big-struct [tag] (struct ;(mapcat (fn [i] [(keyword tag i) (string tag "-v" i)]) (range 48))))
-(defn big-tuple [tag] (tuple ;(map (fn [i] (string tag "-t" i)) (range 80))))
-(defn big-array [tag] (array ;(map (fn [i] (string tag "-a" i)) (range 80))))
+(defn big-struct [tag] (struct #@(mapcat (fn [i] [(keyword tag i) (string tag "-v" i)]) (range 48))))
+(defn big-tuple [tag] (tuple #@(map (fn [i] (string tag "-t" i)) (range 80))))
+(defn big-array [tag] (array #@(map (fn [i] (string tag "-a" i)) (range 80))))
 (def kept-s (big-struct "kept"))
 (def kept-t (big-tuple "kept"))
 (def kept-a (big-array "kept"))

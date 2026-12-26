@@ -14,7 +14,7 @@
 (def samples [(sample 5 1) (sample 7 2) (sample 11 3)])
 (def inputs (map tensor samples))
 (defn attend [q k v] (ml/attention q k v :mask mask))
-(def out (attend ;inputs))
+(def out (attend #@inputs))
 (def values (linalg/to-array out))
 (assert (deep= shape (linalg/shape out)) "attention preserves the attention layout")
 (assert (and (= :f64 (linalg/dtype out)) (= :cpu (linalg/device out))) "attention stays CPU f64")
@@ -47,7 +47,7 @@
 # Change a future valid key/value in each head without touching earlier tokens.
 (defn future? [i] (= 3 (mod (div i 2) 4)))
 (def future-inputs [(inputs 0) (tensor (shift-where ks future?)) (tensor (shift-where vs future?))])
-(def future-values (linalg/to-array (attend ;future-inputs)))
+(def future-values (linalg/to-array (attend #@future-inputs)))
 (for i 0 16
   (unless (future? i)
     (assert-same (values i) (future-values i) "earlier queries ignore future keys and values")))
@@ -57,7 +57,7 @@
 # Changing all padded Q/K/V elements must not alter any output, including valid
 # queries that follow the padding gap. Invalid queries must return finite zeros.
 (def padded-inputs (map (fn [xs] (tensor (shift-where xs padding?))) samples))
-(def padded-values (linalg/to-array (attend ;padded-inputs)))
+(def padded-values (linalg/to-array (attend #@padded-inputs)))
 (for i 0 n
   (assert-same (values i) (padded-values i) "padded tokens do not affect attention")
   (when (padding? i)
@@ -68,14 +68,14 @@
 (def coeff (tensor (map |(/ (+ 1 $) 16.0) (range n))))
 (defn loss [q k v] (linalg/sum (linalg/mul (attend q k v) coeff)))
 (def [loss-value grads] (linalg/value-and-grad loss inputs))
-(assert-same loss-value (loss ;inputs) "tracing preserves the attention loss")
+(assert-same loss-value (loss #@inputs) "tracing preserves the attention loss")
 (def eps 1e-6)
 (defn shifted-loss [arg i step]
-  (def shifted (array ;(samples arg)))
+  (def shifted (array #@(samples arg)))
   (put shifted i (+ (shifted i) step))
-  (def args (array ;inputs))
+  (def args (array #@inputs))
   (put args arg (tensor shifted))
-  (loss ;args))
+  (loss #@args))
 (for arg 0 3
   (def g (grads arg))
   (assert (deep= shape (linalg/shape g)) "gradient preserves the input layout")

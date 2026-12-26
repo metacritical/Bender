@@ -14,7 +14,7 @@
 
 (defn snapshot [name words observations &opt may]
   {:key (tuple "app.ben" 1 name 1 1 0 words)
-   :facts {:may may :observed (tuple ;observations)}})
+   :facts {:may may :observed (tuple #@observations)}})
 
 (defn write-facts [snapshots]
   (with [out (file/open capture :w)]

@@ -12,7 +12,7 @@
     (if (some (fn [s] (= s i)) a) (array/push result i)
       (when (some (fn [s] (= s i)) b) (array/push result i)))
     (++ i))
-  (tuple ;result))
+  (tuple #@result))
 
 (defn- join-state [a b slots]
   (if (= a :unreachable) b
@@ -21,7 +21,7 @@
         (def result @[])
         (var i 0)
         (while (< i slots) (array/push result (types/join (a i) (b i))) (++ i))
-        (tuple ;result)))))
+        (tuple #@result)))))
 
 (defn- limit [opts key]
   (def value (get opts key 64))
@@ -124,7 +124,7 @@
   (require! (reachable header) :unreachable-header)
   (require! (indexed? guards) :guards)
   (require! (<= (length guards) slots) :guards)
-  (def invariant (array ;(types/dynamic-state slots)))
+  (def invariant (array #@(types/dynamic-state slots)))
   (def guard-copy @[])
   (var previous -1)
   (var i 0)
@@ -140,7 +140,7 @@
     (put invariant slot :number)
     (set previous slot)
     (++ i))
-  (def inv (tuple ;invariant))
+  (def inv (tuple #@invariant))
   (def before (array/new-filled n :unreachable))
   (def dirty (array/new-filled n []))
   (put before header inv)
@@ -154,8 +154,8 @@
   (set pc 0)
   (while (< pc n)
     (def row (decoded pc))
-    (def out (table ;(kvs row)))
-    (put out :predecessors (tuple ;(preds pc)))
+    (def out (table #@(kvs row)))
+    (put out :predecessors (tuple #@(preds pc)))
     (var selected false)
     (when (>= pc header) (when (<= pc extent) (set selected true)))
     (put out :selected selected)
@@ -217,11 +217,11 @@
       (require! (= (backedge-state i) (inv i)) :noninductive-invariant))
     (++ i))
   (def result {:schema :typed-bytecode-v1 :identity identity :header header :latch latch
-   :guards (tuple ;guard-copy) :invariant inv :region (tuple ;region)
+   :guards (tuple #@guard-copy) :invariant inv :region (tuple #@region)
    :modified modified :materialize :all-modified
    :dirty-model :first-pass-plus-carried :loop-carried-dirty carried
-   :pcs (table/to-struct pcs) :exits (tuple ;exits) :polls (tuple ;polls)})
-  (if extended (struct ;(kvs result) :region-end extent) result))
+   :pcs (table/to-struct pcs) :exits (tuple #@exits) :polls (tuple #@polls)})
+  (if extended (struct #@(kvs result) :region-end extent) result))
 
 (defn- attempt [f]
   (def worker (fiber/new f :ie))
@@ -273,7 +273,7 @@
       (require! (dictionary? candidate) :contract-shape)
       (def opts (if limits limits {}))
       (options! opts false)
-      (def build-opts (table ;(kvs opts)))
+      (def build-opts (table #@(kvs opts)))
       (put build-opts :header (candidate :header))
       (put build-opts :latch (candidate :latch))
       (when (has-key? candidate :region-end)

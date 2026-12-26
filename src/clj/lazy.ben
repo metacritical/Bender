@@ -36,7 +36,7 @@
       (defn nat [n] (lazy-seq (cons n (nat (inc n)))))
   ``
   [& body]
-  ~(,lazy-seq-of (fn [] ,;body)))
+  ~(,lazy-seq-of (fn [] ,#@body)))
 
 (defn cons
   ``
@@ -147,7 +147,7 @@
 # ---- lazy versions of the sequence functions -------------------------------
 
 (defn- lseq-map [f x xs]
-  (def colls [x ;xs])
+  (def colls [x #@xs])
   (def n (length colls))
   (def ks (array/new-filled n))
   (def nks (array/new-filled n))
@@ -165,7 +165,7 @@
             (do (put nks i nk) (put vals i (in c nk))))))
       (if ended
         self
-        (let [r (f ;vals)]
+        (let [r (f #@vals)]
           (forv i 0 n (put ks i (in nks i)))
           r)))))
 

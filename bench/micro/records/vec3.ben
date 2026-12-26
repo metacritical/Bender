@@ -43,7 +43,7 @@
 
 (defn main [& argv]
   # The interpreter passes the script path first; an image does not.
-  (def args (if (string/has-suffix? ".ben" (get argv 0 "")) argv [nil ;argv]))
+  (def args (if (string/has-suffix? ".ben" (get argv 0 "")) argv [nil #@argv]))
   (def mode (keyword (get args 1 "record")))
   (def n (scan-number (get args 2 "3000000")))
   (def xyz
@@ -52,4 +52,4 @@
       :table (let [p (step-table @{:x 1 :y 2 :z 3} @{:x 0.5 :y -0.5 :z 0.25} n)] [(p :x) (p :y) (p :z)])
       :array (let [p (step-array @[1 2 3] @[0.5 -0.5 0.25] n)] [(p 0) (p 1) (p 2)])
       (error (string "unknown mode " mode))))
-  (print mode " " (string/format "%.12g %.12g %.12g" ;xyz)))
+  (print mode " " (string/format "%.12g %.12g %.12g" #@xyz)))

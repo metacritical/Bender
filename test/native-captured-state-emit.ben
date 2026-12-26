@@ -38,7 +38,7 @@
 # Names diagnose the match only; every child is selected by pattern? alone.
 (def path "bench/benchmarksgame/fasta.ben")
 (def forms (parse-all (slurp path)))
-(def thunk (compile (tuple/slice @['do ;forms] 0) (make-env) path))
+(def thunk (compile (tuple/slice @['do #@forms] 0) (make-env) path))
 (assert (= :function (type thunk)) (string "FASTA compile failed: " thunk))
 (def children ((disasm thunk) :defs))
 (def matches @[])

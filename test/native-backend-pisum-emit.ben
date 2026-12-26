@@ -27,7 +27,7 @@
 (def proof (p :proof))
 (def leaf (batch/emit d header))
 (def buffer @"")
-(defn out [& xs] (buffer/push-string buffer ;(map string xs) "\n"))
+(defn out [& xs] (buffer/push-string buffer #@(map string xs) "\n"))
 (out "/* AI-authored harness glue: canonical source and production strip proof. */")
 (out "#define PI_OBSERVE " (if observe 1 0))
 (out "enum { PI_SLOTS=" (d :slotcount) ", PI_HEADER=" header ", PI_LATCH=" latch
@@ -60,7 +60,7 @@
 (each [slot _] (c :guards) (out "st->n[" slot "]=v" slot "; st->tag[" slot "]=1;"))
 (out "return 1; }")
 (out "static void flush(Bender *s, const BenderNativeBackendState *st) {")
-(each slot (sort (array ;(c :modified)))
+(each slot (sort (array #@(c :modified)))
   (out "if (st->dirty[" slot "]) {")
   (out "switch (st->tag[" slot "]) {")
   (out "case 1: s[" slot "]=bender_wrap_number(st->n[" slot "]); break;")

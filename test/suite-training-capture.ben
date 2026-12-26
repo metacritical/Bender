@@ -9,7 +9,7 @@
     [(ml/residual residual z) z z])))
 (assert (deep= [0 1 2] (plan :feeds)))
 (assert (deep= [6 5 5] (plan :outputs)))
-(assert (deep= [:feed :feed :feed :linear :rmsnorm :relu :add] (tuple ;(map |($ :op) (plan :nodes)))))
+(assert (deep= [:feed :feed :feed :linear :rmsnorm :relu :add] (tuple #@(map |($ :op) (plan :nodes)))))
 (assert (deep= [2 5] (((plan :nodes) 6) :inputs)))
 (def called @[])
 (assert-error "invalid feeds rejected before invoking trace"

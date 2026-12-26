@@ -98,7 +98,7 @@
                   (array/push unit-import-files (found 0))))
               ([_] nil))
             (when (or (= head (quote import)) (= head (quote use)))
-              (def kargs (table ;(tuple/slice form 2)))
+              (def kargs (table #@(tuple/slice form 2)))
               (def as (get kargs :as))
               (def prefix (get kargs :prefix))
               (def only (get kargs :only))
@@ -269,7 +269,7 @@
   (put unit-forms f expanded)
   (put unit-envs f env)
   (defn compile-forms [fs]
-    (try (compile (tuple/slice @['do ;fs] 0) env f)
+    (try (compile (tuple/slice @['do #@fs] 0) env f)
       ([e] [:thrown e])))
   (def first-res (if sfm-gated (get sfm-info :thunk) (compile-forms program-forms)))
   (def res

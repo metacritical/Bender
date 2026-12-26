@@ -25,11 +25,11 @@
   (def [value receiver ix] (read :args))
   (def [test lhs pivot] (compare :args))
   (dec/check (and (= lhs value) (= 5 (length (distinct [receiver ix pivot value test])))
-                  (deep= (tuple ;(branch :args)) [test 3])
-                  (deep= (tuple ;(step :args)) [ix ix 1])
-                  (deep= (tuple ;(back :args)) [-4])) :scan-shape)
+                  (deep= (tuple #@(branch :args)) [test 3])
+                  (deep= (tuple #@(step :args)) [ix ix 1])
+                  (deep= (tuple #@(back :args)) [-4])) :scan-shape)
   (def slots-at-entry (struct receiver array-receiver ix index pivot finite value boxed test boxed))
-  (def compared (struct ;(kvs slots-at-entry) value finite test bool))
+  (def compared (struct #@(kvs slots-at-entry) value finite test bool))
   (def read-pc (read :pc))
   (def compare-pc (compare :pc))
   (def step-pc (step :pc))
@@ -37,7 +37,7 @@
   {:schema :typed-bytecode-array-scan-v1
    :header k :latch latch :exit (+ latch 1)
    :binding {:slotcount slots :flags (d :flags) :arity (d :arity)
-             :words (tuple ;(map |($ :word) rows))}
+             :words (tuple #@(map |($ :word) rows))}
    :slots {:receiver receiver :index ix :pivot pivot :element value :condition test}
    :locals {receiver :guarded-array ix :i64 pivot :f64 value :boxed test :bool}
    :entry {:observer-free true :fpcr 0

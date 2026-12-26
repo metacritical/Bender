@@ -2,7 +2,7 @@
 # bindings so existing programs and native images share one implementation.
 (defmacro- expose [& names]
   (def env (curenv))
-  ~(upscope ,;(map (fn [name]
+  ~(upscope ,#@(map (fn [name]
                      (def old (symbol "linalg/" name))
                      (def entry (get env old))
                      (assert entry (string "missing linalg binding " old))

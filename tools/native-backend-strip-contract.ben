@@ -18,8 +18,8 @@
     (def row (types/decode d pc))
     (def production ((r :decoded) pc))
     (types/require! (and (= (row :word) (production :word))
-                         (deep= (row :uses) (tuple ;(production :uses)))
-                         (deep= (row :defs) (tuple ;(production :defs)))) :strip-decode-mismatch)
+                         (deep= (row :uses) (tuple #@(production :uses)))
+                         (deep= (row :defs) (tuple #@(production :defs)))) :strip-decode-mismatch)
     # Strip admission already establishes a comparison, its exit branch,
     # straight-line body, and the unique latch; only the taken path reaches
     # the body. Keep selected constants out of this initial raw ABI.

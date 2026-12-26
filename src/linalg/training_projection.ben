@@ -4,7 +4,7 @@
   (assert (and (>= (length a) 2) (= (length w) 2)
                (= (get a (- (length a) 1)) (w 0)))
           "linear: incompatible activation and weight shapes")
-  (tuple ;(tuple/slice a 0 -2) (w 1)))
+  (tuple #@(tuple/slice a 0 -2) (w 1)))
 
 (defn- la-linear-flat [x]
   (def shape (x :shape))

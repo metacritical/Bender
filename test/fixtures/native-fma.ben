@@ -23,7 +23,7 @@
 (defn line [& xs] (print (string/join (map show xs) " ")))
 
 (defn outcome [f & args]
-  (try (f ;args)
+  (try (f #@args)
     ([e] [:error (string (peg/replace-all ~(* "0x" (some (range "09" "AF" "af"))) "0x?" (string e)))])))
 
 # --- kernels -------------------------------------------------------------

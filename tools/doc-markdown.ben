@@ -125,7 +125,7 @@
     (if (and (not (empty? ls)) (same? (first ls)))
       (let [e (item-end ls (indent (first ls)))]
         (collect (drop e ls)
-                 (array/push items [(item-text (first ls)) ;(dedent (tuple/slice ls 1 e))])))
+                 (array/push items [(item-text (first ls)) #@(dedent (tuple/slice ls 1 e))])))
       [items ls]))
   (collect lines @[]))
 
@@ -171,7 +171,7 @@
                            nested? (fn [b] (or (string/has-prefix? "<ul" b) (string/has-prefix? "<ol" b)))
                            tight? (and (string/has-prefix? "<p>" (first bs)) (all nested? (drop 1 bs)))]
                        (string "<li>"
-                               (string/join (if tight? [(string/slice (first bs) 3 -5) ;(drop 1 bs)] bs) "\n")
+                               (string/join (if tight? [(string/slice (first bs) 3 -5) #@(drop 1 bs)] bs) "\n")
                                "</li>")))]
             (go rest (array/push acc (string "<" tag ">\n" (string/join (map li items) "\n") "\n</" tag ">"))))
 
@@ -184,7 +184,7 @@
                   (if kind
                     # `> NOTE: text` renders as a callout box (NOTE, TIP or WARNING).
                     (string "<aside class=\"callout " (string/ascii-lower kind) "\">\n"
-                            (string/join (again [(string/trim rest-line) ;(drop 1 texts)]) "\n")
+                            (string/join (again [(string/trim rest-line) #@(drop 1 texts)]) "\n")
                             "\n</aside>")
                     (string "<blockquote>\n"
                             (string/join (again texts) "\n")

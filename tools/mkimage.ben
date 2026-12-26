@@ -91,7 +91,7 @@
           (do (def path (string (form 1)))
             (def modenv (require path))
             (when (or (= head (quote import)) (= head (quote use)))
-              (def kargs (table ;(tuple/slice form 2)))
+              (def kargs (table #@(tuple/slice form 2)))
               (def as (get kargs :as))
               (def prefix (get kargs :prefix))
               (def only (get kargs :only))
@@ -537,7 +537,7 @@
                                              (tuple 'quote 'ffi-alias-install))
                                       ':value)
                                k (entry :id))))))))
-  (set forms (tuple/slice @[;install-forms ;forms] 0))
+  (set forms (tuple/slice @[#@install-forms #@forms] 0))
   (eprint "mkimage: ffi aliases: " ninstalled " install form(s) prepended"))
 
 # Linked imported-module kernel install forms (see the manifest parse
@@ -558,7 +558,7 @@
           [(type x)]))
   (defn same-key-seq? [a b]
     (and (= (length a) (length b))
-         (all (fn [x y] (deep= (tuple ;x) (tuple ;y))) a b)))
+         (all (fn [x y] (deep= (tuple #@x) (tuple #@y))) a b)))
   (def by-name @{})
   (def indexed-fns @{})
   (eachp [_ menv] module/cache
@@ -588,7 +588,7 @@
                          (= (d :arity) (e :arity)) (= (d :min-arity) (e :arity))
                          (= (d :max-arity) (e :arity))
                          (not (d :vararg))
-                         (deep= (tuple ;(or (d :bytecode-words) [])) (tuple ;(e :words)))
+                         (deep= (tuple #@(or (d :bytecode-words) [])) (tuple #@(e :words)))
                          (same-key-seq? (map link-constant-key (or (d :constants) []))
                                         (e :constants))))
                   (or (get by-name nm) [])))
@@ -610,7 +610,7 @@
                 (tuple (tuple 'get (tuple 'get '(curenv) (tuple 'quote 'native-link-install))
                               ':value)
                        nil -1)))
-  (set forms (tuple/slice @[;link-forms ;forms] 0))
+  (set forms (tuple/slice @[#@link-forms #@forms] 0))
   (eprint "mkimage: native links: " nlinks " install form(s) prepended")
   (unless (empty? native-linked)
     (eprint "mkimage: native link installer sealed")))
@@ -627,7 +627,7 @@
                        (has-value? [:def :defn :var :varfn] (keyword (get f 0)))))
           forms)))
 (def forms2
-  (if has-main (array/push (array ;forms) '(setdyn :aot-main main)) forms))
+  (if has-main (array/push (array #@forms) '(setdyn :aot-main main)) forms))
 
 # One thunk for the whole file: correct cross-form refs, zero build-time run
 # (same-file macro definitions aside: see tools/aot-same-file-macros.ben).
@@ -640,7 +640,7 @@
 # run-context compiles each form AFTER the previous one ran. The one
 # do-form keeps cross-form refs as frame locals — marshal-safe.)
 (def program
-  (if sfm-gated ((sfm/fn-of 'wrap-program) forms2) (tuple/slice @['do ;forms2] 0)))
+  (if sfm-gated ((sfm/fn-of 'wrap-program) forms2) (tuple/slice @['do #@forms2] 0)))
 (def thunk
   (try (compile-program program env)
     ([err] (eprint srcpath ": compile error: " err) (os/exit 1))))

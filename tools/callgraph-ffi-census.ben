@@ -93,7 +93,7 @@
         (each a (tuple/slice expr 1)
           (def r (resolve a))
           (if (nil? r) (set ok false) (array/push parts r)))
-        (if ok (try (ffi/struct ;parts) ([_] nil)) nil))
+        (if ok (try (ffi/struct #@parts) ([_] nil)) nil))
       nil))
   resolve)
 

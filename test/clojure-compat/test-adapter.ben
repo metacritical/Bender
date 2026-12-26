@@ -1,0 +1,50 @@
+# AI-authored subset of clojure.test for the upstream .cljc pilot.
+# The test expressions themselves are compiled and evaluated by Bender.
+(defdyn *suite-context* "Counters and test registrations for one .cljc file.")
+(defdyn *testing-context* "Names of the current test and nested sections.")
+
+(defn- register [name run]
+  (array/push ((dyn *suite-context*) :tests) [name run]))
+
+(defn- section [name run]
+  (with-dyns [*testing-context* (tuple #@(dyn *testing-context* []) name)]
+    (run)))
+
+(defn- check [run form message]
+  (def counts (dyn *suite-context*))
+  (update counts :assertions inc)
+  (def [ok explanation]
+    (try (if (run) [true nil] [false "returned false or nil"])
+      ([err] [false err])))
+  (unless ok
+    (update counts :failures inc)
+    (eprintf "%s: %p%s (%v)" (string/join (map string (dyn *testing-context* [])) " / ")
+             form (if message (string " — " message) "") explanation))
+  ok)
+
+(defmacro deftest [name & body]
+  ~(,register (quote ,name) (fn [] ,#@body)))
+
+(defmacro testing [name & body]
+  ~(,section ,name (fn [] ,#@body)))
+
+(defmacro is [form &opt message]
+  ~(,check (fn [] ,form) (quote ,form) ,message))
+
+(defmacro are [bindings form & cases]
+  (def width (length bindings))
+  (assert (and (pos? width) (zero? (% (length cases) width))) "are expects complete argument rows")
+  (def rows @[])
+  (for row 0 (div (length cases) width)
+    (def let-bindings @[])
+    (for i 0 width
+      (array/push let-bindings (bindings i) (cases (+ (* row width) i))))
+    (array/push rows ~(let ,(tuple/brackets #@let-bindings)
+                        (,check (fn [] ,form) (quote ,form) nil))))
+  ~(do ,#@rows))
+
+(defmacro when-var-exists [name & body]
+  # A missing binding must never come back as a successful selected file.
+  (unless (get (curenv) name)
+    (errorf "upstream test requires unsupported binding %v" name))
+  ~(do ,#@body))

@@ -24,7 +24,7 @@
 (defn line [& xs] (print (string/join (map show xs) " ")))
 
 (defn outcome [f & args]
-  (try (f ;args)
+  (try (f #@args)
     ([e] [:error (string (peg/replace-all ~(* "0x" (some (range "09" "AF" "af"))) "0x?" (string e)))])))
 
 # --- kernels -------------------------------------------------------------
@@ -176,7 +176,7 @@
   # Wrong-typed arguments: the boxed path handles them.
   (def arr (map |(- (* $ 1.5) 9) (range 12)))
   (line :wrong-array (outcome axpy (array/new-filled 12 0) arr arr 2 12))
-  (line :wrong-tuple (outcome axpy (double-array 12) (tuple ;arr) (double-array arr) 2 12))
+  (line :wrong-tuple (outcome axpy (double-array 12) (tuple #@arr) (double-array arr) 2 12))
   (line :wrong-kind (outcome axpy (double-array 12) (float-array arr) (double-array arr) 2 12))
   (line :wrong-kind32 (outcome mul32 (float-array 12) (double-array arr) (float-array arr) 12))
   (line :wrong-int (outcome axpy (long-array 12) (double-array arr) (double-array arr) 2 12))

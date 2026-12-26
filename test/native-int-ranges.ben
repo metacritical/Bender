@@ -200,7 +200,7 @@
     (def xs (if (even? r) a b))
     (def vs (if (= 0 (% r 3)) va vb))
     (+= acc (g-step xs vs 4 (if (= 0 (% r 5)) 0.5 r))))
-  (show "repeat" acc [;a ;b])
+  (show "repeat" acc [#@a #@b])
   (show "repeat-buf" (guarded "repeat-buf" (fn [] (g-step a @"\x01\x02\x03\x04" 4 0))) a)
   (put va 2 :x)
   (show "repeat-type" (guarded "repeat-type" (fn [] (g-step a va 4 1))) a)

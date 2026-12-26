@@ -176,9 +176,9 @@
   {:key key :arity (key 3) :may (definition :may)
    :generic :retained :words-per-copy (definition :words)
    :planned-words (definition :planned-words) :planned-copies (definition :copies)
-   :refusals (tuple ;(sorted (keys (definition :refusals))))
+   :refusals (tuple #@(sorted (keys (definition :refusals))))
    :signatures
-   (tuple ;(seq [signature :in signatures]
+   (tuple #@(seq [signature :in signatures]
      (def support (signature :support))
      (def refusal (signature :planning-refusal))
      (def planned (and support (not refusal)))
@@ -186,7 +186,7 @@
       :support support :decision (if planned :potential-copy :generic)
       :reasons (cond planned [:hot-dominant-with-observed-alternative]
                      refusal [refusal]
-                     (tuple ;(sorted (keys (signature :refusals)))))}))})
+                     (tuple #@(sorted (keys (signature :refusals)))))}))})
 
 (defn census
   `Read one callgraph stdout capture and return a diagnostic copy census.`
@@ -201,7 +201,7 @@
    :refusals (if (empty? definitions) [:no-snapshots] [])
    :budget {:total-word-limit total-limit :per-definition-word-limit def-limit
             :per-definition-copy-limit copy-limit :planned-words words}
-   :definitions (tuple ;(map definition-report definitions))})
+   :definitions (tuple #@(map definition-report definitions))})
 
 (defn main [& args]
   (unless (<= 2 (length args) 4)
@@ -210,7 +210,7 @@
   (try
     (do
       (def limits (map |(or (scan-number $) :invalid) (tuple/slice args 2)))
-      (print (string/format "%j" (census (args 1) ;limits))))
+      (print (string/format "%j" (census (args 1) #@limits))))
     ([err]
       (eprint "sa-copy-census: " err)
       (os/exit 2))))

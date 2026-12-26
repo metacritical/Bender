@@ -49,7 +49,7 @@
 (defn build [source name opts logname]
   (def log (file/open (path logname) :w))
   (def status (os/execute ["./build/bender" "--aot" (path source) "--native"
-                          ;opts "-o" (path name)] :ep (merge @{} quiet-env {:out log :err log})))
+                          #@opts "-o" (path name)] :ep (merge @{} quiet-env {:out log :err log})))
   (file/close log)
   status)
 (defn sidecars [&opt key]

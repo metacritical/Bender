@@ -133,4 +133,4 @@
   (each row rows
     (unless (= :label (row 0))
       (array/push words (encode-op row labels (length words)))))
-  (tuple ;words))
+  (tuple #@words))

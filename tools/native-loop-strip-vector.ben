@@ -95,7 +95,7 @@
   (unless (and (= 'jmpno (jrow :op)) (= t ((jrow :args) 0))
                (> (+ h 1 ((jrow :args) 1)) l)) (error :header-exit))
   (def arow (rows (- l 1)))
-  (unless (and (= 'addim (arow :op)) (deep= (tuple ;(arow :args)) [iv iv 1])) (error :step))
+  (unless (and (= 'addim (arow :op)) (deep= (tuple #@(arow :args)) [iv iv 1])) (error :step))
   (unless (= 'jmp ((rows l) :op)) (error :latch))
   (def written (written-in rows h l))
   (if (and (= hop 'lt) (written bnd)) (error :bound-written))
@@ -145,7 +145,7 @@
   (if (empty? access) (error :no-access))
   (def wexpr @{})
   (eachp [_ [rc e mode]] access (if (= mode :write) (put wexpr rc e)))
-  (def exprs (sort (distinct (map (fn [[rc e _]] [rc ;e]) (values access)))))
+  (def exprs (sort (distinct (map (fn [[rc e _]] [rc #@e]) (values access)))))
   # A written receiver accessed through several index expressions (rows of
   # one matrix): the kernel runs only when the expressions' element ranges
   # [base, base+m) are pairwise disjoint (checked at run time, :disjoint),
@@ -181,13 +181,13 @@
 (defn- kname [p tag] (string "nxlv_" tag "_" (p :H)))
 (defn- v [slot] (string "v" slot))
 (defn- ptr [slot] (string "p" slot))
-(defn- expr-index [k rc e] (find-index |(deep= $ [rc ;e]) (k :exprs)))
+(defn- expr-index [k rc e] (find-index |(deep= $ [rc #@e]) (k :exprs)))
 (defn- slot-local [slot] (string "nxls_d" slot "_"))
 
 (defn emit-kernel
   "The outlined kernel and its probe (file scope, before the strip function)."
   [out0 p k tag]
-  (defn out [& xs] (out0 ;(map string xs)))
+  (defn out [& xs] (out0 #@(map string xs)))
   (def rows (p :rows))
   (def recv (p :receivers))
   (def params @["int64_t m" "int64_t j0" "double *loc" "const double *kc"])
@@ -256,7 +256,7 @@
 (defn emit-call
   "Kernel attempt at the start of an iteration (the strip's iter label)."
   [out0 p k tag]
-  (defn out [& xs] (out0 ;(map string xs)))
+  (defn out [& xs] (out0 #@(map string xs)))
   (def recv (p :receivers))
   (def f (kname p tag))
   (out "#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)")

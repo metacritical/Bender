@@ -18,7 +18,7 @@
         (def store (planner/member? '[put puti] op))
         (def immediate (planner/member? '[puti inim geti calli] op))
         (def expr (if immediate nil (expressions (a (if (= op 'put) 1 2)))))
-        (if expr (put accesses pc [(if store (a 0) (a 1)) ;expr]))))
+        (if expr (put accesses pc [(if store (a 0) (a 1)) #@expr]))))
     # Read sources before killing aliased destinations. Only exact integer
     # translations are propagated; products and loaded/non-affine indices die.
     (var expr nil)
@@ -38,7 +38,7 @@
     (each [pc access] (pairs accesses)
       (def base (access 1)) (def final (expressions base))
       (if (and final (= base (final 0)))
-        (put result pc [;(tuple ;access) (final 1) (or (margins base) 0)]))))
+        (put result pc [#@(tuple #@access) (final 1) (or (margins base) 0)]))))
   result)
 (defn emit [out proofs strips]
   (each [pc proof] (pairs proofs)

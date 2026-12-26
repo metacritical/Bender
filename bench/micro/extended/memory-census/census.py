@@ -46,7 +46,7 @@ FOOTER = '(os/exit (do (main) 0))\n'
 WRAPPER = '''(os/exit (do
   (main)
   (def census-gc (gcstats))
-  (eprint "GC_CENSUS" ;(mapcat (fn [k] [" " k "=" (census-gc k)])
+  (eprint "GC_CENSUS" #@(mapcat (fn [k] [" " k "=" (census-gc k)])
     [:majors :minors :fiber-minors :proc-collects :heap-bytes :heap-pages
      :slab-live-bytes :blocks :promoted-bytes :max-rss :pauses]))
   0))

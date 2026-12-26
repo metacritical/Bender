@@ -20,7 +20,7 @@
 (defn line [& xs] (print (string/join (map show xs) " ")))
 
 (defn outcome [f & args]
-  (try (f ;args) ([e] [:error (string e)])))
+  (try (f #@args) ([e] [:error (string e)])))
 
 (def nan (/ 0 0))
 (def inf (/ 1 0))

@@ -78,10 +78,10 @@
   (def many (seq [_ :range [0 33]] :int))
   (def most (seq [_ :range [0 32]] :int))
   (assert-error "33 ffi arguments rejected (:none)"
-                (ffi/signature :none :int ;many))
+                (ffi/signature :none :int #@many))
   (assert-error "33 ffi arguments rejected (:default)"
-                (ffi/signature :default :int ;many))
-  (def sig32 (ffi/signature :none [:int :int] ;most))
+                (ffi/signature :default :int #@many))
+  (def sig32 (ffi/signature :none [:int :int] #@most))
   (churn)
   (assert (= :core/ffi-signature (type sig32)) "32 ffi arguments accepted"))
 

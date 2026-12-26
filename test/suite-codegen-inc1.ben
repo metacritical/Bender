@@ -38,7 +38,7 @@
   "Run (f ;args) in a fresh fiber. Errors report the message plus the
   innermost bytecode frame's opcode at the faulting pc and its sourcemap."
   [f args]
-  (def fib (fiber/new (fn [] (f ;args)) :e))
+  (def fib (fiber/new (fn [] (f #@args)) :e))
   (def v (resume fib))
   (if (= :error (fiber/status fib))
     (let [frame (find |(get $ :pc) (debug/stack fib))
@@ -99,10 +99,10 @@
 (let [[n o] (both "(fn [x] [(nil? x) (not x)])")]
   (assert (deep= (ops n) (ops o)) "value-position nil?/not unchanged"))
 # Splice operands and bracket tuples are never lowered.
-(let [[n o] (both "(fn [xs] (if (nil? ;xs) :a :b))")]
-  (assert (deep= (ops n) (ops o)) "(nil? ;xs) unchanged"))
-(let [[n o] (both "(fn [xs] (if (= nil ;xs) :a :b))")]
-  (assert (deep= (ops n) (ops o)) "(= nil ;xs) unchanged"))
+(let [[n o] (both "(fn [xs] (if (nil? #@xs) :a :b))")]
+  (assert (deep= (ops n) (ops o)) "(nil? #@xs) unchanged"))
+(let [[n o] (both "(fn [xs] (if (= nil #@xs) :a :b))")]
+  (assert (deep= (ops n) (ops o)) "(= nil #@xs) unchanged"))
 (let [[n o] (both "(fn [x] (if [= nil x] :a :b))")]
   (assert (deep= (ops n) (ops o)) "bracket tuple unchanged"))
 

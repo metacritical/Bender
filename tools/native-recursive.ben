@@ -138,7 +138,7 @@
         (unless (num-like? k)
           (skip (string "slot " s " is " (or k :out-of-range) " at pc " pc ", not a number")))))
     (defn stop [pc st what]
-      (array/push stops {:pc pc :kind what :slots (tuple ;(st :slots))}))
+      (array/push stops {:pc pc :kind what :slots (tuple #@(st :slots))}))
     (defn branch [pc st off]
       (when (<= off 0) (stop pc st :edge))
       (flow (+ pc off) st))
@@ -248,12 +248,12 @@
                     (and (= want :num) (= k :i32)) nil
                     (and (= want :i32) (= k :num)) (array/push checks i)
                     (skip (string "argument " i " at pc " pc " is " k ", not " want))))
-                (array/push sites {:pc pc :op op :dest a :callee callee :args (tuple ;args)
+                (array/push sites {:pc pc :op op :dest a :callee callee :args (tuple #@args)
                                    # A capacity exit resumes at the first push. (false, not nil, marks "no
                                    # pushes pending": a nil struct value would vanish in merge.)
                                    :push-start (or (st :push-pc) pc)
-                                   :checks (tuple ;checks)
-                                   :slots (tuple ;(st :slots))})
+                                   :checks (tuple #@checks)
+                                   :slots (tuple #@(st :slots))})
                 (flow (+ pc 1) (merge (with-slot st a ret-kind) {:pending 0 :pushed @[] :push-pc false})))
             (= op 'put)
             (do (unless (arr-kind? (kind st a))
@@ -284,10 +284,10 @@
       (eachp [i k] (s :slots) (when (= k :mixed) (put shadow i true))))
     [:ok {:arity arity :slots nslots :sites sites :returns returns
           :stops stops :arrays (sorted (keys arrays)) :ret-kind ret-kind
-          :params (tuple ;params) :int-ops int-ops :int-uses int-uses
+          :params (tuple #@params) :int-ops int-ops :int-uses int-uses
           :shadow (sorted (keys shadow))
           :extended (not (and (empty? stops) (empty? arrays) (empty? shadow)))
-          :states (tuple ;(map |(if $ (tuple ;($ :slots)) nil) in))}]))
+          :states (tuple #@(map |(if $ (tuple #@($ :slots)) nil) in))}]))
 
 (defn analyze
   "Classify one disassembled definition (a `disasm` table). Returns

@@ -27,7 +27,8 @@ In the REPL: `(doc map)`, `(all-bindings)`. Source files use `.ben`.
 :k          # keyword
 ```
 
-`nil` and `false` are falsey. Strings are immutable bytes; `#` comments to end of line.
+`nil` and `false` are falsey. Strings are immutable bytes. `;` and `#` start line
+comments; `#@`, `#_`, and `#?` are reader prefixes.
 
 ### Look up and update
 
@@ -99,11 +100,13 @@ condition, and a call in tail position for recursion. No `recur` required.
 # => 7
 ```
 
-`'` quotes, `~` quasiquotes, `,` unquotes, and `;` splices. A backtick delimits a long string.
+`'` quotes, `~` quasiquotes, `,` unquotes, and `#@` splices. A backtick delimits
+a long string.
 
 ### Coming from Clojure?
 
-- `(deref a)`, not `@a`; `@` introduces mutable literals.
+- `@a` reads as `(deref a)`. `@[...]`, `@{...}`, and other mutable literals
+  still work; use `@ (expr)` to dereference the result of a call.
 - Tuples and structs are immutable but aren't persistent trees.
 - `(map f xs)` is eager for ordinary collections. For an always-lazy map,
   import `bender.clj.core` and use its `map`.

@@ -92,7 +92,7 @@
   (while (<= pc l)
     (def r (rows pc)) (def op (r :op)) (def a (r :args))
     (def inc (incoming pc)) (check inc :unreachable-region-pc)
-    (set state (merge @{} (inc :state))) (set polls (array ;(inc :polls)))
+    (set state (merge @{} (inc :state))) (set polls (array #@(inc :polls)))
     (put before pc (merge @{} state))
     (var result nil)
     (cond
@@ -121,19 +121,19 @@
       true (error (if (member? '[div divim divd] op) :division :unsupported-region-op)))
     (each s (r :defs) (check result :unknown-result) (put state s result) (put residents s true))
     (put after pc (merge @{} state))
-    (put failure pc {:resume pc :materialize (before pc) :polls-before (tuple ;(inc :polls))})
+    (put failure pc {:resume pc :materialize (before pc) :polls-before (tuple #@(inc :polls))})
     (if (= pc l) (array/push polls l))
     (each target (r :successors)
-      (cond (= target e) (put exits pc {:resume e :state (merge @{} state) :polls (tuple ;polls)})
+      (cond (= target e) (put exits pc {:resume e :state (merge @{} state) :polls (tuple #@polls)})
         (= pc l) nil
         true (do
           (def old (incoming target))
           (if old
-            (do (check (deep= (old :polls) (tuple ;polls)) :variable-poll-schedule)
+            (do (check (deep= (old :polls) (tuple #@polls)) :variable-poll-schedule)
               (def joined @{})
               (each [s t] (pairs state) (if (= t ((old :state) s)) (put joined s t)))
-              (put incoming target {:state joined :polls (tuple ;polls)}))
-            (put incoming target {:state (merge @{} state) :polls (tuple ;polls)})))))
+              (put incoming target {:state joined :polls (tuple #@polls)}))
+            (put incoming target {:state (merge @{} state) :polls (tuple #@polls)})))))
     (++ pc))
   # Close the loop: every entry assumption consumed before a local definition
   # must also hold on the latch edge. This intersection reaches its fixed point
@@ -149,11 +149,11 @@
   {:H h :L l :E e :entry-only h :entry-guards guards :receivers receivers
    :receiver-firewall receiver-firewall :call-stack-guard {:empty true :capacity 1 :frame-overflow true}
    :resident-types before :resident-after after :resident-initialized guards :dirty dirty
-   :normal-exits exits :failure-exits failure :poll-pcs (tuple ;polls) :p (length polls)
+   :normal-exits exits :failure-exits failure :poll-pcs (tuple #@polls) :p (length polls)
    :copies 2 :decoded-pcs (* 2 (+ 1 (- l h))) :decoded rows
    # Descriptor remains mutable: commit 2 MUST independently revalidate words
    # and descriptor fields before consuming this planning record.
-   :binding {:words (tuple ;(d :bytecode-words)) :descriptor d}})
+   :binding {:words (tuple #@(d :bytecode-words)) :descriptor d}})
 (defn analyze-1 [d executor-eligible &opt scalar]
   (if (not executor-eligible) {:ok false :reason :executor-ineligible :regions []}
     (attempt (fn []

@@ -117,7 +117,7 @@
               (def built
                 (body/build fname d (or (get call-map cid) @{})
                             (fn [tid]
-                              (def sub (body-for tid [;stack cid]))
+                              (def sub (body-for tid [#@stack cid]))
                               (when sub
                                 (put nested-hr 0 (max (nested-hr 0) (sub :headroom)))
                                 (put nested-depth 0 (max (nested-depth 0) (sub :depth))))
@@ -301,7 +301,7 @@
 # bit immediates with the VM's masked semantics under its operand guards.
 (defn emit-shape [id d]
   (def b @"")
-  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (defn out [& xs] (buffer/push-string b #@(map string xs)) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
   (def n (length (d :bytecode)))
   (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))

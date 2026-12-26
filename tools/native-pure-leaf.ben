@@ -49,7 +49,7 @@
   {:version 1 :id id :name (d :name) :source source :text (string text)
    :arity (d :arity) :min-arity (d :min-arity) :max-arity (d :max-arity)
    :slotcount (d :slotcount) :flags (d :flags)
-   :words (tuple ;(d :bytecode-words)) :sourcemap (tuple ;(d :sourcemap))})
+   :words (tuple #@(d :bytecode-words)) :sourcemap (tuple #@(d :sourcemap))})
 
 (defn matches? [entry d]
   (and (shape? d) (= (entry :name) (d :name)) (= (entry :source) (d :source))

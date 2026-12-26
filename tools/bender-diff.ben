@@ -35,7 +35,7 @@
 
 (defn run-to [bin bout berr pargs]
   (def out (file/open bout :w)) (def err (file/open berr :w))
-  (def code (os/execute [bin prog ;pargs] :p {:out out :err err}))
+  (def code (os/execute [bin prog #@pargs] :p {:out out :err err}))
   (:close out) (:close err)
   code)
 

@@ -7,11 +7,11 @@
              (= (d :arity) (d :min-arity) (d :max-arity))
              (not (d :vararg)) (not (d :structarg)) (not (d :namedargs)))
     (tuple (d :source) line (d :name) (d :arity) (d :slotcount)
-           (band (d :flags) 0x60000000) (tuple ;words))))
+           (band (d :flags) 0x60000000) (tuple #@words))))
 
 (defn- immutable-copy [value]
   (cond
-    (indexed? value) (tuple ;(map immutable-copy value))
+    (indexed? value) (tuple #@(map immutable-copy value))
     (table? value)
     (let [copy @{}]
       (eachp [k v] value (put copy k (immutable-copy v)))
@@ -45,5 +45,5 @@
                (= (info :source) (d :source)))
       (when-let [k (disassembly-key d)]
         (def rows (keep |(observation $ (d :arity)) (get index name [])))
-        (def snapshot {:key k :facts {:may (may id) :observed (tuple ;rows)}})
+        (def snapshot {:key k :facts {:may (may id) :observed (tuple #@rows)}})
         (print "facts-v1 " (string/format "%j" snapshot))))))

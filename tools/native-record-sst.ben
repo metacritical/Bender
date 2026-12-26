@@ -44,7 +44,7 @@
     (let [fact (when d (facts/record-site-types (st :ctor-sites) d pc slot))
           known (if fact (filter (fn [e] (has-value? (fact :keys) (e 0))) c) [])
           others (filter (fn [e] (not (has-value? known e))) c)
-          ordered [;known ;others]]
+          ordered [#@known #@others]]
       (if (<= (length ordered) max-candidates) ordered
         (unless (empty? known) known)))))
 

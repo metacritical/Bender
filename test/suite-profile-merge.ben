@@ -17,7 +17,7 @@
   [code (string (or data ""))])
 
 (defn- run-ok [& args]
-  (def [code _] (run-out ;args))
+  (def [code _] (run-out #@args))
   (zero? code))
 
 # ---- C2: merge tags provenance, concatenates deterministically ----

@@ -28,14 +28,15 @@
 
 (def- bender-tokens
   (peg/compile
-    ~{:comment (cmt (<- (* "#" (any (if-not "\n" 1)))) ,|(tuple :com $))
+    ~{:comment (cmt (<- (* (+ ";" (* "#" (not (set "@?_"))))
+                            (any (if-not (set "\r\n") 1)))) ,|(tuple :com $))
       :quoted (* "\"" (any (+ (* "\\" 1) (if-not (set "\"\\") 1))) (+ "\"" -1))
       :raw (drop (* (<- (some "`") :ticks)
                     (any (if-not (* (backmatch :ticks) (not "`")) 1))
                     (+ (backmatch :ticks) -1)))
       :string (cmt (<- (* (? "@") (+ :quoted :raw))) ,|(tuple :str $))
       :paren (cmt (<- (* (? "@") (set "()[]{}"))) ,|(tuple :paren $))
-      :reader (cmt (<- (set "';~,|")) ,|(tuple :op $))
+      :reader (cmt (<- (+ "#@" "#_" "#?@" "#?" (set "'~,|@"))) ,|(tuple :op $))
       :space (cmt (<- (some (set " \t\r\n"))) ,|(tuple :space $))
       :word (cmt (<- (some (if-not (set " \t\r\n()[]{}\"';~,|#`") 1))) ,|(tuple :word $))
       :other (cmt (<- 1) ,|(tuple :sym $))

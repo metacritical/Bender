@@ -239,7 +239,7 @@
                                 (string " && f->capacity - f->frame >= " stack-room " + BENDER_FRAME_SIZE")
                                 ""))
               (def c @"")
-              (defn out [& xs] (buffer/push-string c ;(map string xs)) (buffer/push-string c "\n"))
+              (defn out [& xs] (buffer/push-string c #@(map string xs)) (buffer/push-string c "\n"))
               (out "NX_TICK();")
               (out "/* AI-authored (S1-b) tail site: " cname " evaluated inline, returned from this frame. */")
               (out "{ Bender nxcallee_ = s[" (ins 1) "];")

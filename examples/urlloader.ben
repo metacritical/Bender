@@ -14,7 +14,7 @@
 (defn- load-url
   [url args]
   (def p (os/spawn ["curl" url "-s"] :p {:out :pipe}))
-  (def res (dofile (p :out) :source url ;args))
+  (def res (dofile (p :out) :source url #@args))
   (:wait p)
   res)
 

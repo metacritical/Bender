@@ -38,7 +38,7 @@
 (defn main [& args]
   (def command (get args 1 "input.txt"))
   (if (or (= command "train") (= command "eval") (= command "sample"))
-    (trainer/main ;args)
+    (trainer/main #@args)
     (do
       (def steps (trainer/positive-arg args 2 "1000"))
       (def count (trainer/positive-arg args 3 "1000"))

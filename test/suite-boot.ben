@@ -81,8 +81,8 @@
 
 # Add truthy? to core
 # ded08b6
-(assert (= true ;(map truthy? [0 "" true @{} {} [] '()])) "truthy values")
-(assert (= false ;(map truthy? [nil false])) "non-truthy values")
+(assert (= true #@(map truthy? [0 "" true @{} {} [] '()])) "truthy values")
+(assert (= false #@(map truthy? [nil false])) "non-truthy values")
 
 ## Polymorphic comparison -- Issue #272
 # 81d301a42
@@ -395,7 +395,7 @@
           (range 99)
           (sort (mapcat (fn [[x y z]] [z y x]) (partition 3 (range 99)))))
         "sort 5")
-(assert (<= ;(sort (map (fn [x] (math/random)) (range 1000)))) "sort 6")
+(assert (<= #@(sort (map (fn [x] (math/random)) (range 1000)))) "sort 6")
 
 # #1283
 (assert (deep=
@@ -469,7 +469,7 @@
 (assert (= [2 :a :b] (match [1 2 :a :b] [o & rest] rest)) "match 6")
 (assert (= [] (match @[:a] @[x & r] r :fallback)) "match 7")
 (assert (= :fallback (match @[1] @[x y & r] r :fallback)) "match 8")
-(assert (= [1 2 3 4] (match @[1 2 3 4] @[x y z & r] [x y z ;r] :fallback))
+(assert (= [1 2 3 4] (match @[1 2 3 4] @[x y z & r] [x y z #@r] :fallback))
         "match 9")
 
 # Test cases for #293
@@ -479,6 +479,9 @@
 (assert (= :yes (match [1 2 [1 2 3]] [_ a [_ _ _]] :yes :no))
         "match wildcard 3")
 (assert (= :yes (match [1 2 3] (_ (even? 2)) :yes :no)) "match wildcard 4")
+(let [pinned 2]
+  (assert (= :yes (match [1 2] [_ @pinned] :yes :no)) "match pinned symbol")
+  (assert (= :no (match [1 3] [_ @pinned] :yes :no)) "match rejects unequal pinned symbol"))
 (assert (= :yes (match {:a 1} {:a _} :yes :no)) "match wildcard 5")
 (assert (= false (match {:a 1 :b 2 :c 3}
                    {:a a :b _ :c _ :d _} :no
@@ -623,7 +626,7 @@
 (assert (= (|(+ $1 $1 $1 $1) 2 4) 16) "function shorthand 8")
 (assert (= (|(+ $0 $1 $3 $2 $6) 0 1 2 3 4 5 6) 12) "function shorthand 9")
 # 5f5147652
-(assert (= (|(+ $0 $99) ;(range 100)) 99) "function shorthand 10")
+(assert (= (|(+ $0 $99) #@(range 100)) 99) "function shorthand 10")
 
 # 655d4b3aa
 (defn idx= [x y] (= (tuple/slice x) (tuple/slice y)))
@@ -977,7 +980,7 @@
 (assert (deep= lints @[[:strict 1 2 "oops"]]) "maclintf 1")
 
 (def env (table/clone (curenv)))
-((compile '(defmacro foo [& body] (maclintf :strict "foo-oops") ~(do ,;body)) env :anonymous))
+((compile '(defmacro foo [& body] (maclintf :strict "foo-oops") ~(do ,#@body)) env :anonymous))
 ((compile '(defmacro bar [] (maclintf :strict "bar-oops")) env :anonymous))
 (def lints @[])
 # Compile (foo (bar)), but with explicit source map values
@@ -1023,7 +1026,7 @@
 # Regression #1330
 (defn regress-1330 [&]
   (def a [1 2 3])
-  (def b [;a])
+  (def b [#@a])
   (identity a))
 (assert (= [1 2 3] (regress-1330)) "regression 1330")
 

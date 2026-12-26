@@ -10,7 +10,7 @@
 (defn run [args]
   (def out (string root "/stdout"))
   (with [file (file/open out :w)]
-    (def status (os/execute [(dyn :executable) ;args] :ep (merge @{} child-env {:out file})))
+    (def status (os/execute [(dyn :executable) #@args] :ep (merge @{} child-env {:out file})))
     (assert (= 0 status) (string "subprocess succeeded: " args)))
   (string/trim (slurp out)))
 

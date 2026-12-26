@@ -5,7 +5,7 @@
 (defn descriptor [body &opt initial]
   (disasm (asm {:arity 2 :slotcount 10 :bytecode (tuple
     '(ldi 2 0) '(ldi 3 0) '(lt 4 3 0) (tuple 'jmpno 4 (+ 3 (length body)))
-    ;body '(addim 3 3 1) (tuple 'jmp (- (+ 3 (length body)))) '(ret 2))})))
+    #@body '(addim 3 3 1) (tuple 'jmp (- (+ 3 (length body)))) '(ret 2))})))
 (defn refusal [body reason]
   (def r (proof/prove (descriptor body) guards))
   (assert (= reason (r :refused)) (string reason " vs " (r :refused))))

@@ -37,8 +37,8 @@
           (errorf "multi-arity clause %v: only & is supported, not %v" params p))
         (unless open (++ min))))
     (def g (gensym))
-    (array/push defs ~(def ,g (fn ,;(if clause-name [clause-name] []) ,params
-                                ,;(if (> (length clause) 1) (tuple/slice clause 1) [nil]))))
+    (array/push defs ~(def ,g (fn ,#@(if clause-name [clause-name] []) ,params
+                                ,#@(if (> (length clause) 1) (tuple/slice clause 1) [nil]))))
     (if open
       (do
         (each v variadic
@@ -60,10 +60,10 @@
   (def table (seq [i :range [0 size]] (or (get fixed i) (best-variadic i))))
   (def overflow (if (empty? variadic) nil (get (first variadic) 1)))
   (def make ~(,fn/multi-make ,(if name (string name)) ,(string/join counts " or ")
-                             ,(tuple/brackets ;table) ,overflow))
+                             ,(tuple/brackets #@table) ,overflow))
   (if (symbol? name)
-    ~(do (var ,name :unused nil) ,;defs (set ,name ,make) ,name)
-    ~(do ,;defs ,make)))
+    ~(do (var ,name :unused nil) ,#@defs (set ,name ,make) ,name)
+    ~(do ,#@defs ,make)))
 
 # ---- definitions and binding forms -----------------------------------------
 
@@ -80,7 +80,7 @@
   [& names]
   # The compiler (specials_def.c) does the rest: it skips a name the scope
   # already binds and lets the first def in the same scope fill the var.
-  ~(upscope ,;(map (fn [n] ~(var ,n :declared nil)) names)))
+  ~(upscope ,#@(map (fn [n] ~(var ,n :declared nil)) names)))
 
 (defmacro letfn
   ``
@@ -90,9 +90,9 @@
   ``
   [specs & body]
   ~(do
-     ,;(map (fn [s] ~(var ,(get s 0) nil)) specs)
-     ,;(map (fn [s] ~(set ,(get s 0) (fn ,;s))) specs)
-     ,;body))
+     ,#@(map (fn [s] ~(var ,(get s 0) nil)) specs)
+     ,#@(map (fn [s] ~(set ,(get s 0) (fn ,#@s))) specs)
+     ,#@body))
 
 (defn- entries
   "The elements `doseq` walks: key/value pairs for a dictionary, else `coll` itself."
@@ -115,12 +115,12 @@
       (array/push head b (get bindings (+ i 1)))
       (array/push head b :in ~(,entries ,(get bindings (+ i 1)))))
     (+= i 2))
-  ~(loop ,(tuple/brackets ;head) ,;body))
+  ~(loop ,(tuple/brackets #@head) ,#@body))
 
 (defmacro dotimes
   "`(dotimes [i n] body...)` runs `body` with `i` bound to 0 up to n-1. Returns nil."
   [[i n] & body]
-  ~(for ,i 0 ,n ,;body))
+  ~(for ,i 0 ,n ,#@body))
 
 (defmacro if-some
   "Like `if-let`, but the test is `(not (nil? v))`, so false and 0 count as present."
@@ -136,7 +136,7 @@
   (def g (gensym))
   ~(do
      (def ,g ,expr)
-     (if (,nil? ,g) nil (do (def ,binding ,g) ,;body))))
+     (if (,nil? ,g) nil (do (def ,binding ,g) ,#@body))))
 
 # ---- conditional threading -------------------------------------------------
 
@@ -154,22 +154,22 @@
   "Thread `expr` through each `form` (as `->`) whose `test` is truthy: `(cond-> x test form ...)`."
   [expr & clauses]
   (def g (gensym))
-  ~(do (var ,g ,expr) ,;(thread-steps g clauses '-> false) ,g))
+  ~(do (var ,g ,expr) ,#@(thread-steps g clauses '-> false) ,g))
 
 (defmacro cond->>
   "Like `cond->`, threading as `->>`."
   [expr & clauses]
   (def g (gensym))
-  ~(do (var ,g ,expr) ,;(thread-steps g clauses '->> false) ,g))
+  ~(do (var ,g ,expr) ,#@(thread-steps g clauses '->> false) ,g))
 
 (defmacro some->
   "Thread `expr` through the forms as `->`, stopping and returning nil at the first nil."
   [expr & forms]
   (def g (gensym))
-  ~(do (var ,g ,expr) ,;(thread-steps g forms '-> true) ,g))
+  ~(do (var ,g ,expr) ,#@(thread-steps g forms '-> true) ,g))
 
 (defmacro some->>
   "Like `some->`, threading as `->>`."
   [expr & forms]
   (def g (gensym))
-  ~(do (var ,g ,expr) ,;(thread-steps g forms '->> true) ,g))
+  ~(do (var ,g ,expr) ,#@(thread-steps g forms '->> true) ,g))

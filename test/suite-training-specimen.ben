@@ -19,7 +19,7 @@
 (def logits (model-binding 'logits))
 (def objective (model-binding 'objective))
 
-(def tiny (struct ;(kvs (merge model-config {:layers 2 :width 4 :heads 2 :context 4 :mlp-width 3 :vocab-size 5}))))
+(def tiny (struct #@(kvs (merge model-config {:layers 2 :width 4 :heads 2 :context 4 :mlp-width 3 :vocab-size 5}))))
 
 # Spell out the expected topology; also use this constructor for nondestructive
 # one-leaf perturbations. Shapes derive from the same tiny config passed to the model.
@@ -51,11 +51,11 @@
     (struct? expected)
     (do (assert (and (struct? actual) (= (length expected) (length actual))) message)
         (eachp [key value] expected
-          (check-layout (get actual key) value dtype [;path key])))
+          (check-layout (get actual key) value dtype [#@path key])))
     (array? expected)
     (do (assert (and (array? actual) (= (length expected) (length actual))) message)
         (eachp [i value] expected
-          (check-layout (get actual i) value dtype [;path i])))
+          (check-layout (get actual i) value dtype [#@path i])))
     (assert (and (linalg/tensor? actual) (= :cpu (linalg/device actual))
                  (= dtype (linalg/dtype actual))
                  (deep= (linalg/shape expected) (linalg/shape actual))) message)))

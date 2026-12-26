@@ -14,7 +14,7 @@
     (assert (and (int? d) (<= 1 d (div mps-cap-max-elements count)))
             "MPS capture: invalid dimension or tensor exceeds byte bound")
     (set count (* count d)))
-  (tuple ;shape))
+  (tuple #@shape))
 
 (defn- mps-cap-f32? [x]
   (and (number? x) (<= (math/abs x) mps-cap-max-float)))
@@ -48,16 +48,16 @@
                       (assert (mps-cap-key? k) "MPS capture: nonportable parameter key")
                       [k (walk v (+ depth 1))])
             proto (struct/getproto x)]
-        [:struct (tuple ;entries) (when proto (walk proto (+ depth 1)))])
+        [:struct (tuple #@entries) (when proto (walk proto (+ depth 1)))])
       (indexed? x)
-      [(if (array? x) :array (tuple/type x)) (tuple ;(map |(walk $ (+ depth 1)) x))]
+      [(if (array? x) :array (tuple/type x)) (tuple #@(map |(walk $ (+ depth 1)) x))]
       (do
         (def id (length shapes))
         (array/push shapes (mps-cap-tensor-shape x))
         [:leaf id])))
   (def recipe (walk params 0))
   (assert (not (empty? shapes)) "MPS capture: expected at least one parameter")
-  [recipe (tuple ;shapes)])
+  [recipe (tuple #@shapes)])
 
 (defn- mps-cap-tree [recipe leaves]
   (defn walk [[tag body proto]]
@@ -65,10 +65,10 @@
       :leaf (leaves body)
       :struct (let [entries @[]]
                 (each [k sub] body (array/push entries k (walk sub)))
-                (struct/with-proto (when proto (walk proto)) ;entries))
+                (struct/with-proto (when proto (walk proto)) #@entries))
       :array (map walk body)
-      :brackets (tuple/brackets ;(map walk body))
-      (tuple ;(map walk body))))
+      :brackets (tuple/brackets #@(map walk body))
+      (tuple #@(map walk body))))
   (walk recipe))
 
 (defn- mps-cap-leaves [recipe tree mismatch]
@@ -142,7 +142,7 @@
     (assert (< (length rows) mps-cap-max-nodes) "MPS capture: node count exceeds bound")
     (def shape (mps-cap-shape shape))
     (def i (length rows))
-    (array/push rows [op shape dtype (tuple ;(map id args)) (or attrs [])])
+    (array/push rows [op shape dtype (tuple #@(map id args)) (or attrs [])])
     (def handle @{:shape shape :dtype dtype})
     (put ids handle i)
     handle)
@@ -154,7 +154,7 @@
   (def valid (emit :feed batch-shape :i32 []))
   (def c1 (emit :feed [] :f32 []))
   (def c2 (emit :feed [] :f32 []))
-  (def feed-ids (tuple ;(range (length rows))))
+  (def feed-ids (tuple #@(range (length rows))))
   # The update count is a host boundary, not a graph constant exposed to f.
   (def update-marker @{})
   (def symbolic-state {:params (mps-cap-tree recipe ps) :m (mps-cap-tree recipe ms)
@@ -175,7 +175,7 @@
     (def ws (f32-shape w))
     (def axis (- (length s) 1))
     (assert (and (>= axis 1) (= 2 (length ws)) (= (s axis) (ws 0))) "MPS capture: invalid linear shapes")
-    (out :linear (tuple ;(slice s 0 axis) (ws 1)) [x w]))
+    (out :linear (tuple #@(slice s 0 axis) (ws 1)) [x w]))
   (defn rmsnorm [x eps]
     (default eps 1e-5)
     (def s (f32-shape x))
@@ -269,7 +269,7 @@
        :cross-entropy cross-entropy
        :value-and-grad value-and-grad
        :adam-step adam-step
-       (errorf "MPS capture: unsupported operation %v" op)) ;args))
+       (errorf "MPS capture: unsupported operation %v" op)) #@args))
   (def result (with-dyns [:ml/mps-capture capture :linalg/lazy true] (f symbolic-state symbolic-batch)))
   (assert (and next-state (indexed? result) (= 2 (length result)) (= next-state (result 0))
                (dictionary? (result 1)) (= 1 (length (result 1))) (= loss ((result 1) :loss)))
@@ -277,9 +277,9 @@
   (eachp [i field] [:params :m :v]
     (same-leaves (next-state field) (next-columns i)))
   (assert (and token-vocab target-vocab) "MPS capture: expected token and target consumers")
-  {:version 1 :nodes (tuple ;rows) :feeds feed-ids
-   :outputs (tuple (id loss) ;(map id (next-columns 0)) ;(map id (next-columns 1)) ;(map id (next-columns 2)))
-   :gradients (tuple ;(map id gradients))
+  {:version 1 :nodes (tuple #@rows) :feeds feed-ids
+   :outputs (tuple (id loss) #@(map id (next-columns 0)) #@(map id (next-columns 1)) #@(map id (next-columns 2)))
+   :gradients (tuple #@(map id gradients))
    :state-recipe recipe :parameter-shapes shapes :batch-shape batch-shape
    :optimizer optimizer :vocab-sizes [token-vocab target-vocab]})
 

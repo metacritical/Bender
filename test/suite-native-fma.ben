@@ -45,7 +45,7 @@
                              "--no-jit" "-c" "-o" base] env (string arm "-aot")))
   (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log))
   (def [ccode _ cerr]
-    (sh-run [cc ;cflags "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
+    (sh-run [cc #@cflags "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
              (string base ".c") (string base "-native/native.c") "build/libbender.a"
              "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
             run-env (string arm "-cc")))
@@ -102,7 +102,7 @@
                          (string/split "\n" eon)))
   (assert (not (peg/find " interrupts=0" strip-axpyf)) (string "quantum expiry interrupted axpyf: " strip-axpyf))
   (def asm-path (string (on :base) ".s"))
-  (def [scode _ serr] (sh-run [cc ;cflags "-S" "-o" asm-path (string (on :base) "-native/native.c")] run-env "asm"))
+  (def [scode _ serr] (sh-run [cc #@cflags "-S" "-o" asm-path (string (on :base) "-native/native.c")] run-env "asm"))
   (assert (= 0 scode) (string "assembly emitted\n" serr))
   (def text (string (slurp asm-path)))
   (assert (string/find "fmla" text) "vector kernels use fused multiply-add (fmla)")

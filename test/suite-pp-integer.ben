@@ -29,7 +29,7 @@
 (assert (= "00000abc|0XABC|+7|0.50" (string/format "%08x|%#X|%+d|%.2f" 2748 2748 7 0.5)))
 (assert (= "d% 0" (string/format "d%% %d" 0)))
 (defn capture-error [fmt & args]
-  (try (string/format fmt ;args) ([msg] msg)))
+  (try (string/format fmt #@args) ([msg] msg)))
 (each [plain legacy v] [["%x" "%1x" -1] ["%d" "%1d" 1.25] ["%u" "%1u" "1"]]
   (assert (= (capture-error plain v) (capture-error legacy v))))
 (assert (= (capture-error "%d") "not enough values for format"))

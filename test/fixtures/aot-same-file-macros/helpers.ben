@@ -6,7 +6,7 @@
 (defn- square [x] (* x x))
 (defn sq-scaled [x] (* scale (square x)))
 (defmacro const-sq [x] (sq-scaled x))
-(defmacro sum-of [& xs] (+ ;(map sq-scaled xs)))
+(defmacro sum-of [& xs] (+ #@(map sq-scaled xs)))
 (defn kernel [n]
   (var acc 0)
   (for i 0 n (+= acc (+ i (const-sq 3))))

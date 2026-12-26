@@ -209,7 +209,7 @@
       (array/push eval-failed e)
       (do (array/push c-parts (e :code))
         (each combo (samples-for (e :pt))
-          (array/push calls {:e e :args (tuple ;combo) :fn fnval})))))
+          (array/push calls {:e e :args (tuple #@combo) :fn fnval})))))
   (each e eval-failed
     (print "native-skip " (e :id) " " (e :name) " oracle eval failed"))
   (when (empty? calls)
@@ -358,7 +358,7 @@
                                (do (put fresh (tuple :p ai) (fresh-ptr (= ai 1)))
                                  (get fresh (tuple :p ai))))
                            ai))))
-    (def v ((c :fn) ;coerced))
+    (def v ((c :fn) #@coerced))
     # array returns print canonically on both sides: [%.17g ...]
     # (numeric elements assumed -- the harness only feeds those)
     (array/push expected

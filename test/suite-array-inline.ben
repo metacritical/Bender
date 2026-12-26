@@ -48,7 +48,7 @@
   (assert (all |(= :x $) filled) (string "new-filled values " n))
   (def sliced (array/slice ref))
   (assert (deep= ref sliced) (string "slice " n))
-  (def from-tuple (array ;(tuple ;ref)))
+  (def from-tuple (array #@(tuple #@ref)))
   (assert (deep= ref from-tuple) (string "array from tuple " n))
   (assert (deep= ref (unmarshal (marshal ref))) (string "marshal " n))
   # Growth one element at a time across the inline limit.

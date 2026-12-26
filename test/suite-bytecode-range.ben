@@ -18,16 +18,16 @@
           (each [k v] (pairs value)
             (array/push kvs k (if (= k key) next v)))
           (unless (has-key? value key) (array/push kvs key next))
-          (struct ;kvs))
+          (struct #@kvs))
         (let [items @[]]
           (for i 0 (length value)
             (array/push items (if (= i key) next (get value i))))
-          (tuple ;items))))))
+          (tuple #@items))))))
 (defn without-key [value key]
   (def result @[])
   (each [k v] (pairs value)
     (unless (= k key) (array/push result k v)))
-  (struct ;result))
+  (struct #@result))
 (defn assembled [slots bc]
   (disasm (asm {:arity 2 :slotcount slots :bytecode bc})))
 (defn typed [d guards]
@@ -237,13 +237,13 @@
 (bad-field diamond dc dr [:proof :reachable] [0 1 2 3 4 6 7 8 9 10])
 
 # Candidate shape and work are bounded before recursion, even for cycles.
-(refused base c (table ;(kvs r)) "mutable candidate root is not canonical")
+(refused base c (table #@(kvs r)) "mutable candidate root is not canonical")
 (def cyclic @{})
 (put cyclic :proof cyclic)
 (refused base c cyclic "cyclic candidate root refuses without traversal")
 (bad-field base c r [:proof] cyclic)
 (bad-field base c r [:proof :reachable] (array/new-filled 10000 0))
-(bad-field base c r [:proof :reachable] (tuple ;(array/new-filled 10000 0)))
+(bad-field base c r [:proof :reachable] (tuple #@(array/new-filled 10000 0)))
 (each value [math/inf (- math/inf) math/nan 1.7976931348623157e308 -1 0.5]
   (bad-field base c r [:entry-guards 0 2] value)
   (bad-field base c r [:invariant 1 2] value))

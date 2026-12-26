@@ -33,7 +33,7 @@
 (assert (deep= @[1 2 3 4] (lanes-of targets)) "targets live on all four worker lanes")
 (assert (deep= @[1 2 3 4] (lanes-of victims)) "victims live on all four worker lanes")
 
-(def pool [;targets ;victims])
+(def pool [#@targets #@victims])
 (defn pick [] (pool (math/floor (* (length pool) (math/random)))))
 # A closure captures its whole enclosing frame, and a frame holding a
 # mutable value (seq's result array) pins the spawn to this VM. A function
@@ -42,7 +42,7 @@
   (proc/spawn (fn []
                 (each t picks (proc/send t :msg))
                 (ev/give done :s))))
-(def senders (seq [_ :range [0 400]] (sender (tuple ;(seq [_ :range [0 20]] (pick))))))
+(def senders (seq [_ :range [0 400]] (sender (tuple #@(seq [_ :range [0 20]] (pick))))))
 (assert (deep= @[1 2 3 4] (lanes-of senders)) "senders run on all four worker lanes")
 # Kill the victims from the main VM while the senders are still firing.
 (each v victims (proc/kill v :stress))

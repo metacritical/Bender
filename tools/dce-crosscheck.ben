@@ -40,7 +40,7 @@
 # string/format %j which round-trips Bender values back to readable
 # source text).
 (defn strip-forms [names]
-  (def nameset (table ;(mapcat (fn [n] [n true]) names)))
+  (def nameset (table #@(mapcat (fn [n] [n true]) names)))
   (def text (slurp orig-src))
   (def forms (parse-all text))
   (def kept (filter

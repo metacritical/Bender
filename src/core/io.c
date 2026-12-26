@@ -686,7 +686,7 @@ static Bender cfun_io_printf_impl(int32_t argc, Bender *argv, int newline,
 
 BENDER_CORE_FN(cfun_io_printf,
               "(printf fmt & xs)",
-              "Prints output formatted as if with `(string/format fmt ;xs)` to `(dyn :out stdout)` with a trailing newline.") {
+              "Prints output formatted as if with `(string/format fmt #@xs)` to `(dyn :out stdout)` with a trailing newline.") {
     return cfun_io_printf_impl(argc, argv, 1, "out", stdout);
 }
 
@@ -698,7 +698,7 @@ BENDER_CORE_FN(cfun_io_prinf,
 
 BENDER_CORE_FN(cfun_io_eprintf,
               "(eprintf fmt & xs)",
-              "Prints output formatted as if with `(string/format fmt ;xs)` to `(dyn :err stderr)` with a trailing newline.") {
+              "Prints output formatted as if with `(string/format fmt #@xs)` to `(dyn :err stderr)` with a trailing newline.") {
     return cfun_io_printf_impl(argc, argv, 1, "err", stderr);
 }
 

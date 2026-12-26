@@ -130,7 +130,7 @@
         </dict>
       </dict>
       <key>match</key>
-      <string>(#).*$</string>
+      <string>(;|#(?![@?_])).*$</string>
       <key>name</key>
       <string>comment.line.ben</string>
     </dict>
@@ -227,7 +227,7 @@
     <key>readermac</key>
     <dict>
       <key>match</key>
-      <string>[\'\~\;\,]</string>
+      <string>['~,]|#(?:@|_|[?]@?)|(?&lt;![.\w_!@\$%^&amp;?/&lt;&gt;*+=:-])@(?![({\["`])</string>
       <key>name</key>
       <string>punctuation.other.ben</string>
     </dict>

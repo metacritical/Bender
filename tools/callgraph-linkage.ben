@@ -95,8 +95,8 @@
                           # the definition's own compiled source string: the
                           # exact value mkimage reads back through disasm
                           :source (rd :source)
-                          :words (tuple ;(rd :bytecode-words))
-                          :constants (tuple ;(map link-constant-key (or (rd :constants) [])))})))
+                          :words (tuple #@(rd :bytecode-words))
+                          :constants (tuple #@(map link-constant-key (or (rd :constants) [])))})))
   (each l linked
     (def id (l :id))
     (def cn (l :cname))

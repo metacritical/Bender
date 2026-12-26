@@ -148,7 +148,7 @@
         b (B 3 4)
         n (N 1 2 3 4 5)
         c (C 1.5 :v)
-        big (Big ;(range 75))
+        big (Big #@(range 75))
         tv (tvec/new :f64 4)
         rng (math/rng 1)
         tab @{:x 10 :y 20}]
