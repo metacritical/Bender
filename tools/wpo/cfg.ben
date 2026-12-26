@@ -1,0 +1,210 @@
+# AI-authored diagnostic CFG on original VM PCs. Operand layouts follow
+# bender_instructions (src/core/bytecode.c); slot effects follow the VM handlers.
+(import ../bytecode-types :as types)
+
+(def- pc-budget 65536)
+(def- max-slots 0x1000000) # JINT_S addresses all 24 bits; no per-slot allocation.
+
+# Extensions to types/decode. Each row gives the mnemonic, encoded argument
+# widths (negative for signed), read/write operand positions, and any special
+# rule. ldc is here because the scalar decoder restricts constant *values*.
+(def- extensions
+  {1  ['err   [24]     [0]     []  :exit]
+   2  ['tchck [8 16]   [0]     []]
+   13 ['divf  [8 8 8]  [1 2]   [0]]
+   14 ['mod   [8 8 8]  [1 2]   [0]]
+   15 ['rem   [8 8 8]  [1 2]   [0]]
+   16 ['band  [8 8 8]  [1 2]   [0]]
+   17 ['bor   [8 8 8]  [1 2]   [0]]
+   18 ['bxor  [8 8 8]  [1 2]   [0]]
+   19 ['bnot  [8 16]   [1]     [0]]
+   20 ['sl    [8 8 8]  [1 2]   [0]]
+   21 ['slim  [8 8 -8] [1]     [0]]
+   22 ['sr    [8 8 8]  [1 2]   [0]]
+   23 ['srim  [8 8 -8] [1]     [0]]
+   24 ['sru   [8 8 8]  [1 2]   [0]]
+   25 ['sruim [8 8 8]  [1]     [0]]
+   37 ['eq    [8 8 8]  [1 2]   [0]]
+   38 ['eqim  [8 8 -8] [1]     [0]]
+   39 ['cmp   [8 8 8]  [1 2]   [0]]
+   44 ['ldc   [8 16]   []      [0] :constant-e]
+   45 ['ldu   [8 8 8]  []      [0] :env]
+   46 ['lds   [24]     []      [0]]
+   47 ['setu  [8 8 8]  [0]     []  :env]
+   48 ['clo   [8 16]   []      [0] :child]
+   49 ['push  [24]     [0]     []]
+   50 ['push2 [8 16]   [0 1]   []]
+   51 ['push3 [8 8 8]  [0 1 2] []]
+   52 ['pusha [24]     [0]     []]
+   53 ['call  [8 16]   [1]     [0]]
+   54 ['tcall [24]     [0]     []  :exit]
+   55 ['res   [8 8 8]  [1 2]   [0]]
+   56 ['sig   [8 8 8]  [1]     [0] :signal]
+   57 ['prop  [8 8 8]  [1 2]   [0]]
+   58 ['in    [8 8 8]  [1 2]   [0]]
+   59 ['get   [8 8 8]  [1 2]   [0]]
+   60 ['put   [8 8 8]  [0 1 2] []]
+   61 ['geti  [8 8 8]  [1]     [0]]
+   62 ['puti  [8 8 8]  [0 1]   []]
+   63 ['len   [8 16]   [1]     [0]]
+   64 ['mkarr [24]     []      [0]]
+   65 ['mkbuf [24]     []      [0]]
+   66 ['mkstr [24]     []      [0]]
+   67 ['mkstu [24]     []      [0]]
+   68 ['mktab [24]     []      [0]]
+   69 ['mktup [24]     []      [0]]
+   70 ['mkbtp [24]     []      [0]]
+   73 ['next  [8 8 8]  [1 2]   [0]]
+   74 ['neq   [8 8 8]  [1 2]   [0]]
+   75 ['neqim [8 8 -8] [1]     [0]]
+   76 ['cncl  [8 8 8]  [1 2]   [0]]
+   77 ['inim  [8 8 8]  [1]     [0]]
+   78 ['bandim [8 8 8] [1]     [0]]
+   79 ['borim [8 8 8]  [1]     [0]]
+   80 ['bxorim [8 8 8] [1]     [0]]
+   81 ['mkscr [8 16]   [1]     [0] :scratch]
+   82 ['callk [8 8 8]  [1]     [0] :constant-c]
+   83 ['calli [8 8 8]  [1]     [0]]
+   84 ['call1 [8 8 8]  [1 2]   [0]]
+   89 ['lazyp [8 16]   [1]     [0]]})
+
+(defn- pool [d key limit reason]
+  (def xs (get d key))
+  (if (nil? xs)
+    []
+    (do
+      (types/require! (indexed? xs) reason)
+      (types/require! (<= (length xs) limit) reason)
+      xs)))
+
+(defn- metadata [d]
+  (def constants (pool d :constants 65536 :constants))
+  (def children (pool d :defs 65536 :defs))
+  (def envs (pool d :environments 256 :environments))
+  (each inherit envs
+    (types/require! (or (= inherit -1) (types/natural? inherit 255))
+                    :environment-index))
+  (var env-budget 65536)
+  (each child children
+    (types/require! (dictionary? child) :def-shape)
+    (def inherited (get child :environments))
+    # disasm supplies the environment list even for a child with no captures.
+    (types/require! (indexed? inherited) :environments)
+    (types/require! (<= (length inherited) (min 256 env-budget)) :environment-budget)
+    (-= env-budget (length inherited))
+    (each inherit inherited
+      # Child code could otherwise read or change our local slots indirectly.
+      (types/require! (not= inherit -1) :captured-frame)
+      (types/require! (types/natural? inherit (- (length envs) 1)) :environment-index)))
+  {:constants (length constants) :children (length children) :envs (length envs)})
+
+(defn- decode-args [word widths]
+  (var remaining (math/floor (/ word 256)))
+  (def args @[])
+  (each width widths
+    (def span (math/pow 2 (math/abs width)))
+    (def bits (mod remaining span))
+    (array/push args (if (and (< width 0) (>= bits (/ span 2))) (- bits span) bits))
+    (set remaining (math/floor (/ remaining span))))
+  (tuple #@args))
+
+(defn- row [pc word op args uses defs may-defs successors]
+  {:pc pc :word word :op op :args args :uses uses :defs defs
+   :may-defs may-defs :successors successors})
+
+(defn- decode-extension [limits slots pc word ins rule]
+  (def [op widths reads writes special] rule)
+  (def args (decode-args word widths))
+  (types/require! (and (= (+ 1 (length args)) (length ins)) (= op (ins 0)))
+                  :raw-symbolic-mismatch)
+  (eachp [i arg] args
+    (types/require! (= arg (ins (+ 1 i))) :raw-symbolic-mismatch))
+  (def uses (tuple #@(map |(args $) reads)))
+  (var defs (tuple #@(map |(args $) writes)))
+  (def may-defs
+    (if (and (= special :scratch) (not= (args 0) (args 1))) [(args 1)] []))
+  (each slot uses (types/require! (< slot slots) :slot-bound))
+  (each slot defs (types/require! (< slot slots) :slot-bound))
+  (var successors (if (= special :exit) [] [(+ pc 1)]))
+  (case special
+    :constant-e (types/require! (< (args 1) (limits :constants)) :constant-bound)
+    :constant-c (types/require! (< (args 2) (limits :constants)) :constant-bound)
+    :env (types/require! (< (args 1) (limits :envs)) :environment-index)
+    :child (types/require! (< (args 1) (limits :children)) :def-index)
+    :signal
+    (do
+      (def sig-code (args 2))
+      (types/require! (<= sig-code 11) :signal-index) # USER7; USER8/9 are reserved.
+      # OK, ERROR and USER0..USER4 cannot resume. A resumed signal writes the
+      # resume value to A before executing the next original PC.
+      (when (or (<= sig-code 1) (<= 4 sig-code 8))
+        (set defs [])
+        (set successors [])))
+    nil)
+  (row pc word op args uses defs may-defs successors))
+
+(defn- decode [d limits pc word ins]
+  (types/require! (types/natural? word 4294967295) :raw-word)
+  (types/require! (< (mod word 256) 128) :breakpoint)
+  # Bound both the length and leaf types before calling the shared decoder.
+  (types/require! (and (indexed? ins) (<= 1 (length ins) 4)) :symbolic-instruction)
+  (types/require! (symbol? (ins 0)) :symbolic-instruction)
+  (for i 1 (length ins)
+    (types/require! (number? (ins i)) :symbolic-instruction))
+  (if-let [rule (extensions (mod word 128))]
+    (decode-extension limits (d :slotcount) pc word ins rule)
+    (do
+      (def scalar (types/decode d pc))
+      (def edges (scalar :successors))
+      (def successors
+        (if (and (= 2 (length edges)) (= ((edges 0) :pc) ((edges 1) :pc)))
+          [((edges 0) :pc)]
+          (tuple #@(map |($ :pc) edges))))
+      (row pc word (scalar :op) (scalar :args) (scalar :uses) (scalar :defs) [] successors))))
+
+(defn- reachability [rows]
+  (def flags (array/new-filled (length rows) false))
+  (def work @[0])
+  (put flags 0 true)
+  (var i 0)
+  (while (< i (length work))
+    (each succ ((rows (work i)) :successors)
+      (unless (flags succ)
+        (put flags succ true)
+        (array/push work succ)))
+    (++ i))
+  flags)
+
+(defn build
+  `Build an original-PC graph from one full disasm dictionary. Every row is
+  validated, even when unreachable. Uses preserve operand order and repeats;
+  defs are writes on continuation, and may-defs are conditional slot writes.
+  Edges are distinct, fallthrough first when present. Preds include edges
+  from unreachable instructions. The graph models only this frame's slots
+  and intra-function continuations, excluding heap and argument-stack effects.
+  Breakpoints and closures capturing this frame are unsupported.`
+  [d]
+  (types/require! (dictionary? d) :definition-shape)
+  (def words (d :bytecode-words))
+  (def code (d :bytecode))
+  (types/require! (and (indexed? words) (indexed? code)) :missing-bytecode)
+  (def n (length words))
+  (types/require! (<= 1 n pc-budget) :pc-budget)
+  (types/require! (= n (length code)) :word-count)
+  (def slots (d :slotcount))
+  (types/require! (types/natural? slots max-slots) :slot-budget)
+  (def limits (metadata d))
+  (def rows @[])
+  (def preds (array/new-filled n nil))
+  (for pc 0 n (put preds pc @[]))
+  (for pc 0 n
+    (def instruction (decode d limits pc (words pc) (code pc)))
+    (each succ (instruction :successors)
+      (types/require! (<= 0 succ (- n 1)) :successor-bound)
+      (array/push (preds succ) pc))
+    (array/push rows instruction))
+  # The VM's verifier accepts only these opcodes at the final physical PC.
+  (types/require! (get '{jmp true ret true retn true err true tcall true}
+                       ((rows (- n 1)) :op))
+                  :final-instruction)
+  {:rows rows :preds preds :reachable (reachability rows) :slotcount slots})
