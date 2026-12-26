@@ -36,13 +36,20 @@ Worker contract: `cfg/build d` returns `{:rows rows :preds preds :reachable flag
 
 Rerun from the checkout root on a native-executor host with the usual build dependencies and a host C compiler: `make -j4 all`, `make test-wpo-parity`, `make -j4 test`. The VM assertions are ordinary `make test` suites. Run `make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-native-commit-probe` separately for the C callback refusal check. Phase 0 qualification overlapped the older benchmark; do not use that timing run as a clean comparison.
 
-## Phase 2 — interprocedural effects (active)
+## Phase 2 — interprocedural effects (complete)
 
 - [x] A: `wpo/p2-effects` (`../bender-wpo-p2-effects`, `736fba3ce` → `1d3398a15`), clean and merged. `test/suite-wpo-effects.ben` passed 104/104. Reachable local effects include hidden callbacks and possible errors.
 - [x] B: `wpo/p2-targets` (`../bender-wpo-p2-targets`, `736fba3ce` → `aa3622180`), clean and merged. `test/suite-wpo-targets.ben` passed 16/16. Self and lexical child targets resolve through SSA moves and agreeing joins; upvalues and conflicting targets stay unknown.
 - [x] C: `wpo/p2-summaries` (`../bender-wpo-p2-summaries`, `736fba3ce` → `ec2ca5fe2`), clean and merged. `test/suite-wpo-summaries.ben` passed 34/34. Bounded reverse-edge propagation includes recursion and preserves known effects alongside `:unknown`.
 - [x] Coordinator: merged reviewed branches and composed per-unit reports including variadic packing callbacks. All 395 assertions across ten WPO suites passed. The FASTA and nbody-tvec diagnostic still leaves all explicit child call sites unresolved (including callable containers); both roots refuse captured frames. Measure progress against this in Phase 3. No code generation changes.
-- [ ] Integrated installation, parity, golden, upstream and full-suite gates.
+- [x] `b022907c5` passed installation, native parity, 542 golden cases against `736fba3ce`, 143 upstream assertions and `make -j6 -k test` (276 test files and 48 examples including the serial gate).
+
+## Phase 3 — constructor and binding provenance (active)
+
+- [ ] A: opt-in C compiler facts during the original compilation. Environment `:wpo-bindings` receives records in a caller-supplied array; no macro replay. Preserve lexical binding identity and mutation information, document any limits of PC mapping. No executable bytecode changes.
+- [ ] B: `provenance/analyze [d graph flow]` returns a dictionary from original PC to candidate vector kind (`:f64`, `:f32`, `:s32`) for callable-vector reads, length and stores via known constructor results, SSA moves and joins. Unknown/conflicting evidence stays absent.
+- [ ] C: `captures/index-unit [d]` maps lexical path tuples to dictionaries from original `ldu` PC to `{:owner path :slot slot :mutable boolean}`. Track environment forwarding and possible `setu` across siblings. This identifies storage, never a unique closure instance.
+- [ ] Coordinator: combine diagnostics, verify early facts against final code where possible, test real units and record coverage gaps. Keep uncertain facts out of native proofs. Review scoped branches, run integrated tests and close the provenance gate before loop optimizations.
 
 ## Pending, in order
 
