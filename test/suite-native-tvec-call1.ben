@@ -73,6 +73,24 @@
     (+= s (a 0)))
   s)
 
+# AI-authored (Track 4B): typed-slot outer accesses outside loop strips
+# (calli/call1/in/len/put) stay in the Tier-B executor without VM exits.
+(defn outer-tvec-ops [x s]
+  (var acc 0)
+  (for i 0 2
+    (def v0 (x 0))
+    (def vi (in s i))
+    (put x 1 (+ v0 vi (length s)))
+    (+= acc (x 1)))
+  acc)
+
+(defn outer-wrong-kind [x s]
+  (var acc 0)
+  (for i 0 2
+    (+= acc (x 0))
+    (+= acc (in s i)))
+  acc)
+
 (defn cap [f]
   (try [true (f)] ([err] [false (string err)])))
 
@@ -88,6 +106,9 @@
   (def fres (s32-flip q perm))
   (def pbuf (int-array [10]))
   (def pres (s32-puti pbuf))
+  (def o64 (double-array [2.5 0.0]))
+  (def o32 (int-array [3 7]))
+  (def ores (outer-tvec-ops o64 o32))
   # Verify fallback parity: wrong kind on polymorphic/typed fn, negative-zero index,
   # OOB, and invalid int32 stores into int-array.
   (def errs
@@ -96,12 +117,15 @@
      (cap |(dot-poly (int-array [1 2]) (int-array [3 4])))
      (cap |(s32-flip (int-array [1 2 3]) (int-array [0 1])))
      (cap |(s32-puti (int-array [2147483645])))
+     (cap |(outer-tvec-ops o64 (int-array [1])))
+     (cap |(outer-wrong-kind (double-array [1.0 2.0]) (int-array [1])))
+     (outer-wrong-kind (double-array [1.0 2.0]) (double-array [3.0 4.0]))
      (cap |(do (put pbuf 0 1.5) (pbuf 0)))
      (cap |(do (put pbuf 0 math/nan) (pbuf 0)))])
   # -0.0 index in call1
   (def zidx (int-array [99 100]))
   (def zval ((fn [v] (var s 0) (for i 0 1 (+= s (v -0.0))) s) zidx))
-  [dlen ddot dneg nres fres pres (pbuf 0) zval errs])
+  [dlen ddot dneg nres fres pres (pbuf 0) [ores (o64 1)] zval errs])
 
 (print "tvec-call1=" (string/format "%j" (run-all)))
 `)
@@ -125,10 +149,14 @@
         "TV_S32 typed loop strip emitted by default")
 (assert (not (nil? (string/find "nxls_tv_(" c-on)))
         "nxls_tv_ typed strip receivers emitted by default")
+(assert (not (nil? (string/find "nx_ttv_load(" c-on)))
+        "nx_ttv_load outer typed tvec reads emitted by default")
 (assert (nil? (string/find "TV_S32" c-off))
         "BENDER_NATIVE_TVEC_STRIP_EXTRA=0 omits TV_S32 strips")
 (assert (nil? (string/find "nxls_tv_(" c-off))
         "BENDER_NATIVE_TVEC_STRIP_EXTRA=0 omits call1/len typed strips")
+(assert (nil? (string/find "nx_ttv_load(" c-off))
+        "BENDER_NATIVE_TVEC_STRIP_EXTRA=0 omits outer typed tvec helpers")
 
 (defn run-capture [cmd e]
   (def p (os/spawn cmd :pe (merge @{} e {:out :pipe :err :pipe})))
@@ -171,12 +199,18 @@
   (def [len-ex len-row] (exits-of "len-inside-loop"))
   (def [dot-ex dot-row] (exits-of "dot-call1"))
   (def [nest-ex nest-row] (exits-of "global-nest"))
+  (def [flip-ex flip-row] (exits-of "s32-flip"))
+  (def [outer-ex outer-row] (exits-of "outer-tvec-ops"))
   # len-inside-loop runs 200 iterations of (length a) and (a i) inside its strip (only trailing ret exits, <= 1).
   (assert (<= len-ex 1) (string "len-inside-loop stayed in strip: " len-row))
   # dot-call1 runs twice: at most (length a) outside loop + trailing ret per call (0 loop-body exits).
   (assert (<= dot-ex 4) (string "dot-call1 stayed in strip: " dot-row))
   # global-nest stays in its typed nest strip with 0 loop-body exits.
-  (assert (<= nest-ex 4) (string "global-nest stayed native: " nest-row)))
+  (assert (<= nest-ex 4) (string "global-nest stayed native: " nest-row))
+  # s32-flip executes outer (q 0) via nx_ttv_load so only trailing ret exits (<= 2 across calls).
+  (assert (<= flip-ex 2) (string "s32-flip kept outer calli native: " flip-row))
+  # outer-tvec-ops keeps calli, in, len, and put native before hitting OOB errors cleanly.
+  (assert (<= outer-ex 3) (string "outer-tvec-ops kept outer accesses native: " outer-row)))
 
 (os/execute ["/bin/rm" "-rf" tmp-root] :p)
 (end-suite)

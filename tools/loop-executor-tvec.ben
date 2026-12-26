@@ -1,11 +1,92 @@
 # AI-authored default-off typed-vector access lowering; no raw locals escape.
 # Avoid gensym-producing macros even when disabled (golden identity).
 (def enabled (= "1" (os/getenv "BENDER_NATIVE_TVEC" "0")))
+(def typed-outer-enabled (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 (def reads @{'in true 'inim true 'get true 'geti true})
 (def writes @{'put true 'puti true})
 (def immediates @{'inim true 'geti true 'puti true})
 (def- source-file (dyn :current-file))
 (def- module-env (curenv))
+
+(def- typed-outer-forms '(
+(defn- read-shared [name]
+  (def path (with-dyns [:current-file source-file]
+              (module/expand-path (string "../src/core/" name) ":cur:/:all:")))
+  (try (slurp (string path))
+    ([_] (slurp (string (with-dyns [:current-file source-file]
+                          (module/expand-path name ":cur:/:all:")))))))
+
+(defn- typed-kind-c [kind]
+  (cond
+    (= kind :f64) "TV_F64"
+    (= kind :f32) "TV_F32"
+    (= kind :s32) "TV_S32"
+    nil))
+
+(defn slot-typed-kind [k slot]
+  (let [ts (dyn :native-typed-array-slots)
+        at (if ts (get ts k) nil)]
+    (if at (typed-kind-c (get at slot)) nil)))
+
+(defn typed-declarations [out]
+  (out "#ifndef NX_TVEC_TYPED_OUTER_SUPPORT\n#define NX_TVEC_TYPED_OUTER_SUPPORT")
+  (out (read-shared "tvec_layout.h"))
+  (out (string
+    "extern const BenderAbstractType bender_tvec_type;\n"
+    "static inline BenderTVec *nx_ttv_get(Bender x, uint8_t k) {\n"
+    "  if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;\n"
+    "  void *p = bender_unwrap_abstract(x);\n"
+    "  if (bender_abstract_type(p) != &bender_tvec_type) return 0;\n"
+    "  BenderTVec *v = (BenderTVec *)p;\n"
+    "  return v->kind == k ? v : 0;\n"
+    "}\n"
+    "static inline int nx_ttv_idx(BenderTVec *v, Bender key, int64_t *i) {\n"
+    "  if (!bender_checktype(key, BENDER_NUMBER)) return 0;\n"
+    "  double d = bender_unwrap_number(key);\n"
+    "  if (!bender_checkint64range(d) || d < 0 || d >= (double)v->length) return 0;\n"
+    "  *i = (int64_t)d;\n"
+    "  return 1;\n"
+    "}\n"
+    "static inline int nx_ttv_load(Bender x, uint8_t k, Bender key, Bender *out) {\n"
+    "  BenderTVec *v = nx_ttv_get(x, k); int64_t i;\n"
+    "  if (!v || !nx_ttv_idx(v, key, &i)) return 0;\n"
+    "  if (k == TV_F64) { *out = bender_wrap_number_safe(((const double *)v->data)[i]); return 1; }\n"
+    "  if (k == TV_F32) { *out = bender_wrap_number_safe((double)((const float *)v->data)[i]); return 1; }\n"
+    "  if (k == TV_S32) { *out = bender_wrap_number((double)((const int32_t *)v->data)[i]); return 1; }\n"
+    "  return 0;\n"
+    "}\n"
+    "static inline int nx_ttv_store(Bender x, uint8_t k, Bender key, Bender val) {\n"
+    "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n"
+    "  (void)x; (void)k; (void)key; (void)val; return 0;\n"
+    "#else\n"
+    "  BenderTVec *v = nx_ttv_get(x, k); int64_t i;\n"
+    "  if (!v || !nx_ttv_idx(v, key, &i) || !bender_checktype(val, BENDER_NUMBER)) return 0;\n"
+    "  double d = bender_unwrap_number(val);\n"
+    "  if (k == TV_F64) { ((double *)v->data)[i] = d; return 1; }\n"
+    "  if (k == TV_F32) { ((float *)v->data)[i] = (float)d; return 1; }\n"
+    "  if (k == TV_S32) {\n"
+    "    if (!(d >= -2147483648.0 && d <= 2147483647.0)) return 0;\n"
+    "    int32_t si = (int32_t)d;\n"
+    "    if ((double)si != d) return 0;\n"
+    "    ((int32_t *)v->data)[i] = si;\n"
+    "    return 1;\n"
+    "  }\n"
+    "  return 0;\n"
+    "#endif\n"
+    "}\n"
+    "static inline int nx_ttv_len(Bender x, uint8_t k, Bender *out) {\n"
+    "  BenderTVec *v = nx_ttv_get(x, k);\n"
+    "  if (!v || v->length > INT32_MAX) return 0;\n"
+    "  *out = bender_wrap_integer((int32_t)v->length);\n"
+    "  return 1;\n"
+    "}\n"
+    "#endif")))
+))
+
+(if (if enabled false typed-outer-enabled)
+  (do (var i 0)
+      (while (< i (length typed-outer-forms))
+        (eval (typed-outer-forms i) module-env) (set i (+ i 1)))))
 # Compile opt-in forms only when enabled: expanding each/try/with-dyns off-mode
 # would advance the process gensym counter and perturb unrelated golden output.
 (def- enabled-forms '(
@@ -65,17 +146,26 @@
       (while (< i (length enabled-forms))
         (eval (enabled-forms i) module-env) (set i (+ i 1)))))
 (defn declarations [out]
-  (if enabled (((module-env 'enabled-declarations) :value) out)))
+  (if enabled (((module-env 'enabled-declarations) :value) out)
+    (if (if typed-outer-enabled (not (nil? (dyn :native-typed-array-slots))) false)
+      (((module-env 'typed-declarations) :value) out))))
 (defn cache-plan [d]
   (if enabled (((module-env 'enabled-cache-plan) :value) d) @{}))
 (defn cache-declarations [out cache]
   (if enabled (((module-env 'enabled-cache-declarations) :value) out cache)))
 (defn finish [out]
   (if enabled (out "#undef NX_TVEC_PUT")))
-(defn callable [out k a argv0]
-  (if enabled (do
+(defn callable-cond [k callee-slot argv0 out-var]
+  (if enabled (string "tv_inline_get(nxcallee_, " argv0 ", &" out-var ")")
+    (if typed-outer-enabled
+      (let [tk (if (nil? callee-slot) nil (((module-env 'slot-typed-kind) :value) k callee-slot))]
+        (if tk (string "nx_ttv_load(nxcallee_, " tk ", " argv0 ", &" out-var ")") nil))
+      nil)))
+(defn callable [out k a argv0 &opt callee-slot]
+  (def cnd (callable-cond k callee-slot argv0 "nxtv_"))
+  (if cnd (do
     (out "  case BENDER_ABSTRACT: {")
-    (out "    Bender nxtv_; if (nxargc_ == 1 && tv_inline_get(nxcallee_, " argv0 ", &nxtv_)) {")
+    (out "    Bender nxtv_; if (nxargc_ == 1 && " cnd ") {")
     (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
     (out "      s[" (string a) "] = nxtv_; f->stacktop = f->stackstart; goto L" (string (+ k 1)) "; }")
     (out "    break; }"))))
@@ -96,4 +186,19 @@
       (if (writes op) (out "bender_native_set_pc(f, d->bytecode + " (string k) ");"))
       (out "if (" probe ") {")
       (if (writes op) nil (out "s[" (string a) "] = nxtv_;"))
-      (out "NX_TICK(); NX_RETIRE(" (string k) "); goto L" (string (+ k 1)) "; } }")))))
+      (out "NX_TICK(); NX_RETIRE(" (string k) "); goto L" (string (+ k 1)) "; } }")))
+    (if (if typed-outer-enabled (if (reads op) true (if (writes op) true (= op 'len))) false)
+      (let [tk (((module-env 'slot-typed-kind) :value) k (if (writes op) a c))]
+        (if tk (do
+          (def receiver (string "s[" (if (writes op) a c) "]"))
+          (def key (if (immediates op) (string "bender_wrap_integer(" z ")")
+                      (string "s[" (if (= op 'put) c z) "]")))
+          (def probe
+            (if (= op 'len) (string "nx_ttv_len(" receiver ", " tk ", &nxtv_)")
+              (if (writes op)
+                (string "nx_ttv_store(" receiver ", " tk ", " key ", s[" (if (= op 'put) z c) "])")
+                (string "nx_ttv_load(" receiver ", " tk ", " key ", &nxtv_)"))))
+          (out "{ Bender nxtv_; (void)nxtv_;")
+          (out "if (" probe ") {")
+          (if (writes op) nil (out "s[" (string a) "] = nxtv_;"))
+          (out "NX_TICK(); NX_RETIRE(" (string k) "); goto L" (string (+ k 1)) "; } }")))))))

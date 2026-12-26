@@ -113,25 +113,45 @@
       (if (= op 'call) true (if (get call-superops op) true false)))
     (if (= op 'call) true (if (get call-superops op) true false))))
 
+(def jmp-run (not= "0" (os/getenv "BENDER_NATIVE_JMP_RUN")))
+
 (defn native-run-lengths-s1a [bytecode receivers &opt sites conts]
   (def n (length bytecode))
   (def runs (array/new-filled n 0))
+  # AI-authored: unconditional `jmp` continues at its target rather than into an
+  # unrelated trailing `ret`, so continuation/inline loops ending in `jmp -k; ret`
+  # preserve their post-call entry bits. Pass 1 resolves forward jumps; Pass 2
+  # resolves backward jumps once header/body runs are known (no gensym macros).
+  (defn step [i use-jmp]
+    (def ins (bytecode i))
+    (def op (bc-compat/canonical-op (ins 0)))
+    (def next-r (if (= i (- n 1)) 0 (runs (+ i 1))))
+    (cond
+      (container-read-call? bytecode i receivers) (+ 1 next-r)
+      (stays-native-call? op i sites conts) (+ 1 next-r)
+      (if (get boundaries op) (not= op 'put) false) 0
+      (= op 'call) 0
+      (get call-superops op) 0
+      (= op 'ret) 0
+      (= op 'retn) 0
+      (if use-jmp (= op 'jmp) false)
+      (let [tgt (+ i (ins 1))]
+        (if (if (>= tgt 0) (< tgt n) false)
+          (if (if (> tgt i) true (= use-jmp :back))
+            (min n (+ 1 (runs tgt)))
+            1)
+          0))
+      (+ 1 next-r)))
   (var i (- n 1))
   (while (>= i 0)
-    (def op (bc-compat/canonical-op ((bytecode i) 0)))
-    (set (runs i) (cond
-                    (container-read-call? bytecode i receivers)
-                    (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
-                    (stays-native-call? op i sites conts)
-                    (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
-                    (if (get boundaries op) (not= op 'put) false) 0
-                    (= op 'call) 0
-                    (get call-superops op) 0
-                    (= op 'ret) 0
-                    (= op 'retn) 0
-                    (= i (- n 1)) 1
-                    (+ 1 (runs (+ i 1)))))
+    (set (runs i) (step i jmp-run))
     (-- i))
+  (if jmp-run
+    (do
+      (set i (- n 1))
+      (while (>= i 0)
+        (set (runs i) (step i :back))
+        (-- i))))
   runs)
 
 # Amortize native entry unless whole-definition validation is already small.

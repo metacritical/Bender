@@ -441,8 +441,9 @@
       (out "    }")
       (out "    break; }")
       (if (record-lower/enabled?)
-        (record-lower/callable out k a argv0 tvec-lower/enabled)
-        (tvec-lower/callable out k a argv0))
+        (record-lower/callable out k a argv0 tvec-lower/enabled
+                               (tvec-lower/callable-cond k c argv0 "nxrc_"))
+        (tvec-lower/callable out k a argv0 c))
       (out "  default: break;")
       (out "  }")
       (out "  if (nxfn_) {")
