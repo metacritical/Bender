@@ -22,6 +22,7 @@ test-wpo-stages: $(BENDER_TARGET)
 test-wpo-memory: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_memory.py test/fixtures/wpo-pgo-cycle.ben --out "$$(mktemp -d build/memory.XXXXXXXX)/runs" --repeats 1
 	$(PYTHON) -B bench/wpo_memory.py test/fixtures/wpo-pgo-cycle.ben --out "$$(mktemp -d build/memory.XXXXXXXX)/runs" --gc-pair --repeats 1
+	$(PYTHON) -B bench/wpo_memory.py test/fixtures/wpo-pgo-cycle.ben --out "$$(mktemp -d build/memory.XXXXXXXX)/runs" --jobs-pair --repeats 1
 
 .PHONY: test-wpo-compile-partition
 test-wpo-compile-partition: $(NATIVE_TEST_RUNTIME)

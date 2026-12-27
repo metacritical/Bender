@@ -273,6 +273,12 @@ cannot establish a WPO regression or identify the bottleneck.
         `make test-wpo-memory` and `python3 -B bench/wpo_memory.py /absolute/main.ben --gc-pair --repeats 2 --out ../wpo-runs/precc-pair`.
         Both arms use the current tools. Only the experimental arm sets
         `BENDER_AOT_PRE_CC_GC=1`; check `pre-cc-gc` time and group peak.
+        AI-run `a27931c7f` comparison (two builds per arm, identical native
+        trees): collection took 0.567 and 0.574 s. Mean wall time was
+        234.69 s off vs 232.16 s on; mean `wait4` peak 2.498 vs 2.689 GiB;
+        mean sampled group peak 2.437 vs 2.951 GiB. No observed memory
+        benefit; keep forced collection disabled. For the planner comparison
+        use `--jobs-pair` instead of `--gc-pair` with `--out ../wpo-runs/jobs-pair`.
     - [ ] Attribute peaks by stage and process. Track live and retained CFA
       tables, dominator buffers, generated C, GC and C compiler memory.
       Report simultaneous process-tree RSS separately from `wait4` peak RSS.
