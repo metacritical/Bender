@@ -72,3 +72,33 @@ eliminate checks or change execution.
 Run the AI-authored regression with `make all` and
 `./build/bender test/suite-wpo-early-capture.ben`; `make test` also discovers
 it.
+
+## Checking a capture against bytecode
+
+From the repository root after `make all`, run:
+
+```sh
+./build/bender -e '
+  (import ./tools/wpo/early-shadow :as shadow)
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile (parse "(fn [x y] (- x y))") env "sample.ben"))
+  (each row (shadow/inspect thunk sink)
+    (print (string/format "%j" row)))'
+```
+
+The wrapper creates a closure and is `:unmapped`. Its child at path `[0]`
+matches subtraction at PC 0 and return at PC 1 on the ordinary compiler.
+The comparator follows immutable reads to their parameter definitions,
+checks both operands in order against bytecode SSA, and checks the returned
+slot version. A return anchor at the end of the buffer can match only a
+reachable final `ret` with the expected operand. The semantic graph retains
+its original anchor.
+
+`:unsupported` means the compiler declined capture. `:invalid` means the
+independent verifier rejected the graph. `:unmapped` means a structurally
+valid graph has no confirmed correspondence under the current comparator;
+for example, two bytecode returns can implement one semantic join. `:matched`
+reports checked sites only. No report changes execution. Inspecting a thunk
+does not run it or expand macros again.
