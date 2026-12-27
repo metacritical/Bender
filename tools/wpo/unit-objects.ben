@@ -1,0 +1,77 @@
+# AI-authored C99 emission for separately compiled WPO units.
+(import ./unit-graph :as graph)
+(import ./unit-compile :as compiler)
+
+(def- preamble "#include \"unit-runtime.h\"\n\n")
+(def- hidden "__attribute__((visibility(\"hidden\"))) ")
+
+(defn- valid-prefix? [prefix]
+  (and (string? prefix)
+       (<= 1 (length prefix) 48)
+       (<= 97 (get prefix 0) 122)
+       (all |(or (<= 97 $ 122) (<= 48 $ 57) (= $ 95)) (string/bytes prefix))))
+
+(defn- line [out & parts]
+  (buffer/push-string out (string #@parts "\n")))
+
+(defn- emit-objects [manifest directory prefix]
+  (unless (valid-prefix? prefix) (error :invalid-prefix))
+  # These factory names are already defined by the required runtime or VM.
+  (when (has-value? ["units" "record" "record_native_ctor"] prefix)
+    (error :reserved-prefix))
+  (unless (and (string? directory) (not (empty? directory)) (not (string/find "\0" directory)))
+    (error :invalid-directory))
+  (def plan (graph/resolve manifest))
+  (unless (plan :ok) (error (plan :reason)))
+  (def units (plan :units))
+  (def namespace (string "bender_" prefix))
+  (def sources @[])
+  (def rows @[])
+  (def factory (buffer preamble))
+  (eachp [id unit] units
+    (def path (string directory "/" (unit :source)))
+    (def text (try (slurp path) ([_] (error :source-read))))
+    (def result (compiler/compile-unit text path (unit :aliases) (unit :exports)))
+    (unless (result :ok) (error (result :reason)))
+    (def image (result :image))
+    (def image-name (string namespace "_unit_" id "_image"))
+    (def imports-name (string namespace "_unit_" id "_imports"))
+    (def import-count (length (unit :edges)))
+    (def source (buffer preamble))
+    (line factory "extern " hidden "const unsigned char " image-name "[" (length image) "];")
+    (line source hidden "const unsigned char " image-name "[] = {")
+    (eachp [i byte] image
+      (when (and (pos? i) (zero? (% i 32))) (line source))
+      (buffer/push-string source (string byte ",")))
+    (line source "\n};")
+    (when (pos? import-count)
+      (line factory "extern " hidden "const BenderUnitImport " imports-name "[" import-count "];")
+      (line source hidden "const BenderUnitImport " imports-name "[] = {")
+      (each [dependency slot] (unit :edges) (line source "    {" dependency ", " slot "},"))
+      (line source "};"))
+    (array/push sources (string source))
+    (array/push rows
+      (string "    {" image-name ", sizeof(" image-name "), "
+              (if (zero? import-count) "NULL" imports-name)
+              ", " import-count ", " (length (unit :exports)) "},")))
+  (def specs (string namespace "_specs"))
+  (line factory "\nstatic const BenderUnitSpec " specs "[] = {")
+  (each row rows (line factory row))
+  (line factory "};")
+  (line factory "\n__attribute__((visibility(\"default\")))")
+  (line factory "BenderUnits *" namespace "_new(BenderTable *env) {")
+  (line factory "    return bender_units_new(env, " specs ", " (length units) ");")
+  (line factory "}")
+  {:ok true :sources (tuple #@sources) :factory (string factory)})
+
+(defn emit
+  ``Resolve a unit manifest and compile its initializers without running them.
+  Return {:ok true :sources <tuple of C strings in manifest order>
+  :factory <C string>}, or {:ok false :reason <keyword>}.
+  Validate an optional :entry without emitting a launcher. The prefix must
+  match [a-z][a-z0-9_]*, be at most 48 ASCII bytes, and avoid reserved runtime
+  factory names. Compile with unit-runtime.h and link with the unit runtime.
+  Only bender_<prefix>_new(BenderTable *env) has default visibility.``
+  [manifest directory prefix]
+  (try (emit-objects manifest directory prefix)
+    ([reason] {:ok false :reason (if (keyword? reason) reason :emission-error)})))

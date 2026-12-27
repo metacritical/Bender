@@ -1,0 +1,91 @@
+# AI-authored emitter and object compilation checks. Run from the checkout root
+# with `./build/bender test/suite-wpo-unit-objects.ben` (uses CC, default cc).
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/unit-objects :as objects)
+(start-suite)
+
+(def directory "test/fixtures/wpo-units")
+(defn fixture [name] (parse (slurp (string directory "/" name ".ben"))))
+(def application (fixture "manifest"))
+(def library (fixture "library"))
+(def root (fresh-root "bender-wpo-unit-objects"))
+(def cflags [(os/getenv "CC" "cc") "-std=c99" "-Wall" "-Wextra" "-Werror"
+             "-fPIC" "-fvisibility=hidden" "-Isrc/include" "-Isrc/conf" "-Itools/wpo"])
+
+(defn compile-sources [name result unit-count]
+  (def sources (result :sources))
+  (assert (and (result :ok) (tuple? sources) (= unit-count (length sources))
+               (string? (result :factory)))
+          (string name ": " unit-count " unit sources and a factory source"))
+  (eachp [id code] [#@sources (result :factory)]
+    (assert (and (string/has-prefix? "#include \"unit-runtime.h\"\n" code)
+                 (not (string/find "main(" code))
+                 (not (string/find "bender_units_call" code)))
+            (string name ": translation unit " id " has no launcher"))
+    (def stem (string root "/" name "-" id))
+    (def source (string stem ".c"))
+    (def object (string stem ".o"))
+    (spit source code)
+    (assert (= 0 (os/execute [#@cflags "-c" source "-o" object] :p))
+            (string name ": translation unit " id " compiles as C99"))
+    (os/rm source)
+    (os/rm object)))
+
+(def app-output (objects/emit application directory "app_2"))
+(compile-sources "app" app-output 4)
+(assert (= app-output (objects/emit (assoc application :entry nil) directory "app_2"))
+        "a validated entry does not change archive emission")
+(assert (string/find "__attribute__((visibility(\"default\")))\nBenderUnits *bender_app_2_new(BenderTable *env)"
+                     (app-output :factory))
+        "only the namespaced factory is public even under -fvisibility=hidden")
+(assert (string/find "return bender_units_new(env, bender_app_2_specs, 4);" (app-output :factory))
+        "factory calls the external runtime with four descriptors")
+(eachp [id imports] ["    {1, 0},\n    {2, 0}," "    {3, 0}," "    {3, 0}," nil]
+  (def code ((app-output :sources) id))
+  (assert (string/find (string "__attribute__((visibility(\"hidden\"))) const unsigned char "
+                              "bender_app_2_unit_" id "_image[]") code)
+          (string "unit " id " has its own namespaced hidden image"))
+  (assert (if imports
+            (string/find imports code)
+            (not (string/find "BenderUnitImport" code)))
+          (string "unit " id " has the expected import edges")))
+
+(def longest-prefix (string "a" (string/repeat "_" 46) "9"))
+(compile-sources "library" (objects/emit library directory longest-prefix) 1)
+(each prefix [nil 42 :app 'app @"app" "" "1app" "_app" "App" "aB" "a-b"
+              "a b" "a\0b" "a\nb" "a/b" "aé" "a;/*" (string longest-prefix "x")]
+  (assert (= {:ok false :reason :invalid-prefix} (objects/emit library directory prefix))
+          (string "reject prefix " (describe prefix))))
+(each prefix ["units" "record" "record_native_ctor"]
+  (assert (= {:ok false :reason :reserved-prefix} (objects/emit library directory prefix))
+          (string "reject factory collision for " prefix)))
+
+(each [manifest reason]
+  [[(assoc application :entry '[app unknown]) :missing-export]
+   [(assoc application :entry false) :entry]
+   [{:units [(first (application :units))]} :missing-unit]
+   ['{:units [{:name loop :source "absent.ben" :imports [[loop step retry]] :exports [step]}]}
+    :cycle]]
+  (assert (= {:ok false :reason reason} (objects/emit manifest directory "app"))
+          (string "reject invalid graph before compiling: " reason)))
+
+(def effectful
+  '{:units [{:name caller :source "call.ben" :imports [[callee value delayed]] :exports [observed]}
+            {:name callee :source "deferred.ben" :exports [unused value]}]})
+(def caller-path (string root "/call.ben"))
+(def callee-path (string root "/deferred.ben"))
+(assert (= {:ok false :reason :source-read} (objects/emit effectful root "lazy"))
+        "missing source fails without returning partial output")
+(spit caller-path "(error :must-not-execute)\n(def observed delayed)")
+(spit callee-path "(def unused 0)\n(def value (error :must-not-execute))")
+(def deferred (objects/emit effectful root "lazy"))
+(compile-sources "effectful" deferred 2)
+(assert (string/find "{1, 1}," ((deferred :sources) 0))
+        "import edges retain a nonzero export slot")
+(spit callee-path "(def value")
+(assert (= {:ok false :reason :parse-error} (objects/emit effectful root "lazy"))
+        "compiler failures retain their reason without returning partial output")
+(os/rm caller-path)
+(os/rm callee-path)
+(os/rmdir root)
+(end-suite)
