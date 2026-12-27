@@ -1,0 +1,154 @@
+# AI-authored native AOT object-plan regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/aot-compile-objects :as objects)
+(start-suite)
+
+(def common ["-fwrapv" "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
+             "-w" "-DBENDER_AOT_NATIVE_INIT"])
+(def includes ["-I" "repo with spaces/build" "-I" "repo with spaces/src/include"])
+(def launcher "app dir/image.c")
+(def native-source "app dir/image-native/native.c")
+(def part-source "app dir/image-native/part one.c")
+(def archive "repo with spaces/build/libbender.a")
+(def target "app dir/image")
+(def stage "stage dir")
+(def prefix ["cc" "-O3" #@common "-DBENDER_AOT_TRAINED=1" "-DBENDER_NATIVE_TELEMETRY=0"
+             "-DBENDER_AOT_SRC_HASH=\"123\"" "-DBENDER_AOT_PATH_TAG=\"456\"" #@includes])
+(def stock [#@prefix launcher native-source archive "-lm" "-lpthread" "-o" target])
+(def planned (objects/plan stock stage))
+(def jobs (get planned :tasks))
+(assert (= (get planned :target) target) "the original output target is recorded")
+(assert (= (get planned :output) "stage dir/image") "the link output is staged")
+(assert (deep= planned (objects/plan (array #@stock) "stage dir/"))
+        "indexed input and a trailing staging slash produce the same plan")
+(assert (deep= (map |($ :id) jobs) @["launcher" "native" "link"])
+        "tasks have deterministic IDs")
+(assert (deep= (get-in jobs [0 :argv]) [#@prefix "-c" launcher "-o" "stage dir/launcher.o"])
+        "the launcher sees the stock compile flags in order")
+(assert (deep= (get-in jobs [1 :argv]) [#@prefix "-c" native-source "-o" "stage dir/native.o"])
+        "the native body sees the same flags")
+(assert (and (empty? (get-in jobs [0 :deps])) (empty? (get-in jobs [1 :deps])))
+        "the object compiles are independent")
+(assert (deep= (get-in jobs [2 :deps]) @["launcher" "native"])
+        "link waits for both objects in source order")
+(assert (deep= (get-in jobs [2 :argv])
+          [#@prefix "stage dir/launcher.o" "stage dir/native.o" archive
+           "-lm" "-lpthread" "-o" "stage dir/image"])
+        "the link driver keeps archive and library positions")
+(assert (every? (map |(and (pos? ($ :cost)) (pos? ($ :memory))) jobs))
+        "all jobs have positive resource estimates")
+
+(def size-prefix ["cc" "-Oz" "-ffunction-sections" "-fdata-sections" #@common
+                  "-DBENDER_NO_PGO" #@includes])
+(def frameworks ["-framework" "Metal" "-framework" "Foundation"
+                 "-framework" "MetalPerformanceShaders"
+                 "-framework" "MetalPerformanceShadersGraph" "-framework" "IOSurface"])
+(def size-tail [archive #@frameworks "-Wl,-dead_strip" "-lm" "-lpthread"])
+(def pgo [#@size-prefix launcher native-source part-source #@size-tail
+          "-DBENDER_AOT_TRAINED=1" "-o" "app dir/image.pgo-tmp"])
+(def pgo-plan (objects/plan pgo stage))
+(def pgo-jobs (get pgo-plan :tasks))
+(assert (= (get pgo-plan :target) "app dir/image.pgo-tmp")
+        "the driver can publish to the PGO candidate for its parity gate")
+(assert (deep= (get-in pgo-jobs [2 :argv])
+          [#@size-prefix "-DBENDER_AOT_TRAINED=1" "-c" part-source "-o" "stage dir/native-2.o"])
+        "the extra native unit sees the late trained define")
+(assert (deep= (get-in pgo-jobs [3 :deps]) @["launcher" "native" "native-2"])
+        "each partition is a link dependency")
+(assert (deep= (get-in pgo-jobs [3 :argv])
+          [#@size-prefix "stage dir/launcher.o" "stage dir/native.o" "stage dir/native-2.o"
+           #@size-tail "-DBENDER_AOT_TRAINED=1" "-o" "stage dir/image"])
+        "the staged link preserves framework pairs, dead stripping and late PGO flags")
+(assert (objects/plan [#@size-prefix launcher native-source archive "-Wl,--gc-sections"
+                      "-lm" "-lpthread" "-o" "app dir/image.size-tmp"] stage)
+        "the Linux size build retains its separate output target")
+
+(defn replace-arg [argv idx & args]
+  [(splice (array/slice argv 0 idx)) #@args (splice (array/slice argv (+ idx 1)))])
+
+(def first-source (length prefix))
+(def archive-index (+ first-source 2))
+(each [why argv]
+      [["non-indexed" {:argv stock}]
+       ["non-string" (replace-arg stock 0 :cc)]
+       ["truncated" ["cc" "-O3"]]
+       ["compiler mode" (replace-arg stock 1 "-S")]
+       ["unsafe compiler flags" (replace-arg stock 2 "-save-temps")]
+       ["unpaired source tag" (replace-arg stock 11)]
+       ["unrelated include directory" (replace-arg stock 15 "foreign/include")]
+       ["response file" (replace-arg stock first-source "@inputs")]
+       ["embedded NUL" (replace-arg stock first-source (string launcher "\x00ignored"))]
+       ["missing native source" (replace-arg stock (+ first-source 1))]
+       ["foreign C source" (replace-arg stock archive-index "other.c" archive)]
+       ["duplicate native source" (replace-arg stock archive-index native-source archive)]
+       ["duplicate native partition" (replace-arg stock archive-index part-source part-source archive)]
+       ["parent traversal" (replace-arg stock archive-index "app dir/image-native/../other.c" archive)]
+       ["foreign runtime archive" (replace-arg stock archive-index "/foreign/libbender.a")]
+       ["arbitrary static library" (replace-arg stock archive-index archive "/foreign/extra.a")]
+       ["arbitrary linker flags" (replace-arg stock archive-index archive "-Wl,--as-needed")]
+       ["solo framework" (replace-arg stock archive-index archive "-framework" "IOSurface")]
+       ["arbitrary framework" (replace-arg stock archive-index archive "-framework" "AppKit")]
+       ["unexpected link output" (replace-arg stock (- (length stock) 1) "different-output")]
+       ["more than one output option" [#@stock "-o" target]]]
+  (assert (nil? (objects/plan argv stage)) (string "rejected: " why)))
+(each invalid-stage [nil "" "-stage" "@stage" "bad\x00path"]
+  (assert (nil? (objects/plan stock invalid-stage)) "an invalid staging argument falls back"))
+
+# Capture the actual stock argv so this check also detects driver drift.
+(when (has-value? [:macos :linux] (os/which))
+  (def root (scratch-dir (string (os/getenv "TMPDIR" "/tmp") "/bender-object-plan")))
+  (def wrapper (string root "/record cc"))
+  (def image (string root "/stock image"))
+  (def record (string root "/argv"))
+  (def fixture "test/fixtures/wpo-vector.ben")
+  (def bender (dyn :executable))
+  (def env (merge @{} (os/environ)
+                  {"BENDER_AOT_JOBS" "1" "BENDER_NO_PROFILE" "1" "BENDER_JIT" "off"}))
+  (spit wrapper ``
+#!/bin/sh
+for arg do
+  if [ "$arg" = "$BENDER_OBJECT_TEST_LAUNCHER" ]; then
+    printf '%s\0' "$BENDER_OBJECT_TEST_CC" "$@" > "$BENDER_OBJECT_TEST_ARGV" || exit 1
+    break
+  fi
+done
+exec "$BENDER_OBJECT_TEST_CC" "$@"
+``)
+  (os/chmod wrapper 8r700)
+  (def recorder-env
+    (merge @{} env {"CC" wrapper "BENDER_OBJECT_TEST_ARGV" record
+                    "BENDER_OBJECT_TEST_CC" (os/getenv "CC" "cc")
+                    "BENDER_OBJECT_TEST_LAUNCHER" (string image ".c")}))
+  (defn run [argv &opt child-env]
+    (def stdout-path (string root "/stdout"))
+    (def stderr-path (string root "/stderr"))
+    (def status
+      (with [out (file/open stdout-path :w)]
+        (with [err (file/open stderr-path :w)]
+          (os/execute argv :ep (merge @{} (or child-env env) {:out out :err err})))))
+    [status (string (slurp stdout-path)) (string (slurp stderr-path))])
+  (def build (run [bender "--aot" fixture "--native" "--no-auto-pgo" "--no-jit" "-o" image]
+                  recorder-env))
+  (when (assert (= 0 (build 0)) (string "stock native AOT build succeeds\n" (build 1) (build 2)))
+    (def stock-run (run [image]))
+    (assert (and (= 0 (stock-run 0)) (deep= stock-run (run [bender fixture])))
+            "stock native executable and VM agree on status, stdout and stderr")
+    (def real-stage (string root "/objects"))
+    (os/mkdir real-stage)
+    (def argv (array/slice (string/split "\x00" (slurp record)) 0 -2))
+    (def plan (objects/plan argv real-stage))
+    (assert plan "the recorded stock command is supported")
+    (when plan
+      # Compiling in reverse order demonstrates the object jobs are independent.
+      (def tasks (plan :tasks))
+      (spit image "keep the target until publication")
+      (each index [1 0 2]
+        (def task (tasks index))
+        (assert (= 0 (os/execute (task :argv) :ep env))
+                (string "real compiler succeeds for " (task :id))))
+      (assert (= "keep the target until publication" (string (slurp image)))
+              "compilation and linking leave the existing target alone")
+      (assert (deep= stock-run (run [(plan :output)]))
+              "split native executable matches the stock executable"))))
+
+(end-suite)
