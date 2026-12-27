@@ -1,0 +1,151 @@
+# AI-authored regressions for shadow SSA inlining.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-inline :as inliner)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn capture [source]
+  (def env (make-env))
+  (def graphs @[])
+  (put env :wpo-ssa graphs)
+  (def thunk (compile (parse source) env "inline.ben"))
+  (def solution (inference/analyze graphs))
+  (assert (solution :ok) "Phase 12 solved the captured graph tree")
+  [thunk graphs solution])
+
+(defn sites [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn result-fact [solution graph row]
+  ((solution :facts) [(graph :path) (row :id)]))
+
+(defn coordinates [row]
+  [(row :pc) (row :line) (row :column)])
+
+(defn reinfer [batch]
+  (each graph batch
+    (unless (graph :refusal)
+      (assert ((verifier/verify graph) :ok) "the rewritten graph verifies")))
+  (def solution (inference/analyze batch))
+  (assert (solution :ok) "the rewritten batch can be inferred afresh")
+  solution)
+
+(def [thunk graphs solved] (capture `(do (def f (fn [x] (+ x x))) (f 3))`))
+(def original (graphs 0))
+(def leaf (graphs 1))
+(def call (first (sites original :call)))
+(def key [[] (call :id)])
+(assert (deep= @[key] (inliner/candidates graphs solved)) "the lexical call is eligible")
+(def selected @{})
+(put selected key true)
+(def edited (inliner/rewrite graphs solved selected))
+(assert (and (edited :ok) (= 1 (edited :count))) "the selected site is inlined")
+(def batch (edited :batch))
+(def root (batch 0))
+(def root-rows (root :values))
+(def copy (filter |($ :inline-path) root-rows))
+(def bridge (find |(and (not ($ :inline-path)) (= key ($ :call-site))) root-rows))
+(def solved-copy (reinfer batch))
+(assert (= 6 (thunk) ((result-fact solved-copy root bridge) :literal))
+        "the rewritten return agrees with the reference VM")
+(assert (= [(bridge :id)] ((first (sites root :return)) :args)) "return uses the replacement ID")
+(assert (= (coordinates call) (coordinates bridge)) "the original call anchor is kept")
+(assert (deep= (slice (original :values) 0 (call :id)) (slice root-rows 0 (call :id)))
+        "callee and argument evaluations are preserved at the original sites")
+(assert (and (= :call (call :op)) (empty? (sites root :call)) (= leaf (batch 1)))
+        "only the copied caller changed")
+(assert (= (length (leaf :values)) (length copy)) "every callee row keeps an origin")
+(eachp [index row] copy
+  (assert (= [[0] index key (coordinates ((leaf :values) index))]
+             [(row :inline-path) (row :inline-id) (row :call-site) (coordinates row)])
+          "callee coordinates belong to a specific original row and call site")
+  (assert (nil? (row :binding)) "inlined rows introduce no binding identities"))
+
+(def [choose split split-solved]
+  (capture `(fn [choose]
+              (do (def f (fn [x] (do (def square (* x x)) (+ square x))))
+                  (if choose (f 3) (f 4))))`))
+(def caller (split 1))
+(def calls (sites caller :call))
+(def split-keys (inliner/candidates split split-solved))
+(assert (deep= split-keys (map |[[0] ($ :id)] calls)) "both branch call sites are eligible")
+(def chosen @{})
+(put chosen (first split-keys) true)
+(def one (inliner/rewrite split split-solved chosen))
+(assert (and (= 1 (one :count)) (= 1 (length (sites ((one :batch) 1) :call))))
+        "only the chosen site is changed")
+(def one-solved (reinfer (one :batch)))
+(assert (= [[0 0]] (tuple #@(values (one-solved :targets))))
+        "the unselected call still resolves after ID remapping")
+(put chosen (last split-keys) true)
+(def both (inliner/rewrite split split-solved chosen))
+(assert (and (both :ok) (= 2 (both :count))) "both distinct contexts are inlined")
+(def both-solved (reinfer (both :batch)))
+(def updated ((both :batch) 1))
+(def phi (first (sites updated :phi)))
+(def branch-results (map (updated :values) (phi :args)))
+(assert (= ((first (sites caller :phi)) :preds) (phi :preds)) "inline leaves do not change CFG edges")
+(assert (deep= split-keys (map |($ :call-site) branch-results)) "phi tracks the two original sites")
+(def choose-fn (choose))
+(assert (deep= @[(choose-fn true) (choose-fn false)]
+               (map |((result-fact both-solved updated $) :literal) branch-results))
+        "the two copied bodies infer 12 and 20 independently")
+(assert (all |(or (not ($ :inline-path)) (nil? ($ :binding))) (updated :values))
+        "the two copies also have no cloned local declarations")
+
+(def [with-effects effect-graphs effect-solved]
+  (capture `(do (def g (fn [] (do (def helper (fn [] 0)) (helper) 8)))
+                (def f (fn [x y] (- x y)))
+                (f (g) 3))`))
+(def effect-root (effect-graphs 0))
+(def [argument outer] (sites effect-root :call))
+(def argument-key [[] (argument :id)])
+(def outer-key [[] (outer :id)])
+(def effect-keys (inliner/candidates effect-graphs effect-solved))
+(assert (and (has-value? effect-keys outer-key) (not (has-value? effect-keys argument-key)))
+        "the numeric leaf is eligible while its allocating argument call is not")
+(def effect-copy (inliner/rewrite effect-graphs effect-solved {outer-key true}))
+(def effect-updated ((effect-copy :batch) 0))
+(def effect-report (reinfer (effect-copy :batch)))
+(assert (deep= @[argument] (sites effect-updated :call))
+        "the existing argument call is still evaluated exactly once at its original site")
+(def effect-return (first (sites effect-updated :return)))
+(assert (= 5 (with-effects) ((result-fact effect-report effect-updated effect-return) :literal))
+        "positional substitution preserves operand order across the effectful evaluation")
+
+(put chosen [[0] 65536] true)
+(def bad-selection (inliner/rewrite split split-solved chosen))
+(assert (= {:ok false :reason :invalid-selection} bad-selection)
+        "an invalid requested site refuses the whole rewrite")
+(assert (= 2 (length (sites caller :call))) "no partial edit of the source graph")
+
+(each [source message]
+  [[`(fn [f] (f 3))` "opaque calls are never inlined"]
+   [`(do (def f (fn [x] (+ x x))) (f :unknown))` "potential overloads are never inlined"]
+   [`(do (def y 2) (def f (fn [x] (+ x y))) (f 3))` "capture reads are never imported"]
+   [`(do (def f (fn [x] (if (< x 1) 1 2))) (f 3))` "multi-block callees are unsupported"]
+   [`(do (def f (fn [x &opt y] (+ x x))) (f 3))` "argument packing is unsupported"]
+   [`(do (def f (fn self [x] (if (< x 1) 1 (self (- x 1))))) (f 3))` "recursive calls are ineligible"]]
+  (def [_ negative solution] (capture source))
+  (assert (empty? (inliner/candidates negative solution)) message))
+
+(var big-body "x")
+(repeat 12 (set big-body (string "(+ 1 " big-body ")")))
+(def [_ big big-solved] (capture (string "(do (def f (fn [x] " big-body ")) (f 3))")))
+(assert (empty? (inliner/candidates big big-solved)) "an oversized leaf is ineligible")
+
+(def [_ many many-solved]
+  (capture (string "(do (def f (fn [x] (+ x x))) (def arg 3)"
+                   (string/repeat "(f arg)" 180) ")")))
+(def many-keys (inliner/candidates many many-solved))
+(assert (= 180 (length many-keys)) "each call fits separately")
+(def many-selected @{})
+(each site (slice many-keys 0 90) (put many-selected site true))
+(assert (= {:ok false :reason :growth-budget} (inliner/rewrite many many-solved many-selected))
+        "a selected set under the aggregate cap can exceed one caller's limit")
+(each site many-keys (put many-selected site true))
+(assert (= {:ok false :reason :growth-budget} (inliner/rewrite many many-solved many-selected))
+        "aggregate growth is bounded even with a large selection")
+
+(end-suite)
