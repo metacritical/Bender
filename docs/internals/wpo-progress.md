@@ -371,6 +371,15 @@ These are work counts, not elapsed-time measurements. The cache still runs
 dependency preprocessing and toolchain probes. Other toolchains currently
 compile without object reuse. Use only a trusted private local cache.
 
+With the same prerequisites, `make test-wpo-rebuild` runs the AI-authored
+five-build probe on a small fixture. For large builds use
+`python3 -B bench/wpo_rebuild.py /absolute/main.ben --out ../wpo-runs/p9-rebuild --jobs 4`
+in a quiet checkout with a fresh output directory. It compares monolithic,
+serial split, parallel split, cold incremental and warm incremental builds
+at one output path. The script verifies scheduler and cache selection and
+does not launch the application. Cache checks and preprocessing are included
+in elapsed times. A cache hit can still be slower than a small clean build.
+
 AI-authored implementation tasks under user direction. Opt in via
 `BENDER_WPO_INCREMENTAL=1`; keep caches under the user's local cache root
 and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.

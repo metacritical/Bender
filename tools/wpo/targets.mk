@@ -6,6 +6,12 @@ WPO_TOOLS+=tools/wpo/escape.ben
 WPO_TOOLS+=tools/wpo/cache.ben
 WPO_TOOLS+=tools/wpo/incremental-summary.ben
 
+.PHONY: test-wpo-rebuild
+test-wpo-rebuild: $(NATIVE_TEST_RUNTIME)
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/rebuild.XXXXXXXX"); \
+	$(PYTHON) -B bench/wpo_scale.py --definitions 128 --density 4 --out "$$root/src"; \
+	$(PYTHON) -B bench/wpo_rebuild.py "$$root/src/main.ben" --out "$$root/reports"
+
 .PHONY: test-wpo-incremental-parts
 test-wpo-incremental-parts: $(NATIVE_TEST_RUNTIME)
 	sh test/wpo-incremental-parts.sh
