@@ -157,8 +157,12 @@ cannot establish a WPO regression or identify the bottleneck.
   and work counters for loading, call graph construction, inference,
   specialization, C emission, C compilation and linking. Verify that
   disabling instrumentation preserves generated artifacts and CLI output.
-- [ ] **Reproduce scaling.** Commit a deterministic multi-module generator
-  and Make target. Vary function count and call density independently.
+- [x] **Scaling fixture.** `../bender-wpo-p85-scale`, `wpo/p85-scale`
+  `cf2b86f8f` → `581ea84d8`, clean and merged after five independent tests.
+  Run `make test-wpo-scale` with the same prerequisites as above. Generate
+  inputs with `python3 -B bench/wpo_scale.py --out build/scale4096 --definitions 4096 --density 8`
+  and pass `build/scale4096/main.ben` to the measurement driver.
+- [ ] **Reproduce scaling.** Vary function count and call density independently.
   Capture fresh-process, cache-disabled baselines with fixed compiler flags
   and host settings. Include Trinexraft when available.
 - [ ] **Reduce repeated work.** Rank stages by measured cost. Investigate
