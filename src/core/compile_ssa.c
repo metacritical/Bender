@@ -25,7 +25,7 @@ typedef enum {
 typedef enum {
     SSA_PARAM, SSA_CONST, SSA_CAPTURE, SSA_ADD, SSA_SUB, SSA_MUL,
     SSA_DIV, SSA_LT, SSA_EQ, SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN,
-    SSA_BIND, SSA_READ, SSA_CLOSURE, SSA_CALL
+    SSA_BIND, SSA_READ, SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET
 } SsaOp;
 
 typedef struct {
@@ -47,7 +47,7 @@ typedef struct {
     int32_t preds[2];
     int32_t binding;
     int32_t related_function; /* Capture owner or child closure. */
-    int32_t param;
+    int32_t index; /* Parameter position or pair field. */
     const uint8_t *name;
     Bender literal;
     SsaType type;
@@ -188,7 +188,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
     }
     return ssa_emit(c, (SsaValue){
         .op = param >= 0 ? SSA_PARAM : SSA_BIND, .type = ssa_type(fn, initializer),
-        .operands.args = {initializer}, .param = param, .binding = *binding, .name = sym
+        .operands.args = {initializer}, .index = param, .binding = *binding, .name = sym
     });
 }
 
@@ -212,6 +212,36 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
     });
 }
 
+BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *args) {
+    if (!args[0].ssa_value || !args[1].ssa_value ||
+            ((args[0].flags | args[1].flags) & BENDER_SLOT_SPLICED)) {
+        benderc_ssa_refuse(c, "constructor");
+        return 0;
+    }
+    return ssa_emit(c, (SsaValue){
+        .op = SSA_PAIR, .type = SSA_TUPLE, .operands.args = {args[0].ssa_value, args[1].ssa_value}
+    });
+}
+
+static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, const BenderSlot *args) {
+    if (!args[1].ssa_value || !(args[1].flags & BENDER_SLOT_CONSTANT) ||
+            !bender_checktype(args[1].constant, BENDER_NUMBER)) return 0;
+    double index = bender_unwrap_number(args[1].constant);
+    if (index != 0 && index != 1) return 0;
+    /* Built-in get and in agree for these two fields of a proven pair. */
+    for (int32_t handle = args[0].ssa_value; handle > 0;) {
+        const SsaValue *value = fn->values + handle - 1;
+        if (value->op == SSA_PAIR)
+            return ssa_emit(c, (SsaValue){
+                .op = SSA_PAIR_GET, .type = SSA_ANY, .operands.args = {args[0].ssa_value},
+                .index = (int32_t)index
+            });
+        if (value->op != SSA_BIND && value->op != SSA_READ) break;
+        handle = value->operands.args[0];
+    }
+    return 0;
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args) {
     BenderSsaFunction *fn = ssa_current(c);
     if (!fn || fn->refusal || bender_v_count(args) != 2) return 0;
@@ -223,6 +253,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
         case BENDER_FUN_DIVIDE: op = SSA_DIV; break;
         case BENDER_FUN_LT: op = SSA_LT; break;
         case BENDER_FUN_EQ: op = SSA_EQ; break;
+        case BENDER_FUN_GET: case BENDER_FUN_IN: return ssa_pair_get(c, fn, args);
         default: return 0;
     }
     int32_t lhs = args[0].ssa_value;
@@ -388,9 +419,10 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     };
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "lt", "eq",
-        "phi", "branch", "jump", "return", "bind", "read", "closure", "call"
+        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get"
     };
-    int fields = 8 + (value->op == SSA_PHI) + (value->op == SSA_PARAM) + (value->op == SSA_CLOSURE) +
+    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
+    int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
                  (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
                  (value->op == SSA_CONST && value->type != SSA_NIL);
     BenderKV *record = bender_struct_begin(fields);
@@ -409,7 +441,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "line", value->source.line);
     ssa_put_integer(record, "column", value->source.column);
     if (value->op == SSA_PHI) ssa_put(record, "preds", ssa_indices(value->preds, 2, 0));
-    if (value->op == SSA_PARAM) ssa_put_integer(record, "index", value->param);
+    if (has_index) ssa_put_integer(record, "index", value->index);
     if (value->name) ssa_put(record, "name", bender_wrap_symbol(value->name));
     if (value->binding) ssa_put_integer(record, "binding", value->binding - 1);
     if (value->op == SSA_CONST && value->type != SSA_NIL) ssa_put(record, "literal", value->literal);

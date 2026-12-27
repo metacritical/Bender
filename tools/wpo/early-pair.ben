@@ -1,0 +1,124 @@
+# AI-authored local scalar replacement for pre-slot semantic SSA.
+(import ./early-facts :as semantic)
+(import ./early-verify :as verifier)
+
+(def- forwards {:bind true :read true :move true})
+
+(defn- need [ok reason]
+  (unless ok (error reason)))
+
+(defn- local-origin? [solution path origin id]
+  (def result ((solution :values) [path id]))
+  (and (= :local (result :escape))
+       (false? (result :materialize))
+       (false? (result :unknown-alias?))
+       (= [[path origin]] (result :aliases))))
+
+(defn- unmodeled-entry? [batch solution]
+  # The call worklist runs before escape. An opaque observer can find a
+  # lexical closure in a frame, so its inferred argument types can be
+  # narrower than the types at the entries found by escape. Those facts can
+  # flow through callees anywhere in this batch; don't use them as hash proof.
+  (some (fn [graph]
+          (some (fn [row]
+                  (when (= :param (row :op))
+                    (def key [(graph :path) (row :id)])
+                    (and (get-in solution [:values key :unknown-alias?])
+                         (not= :any (get-in solution [:facts key :type])))))
+                (get graph :values [])))
+        batch))
+
+(defn- plan-pair [rows uses solution path pair]
+  (def id (pair :id))
+  (def safe-element?
+    (fn [arg]
+      (semantic/hash-safe-type? (get-in solution [:facts [path arg] :type]))))
+  (when (all safe-element? (pair :args))
+    (def aliases @[id])
+    (def projections @[])
+    (var cursor 0)
+    (while (< cursor (length aliases))
+      (def alias (aliases cursor))
+      (unless (local-origin? solution path id alias) (break))
+      (def links (uses alias))
+      (when (find |(let [op ((rows ($ :value)) :op)]
+                     (not (or (forwards op) (= :pair-get op))))
+                  links)
+        (break))
+      (each link links
+        (def user (rows (link :value)))
+        (if (= :pair-get (user :op))
+          (array/push projections user)
+          (array/push aliases (user :id))))
+      (++ cursor))
+    (when (and (= cursor (length aliases)) (not (empty? projections)))
+      {:aliases aliases :projections projections :pair pair})))
+
+(defn- rewrite-graph [graph solution recovery]
+  (def checked (verifier/verify graph))
+  (need (checked :ok) (checked :reason))
+  (def path (graph :path))
+  (def rows (graph :values))
+  (def deleted @{})
+  (def replacements @{})
+  (def plans @[])
+  (each row rows
+    (when (= :pair (row :op))
+      (when-let [plan (plan-pair rows (checked :uses) solution path row)]
+        (each id (plan :aliases) (put deleted id true))
+        (each projection (plan :projections)
+          (put replacements (projection :id)
+               (-> projection
+                   (dissoc :index)
+                   (assoc :op :move :args [((row :args) (projection :index))]))))
+        (array/push plans plan))))
+  (if (empty? plans)
+    graph
+    (do
+      (def new-ids @{})
+      (var next-id 0)
+      (eachp [id _] rows
+        (unless (deleted id)
+          (put new-ids id next-id)
+          (++ next-id)))
+      (def out @[])
+      (eachp [id old] rows
+        (when-let [new-id (new-ids id)]
+          (def row (get replacements id old))
+          (array/push out
+            (assoc row :id new-id :args (tuple #@(map new-ids (row :args)))))))
+      (def rewritten (assoc graph :values (tuple #@out)))
+      (def rechecked (verifier/verify rewritten))
+      (need (rechecked :ok) (rechecked :reason))
+      (each plan plans
+        (def pair (plan :pair))
+        (array/push recovery
+          (assoc pair :path path :source (graph :source)
+                      :args (tuple #@(map new-ids (pair :args)))
+                      :aliases (tuple #@(map rows (slice (plan :aliases) 1))))))
+      rewritten)))
+
+(defn rewrite
+  `Scalar-replace local runtime pairs using a fresh early-inference solution
+  for this exact batch. Keep element-evaluation rows and projection anchors.
+  Unproven individual candidates and refused graphs are left as captured.
+
+  Every :recovery row records one original :pair site, its function :path
+  and :source, and its original forwarding rows in :aliases. Its :args are
+  the two element IDs in the output graph, in construction order. These
+  recipes describe semantic recovery at this pass boundary.`
+  [batch solution]
+  (try
+    (do
+      (need (and (dictionary? solution) (solution :ok))
+            (or (and (dictionary? solution) (solution :reason)) :pair-inference))
+      (need (and (dictionary? (solution :facts)) (dictionary? (solution :values))
+                 (indexed? batch) (<= 1 (length batch) 1024)) :pair-input)
+      (def recovery @[])
+      (def rewritten
+        (if (unmodeled-entry? batch solution)
+          batch
+          (map |(if ($ :refusal) $ (rewrite-graph $ solution recovery)) batch)))
+      {:ok true :batch (tuple #@rewritten) :count (length recovery)
+       :recovery (tuple #@recovery)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :pair-input)})))

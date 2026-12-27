@@ -16,6 +16,7 @@
 (def- arities
   {:param [0 0] :const [0 0] :capture [0 0]
    :add [2 2] :sub [2 2] :mul [2 2] :div [2 2] :lt [2 2] :eq [2 2]
+   :pair [2 2] :pair-get [1 1]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
    :closure [0 max-references] :move [1 1]})
@@ -167,6 +168,26 @@
 (defn- type-fits? [actual declared]
   (or (= declared :any) (= actual declared)))
 
+(defn pair-origin
+  `Find the local constructor reached through immutable single-operand
+  forwards. For verifier-checked row shapes only. Charge every step to fuel.`
+  [definitions receiver fuel]
+  (var id receiver)
+  (var origin nil)
+  (while (not (nil? id))
+    (spend fuel 1 :pair-proof-budget)
+    (def row (definitions id))
+    (def op (field row :op))
+    (when (= :pair op)
+      (set origin row)
+      (break))
+    (def arg (when (or (= :read op) (= :bind op) (= :move op))
+               (get (field row :args) 0)))
+    # Compiler forwards always point backwards. Refuse other orders to
+    # keep this walk bounded even before dominance has been checked.
+    (set id (when (and (natural? arg (- (length definitions) 1)) (< arg id)) arg)))
+  origin)
+
 (defn- check-type [value arg-types]
   (def op (field value :op))
   (def kind (field value :type))
@@ -183,6 +204,8 @@
                   (and (= kind :number) (= :number (arg-types 0) (arg-types 1))))
               :semantic-type)
     (or (= op :lt) (= op :eq)) (require! (type-fits? :boolean kind) :semantic-type)
+    (= op :pair) (require! (= :tuple kind) :semantic-type)
+    (= op :pair-get) (require! (= :any kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)
     (= op :call) (require! (= kind :any) :semantic-type)
     (or (= op :bind) (= op :move)) (require! (type-fits? (arg-types 0) kind) :semantic-type)
@@ -198,7 +221,7 @@
               :semantic-type)
     nil))
 
-(defn- link-uses [definitions incoming intervals]
+(defn- link-uses [definitions incoming intervals budget]
   (def [firsts lasts] intervals)
   (def n (length definitions))
   (def uses (empty-rows n))
@@ -229,7 +252,10 @@
       (array/push arg-types (field definition :type))
       (array/push (uses arg)
                   (if phi? {:value id :index index :pred use-block} {:value id :index index})))
-    (check-type value arg-types))
+    (check-type value arg-types)
+    (when (= :pair-get (field value :op))
+      (require! (natural? (field value :index) 1) :pair-index)
+      (require! (pair-origin definitions ((field value :args) 0) budget) :pair-origin)))
   uses)
 
 (defn- validate [graph]
@@ -246,7 +272,7 @@
   (check-value-shapes blocks definitions budget)
   (def order (reverse-postorder blocks))
   (def intervals (dominance-intervals (immediate-dominators order incoming)))
-  {:ok true :uses (link-uses definitions incoming intervals)})
+  {:ok true :uses (link-uses definitions incoming intervals budget)})
 
 (defn verify
   `Verify one pre-slot graph without consulting the compiler or final bytecode.

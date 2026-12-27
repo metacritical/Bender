@@ -1,4 +1,6 @@
 # AI-authored, context-insensitive visibility analysis of pre-slot semantic SSA.
+(import ./early-facts :as semantic)
+(import ./early-verify :as verifier)
 
 (def- max-functions 1024)
 (def- max-values 65536)
@@ -208,6 +210,19 @@
         (put (state :children) key child)
         (expose-lexical! state path)))
     (= op :call) (connect-call! state targets path key args)
+    (= op :pair)
+    (do
+      (effect! state path :allocate)
+      (alias! state key key)
+      (each arg args
+        (append! (state :contains) key [path arg])
+        (unless (semantic/hash-safe-type? (field (definitions arg) :type))
+          (opaque! state path))))
+    (= op :pair-get)
+    (do
+      (def pair (verifier/pair-origin definitions (args 0) (state :fuel)))
+      (require! pair :pair-origin)
+      (append! flow [path ((field pair :args) (field value :index))] key))
     (= op :return)
     (if (empty? args)
       (alias! state [path :result] key)

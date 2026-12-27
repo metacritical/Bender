@@ -18,6 +18,12 @@
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
 (def- binary-ops {:add true :sub true :mul true :div true :lt true :eq true})
 
+(defn hash-safe-type?
+  `True for proven VM types whose tuple-element hash cannot invoke a callback.`
+  [kind]
+  # The tuple case uses the stored hash; it does not revisit its elements.
+  (has-value? kinds kind))
+
 (defn- field [row key]
   (if (table? row) (table/rawget row key) (struct/rawget row key)))
 
@@ -209,6 +215,10 @@
     (let [literal (field value :literal)]
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
     (= op :closure) (closure-fact (field value :child-path))
+    (= op :pair)
+    {:type :tuple :shape {:length 2 :elements (tuple #@(map |(dissoc $ :shape) arg-facts))}}
+    (= op :pair-get)
+    (or (get-in (arg-facts 0) [:shape :elements (field value :index)]) top)
     (binary-ops op)
     (let [a (arg-facts 0) b (arg-facts 1)]
       (cond

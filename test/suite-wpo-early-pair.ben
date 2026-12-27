@@ -1,0 +1,194 @@
+# AI-authored checks for compiler-captured immutable pair scalar replacement.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-pair :as pair)
+(start-suite)
+
+(def source "early-pair-fixture.ben")
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  [(compile form env source) sink])
+
+(defn sites [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn site [graph op]
+  (first (sites graph op)))
+
+# Interpret just the straight-line fixture's semantic rows, separately from
+# the pass, and expose its evaluated values for checking the recovery recipe.
+(defn execute-fixture [graph]
+  (def computed @[])
+  (each row (graph :values)
+    (def args (map computed (row :args)))
+    (array/push computed
+      (case (row :op)
+        :const (row :literal)
+        :add (+ (args 0) (args 1))
+        :mul (* (args 0) (args 1))
+        :bind (args 0)
+        :read (args 0)
+        :move (args 0)
+        :pair (tuple #@args)
+        :pair-get ((args 0) (row :index))
+        :return (args 0)
+        (error (row :op)))))
+  computed)
+
+(def form
+  (parse "(fn []
+  (def p [(+ 20 1) (* 3 4)])
+  (def alias p)
+  (+ (get alias 0) (in p 1)))"))
+(def [thunk batch] (capture form))
+(def original (batch 1))
+(def constructor (site original :pair))
+(def projections (sites original :pair-get))
+(assert (= [:tuple 2] [(constructor :type) (length (constructor :args))]) "captured runtime pair")
+(assert (= [:add :mul] (tuple #@(map |(get-in original [:values $ :op]) (constructor :args))))
+        "pair operands point to both element computations in evaluation order")
+(assert (deep= @[0 1] (map |($ :index) projections)) "resolved get and in are in-bounds projections")
+(assert (all |(= 1 (length ($ :args))) projections) "each projection names its local receiver")
+(assert ((verifier/verify original) :ok) "verify the compiler-produced graph")
+
+(def solved (inference/analyze batch))
+(def answer (pair/rewrite batch solved))
+(assert (solved :ok) "infer the compiler-produced graph")
+(assert (= [:local false] (let [fact (get-in solved [:values [[0] (constructor :id)]])]
+                           [(fact :escape) (fact :materialize)])) "inference proves local allocation")
+(assert (= [:allocate] (get-in solved [:effects [0]])) "allocation is the only pair effect")
+(assert (and (answer :ok) (= 1 (answer :count))) "one local allocation is removed")
+(def after (get-in answer [:batch 1]))
+(def [recipe] (answer :recovery))
+(def moves (sites after :move))
+(assert (and (empty? (sites after :pair)) (empty? (sites after :pair-get))) "scalar graph has no pair operations")
+(assert (empty? (sites after :bind)) "dead aggregate aliases are removed with the constructor")
+(assert (deep= (map |(select-keys $ [:block :pc :line :column]) projections)
+               (map |(select-keys $ [:block :pc :line :column]) moves)) "moves keep projection anchors")
+(assert (= [[0] source (constructor :id) (constructor :pc)]
+           [(recipe :path) (recipe :source) (recipe :id) (recipe :pc)])
+        "recovery preserves original constructor identity and source")
+(assert (deep= @['p 'alias] (map |($ :name) (filter |(= :bind ($ :op)) (recipe :aliases))))
+        "recovery preserves both binding records")
+(def before-values (execute-fixture original))
+(def after-values (execute-fixture after))
+(assert (= (before-values (constructor :id)) (tuple #@(map after-values (recipe :args))) [21 12])
+        "both scalar operands remain in order and rebuild the pair")
+(def plain (compile form (make-env) source))
+(assert (= 33 (last before-values) (last after-values) ((thunk)) ((plain)))
+        "both shadow graphs match the original VM result")
+(assert (deep= (disasm (thunk)) (disasm (plain))) "capture leaves default bytecode unchanged")
+(assert (= original (batch 1)) "the input graph was not changed")
+(each graph (answer :batch)
+  (assert ((verifier/verify graph) :ok) "reverify rewritten batch"))
+(def reanalyzed (inference/analyze (answer :batch)))
+(assert (and (reanalyzed :ok) (empty? (get-in reanalyzed [:effects [0]]))) "fresh solve drops allocation")
+(assert (= 0 ((pair/rewrite (answer :batch) reanalyzed) :count)) "rewriting again is a no-op")
+
+(def [branch-thunk branch-batch]
+  (capture '(fn [flag]
+              (def p [(+ 20 1) (* 3 4)])
+              (if flag (get p 0) (get p 1)))))
+(def branch-answer (pair/rewrite branch-batch (inference/analyze branch-batch)))
+(assert (= 1 (branch-answer :count)) "projections in both dominated arms can use the same scalars")
+(assert (= [21 12] [((branch-thunk) true) ((branch-thunk) false)]) "both VM paths select the right field")
+(assert ((verifier/verify (get-in branch-answer [:batch 1])) :ok) "join operands are renumbered")
+
+(def [call-thunk call-batch]
+  (capture '(fn []
+              (def left (fn [] (+ 1 2)))
+              (def right (fn [] (* 3 4)))
+              (get [(left) (right)] 0))))
+(def call-answer (pair/rewrite call-batch (inference/analyze call-batch)))
+(def call-after (get-in call-answer [:batch 1]))
+(assert (= 1 (call-answer :count)) "known callees provide callback-free element types")
+(assert (deep= @[3 12]
+               (let [refreshed (inference/analyze (call-answer :batch))]
+                 (map |(get-in refreshed [:facts [[0] ($ :id)] :literal]) (sites call-after :call))))
+        "both element calls remain in order even though only the left field is projected")
+(assert (= 3 ((call-thunk))) "the VM returns the projected call result")
+
+(defn stays [candidate message]
+  (def [ref-thunk ref-batch] (capture candidate))
+  (def solution (inference/analyze ref-batch))
+  (def result (pair/rewrite ref-batch solution))
+  (assert (and (result :ok) (= 0 (result :count))
+               (deep= (tuple #@ref-batch) (result :batch))
+               (empty? (result :recovery))) message)
+  [ref-thunk ref-batch solution])
+
+(def [unknown-thunk unknown-batch unknown-solution]
+  (stays '(fn [x] (get [x (+ 1 2)] 1)) "unknown element hash may call user code"))
+(assert (= 3 ((unknown-thunk) stdout)) "ordinary VM accepts an abstract in the other field")
+(assert (has-value? (get-in unknown-solution [:effects [0]]) :unknown)
+        "tuple hashing with an unknown element is opaque")
+(assert (site (unknown-batch 1) :pair-get) "the projection itself is proven")
+
+(def [escaped-thunk] (stays '(fn [] (def p [(+ 1 2) 4]) (get p 0) p) "returned pair escapes"))
+(assert (= [3 4] ((escaped-thunk))) "ordinary VM still returns the tuple")
+(stays '(fn [] (def p [(+ 1 2) 4]) (get p 0) (= p p)) "comparison is an observable use")
+(stays '(fn [f] (def p [(+ 1 2) 4]) (f p) (get p 0)) "opaque call receives the pair")
+(stays '(fn []
+          (def p [(+ 1 2) 4])
+          (def use-capture (fn [] p))
+          (use-capture)
+          (get p 0)) "captured alias requires materialization")
+(stays '(fn [get] (get [(+ 1 2) 4] 0)) "lexically shadowed get is an ordinary call")
+
+(def [observed-thunk observed-batch observed-solution]
+  (stays '(fn [observe]
+            (def leaf (fn [x] (get [x (+ 1 2)] 1)))
+            (observe)
+            (leaf 10)) "opaque frame observer invalidates private-entry type proof"))
+(assert (= :number (get-in observed-solution [:facts [[0 0] 0] :type])) "modeled call passes a number")
+(assert (get-in observed-solution [:values [[0 0] 0] :unknown-alias?]) "escape finds unmodeled arguments")
+(assert (= 3 ((observed-thunk) (fn [] nil))) "ordinary VM still runs the direct call")
+
+(def [dynamic-thunk dynamic-batch]
+  (stays '(fn [i] (get [(+ 1 2) 4] i)) "unknown index is outside the capture subset"))
+(assert (= :call (get-in dynamic-batch [1 :refusal])) "dynamic get is refused by capture")
+(assert (= [3 nil] [((dynamic-thunk) 0) ((dynamic-thunk) 2)]) "uncertain get keeps VM semantics")
+(def [out-of-bounds]
+  (stays '(fn [] (in [(+ 1 2) 4] 2)) "out-of-bounds in cannot be treated as projection"))
+(assert (try (do ((out-of-bounds)) false) ([err] (string? err))) "out-of-bounds in still throws")
+(def [literal-thunk literal-batch]
+  (stays '(fn [] [3 4]) "compiler-folded pairs are not runtime allocations"))
+(def folded-tuple (find |(= :tuple ($ :type)) (sites (literal-batch 1) :const)))
+(assert (= [3 4] ((literal-thunk)) (folded-tuple :literal))
+        "the folded tuple is recorded and reused as a constant")
+
+(defn changed-row [graph row]
+  (assoc graph :values (tuple #@(assoc (array/slice (graph :values)) (row :id) row))))
+(def projected (first projections))
+(assert (= :pair-index ((verifier/verify (changed-row original (assoc projected :index 2))) :reason))
+        "verifier rejects an invalid projection field")
+(assert (= :pair-origin
+           ((verifier/verify (changed-row original (assoc projected :args [(first (constructor :args))]))) :reason))
+        "verifier rejects a projection not backed by a proven pair")
+(assert (= {:ok false :reason :work-budget}
+           (pair/rewrite batch (inference/analyze batch 1))) "failed inference publishes no rewritten batch")
+
+(def macro-env (make-env))
+(def hits @[])
+(def macro-batch @[])
+(put macro-env :pair-hits hits)
+(eval '(defmacro expand-pair []
+         (array/push (dyn :pair-hits) :hit)
+         ~(fn [] (get [(+ 1 2) (* 2 3)] 1)))
+      macro-env)
+(put macro-env :wpo-ssa macro-batch)
+(def old-interval (gcinterval))
+(gccollect)
+(gcsetinterval 1)
+(def macro-thunk (compile (parse "(expand-pair)") macro-env source))
+(def macro-answer (pair/rewrite macro-batch (inference/analyze macro-batch)))
+(gcsetinterval old-interval)
+(gccollect)
+(assert (deep= @[:hit] hits) "capture uses the expansion once, even across collection")
+(assert (and (= 1 (macro-answer :count)) (= 6 ((macro-thunk)))) "rewritable capture and VM survive collection")
+
+(end-suite)
