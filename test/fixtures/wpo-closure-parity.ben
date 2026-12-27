@@ -1,0 +1,161 @@
+# AI-authored semantic cases for test/wpo-closure-parity.sh.
+
+(defn check [case-name expected actual]
+  (assert (deep= expected actual)
+          (string/format "%s: expected %q, got %q" case-name expected actual))
+  (printf "%s %q" case-name actual))
+
+(defn wpo-make-adder [bias live?]
+  (defn wpo-add [x] (+ x bias))
+  (defn wpo-add-many [n]
+    (var sum 0)
+    (for i 0 n (+= sum (wpo-add i)))
+    sum)
+  (when live? (check "live direct calls" 1620 (wpo-add-many 40)))
+  [wpo-add wpo-add-many])
+
+(defn wpo-make-rng [live? modulus multiplier increment initial]
+  (var seed initial)
+  (defn wpo-draw []
+    (set seed (% (+ (* seed multiplier) increment) modulus))
+    (/ (* 1.0 seed) modulus))
+  (defn wpo-peek [] seed)
+  (defn wpo-replace [value] (set seed value))
+  (defn wpo-draw-many [n]
+    (var sum 0)
+    (for _ 0 n (+= sum (wpo-draw)))
+    sum)
+  (when live?
+    (check "live shared state" [(/ 11 101) 11] [(wpo-draw) (wpo-peek)])
+    (gccollect)
+    (check "live state after collection" [(/ 38 101) 38] [(wpo-draw) (wpo-peek)]))
+  [wpo-draw wpo-peek wpo-replace wpo-draw-many])
+
+(defn wpo-state-cases []
+  (def [draw-a peek-a replace-a] (wpo-make-rng true 101 3 5 2))
+  (def [draw-b peek-b replace-b] (wpo-make-rng false 101 3 5 70))
+  (gccollect)
+  (check "interleaved detached states"
+         [(/ 18 101) (/ 13 101) (/ 59 101) 59 (/ 44 101) 44]
+         [(draw-a) (draw-b) (draw-a) (peek-a) (draw-b) (peek-b)])
+  (replace-a 1)
+  (check "sibling replacement" [(/ 8 101) 8 44] [(draw-a) (peek-a) (peek-b)])
+  # Only the mutable capture keeps this array reachable across collection.
+  (replace-b @[:heap 17])
+  (gccollect)
+  (check "heap value in detached state" [@[:heap 17] 8] [(peek-b) (peek-a)])
+  (replace-b 2)
+  (check "numeric state after heap value" [(/ 11 101) 11] [(draw-b) (peek-b)]))
+
+(defn wpo-frame-pcs [fiber]
+  (map (fn [frame] [(get frame :name) (get frame :pc)]) (debug/stack fiber)))
+
+(defn wpo-call-cases []
+  (def [a drive-a] (wpo-make-adder 21 true))
+  (def [b drive-b] (wpo-make-adder 80 false))
+  (gccollect)
+  (check "detached direct calls" [1620 3980 1620] [(drive-a 40) (drive-b 40) (drive-a 40)])
+  # The same call site sees different instances of one FuncDef, a non-function
+  # callable, and finally a closure whose arity cannot accept the argument.
+  (def effects @[])
+  (var target a)
+  (defn wpo-argument [x] (array/push effects [:argument x]) x)
+  (defn wpo-dispatch [x]
+    (array/push effects :before)
+    (def result (target (wpo-argument x)))
+    (array/push effects [:after result])
+    result)
+  (def first (wpo-dispatch 7))
+  (set target b)
+  (def second (wpo-dispatch 7))
+  (set target @{7 :table-result})
+  (check "rebound callable results" [28 87 :table-result] [first second (wpo-dispatch 7)])
+  (set target (fn wpo-wrong-arity [] (array/push effects :unexpected-callee)))
+  (def stopped (fiber/new (fn [] (wpo-dispatch 7)) :e))
+  (def message (resume stopped))
+  (assert (and (= :error (fiber/status stopped)) (string? message)))
+  (assert (find (fn [frame] (= "wpo-dispatch" (frame 0))) (wpo-frame-pcs stopped)))
+  (printf "arity fallback %q %q" message (wpo-frame-pcs stopped))
+  (check "call effect order"
+         @[:before [:argument 7] [:after 28] :before [:argument 7] [:after 87]
+           :before [:argument 7] [:after :table-result] :before [:argument 7]]
+         effects))
+
+(defn wpo-state-fallback []
+  (def effects @[])
+  (def modulus @{})
+  (def [draw peek replace] (wpo-make-rng false modulus 3 5 2))
+  # Overloaded arithmetic brackets the store. The division method sees the
+  # committed value, mutates the same capture again, then throws.
+  (put modulus :r% (fn [_ input] (array/push effects [:rem input (peek)]) 7))
+  (put modulus :r/ (fn [_ input]
+                     (array/push effects [:divide input (peek)])
+                     (replace 91)
+                     (error "division callback")))
+  (def stopped (fiber/new draw :e))
+  (check "arithmetic fallback error" [:error "division callback"]
+         (let [message (resume stopped)] [(fiber/status stopped) message]))
+  (printf "arithmetic fallback PCs %q" (wpo-frame-pcs stopped))
+  (check "arithmetic effect order" [@[[:rem 11 2] [:divide 7 7]] 91] [effects (peek)]))
+
+(defn wpo-park-case []
+  (def [draw peek replace] (wpo-make-rng false 101 3 5 2))
+  (def gate (ev/chan 1))
+  (def supervisor (ev/chan 1))
+  (defn wpo-waiting []
+    (draw)
+    (def received (ev/take gate))
+    (draw)
+    [received (peek)])
+  (defn start-waiter []
+    (def waiter (ev/go (fiber/new wpo-waiting :ye) nil supervisor))
+    (for _ 0 1000
+      (when (= :suspended (fiber/status waiter)) (break))
+      (ev/sleep 0))
+    waiter)
+  (ev/deadline 10 (fiber/current))
+  (def waiter (start-waiter))
+  (check "channel park publishes state" [:suspended 11] [(fiber/status waiter) (peek)])
+  (replace 4)
+  (gccollect)
+  (ev/give gate :continue)
+  (def [final-signal final-source] (ev/take supervisor))
+  (check "parked call resumes once" [:ok true [:continue 17] 17]
+         [final-signal (= final-source waiter) (fiber/last-value waiter) (peek)])
+  (def interrupted (start-waiter))
+  (assert (= :suspended (fiber/status interrupted)))
+  (ev/interrupt interrupted :pause)
+  (ev/give gate :dropped)
+  (def [signal source] (ev/take supervisor))
+  (check "interrupt beats pending wakeup" [:yield true :pause 56 0]
+         [signal (= source interrupted) (fiber/last-value interrupted) (peek) (ev/count gate)])
+  (ev/cancel interrupted :done)
+  (def [cancel-signal cancel-source] (ev/take supervisor))
+  (check "cancel leaves published state intact" [:error true :done 56]
+         [cancel-signal (= cancel-source interrupted) (fiber/last-value interrupted) (peek)]))
+
+(defn wpo-quantum-case []
+  (ev/timeslice true)
+  (def [draw peek _ drive] (wpo-make-rng false 101 3 5 2))
+  (def done (ev/chan 2))
+  (def count 10000)
+  (ev/go (fn [] (ev/give done [:finished (drive count) (peek)])))
+  (ev/go (fn [] (ev/give done [:observer (peek)])))
+  (def first (ev/take done))
+  (def second (ev/take done))
+  # The worker only executes numeric calls before reporting completion.
+  # Seeing an intermediate seed requires suspension at a quantum poll.
+  (assert (and (= :observer (first 0)) (not= 2 (first 1))))
+  (def [reference end-state] (wpo-make-rng false 101 3 5 2))
+  (var sum 0)
+  (for _ 0 count (+= sum (reference)))
+  (check "quantum resume completes state" [:finished sum (end-state)] second)
+  (printf "quantum observer %q" first))
+
+(wpo-call-cases)
+(wpo-state-cases)
+(wpo-state-fallback)
+(wpo-park-case)
+(wpo-quantum-case)
+(print "WPO closure parity fixture passed")
+(os/exit 0)
