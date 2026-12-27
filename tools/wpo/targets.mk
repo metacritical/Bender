@@ -19,6 +19,10 @@ test-wpo-compare:
 test-wpo-stages: $(BENDER_TARGET)
 	BENDER="$(CURDIR)/build/bender" sh test/wpo-stages.sh
 
+.PHONY: test-wpo-registry
+test-wpo-registry: $(NATIVE_TEST_RUNTIME)
+	sh test/wpo-registry.sh
+
 .PHONY: test-wpo-memory
 test-wpo-memory: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_memory.py test/fixtures/wpo-pgo-cycle.ben --out "$$(mktemp -d build/memory.XXXXXXXX)/runs" --repeats 1
