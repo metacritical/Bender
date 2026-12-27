@@ -1,0 +1,134 @@
+# AI-authored tests for the standalone numeric WPO source seal.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/seal)
+(start-suite)
+
+(def sum-source
+  ``
+  # A single mutable accumulator.
+  (defn sealed-sum [n]
+    (var acc 0)
+    (for i 0 n (+= acc i))
+    acc)
+  (print (sealed-sum 1000))
+  ``)
+(def expected
+  '{:version 1
+    :imports ()
+    :exports (sealed-sum)
+    :bindings {sealed-sum {:kind :reduction :arity 1 :parameters (n)
+                           :locals {n :parameter acc :accumulator i :index}
+                           :calls () :effects (:throw :write-local)}}
+    :effects (:allocate :io :throw :write-local)})
+(def out @"")
+(def manifest (with-dyns [*out* out] (seal/verify sum-source)))
+(assert (= expected manifest) "complete immutable manifest for the accumulator fixture")
+(assert (empty? out) "verification must not execute the source print")
+(assert-error "the manifest is immutable" (put manifest :effects []))
+(assert-error "nested bindings are immutable" (put (manifest :bindings) 'sealed-sum {}))
+(assert-error "nested local binding roles are immutable"
+              (put (get-in manifest [:bindings 'sealed-sum :locals]) 'acc :parameter))
+
+(def leaf-manifest
+  (seal/verify
+    ``
+    (defn unit-val [] +1.25E+2); signed decimal and exponent
+    (defn double-val [x] (* x 2))
+    (defn scale-val [x] (/ (+ (unit-val) (double-val (double-val x))) -2.5e-1))
+    (print (scale-val 4))
+    ``))
+(assert (= '(unit-val double-val scale-val) (leaf-manifest :exports)) "exports are in source order")
+(assert (= [] (get-in leaf-manifest [:bindings 'unit-val :effects])) "literal leaf has no effects")
+(assert (= '(double-val unit-val) (get-in leaf-manifest [:bindings 'scale-val :calls]))
+        "call edges are direct, unique and sorted")
+(assert (= [:allocate :io :throw] (leaf-manifest :effects)) "pure numeric calls add no local writes")
+(assert (= [:allocate] ((seal/verify "(defn id-val [x] x)") :effects))
+        "definition publication is allowed without a print")
+
+(def reduction-with-leaf
+  (seal/verify
+    ``
+    (defn square-val [x] (* x x))
+    (defn sum-squares [n] (var acc 0) (for i 0 n (+= acc (square-val i))) acc)
+    (print (sum-squares (square-val 4)))
+    (print -0.0)
+    ``))
+(assert (= '(square-val) (get-in reduction-with-leaf [:bindings 'sum-squares :calls]))
+        "a reduction can consume a prior numeric leaf")
+(assert (= (seal/verify "(defn id-val [x] x)")
+           (seal/verify "(defn id-val [x] x)# comment\r; next comment\r\n#"))
+        "comments cannot change the manifest")
+
+(defn refused [source expected-reason]
+  (def result (try (seal/verify source) ([err] err)))
+  (assert (and (string? result)
+               (string/has-prefix? "closed-world seal: " result)
+               (string/find expected-reason result))
+          (string "refused " (describe source) " as " expected-reason)))
+
+(each [source expected-reason]
+  [["" "at least one"]
+   ["(print 1)" "at least one"]
+   ["(defn good-val [n] n" "parse error"]
+   ["(defn good-val [n] n) )" "parse error"]
+   ["(defn good-val [n] n) (print 1) (defn late-val [n] n)" "definitions must precede"]
+   ["(defn print [x] x)" "shadows core name"]
+   ["(defn good-val [map] map)" "shadows core name"]
+   ["(defn good-val [var] var)" "shadows core name"]
+   ["(defn good-val [x x] x)" "shadows another name"]
+   ["(defn good-val [good-val] good-val)" "shadows another name"]
+   ["(defn good-val [late-val] late-val) (defn late-val [n] n)" "shadows another name"]
+   ["(defn good-val [n] n) (defn good-val [n] n)" "duplicate function binding"]
+   ["(defn good-val (n) n)" "bracketed parameter list"]
+   ["(defn good-val [[n]] n)" "plain binding name"]
+   ["(defn good-val [& n] n)" "unsupported reader syntax"]
+   ["(defn good-val [^long n] n)" "unsupported reader syntax"]
+   ["(defn good-val [n] (let [x n] x))" "direct call"]
+   ["(defn good-val [n] (eval n))" "direct call"]
+   ["(defn good-val [n] (require n))" "direct call"]
+   ["(defn good-val [n] (native n))" "direct call"]
+   ["(defn good-val [n] (n 1))" "direct call"]
+   ["(defn good-val [n] (1 n))" "expected a numeric expression"]
+   ["(defn good-val [n] (good-val n))" "previously verified"]
+   ["(defn good-val [n] (late-val n)) (defn late-val [n] n)" "previously verified"]
+   ["(defn good-val [n] (print n))" "direct call"]
+   ["(defn good-val [n] n) (print (good-val 1 2))" "incorrect call arity"]
+   ["(defn good-val [n] (+ n 1 2))" "binary arithmetic"]
+   ["(defn good-val [n] n) (print (good-val [1]))" "numeric expression"]
+   ["(defn good-val [n] n) (print (good-val true))" "numeric expression"]
+   ["(defn good-val [n] n) (print (good-val 1.0e999))" "finite number literal"]
+   ["(defn good-val [n] n) (print (good-val 0x10))" "unsupported reader syntax"]
+   ["(defn good-val [n] n) (print (good-val 1.0.0))" "unsupported reader syntax"]
+   ["(defn good-val [n] n) (print (good-val nil))" "numeric expression"]
+   ["(defn good-val [n] n) (print good-val)" "local numeric value"]
+   ["(defn good-val [n] n) (defn alias-val [n] good-val)" "local numeric value"]
+   ["(defn good-val [n] n) (def alias-val good-val)" "expected a numeric defn"]
+   ["(defn good-val [n] n) (defmacro surprise [n] (print n))" "expected a numeric defn"]
+   ["(defn good-val [n] n) (import shell)" "expected a numeric defn"]
+   ["(defn good-val [n] (ffi/call n))" "unsupported reader syntax"]
+   ["(defn good-val [n] (fiber/new n))" "unsupported reader syntax"]
+   ["(defn good-val [n] @n)" "unsupported reader syntax"]
+   ["(defn good-val [n] 'n)" "unsupported reader syntax"]
+   ["(defn good-val [n] (var n 0) (for i 0 n (+= n i)) n)" "shadows another name"]
+   ["(defn good-val [n] (var acc 0) (for n 0 n (+= acc n)) acc)" "shadows another name"]
+   ["(defn good-val [n] (var acc 0) (for i 0 n (+= i acc)) acc)" "one +="]
+   ["(defn good-val [n] (var acc 0) (for i 0 n (set acc i)) acc)" "one +="]
+   ["(defn good-val [n] (var acc 0) (for i 0 n (+= acc i)) i)" "return of that accumulator"]
+   ["(defn good-val [n] (var acc 0) (for i i n (+= acc i)) acc)" "local numeric value"]
+   ["(defn good-val [n] (var acc acc) (for i 0 n (+= acc i)) acc)" "local numeric value"]
+   ["(defn good-val [n] (var acc 0) (for i 0 n (+= acc i) (+= acc i)) acc)" "one for loop"]
+   ["(defn good-val [n] (var acc 0) (for i 0 n (+= acc i)) acc) (defn unsealed-caller [n] (good-val n))"
+    "previously verified numeric leaf"]
+   ["#_(eval nil) (defn good-val [n] n)" "unsupported reader syntax"]
+   ["(defn good-val [n] #_ (eval nil) n)" "unsupported reader syntax"]
+   ["#?(:bender (defn good-val [n] n) :default (eval nil))" "unsupported reader syntax"]
+   ["(defn good-val [#?@(:bender [n])] n)" "unsupported reader syntax"]
+   ["(defn good-val [n] (+ #@[n 1]))" "unsupported reader syntax"]]
+  (refused source expected-reason))
+
+(refused @"(defn good-val [n] n)" "expected source text")
+(refused (string "(defn good-val [n] " (string/repeat "(+ 1 " 50) "n" (string/repeat ")" 51))
+         "too deeply nested")
+(assert-error "oversized source rejected before parsing" (seal/verify (string/repeat " " 262145)))
+
+(end-suite)
