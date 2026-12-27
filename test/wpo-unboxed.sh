@@ -80,6 +80,7 @@ c="$gen/native.c"
     fail "expected three strip caller sites passing raw double locals to $name"
 grep -qF "$name(nxls_d3_, nxls_d1_)" "$c" || fail "strip did not feed a result into the next call"
 grep -qF 'bender_native_inline_ok(f, callee, code, argc) && !bender_native_gc_due()' "$c"
+grep -qF 'bender_native_view_room(&nxls_view_, nxls_done_ + 1)' "$c"
 
 for case_name in success refuse resume gc interrupt; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \

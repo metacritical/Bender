@@ -290,7 +290,10 @@
     (cond
       (= kind :fn) (emit-body out cx p (seeded (s :an) seed (p :spec)) args dst xb prefix)
       (= kind :unboxed)
-      (do (out "if (!nx_wpo_unboxed_ok(f, " (hv id) ", &" (info :code) ", " (string (info :argc)) ")) goto " xb ";")
+      (do # A suspend request can arrive after the chunk was reserved.
+          # Publish earlier work and let the original call perform its poll.
+          (out "if (!bender_native_view_room(&nxls_view_, nxls_done_ + 1)) goto " xb ";")
+          (out "if (!nx_wpo_unboxed_ok(f, " (hv id) ", &" (info :code) ", " (string (info :argc)) ")) goto " xb ";")
           (out "double nxls_ur_ = " (info :fn) "(" (string/join args ", ") ");")
           (out "if (!isfinite(nxls_ur_)) goto " xb ";")
           (out dst " = nxls_ur_;")
