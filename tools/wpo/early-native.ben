@@ -4,10 +4,57 @@
 (import ./early-admit :as admission)
 (import ./early-c-pair :as pair)
 (import ./early-c-emit :as emitter)
+(import ../bytecode-types :as types)
+
+(def- numeric-operators {:add true :sub true :mul true :div true :lt true :eq true})
+(def- arithmetic {:add true :sub true :mul true :div true})
+(def- forwards {:bind true :read true :move true :phi true})
 
 (defn- checked [result]
   (unless (result :ok) (error (result :reason)))
   result)
+
+(defn- guards [rows arity]
+  # Describe the emitted checks. Only the emitted leaf authorizes native entry.
+  (def required (array/new-filled (length rows) false))
+  (def work @[])
+  (each row rows
+    (when (or (numeric-operators (row :op)) (= :return (row :op)))
+      (array/concat work (row :args))))
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (required id)
+      (put required id true)
+      (when (forwards ((rows id) :op))
+        (array/concat work ((rows id) :args)))))
+  (def numbers @[])
+  (def misses @[])
+  (each row rows
+    (def op (row :op))
+    (when (and (= :param op) (required (row :id)))
+      (array/push numbers (row :index)))
+    (when (arithmetic op)
+      (def checks
+        (case op
+          :add [:dual-nan :nanbox32-nan-result]
+          :mul [:dual-nan :nanbox32-nan-result]
+          :div [:zero-divisor :nanbox32-nan-result]
+          [:nanbox32-nan-result]))
+      (array/push misses {:value (row :id) :checks checks})))
+  {:arity arity :number-arguments (tuple #@numbers) :arithmetic (tuple #@misses)
+   :requires-output true :requires-argv (pos? arity)})
+
+(defn- effects [original eliminated]
+  (def native-effects (assoc types/pure-effects :may-suspend false :may-poll false))
+  # Any boxed operation in the original may select generic VM dispatch.
+  # The other admitted reference layout only allocates its proven pair.
+  (def fallback
+    (cond
+      (pos? eliminated) (assoc native-effects :may-allocate true :may-gc true)
+      (some |(numeric-operators ($ :op)) (original :values))
+      (assoc types/cold-effects :may-suspend true :may-poll true)
+      native-effects))
+  {:native native-effects :fallback fallback})
 
 (defn- plan [thunk batch]
   (def root (disasm thunk))
@@ -23,14 +70,21 @@
     (if (pos? (optimized :pairs))
       (checked (pair/check original reference leaf (optimized :recovery)))
       (do
-        (checked (admission/check original reference))
-        (checked (admission/check leaf reference)))))
-  (def emitted (checked (emitter/emit leaf (reference :arity))))
+         (checked (admission/check original reference))
+         (checked (admission/check leaf reference)))))
+  (def arity (reference :arity))
+  (def emitted (checked (emitter/emit leaf arity)))
+  (def eliminated (get proof :allocations 0))
   {:ok true :reference thunk :c (emitted :c) :fallback-pc 0
-   :allocations-eliminated (get proof :allocations 0)})
+   :allocations-eliminated eliminated :guards (guards (leaf :values) arity)
+   :effects (effects original eliminated)
+   :materialization {:mode :restart :arguments :original-boxed :pc 0}
+   :recovery (optimized :recovery)})
 
-(defn compile-form [form source]
-  (def env (make-env))
+(defn compile-leaf
+  `Internal same-compilation entry for the standalone shared plan. Uses a
+  fresh caller-supplied compiler environment and preserves its original thunk.`
+  [form source env]
   (def batch @[])
   (put env :wpo-ssa batch)
   (def thunk (compile form env source))
@@ -38,3 +92,9 @@
     (try (plan thunk batch)
       ([why] {:ok false :reference thunk :reason (if (keyword? why) why :unsupported)}))
     {:ok false :reason :compile :error thunk}))
+
+(defn compile-form [form source]
+  (def result (compile-leaf form source (make-env)))
+  (if (result :ok)
+    (dissoc result :guards :effects :materialization :recovery)
+    result))

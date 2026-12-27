@@ -1,0 +1,100 @@
+# AI-authored shared plan for opt-in standalone SSA leaves.
+(import ./early-native :as native)
+
+(def- source-name "<early-plan>")
+(def- compiler
+  [:early-plan-v1 bender/version bender/build bender/config-bits
+   (os/which) (os/arch) (os/compiler) source-name])
+
+# These standard bindings cover the admitted leaf language. Isolate the
+# compiler from ambient imports, redefinitions, and compile-time macros.
+# Standard let only rewrites lexical bindings and does not create gensyms.
+(def- standard-let (get-in root-env ['let :value]))
+(def- standard-operators {'+ + '- - '* * '/ / '< < '= = 'get get})
+
+(defn- fresh-env []
+  (def base @{})
+  (eachp [name value] standard-operators (put base name @{:value value}))
+  (put base 'let @{:macro true :value standard-let})
+  (make-env base))
+
+(defn- inputs? [source-text dependencies options]
+  (and (string? source-text)
+       (indexed? dependencies) (all string? dependencies)
+       (indexed? options) (all string? options)))
+
+(defn- input-identity [source-text dependencies options]
+  {:compiler compiler :source source-text
+   :dependencies (tuple #@dependencies) :options (tuple #@options)})
+
+(defn- key-for [plan]
+  # Keep exact bytes, including the original compiled wrapper and child
+  # (bytecode, constants, arity and debug maps), plus the emitted C and its
+  # contract. This is opaque binary data, never loaded as executable code.
+  (string (marshal [(plan :inputs) (plan :reference) (plan :c)
+                    (plan :fallback-pc) (plan :allocations-eliminated)
+                    (plan :guards) (plan :effects)
+                    (plan :materialization) (plan :recovery)])))
+
+(defn- plan? [plan]
+  (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
+       (function? (plan :reference)) (string? (plan :c)) (string? (plan :key))
+       (= compiler (get-in plan [:inputs :compiler]))))
+
+(defn build
+  `Build one standalone function source in a fresh standard leaf environment.
+  Dependencies and options are ordered strings supplied by the consumer for
+  identity (e.g. dependency bytes and compiler flags); they are never loaded
+  or evaluated. The normal compiler expands supported syntax once. A success
+  returns the immutable plan and its original bytecode wrapper thunk. On a C
+  guard miss, invoke the reference function from PC 0 with the original boxed
+  arguments. Recovery recipes describe virtual allocations, not partial
+  machine state to be installed. Refusals contain no native artifact or key.`
+  [source-text dependencies options]
+  (if-not (inputs? source-text dependencies options)
+    {:ok false :reason :inputs}
+    (try
+      (do
+        (def inputs (input-identity source-text dependencies options))
+        (def forms (try (parse-all source-text) ([_] (error :parse))))
+        (unless (= 1 (length forms)) (error :single-form))
+        (def form (forms 0))
+        (unless (and (tuple? form) (= :parens (tuple/type form)) (= 'fn (get form 0)))
+          (error :standalone-function))
+        (def leaf (native/compile-leaf form source-name (fresh-env)))
+        (if (leaf :ok)
+          (let [plan (assoc leaf :inputs inputs)]
+            (assoc plan :key (key-for plan)))
+          leaf))
+      ([why] {:ok false :reason (if (keyword? why) why :plan)}))))
+
+(defn compatible?
+  `Compare the exact inputs and plan artifact without compiling or running code.`
+  [plan source-text dependencies options]
+  (try
+    (and (plan? plan) (inputs? source-text dependencies options)
+         (= (plan :inputs) (input-identity source-text dependencies options))
+         (= (plan :key) (key-for plan)))
+    ([_] false)))
+
+(defn- count? [n]
+  (and (number? n) (<= 0 n 9007199254740991) (= n (math/floor n))))
+
+(defn feedback
+  `Return immutable observational evidence for an exact plan, or nil for
+  invalid input. Evidence conveys no permission to generate or select code.`
+  [plan observed-count]
+  (try
+    (when (and (count? observed-count) (plan? plan) (= (plan :key) (key-for plan)))
+      {:key (plan :key) :count observed-count})
+    ([_] nil)))
+
+(defn observations
+  `Return the count for an exact plan or nil for stale or malformed evidence.`
+  [plan evidence]
+  (try
+    (when (and (plan? plan) (struct? evidence) (nil? (struct/getproto evidence))
+               (= (plan :key) (evidence :key)) (count? (evidence :count))
+               (= (plan :key) (key-for plan)))
+      (evidence :count))
+    ([_] nil)))

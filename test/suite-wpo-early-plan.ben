@@ -1,0 +1,118 @@
+# AI-authored regressions for one shared plan from real compiler captures.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-native :as native)
+(import ../tools/wpo/early-plan :as plan)
+(start-suite)
+
+(def source "(fn [flag x y]\n  (let [z (if flag x y)] (/ z y)))")
+(def deps @["math.ben\0original" "\xff"])
+(def opts @["-O2" "-ffp-contract=off"])
+(def artifact (plan/build source deps opts))
+(assert (artifact :ok) (artifact :reason))
+(assert (and (struct? artifact) (string? (artifact :key)) (= 0 (artifact :fallback-pc))))
+(def reference ((artifact :reference)))
+(assert (= 3 (reference true 9 3)))
+(assert (= 1 (reference false 9 3)))
+(assert (= 3 (get-in artifact [:guards :arity])))
+(assert (= (tuple 1 2) (get-in artifact [:guards :number-arguments])))
+(assert (nil? (string/find "bender_checktype(argv[0]" (artifact :c))))
+(each i [1 2]
+  (assert (string/find (string "bender_checktype(argv[" i "]") (artifact :c))))
+(assert (= [:zero-divisor :nanbox32-nan-result]
+           (get-in artifact [:guards :arithmetic 0 :checks])))
+(assert (= {:mode :restart :arguments :original-boxed :pc 0} (artifact :materialization)))
+(assert (empty? (artifact :recovery)))
+(assert (false? (get-in artifact [:effects :native :may-call])))
+(assert (true? (get-in artifact [:effects :fallback :may-suspend])))
+
+(def legacy (native/compile-form (parse source) "legacy.ben"))
+(assert (and (legacy :ok) (= (legacy :c) (artifact :c))
+             (= 1 (((legacy :reference)) false 9 3))))
+
+(def pair-source "(fn [] (get [(+ 1 2) (* 3 4)] 1))")
+(def pair (plan/build pair-source [] []))
+(assert (pair :ok) (pair :reason))
+(assert (= 12 (((pair :reference)))))
+(assert (= 1 (pair :allocations-eliminated)))
+(assert (= 1 (length (pair :recovery))))
+(assert (= :pair (get-in pair [:recovery 0 :op])))
+(assert (= (tuple 2 4) (get-in pair [:recovery 0 :args])))
+(assert (= (tuple 0) (get-in pair [:recovery 0 :path])))
+(assert (false? (get-in pair [:guards :requires-argv])))
+(assert (false? (get-in pair [:effects :native :may-allocate])))
+(assert (true? (get-in pair [:effects :fallback :may-allocate])))
+
+(def evidence (plan/feedback artifact 23))
+(assert (struct? evidence))
+(assert (= 23 (plan/observations artifact evidence)))
+(assert (= 0 (plan/observations artifact (plan/feedback artifact 0))))
+(assert (plan/compatible? artifact source deps opts))
+(def original-deps (tuple #@deps))
+(def original-opts (tuple #@opts))
+(put deps 0 "math.ben\0edited")
+(put opts 0 "-O3")
+(assert (not (plan/compatible? artifact source deps opts)))
+(assert (plan/compatible? artifact source original-deps original-opts))
+(def rebuilt (plan/build source original-deps original-opts))
+(assert (rebuilt :ok) (rebuilt :reason))
+(assert (= (artifact :key) (rebuilt :key)))
+(assert (= 23 (plan/observations rebuilt evidence)))
+(assert (= (artifact :c) (rebuilt :c)))
+
+(each [text dependencies options]
+  [[(string source " # edited") original-deps original-opts]
+   [source deps original-opts]
+   [source original-deps opts]
+   [source (reverse original-deps) original-opts]
+   [source original-deps (reverse original-opts)]]
+  (def edited (plan/build text dependencies options))
+  (assert (edited :ok) (edited :reason))
+  (assert (= (artifact :c) (edited :c)) "an input edit can preserve the artifact")
+  (assert (not= (artifact :key) (edited :key)))
+  (assert (not (plan/compatible? artifact text dependencies options)))
+  (assert (nil? (plan/observations edited evidence))))
+
+(each edited [(assoc artifact :c (string (artifact :c) "\n"))
+              (assoc artifact :reference (pair :reference))
+              (assoc artifact :fallback-pc 1)
+              (assoc artifact :guards (pair :guards))
+              (assoc artifact :inputs (assoc (artifact :inputs) :compiler [:other-build]))]
+  (assert (not (plan/compatible? edited source original-deps original-opts)))
+  (assert (nil? (plan/observations edited evidence))))
+
+(each invalid-count [-1 0.5 9007199254740992 math/inf "23"]
+  (assert (nil? (plan/feedback artifact invalid-count)))
+  (assert (nil? (plan/observations artifact (assoc evidence :count invalid-count)))))
+(assert (nil? (plan/observations artifact (struct/to-table evidence))))
+(assert (nil? (plan/observations pair evidence)))
+
+(def opaque (plan/build "(fn [f x] (f x))" [] []))
+(assert (not (opaque :ok)))
+(assert (= 7 (((opaque :reference)) identity 7)) "post-compile refusal preserves its thunk")
+(each [text reason]
+  [["" :single-form]
+   [(string source "\n" pair-source) :single-form]
+   [(string source " (") :parse]
+   ["(do (fn [] 2))" :standalone-function]
+   ["(fn [] (yield 1))" :compile]
+   ["(fn [] (get [1 2] unknown-index))" :compile]]
+  (def refused (plan/build text [] []))
+  (assert (and (false? (refused :ok)) (= reason (refused :reason))
+               (nil? (refused :c)) (nil? (refused :key))) text)
+  (assert (nil? (plan/feedback refused 50))))
+(assert (= :inputs ((plan/build source ["valid" :not-a-string] []) :reason)))
+(assert (= :inputs ((plan/build source [] "not-indexed-options") :reason)))
+
+(def macro-uses @[0])
+(defn ambient-macro []
+  (put macro-uses 0 (inc (macro-uses 0)))
+  9)
+(def ambient-name 'early-plan-test-ambient)
+(defer (put root-env ambient-name nil)
+  (put root-env ambient-name @{:macro true :value ambient-macro})
+  (def ambient "(fn [] (early-plan-test-ambient))")
+  (assert (false? ((plan/build ambient [] []) :ok)))
+  (assert (not (plan/compatible? artifact ambient original-deps original-opts)))
+  (assert (zero? (macro-uses 0)) "ambient macro never ran"))
+
+(end-suite)
