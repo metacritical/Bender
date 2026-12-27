@@ -21,6 +21,18 @@ A successful link replaces the output; a failed compile or link preserves it.
 
 ## Reproduce
 
+An AI-run follow-up at `b08ad3fa8` on macOS arm64 (Apple Clang 21)
+used three alternating pairs on a shared host. Median split compile/link
+times were 1.776 s serial and 1.672 s with two jobs; median sampled peak
+RSS was 200,336 and 201,056 KiB respectively. Both object hashes were
+stable. These measurements exclude Bender analysis and C generation.
+They do not justify changing the production default.
+
+```sh
+python3 -B bench/wpo_scale.py --out build/scale512 --definitions 512 --density 8
+CC=clang python3 -B bench/wpo_native_jobs.py build/scale512/main.ben --pairs 3
+```
+
 From the checkout root on macOS or Linux with Python 3.9+, the normal Bender
 build dependencies and a native C toolchain (`clang` below):
 
