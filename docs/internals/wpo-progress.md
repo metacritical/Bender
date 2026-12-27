@@ -502,3 +502,18 @@ shadow mode and retain existing executable bytecode as reference and fallback.
 
 - [ ] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
 - [ ] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
+
+## Phases 17–22 — optional future expansions (deferred)
+
+The user may revisit these much later after Phase 16. See the
+[verbatim roadmap and separate frontend feasibility notes](wpo-future-expansions.md).
+These items do not gate the Phase 16 integration or benchmark comparison.
+
+| Phase | Objective |
+|---|---|
+| **17** | Formal bytecode specification and compatibility |
+| **18** | Public language-neutral IR and builder APIs |
+| **19** | Common runtime types and interoperability |
+| **20** | Frontend development SDK |
+| **21** | Independent reference language implementations |
+| **22** | Verification, fuzzing and production qualification |
