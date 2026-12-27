@@ -1,0 +1,261 @@
+# AI-authored escape and visibility regressions for verified semantic graphs.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-escape :as escape)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(defn value [id block op kind args &opt metadata]
+  (merge {:id id :block block :op op :type kind :args args :pc 0 :line 1 :column 1}
+         (or metadata {})))
+
+(defn number-value [id block literal]
+  (value id block :const :number [] {:literal literal}))
+
+(defn graph [path successors definitions]
+  {:path path :blocks (map (fn [id] {:id id :succ (successors id)})
+                           (range (length successors)))
+   :values definitions})
+
+(defn checked [graphs]
+  (eachp [_ item] graphs
+    (assert ((verify/verify item) :ok) "fixture must pass the Phase 11 verifier"))
+  graphs)
+
+(defn analyze [graphs targets]
+  (def result (escape/analyze (checked graphs) targets))
+  (assert (result :ok) (string "expected successful escape analysis: " (result :reason)))
+  result)
+
+(defn at [result path id] ((result :values) [path id]))
+(defn effects [result path] ((result :effects) path))
+(defn local? [fact] (and (= :local (fact :escape)) (not (fact :materialize))))
+(defn exposed? [fact] (and (= :escapes (fact :escape)) (fact :materialize)))
+
+(def identity-graph
+  (graph [0] [[]]
+         [(value 0 0 :param :any [] {:index 0 :binding 8})
+          (value 1 0 :bind :any [0] {:binding 9})
+          (value 2 0 :read :any [1])
+          (value 3 0 :move :any [2])
+          (value 4 0 :return :bottom [3])]))
+
+(defn calling-root [returned]
+  (graph [] [[]]
+         [(value 0 0 :closure :function [] {:child-path [0]})
+          (number-value 1 0 11)
+          (value 2 0 :call :any [0 1])
+          (value 3 0 :move :any [2])
+          (value 4 0 :return :bottom returned)]))
+
+(def identity-targets {[[] 2] [0]})
+(def private-call (analyze {[] (calling-root []) [0] identity-graph} identity-targets))
+(assert (local? (at private-call [] 0)) "a known call does not publish the closure")
+(assert (local? (at private-call [] 1)) "an argument and result can remain local through a known call")
+(assert (= [[[] 1]] ((at private-call [] 3) :aliases) ((at private-call [0] 3) :aliases))
+        "the callee position is excluded; parameters, binds, reads, moves and results preserve origins")
+(assert (not ((at private-call [0] 0) :unknown-alias?)) "private closure parameters have known incoming origins")
+(assert (= [:allocate :throw] (effects private-call [])) "known calls retain setup effects without arbitrary dispatch")
+
+(def public-result (analyze {[] (calling-root [3]) [0] identity-graph} identity-targets))
+(each key [[[] 1] [[] 2] [[] 3] [[0] 0] [[0] 3]]
+  (assert (exposed? ((public-result :values) key)) "a root return publishes its source through known calls"))
+(assert (local? (at public-result [] 0)) "returning an argument does not publish its callee")
+(assert (= :number (get-in (calling-root [3]) [:values 1 :type]))
+        "escape leaves the numeric type fact intact")
+
+(def indexed-root
+  (graph [] [[]]
+         [(value 0 0 :closure :function [] {:child-path [0]})
+          (number-value 1 0 11)
+          (number-value 2 0 13)
+          (value 3 0 :call :any [0 1 2])
+          (value 4 0 :return :bottom [3])]))
+(def indexed-callee
+  (graph [0] [[]]
+         [(value 0 0 :param :any [] {:index 1})
+          (value 1 0 :param :any [] {:index 0})
+          (value 2 0 :return :bottom [0])]))
+(def indexed-call (analyze {[] indexed-root [0] indexed-callee} {[[] 3] [0]}))
+(assert (and (= [[[] 2]] ((at indexed-call [] 3) :aliases)) (local? (at indexed-call [] 1)))
+        "known calls use logical parameter positions rather than value IDs")
+
+(def diamond
+  (graph [] [[1 2] [3] [3] []]
+         [(value 0 0 :param :any [])
+          (value 1 0 :branch :bottom [0])
+          (number-value 2 1 17)
+          (value 3 1 :jump :bottom [])
+          (number-value 4 2 19)
+          (value 5 2 :jump :bottom [])
+          (value 6 3 :phi :number [4 2] {:preds [2 1]})
+          (value 7 3 :return :bottom [6])]))
+(def joined (analyze {[] diamond} {}))
+(assert (= [[[] 2] [[] 4]] ((at joined [] 6) :aliases))
+        "a phi joins both origins regardless of predecessor listing order")
+(assert (and (exposed? (at joined [] 2)) (exposed? (at joined [] 4)))
+        "visibility reaches every possible phi input")
+
+(defn addition [input result-type]
+  (graph [] [[]] [input (number-value 1 0 3) (value 2 0 :add result-type [0 1])
+                  (value 3 0 :return :bottom [])]))
+(def numeric (analyze {[] (addition (number-value 0 0 7) :number)} {}))
+(assert (and (empty? (effects numeric [])) (local? (at numeric [] 2)))
+        "proven numeric arithmetic has no arbitrary dispatch effect")
+(def dynamic (analyze {[] (addition (value 0 0 :param :any []) :any)} {}))
+(assert (and (index-of :unknown (effects dynamic [])) ((at dynamic [] 2) :unknown-alias?))
+        "overloaded arithmetic can retain operands and return an untracked value")
+
+(def capture-graph
+  (graph [0] [[]]
+         [(value 0 0 :capture :any [] {:owner-path [] :binding 12})
+          (value 1 0 :return :bottom [0])]))
+(def capture-root
+  (graph [] [[]]
+         [(number-value 0 0 53)
+          (value 1 0 :bind :number [0] {:binding 12})
+          (value 2 0 :closure :function [] {:child-path [0]})
+          (value 3 0 :call :any [2])
+          (value 4 0 :return :bottom [])]))
+(def captured (analyze {[] capture-root [0] capture-graph} {[[] 3] [0]}))
+(assert (= [[[] 0]] ((at captured [0] 0) :aliases) ((at captured [] 3) :aliases))
+        "a lexical capture contributes the declared value to the call result")
+(assert (and (= :local ((at captured [] 0) :escape))
+             ((at captured [] 0) :materialize) ((at captured [0] 0) :materialize))
+        "a local captured value still needs materialization throughout its aliases")
+(assert (= [:allocate :read-capture :throw] (effects captured []))
+        "capture reads propagate effects through known targets")
+
+(defn capture-compiled [form]
+  (def sink @[])
+  (def environment (make-env))
+  (put environment :wpo-ssa sink)
+  (assert (function? (compile form environment)) "ordinary semantic capture must compile")
+  (def graphs @{})
+  (each item sink (put graphs (item :path) item))
+  graphs)
+
+(def forwarded
+  (analyze (capture-compiled '(fn [x] (fn [] (fn [] x)))) {}))
+(assert (exposed? (at forwarded [0] 0)) "an externally callable frame keeps its parameters visible")
+(assert (some (fn [key]
+                (and (= [0 0 0] (key 0))
+                     ((at forwarded (key 0) (key 1)) :unknown-alias?)))
+              (keys (forwarded :values)))
+        "a compiler-collected capture carries an external parameter through two closures")
+
+(def intermediate
+  (graph [0] [[]]
+         [(value 0 0 :closure :function [] {:child-path [0 0]})
+          (value 1 0 :call :any [0])
+          (value 2 0 :return :bottom [])]))
+(def capturing-leaf
+  (graph [0 0] [[]]
+         [(value 0 0 :capture :any [] {:owner-path [] :binding 12})
+          (value 1 0 :return :bottom [])]))
+(defn forwarding-unit [returned]
+  {[] (put-in capture-root [:values 4 :args] returned)
+   [0] intermediate [0 0] capturing-leaf})
+(def forwarding-targets {[[] 3] [0] [[0] 1] [0 0]})
+(def private-forward (analyze (forwarding-unit []) forwarding-targets))
+(def exposed-forward (analyze (forwarding-unit [2]) forwarding-targets))
+(assert (= :local ((at private-forward [] 0) :escape))
+        "the lexical value can stay local when all forwarding closures stay private")
+(assert (and (exposed? (at exposed-forward [] 0)) (local? (at exposed-forward [0] 0)))
+        "publishing an intermediate closure publishes its forwarded captures without invoking the leaf")
+
+(def callback-root
+  (graph [] [[]]
+         [(number-value 0 0 31)
+          (value 1 0 :bind :number [0] {:binding 12})
+          (value 2 0 :closure :function [] {:child-path [0]})
+          (number-value 3 0 79)
+          (value 4 0 :param :any [])
+          (value 5 0 :call :any [4 2])
+          (value 6 0 :return :bottom [])]))
+(def callback (analyze {[] callback-root [0] capture-graph} {}))
+(assert (and (exposed? (at callback [] 2)) (exposed? (at callback [] 0))
+             (exposed? (at callback [] 3)) ((at callback [] 5) :unknown-alias?))
+        "a callback can escape, retain its capture, or suspend with otherwise unused frame values")
+(assert (= [:allocate :suspend :throw :unknown] (effects callback []))
+        "unknown callbacks may suspend or write globally")
+(assert (nil? (index-of :unknown (effects callback [0])))
+        "escaping closures do not inherit effects from the caller")
+
+(def opaque-callee
+  (graph [0] [[]]
+         [(value 0 0 :param :any [])
+          (value 1 0 :call :any [0])
+          (value 2 0 :return :bottom [1])]))
+(def through-opaque (analyze {[] (calling-root []) [0] opaque-callee} identity-targets))
+(assert (and (exposed? (at through-opaque [] 0))
+             (index-of :suspend (effects through-opaque [])))
+        "an opaque operation in a known callee exposes its caller's frame and effects")
+
+(def omitted (analyze {[] capture-root} {[[] 3] [0]}))
+(assert (and (exposed? (at omitted [] 0)) ((at omitted [] 3) :unknown-alias?)
+             (index-of :unknown (effects omitted [])))
+        "an unrepresented function can capture, call back, suspend, or store globals")
+
+(each form ['(fn [] (def saved 31) (fn [] (yield saved)))
+            '(fn [] (def saved 31) (fn [] (setdyn :early-escape-test saved)))]
+  (def graphs (capture-compiled form))
+  (assert ((graphs [0 0]) :refusal) "the compiler refuses the unsupported suspension or global store")
+  (put graphs [0 0] nil)
+  (def supported (analyze graphs {}))
+  (def capture-binding (find |(= :bind ($ :op)) ((graphs [0]) :values)))
+  (assert (exposed? (at supported [0] (capture-binding :id)))
+          "omitting the refused graph cannot hide the captured binding"))
+
+(def unused-root
+  (graph [] [[]]
+         [(value 0 0 :closure :function [] {:child-path [0]})
+          (value 1 0 :return :bottom [])]))
+(def isolated
+  (analyze {[] unused-root
+            [0] (graph [0] [[]] [(number-value 0 0 41) (value 1 0 :return :bottom [0])])} {}))
+(assert (and (local? (at isolated [] 0)) (exposed? (at isolated [0] 0)))
+        "a function without known callers has a public return boundary")
+
+(def recursive-root
+  (graph [] [[]]
+         [(value 0 0 :closure :function [] {:child-path [0]})
+          (value 1 0 :bind :function [0] {:binding 15})
+          (number-value 2 0 59)
+          (value 3 0 :call :any [1 2])
+          (value 4 0 :return :bottom [])]))
+(def recursive
+  (graph [0] [[1 2] [] []]
+         [(value 0 0 :param :any [] {:index 0})
+          (value 1 0 :capture :any [] {:owner-path [] :binding 15})
+          (value 2 0 :branch :bottom [0])
+          (value 3 1 :return :bottom [0])
+          (value 4 2 :call :any [1 0])
+          (value 5 2 :return :bottom [4])]))
+(def recursion (analyze {[] recursive-root [0] recursive} {[[] 3] [0] [[0] 4] [0]}))
+(assert (and (= [[[] 2]] ((at recursion [] 3) :aliases) ((at recursion [0] 4) :aliases))
+             (local? (at recursion [] 2)))
+        "recursive parameter and result edges converge without inventing escape")
+
+(def wide-count 65)
+(def exit-id (inc wide-count))
+(def wide-succ @[(tuple #@(range 1 exit-id))])
+(for _ 0 wide-count (array/push wide-succ [exit-id]))
+(array/push wide-succ [])
+(def wide-values (map |(number-value $ 0 $) (range wide-count)))
+(array/push wide-values
+            (value wide-count exit-id :phi :number (range wide-count)
+                   {:preds (range 1 exit-id)})
+            (value exit-id exit-id :return :bottom [wide-count]))
+(assert (= {:ok false :reason :alias-budget}
+           (escape/analyze (checked {[] (graph [] wide-succ wide-values)}) {}))
+        "a large may-alias set refuses without returning optimistic partial facts")
+(assert (= {:ok false :reason :target-arity}
+           (escape/analyze (checked {[] (calling-root [])
+                                     [0] (graph [0] [[]] [(value 0 0 :return :bottom [])])})
+                           identity-targets))
+        "an inconsistent known target arity is refused")
+(assert (= {:ok false :reason :target-site}
+           (escape/analyze (checked {[] (calling-root []) [0] identity-graph}) {[[] 1] [0]}))
+        "a non-call value cannot claim a known target edge")
+
+(end-suite)

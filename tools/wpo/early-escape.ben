@@ -1,0 +1,356 @@
+# AI-authored, context-insensitive visibility analysis of pre-slot semantic SSA.
+
+(def- max-functions 1024)
+(def- max-values 65536)
+(def- max-work 2097152)
+(def- max-aliases 64)
+(def- arithmetic {:add true :sub true :mul true :div true})
+(def- comparisons {:lt true :eq true})
+(def- control {:branch true :jump true :return true})
+
+(defn- require! [ok reason]
+  (unless ok (error reason)))
+
+(defn- field [row key]
+  (if (table? row) (table/rawget row key) (struct/rawget row key)))
+
+(defn- spend! [state amount]
+  (def fuel (state :fuel))
+  (put fuel 0 (- (fuel 0) amount))
+  (require! (>= (fuel 0) 0) :escape-work-budget))
+
+(defn- append! [rows key item]
+  (def row (or (rows key) (do (put rows key @[]) (rows key))))
+  (array/push row item))
+
+(defn- add-fact! [state facts pending key fact limit reason]
+  (def row (or (facts key) (do (put facts key @{}) (facts key))))
+  (unless (row fact)
+    (require! (< (length row) limit) reason)
+    (spend! state 1)
+    (put row fact true)
+    (array/push pending [key fact])))
+
+(defn- spread! [state facts pending edges limit reason]
+  (while (not (empty? pending))
+    (def [key fact] (array/pop pending))
+    (def consumers (get edges key []))
+    (spend! state (length consumers))
+    (each to consumers (add-fact! state facts pending to fact limit reason))))
+
+(defn- alias! [state key origin]
+  (add-fact! state (state :aliases) (state :alias-work) key origin max-aliases :alias-budget))
+
+(defn- effect! [state path effect]
+  (add-fact! state (state :effects) (state :effect-work) path effect 32 :effect-budget))
+
+(defn- opaque! [state path]
+  # Opaque code can throw, suspend or observe frames, retain values, write
+  # globals, and run functions for which no graph or call edge was recorded.
+  (each effect [:throw :suspend :unknown] (effect! state path effect)))
+
+(defn- natural? [index limit]
+  (and (number? index) (<= 0 index limit) (= index (math/floor index))))
+
+(defn- path? [path]
+  (and (tuple? path) (<= (length path) 1024)))
+
+(defn- prefix? [prefix path]
+  (and (path? prefix) (path? path) (< (length prefix) (length path))
+       (= prefix (tuple/slice path 0 (length prefix)))))
+
+(defn- index-graph! [state path graph]
+  (require! (and (path? path) (dictionary? graph) (nil? (field graph :refusal))) :graph-input)
+  (def graph-path (field graph :path))
+  (require! (and (indexed? graph-path) (<= (length graph-path) 1024)
+                 (= path (tuple/slice graph-path 0))) :graph-path)
+  (def definitions (field graph :values))
+  (def blocks (field graph :blocks))
+  (require! (and (indexed? definitions) (indexed? blocks)) :graph-input)
+  (spend! state (+ 1 (length definitions) (length blocks) (length path)))
+  (def by-index @{})
+  (def bindings @{})
+  (def lexical @[])
+  (def last-in-block @{})
+  (var param-count 0)
+  (eachp [id value] definitions
+    (def op (field value :op))
+    (def binding (field value :binding))
+    (def key [path id])
+    (put last-in-block (field value :block) value)
+    (when (= op :param)
+      (def index (or (field value :index) param-count))
+      (require! (and (natural? index (- (length definitions) 1))
+                     (nil? (by-index index))) :parameter-index)
+      (put by-index index key)
+      (++ param-count))
+    (when (or (= :param op) (= :bind op))
+      (array/push lexical key)
+      (unless (nil? binding)
+        (require! (and (natural? binding 9007199254740991) (nil? (bindings binding)))
+                  :binding-metadata)
+        (put bindings binding key))))
+  (def params (array/new param-count))
+  (for index 0 param-count
+    (require! (by-index index) :parameter-index)
+    (array/push params (by-index index)))
+  {:definitions definitions :blocks blocks :params params :bindings bindings
+   :lexical lexical :last last-in-block})
+
+(defn- index-inputs! [state graphs targets]
+  (require! (and (dictionary? graphs) (dictionary? targets)) :analysis-input)
+  (require! (and (<= (length graphs) max-functions) (<= (length targets) max-values))
+            :escape-size-budget)
+  (def functions (state :functions))
+  (var value-count 0)
+  (eachp [path graph] graphs
+    (def verified (index-graph! state path graph))
+    (+= value-count (length (verified :definitions)))
+    (require! (<= value-count max-values) :escape-size-budget)
+    (put functions path verified))
+  (eachp [key target] targets
+    (require! (and (tuple? key) (= 2 (length key)) (path? (key 0)) (path? target))
+              :target-input)
+    (spend! state (+ 1 (length (key 0)) (length target)))
+    (def caller (functions (key 0)))
+    (require! (and caller (natural? (key 1) (- (length (caller :definitions)) 1))
+                   (= :call (field ((caller :definitions) (key 1)) :op))) :target-site)))
+
+(defn- visible! [state key]
+  (def visible (state :visible))
+  (unless (visible key)
+    (spend! state 1)
+    (put visible key true)
+    (array/push (state :visibility-work) key)))
+
+(defn- expose-lexical! [state path]
+  # An unavailable body may capture any declaration in its lexical chain.
+  (for depth 0 (+ 1 (length path))
+    (spend! state (+ 1 depth))
+    (when-let [info ((state :functions) (tuple/slice path 0 depth))]
+      (each binding (info :lexical)
+        (spend! state 1)
+        (visible! state binding)))))
+
+(defn- contain! [state closure captured]
+  (spend! state 1)
+  (append! (state :contains) closure captured)
+  (put (state :materialize-roots) captured true))
+
+(defn- closure-child [state path value]
+  (def child (field value :child-path))
+  (when (and (prefix? path child) (= (length child) (+ 1 (length path)))
+             ((state :functions) child))
+    child))
+
+(defn- index-closures! [state]
+  (eachp [path info] (state :functions)
+    (eachp [id value] (info :definitions)
+      (when (= :closure (field value :op))
+        (spend! state (+ 1 (length path)))
+        (when-let [child (closure-child state path value)]
+          (append! (state :constructors) child [path id]))))))
+
+(defn- capture! [state path key value]
+  (effect! state path :read-capture)
+  (effect! state path :throw)
+  (def owner (field value :owner-path))
+  (def binding (field value :binding))
+  (spend! state (+ 1 (length path)))
+  (def declaration
+    (when (and (prefix? owner path) (natural? binding 9007199254740991))
+      (when-let [info ((state :functions) owner)] ((info :bindings) binding))))
+  (if declaration
+    (do
+      (append! (state :flow) declaration key)
+      # A forwarded capture can be reached from any intervening closure,
+      # including one whose own graph never reads the declaration.
+      (for depth (+ 1 (length owner)) (+ 1 (length path))
+        (spend! state (+ 1 depth))
+        (def constructors ((state :constructors) (tuple/slice path 0 depth)))
+        (if constructors
+          (each closure constructors (contain! state closure declaration))
+          (visible! state declaration))))
+    (do
+      (alias! state key :unknown)
+      (expose-lexical! state path))))
+
+(defn- connect-call! [state targets path key args]
+  (effect! state path :throw)
+  (def target (field targets key))
+  (if-let [callee (and target ((state :functions) target))]
+    (do
+      (def params (callee :params))
+      (require! (= (- (length args) 1) (length params)) :target-arity)
+      (eachp [index param] params
+        (append! (state :flow) [path (args (+ index 1))] param))
+      (append! (state :flow) [target :result] key)
+      (append! (state :callers) target path))
+    (do
+      (opaque! state path)
+      (alias! state key :unknown))))
+
+(defn- transfer! [state targets path definitions id value]
+  (def key [path id])
+  (def op (field value :op))
+  (def args (field value :args))
+  (def flow (state :flow))
+  (spend! state (+ 1 (length args)))
+  (cond
+    (= op :param) nil
+    (= op :capture) (capture! state path key value)
+    (= op :closure)
+    (do
+      (effect! state path :allocate)
+      (alias! state key key)
+      (each arg args (contain! state key [path arg]))
+      (if-let [child (closure-child state path value)]
+        (put (state :children) key child)
+        (expose-lexical! state path)))
+    (= op :call) (connect-call! state targets path key args)
+    (= op :return)
+    (if (empty? args)
+      (alias! state [path :result] key)
+      (append! flow [path (args 0)] [path :result]))
+    (or (= op :bind) (= op :move) (= op :phi) (= op :read))
+    (if (empty? args)
+      (do
+        (effect! state path :read-heap)
+        (opaque! state path)
+        (alias! state key :unknown))
+      (each arg args (append! flow [path arg] key)))
+    (or (arithmetic op) (comparisons op))
+    (let [numeric? (= :number (field (definitions (args 0)) :type)
+                              (field (definitions (args 1)) :type))]
+      (unless numeric? (opaque! state path))
+      (alias! state key (if (or numeric? (comparisons op)) key :unknown)))
+    (= op :const)
+    (do
+      (alias! state key key)
+      # Constants with backing objects may have been shared before entry.
+      (when (index-of (type (field value :literal)) [:function :tuple :string])
+        (visible! state key)))
+    (control op) nil
+    (error :unsupported-op)))
+
+(defn- connect-exits! [state path info]
+  (each block (info :blocks)
+    (when (empty? (field block :succ))
+      (def last-value ((info :last) (field block :id)))
+      # Phase 11 permits implicit transfers. A terminal block without a
+      # modeled result is not proof that no value leaves the function.
+      (unless (and last-value (= :return (field last-value :op)))
+        (opaque! state path)
+        (alias! state [path :result] :unknown)))))
+
+(defn- external! [state path]
+  (def external (state :external))
+  (unless (external path)
+    (put external path true)
+    (visible! state [path :result])
+    (each param (((state :functions) path) :params) (visible! state param))))
+
+(defn- solve-visibility! [state]
+  (def functions (state :functions))
+  (eachp [path info] functions
+    (when (or (empty? path) (not ((state :constructors) path)) (not ((state :callers) path)))
+      (external! state path))
+    (when (get-in (state :effects) [path :unknown])
+      # An opaque operation (including one in a known callee) can expose
+      # slots through a fiber or frame observer. No SSA liveness assumption.
+      (eachp [id value] (info :definitions)
+        (unless (control (field value :op)) (visible! state [path id])))))
+  (def escaped (state :escaped))
+  (def pending (state :visibility-work))
+  (while (not (empty? pending))
+    (def aliases (get (state :aliases) (array/pop pending) {}))
+    (spend! state (length aliases))
+    (eachp [origin _] aliases
+      (unless (or (= origin :unknown) (escaped origin))
+        (put escaped origin true)
+        (when-let [child ((state :children) origin)] (external! state child))
+        (each captured (get (state :contains) origin [])
+          (spend! state 1)
+          (visible! state captured)))))
+  # A public entry adds an unknown source to its parameters. Of the known
+  # origins, all exposures have already propagated; this only adds uncertainty.
+  (eachp [path _] (state :external)
+    (each param ((functions path) :params) (alias! state param :unknown))))
+
+(defn- materialized-origins [state]
+  (def origins @{})
+  (eachp [key _] (state :materialize-roots)
+    (def aliases (get (state :aliases) key {}))
+    (spend! state (length aliases))
+    (eachp [origin _] aliases (put origins origin true)))
+  origins)
+
+(defn- value-report [state materialized key]
+  (def aliases (get (state :aliases) key {}))
+  (def origins @[])
+  (var escapes (or ((state :visible) key) (aliases :unknown) false))
+  (var materialize (or ((state :materialize-roots) key) false))
+  (spend! state (length aliases))
+  (eachp [origin _] aliases
+    (unless (= origin :unknown)
+      (array/push origins origin)
+      (when ((state :escaped) origin) (set escapes true))
+      (when (materialized origin) (set materialize true))))
+  {:aliases (tuple #@(sort origins))
+   :unknown-alias? (not (nil? (aliases :unknown)))
+   :escape (if escapes :escapes :local)
+   :materialize (or escapes materialize)})
+
+(defn- analyze-graphs [graphs targets]
+  (def state {:functions @{} :constructors @{} :children @{} :contains @{}
+              :flow @{} :aliases @{} :alias-work @[] :visible @{} :visibility-work @[]
+              :external @{} :escaped @{} :materialize-roots @{} :callers @{}
+              :effects @{} :effect-work @[] :fuel @[max-work]})
+  (index-inputs! state graphs targets)
+  (index-closures! state)
+  (eachp [path info] (state :functions)
+    (def definitions (info :definitions))
+    (eachp [id value] definitions (transfer! state targets path definitions id value))
+    (connect-exits! state path info))
+  (spread! state (state :effects) (state :effect-work) (state :callers) 32 :effect-budget)
+  (spread! state (state :aliases) (state :alias-work) (state :flow) max-aliases :alias-budget)
+  (solve-visibility! state)
+  (spread! state (state :aliases) (state :alias-work) (state :flow) max-aliases :alias-budget)
+  (def materialized (materialized-origins state))
+  (def value-facts @{})
+  (def effects @{})
+  (eachp [path info] (state :functions)
+    (put effects path (tuple #@(sort (keys (get (state :effects) path {})))))
+    (eachp [id _] (info :definitions)
+      (def key [path id])
+      (put value-facts key (value-report state materialized key))))
+  {:ok true :values (table/to-struct value-facts) :effects (table/to-struct effects)})
+
+(defn analyze
+  `Analyze verified Phase 11 graphs, keyed by immutable lexical path tuples.
+
+  targets maps [caller-path call-id] to a proven fixed-arity callee path.
+  Calls list their callee before positional args. Param :index gives the
+  argument position; absent indexes use the parameter declaration order.
+  Missing targets and target graphs are opaque. A present target with a
+  different arity is refused. A closure names its lexical child with
+  :child-path, and a capture names a declaration by :owner-path and :binding.
+
+  :values maps [path id] to {:aliases origins :unknown-alias? bool
+  :escape :local|:escapes :materialize bool}. Origins are sorted SSA source
+  keys, not heap identities or a proof of disjointness. :unknown-alias?
+  means there can also be untracked inputs or results. :local means no
+  modeled visibility through aliases; a local captured value can still
+  require materialization. Opaque effects can expose whole active frames.
+  The root, closures exposed outside known calls, and functions without a
+  known caller or tracked constructor have external entries and returns.
+
+  :effects maps path to its sorted semantic may-effects including callees.
+  :unknown allows arbitrary effects, including global writes and callbacks;
+  :suspend records possible fiber suspension. These are shadow facts, not
+  GC, poll, ABI, debug or deoptimization materialization maps. Escape
+  never changes semantic types. More than 64 origins at one value and
+  exhausted size or work budgets refuse without returning partial facts.`
+  [graphs targets]
+  (try (analyze-graphs graphs targets)
+    ([reason] {:ok false :reason (if (keyword? reason) reason :escape-input)})))
