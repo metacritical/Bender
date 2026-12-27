@@ -110,27 +110,45 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `wpo/p5-parity` in `../bender-wpo-p5-parity`, `d9eaee7fa` → `7cacfd207`, clean and merged after independent rerun. On a native-executor host with a C compiler and Python 3, run `make test-wpo-closure-parity`. Ten fixture/mode combinations passed including FASTA N=1000, mutation, park/resume, GC and fallback. Repeat after A/B with feature-specific execution checks; the base ignores both switches.
 - [ ] Coordinator: connect opt-in switches and manifests, verify positive execution and disabled identity, review each branch and rerun combined correctness gates.
 
-### Development build latency — Phase 9 acceptance criteria
+## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
 
-AI-authored follow-up to the user's Trinexraft build report. The pre-WPO
-native build was interrupted after 25 minutes. Its final cost and the cause
-of the delay remain unknown. Keep the ordinary VM edit/run path available.
+AI-authored plan requested by the user. Trinexraft's `./run.sh build`
+with `BENDER_NO_PROFILE=1` and compiler `60c75ee09` took 1,585.70 s wall,
+1,531.50 s user and 21.34 s system time. The `db4b19936` run was stopped
+after 25 minutes. These observations establish a latency problem; they
+cannot establish a WPO regression or identify the bottleneck.
 
-- Record stage times and work counts for loading, analysis, C emission,
-  native compilation and linking. Inspect repeated whole-program work first.
+- [ ] **Profile the build.** Add opt-in wall and CPU times, peak memory
+  and work counters for loading, call graph construction, inference,
+  specialization, C emission, C compilation and linking. Verify that
+  disabling instrumentation preserves generated artifacts and CLI output.
+- [ ] **Reproduce scaling.** Commit a deterministic multi-module generator
+  and Make target. Vary function count and call density independently.
+  Capture fresh-process, cache-disabled baselines with fixed compiler flags
+  and host settings. Include Trinexraft when available.
+- [ ] **Reduce repeated work.** Rank stages by measured cost. Investigate
+  repeated graph scans, inference iterations, serialization and allocation.
+  Fix the highest-cost confirmed issue and add a work-count regression test.
+- [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
+  jobs for independent work in expensive stages. Preserve macro ordering,
+  deterministic output, error reporting and a serial path. Record peak
+  memory and retain parallelism only where measurements justify it.
+- [ ] **Gate Phase 9.** Document before/after clean-build times and work
+  counts, verify generated-code identity for behavior-preserving changes,
+  run differential and full correctness tests, and record remaining costs.
+  These targeted compiler measurements leave the full cross-language
+  benchmark scheduled for final integration only.
+
+## Phase 9 — incremental development builds (planned)
+
+- Use the Phase 8.5 fixture and stage counters to measure rebuild latency
+  separately from executable runtime. Keep the ordinary VM edit/run path available.
 - Test cold, unchanged, leaf-edit and shared-dependency builds in fresh
   processes. Reuse compatible summaries and native objects; report exactly
   what was invalidated and why. Verify results against a clean build and
   exercise cache corruption, changed flags, compiler and profile identities.
-- Evaluate bounded parallel jobs for independent compilation units after
-  identifying the dominant stages. Preserve serial macro effects, deterministic
-  assembly and a single-job path. Compare outputs and peak memory across job
-  counts. Keep timing comparisons for the final regression run.
-- Use a tracked deterministic multi-module fixture; include Trinexraft as
-  an additional local case when available. Report clean and incremental
-  latency separately from executable runtime.
 
-### Implementation order
+## Implementation order
 
 1. SSA identities and def-use diagnostics.
 2. Interprocedural function and effect summaries.
@@ -140,7 +158,8 @@ of the delay remain unknown. Keep the ordinary VM edit/run path available.
 6. Shared unboxed internal calls.
 7. Escape analysis and scalar replacement.
 8. Profile-guided specialization budgets.
-9. Cached summaries and selective import.
+   - **Phase 8.5 (required):** compiler profiling, clean-build scalability and multicore evaluation.
+9. Cached summaries, selective import and incremental native builds.
 10. Research gate: opt-in closed-world compilation with verified module boundaries and strict runtime semantics. Evaluate correctness after Phases 1–9; defer timing to the final comparison.
 
 For each phase expand its task tree before implementation. Apply sections 14–16 throughout. Require positive optimization evidence, fallback and differential tests, disabled-mode identity and full integration tests. Record refusal or blockers explicitly; a diagnostic alone cannot qualify an optimization.
