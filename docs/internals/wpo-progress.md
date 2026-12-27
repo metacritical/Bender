@@ -121,7 +121,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 - [ ] A: classify tuple and array allocations using verified SSA def-use links. Track storage, returns, aliases, identity observations, captures, calls and unknown uses. Report by original PC.
 - [ ] B: `BENDER_WPO_SCALAR=1` opt-in portable C scalar replacement for proven local aggregates. Require independent verification of every removed operation, safe fallback, GC and poll behavior and positive allocation elimination evidence.
-- [ ] C: VM/native differential tests for local and escaping objects, identity, mutation, key retention, fiber sharing, GC and forced fallback. Preserve binary-trees allocation semantics.
+- [x] C: `../bender-wpo-p7-parity`, `wpo/p7-parity` `901572e3e` → `3ab0aab5e`, clean and fast-forwarded after independent rerun. On a native-executor host with a C compiler, run `make test-wpo-aggregate-parity`. Six combinations passed for objects and distinct tree nodes, including GC and forced fallback. The worker's optional full run timed out during C compilation. Repeat with scalar replacement and run the complete suite before closing Phase 7.
 - [ ] Coordinator: integrate analysis and native checks, cross-check classification against actual eliminations, install tools, verify disabled identity and run full correctness gates.
 
 ## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
