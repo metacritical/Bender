@@ -27,6 +27,11 @@
     (error (string "BENDER_AOT_PARTITIONS is incompatible with " incompatible "=1")))
   (def bodies @[])
   (defn add-body [id body] (array/push bodies [id body]))
+  # Keep lexical helpers, main regions and resolved calls in the primary unit.
+  (defn eligible [main inline-sites strips]
+    (unless (or main (and inline-sites (not (empty? inline-sites)))
+                (find (fn [p] (p :calls-cx)) (values strips)))
+      add-body))
   {:count count :bodies bodies
    :choose (fn [d]
      # These array passes operate on the primary C and need both the original
@@ -34,7 +39,7 @@
      (unless (or (and regions (not (empty? (((regions 'typed-scans) :value) d))))
                  (and clip (((clip 'candidate?) :value) d))
                  (and affine (not (empty? (((affine 'plans) :value) d)))))
-       add-body))})
+       eligible))})
 
 (defn- declarations [out id]
   (def tag (string "nx_" id))
