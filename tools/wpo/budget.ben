@@ -1,0 +1,109 @@
+# AI-authored Phase 8A. Compatible call counts only order independently
+# verified scalar descriptors. Absent or invalid evidence gets static ranking.
+(def- max-definitions 16384)
+(def- max-descriptors 256)
+(def- max-safe-integer 9007199254740991)
+
+(defn- natural? [value]
+  (and (number? value) (<= 0 value max-safe-integer) (= value (math/floor value))))
+
+(defn- descriptor-size [d]
+  [(length (d :bytecode-words)) (length (or (d :constants) []))])
+
+(defn- structural-key [key]
+  (def [flags arity min-arity max-arity slots constants words] key)
+  # The emitter's key contains arrays, whose equality is by identity.
+  # Use immutable sequences and keep the bit-exact numeric constant match
+  # of the runtime descriptor (in particular, retain the sign of zero).
+  (defn constant-key [entry]
+    (if (and (tuple? entry) (= :number (entry 0)))
+      (string (buffer/push-float64 @"" :le (entry 1)))
+      entry))
+  [flags arity min-arity max-arity slots
+   (tuple #@(map constant-key constants)) (tuple #@words)])
+
+(defn plan
+  `Return scalar representative ids, the ids they claim, and decisions by
+  definition id. This pass cannot alter defs or the caller's taken set.`
+  [defs taken key-of verify options]
+  (assert (dictionary? options) "WPO scalar options must be a dictionary")
+  (def requested (options :budget))
+  (def counts (options :counts))
+  (assert (natural? requested) "WPO scalar budget must be a nonnegative safe integer")
+  (assert (and (dictionary? counts) (nil? (getproto counts)))
+          "WPO scalar counts must be a dictionary without a prototype")
+  (def capacity (min requested max-descriptors))
+  (def ids @[])
+  (def claims @[])
+  (def n (length defs))
+  # A partial scan could miss the hottest candidate or an earlier descriptor.
+  # Leave the scalar tier empty when the whole definition set exceeds the cap.
+  (if (> n max-definitions)
+    {:requested requested :capacity capacity :ids ids :claims claims :rows []
+     :reason :work-cap}
+    (do
+      (def rows (array/new-filled n nil))
+      (def ranks @[])
+      (def sizes @{})
+      (each id (range n)
+        (def info (defs id))
+        (def d (info :d))
+        (def supplied (get counts id))
+        (def reason (cond (get taken id) :already-taken
+                          (info :name-duplicate) :ambiguous
+                          nil))
+        (def proof (unless reason (verify d)))
+        (when (or proof (not (nil? supplied)))
+          (def calls (when (natural? supplied) supplied))
+          (def provenance (cond (not (nil? calls)) :compatible
+                                (nil? supplied) :none
+                                :invalid-count))
+          (def row @{:calls calls :provenance provenance})
+          (if proof
+            (do
+              (put row :proof proof)
+              (put row :key (structural-key (key-of d)))
+              (put sizes (descriptor-size d) true)
+              # Every compatible count, including zero, ranks ahead of
+              # missing evidence. Tuple order then breaks ties by static id.
+              (array/push ranks [(if (nil? calls) 1 (- calls)) id]))
+            (put row :reason (or reason :unverified)))
+          (put rows id row)))
+      (def keys-taken @{})
+      (unless (empty? ranks)
+        (each id (range n)
+          (when (get taken id)
+            (def d ((defs id) :d))
+            # Skip potentially large pools that cannot match any candidate.
+            (when (and (d :bytecode-words) (get sizes (descriptor-size d)))
+              (put keys-taken (structural-key (key-of d)) true)))))
+      (def selected @{})
+      (each [_ id] (sort ranks)
+        (def row (rows id))
+        (def key (row :key))
+        (cond
+          (get keys-taken key) (put row :reason :descriptor-taken)
+          (get selected key)
+          (do
+            (put row :reason :equivalent)
+            (put row :representative (get selected key))
+            (array/push claims id))
+          (< (length ids) capacity)
+          (do
+            (put row :reason :selected)
+            (put selected key id)
+            (array/push ids id)
+            (array/push claims id))
+          (put row :reason :budget)))
+      {:requested requested :capacity capacity :ids ids :claims claims :rows rows
+       :reason (if (> requested capacity) :descriptor-cap :ranked)})))
+
+(defn report [selection]
+  (print "wpo-scalar-budget requested=" (selection :requested) " effective=" (selection :capacity)
+         " selected=" (length (selection :ids)) " reason=" (selection :reason))
+  (eachp [id row] (selection :rows)
+    (when row
+      (print "wpo-scalar-budget id=" id " reason=" (row :reason)
+             " provenance=" (row :provenance)
+             (if (nil? (row :calls)) "" (string " calls=" (row :calls)))
+             (if (nil? (row :representative)) "" (string " representative=" (row :representative)))))))
