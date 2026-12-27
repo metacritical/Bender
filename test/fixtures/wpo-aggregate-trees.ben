@@ -1,0 +1,44 @@
+# AI-authored small correctness case using the representation from
+# bench/benchmarksgame/binary-trees.ben: every node is a fresh two-slot array.
+(defn wpo-build-tree [depth]
+  (def node @[nil nil])
+  (when (> depth 0)
+    (put node 0 (wpo-build-tree (- depth 1)))
+    (put node 1 (wpo-build-tree (- depth 1))))
+  node)
+
+(defn wpo-check-tree [node depth seen]
+  (assert (and (array? node) (= 2 (length node))) "every tree node has two slots")
+  (assert (nil? (get seen node)) "tree nodes must have distinct identities")
+  (put seen node true)
+  (def left (get node 0))
+  (def right (get node 1))
+  (if (= depth 0)
+    (do (assert (and (nil? left) (nil? right)) "leaf slots must be nil") 1)
+    (+ 1 (wpo-check-tree left (- depth 1) seen)
+         (wpo-check-tree right (- depth 1) seen))))
+
+(defn wpo-stretch-tree []
+  (def seen @{})
+  (def count (wpo-check-tree (wpo-build-tree 5) 5 seen))
+  (assert (= 63 count (length seen)))
+  (printf "stretch depth 5: %d distinct nodes" count))
+
+(defn wpo-tree-batch [long-lived]
+  (def batch (seq [_ :range [0 4]] (wpo-build-tree 2)))
+  # Check the complete batch after collection while all roots are still live.
+  (gccollect)
+  (def seen @{})
+  (var count 0)
+  (each tree batch
+    (+= count (wpo-check-tree tree 2 seen)))
+  (assert (= 28 count (length seen)))
+  (printf "four trees at depth 2: %d distinct nodes" count)
+  (def long-lived-count (wpo-check-tree long-lived 4 seen))
+  (assert (= 31 long-lived-count))
+  (assert (= 59 (length seen)))
+  (printf "long-lived depth 4: %d distinct nodes" long-lived-count))
+
+(wpo-stretch-tree)
+(wpo-tree-batch (wpo-build-tree 4))
+(print "WPO aggregate trees fixture passed")

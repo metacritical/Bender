@@ -1,0 +1,110 @@
+# AI-authored semantic cases for test/wpo-aggregate-parity.sh.
+(defn check [case-name expected actual]
+  (assert (deep= expected actual)
+          (string/format "%s: expected %q, got %q" case-name expected actual))
+  (printf "%s %q" case-name actual))
+
+# Dynamic numeric inputs keep the tuple from becoming a compile-time literal.
+# The only uses of each local aggregate are its two immediate-index reads.
+(defn wpo-local-tuple [x y]
+  (def pair [(+ x 1) y])
+  (def [left right] pair)
+  (- right left))
+
+(defn wpo-local-array [x y]
+  (def pair @[x (* y 2)])
+  (def [left right] pair)
+  (+ left right))
+
+(defn wpo-repeat-local-reads [n]
+  (var tuple-total 0)
+  (var array-total 0)
+  (for i 0 n
+    (+= tuple-total (wpo-local-tuple i 2.5))
+    (+= array-total (wpo-local-array i 2.5)))
+  [tuple-total array-total])
+
+(defn wpo-return-tuple [x y] [x y])
+(defn wpo-return-array [x y] @[x y])
+
+(defn wpo-check-returns []
+  (def pair (wpo-return-tuple 4 7))
+  (def first-array (wpo-return-array 4 7))
+  (def second-array (wpo-return-array 4 7))
+  (check "escaping return types and equality" [true true true false true]
+         [(tuple? pair) (array? first-array) (= pair (wpo-return-tuple 4 7))
+          (= first-array second-array) (deep= first-array second-array)])
+  (put first-array 0 9)
+  (check "return mutation is isolated" [[4 7] @[9 7] @[4 7]]
+         [pair first-array second-array]))
+
+(defn wpo-alias-mutation [use-first x y replacement]
+  (def first-array @[x y])
+  (def second-array @[x y])
+  (def alias (if use-first first-array second-array))
+  (put alias 1 replacement)
+  [(get first-array 1) (get second-array 1)
+   (= alias first-array) (= alias second-array) (= first-array second-array)])
+
+(defn wpo-retain-keys [array-keys tuple-keys x y]
+  (put array-keys @[x y] :array-key)
+  (put tuple-keys [x y] :tuple-key)
+  nil)
+
+(defn wpo-check-retained-keys []
+  (def array-keys @{})
+  (def tuple-keys @{})
+  (wpo-retain-keys array-keys tuple-keys 17 29)
+  # The tables are the only roots for these keys across this collection.
+  (gccollect)
+  (def key (first (keys array-keys)))
+  (check "retained key contents" [@[17 29] [17 29]]
+         [key (first (keys tuple-keys))])
+  (put key 0 31)
+  (check "retained key lookup after mutation" [:array-key nil :tuple-key nil]
+         [(get array-keys key) (get array-keys @[31 29])
+          (get tuple-keys (wpo-return-tuple 17 29))
+          (get tuple-keys (wpo-return-tuple 31 29))]))
+
+(defn wpo-start-sharing [x y]
+  (def shared @[x y])
+  (fiber/new (fn wpo-sharing-worker []
+               (def update (yield shared))
+               (put shared 1 (+ (get shared 0) update))
+               shared)))
+
+(defn wpo-check-sharing []
+  (def worker (wpo-start-sharing 19 31))
+  (def published (resume worker))
+  (check "fiber publishes shared array" [:pending @[19 31]]
+         [(fiber/status worker) published])
+  (put published 0 41)
+  (gccollect)
+  (def returned (resume worker 7))
+  (check "fiber resumes with the same shared array" [:dead true @[41 48]]
+         [(fiber/status worker) (= published returned) published]))
+
+(defn wpo-live-through-gc [x]
+  (def holder @[[x @[:payload x]]])
+  (gccollect)
+  (def pair (get holder 0))
+  [(get pair 0) (get pair 1)])
+
+(check "local numeric reads" [-2.25 11]
+       [(wpo-local-tuple 4.5 3.25) (wpo-local-array 4.5 3.25)])
+(check "repeated local numeric reads" [-3040 3560] (wpo-repeat-local-reads 80))
+(wpo-check-returns)
+(check "mutate first through alias" [41 13 true false false]
+       (wpo-alias-mutation true 11 13 41))
+(check "mutate second through alias" [13 43 false true false]
+       (wpo-alias-mutation false 11 13 43))
+(wpo-check-retained-keys)
+(wpo-check-sharing)
+(def old-interval (gcinterval))
+(gcsetinterval 1)
+(check "heap values live through explicit collection" [47 @[:payload 47]]
+       (wpo-live-through-gc 47))
+(check "local numeric reads under GC pressure" [-3040 3560]
+       (wpo-repeat-local-reads 80))
+(gcsetinterval old-interval)
+(print "WPO aggregate objects fixture passed")
