@@ -1,0 +1,40 @@
+# AI-authored standalone SSA leaf backend. No user code runs during selection
+# beyond the original compiler's normal macro expansion.
+(import ./early-optimize :as optimizer)
+(import ./early-admit :as admission)
+(import ./early-c-pair :as pair)
+(import ./early-c-emit :as emitter)
+
+(defn- checked [result]
+  (unless (result :ok) (error (result :reason)))
+  result)
+
+(defn- plan [thunk batch]
+  (def root (disasm thunk))
+  (unless (and (= 2 (length batch)) (= [] ((batch 0) :path))
+               (= [0] ((batch 1) :path)) (= 1 (length (root :defs)))
+               (deep= @['(clo 0 0) '(ret 0)] (root :bytecode)))
+    (error :wrapper))
+  (def original (batch 1))
+  (def reference (get-in root [:defs 0]))
+  (def optimized (checked (optimizer/optimize batch 0)))
+  (def leaf (get-in optimized [:batch 1]))
+  (def proof
+    (if (pos? (optimized :pairs))
+      (checked (pair/check original reference leaf (optimized :recovery)))
+      (do
+        (checked (admission/check original reference))
+        (checked (admission/check leaf reference)))))
+  (def emitted (checked (emitter/emit leaf (reference :arity))))
+  {:ok true :reference thunk :c (emitted :c) :fallback-pc 0
+   :allocations-eliminated (get proof :allocations 0)})
+
+(defn compile-form [form source]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (if (function? thunk)
+    (try (plan thunk batch)
+      ([why] {:ok false :reference thunk :reason (if (keyword? why) why :unsupported)}))
+    {:ok false :reason :compile :error thunk}))

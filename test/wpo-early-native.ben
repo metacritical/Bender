@@ -1,0 +1,15 @@
+# AI-authored fixed inputs, shared by the reference VM and generated C.
+(import ../tools/wpo/early-native :as native)
+(each [name source eliminated]
+  [["sub" "(fn [x y] (- x y))" 0]
+   ["join" "(fn [flag x y] (if flag x y))" 0]
+   ["pair" "(fn [] (get [(+ 1 2) (* 3 4)] 1))" 1]]
+  (def result (native/compile-form (parse source) "native.ben"))
+  (assert (result :ok) (string/format "%s: %q" name (result :reason)))
+  (assert (= 0 (result :fallback-pc)))
+  (assert (= eliminated (result :allocations-eliminated)))
+  (spit (string "build/early-" name ".c")
+        (string "#define bender_ssa_leaf leaf_" name "\n" (result :c)
+                "\nconst char source_" name "[] = \"" source "\";\n")))
+(def refused (native/compile-form '(fn [f x] (f x)) "opaque.ben"))
+(assert (and (not (refused :ok)) (nil? (refused :c)) (= 9 (((refused :reference)) identity 9))))

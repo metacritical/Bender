@@ -1,0 +1,81 @@
+/* AI-authored native leaf differential and entry recovery checks. */
+#include <bender.h>
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+
+typedef int Leaf(int32_t, const Bender *, Bender *);
+extern Leaf leaf_sub, leaf_join, leaf_pair;
+extern const char source_sub[], source_join[], source_pair[];
+
+static Bender evaluate(BenderTable *env, const char *src) {
+    Bender result;
+    assert(!bender_dostring(env, src, "native.ben", &result));
+    bender_gcroot(result);
+    return result;
+}
+
+static Bender run_vm(Bender fn, int argc, Bender *args) {
+    Bender out;
+    assert(bender_pcall(bender_unwrap_function(fn), argc, args, &out, NULL) == BENDER_SIGNAL_OK);
+    return out;
+}
+
+static void compare(Bender fn, Leaf *leaf, int argc, Bender *args) {
+    Bender out = bender_wrap_nil();
+    assert(leaf(argc, args, &out) == 1);
+    Bender vm = run_vm(fn, argc, args);
+    assert(bender_equals(out, vm));
+    if (bender_checktype(vm, BENDER_NUMBER))
+        assert(signbit(bender_unwrap_number(vm)) == signbit(bender_unwrap_number(out)));
+}
+
+int main(void) {
+    bender_init();
+    BenderTable *env = bender_core_env(NULL);
+    bender_gcroot(bender_wrap_table(env));
+    Bender sub = evaluate(env, source_sub);
+    Bender join = evaluate(env, source_join);
+    Bender pair = evaluate(env, source_pair);
+    Bender args[] = {bender_wrap_number(-0.0), bender_wrap_number(0), bender_wrap_number(7)};
+    compare(sub, leaf_sub, 2, args);
+    for (int i = -100; i <= 100; i++) {
+        args[0] = bender_wrap_number(i * 0.25);
+        args[1] = bender_wrap_number(i * 0.5);
+        compare(sub, leaf_sub, 2, args);
+    }
+    for (int flag = 0; flag <= 1; flag++) {
+        args[0] = bender_wrap_boolean(flag);
+        compare(join, leaf_join, 3, args);
+    }
+    compare(pair, leaf_pair, 0, NULL);
+    Bender out = bender_wrap_integer(99);
+    Bender control = evaluate(env, "(fn [] 12)");
+    bender_native_work_counters(1);
+    uint64_t start = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    for (int i = 0; i < 100; i++)
+        assert(leaf_pair(0, NULL, &out) && bender_equals(out, bender_wrap_integer(12)));
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == start);
+    for (int i = 0; i < 100; i++) assert(bender_equals(run_vm(control, 0, NULL), out));
+    uint64_t middle = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    for (int i = 0; i < 100; i++) assert(bender_equals(run_vm(pair, 0, NULL), out));
+    uint64_t delta = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) - middle;
+    assert(delta == middle - start + 100);
+    printf("100 pair projections: native 0, VM %llu managed allocations including call overhead\n",
+           (unsigned long long) delta);
+    bender_native_work_counters(0);
+    out = bender_wrap_integer(99);
+    assert(!leaf_sub(1, args, &out));
+    args[0] = evaluate(env, "@{:- (fn [x y] (put x :calls (+ 1 (x :calls))) y) :calls 0}");
+    assert(!leaf_sub(2, args, &out));
+    assert(bender_equals(out, bender_wrap_integer(99)));
+    BenderTable *receiver = bender_unwrap_table(args[0]);
+    Bender calls = bender_ckeywordv("calls");
+    assert(bender_equals(bender_table_get(receiver, calls), bender_wrap_integer(0)));
+    out = run_vm(sub, 2, args);
+    assert(bender_equals(out, args[1]));
+    assert(bender_equals(bender_table_get(receiver, calls), bender_wrap_integer(1)));
+    puts("SSA C: 205 native results matched VM; entry fallback dispatched once");
+    bender_deinit();
+    return 0;
+}

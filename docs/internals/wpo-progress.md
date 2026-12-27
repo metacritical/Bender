@@ -691,8 +691,12 @@ AI-authored task split, initially opt-in fixed-arity acyclic leaves:
 
 AI-authored task split for the opt-in leaf backend:
 
-- [ ] A: emit strict portable C from verified numeric SSA, including joins,
+- [x] A: emit strict portable C from verified numeric SSA, including joins,
   boxed entry guards and allocation-free scalar results.
+  AI-authored `wpo/p15-emit` in `../bender-wpo-p15-emit`, base `945a5fd68`,
+  tip `889e8b632`, clean at handoff. Independent GC-verified rerun passed
+  52 checks. The emitter declines ambiguous floating-point operations
+  before writing the output. All fallbacks restart at entry.
 - [x] B: independently qualify local pair elimination against original
   bytecode and the semantic recovery recipe.
   AI-authored `wpo/p15-pair` in `../bender-wpo-p15-pair`, base `945a5fd68`,
@@ -703,6 +707,16 @@ AI-authored task split for the opt-in leaf backend:
   removal. This proof alone does not measure native execution.
 - [ ] Coordinator: bind admission and emission to one capture, execute the
   generated C against the VM, check fallback, install and measure scaling.
+
+  Run `make test-wpo-early-native` with the default native executor build,
+  telemetry enabled and a C99 host compiler supporting `-ffp-contract=off`.
+  The AI-authored runner compiles three standalone leaves and checks 205
+  native results against the VM. A rejected overloaded subtraction left
+  the output untouched and ran the VM method once. Over 100 projections,
+  native execution allocated zero managed objects. Protected VM calls
+  allocated 200 versus 100 for a constant-return control. The same checks
+  passed with heap and GC verification. This opt-in API emits C separately
+  from the standard AOT driver; the runner performs the fallback call.
 
   AI-authored Phase 8.5 scaling rerun at `945a5fd68`, macOS 26.6.2 arm64.
   `make test-wpo-scale` passed five tests. Each row below is one fresh
