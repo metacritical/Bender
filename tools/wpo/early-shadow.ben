@@ -1,0 +1,26 @@
+# AI-authored diagnostics only. No code generation or replay of user forms.
+(import ./early-verify :as verifier)
+(import ./early-compare :as comparator)
+
+(defn report [root graph]
+  (def path (if (dictionary? graph) (get graph :path)))
+  (def refusal (if (dictionary? graph) (get graph :refusal)))
+  (if refusal
+    {:status :unsupported :path path :reason refusal}
+    (do
+      (def verified (verifier/verify graph))
+      (if-not (verified :ok)
+        {:status :invalid :path path :reason (verified :reason)}
+        (do
+          (def comparison (comparator/compare-verified root graph))
+          (def links (verified :uses))
+          (if (comparison :ok)
+            {:status :matched :path path :uses links :matches (comparison :matches)}
+            {:status :unmapped :path path :uses links :reason (comparison :reason)}))))))
+
+(defn inspect
+  `Inspect a compiled thunk and its own :wpo-ssa sink. Does not run the
+  thunk. :matched means only the compared operation and operand sites.`
+  [thunk sink]
+  (def root (disasm thunk))
+  (map |(report root $) sink))

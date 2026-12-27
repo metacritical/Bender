@@ -543,8 +543,14 @@ AI-authored task split. Shadow mode only: no code generation decisions.
   assignment for a bounded subset. Track source, binding identity, captures,
   operations and control flow. Roll back discarded scopes and failed compiles.
   Publish only through an explicit per-compilation `:wpo-ssa` array sink.
-- [ ] B: independently verify per-function value IDs, semantic types, block
+- [x] B: independently verify per-function value IDs, semantic types, block
   successors, dominance, use links and phi edges. Reject malformed graphs.
+  AI-authored `wpo/p11-verify` at `b3ada59bd`, base `361cb90e2`, clean
+  `../bender-wpo-p11-verify` handoff. Independent rerun: verifier 62/62,
+  slot SSA 35/35 and CFG 51/51. The integrated shadow report distinguishes
+  unsupported capture, invalid graphs, unmapped sites and matched operands.
+  Synthetic graphs against real bytecode passed 7 report and 8 comparator
+  checks. Compiler-generated graphs require separate qualification.
 - [ ] Coordinator: compare shadow graphs to final disassembly, integrate
   diagnostics and build lists, test macro side effects and unchanged VM
   results. Report unsupported constructs and ambiguous PC mappings.

@@ -1,0 +1,23 @@
+# AI-authored: exercise both checks on the same compiled reference.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-shadow :as shadow)
+(start-suite)
+(def thunk (compile (parse `(fn [x y] (- x y))`) (make-env) "shadow.ben"))
+(defn val-row [id op args pc]
+  {:id id :op op :args args :pc pc :line 1 :column 1 :block 0 :type :any})
+(defn candidate [args]
+  {:path [0] :blocks [{:id 0 :succ []}]
+   :values [(val-row 0 :param [] 0) (val-row 1 :param [] 0)
+            (val-row 2 :sub args 0) (val-row 3 :return [2] 1)]})
+(def before (disasm thunk))
+(def rows (shadow/inspect thunk @[(candidate [0 1]) (candidate [1 0])
+                                (candidate [0 3]) {:path [] :refusal :opaque}]))
+(assert (deep= @[:matched :unmapped :invalid :unsupported] (map |($ :status) rows))
+        "distinguish proof, bytecode disagreement, invalid graph and unsupported capture")
+(assert (= :operand-identity (get-in rows [1 :reason])) "wrong operand order")
+(assert (= :use-order (get-in rows [2 :reason])) "reject forward use before mapping")
+(assert (= :opaque (get-in rows [3 :reason])) "retain capture refusal")
+(assert (= 2 (get-in rows [0 :uses 0 0 :value])) "verified user ID survives comparison")
+(assert (deep= before (disasm thunk)) "inspection leaves the reference unchanged")
+(assert (= 7 ((thunk) 11 4)) "executable bytecode remains authoritative")
+(end-suite)
