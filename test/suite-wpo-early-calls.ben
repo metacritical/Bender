@@ -1,0 +1,124 @@
+# AI-authored regression for ordinary positional calls in semantic SSA.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(defn with-ssa [sink]
+  (def env (make-env))
+  (put env :wpo-ssa sink)
+  env)
+
+(defn sites [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn site [graph op]
+  (first (sites graph op)))
+
+(defn operands [graph value]
+  (map (graph :values) (value :args)))
+
+(def source "wpo-early-calls.ben")
+(def program (parse "(do (def f (fn [x] (+ x x))) (f 3))"))
+(def graphs @[])
+(def unit (compile program (with-ssa graphs) source))
+(def plain-unit (compile program (make-env) source))
+(assert (= 6 (unit) (plain-unit)) "the lexical closure returns the ordinary result")
+(assert (deep= (disasm plain-unit) (disasm unit)) "the lexical call leaves the bytecode tree identical")
+(assert (= [[] [0]] (tuple/slice (map |($ :path) graphs))) "the caller and closure share one graph tree")
+(each graph graphs
+  (assert ((verify/verify graph) :ok) "the independent verifier accepts the captured graph"))
+(def root (graphs 0))
+(def child (graphs 1))
+(def call (site root :call))
+(def [callee arg] (operands root call))
+(def binding (first (operands root callee)))
+(def closure (first (operands root binding)))
+(assert (= [:any :read 'f :const :number 3]
+           [(call :type) (callee :op) (callee :name) (arg :op) (arg :type) (arg :literal)])
+        "the callee read precedes the known argument in the operand list")
+(assert (= [:bind :closure [0] 'x :add]
+           [(binding :op) (closure :op) (closure :child-path)
+            ((site child :param) :name) ((site child :add) :op)])
+        "the lexical definition leads to the arithmetic in the child graph")
+(assert (= [(call :id)] ((site root :return) :args)) "the root returns the call result")
+(assert (= [1 30] [(call :line) (call :column)]) "the call retains the source position of its form")
+
+(def dynamic-form '(fn [g h] (if (g) (h 9 4 1) (+ 1 (h 8 3 1)))))
+(def dynamic-graphs @[])
+(def dynamic-unit (compile dynamic-form (with-ssa dynamic-graphs)))
+(def dynamic-fn (dynamic-unit))
+(assert (= [4 5] [(dynamic-fn (fn [] true) -) (dynamic-fn (fn [] false) -)])
+        "the tail and value-context calls execute normally")
+(assert (deep= (disasm (compile dynamic-form (make-env))) (disasm dynamic-unit))
+        "tail calls and value-context calls retain identical bytecode")
+(assert (find |(= 'tcall ($ 0)) ((disasm dynamic-fn) :bytecode))
+        "the VM still uses a tailcall instruction")
+(def dynamic (dynamic-graphs 1))
+(def [condition tail nested] (sites dynamic :call))
+(assert ((verify/verify dynamic) :ok) "calls have valid uses across the branches")
+(assert (= ['g 'h 'h] (tuple/slice (map |((first (operands dynamic $)) :name) [condition tail nested])))
+        "each call uses its own callee read")
+(assert (= 1 (length (condition :args))) "zero-argument calls still have a callee operand")
+(assert (deep= @[9 4 1] (map |($ :literal) (slice (operands dynamic tail) 1)))
+        "tail-call arguments are kept in evaluation order")
+(assert (deep= @[8 3 1] (map |($ :literal) (slice (operands dynamic nested) 1)))
+        "later calls have independent operand slices")
+(assert (= (nested :id) (get-in (site dynamic :add) [:args 1]))
+        "a value-context call can be used by a later operation")
+(def phi (site dynamic :phi))
+(assert (= [(tail :id) ((site dynamic :add) :id)] (phi :args)) "a tail call contributes its result to the join")
+(assert (= [(phi :id)] ((site dynamic :return) :args)) "the semantic return consumes the join")
+
+(defn wide-call [n]
+  (tuple 'fn '[f] (apply tuple (array/concat @['f] (range n)))))
+(defn count-args [& xs] (length xs))
+(def boundary @[])
+(def max-call (compile (wide-call 64) (with-ssa boundary)))
+(assert (= 64 ((max-call) count-args)) "the call at the capture limit runs")
+(assert (= 65 (length ((site (boundary 1) :call) :args))) "the bounded slice includes all args and the callee")
+(def oversized @[])
+(def oversized-call (compile (wide-call 65) (with-ssa oversized)))
+(assert (= 65 ((oversized-call) count-args)) "the capture limit does not limit the VM")
+(assert (= :call-operand-budget ((oversized 1) :refusal)) "oversized calls are explicitly refused")
+(assert (nil? ((oversized 1) :values)) "a refused capture publishes no partial graph")
+
+(def lowered @[])
+(def lookup-env (with-ssa lowered))
+(put lookup-env :keyword-lookup true)
+(def lookup (compile '(fn [obj] (:field obj)) lookup-env))
+(assert (= 7 ((lookup) {:field 7})) "keyword field lowering still executes")
+(assert (= :call ((lowered 1) :refusal)) "a lowered field read is not captured as a call")
+
+(def packed @[])
+(def packed-env (make-env))
+(eval '(def optional (fn [&opt x] x)) packed-env)
+(put packed-env :wpo-ssa packed)
+(def packed-call (compile '(optional 4) packed-env))
+(assert (= 4 (packed-call)) "known optional-argument functions still execute")
+(assert (= :call ((packed 0) :refusal)) "known argument-packing targets remain unsupported")
+
+(def macro-env (make-env))
+(def hits @[])
+(put macro-env :call-hits hits)
+(eval '(defmacro ssa-call-form []
+         (array/push (dyn :call-hits) :expanded)
+         ~(do (def twice (fn [x] (+ x x))) (twice 3)))
+      macro-env)
+(def macro-graphs @[])
+(put macro-env :wpo-ssa macro-graphs)
+(def old-interval (gcinterval))
+(gccollect)
+(gcsetinterval 1)
+(def macro-unit (compile (parse "(ssa-call-form)") macro-env source))
+(gcsetinterval old-interval)
+(gccollect)
+(assert (deep= @[:expanded] hits) "expansion runs once while collecting during compile")
+(assert (= 6 (macro-unit)) "the expanded closure and call remain executable")
+(each graph macro-graphs
+  (assert ((verify/verify graph) :ok) "macro-produced graphs survive collection"))
+(assert (= ['twice 3]
+           (let [[head literal] (operands (macro-graphs 0) (site (macro-graphs 0) :call))]
+             [(head :name) (literal :literal)]))
+        "macro-produced callee and argument identities survive publication")
+
+(end-suite)

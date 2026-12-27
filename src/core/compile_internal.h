@@ -67,6 +67,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
                                        int32_t initializer, int32_t *binding);
 BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable);
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args);
+BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child);
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value);
 BENDERC_PRIVATE int32_t benderc_ssa_branch(BenderCompiler *c, int32_t value, uint8_t false_jump);

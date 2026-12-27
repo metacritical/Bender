@@ -1,6 +1,6 @@
 # Early semantic SSA capture
 
-AI-authored Phase 11 shadow compiler work under user direction.
+AI-authored Phase 11 and Phase 12A shadow compiler work under user direction.
 
 Give `compile` an environment with its own `:wpo-ssa` array to append a
 batch of records. Inherited and non-array settings are ignored. The compiler
@@ -47,9 +47,14 @@ record. The sequences in a record are immutable tuples.
   aliases even if they share bytecode storage. A capture also records the
   declaration's `:owner-path`. The owner may itself have refused capture.
 - A `:const` may have a resolved symbol `:name`. `:literal` gives the
-  constant value (omitted for nil); it can be a runtime function object.
-  `:closure` has a `:child-path` in the final function tree. It describes
-  closure creation; the child graph describes its captured reads.
+   constant value (omitted for nil); it can be a runtime function object.
+   `:closure` has a `:child-path` in the final function tree. It describes
+   closure creation; the child graph describes its captured reads.
+- A `:call` has type `:any`. Its first operand is the callee value ID; the
+  remaining IDs are the positional arguments in evaluation order. A call
+  with no arguments still has the callee operand. A tail-position call
+  produces a value for the semantic result, even if the ordinary compiler
+  emits a tailcall with no separate bytecode return.
 
 The initial subset covers fixed plain positional parameters, immutable
 lexical bindings and captures, scalar/function/quoted-tuple constants,
@@ -58,20 +63,35 @@ closure literals, `do`/`upscope`, and `if`. It records binary `+`, `-`, `*`,
 path. Generic arithmetic stays `:any` unless both operands have type
 `:number`. Known constant conditions select only the compiled live arm.
 Unfolded value-context branches include a join; direct nil-test conditions
-normalize to an equality and a truthiness branch.
+normalize to an equality and a truthiness branch. Ordinary positional calls
+can use dynamic values or lexical closures. For example,
+`(do (def f (fn [x] (+ x x))) (f 3))` captures a `:call` with a lexical
+`:read` of `f` and a numeric `:const` of `3` in the root graph. The read
+points through a `:bind` to a `:closure` for child `[0]`.
 
-Examples of refusals include mutation, global stores, general calls, dynamic
-bindings, loops, destructuring, argument packing, and `if`/`do` rewritten
-directly into compound jump sequences in a condition. A compiled closure
-whose recorded child is pruned refuses the enclosing graph. The bounds are
-1,024 values per function, 32,768 values per compile, and 1,024 tracked
-functions per compile. Exceeding the function bound yields one thunk-level
-`:function-budget` refusal. Nothing in the report grants permission to
-eliminate checks or change execution.
+Examples of refusals include mutation, global stores, dynamic bindings,
+loops, destructuring, and `if`/`do` rewritten directly into compound jump
+sequences in a condition. Calls with splices, known multi-arity or
+argument-packing targets, and special call lowerings outside the supported
+intrinsic subset are refused. A call through an unknown value records only
+the operand list and does not assert anything about the runtime target.
+A compiled closure whose recorded child is pruned refuses the enclosing
+graph. The bounds are 1,024 values per function, 32,768 values and
+1,024 tracked functions per compile, and 64 positional arguments per call.
+Exceeding the function bound yields one thunk-level `:function-budget`
+refusal. Exceeding the call argument bound yields `:call-operand-budget` for
+that function; the VM call still executes. Nothing in the report grants
+permission to eliminate checks or change execution.
 
-Run the AI-authored regression with `make all` and
-`./build/bender test/suite-wpo-early-capture.ben`; `make test` also discovers
-it.
+Run the AI-authored regressions with `make all` and:
+
+```sh
+./build/bender test/suite-wpo-early-capture.ben
+BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/bender test/suite-wpo-early-calls.ben
+```
+
+`make test` discovers both suites. Each includes compilation at a GC
+interval of 1 with an assertion that its macro expanded only once.
 
 ## Checking a capture against bytecode
 

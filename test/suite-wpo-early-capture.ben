@@ -123,9 +123,9 @@
         "the supported closure inside the loop is captured once")
 
 (def refused @[])
-(def refused-unit (compile '(fn [f] (f 5)) (with-ssa refused)))
-(assert (= 6 ((refused-unit) inc)) "unsupported code still compiles and runs")
-(assert (= :call ((at-path refused [0]) :refusal)) "a generic call explicitly refuses its graph")
+(def refused-unit (compile '(fn [f xs] (f (splice xs))) (with-ssa refused)))
+(assert (= 6 ((refused-unit) inc [5])) "unsupported code still compiles and runs")
+(assert (= :special-form ((at-path refused [0]) :refusal)) "a splice explicitly refuses its graph")
 (assert (nil? ((at-path refused [0]) :values)) "a refusal publishes no partial values")
 (def before (length refused))
 (assert ((compile '(do (def good (fn [arg] arg)) no-such-name) (with-ssa refused)) :error)

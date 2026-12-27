@@ -278,6 +278,7 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
         /* AI-authored: a call to a known multi-arity function calls the
          * clause for this argument count directly (fn_multi.c). With no
          * such clause the call stays dynamic and raises at run time. */
+        if (c->ssa_sink) benderc_ssa_refuse(c, "call");
         Bender clause = bender_multi_lookup(bender_unwrap_function(fun.constant)->def,
                                             bender_v_count(slots));
         if (bender_checktype(clause, BENDER_FUNCTION) &&
@@ -381,6 +382,8 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
         BenderSuperopPlan superop;
         int use_superop = !is_tailcall && benderc_superop_plan(c, slots, &superop);
         int32_t min_arity = use_superop ? 1 : benderc_pushslots(c, slots);
+        if (c->ssa_sink && min_arity >= 0)
+            ssa_value = benderc_ssa_call(c, fun, slots);
         /* Check for provably incorrect function calls */
         if (fun.flags & BENDER_SLOT_CONSTANT) {
 
