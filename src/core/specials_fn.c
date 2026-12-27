@@ -36,6 +36,14 @@
 #include "state.h"
 #endif
 
+static void benderc_fn_param(BenderCompiler *c, const uint8_t *sym, int32_t index) {
+    int32_t binding = 0;
+    int32_t value = c->ssa_sink ? benderc_ssa_name(c, sym, index, 0, &binding) : 0;
+    BenderSlot slot = benderc_farslot(c);
+    slot.ssa_value = value;
+    benderc_nameslot(c, sym, slot, 0, binding);
+}
+
 BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     BenderFuncDef *def;
@@ -204,10 +212,10 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
                     named_table = bender_table(10);
                     named_slot = benderc_farslot(c);
                 } else {
-                    benderc_nameslot(c, sym, benderc_farslot(c), 0);
+                    benderc_fn_param(c, sym, i);
                 }
             } else {
-                benderc_nameslot(c, sym, benderc_farslot(c), 0);
+                benderc_fn_param(c, sym, i);
             }
         } else {
             plain_params = 0;
@@ -239,6 +247,8 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
     max_arity = (vararg || allow_extra) ? INT32_MAX : arity;
     if (!seenopt) min_arity = arity;
     if (max_arity == min_arity) fnscope.recur_arity = arity;
+    if (c->ssa_sink && (!plain_params || vararg || allow_extra || seenopt || namedargs))
+        benderc_ssa_refuse(c, "parameters");
 
     /* Check for self ref (also avoid if arguments shadow own name) */
     if (selfref) {
@@ -260,7 +270,7 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
             benderc_emit_s(c, JOP_LOAD_SELF, slot, 1);
             /* We should figure out a better way to avoid `(def x 1) (def x :shadow (fn x [...] ...))` triggering a
              * shadow lint for the last x */
-            benderc_nameslot(c, sym, slot, BENDER_DEFFLAG_NO_UNUSED | BENDER_DEFFLAG_NO_SHADOWCHECK);
+            benderc_nameslot(c, sym, slot, BENDER_DEFFLAG_NO_UNUSED | BENDER_DEFFLAG_NO_SHADOWCHECK, 0);
             /* AI-authored: fixed plain-symbol parameters allow self tail
              * calls to compile as jumps (compile_selftail.c). */
             if (!vararg && !allow_extra && !seenopt && !namedargs &&
@@ -270,16 +280,19 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
     }
 
     /* Compile function body */
+    int32_t ssa_result = 0;
     if (parami + 1 == argn) {
+        if (c->ssa_sink) ssa_result = benderc_ssa_constant(c, bender_wrap_nil(), NULL);
         benderc_emit(c, JOP_RETURN_NIL);
     } else {
         for (argi = parami + 1; argi < argn; argi++) {
             subopts.flags = (argi == (argn - 1)) ? BENDER_FOPTS_TAIL : BENDER_FOPTS_DROP;
-            benderc_value(subopts, argv[argi]);
+            ssa_result = benderc_value(subopts, argv[argi]).ssa_value;
             if (c->result.status == BENDER_COMPILE_ERROR)
                 goto error2;
         }
     }
+    if (c->ssa_sink) benderc_ssa_return(c, ssa_result);
 
     /* Build function */
     BenderString name = hasname ? bender_unwrap_symbol(head) : NULL;
@@ -306,7 +319,9 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
     }
 
     /* Instantiate closure */
+    int32_t ssa_value = c->ssa_sink ? benderc_ssa_closure(c, fnscope.ssa_function) : 0;
     ret = benderc_gettarget(opts);
+    ret.ssa_value = ssa_value;
     benderc_emit_su(c, JOP_CLOSURE, ret, defindex, 1);
     return ret;
 

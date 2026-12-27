@@ -50,7 +50,7 @@ BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform,
     const int tail = opts.flags & BENDER_FOPTS_TAIL;
     const int drop = opts.flags & BENDER_FOPTS_DROP;
     bodyopts.flags &= ~BENDER_FOPTS_ACCEPT_SPLICE;
-    BendercJumps j = {NULL, NULL};
+    BendercJumps j = {0};
     int r = benderc_condjump(c, condform, 1, &j);
     if (r != BENDERC_CJ_DYN) {
         /* Constant condition (no jump was emitted). */
@@ -68,9 +68,11 @@ BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform,
         }
         benderc_popscope(c);
         benderc_condjump_free(&j);
+        target.ssa_value = right.ssa_value;
         return target;
     }
     benderc_condjump_patch(c, j.thru, bender_v_count(c->buffer));
+    int32_t ssa_right = c->ssa_sink ? benderc_ssa_branch(c, j.ssa_condition, j.ssa_false_jump) : -1;
 
     /* Condition left body */
     benderc_scope(&tempscope, c, 0, "if-true");
@@ -79,6 +81,7 @@ BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform,
     benderc_popscope(c);
 
     /* Compile jump to done */
+    int32_t ssa_left = c->ssa_sink ? benderc_ssa_else(c, ssa_right) : -1;
     int32_t labeljd = bender_v_count(c->buffer);
     if (!tail && !(drop && bender_checktype(falsebody, BENDER_NIL))) benderc_emit(c, JOP_JUMP);
 
@@ -88,6 +91,7 @@ BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform,
     right = benderc_value(bodyopts, falsebody);
     if (!drop && !tail) benderc_copy(c, target, right);
     benderc_popscope(c);
+    if (c->ssa_sink) target.ssa_value = benderc_ssa_join(c, ssa_left, left.ssa_value, right.ssa_value);
 
     /* Pop main scope */
     benderc_popscope(c);
@@ -118,7 +122,7 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     BenderScope tempscope;
     int32_t labelwt, labeld, labeljt, i;
     int infinite = 0;
-    BendercJumps j = {NULL, NULL};
+    BendercJumps j = {0};
 
     labelwt = bender_v_count(c->buffer);
 
@@ -157,6 +161,7 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
         if (c->mapbuffer) bender_v__cnt(c->mapbuffer) = labelwt;
 
         benderc_scope(&tempscope, c, BENDER_SCOPE_FUNCTION, "while-iife");
+        if (c->ssa_sink) benderc_ssa_refuse(c, "loop");
 
         /* Recompile in the function scope: fall through to the return
          * when the condition is false, jump over it when true. */

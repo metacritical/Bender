@@ -54,6 +54,25 @@ BENDERC_PRIVATE void benderc_wpo_enter_scope(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_wpo_discard_scope(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_wpo_record(BenderCompiler *c, SymPair *pair, BenderWpoBindingKind kind);
 
+/* AI-authored semantic shadow SSA. Values travel alongside the emitter's
+ * slots, but these hooks never resolve identities through allocated storage. */
+BENDERC_PRIVATE void benderc_ssa_init(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def);
+BENDERC_PRIVATE void benderc_ssa_publish(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason);
+BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name);
+BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
+                                       int32_t initializer, int32_t *binding);
+BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable);
+BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args);
+BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child);
+BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value);
+BENDERC_PRIVATE int32_t benderc_ssa_branch(BenderCompiler *c, int32_t value, uint8_t false_jump);
+BENDERC_PRIVATE int32_t benderc_ssa_else(BenderCompiler *c, int32_t right_block);
+BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, int32_t left_block, int32_t left, int32_t right);
+
 /* Special forms, referenced by the table in specials_table.c. */
 BENDERC_PRIVATE BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_splice(BenderFopts opts, int32_t argn, const Bender *argv);
@@ -115,6 +134,8 @@ BENDERC_PRIVATE BendercCondKind benderc_negate_cond(BendercCondKind kind);
 typedef struct {
     int32_t *away;
     int32_t *thru;
+    int32_t ssa_condition;
+    uint8_t ssa_false_jump;
 } BendercJumps;
 #define BENDERC_CJ_DYN 0
 #define BENDERC_CJ_TRUE 1

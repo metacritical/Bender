@@ -506,6 +506,9 @@ BENDERGC_PRIVATE void bender_mark_compiler(BenderCompiler *c) {
     if (c->env) bender_mark_table(c->env);
     if (c->lints) bender_mark_array(c->lints);
     if (c->result.funcdef) bender_mark_funcdef(c->result.funcdef);
+    for (int32_t i = 0; i < bender_v_count(c->ssa_defs); i++) {
+        if (c->ssa_defs[i]) bender_mark_funcdef(c->ssa_defs[i]);
+    }
     /* AI-authored: candidates may have been pruned by optimization, but
      * their identity must remain live until final-tree membership is checked. */
     for (int32_t i = 0; i < bender_v_count(c->numeric_hints); i++) {

@@ -243,6 +243,7 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->result.macrofiber = NULL;
     c->result.error_mapping.line = -1;
     c->result.error_mapping.column = -1;
+    benderc_ssa_init(c);
     static const uint8_t option[] = "wpo-bindings";
     const BenderKV *sink = env ?
         bender_dict_find_keyword(env->data, env->capacity, option, sizeof(option) - 1) : NULL;
@@ -255,6 +256,7 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
 
 /* Deinitialize a compiler struct */
 static void benderc_deinit(BenderCompiler *c) {
+    if (c->ssa_sink) benderc_ssa_deinit(c);
     bender_v_free(c->buffer);
     bender_v_free(c->mapbuffer);
     bender_v_free(c->retained_defs);
@@ -329,9 +331,10 @@ BenderCompileResult bender_compile_lint(Bender source,
     fopts.hint = benderc_cslot(bender_wrap_nil());
 
     /* Compile the value */
-    benderc_value(fopts, source);
+    BenderSlot value = benderc_value(fopts, source);
 
     if (c.result.status == BENDER_COMPILE_OK) {
+        if (c.ssa_sink) benderc_ssa_return(&c, value.ssa_value);
         BenderFuncDef *def = benderc_pop_funcdef(&c, bender_cstring("thunk"));
         bender_def_addflags(def);
         benderc_optimize_funcdef(&c, def);
@@ -349,6 +352,7 @@ BenderCompileResult bender_compile_lint(Bender source,
                              bender_wrap_table(profile_paths));
         }
         benderc_wpo_publish(&c);
+        if (c.ssa_sink) benderc_ssa_publish(&c);
     } else {
         c.result.error_mapping = c.current_mapping;
         benderc_popscope(&c);
