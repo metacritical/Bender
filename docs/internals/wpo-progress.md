@@ -255,6 +255,24 @@ cannot establish a WPO regression or identify the bottleneck.
         cache entries from 281 to zero. These are local measures only.
         Repeat the serial comparison above with `--baseline 3ae15906d` and
         a new output directory to isolate these storage changes.
+        AI-run results at `7bc48c6ef`, two serial builds per variant,
+        `../wpo-runs/memory-7bc48c6ef`. All eight native trees matched.
+
+        | Storage change | Mean wall s | Mean `wait4` peak GiB | Mean sampled group peak GiB |
+        |---|---:|---:|---:|
+        | Neither | 232.58 | 2.506 | 3.011 |
+        | Release CFA caches | 228.10 | 2.729 | 2.958 |
+        | Packed indexes | 225.94 | 2.632 | 3.088 |
+        | Both | 226.88 | 2.699 | 2.908 |
+
+        The earlier single-run 22% reduction did not reproduce. With both
+        changes `wait4` peak rose 7.7% while sampled group peak fell 3.4%.
+        Group peaks again followed `mkimage.ben`. Neither measure establishes
+        a consistent whole-build memory saving with only two trials.
+        To isolate GC immediately before spawning the C toolchain, run
+        `make test-wpo-memory` and `python3 -B bench/wpo_memory.py /absolute/main.ben --gc-pair --repeats 2 --out ../wpo-runs/precc-pair`.
+        Both arms use the current tools. Only the experimental arm sets
+        `BENDER_AOT_PRE_CC_GC=1`; check `pre-cc-gc` time and group peak.
     - [ ] Attribute peaks by stage and process. Track live and retained CFA
       tables, dominator buffers, generated C, GC and C compiler memory.
       Report simultaneous process-tree RSS separately from `wait4` peak RSS.

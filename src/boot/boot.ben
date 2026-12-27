@@ -7019,6 +7019,11 @@
 (defn- aot-run-cc [parts &opt planner]
   # :p so a bare "cc"/"$CC" resolves via PATH (absolute paths pass through).
   (def timing (os/getenv "BENDER_WPO_TIMINGS"))
+  # AI-authored opt-in measurement of compiler/child memory overlap.
+  (when (= "1" (os/getenv "BENDER_AOT_PRE_CC_GC"))
+    (def gc-start (if timing (os/clock :monotonic)))
+    (gccollect)
+    (aot-timing timing "pre-cc-gc" gc-start))
   (def start (if timing (os/clock :monotonic)))
   (def code (if (and planner (planner parts)) 0 (os/execute parts :p)))
   (aot-timing timing "cc-link" start)

@@ -10,7 +10,7 @@ import sys
 import time
 
 
-def measure(compiler, source, output, tools=None):
+def measure(compiler, source, output, tools=None, pre_cc_gc=False):
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     stages = output / "stages.tsv"
@@ -20,9 +20,11 @@ def measure(compiler, source, output, tools=None):
                XDG_CACHE_HOME=str(output / "cache"))
     if tools:
         env["BENDER_TOOLS"] = str(tools.resolve())
+    if pre_cc_gc:
+        env["BENDER_AOT_PRE_CC_GC"] = "1"
     command = [str(compiler.resolve()), "--aot", str(source.resolve()), "--native",
                "--no-auto-pgo", "-o", str(output / "app")]
-    report = dict(command=command, host=platform.platform(), cc=env.get("CC", "cc"),
+    report = dict(command=command, pre_cc_gc=pre_cc_gc, host=platform.platform(), cc=env.get("CC", "cc"),
                   source_directory=str(source.resolve().parent))
     if tools:
         report["tools"] = env["BENDER_TOOLS"]
