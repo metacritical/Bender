@@ -207,6 +207,16 @@ cannot establish a WPO regression or identify the bottleneck.
     `ca199c2f8`) caches static call inputs while reading live analysis facts;
     `wpo/p85-emit` (`../bender-wpo-p85-emit`, `a023bc9ba`) indexes dominator
     membership. Both clean, 168 independent assertions passed, integrated at `e8a03c61e`.
+    AI-run `e8a03c61e` Trinexraft probe with the same driver and auto-PGO
+    disabled: 248.024 s wall, 237.358 s user, 7.605 s system. `diff -qr`
+    matched the `4348619c3` native tree. S1 took 98.894 s, executor emission
+    17.178 s, C compile/link 125.884 s. Peak RSS increased from 2,333,605,888
+    to 3,357,720,576 bytes. Investigate memory before increasing concurrency.
+    These single observations do not measure PGO or planner speedups.
+  - [ ] Measure profile discovery, compatibility validation, merging and replay
+    separately with fresh, compatible and stale evidence. Evaluate independent
+    compiler analysis and emission jobs alongside C compilation; preserve ordered
+    reductions and verify against the serial path.
 - [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
