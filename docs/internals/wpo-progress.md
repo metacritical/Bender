@@ -95,13 +95,20 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - Phase 8 gate: commit a reproducible build/run/rebuild test with a constrained budget and two competing sites. Show that training A changes the next build's actual specialization selection, then training B redirects the following build. Record profile provenance, accepted/rejected evidence and decisions. Require identical program results under reversed inputs and forced fallback.
 - Phase 9 gate: repeat across fresh compiler processes and warm caches. Include profile changes in plan cache invalidation. Test changed code at the same name/line, stale dependencies, ambiguous identities, malformed data, missing profiles and disabled reuse. No incompatible evidence may influence selection; retain deterministic static compilation without a usable profile and explicit errors for malformed user-specified profiles.
 
-## Phase 4 — guard hoisting and nested-loop scalarization (active)
+## Phase 4 — guard hoisting and nested-loop scalarization (complete)
 
 - [x] A: `wpo/p4-bounds` in `../bender-wpo-p4-bounds`, `5543bc451` → `ec246d907`, clean and fast-forwarded. `BENDER_WPO_TVEC_BOUNDS=1` hoists proven typed-vector bounds to strip entry. Unknown and negative ranges retain checks. On a native-executor host with a C compiler, `make test-wpo-bounds` passed 25 assertions, generated C checks, native execution and entry refusal probes, forced fallback and GC verification. The coordinator also ran the script before integration.
 - [x] B: `wpo/p4-nest` in `../bender-wpo-p4-nest`, `5543bc451` → `e13709054`, clean and merged after independent 48/48 assertions. `BENDER_WPO_NEST=1` caches up to eight invariant numeric reads after their first successful checks in a read-only nest. Stores, calls and typed receivers are excluded. A strip exit drops the cache.
 - [x] Combined `make test-wpo-loop-parity` passed 14 cases with four executing kernels. Generated C contains each optimization only in the requested modes. Forced boxed execution and native execution match the VM.
 - [x] C: `wpo/p4-parity` in `../bender-wpo-p4-parity`, `5543bc451` → `823ffd224`, clean and merged after independent rerun. On a native-executor host with a C compiler, `make test-wpo-loop-parity` passed 13 cases with A integrated, including emitted bounds guards only when enabled, disabled identity, native probes, forced boxed fallback, mutation order and error PCs. Repeat after B lands; its switch had no effect yet.
-- [ ] Coordinator: review each scoped change and tests, integrate manifests, verify actual native execution separately and together, run golden and full correctness gates.
+- [x] Coordinator: `ca0f83bb8` passed the combined build, installed AOT, Meson manifest, bounds and loop parity gates, native nests and WPO parity with both switches off and on, 542 byte-identical golden cases against `5543bc451`, upstream compatibility, 283 test files and 48 examples. The bounds worker's scoped GC timing failure passed in isolation and on the integrated run.
+
+## Phase 5 — direct closure calls and captured state (active)
+
+- [ ] A: extend guarded direct calls for known lexical closures, preserving actual closure identity, arity, poll and fallback contracts. Test generated C and runtime guards.
+- [ ] B: extend captured numeric state specialization through validated environment storage. Preserve write order and publish before every observable boundary. Test independent and shared environments.
+- [ ] C: differential execution of FASTA and closure fixtures, including fallback, mutation, interrupted execution and GC.
+- [ ] Coordinator: connect opt-in switches and manifests, verify positive execution and disabled identity, review each branch and rerun combined correctness gates.
 
 ### Implementation order
 
