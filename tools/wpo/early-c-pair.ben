@@ -1,0 +1,158 @@
+# AI-authored admission for the portable-C backend's constant pair projection.
+(import ./cfg)
+(import ../bytecode-types :as types)
+
+(def- reference-fields
+  {:arity true :min-arity true :max-arity true :slotcount true :source true
+   :sourcemap true :flags true :bytecode true :bytecode-words true :constants true
+   :defs true :environments true :vararg true :structarg true})
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- plain? [x]
+  (and (struct? x) (nil? (struct/getproto x))))
+
+(defn- source-site [row]
+  (def site (tuple (row :line) (row :column)))
+  (need (all |(or (= -1 $) (types/natural? $ 2147483647)) site) :source-site)
+  site)
+
+(defn- semantic-row [id op kind args pc [line column] & fields]
+  (def row {:id id :block 0 :op op :type kind :args (tuple #@args)
+            :pc pc :line line :column column})
+  (if (empty? fields) row (assoc row #@fields)))
+
+(defn- same-number? [x y]
+  (and (number? x)
+       (= (string (buffer/push-float64 @"" :le x))
+          (string (buffer/push-float64 @"" :le y)))))
+
+(defn- exact-operand [row]
+  (def x (row :literal))
+  # With nonzero |operand| <= 2^26, the sum and product are exact
+  # binary64 integers in every rounding mode. Reject sum cancellation too.
+  (need (and (number? x) (<= -67108864 x 67108864)
+             (= x (math/floor x)) (not= 0 x))
+        :pair-number)
+  x)
+
+(defn- check-original [original]
+  (need (plain? original) :original-graph)
+  (def rows (original :values))
+  (def source (original :source))
+  (need (and (or (nil? source) (string? source))
+             (= original {:path (tuple 0) :source source :values rows
+                          :blocks (tuple {:id 0 :succ (tuple)})})
+             (tuple? rows) (= 13 (length rows)) (all plain? rows))
+        :original-graph)
+  (def left-site (source-site (rows 4)))
+  (def right-site (source-site (rows 8)))
+  (def pair-site (source-site (rows 9)))
+  (def get-site (source-site (rows 11)))
+  (def index ((rows 11) :index))
+  (need (and (or (same-number? index 0) (= index 1))
+             (same-number? ((rows 10) :literal) index)) :pair-index)
+  (def a (exact-operand (rows 2)))
+  (def b (exact-operand (rows 3)))
+  (def c (exact-operand (rows 6)))
+  (def d (exact-operand (rows 7)))
+  (def left (+ a b))
+  (def right (* c d))
+  (need (not= 0 left) :pair-number)
+  # These are pre-peephole anchors, including the cursor after RET.
+  # The whole layout gives the pair just one use, the in-bounds projection.
+  (def expected
+    (tuple
+      (semantic-row 0 :const :function [] 0 get-site :name 'get :literal get)
+      (semantic-row 1 :const :function [] 0 left-site :name '+ :literal +)
+      (semantic-row 2 :const :number [] 0 left-site :literal a)
+      (semantic-row 3 :const :number [] 0 left-site :literal b)
+      (semantic-row 4 :add :number [2 3] 0 left-site)
+      (semantic-row 5 :const :function [] 2 right-site :name '* :literal *)
+      (semantic-row 6 :const :number [] 2 right-site :literal c)
+      (semantic-row 7 :const :number [] 2 right-site :literal d)
+      (semantic-row 8 :mul :number [6 7] 2 right-site)
+      (semantic-row 9 :pair :tuple [4 8] 4 pair-site)
+      (semantic-row 10 :const :number [] 6 get-site :literal index)
+      (semantic-row 11 :pair-get :any [9] 6 get-site :index index)
+      (semantic-row 12 :return :bottom [11] 9 get-site)))
+  (need (= rows expected) :original-values)
+  [left right index])
+
+(defn- check-reference [original reference left right index]
+  (need (and (plain? reference) (all reference-fields (keys reference))) :reference-shape)
+  (need (= (original :source) (reference :source)) :source-name)
+  (def code (reference :bytecode))
+  (need (and (indexed? code) (= 7 (length code))) :pair-bytecode)
+  (each ins code
+    (need (and (tuple? ins) (= :parens (tuple/type ins))) :symbolic-instruction))
+  (each key [:constants :defs :environments]
+    (def pool (reference key))
+    (need (and (indexed? pool) (empty? pool)) :reference-leaf))
+  (types/identity reference)
+  (need (= 0 (reference :arity)) :arity)
+  # No symbol map, function name, or tag; source and source-map flags agree.
+  (need (= 0 (band (reference :flags) 0xcffff)) :reference-metadata)
+  (need (= (band (reference :flags) 0x900000) (if (original :source) 0x900000 0))
+        :reference-metadata)
+  (def rows (original :values))
+  (def sourcemap (reference :sourcemap))
+  (if (original :source)
+    (do
+      (need (and (indexed? sourcemap) (= 7 (length sourcemap))) :source-site)
+      (eachp [pc id] [4 8 9 9 11 11 12]
+        (need (= (sourcemap pc) (source-site (rows id))) :source-site)))
+    (need (nil? sourcemap) :source-site))
+  # cfg/build checks every raw word against its symbolic instruction and
+  # verifies register bounds. The complete sequence below accounts for
+  # the argument stack too: push2 appends two numbers, mktup consumes
+  # them, and only the scalar read from that tuple reaches RET.
+  (def instructions ((cfg/build reference) :rows))
+  (need (= (tuple #@(map |($ :op) instructions)) '(ldi ldi push2 mktup ldi get ret)) :pair-bytecode)
+  (def [left-load right-load push make index-load project ret] (map |($ :args) instructions))
+  (def [left-slot left-number] left-load)
+  (def [right-slot right-number] right-load)
+  (def [pair-slot] make)
+  (def [index-slot index-number] index-load)
+  (def [result-slot receiver key] project)
+  (need (and (= left left-number) (= right right-number) (= index index-number)) :reference-literals)
+  (need (and (not= left-slot right-slot) (= (tuple left-slot right-slot) push)
+             (not= pair-slot index-slot) (= receiver pair-slot) (= key index-slot)
+             (= result-slot (ret 0)))
+        :reference-operands))
+
+(defn- check-final [original optimized recovery left right index]
+  (def rows (original :values))
+  # Both evaluated values survive at their original evaluation sites and in
+  # the original order. The projection forwards exactly one of those rows.
+  (def elements (tuple 2 4))
+  (def final-rows
+    (tuple (rows 0) (rows 1)
+           (assoc (rows 4) :id 2 :op :const :args (tuple) :literal left)
+           (assoc (rows 5) :id 3)
+           (assoc (rows 8) :id 4 :op :const :args (tuple) :literal right)
+           (assoc (dissoc (rows 11) :index) :id 5 :op :move :args (tuple (elements index)))
+           (assoc (rows 12) :id 6 :args (tuple 5))))
+  (need (= optimized (assoc original :values final-rows)) :optimized-graph)
+  # Recovery uses the constructor ID *after folding*, with element IDs
+  # already remapped to the final graph. This is the entire batch recipe.
+  (def recipe (assoc (rows 9) :id 5 :args elements :aliases (tuple)
+                             :path (original :path) :source (original :source)))
+  (need (and (indexed? recovery) (= 1 (length recovery)) (= recipe (recovery 0))) :pair-recovery))
+
+(defn check
+  `Prove the constant (+ a b), (* c d) pair projection for one standalone
+  child at [0]. Pass that child's original graph, its own disasm, its final
+  graph, and the entire :recovery from early-optimize/optimize at capacity 0.
+  Admit only the folded integer-load VM form. Numeric tuple hashing cannot
+  call user code, and the constructed tuple has no use beyond its projection.
+  Success counts one eliminated tuple allocation.`
+  [original reference optimized recovery]
+  (try
+    (do
+      (def [left right index] (check-original original))
+      (check-reference original reference left right index)
+      (check-final original optimized recovery left right index)
+      {:ok true :allocations 1})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :pair-input)})))

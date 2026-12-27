@@ -1,0 +1,124 @@
+# AI-authored tests for independent pair admission on real compiler captures.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-c-pair :as pair)
+(start-suite)
+
+(def source "early-c-pair-fixture.ben")
+
+(defn capture [text filename]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile (parse text) env filename))
+  (def optimized (optimizer/optimize batch 0))
+  (assert (function? thunk))
+  (assert (optimized :ok))
+  [(batch 1) (get-in (disasm thunk) [:defs 0]) (get-in optimized [:batch 1])
+   (optimized :recovery) thunk])
+
+(defn reason [original reference optimized recovery]
+  (def result (pair/check original reference optimized recovery))
+  (assert (and (false? (result :ok)) (keyword? (result :reason))))
+  (result :reason))
+
+(defn edit-row [graph id & changes]
+  (def rows (array #@(graph :values)))
+  (put rows id (assoc (rows id) #@changes))
+  (assoc graph :values (tuple #@rows)))
+
+(defn edit-code [reference pc replacement]
+  (def code (array #@(reference :bytecode)))
+  (put code pc replacement)
+  (def assembled (disasm (asm {:arity 0 :bytecode code})))
+  (assoc reference :bytecode (assembled :bytecode)
+                   :bytecode-words (assembled :bytecode-words)))
+
+(def [original reference optimized recovery thunk]
+  (capture "(fn []\n  (get [(+ 1 2) (* 3 4)] 1))" source))
+(def [first-original first-reference first-optimized first-recovery first-thunk]
+  (capture "(fn [] (get [(+ 1 2) (* 3 4)] 0))" nil))
+(def admitted {:ok true :allocations 1})
+(assert (= admitted (pair/check original reference optimized recovery)))
+(assert (= admitted (pair/check first-original first-reference first-optimized first-recovery)))
+(assert (= [12 3] [((thunk)) ((first-thunk))]) "both references return the expected field")
+(each final [optimized first-optimized]
+  (assert (= [3 12] [(get-in final [:values 2 :literal]) (get-in final [:values 4 :literal])])
+          "the selected and unselected evaluations survive"))
+
+(def [other-original other-reference other-optimized other-recovery other-thunk]
+  (capture "(fn [] (get [(+ 7 8) (* 9 10)] 0))" source))
+(assert (= admitted (pair/check other-original other-reference other-optimized other-recovery)))
+(assert (= 15 ((other-thunk))))
+
+(def [same-original same-reference same-optimized same-recovery same-thunk]
+  (capture "(fn [] (get [(+ 1 2) (* 1 3)] 1))" source))
+(assert (= 3 ((same-thunk))))
+(assert (= :pair-bytecode (reason same-original same-reference same-optimized same-recovery))
+        "a shared VM load is outside the distinct two-load proof")
+
+(assert (= :original-values (reason (edit-row original 4 :args (tuple 3 2)) reference optimized recovery))
+        "an operand edit is refused even when the operation is commutative")
+(assert (= :original-values (reason (edit-row original 9 :args (tuple 8 4)) reference optimized recovery)))
+(assert (= :original-values (reason (edit-row original 9 :pc 3) reference optimized recovery)))
+(assert (= :original-values (reason (edit-row original 11 :capture-path (tuple 0)) reference optimized recovery)))
+(assert (= :pair-index (reason (edit-row original 11 :index 0) reference optimized recovery)))
+(assert (= :pair-index
+           (reason (edit-row first-original 10 :literal -0.0) first-reference first-optimized first-recovery)))
+(assert (= :original-graph (reason (assoc original :path (tuple 1)) reference optimized recovery)))
+
+(assert (= :reference-literals (reason original (edit-code reference 0 '(ldi 0 4)) optimized recovery))
+        "the unselected VM operand still has to be proved")
+(assert (= :reference-literals (reason original (edit-code reference 4 '(ldi 2 0)) optimized recovery)))
+(assert (= :reference-operands (reason original (edit-code reference 2 '(push2 1 0)) optimized recovery)))
+(assert (= :reference-operands (reason original (edit-code reference 3 '(mktup 2)) optimized recovery)))
+(assert (= :reference-operands (reason original (edit-code reference 5 '(get 1 2 0)) optimized recovery)))
+(assert (= :reference-operands (reason original (edit-code reference 6 '(ret 0)) optimized recovery))
+        "returning the original tuple escapes rather than scalar-replacing it")
+(assert (= :pair-bytecode (reason original (edit-code reference 5 '(in 1 0 2)) optimized recovery)))
+(assert (= :pair-bytecode (reason original (edit-code reference 5 '(puti 0 0 2)) optimized recovery)))
+(def raw (array #@(reference :bytecode-words)))
+(put raw 2 (+ (raw 2) 128))
+(assert (= :breakpoint (reason original (assoc reference :bytecode-words raw) optimized recovery)))
+(def symbols (array #@(reference :bytecode)))
+(put symbols 0 '(ldi 0 4))
+(assert (= :raw-symbolic-mismatch (reason original (assoc reference :bytecode symbols) optimized recovery)))
+(assert (= :reference-leaf (reason original (assoc reference :environments @[0]) optimized recovery)))
+(assert (= :arity (reason original (assoc reference :max-arity 1) optimized recovery)))
+(assert (= :reference-metadata
+           (reason original (assoc reference :flags (bor (reference :flags) 1)) optimized recovery)))
+(assert (= :source-name (reason original (assoc reference :source "different.ben") optimized recovery)))
+(def sites (array #@(reference :sourcemap)))
+(put sites 2 (sites 1))
+(assert (= :source-site (reason original (assoc reference :sourcemap sites) optimized recovery)))
+
+(assert (= :optimized-graph (reason original reference (edit-row optimized 2 :literal 4) recovery))
+        "the final graph must keep the correct unselected scalar")
+(assert (= :optimized-graph (reason original reference (edit-row optimized 5 :args (tuple 2)) recovery)))
+(assert (= :optimized-graph (reason original reference (edit-row optimized 6 :args (tuple 4)) recovery)))
+(assert (= :optimized-graph (reason original reference (edit-row optimized 2 :pc 1) recovery)))
+(assert (= :optimized-graph (reason original reference (assoc optimized :values (slice (optimized :values) 1)) recovery)))
+
+(def recipe (recovery 0))
+(each edited [[] [recipe recipe] [(assoc recipe :args (tuple 2 2))] [(assoc recipe :args (tuple 4 2))]
+              [(assoc recipe :aliases (tuple ((original :values) 9)))]
+              [(assoc recipe :id 9)] [(assoc recipe :pc 3)]
+              [(assoc recipe :path (tuple 1))] [(assoc recipe :source "different.ben")]]
+  (assert (= :pair-recovery (reason original reference optimized edited))))
+
+(each text ["(fn [x] (get [x (* 3 4)] 1))"
+            "(fn [i] (get [(+ 1 2) (* 3 4)] i))"
+            "(fn [] (get [(+ 1 2) (* 3 4)] 2))"
+            "(fn [] (get [(+ 1.5 2) (* 3 4)] 1))"
+            "(fn [] (get [(+ 1 -1) (* 3 4)] 1))"
+            "(fn [] (get [(+ 1 2) (* -0.0 4)] 0))"
+            "(fn [] (get [(+ 1000 20000) (* 1000 20000)] 0))"
+            "(fn [] (get [3 12] 1))"
+            "(fn [] (def p [(+ 1 2) (* 3 4)]) (get p 1))"
+            "(fn [] (def p [(+ 1 2) (* 3 4)]) (get p 1) p)"
+            "(fn [] (get [(do (print :effect) (+ 1 2)) (* 3 4)] 1))"]
+  (def [before dis after recipes] (capture text source))
+  (reason before dis after recipes))
+
+(assert (= :original-graph (reason nil nil nil nil)))
+(end-suite)
