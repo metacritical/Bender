@@ -1,0 +1,2 @@
+(print "left")
+(defn run [] (f 2))

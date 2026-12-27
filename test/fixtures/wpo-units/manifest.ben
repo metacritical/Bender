@@ -1,0 +1,6 @@
+{:units [{:name app :source "app.ben"
+          :imports [[left run a] [right run b]] :exports [start]}
+         {:name left :source "left.ben" :imports [[common twice f]] :exports [run]}
+         {:name right :source "right.ben" :imports [[common twice f]] :exports [run]}
+         {:name common :source "common.ben" :exports [twice]}]
+ :entry [app start]}

@@ -1,0 +1,9 @@
+# AI-authored CLI: bender tools/wpo/unit-build.ben manifest.ben out.c
+(import ./unit-emit :as units)
+(def args (dyn *args*))
+(assert (= 3 (length args)) "usage: unit-build.ben MANIFEST OUTPUT.c")
+(def path (os/realpath (args 1)))
+(def forms (parse-all (slurp path)))
+(assert (= 1 (length forms)) "expected a single unit manifest")
+(def directory (string/join (slice (string/split "/" path) 0 -2) "/"))
+(spit (args 2) (units/emit (first forms) directory))

@@ -1,0 +1,3 @@
+(print "app")
+(defn main [] (error "implicit main must not run"))
+(defn start [text] (print text ":" (+ (a) (b))))

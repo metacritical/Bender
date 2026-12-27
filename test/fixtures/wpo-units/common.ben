@@ -1,0 +1,2 @@
+(print "common")
+(defn twice [x] (+ x x))
