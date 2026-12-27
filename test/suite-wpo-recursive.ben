@@ -1,0 +1,142 @@
+# AI-authored Phase 6B fixture, also compiled as an AOT image by wpo-recursive.sh.
+(defn wpo-rec-fib {:hint {:params [:long] :returns :long}} [n]
+  (if (< n 2) n (+ (wpo-rec-fib (- n 1)) (wpo-rec-fib (- n 2)))))
+
+(defn wpo-rec-tak [x y z]
+  (if (< y x)
+    (wpo-rec-tak (wpo-rec-tak (- x 1) y z)
+                 (wpo-rec-tak (- y 1) z x)
+                 (wpo-rec-tak (- z 1) x y))
+    z))
+
+(defn wpo-rec-overflow [n x]
+  (if (< n 1) (* x 2) (+ (wpo-rec-overflow (- n 1) x) 1)))
+
+(defn wpo-rec-deep [n]
+  (if (< n 1) n (+ (wpo-rec-deep (- n 1)) 1)))
+
+# A two-definition witness for the cross-definition calls in the TAKR port.
+(declare wpo-rec-takr-a wpo-rec-takr-b)
+(defn wpo-rec-takr-a [x y z]
+  (if (< y x)
+    (wpo-rec-takr-b (wpo-rec-takr-b (- x 1) y z)
+                    (wpo-rec-takr-b (- y 1) z x)
+                    (wpo-rec-takr-b (- z 1) x y))
+    z))
+(defn wpo-rec-takr-b [x y z]
+  (if (< y x)
+    (wpo-rec-takr-a (wpo-rec-takr-a (- x 1) y z)
+                    (wpo-rec-takr-a (- y 1) z x)
+                    (wpo-rec-takr-a (- z 1) x y))
+    z))
+
+(defn error-result [f maxstack]
+  (fiber/setmaxstack f maxstack)
+  (def err (resume f))
+  (assert (= :error (fiber/status f)))
+  [err (map (fn [frame] [(frame :name) (frame :pc)]) (debug/stack f))])
+
+(defn show-stats [name]
+  (when-let [id (os/getenv (string "WPO_RECURSIVE_" name))]
+    (def stats ((get-in (curenv) ['executor-stats :value]) (scan-number id)))
+    (printf "[%s] %d %d %d %d" name (stats 0) (stats 1) (stats 2) (stats 3))))
+
+(assert (= (wpo-rec-fib 15) 610))
+(assert (= (wpo-rec-fib 4.5) 5.5))
+(assert (= (/ 1 (wpo-rec-fib -0.0)) (- math/inf)))
+(assert (= (wpo-rec-fib (- math/inf)) (- math/inf)))
+(assert (= (wpo-rec-tak 18 12 6) 7))
+(assert (= (wpo-rec-takr-a 8 4 2) (wpo-rec-tak 8 4 2)))
+(assert (= (wpo-rec-tak math/nan 0 17) 17))
+(assert (= (wpo-rec-overflow 2 3) 8))
+(assert (= (wpo-rec-overflow 2 1e308) math/inf))
+(assert (= (wpo-rec-deep 300) 300))
+(printf "stack-overflow %q" (error-result (fiber/new (fn [] (wpo-rec-deep 1000)) :e) 80))
+(printf "bad-operand %q" (error-result (fiber/new (fn [] (wpo-rec-overflow 2 :bad)) :e) 512))
+
+(def old-interval (gcinterval))
+(gcsetinterval 1)
+(gccollect)
+(assert (= (wpo-rec-tak 8 4 2) (wpo-rec-takr-b 8 4 2)))
+(gcsetinterval old-interval)
+
+(defn quantum-expiries [] (get-in (proc/lanes-stats) [:lanes 0 :quantum-expiries]))
+(defn check-poll []
+  (def done (ev/chan))
+  (def before (quantum-expiries))
+  (ev/timeslice true)
+  (ev/go (fn [] (ev/give done (wpo-rec-fib 23))))
+  (ev/go (fn [] (ev/give done :peer)))
+  (assert (= :peer (ev/take done)))
+  (assert (= 28657 (ev/take done)))
+  (assert (> (quantum-expiries) before))
+  (ev/timeslice false))
+
+(when (= "1" (os/getenv "WPO_RECURSIVE_POLL_TEST")) (check-poll))
+(each name ["FIB" "TAK" "OVERFLOW" "DEEP"] (show-stats name))
+(print "WPO recursive runtime parity")
+
+# END AOT FIXTURE
+(import ../tools/native-private-call :as native)
+(import ../tools/bytecode-private-call-verify :as verify)
+(import ./helper :prefix "")
+
+(start-suite 0)
+(def fib (disasm wpo-rec-fib))
+(def tak (disasm wpo-rec-tak))
+(def fib-plan (native/recursive-plan fib))
+(def tak-plan (native/recursive-plan tak))
+(assert (fib-plan :ok))
+(assert (tak-plan :ok))
+(def fib-contract (fib-plan :contract))
+(def tak-contract (tak-plan :contract))
+(assert (= 2 (length (fib-contract :calls))))
+(assert (= 3 (length (tak-contract :calls))))
+(assert (= 1 (length (tak-contract :boundaries))))
+(assert ((verify/verify-recursive fib fib-contract) :ok))
+(assert ((verify/verify-recursive tak tak-contract) :ok))
+(assert (= :private-contract-mismatch
+           ((verify/verify-recursive tak (table/to-struct (merge tak-contract {:boundaries {}}))) :reason)))
+(assert (not ((verify/verify-recursive fib tak-contract) :ok)))
+
+(each mutual [wpo-rec-takr-a wpo-rec-takr-b]
+  (assert (= :unsupported-constant ((native/recursive-plan (disasm mutual)) :reason))))
+(assert (not ((native/plan fib) :ok)))
+(assert (not ((native/plan tak) :ok)))
+(assert (not ((native/recursive-plan (disasm (fn [x y] (+ x y)))) :ok)))
+
+(def fib-words (array/slice (fib :bytecode-words)))
+(put fib-words 0 (+ 128 (fib-words 0)))
+(assert (= :breakpoint ((native/recursive-plan (merge fib {:bytecode-words fib-words})) :reason)))
+(def fib-symbols (array/slice (fib :bytecode)))
+(def call-pc (first (sorted (keys (fib-contract :calls)))))
+(def [op dest callee arg] (fib-symbols call-pc))
+(put fib-symbols call-pc (tuple op dest 0 arg))
+(assert (= :raw-symbolic-mismatch ((native/recursive-plan (merge fib {:bytecode fib-symbols})) :reason)))
+(put fib-words 0 ((fib :bytecode-words) 0))
+(put fib-words call-pc (- (fib-words call-pc) (* 65536 callee)))
+(assert (= :recursive-call-target
+           ((native/recursive-plan (merge fib {:bytecode fib-symbols :bytecode-words fib-words})) :reason)))
+
+(def tak-words (array/slice (tak :bytecode-words)))
+(def tak-symbols (array/slice (tak :bytecode)))
+(def tail-pc (first (keys (tak-contract :boundaries))))
+(put tak-words tail-pc (+ 54 (* 256 3)))
+(put tak-symbols tail-pc '(tcall 3))
+(assert (= :recursive-tail-call
+           ((native/recursive-plan (merge tak {:bytecode tak-symbols :bytecode-words tak-words})) :reason)))
+
+(when-let [source (os/getenv "WPO_RECURSIVE_TAKR_PORT")]
+  (def port (dofile source))
+  (for i 0 100
+    (def fn-value (get-in port [(symbol (string "tak" i)) :ref 0]))
+    (assert (= :unsupported-constant ((native/recursive-plan (disasm fn-value)) :reason)))))
+
+(when-let [out (os/getenv "WPO_RECURSIVE_EMIT")]
+  (def overflow (disasm wpo-rec-overflow))
+  (def deep (disasm wpo-rec-deep))
+  (spit out (string (native/recursive-emit 1 fib fib-plan)
+                    (native/recursive-emit 2 tak tak-plan)
+                    (native/recursive-emit 3 overflow (native/recursive-plan overflow))
+                    (native/recursive-emit 4 deep (native/recursive-plan deep)))))
+(end-suite)

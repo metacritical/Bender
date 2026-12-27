@@ -181,3 +181,26 @@
       (require! (same-contract? candidate canonical @[131072] 0)
                 :private-contract-mismatch)
       canonical)))
+
+# This module is only compiled on the independent recursive opt-in.
+(def- verifier-source (dyn :current-file))
+(var- recursive-contract nil)
+(defn- checked-recursive-contract [d]
+  (if (nil? recursive-contract)
+    (do
+      (def slashes (string/find-all "/" verifier-source))
+      (def end (if (empty? slashes) 0 (+ 1 (last slashes))))
+      (def path (string (string/slice verifier-source 0 end) "bytecode-private-recursive-verify.ben"))
+      (set recursive-contract (get-in (require path) ['contract :value]))))
+  (recursive-contract d))
+
+(defn analyze-recursive [d] (attempt (fn [] (checked-recursive-contract d))))
+
+(defn verify-recursive [d candidate]
+  (attempt
+    (fn []
+      (require! (struct? candidate) :private-contract-shape)
+      (def canonical (checked-recursive-contract d))
+      (require! (same-contract? candidate canonical @[131072] 0)
+                :private-contract-mismatch)
+      canonical)))
