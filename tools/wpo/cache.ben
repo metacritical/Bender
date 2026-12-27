@@ -1,0 +1,92 @@
+# AI-authored Phase 9 local cache. Only use a trusted, private user directory.
+# Entries are binary data; no cached value is evaluated by this module.
+(def- self (dyn :current-file))
+(def- limit (* 256 1024 1024))
+(var- context nil)
+(var- attempted false)
+
+(defn- digest [paths]
+  # One process for all compiler inputs. Never invoke a shell or search PATH.
+  (def proc (os/spawn ["/usr/bin/openssl" "dgst" "-sha256" "-binary" #@paths]
+                      :p {:out :pipe}))
+  (def result (string (:read (proc :out) :all)))
+  (assert (= 0 (os/proc-wait proc)))
+  (assert (= (length result) (* 32 (length paths))))
+  result)
+
+(defn- checksum [bytes]
+  (def proc (os/spawn ["/usr/bin/openssl" "dgst" "-sha256" "-binary"]
+                      :p {:in :pipe :out :pipe}))
+  (def sent (protect (:write (proc :in) bytes)))
+  (:close (proc :in))
+  (def actual (string (:read (proc :out) :all)))
+  (assert (= 0 (os/proc-wait proc)))
+  (assert (and (first sent) (= 32 (length actual))))
+  actual)
+
+(defn- compiler-id []
+  (def path (os/realpath self))
+  (def tools (string/slice path 0 (- (length path) (length "/wpo/cache.ben"))))
+  (def files @[(os/realpath (dyn *executable*))])
+  (each dir [tools (string tools "/wpo")]
+    (each file (sort (os/dir dir))
+      (when (string/has-suffix? ".ben" file)
+        (array/push files (string dir "/" file)))))
+  (checksum (string (string/format "%j" [1 (os/which) (os/arch) files]) (digest files))))
+
+(defn- init []
+  (unless attempted
+    (set attempted true)
+    (def home (os/getenv "HOME"))
+    (def root (os/getenv "XDG_CACHE_HOME" (string home "/.cache")))
+    (assert (and home (string/has-prefix? "/" root) (os/stat "/usr/bin/openssl")))
+    (def owner (os/stat home :uid))
+    (assert (number? owner))
+    (var dir "")
+    (each part (string/split "/" (string root "/bender"))
+      (unless (empty? part)
+        (set dir (string dir "/" part))
+        (unless (os/stat dir) (os/mkdir dir))))
+    (set dir (string dir "/incremental-v1"))
+    (when (os/mkdir dir) (os/chmod dir 8r700))
+    (assert (= :directory (os/lstat dir :mode)))
+    (assert (= owner (os/lstat dir :uid)))
+    (assert (= 8r700 (os/lstat dir :int-permissions)))
+    (set context [dir (compiler-id)]))
+  context)
+
+(defn- locate [namespace key]
+  (assert (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")))
+  (assert (and (string? namespace) (peg/match '(* (some (range "az" "AZ" "09" "--" "__")) -1) namespace)
+               (string? key) (< (length key) limit)))
+  (def [dir stamp] (init))
+  (assert stamp)
+  # The hash is a filename hint only. Compare the complete key on lookup.
+  (def header (string stamp ":" (length key) ":" key))
+  [(string dir "/" namespace "-" (hash header) ".bin") header])
+
+(defn read-entry [namespace key]
+  (try
+    (do
+      (def [path header] (locate namespace key))
+      (when (= :file (os/lstat path :mode))
+        (assert (<= (os/stat path :size) limit))
+        (def bytes (slurp path))
+        (def end (- (length bytes) 32))
+        (assert (and (>= end (length header)) (string/has-prefix? header bytes)))
+        (assert (= (checksum (string/slice bytes 0 end)) (string/slice bytes end)))
+        (string/slice bytes (length header) end)))
+    ([_] nil)))
+
+(defn write-entry [namespace key bytes]
+  (var tmp nil)
+  (try
+    (do
+      (def [path header] (locate namespace key))
+      (assert (and (string? bytes) (<= (+ 32 (length bytes) (length header)) limit)))
+      (set tmp (string path "." (os/getpid) "." (os/clock :monotonic) ".tmp"))
+      (spit tmp (string header bytes))
+      (spit tmp (digest [tmp]) :ab)
+      (os/rename tmp path)
+      true)
+    ([_] (when tmp (try (os/rm tmp) ([_] nil))) false)))

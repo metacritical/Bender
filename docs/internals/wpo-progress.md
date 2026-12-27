@@ -361,6 +361,12 @@ and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
 - [ ] C: fresh-process regression for cold/warm, leaf/shared edits,
   stale evidence, changed options, corrupt entries and disabled reuse.
   Compare clean output, native execution, forced fallback and work counts.
+- [ ] D (user direction): generate independent native C translation units
+  under `BENDER_AOT_PARTITIONS=N`. Share declarations, give descriptors,
+  registration and mutable state a single owner, and schedule the resulting
+  objects with `BENDER_AOT_JOBS`. Verify actual concurrent compilation and
+  selective reuse after edits. Preserve monolithic emission when disabled or
+  unsafe. Textual inclusion of all bodies in one source does not qualify.
 - [ ] Coordinator: connect cache identities, reports, planner and manifests.
   Validate one- and two-job paths, unchanged relink avoidance and PGO
   compatibility. Measure isolated rebuilds and run full correctness gates.
