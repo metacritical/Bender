@@ -1,0 +1,82 @@
+# AI-authored host integration test; requires /usr/bin/cc and /usr/bin/ar.
+# Run from the worktree root: ../bender-wpo/build/bender test/wpo-unit-archive.ben
+(import ../tools/wpo/unit-archive :as archive)
+
+(def source `
+#include "value.h"
+#if VALUE != 17
+#error wrong include directory order
+#endif
+extern int other_unit(void);
+int first_unit(void) { return VALUE + other_unit(); }
+`)
+(def other "int other_unit(void) { return 25; }\n")
+(def replacement "int first_unit(void) { return 7; }\n")
+(def broken "#error expected negative archive build\n")
+
+(defn members [archive-path listing]
+  (with [out (file/open listing :w)]
+    (os/execute ["/usr/bin/ar" "t" archive-path] :x {:out out}))
+  # BSD ar can list the symbol index alongside actual object members.
+  (tuple/slice (filter |(not (string/has-prefix? "__.SYMDEF" $))
+                       (string/split "\n" (string/trimr (slurp listing))))))
+
+(def temporary (os/realpath (or (os/getenv "TMPDIR") "/tmp")))
+(def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
+(def root (string temporary "/bender ; archive test " nonce))
+(os/execute ["/bin/mkdir" "-m" "700" root] :x)
+(defer
+  (os/execute ["/bin/rm" "-rf" root] :x)
+  (def output (string root "/unit ; library.a"))
+  (def first-include (string root "/first include"))
+  (def second-include (string root "/second include"))
+  (def listing (string root "/members"))
+  (def blocked (string root "/blocked.a"))
+  (each dir [first-include second-include blocked] (assert (os/mkdir dir)))
+  (spit (string first-include "/value.h") "#define VALUE 17\n")
+  (spit (string second-include "/value.h") "#define VALUE 100\n")
+  (spit listing "")
+
+  (def initial-entries (sort (os/dir root)))
+  (assert (= {:ok true :objects 2}
+             (archive/build [source other] output [first-include second-include])))
+  (assert (= ["unit-0.o" "unit-1.o"] (members output listing)))
+  (def published-entries (sort @[#@initial-entries "unit ; library.a"]))
+  (assert (deep= published-entries (sort (os/dir root))) "staging leaked after success")
+
+  (def main (string root "/main.c"))
+  (def program (string root "/run test"))
+  (spit main "extern int first_unit(void);\nint main(void) { return first_unit() != 42; }\n")
+  (os/execute ["/usr/bin/cc" "-std=c99" main output "-o" program] :x)
+  (os/execute [program] :x)
+
+  (assert (= {:ok true :objects 1} (archive/build [replacement] output [])))
+  (assert (= ["unit-0.o"] (members output listing)) "old members were retained")
+  (def saved (string (slurp output)))
+  (def entries (sort (os/dir root)))
+  (assert (deep= (sort @[#@published-entries "main.c" "run test"]) entries)
+          "staging leaked after replacement")
+
+  (each [args reason]
+        [[[[] output []] :invalid-sources]
+         [[@[other] output []] :invalid-sources]
+         [[[other 123] output []] :invalid-sources]
+         [[["int a;\0int b;"] output []] :invalid-sources]
+         [[[other] "relative.a" []] :invalid-output]
+         [[[other] (string output ".o") []] :invalid-output]
+         [[[other] (string output "\0.a") []] :invalid-output]
+         [[[other] (string root "/missing/other.a") []] :invalid-output]
+         [[[other] output @[]] :invalid-includes]
+         [[[other] output ["relative include"]] :invalid-includes]
+         [[[other] output [(string first-include "\0")]] :invalid-includes]
+         [[[other] output [(string root "/missing")]] :invalid-includes]
+         [[[other] output [output]] :invalid-includes]]
+    (assert (= {:ok false :reason reason} (apply archive/build args))))
+  (assert (= {:ok false :reason :compile} (archive/build [other broken] output [])))
+  (assert (= saved (string (slurp output))) "a failed build changed the existing archive")
+  (assert (= {:ok false :reason :publish} (archive/build [other] blocked [])))
+  (assert (= :directory (os/lstat blocked :mode)))
+  (assert (empty? (os/dir blocked)))
+  (assert (deep= entries (sort (os/dir root))) "staging leaked after failure"))
+
+(print "wpo-unit-archive: ok")
