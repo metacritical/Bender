@@ -138,12 +138,14 @@
 (defn native-record-init []
   (if record-sst-current (record-sst-current :init) ""))
 
+(def native-executor-pure-cfun call-ladder/s4b-on)
+
 (defn emit-executors
   `Select and emit Tier-B executors into cout and write their manifests
   under outdir. Returns the emitted ids. The full tier is the default of
   --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out. Ids in
   `claimed` belong to a generated recursive executor and are skipped.`
-  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners timings]
+  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners timings choose-part]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:
@@ -701,11 +703,13 @@
                       (if strip-resolver (strip-resolver id) nil))]
           (loop-executor/emit id (info :d)
                             (get cont-by-key (get executor-keys id))
-                            (if bucket (fold-receivers bucket)
-                              (if profile-index
-                                (if (get profile-filtered (info :name)) nil :cold)
-                                nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))))))))
+                             (if bucket (fold-receivers bucket)
+                               (if profile-index
+                                 (if (get profile-filtered (info :name)) nil :cold)
+                                 nil))
+                             (if s1a-plan (get (s1a-plan :sites) id) nil)
+                             (if choose-part
+                               (if record-sst nil (choose-part (info :d))) nil)))))))))))
   (timing/finish timings stage-start "executor-emit" (- (length executors) (length light-set)))
   (set stage-start (timing/start timings))
   (if (empty? scalar-ids) nil (array/concat executors scalar-ids))
