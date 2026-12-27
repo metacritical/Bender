@@ -1,4 +1,4 @@
-# AI-authored. Read the build's actual accumulated profile; never write it.
+# AI-authored. Read the accepted build epoch's actual profile; never write it.
 (def [script profile source tuple-calls array-calls] (dyn :args))
 (def rows (parse (slurp profile)))
 (each [name count] [["wpo-pgo-tuple" tuple-calls] ["wpo-pgo-array" array-calls]]

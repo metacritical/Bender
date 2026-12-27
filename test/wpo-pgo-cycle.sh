@@ -32,18 +32,19 @@ mkdir "$XDG_CACHE_HOME"
 unit="$root/wpo-pgo-cycle.ben"
 cp test/fixtures/wpo-pgo-cycle.ben "$unit"
 
-# Every stage gets a fresh directory. The identical executable basename and
-# source path let successive compiler processes find the same auto-PGO key.
+# Keep the canonical output path stable across fresh compiler processes.
+# Archive each stage separately for generated-code and execution checks.
 compile() (
     stage=$1 pgo=$2 scalar=$3
     shift 3
     mkdir "$root/$stage"
     BENDER_WPO_PGO="$pgo" BENDER_WPO_SCALAR="$scalar" \
         ./build/bender --aot "$unit" --native --native-telemetry --no-jit \
-        -o "$root/$stage/cycle" "$@" >"$root/$stage/build.log" 2>&1 </dev/null || {
+        -o "$root/cycle" "$@" >"$root/$stage/build.log" 2>&1 </dev/null || {
         cat "$root/$stage/build.log" >&2
         exit 1
     }
+    mv "$root/cycle" "$root/cycle-native" "$root/$stage/"
 )
 
 # Resolve scalar bodies from generated C through that build's executor IDs.
@@ -141,12 +142,16 @@ PY
 check_profile() {
     stage=$1
     shift
-    grep -q 'pgo parity ok, installed' "$root/$stage/build.log" || {
+    grep -q 'WPO feedback accepted' "$root/$stage/build.log" || {
         cat "$root/$stage/build.log" >&2
-        fail "$stage did not install a parity-verified binary from recorded runs"
+        fail "$stage did not accept feedback"
     }
+    epoch=$(awk '/WPO feedback accepted/{print $NF}' "$root/$stage/build.log" | tail -1)
+    profile=$(find "$XDG_CACHE_HOME" -name "$epoch" -type f)
     BENDER_NO_PROFILE=1 ./build/bender --no-jit test/fixtures/wpo-pgo-counts.ben \
-        "$root/$stage/cycle-native/profile.jdn" "$unit" "$@"
+        "$profile" "$unit" "$@"
+    grep -q 'reason=selected provenance=compatible calls=' "$root/$stage/build.log" ||
+        fail "$stage did not rank the selected descriptor with compatible counts"
 }
 
 run_vm forward 73 79 forward
@@ -167,6 +172,10 @@ run_native scalar-off reverse quiet 73 79 reverse
 compile cold 1 1
 [ ! -f "$root/cold/cycle-native/profile.jdn" ] || fail "cold build merged a profile"
 cold=$(read_selection cold)
+case "$cold" in
+    wpo-pgo-tuple|wpo-pgo-array) ;;
+    *) fail "expected exactly one cold descriptor: [$cold]" ;;
+esac
 # Call the candidate which did not win static ranking A so the first run
 # must change the choice, independent of the compiler's static tie-breaker.
 case "$cold" in
@@ -180,16 +189,11 @@ esac
 run_vm train-a "$a_tuple" "$a_array" forward
 run_vm train-b "$b_tuple" "$b_array" reverse
 
-# Auto-PGO requires two runs to establish the first replayable workload.
-run_native cold train-a collect "$a_tuple" "$a_array" forward
+# One completed observation per WPO build epoch.
 run_native cold train-a collect "$a_tuple" "$a_array" forward
 compile after-a 1 1
-check_profile after-a "$((2 * a_tuple))" "$((2 * a_array))"
+check_profile after-a "$a_tuple" "$a_array"
 expect_selection after-a "$first"
-case "$cold" in
-    ""|wpo-pgo-tuple|wpo-pgo-array) ;;
-    *) fail "cold build exceeded the one-descriptor budget: [$cold]" ;;
-esac
 check_paths after-a
 
 # With A's compatible profile present, --no-auto-pgo must still produce the
@@ -202,12 +206,10 @@ find "$XDG_CACHE_HOME" -type f -exec cksum {} + | sort >"$root/cache.after"
 cmp "$root/cache.before" "$root/cache.after" || fail "disabled build or run changed the profile cache"
 [ ! -f "$root/no-auto/cycle-native/profile.jdn" ] || fail "disabled build merged a profile"
 
-# Ordinary fresh processes of the rebuilt image add B's workload. Two B
-# runs still fit if the initial two A runs include the base evidence slot.
-run_native after-a train-b collect "$b_tuple" "$b_array" reverse
+# The latest compatible epoch replaces A's counts.
 run_native after-a train-b collect "$b_tuple" "$b_array" reverse
 compile after-b 1 1
-check_profile after-b "$((2 * (a_tuple + b_tuple)))" "$((2 * (a_array + b_array)))"
+check_profile after-b "$b_tuple" "$b_array"
 expect_selection after-b "$second"
 check_paths after-b
 
@@ -219,12 +221,15 @@ if cmp -s "$unit" "$root/changed.ben"; then
 fi
 mv "$root/changed.ben" "$unit"
 compile stale 1 1
-grep -q 'stale: observed against different source content' "$root/stale/build.log" || {
+grep -q 'WPO feedback rejected .*stale source' "$root/stale/build.log" || {
     cat "$root/stale/build.log" >&2
     fail "stale build did not report rejecting prior observations"
 }
 [ ! -f "$root/stale/cycle-native/profile.jdn" ] || fail "stale build merged a profile"
 expect_selection stale "$cold"
+if grep -q 'WPO feedback accepted' "$root/stale/build.log"; then
+    fail "stale build accepted a previous epoch"
+fi
 for order in forward reverse; do
     run_vm "$order" 73 79 "$order"
     run_native stale "$order" quiet 73 79 "$order"
