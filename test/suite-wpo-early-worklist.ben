@@ -33,4 +33,39 @@
 (assert (= :work-budget (exhausted :reason)) "bounded traversal")
 (assert (nil? (exhausted :facts)) "no partial answers")
 (assert (= :function-path ((solver/solve [child child] lattice) :reason)) "duplicate path rejected")
+
+# Use compiler-produced graphs as well as synthetic fixtures. The tiny
+# lattice deliberately models only the identity function and numeric input.
+(defn identity-batch [n]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def form (parse (string "(do (def f (fn [x] x)) (f " n "))")))
+  (def thunk (compile form env "identity.ben"))
+  (def solved (solver/solve (env :wpo-ssa) lattice))
+  (assert (solved :ok) "real lexical caller and child pass verification")
+  (def site (find |(= :call ($ :op)) (get-in env [:wpo-ssa 0 :values])))
+  (def key [[] (site :id)])
+  (assert (= [0] (get-in solved [:targets key])) "bind/read resolves to child")
+  (assert (= n (thunk) (get-in solved [:facts key])) "return and argument match VM"))
+(identity-batch 3)
+(identity-batch 9)
+
+# A loop phi first sees 3, then a backedge adding 9. Widen and stop.
+(def loop-graph
+  {:path []
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 3]} {:id 2 :succ [1]} {:id 3 :succ []}]
+   :values [(assoc (row 0 :const []) :literal 3)
+            (merge (row 1 :phi [0 3]) {:block 1 :preds [0 2]})
+            (merge (row 2 :const []) {:block 2 :literal 9})
+            (assoc (row 3 :add [1 2]) :block 2)
+            (assoc (row 4 :return [1]) :block 3)]})
+(def loop-lattice
+  (assoc lattice :transfer (fn [v args]
+    (case (v :op)
+      :phi (reduce combine :bottom args)
+      :add (if (and (number? (args 0)) (number? (args 1))) (+ (args 0) (args 1)) :any)
+      ((lattice :transfer) v args)))))
+(def loop-result (solver/solve [loop-graph] loop-lattice 64))
+(assert (loop-result :ok) "loop converges within budget")
+(assert (= :any (get-in loop-result [:facts [[] 4]])) "backedge widens result")
 (end-suite)
