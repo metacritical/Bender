@@ -608,7 +608,7 @@ AI-authored implementation tasks, still shadow-only:
 - [x] Refine local facts across call boundaries with bounded dependency-driven worklists. Track unions, ranges, constants, shapes, callable targets, aliases, effects and escape separately from machine representation.
 - [x] Test convergence on recursion, invalidation on incremental edits, and preservation of known types across escapes. Check materialization for callbacks, global stores, shared closures and fiber suspension.
 
-### Phase 13 — SSA optimization passes and specialization (active)
+### Phase 13 — SSA optimization passes and specialization (complete for shadow subset)
 
 AI-authored task split. Transform copies of verified SSA; keep the reference
 bytecode executable. No production substitution before lowering qualification.
@@ -638,13 +638,26 @@ bytecode executable. No production substitution before lowering qualification.
   Limits: 256 selected sites, 32 rows per leaf, 1,024 added rows and
   32,768 batch rows. Reuse requires the caller's complete input key;
   the test supplies counts explicitly. No production SSA profiler runs.
-- [ ] Independently review worker changes and run integrated regression,
+- [x] Independently review worker changes and run integrated regression,
   installed AOT, golden, GC, fallback and compatibility checks.
+  `abd480124` passed 320 test files, 48 examples, 542 byte-identical cases
+  against `00edde246`, GC-verified early suites, native parity, sealed and
+  incremental AOT, installation, Meson manifest and Clojure compatibility.
 
-- [ ] Combine closure resolution, bounded polyvariant specialization, inlining, scalar replacement, constant propagation and dead code elimination. Revisit affected facts and measure work, code size and memory.
-- [ ] Require static proof or dominating guards. Test generic dispatch, misleading profiles, budget exhaustion, identity, mutation order and recovery of eliminated aggregates. Reuse Phase 8 ranking and Phase 9 dependency checks.
+- [x] Combine closure resolution, bounded polyvariant specialization, inlining, scalar replacement, constant propagation and dead code elimination. Revisit affected facts and measure work, code size and memory.
+- [x] Require static proof or dominating guards. Test generic dispatch, misleading profiles, budget exhaustion, identity, mutation order and recovery of eliminated aggregates. Reuse Phase 8 ranking and Phase 9 dependency checks.
 
-### Phase 14 — SSA-to-bytecode lowering (planned)
+### Phase 14 — SSA-to-bytecode lowering (active)
+
+AI-authored task split, initially opt-in fixed-arity acyclic leaves:
+
+- [ ] A: assign boxed slots, schedule phi copies on edges and lower
+  verified leaf graphs to executable VM assembly with source maps.
+- [ ] B: independently qualify reference bytecode for replacement, reject
+  hidden effects, captures, suspension, polls and ambiguous provenance.
+- [ ] Coordinator: bind both paths to a single compilation, retain the
+  original thunk for fallback, test selection and differential execution,
+  install modules and qualify the integrated result.
 
 - [ ] Lower joins and assign slots while preserving source maps, recovery PCs, polls, GC roots and suspension state. Keep the existing bytecode path independently selectable.
 - [ ] Differentially test VM results, overloads, errors, strict arithmetic, observable effects and forced fallback against the reference compiler.
