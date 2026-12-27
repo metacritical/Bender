@@ -1,0 +1,263 @@
+# AI-authored verifier for one pre-slot semantic SSA graph.
+
+(def- max-blocks 16384)
+(def- max-values 65536)
+(def- max-path-depth 1024)
+(def- max-references 262144)
+(def- max-dominance-work 2097152)
+(def- max-natural 9007199254740991)
+
+(def- types
+  {:any true :bottom true :number true :boolean true :nil true :string true
+   :keyword true :function true :tuple true})
+
+# [minimum maximum] SSA operand counts. Calls put the callee first; reads may
+# refer to a local definition or record an external read with no local operand.
+(def- arities
+  {:param [0 0] :const [0 0] :capture [0 0]
+   :add [2 2] :sub [2 2] :mul [2 2] :div [2 2] :lt [2 2] :eq [2 2]
+   :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
+   :bind [1 1] :read [0 1] :call [1 max-references]
+   :closure [0 max-references] :move [1 1]})
+
+(def- terminator-successors {:branch 2 :jump 1 :return 0})
+
+(defn- require! [condition reason]
+  (unless condition (error reason)))
+
+(defn- natural? [n limit]
+  (and (number? n) (<= 0 n limit) (= n (math/floor n))))
+
+(defn- source-coordinate? [n]
+  (or (= n -1) (natural? n max-natural)))
+
+(defn- field [row name]
+  (if (table? row) (table/rawget row name) (struct/rawget row name)))
+
+(defn- spend [budget units reason]
+  (put budget 0 (- (budget 0) units))
+  (require! (>= (budget 0) 0) reason))
+
+(defn- empty-rows [n]
+  (def rows (array/new n))
+  (for _ 0 n (array/push rows @[]))
+  rows)
+
+(defn- predecessors [blocks budget]
+  (def n (length blocks))
+  (def incoming (empty-rows n))
+  (def seen (array/new-filled n nil))
+  (eachp [id block] blocks
+    (require! (and (dictionary? block) (= id (field block :id))) :block-id)
+    (def succ (field block :succ))
+    (require! (indexed? succ) :successor-shape)
+    (spend budget (length succ) :reference-budget)
+    (each target succ
+      (require! (natural? target (- n 1)) :successor-id)
+      (require! (not= id (seen target)) :duplicate-edge)
+      (put seen target id)
+      (array/push (incoming target) id)))
+  incoming)
+
+(defn- reverse-postorder [blocks]
+  (def n (length blocks))
+  (def seen (array/new-filled n false))
+  (def postorder (array/new n))
+  (def work @[0])
+  (while (not (empty? work))
+    (def block (array/pop work))
+    (cond
+      (neg? block) (array/push postorder (- -1 block))
+      (not (seen block))
+      (do
+        (put seen block true)
+        (array/push work (- -1 block))
+        (each succ (field (blocks block) :succ) (array/push work succ)))))
+  (require! (= n (length postorder)) :unreachable-block)
+  (reverse postorder))
+
+(defn- intersect [parents ranks left right fuel]
+  (var a left)
+  (var b right)
+  (while (not= a b)
+    (spend fuel 1 :dominance-budget)
+    (if (> (ranks a) (ranks b))
+      (set a (parents a))
+      (set b (parents b))))
+  a)
+
+(defn- immediate-dominators [order incoming]
+  (def n (length order))
+  (def ranks (array/new-filled n nil))
+  (eachp [rank block] order (put ranks block rank))
+  (def parents (array/new-filled n nil))
+  (put parents 0 0)
+  (def fuel @[max-dominance-work])
+  (var changed true)
+  # RPO guarantees a known predecessor on the first pass. Revisit until
+  # stable, including CFGs whose loops have more than one entry.
+  (while changed
+    (set changed false)
+    (for rank 1 n
+      (def block (order rank))
+      (def preds (incoming block))
+      (spend fuel (+ 1 (length preds)) :dominance-budget)
+      (var parent nil)
+      (each pred preds
+        (when (parents pred)
+          (set parent (if (nil? parent) pred (intersect parents ranks parent pred fuel)))))
+      (when (not= parent (parents block))
+        (put parents block parent)
+        (set changed true))))
+  parents)
+
+(defn- dominance-intervals [parents]
+  (def n (length parents))
+  (def children (empty-rows n))
+  (for block 1 n (array/push (children (parents block)) block))
+  (def firsts (array/new-filled n nil))
+  (def lasts (array/new-filled n nil))
+  (def work @[0])
+  (var cursor 0)
+  (while (not (empty? work))
+    (def block (array/pop work))
+    (if (neg? block)
+      (put lasts (- -1 block) (- cursor 1))
+      (do
+        (put firsts block cursor)
+        (++ cursor)
+        (array/push work (- -1 block))
+        (each child (children block) (array/push work child)))))
+  [firsts lasts])
+
+(defn- check-value-shapes [blocks definitions budget]
+  (def n (length blocks))
+  (def closed (array/new-filled n false))
+  (def ordinary (array/new-filled n false))
+  (eachp [id value] definitions
+    (require! (and (dictionary? value) (= id (field value :id))) :value-id)
+    (def block (field value :block))
+    (require! (natural? block (- n 1)) :value-block)
+    (require! (not (closed block)) :value-after-terminator)
+    (def op (field value :op))
+    (def arity (and (keyword? op) (arities op)))
+    (require! arity :unknown-op)
+    (def kind (field value :type))
+    (require! (and (keyword? kind) (types kind)) :unknown-type)
+    (require! (natural? (field value :pc) max-natural) :pc)
+    (require! (and (source-coordinate? (field value :line))
+                   (source-coordinate? (field value :column))) :source-location)
+    (def args (field value :args))
+    (require! (indexed? args) :operand-shape)
+    (require! (<= (arity 0) (length args) (arity 1)) :operand-count)
+    (spend budget (length args) :reference-budget)
+    (if (= :phi op)
+      (do
+        # Block 0 is entered once from outside this graph. The schema has no
+        # predecessor ID for that edge, so its phis cannot be represented.
+        (require! (and (not= block 0) (not (ordinary block))) :phi-placement)
+        (def preds (field value :preds))
+        (require! (and (indexed? preds) (= (length args) (length preds))) :phi-predecessors))
+      (put ordinary block true))
+    (when (= :param op) (require! (= block 0) :parameter-placement))
+    (when-let [expected (terminator-successors op)]
+      (require! (= expected (length (field (blocks block) :succ))) :terminator-successors)
+      (put closed block true))))
+
+(defn- type-fits? [actual declared]
+  (or (= declared :any) (= actual declared)))
+
+(defn- check-type [value arg-types]
+  (def op (field value :op))
+  (def kind (field value :type))
+  (when (and (not (terminator-successors op)) (= kind :bottom))
+    (error :semantic-type))
+  (cond
+    (= op :const)
+    (do
+      (def literal (field value :literal))
+      (when (not (nil? literal)) (require! (type-fits? (type literal) kind) :semantic-type)))
+    (or (= op :add) (= op :sub) (= op :mul) (= op :div))
+    # A non-numeric operand can dispatch to a method with an unknown result.
+    (require! (or (= kind :any)
+                  (and (= kind :number) (= :number (arg-types 0) (arg-types 1))))
+              :semantic-type)
+    (or (= op :lt) (= op :eq)) (require! (type-fits? :boolean kind) :semantic-type)
+    (= op :closure) (require! (type-fits? :function kind) :semantic-type)
+    (= op :call) (require! (= kind :any) :semantic-type)
+    (or (= op :bind) (= op :move)) (require! (type-fits? (arg-types 0) kind) :semantic-type)
+    (= op :read) (when (not (empty? arg-types))
+                   (require! (type-fits? (arg-types 0) kind) :semantic-type))
+    (= op :phi) (each input arg-types (require! (type-fits? input kind) :semantic-type))
+    (or (= op :branch) (= op :jump))
+    (require! (or (= kind :bottom) (type-fits? :nil kind)) :semantic-type)
+    (= op :return)
+    (require! (or (= kind :bottom)
+                  (type-fits? :nil kind)
+                  (and (not (empty? arg-types)) (type-fits? (arg-types 0) kind)))
+              :semantic-type)
+    nil))
+
+(defn- link-uses [definitions incoming intervals]
+  (def [firsts lasts] intervals)
+  (def n (length definitions))
+  (def uses (empty-rows n))
+  (def available-preds (array/new-filled (length incoming) false))
+  (eachp [id value] definitions
+    (def block (field value :block))
+    (def phi? (= :phi (field value :op)))
+    (def preds (if phi? (field value :preds) []))
+    (when phi?
+      (def expected (incoming block))
+      (require! (= (length preds) (length expected)) :phi-predecessors)
+      (each pred expected (put available-preds pred true)))
+    (def arg-types @[])
+    (eachp [index arg] (field value :args)
+      (require! (natural? arg (- n 1)) :operand-id)
+      (def definition (definitions arg))
+      (def def-block (field definition :block))
+      (def use-block (if phi? (preds index) block))
+      (when phi?
+        (require! (and (natural? use-block (- (length incoming) 1)) (available-preds use-block))
+                  :phi-predecessors)
+        (put available-preds use-block false))
+      (if (= use-block def-block)
+        # A phi reads at the end of its incoming edge's source block.
+        (unless phi? (require! (< arg id) :use-order))
+        (require! (<= (firsts def-block) (firsts use-block) (lasts def-block)) :dominance))
+      (require! (not (terminator-successors (field definition :op))) :control-operand)
+      (array/push arg-types (field definition :type))
+      (array/push (uses arg)
+                  (if phi? {:value id :index index :pred use-block} {:value id :index index})))
+    (check-type value arg-types))
+  uses)
+
+(defn- validate [graph]
+  (require! (dictionary? graph) :graph-shape)
+  (def path (field graph :path))
+  (def blocks (field graph :blocks))
+  (def definitions (field graph :values))
+  (require! (and (indexed? path) (indexed? blocks) (indexed? definitions)) :graph-shape)
+  (require! (and (<= (length path) max-path-depth) (<= 1 (length blocks) max-blocks)
+                 (<= (length definitions) max-values)) :size-budget)
+  (each index path (require! (natural? index max-natural) :path-index))
+  (def budget @[max-references])
+  (def incoming (predecessors blocks budget))
+  (check-value-shapes blocks definitions budget)
+  (def order (reverse-postorder blocks))
+  (def intervals (dominance-intervals (immediate-dominators order incoming)))
+  {:ok true :uses (link-uses definitions incoming intervals)})
+
+(defn verify
+  `Verify one pre-slot graph without consulting the compiler or final bytecode.
+
+  :uses is indexed by definition ID, with {:value user-id :index operand-index}
+  links in user ID and operand order. Phi links also include :pred. Extra metadata
+  and implicit transfers are allowed; explicit terminators must match successors.
+  Leaf types are input facts, checked against :literal when present on :const.
+  Derived types may widen to :any. Only control markers may use :bottom
+  in this all-reachable format. PCs are anchors, with final mapping left to
+  the caller. Malformed or oversized graphs return {:ok false :reason keyword}.`
+  [graph]
+  (try (validate graph)
+    ([reason] {:ok false :reason (if (keyword? reason) reason :verifier-error)})))
