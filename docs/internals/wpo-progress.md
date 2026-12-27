@@ -86,7 +86,7 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 
 The [Stalin optimization addendum](wpo-stalin.md) records user-proposed
 extensions, the evidence for them and acceptance tests. Expand its numbered
-items into the matching phase's task tree. Phase 8.5 remains the only active
+items into the matching phase's task tree. Phase 9 is the only active
 phase. Preserve the original 17-section proposal unchanged.
 
 ### Required across phases: PGO feedback on successive compilations
@@ -134,7 +134,12 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `../bender-wpo-p8-cycle`, `wpo/p8-cycle` `80e6eb1e7` → `beca75d99` reproduced the missing budget on the base. Coordinator integrated `0976ab96a` on `wpo/p8-cycle-epoch`, updated the test for stable output paths and per-build counts, then fast-forwarded `a5757e294`. `make test-wpo-pgo-cycle` (native host, C compiler, Python 3) verified tuple → array (1,000 vs 7 calls) → tuple (4,000 vs 11), generated registration, native operations, reversed inputs, forced fallback, stale rejection and disabled reuse.
 - [x] Coordinator: integrated `a5757e294` passed the successive selection and feedback checks, installed AOT with both switches off and on, Meson manifest, scalar/aggregate parity, upstream compatibility, 542 golden cases against `80e6eb1e7`, 292 test files and 48 examples.
 
-## Phase 8.5 — compiler profiling and scalability (active)
+## Phase 8.5 — compiler profiling and scalability (validation pending)
+
+User direction: defer further memory optimization and proceed to Phase 9.
+Retain the measurements and leave forced GC and parallel builds off by
+default. Outstanding memory, PGO timing and wider parallelization work below
+is follow-up. Require the integrated correctness run before merging Phase 9.
 
 Parallel preparation: A instruments the callgraph driver, B builds the scaling
 fixture, C evaluates independent native C compilation jobs. The coordinator
@@ -167,10 +172,10 @@ cannot establish a WPO regression or identify the bottleneck.
   Run `make test-wpo-scale` with the same prerequisites as above. Generate
   inputs with `python3 -B bench/wpo_scale.py --out build/scale4096 --definitions 4096 --density 8`
   and pass `build/scale4096/main.ben` to the measurement driver.
-- [ ] **Reproduce scaling.** Vary function count and call density independently.
+- [x] **Reproduce scaling.** Vary function count and call density independently.
   Capture fresh-process, cache-disabled baselines with fixed compiler flags
   and host settings. Include Trinexraft when available.
-- [ ] **Reduce repeated work.** Rank stages by measured cost. Investigate
+- [x] **Reduce repeated work.** Rank stages by measured cost. Investigate
   repeated graph scans, inference iterations, serialization and allocation.
   Fix the highest-cost confirmed issue and add a work-count regression test.
   - [x] D: `wpo/p85-affine`, base `47b97ccb2`, tip `7a39c15d3` in
@@ -190,7 +195,7 @@ cannot establish a WPO regression or identify the bottleneck.
     At `c9b398548` the respective transforms took 0.011, 0.017 and 0.122 s;
     the largest build took 21.935 s. `diff -qr` found identical `app-native`
     trees for all three pairs. These single runs overlapped a Trinexraft build.
-  - [ ] E: `4348619c3` removes repeated all-parameter updates for unknown
+  - [x] E: `4348619c3` removes repeated all-parameter updates for unknown
     calls during S1. The AI-authored regression passed 134 assertions.
     Treat concurrent Trinexraft probes as diagnostic only: the initial process
     can load later tools lazily from the changing integration checkout.
@@ -216,8 +221,8 @@ cannot establish a WPO regression or identify the bottleneck.
     17.178 s, C compile/link 125.884 s. Peak RSS increased from 2,333,605,888
     to 3,357,720,576 bytes. Investigate memory before increasing concurrency.
     These single observations do not measure PGO or planner speedups.
-  - [ ] **Investigate Trinexraft peak memory regression (user requirement,
-    Phase 8.5 gate).** Peak RSS rose from 2.17 GiB at `4348619c3` to
+  - [ ] **Trinexraft peak memory follow-up (deferred by user).**
+    Peak RSS rose from 2.17 GiB at `4348619c3` to
     3.13 GiB at `e8a03c61e` (about 44%). Before raising concurrency:
     - [x] Repeat isolated clean serial builds with identical source, flags,
       compiler and disabled PGO. Compare baseline, CFA caching alone,
@@ -290,7 +295,7 @@ cannot establish a WPO regression or identify the bottleneck.
     separately with fresh, compatible and stale evidence. Evaluate independent
     compiler analysis and emission jobs alongside C compilation; preserve ordered
     reductions and verify against the serial path.
-- [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
+- [x] **Evaluate multicore builds.** Compare one job with bounded parallel
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
   memory and retain parallelism only where measurements justify it.
@@ -341,7 +346,24 @@ cannot establish a WPO regression or identify the bottleneck.
   These targeted compiler measurements leave the full cross-language
   benchmark scheduled for final integration only.
 
-## Phase 9 — incremental development builds (planned)
+## Phase 9 — incremental development builds (active)
+
+AI-authored implementation tasks under user direction. Opt in via
+`BENDER_WPO_INCREMENTAL=1`; keep caches under the user's local cache root
+and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
+
+- [ ] A: cache parameterized function summaries, validate code, capture
+  layout and dependencies, and import only summaries needed by consumers.
+  Require real avoided analysis work and conservative misses.
+- [ ] B: reuse compiler objects through the AOT planner after validating
+  compiler, flags, source, headers and dependencies. Publish atomically;
+  preserve the previous executable on failure.
+- [ ] C: fresh-process regression for cold/warm, leaf/shared edits,
+  stale evidence, changed options, corrupt entries and disabled reuse.
+  Compare clean output, native execution, forced fallback and work counts.
+- [ ] Coordinator: connect cache identities, reports, planner and manifests.
+  Validate one- and two-job paths, unchanged relink avoidance and PGO
+  compatibility. Measure isolated rebuilds and run full correctness gates.
 
 - Reuse the [AOT planner](wpo-parallelization.md): remove validated cache hits from the work queue,
   schedule invalidated units and relink only when inputs change. Verify
