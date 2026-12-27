@@ -236,6 +236,11 @@ cannot establish a WPO regression or identify the bottleneck.
     inputs and small builds. Test deterministic output, failure cleanup and
     actual overlap. Measure end-to-end wall time and peak memory at multiple
     job counts before changing defaults.
+    - [x] H: `wpo/p85-planner` in `../bender-wpo-p85-planner`, clean,
+      `e8a03c61e` → `0dbe7b446`. Independent rerun passed 49 assertions.
+      The scheduler prioritizes ready tasks by cost with input-order ties.
+      Each batch waits for its slowest process; optional memory limits use
+      task estimates. End-to-end AOT qualification is still pending.
 - [ ] **Gate Phase 9.** Document before/after clean-build times and work
   counts, verify generated-code identity for behavior-preserving changes,
   run differential and full correctness tests, and record remaining costs.

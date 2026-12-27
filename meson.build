@@ -681,6 +681,8 @@ install_data(
   'tools/callgraph.ben',
   'tools/mkimage.ben',
   'tools/aot-wpo-feedback.ben',
+  'tools/aot-compile-driver.ben',
+  'tools/aot-compile-planner.ben',
   'tools/native-captured-state-leaf.ben',
   'tools/native-captured-state-production.ben',
   'tools/native-private-call.ben',
