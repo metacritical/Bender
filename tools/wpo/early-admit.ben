@@ -1,0 +1,318 @@
+# AI-authored admission for replacing a compiler-captured leaf.
+(import ./early-verify :as verifier)
+(import ./cfg)
+(import ../bytecode-types :as types)
+
+(def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
+(def- generic-opcodes (zipcoll (values binary) (array/new-filled (length binary) true)))
+(def- terminal {:branch true :jump true :return true})
+(def- scaffold '{movn true movf true ldn true ldt true ldf true ldi true ldc true})
+(def- vm-control '{jmp true jmpif true jmpno true ret true retn true})
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- block-fields {:id true :succ true})
+(def- row-fields {:id true :block true :op true :type true :args true :pc true :line true :column true})
+(def- extra-fields
+  {:param {:index true :name true :binding true} :const {:name true :literal true}
+   :read {:name true :binding true} :bind {:name true :binding true} :phi {:preds true}})
+(def- reference-fields
+  {:arity true :min-arity true :max-arity true :slotcount true :name true :source true
+   :sourcemap true :symbolmap true :flags true :bytecode true :bytecode-words true
+   :constants true :defs true :environments true :vararg true :structarg true :namedargs true})
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- plain? [x]
+  (or (struct? x) (and (table? x) (nil? (table/getproto x)))))
+
+(defn- coordinate? [n]
+  (or (= n -1) (types/natural? n 2147483647)))
+
+(defn- check-reference [graph reference]
+  (need (plain? reference) :reference-shape)
+  (need (all reference-fields (keys reference)) :reference-metadata)
+  (types/identity reference)
+  # The tag could change how an otherwise matching body is compiled as a callee.
+  (need (= 0 (band (reference :flags) 0xffff)) :function-tag)
+  (need (= (graph :source) (reference :source)) :source-name)
+  (def source (reference :source))
+  (def source-map (reference :sourcemap))
+  (def code (reference :bytecode))
+  (when (or source source-map)
+    (need (and (string? source) (indexed? source-map) (= (length code) (length source-map)))
+          :source-map)
+    (each site source-map
+      (need (and (indexed? site) (= (length site) 2) (all coordinate? site)) :source-map)))
+  (def flow (cfg/build reference))
+  (eachp [pc row] (flow :rows)
+    (def ins (code pc))
+    (need (and (tuple? ins) (= :parens (tuple/type ins))) :symbolic-instruction)
+    (def op (row :op))
+    (when (index-of op ['sig 'res 'prop 'cncl]) (error :suspension))
+    (need (or (scaffold op) (vm-control op) (generic-opcodes op)) :unsupported-opcode)
+    (when (= op 'retn) (need (= 4 (row :word)) :raw-symbolic-mismatch))
+    (each successor (row :successors)
+      (need (> successor pc) :poll))
+    (when (index-of op ['jmpif 'jmpno])
+      (need (= 2 (length (row :successors))) :branch-target)))
+  flow)
+
+(defn- literal-token [literal]
+  # Numeric equality is insufficient for signed zero or NaN payloads.
+  (if (number? literal)
+    [:number (string (buffer/push-float64 @"" :le literal))]
+    [:literal literal]))
+
+(defn- check-binding [row declarations]
+  (def binding (row :binding))
+  (need (and (types/natural? binding 2147483647) (symbol? (row :name))
+             (nil? (declarations binding))) :binding)
+  (put declarations binding (row :id)))
+
+(defn- source-site? [row line column]
+  (and (= (row :line) line) (= (row :column) column)))
+
+(defn- check-layout [graph checked reference]
+  (def blocks (graph :blocks))
+  (def rows (graph :values))
+  (def arity (reference :arity))
+  (def last-pc (length (reference :bytecode)))
+  (need (and (not (empty? (graph :path))) (all graph-fields (keys graph))) :graph-metadata)
+  (def grouped (array/new (length blocks)))
+  (each block blocks
+    (need (and (plain? block) (all block-fields (keys block))) :block-metadata)
+    # In compiler captures, every successor is allocated after its predecessor.
+    (each succ (block :succ) (need (> succ (block :id)) :cycle))
+    (array/push grouped @[]))
+  (def declarations @{})
+  (var param-count 0)
+  (eachp [id row] rows
+    (def op (row :op))
+    (def args (row :args))
+    (def allowed (get extra-fields op {}))
+    (when (index-of op [:capture :closure]) (error :capture))
+    (need (or (extra-fields op) (terminal op) (binary op)) :unsupported-value)
+    (need (and (plain? row) (all |(or (row-fields $) (allowed $)) (keys row))) :row-metadata)
+    (need (<= (row :pc) last-pc) :anchor)
+    (case op
+      :param
+      (do (need (and (= id param-count (row :index)) (< id arity)
+                     (= :any (row :type)) (= 0 (row :pc))) :parameter)
+          (check-binding row declarations)
+          (++ param-count))
+      :bind (check-binding row declarations)
+      :read
+      (do (need (= 1 (length args)) :external-read)
+          (def binding (row :binding))
+          (need (and (not (nil? binding)) (= (args 0) (declarations binding))
+                     (= (row :name) ((rows (args 0)) :name))) :binding))
+      :const
+      (let [literal (row :literal)]
+        (if (function? literal)
+          (need (and (index-of literal [+ - * / < =])
+                     (= :function (row :type)) (empty? ((checked :uses) id))) :function-value)
+          (need (and (or (number? literal) (boolean? literal) (nil? literal))
+                     (= (type literal) (row :type))) :literal)))
+      :return
+      (do (need (= 1 (length args)) :return-value)
+          (need (source-site? (rows (args 0)) (row :line) (row :column)) :source-site))
+      nil)
+    (array/push (grouped (row :block)) row))
+  (need (= arity param-count) :arity)
+  (each rows-in-block grouped
+    (need (and (not (empty? rows-in-block)) (terminal ((last rows-in-block) :op))) :implicit-edge))
+  grouped)
+
+(defn- record-pc [matches owners row pc multiple?]
+  (def id (row :id))
+  (def owner (owners pc))
+  (unless (= id owner)
+    (need (and (nil? owner) (or multiple? (empty? (matches id)))) :ambiguous-pc)
+    (put owners pc id)
+    (array/push (matches id) pc)))
+
+(defn- check-source [reference row pc]
+  (when-let [source-map (reference :sourcemap)]
+    (def site (source-map pc))
+    (need (source-site? row (site 0) (site 1)) :source-site)))
+
+(defn- spend [fuel]
+  (need (> (fuel 0) 0) :path-budget)
+  (put fuel 0 (dec (fuel 0))))
+
+(defn- skip-scaffold [reference rows visited slots fuel start stop]
+  (var pc start)
+  (while (and (< pc stop) (scaffold ((rows pc) :op)))
+    (spend fuel)
+    (def {:op op :args args :uses uses :defs defs} (rows pc))
+    (def token
+      (case op
+        'movn (slots (uses 0))
+        'movf (slots (uses 0))
+        'ldn (literal-token nil)
+        'ldt (literal-token true)
+        'ldf (literal-token false)
+        'ldi (literal-token (args 1))
+        'ldc (literal-token ((reference :constants) (args 1)))))
+    (need (not (nil? token)) :slot-read)
+    (put slots (defs 0) token)
+    (put visited pc true)
+    (++ pc))
+  pc)
+
+(defn- operand [value-tokens id]
+  (def token (value-tokens id))
+  (need (not (nil? token)) :operand-identity)
+  token)
+
+(defn- phi-input [phi pred]
+  (def index (index-of pred (phi :preds)))
+  (need index :phi-edge)
+  ((phi :args) index))
+
+(defn- check-operands [args slots value-tokens uses]
+  (need (= (length args) (length uses)) :operand-count)
+  (eachp [i id] args
+    (need (= (operand value-tokens id) (slots (uses i))) :operand-identity)))
+
+(defn- match-paths [graph reference grouped flow]
+  (def definitions (graph :values))
+  (def rows (flow :rows))
+  (def blocks (graph :blocks))
+  (def end (length rows))
+  (def visited (array/new-filled end false))
+  (def owners (array/new-filled end nil))
+  (def entries (array/new-filled (length blocks) nil))
+  (def matches (map (fn [_] @[]) definitions))
+  (def fuel @[4096])
+  (def work @[[0 nil 0 (array/new-filled (flow :slotcount) nil)
+                      (array/new-filled (length definitions) nil) nil]])
+  # Generation 3 emits the branch before recording it. Older emitters record
+  # before the instruction. Both record returns after emission.
+  (def branch-bias (if (>= (reference :flags) 0x60000000) 1 0))
+  (while (not (empty? work))
+    (def [block pred start slots value-tokens split] (array/pop work))
+    (var pc start)
+    (var split-input split)
+    (unless split
+      (need (= start (get entries block start)) :block-entry)
+      (put entries block start))
+    (def succ ((blocks block) :succ))
+    (each row (grouped block)
+      (spend fuel)
+      (def {:id id :op op :args args :pc anchor} row)
+      (when split-input
+        (need (index-of op [:phi :jump :return]) :split-return))
+      (cond
+        (= :param op)
+        (do (put value-tokens id id) (put slots (row :index) id))
+        (= :const op)
+        (unless (function? (row :literal)) (put value-tokens id (literal-token (row :literal))))
+        (index-of op [:read :bind])
+        (put value-tokens id (operand value-tokens (args 0)))
+        (= :phi op)
+        (do
+          (need (if split-input (> anchor pc) (= anchor pc)) :anchor)
+          (put value-tokens id (operand value-tokens (phi-input row pred))))
+        (= :jump op)
+        (do
+          (def target (succ 0))
+          (if split-input
+            (need (= anchor ((first (grouped block)) :pc)) :anchor)
+            (do
+              (need (<= pc anchor) :anchor)
+              (set pc (skip-scaffold reference rows visited slots fuel pc anchor))
+              (def instruction (rows pc))
+              (def mnemonic (get instruction :op))
+              (cond
+                # Tail branches return in the arms although the semantic graph
+                # still jumps to a phi. Keep this ret pending through the merge.
+                (and (< pc anchor) (index-of mnemonic ['ret 'retn]))
+                (do
+                  (need (= anchor (inc pc)) :anchor)
+                  (def phi (first (grouped target)))
+                  (need (= :phi (phi :op)) :split-return)
+                  (set split-input (phi-input phi block))
+                  (check-source reference (definitions split-input) pc))
+                (not= pc anchor) (error :anchor)
+                (= 'jmp mnemonic)
+                (do
+                  (check-source reference row pc)
+                  (record-pc matches owners row pc false)
+                  (put visited pc true)
+                  (set pc ((instruction :successors) 0))))))
+          (need (< pc end) :jump-target)
+          (array/push work [target block pc slots value-tokens split-input]))
+        (do
+          (def opcode-pc (skip-scaffold reference rows visited slots fuel pc end))
+          (def instruction (rows opcode-pc))
+          (def mnemonic (get instruction :op))
+          (def uses (get instruction :uses))
+          (cond
+            (binary op)
+            (do
+              # Match only the exact generic opcode, retaining its boxed
+              # dispatch, errors and effects. Immediates are a different path.
+              (need (= (binary op) mnemonic) :opcode)
+              (need (= anchor pc) :anchor)
+              (check-operands args slots value-tokens uses)
+              (check-source reference row opcode-pc)
+              (put value-tokens id id)
+              (put slots ((instruction :defs) 0) id)
+              (set pc (inc opcode-pc)))
+            (= :branch op)
+            (do
+              (need (index-of mnemonic ['jmpif 'jmpno]) :opcode)
+              (need (= anchor (+ opcode-pc branch-bias)) :anchor)
+              (check-operands args slots value-tokens uses)
+              (check-source reference row opcode-pc)
+              (def [fallthrough taken] (instruction :successors))
+              (def [truthy falsy] succ)
+              (def [left right] (if (= 'jmpno mnemonic) [truthy falsy] [falsy truthy]))
+              (array/push work [right block taken (array #@slots) (array #@value-tokens) nil])
+              (array/push work [left block fallthrough slots value-tokens nil]))
+            (= :return op)
+            (do
+              (need (index-of mnemonic ['ret 'retn]) :opcode)
+              (need (= anchor (if split-input end (inc opcode-pc))) :anchor)
+              (if (= 'retn mnemonic)
+                (when (not (empty? args))
+                  (need (= (operand value-tokens (args 0)) (literal-token nil)) :operand-identity))
+                (check-operands args slots value-tokens uses))
+              (if split-input
+                (need (and (= pc opcode-pc) (= 1 (length args))
+                           (= (operand value-tokens split-input) (operand value-tokens (args 0))))
+                      :split-return)
+                (check-source reference row opcode-pc))))
+          (record-pc matches owners row opcode-pc (and split-input (= :return op)))
+          (put visited opcode-pc true)))))
+  (need (all identity visited) :unmatched-bytecode)
+  (def pcs @{})
+  (eachp [id sites] matches
+    (unless (empty? sites) (put pcs id (tuple #@(sort sites)))))
+  {:ok true :pcs (table/to-struct pcs)})
+
+(defn check
+  `Qualify one original semantic child graph against its own disasm dictionary.
+  The caller must select both from the same compilation and keep generic VM
+  instructions for boxed operations. Unknown effects and compiler layouts
+  outside this subset are refused. No code is run or rewritten here.
+
+  On success :pcs maps semantic row IDs to sorted tuples of original VM PCs.
+  Only proven operation and transfer sites are included; virtual rows and
+  slot materialization have no entry. Multiple PCs indicate a split return.`
+  [graph reference]
+  (try
+    (do
+      (need (plain? graph) :graph-shape)
+      (when-let [reason (graph :refusal)] (error reason))
+      (def blocks (graph :blocks))
+      (def definitions (graph :values))
+      (need (and (indexed? blocks) (<= 1 (length blocks) 64)
+                 (indexed? definitions) (<= 1 (length definitions) 256)) :graph-budget)
+      (def checked (verifier/verify graph))
+      (need (checked :ok) (checked :reason))
+      (def flow (check-reference graph reference))
+      (def grouped (check-layout graph checked reference))
+      (match-paths graph reference grouped flow))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :admission-input)})))

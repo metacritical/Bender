@@ -1,0 +1,177 @@
+# AI-authored admission tests on real compiler captures and negative edits.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def source "early-admit-fixture.ben")
+
+(defn fixture [text &opt path filename]
+  (default path [0])
+  (def graphs @[])
+  (def env (make-env))
+  (put env :wpo-ssa graphs)
+  (def unit (compile (parse text) env filename))
+  (def graph (find |(= path ($ :path)) graphs))
+  (unless graph (error "missing compiler capture"))
+  (def reference (reduce (fn [parent i] ((parent :defs) i)) (disasm unit) path))
+  [graph reference unit])
+
+(defn site [graph op]
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn edit-row [graph row & fields]
+  (def rows (array #@(graph :values)))
+  (put rows (row :id) (assoc row #@fields))
+  (assoc graph :values rows))
+
+(defn edit-code [reference code]
+  (def raw (disasm (asm {:arity (reference :arity) :bytecode code})))
+  (def sourcemap (array/new-filled (length code) ((reference :sourcemap) 0)))
+  (assoc reference :bytecode (raw :bytecode) :bytecode-words (raw :bytecode-words)
+                   :sourcemap sourcemap))
+
+(defn reason [graph reference]
+  (def result (admit/check graph reference))
+  (assert (and (false? (result :ok)) (keyword? (result :reason))))
+  (result :reason))
+
+(def [sub-graph sub-reference sub-unit]
+  (fixture "(fn [x y]\n  (- x y))" [0] source))
+(def sub (site sub-graph :sub))
+(def sub-return (site sub-graph :return))
+(def sub-admission (admit/check sub-graph sub-reference))
+(assert ((verifier/verify sub-graph) :ok))
+(assert (= {:ok true :pcs {(sub :id) (tuple 0) (sub-return :id) (tuple 1)}} sub-admission)
+        "operation PCs differ from the capture cursor on returns")
+(assert (= (tuple 2 3) ((sub-reference :sourcemap) (first ((sub-admission :pcs) (sub :id)))))
+        "the subtraction recovery PC identifies the original source site")
+(assert (= :any (sub :type)) "the semantic operation has no speculative operand proof")
+(assert (= 'sub (first ((sub-reference :bytecode) 0))))
+(def dispatches @[])
+(def left @{:-
+            (fn [_ value] (array/push dispatches [:left value]) :left-result)})
+(def right @{:r-
+             (fn [_ value] (array/push dispatches [:right value]) :right-result)})
+(def subtract (sub-unit))
+(assert (= 5 (subtract 9 4)))
+(assert (= [:left-result :right-result] [(subtract left 12) (subtract 8 right)]))
+(assert (deep= @[[:left 12] [:right 8]] dispatches)
+        "the admitted opcode preserves ordered forward and reverse dispatch")
+
+(def [split-graph split-reference split-unit]
+  (fixture "(fn [flag x y]\n  (if flag\n    x\n    y))" [0] source))
+(def split (admit/check split-graph split-reference))
+(def branch (site split-graph :branch))
+(def split-return (site split-graph :return))
+(assert (= {:ok true :pcs {(branch :id) (tuple 0) (split-return :id) (tuple 1 2)}} split)
+        "one virtual return has two original recovery PCs")
+(assert (all |(nil? ((split :pcs) ($ :id)))
+             (filter |(index-of ($ :op) [:param :read :phi :jump]) (split-graph :values)))
+        "the elided jumps and other virtual rows have no fabricated PCs")
+(def choose (split-unit))
+(assert (= [:yes :no :no :yes] [(choose true :yes :no) (choose false :yes :no)
+                               (choose nil :yes :no) (choose 0 :yes :no)]))
+
+(def [mixed-graph mixed-reference]
+  (fixture "(fn [f x y z]\n  (if f\n    (- x y)\n    z))" [0] source))
+(def mixed (admit/check mixed-graph mixed-reference))
+(def mixed-return ((mixed :pcs) ((site mixed-graph :return) :id)))
+(assert (mixed :ok))
+(assert (= (tuple 2 3) mixed-return))
+(assert (= [3 2] (tuple #@(map |(((mixed-reference :sourcemap) $) 0) mixed-return)))
+        "split-return PCs preserve distinct source lines for the two arms")
+(def [nested-graph nested-reference]
+  (fixture "(fn [a b x y z] (if a (if b x y) z))" [0] source))
+(assert (= (tuple 2 3 4) (get-in (admit/check nested-graph nested-reference)
+                                [:pcs ((site nested-graph :return) :id)]))
+        "nested split returns follow the selected predecessor through both phis")
+(def [join-graph join-reference]
+  (fixture "(fn [f x y z] (- (if f x y) z))" [0] source))
+(def join (admit/check join-graph join-reference))
+(assert (join :ok))
+(assert (= (tuple 2) ((join :pcs) ((site join-graph :jump) :id))))
+(assert (= (tuple 4) ((join :pcs) ((site join-graph :sub) :id)))
+        "materialized edge copies deliver the selected input to a shared operation")
+(def [retn-graph retn-reference] (fixture "(fn [f x] (if f x nil))"))
+(assert (get (admit/check retn-graph retn-reference) :ok)
+        "ret-nil is also admitted without a source file")
+(def [inverted-graph inverted-reference] (fixture "(fn [f x] (if (not f) x nil))" [0] source))
+(def inverted (admit/check inverted-graph inverted-reference))
+(assert (= (= 'jmpif (first ((inverted-reference :bytecode) 0))) (inverted :ok))
+        "only the codegen that lowers not to an inverted branch qualifies")
+(def [number-graph number-reference] (fixture "(fn [] -0.0)" [0] source))
+(assert ((admit/check number-graph number-reference) :ok))
+(assert (= :operand-identity (reason number-graph (assoc number-reference :constants [0])))
+        "a constant pool edit cannot change the sign bit of zero")
+
+(assert (= :operand-identity
+           (reason (edit-row sub-graph sub :args (reverse (sub :args))) sub-reference))
+        "a structurally valid operand swap is refused")
+(assert (= :operand-identity (reason sub-graph (edit-code sub-reference '[(sub 2 1 0) (ret 2)]))))
+(assert (= :opcode (reason sub-graph (edit-code sub-reference '[(add 2 0 1) (ret 2)]))))
+(assert (= :operand-identity (reason sub-graph (edit-code sub-reference '[(sub 2 0 1) (ret 0)]))))
+(assert (= :raw-symbolic-mismatch
+           (reason sub-graph (assoc sub-reference :bytecode '[(sub 2 1 0) (ret 2)]))))
+(assert (= :breakpoint
+           (reason sub-graph (assoc sub-reference :bytecode-words
+                                                  [(+ 128 ((sub-reference :bytecode-words) 0)) 515]))))
+(assert (= :anchor (reason (edit-row sub-graph sub :pc 1) sub-reference)))
+(assert (= :source-site (reason (edit-row sub-graph sub :line 3) sub-reference)))
+(assert (= :source-site (reason sub-graph (assoc sub-reference :sourcemap '[(2 3) (2 1)]))))
+(assert (= :source-name (reason sub-graph (assoc sub-reference :source "another-file.ben"))))
+(assert (= :row-metadata (reason (edit-row sub-graph sub :inline-path [0]) sub-reference)))
+(assert (= :arity (reason sub-graph (assoc sub-reference :min-arity 1))))
+
+(def [chain-graph chain-reference] (fixture "(fn [x y z] (- (- x y) z))" [0] source))
+(def [inner outer] (filter |(= :sub ($ :op)) (chain-graph :values)))
+(assert (= :anchor (reason (edit-row chain-graph outer :pc (inner :pc)) chain-reference))
+        "two arithmetic rows cannot claim the same emission anchor")
+(assert (= :operand-identity
+           (reason split-graph (edit-code split-reference '[(jmpno 0 2) (ret 2) (ret 1)])))
+        "the same set of return operands in the wrong arms does not qualify")
+(assert (= :branch-target (reason split-graph (edit-code split-reference '[(jmpno 0 1) (ret 1) (ret 2)]))))
+(assert (= :poll (reason split-graph (edit-code split-reference '[(jmpno 0 0) (ret 1) (ret 2)]))))
+(def flipped-phi (site split-graph :phi))
+(assert (= :dominance
+           (reason (edit-row split-graph flipped-phi :preds (reverse (flipped-phi :preds)))
+                   split-reference))
+        "a negative edit cannot associate an arm-local read with the other predecessor")
+(assert (= :operand-identity
+           (reason join-graph
+                   (edit-code join-reference '[(jmpno 0 3) (movn 4 2) (jmp 2)
+                                                (movn 4 2) (sub 5 4 3) (ret 5)])))
+        "a wrong edge copy is caught at its consumer")
+
+(assert (= :poll (reason sub-graph (edit-code sub-reference '[(jmp 0) (ret 0)]))))
+(assert (= :suspension (reason sub-graph (edit-code sub-reference '[(sig 2 0 3) (ret 2)]))))
+(assert (= :unsupported-opcode
+           (reason sub-graph (edit-code sub-reference '[(sub 2 0 1) (ret 2) (puti 0 1 0) (ret 0)])))
+        "even unreachable effectful bytecode is rejected")
+(assert (= :unmatched-bytecode
+           (reason sub-graph (edit-code sub-reference '[(sub 2 0 1) (ret 2) (ret 0)]))))
+(def [capture-graph capture-reference]
+  (fixture "(fn [x] (fn [y] (- x y)))" [0 0] source))
+(assert (site capture-graph :capture))
+(assert (= :environments (reason capture-graph capture-reference)))
+
+(def cycle-blocks (array #@(split-graph :blocks)))
+(put cycle-blocks 1 (assoc (cycle-blocks 1) :succ [0]))
+(def cyclic-graph
+  (edit-row (assoc split-graph :blocks cycle-blocks) flipped-phi
+             :args [((flipped-phi :args) 1)] :preds [2]))
+(assert ((verifier/verify cyclic-graph) :ok) "the general semantic verifier permits cycles")
+(assert (= :cycle (reason cyclic-graph split-reference)) "leaf replacement excludes them")
+
+(each text ["(fn [x] (yield x))"
+            "(fn [f x] (f x))"
+            "(fn [x] (+ x 1))"
+            "(fn [x y] (do (- x y) x))"
+            "(fn [x] (var n x) (set n 5) n)"
+            "(fn [x & more] x)"
+            "(fn [x &opt y] x)"
+            "(fn [x] (if (nil? x) :one :two))"]
+  (def [graph reference] (fixture text [0] source))
+  (reason graph reference))
+
+(end-suite)
