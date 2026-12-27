@@ -1,0 +1,61 @@
+# AI-authored Phase 16.6 host build for trusted unit translation units.
+
+(defn- absolute-path? [path]
+  (and (string? path) (string/has-prefix? "/" path) (nil? (string/find "\0" path))))
+
+(defn- run-tool [argv env reason]
+  (try (os/execute argv :ex env) ([_] (error reason))))
+
+(defn- build-staged [sources output includes stage]
+  (def env {"PATH" "/usr/bin:/bin" "LC_ALL" "C" "TMPDIR" stage})
+  (def include-args @[])
+  (each dir includes (array/push include-args "-I" dir))
+  (def objects @[])
+  (eachp [index source] sources
+    (def unit (string stage "/unit-" index))
+    (def c-file (string unit ".c"))
+    (def object (string unit ".o"))
+    (try (spit c-file source) ([_] (error :write-source)))
+    (run-tool ["/usr/bin/cc" "-std=c99" "-fPIC" "-fvisibility=hidden"
+               #@include-args "-c" c-file "-o" object] env :compile)
+    (unless (= :file (os/lstat object :mode)) (error :compile))
+    (array/push objects object))
+  # ar updates existing archives. Always give it a path that does not exist.
+  (def archive (string stage "/units.a"))
+  (run-tool ["/usr/bin/ar" "rcs" archive #@objects] env :archive)
+  (unless (= :file (os/lstat archive :mode)) (error :archive))
+  (try (os/rename archive output) ([_] (error :publish)))
+  {:ok true :objects (length objects)})
+
+(defn build
+  `Compile a nonempty tuple of trusted C99 source strings in order into PIC
+  objects with hidden default visibility, and publish a fresh static archive.
+  Output is an absolute .a path in an existing, caller-controlled directory.
+  Includes is an ordered tuple of absolute existing include directories.
+  Uses /usr/bin/cc and /usr/bin/ar on the host and leaves diagnostics visible.
+  Returns {:ok true :objects n} after publication or {:ok false :reason keyword}
+  on failure. A failed build leaves the destination untouched.`
+  [sources output includes]
+  (try
+    (do
+      (unless (and (tuple? sources) (not (empty? sources))
+                   (all |(and (string? $) (nil? (string/find "\0" $))) sources))
+        (error :invalid-sources))
+      (unless (and (absolute-path? output) (string/has-suffix? ".a" output))
+        (error :invalid-output))
+      (unless (and (tuple? includes)
+                   (all |(and (absolute-path? $) (= :directory (os/stat $ :mode))) includes))
+        (error :invalid-includes))
+      (def slash (last (string/find-all "/" output)))
+      (def parent (try (os/realpath (string/slice output 0 (inc slash)))
+                       ([_] (error :invalid-output))))
+      (def prefix (string (string/trimr parent "/") "/"))
+      (def destination (string prefix (string/slice output (inc slash))))
+      (def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
+      (def stage (string prefix ".bender-unit-archive-" nonce))
+      # Only clean up a directory this invocation successfully created.
+      (run-tool ["/bin/mkdir" "-m" "700" stage] {} :staging)
+      (defer
+        (try (os/execute ["/bin/rm" "-rf" stage] :e {}) ([_] nil))
+        (build-staged sources destination includes stage)))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :staging)})))
