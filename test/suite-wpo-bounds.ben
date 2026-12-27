@@ -1,0 +1,97 @@
+# AI-authored VM assertions and native differential fixture.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn bounds-counted! {:hint {:params [:f64-array]}} [v]
+  (var i 0)
+  (while (< i 4)
+    # The first write precedes the fallible load; on a short vector it must
+    # still be performed in the iteration that raises.
+    (put v 0 (+ (v 0) 10))
+    (put v i (+ (in v i) 1))
+    (++ i))
+  i)
+
+(defn bounds-s32! {:hint {:params [:s32-array]}} [v divisor]
+  (var i 0)
+  (while (< i 4)
+    (put v i (/ (in v i) divisor))
+    (++ i))
+  i)
+
+(defn bounds-unproven! {:hint {:params [:f64-array]}} [v key]
+  (var i 0)
+  (while (< i 2)
+    (put v key (+ (in v key) 1))
+    (++ i))
+  i)
+
+(defn bounds-negative {:hint {:params [:f64-array]}} [v]
+  (var total 0)
+  (var i -1)
+  (while (< i 2)
+    (+= total (v i))
+    (++ i))
+  total)
+
+(defn bounds-zero {:hint {:params [:f32-array]}} [v n]
+  (var i 0)
+  (var total 0)
+  (var key 1)
+  (while (< i n)
+    # The integer fact accepts -0.0 as index zero, but its double local must
+    # still publish -0.0 after the strip (shown by the reciprocal below).
+    (set key (* (band i 0) -1))
+    (+= total (in v key))
+    (++ i))
+  [total (/ 1 key)])
+
+(defn bounds-length {:hint {:params [:f64-array :f32-array]}} [dst src]
+  (var i 0)
+  (var total 0)
+  (while (< i 2)
+    (+= total (in dst (band (length src) 3)))
+    (++ i))
+  total)
+
+(def long (double-array [1 2 3 4]))
+(assert (= 4 (bounds-counted! long)) "complete counted strip")
+(assert (deep= @[42 3 4 5] (tvec/to-array long)) "in-order aliased read and writes")
+
+(def short (double-array [1 2]))
+(def short-result (protect (bounds-counted! short)))
+(assert (not (short-result 0)) "short vector raises")
+(assert (deep= @[32 3] (tvec/to-array short)) "entry fallback commits the prefix exactly once")
+(def empty-result (protect (bounds-counted! (double-array []))))
+(assert (not (empty-result 0)) "empty vector raises")
+(def boxed @[1 2 3 4])
+(assert (= 4 (bounds-counted! boxed)) "receiver kind mismatch falls back")
+(assert (deep= @[42 3 4 5] boxed) "boxed fallback preserves the updates")
+
+(def s32 (int-array [8 -6 5 12]))
+(def store-result (protect (bounds-s32! s32 2)))
+(assert (not (store-result 0)) "fractional value still raises at signed integer store")
+(assert (deep= @[4 -3 5 12] (tvec/to-array s32)) "store recovery does not repeat the prefix")
+(def valid-s32 (int-array [8 -6 4 12]))
+(assert (= 4 (bounds-s32! valid-s32 2)) "complete signed integer strip")
+(assert (deep= @[4 -3 2 6] (tvec/to-array valid-s32)) "valid stores")
+
+(def v (double-array [3 4]))
+(def bad-keys [-1 0.5 2 (/ 0 0) (/ 1 0) (/ -1 0) 9007199254740992])
+(def failures (map (fn [key] (protect (bounds-unproven! v key))) bad-keys))
+(each [ok?] failures
+  (assert (not ok?) "negative, fractional, nonfinite and out-of-range inputs raise"))
+(assert (deep= @[3 4] (tvec/to-array v)) "bad keys leave data untouched")
+(assert (= 2 (bounds-unproven! v -0.0)) "unknown -0.0 key is accepted")
+(assert (= 5 (v 0)) "unknown -0.0 writes index zero")
+(def negative-result (protect (bounds-negative v)))
+(assert (not (negative-result 0)) "known interval crossing zero remains checked")
+(def zero-result (bounds-zero (float-array [1.25]) 300))
+(assert (deep= [375 (/ -1 0)] zero-result) "proven -0.0 indexes zero and publishes its sign")
+(assert (deep= [0 1] (bounds-zero (float-array []) 0)) "entry refusal does not raise for an untaken access")
+(assert (= 8 (bounds-length (double-array [3 4 5 6]) (float-array [0])))
+        "range proof involving another vector's length")
+
+# The differential runner also compares the VM and native error values.
+(print (string/format "%j" [short-result empty-result store-result failures negative-result]))
+(end-suite)

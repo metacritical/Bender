@@ -22,9 +22,17 @@
 # written in the region, so both are read once at entry.
 
 (import ./native-loop-strip-array :as lsa)
+(import ./native-loop-strip-plan :as lsp)
+(import ./native-loop-strip-call-emit :as lsc)
+(import ./native-loop-strip-int :as lsi)
+(import ./native-loop-strip-range :as lr)
 
 (def- source-file (dyn :current-file))
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
+(def- hoist-bounds (= "1" (os/getenv "BENDER_WPO_TVEC_BOUNDS")))
+# As for boxed arrays, keep checks for wide intervals: a large speculative
+# upper bound would disable the strip for most otherwise valid receivers.
+(def- max-hoisted-index 1048575)
 
 (defn- layout-text []
   (def path (with-dyns [:current-file source-file]
@@ -66,6 +74,58 @@
   (out "}")
   (out "#endif"))
 
+(defn- access-bound [p pc]
+  (def row ((p :rows) pc))
+  (def op (row :op))
+  (def args (row :args))
+  (def read (lsp/read-ops op))
+  (def write (lsp/write-ops op))
+  (when (or read write)
+    (def recv (args (if read 1 0)))
+    (def imm? (= :imm (or read write)))
+    (when (and (typed? ((p :receivers) recv))
+               (not (has-value? (p :written) recv))
+               (not (or (lsc/inside? p pc) (lsc/emits? p pc)
+                        (get (p :cread) pc) (get (get (p :records) :sites) pc))))
+      (def hi
+        (if imm?
+          (when (<= 0 (args 2) max-hoisted-index) (args 2))
+          (do
+            (def facts ((p :int-facts) pc))
+            (def key (args (if read 2 1)))
+            (def fact (get facts key))
+            (when (lr/within? fact 0 max-hoisted-index) (fact 1)))))
+      (when hi [recv hi imm?]))))
+
+(defn- bounds-entry [out p]
+  # :int-facts belongs to the particular body being emitted. Any speculative
+  # facts still require that body's existing header/constant/operation checks.
+  # The length check only reads immutable metadata, so it may run ahead of
+  # those checks. On failure the frame is untouched and the boxed header runs.
+  # The vector kernel has its own range guards; it does not maintain shadows.
+  (def sites @{})
+  (def bounds @{})
+  (def lengths @{})
+  (var uses-facts false)
+  (unless (p :vector)
+    (loop [pc :range-to [(p :H) (p :L)]]
+      (def row ((p :rows) pc))
+      (when (= 'len (row :op))
+        (def recv ((row :args) 1))
+        (when (typed? ((p :receivers) recv)) (put lengths recv true)))
+      (when-let [[recv hi imm?] (access-bound p pc)]
+        (put sites pc true)
+        (put bounds recv (max hi (get bounds recv 0)))
+        (unless imm? (set uses-facts true)))))
+  (put p :tvec-bounds-sites sites)
+  # The range pass models `len` as a nonnegative int32, but typed vectors can
+  # be larger. Establish that premise before relying on any derived facts.
+  (when uses-facts
+    (each slot (sort (keys lengths))
+      (out "if (" (cnt slot) " < 0 || " (cnt slot) " > INT32_MAX) NXLS_RETURN(-1);")))
+  (each slot (sort (keys bounds))
+    (out "if (" (cnt slot) " <= " (bounds slot) ") NXLS_RETURN(-1); /* tvec bounds */")))
+
 (defn entry
   "Typed receiver guards and data pointer/length setup."
   [out0 p]
@@ -79,7 +139,8 @@
       (out "if (!" tv ") NXLS_RETURN(-1);")
       (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
            (cnt slot) " = " tv "->length;")
-      (out "(void)" (elems slot) "; (void)" (cnt slot) ";"))))
+      (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
+  (when hoist-bounds (bounds-entry out p)))
 
 (defn- index-guard [out key-local recv xb]
   # tv_fast_index: a number, an exact integer, 0 <= key < length. Quiet
@@ -88,6 +149,20 @@
   (out "  if (!(__builtin_isgreaterequal(nxls_ky_, 0.0) && __builtin_isless(nxls_ky_, (double)" (cnt recv) "))) goto " xb ";")
   (out "  int64_t nxls_ix_ = (int64_t)nxls_ky_;")
   (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
+
+(defn- index-expr [out p pc recv key imm? local xb]
+  (def proven (and hoist-bounds (get (p :tvec-bounds-sites) pc)))
+  (cond
+    imm?
+    (do
+      (unless proven
+        (out "  if ((int64_t)" (string key) " >= " (cnt recv) ") goto " xb ";"))
+      (string key))
+    # The fact proves an exact nonnegative integer, with -0.0 represented by
+    # the same shadow as +0.0. Neither the double nor its VM representation
+    # is altered. Other failures still use this opcode's existing cold exit.
+    proven (lsi/shadow (local key :num))
+    (do (index-guard out (local key :num) recv xb) "nxls_ix_")))
 
 (defn load-expr [kind ptr ix]
   (case kind
@@ -117,11 +192,7 @@
   (def kind ((p :receivers) recv))
   (out "{")
   (def imm? (or (= op 'inim) (= op 'geti) (= op 'calli)))
-  (def ix (if imm?
-            (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
-                (string (args 2)))
-            (do (index-guard out (local (args 2) :num) recv xb)
-                "nxls_ix_")))
+  (def ix (index-expr out p pc recv (args 2) imm? local xb))
   (def val-expr (load-expr kind (elems recv) ix))
   (if (or (= op 'call1) (= op 'calli))
     (do
@@ -140,11 +211,7 @@
   (def kind ((p :receivers) recv))
   (out "{")
   (def imm? (= 'puti (row :op)))
-  (def ix (if imm?
-            (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
-                (string (args 2)))
-            (do (index-guard out (local (args 1) :num) recv xb)
-                "nxls_ix_")))
+  (def ix (index-expr out p pc recv (args (if imm? 2 1)) imm? local xb))
   (def val (local (if imm? (args 1) (args 2)) :num))
   (if (= kind :s32)
     (do
