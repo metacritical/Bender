@@ -246,6 +246,15 @@ cannot establish a WPO regression or identify the bottleneck.
       compile/link interval. Compiler-only peaks varied by stage. Two runs
       per variant cannot identify which live allocations caused the increase.
       Check transient CFA cache lifetime and dominator storage independently.
+      - [x] AI-authored storage changes from `3ae15906d`: `wpo/p85-dom-memory`
+        (`../bender-wpo-p85-dom-memory`, `7107dc524`) packed membership
+        indexes, and `wpo/p85-release` (`../bender-wpo-p85-release`, `21c53b520`)
+        released transient CFA plans. Both clean at handoff; independent
+        integrated checks passed 196 assertions at `0ace3d5bf`. The bounded
+        fixtures reduced index payload from 1,190 to 170 bytes and retained
+        cache entries from 281 to zero. These are local measures only.
+        Repeat the serial comparison above with `--baseline 3ae15906d` and
+        a new output directory to isolate these storage changes.
     - [ ] Attribute peaks by stage and process. Track live and retained CFA
       tables, dominator buffers, generated C, GC and C compiler memory.
       Report simultaneous process-tree RSS separately from `wait4` peak RSS.

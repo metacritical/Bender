@@ -7,7 +7,7 @@ import subprocess
 from wpo_compile import measure
 
 
-def compare(source, out, repeats):
+def compare(source, out, repeats, baseline="4348619c3"):
     out.mkdir(parents=True)
     variants = ["base", "cfa", "dom", "both"]
     for variant in variants:
@@ -21,8 +21,10 @@ def compare(source, out, repeats):
                 shutil.copy2(item, runtime)
         for name, enabled in [("sa-cfa", "cfa"), ("native-tvec-cfg", "dom")]:
             if variant not in (enabled, "both"):
-                data = subprocess.check_output(["git", "show", f"4348619c3:tools/{name}.ben"])
+                data = subprocess.check_output(["git", "show", f"{baseline}:tools/{name}.ben"])
                 (tools / f"{name}.ben").write_bytes(data)
+    (out / "baseline.txt").write_bytes(subprocess.check_output(["git", "rev-parse", "--verify",
+                                                               f"{baseline}^{{commit}}"]))
     for trial in range(repeats):
         for variant in variants[::1 if trial % 2 == 0 else -1]:
             dest = out / variant / str(trial)
@@ -36,5 +38,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--baseline", choices=["4348619c3", "3ae15906d"], default="4348619c3",
+                        help="4348619c3 compares speed changes; 3ae15906d isolates storage changes")
     args = parser.parse_args()
-    compare(args.source, args.out, args.repeats)
+    if args.repeats < 1:
+        parser.error("--repeats must be positive")
+    compare(args.source, args.out, args.repeats, args.baseline)
