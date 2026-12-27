@@ -105,7 +105,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 ## Phase 5 — direct closure calls and captured state (active)
 
-- [ ] A: extend guarded direct calls for known lexical closures, preserving actual closure identity, arity, poll and fallback contracts. Test generated C and runtime guards.
+- [x] A: `../bender-wpo-p5-direct`, `d9eaee7fa` → `wpo/p5-direct` `b54f19053` → `wpo/p5-direct-wiring` `783a7a77f`. The first commit alone failed the emission check as expected; the complete pair passed before and after integration. Run `make test-wpo-direct` on a native-executor host with a C compiler. `BENDER_WPO_DIRECT=1` guards plain calls to selected fixed-arity light-frame closures; the live closure supplies its environment. FASTA's upvalue writer remains outside this path.
 - [ ] B: extend captured numeric state specialization through validated environment storage. Preserve write order and publish before every observable boundary. Test independent and shared environments.
 - [x] C: `wpo/p5-parity` in `../bender-wpo-p5-parity`, `d9eaee7fa` → `7cacfd207`, clean and merged after independent rerun. On a native-executor host with a C compiler and Python 3, run `make test-wpo-closure-parity`. Ten fixture/mode combinations passed including FASTA N=1000, mutation, park/resume, GC and fallback. Repeat after A/B with feature-specific execution checks; the base ignores both switches.
 - [ ] Coordinator: connect opt-in switches and manifests, verify positive execution and disabled identity, review each branch and rerun combined correctness gates.
