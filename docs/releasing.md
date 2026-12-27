@@ -57,10 +57,30 @@ BENDER_RELEASE_TAG=v1.0.0 sh scripts/package-macos.sh build/dist
 
 Run on each advertised architecture. The release workflow builds the
 archives independently, verifies each by extracting it and exercising its
-compiler, and publishes only after both builds pass. Keep the version in
-`src/conf/benderconf.h` and `meson.build` in sync before making a new tag.
+compiler, and publishes only after both builds pass.
 
-If a packaging-only fix is needed after pushing a tag but before publishing,
-run `gh workflow run release.yml --ref master -f tag=v1.0.0` with the appropriate
-tag. This uses the updated packaging workflow against the unchanged tagged
-compiler source.
+## Automatic versions
+
+The AI-authored release workflow runs after the upstream `master` push
+passes the test matrix. Pull requests, forks, tags and manual runs cannot
+start publication. The workflow needs permission to push a fast-forward
+commit and a new tag atomically, publish releases and deploy GitHub Pages.
+It uses the repository token so the version commit does not trigger another run.
+
+The highest impact since the last stable first-parent tag wins. `feat:`,
+`feature:`, `minor:` and subjects beginning with Add, Support, Introduce,
+Implement or Enable select minor. `!` before the conventional commit colon,
+`BREAKING CHANGE:` or `major:` selects major. Other subjects default to
+patch. This heuristic can misclassify changes with ambiguous messages.
+
+Each cycle starts at `alpha`, then advances through `beta`, `rc` and stable
+on successive qualifying pushes. A feature or breaking change restarts alpha.
+The preview suffix counts first-parent commits since stable, including
+version commits. Preview releases are marked as prereleases on GitHub.
+The compiler, Meson, packages and Pages use the same candidate commit.
+Branch protection or a newer master commit can block publication.
+
+With Python 3 and Git, run `make test-version-policy` for the isolated
+history tests. `python3 -B scripts/bender-version.py` previews the decision
+locally in a full checkout without writing files or tags. If publication
+fails after the atomic push, rerun the failed job with the original artifacts.

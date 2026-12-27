@@ -24,8 +24,9 @@ make -C "$repo" -j"$jobs" NATIVE_EXECUTORS=1 install PREFIX=/usr/local DESTDIR="
 installed="$root/stage/usr/local"
 version=$("$installed/bin/bender" -e '(print bender/version)')
 case "$version" in
-    ''|*[!0-9.]*) echo "Expected a numeric release version, got $version." >&2; exit 1 ;;
+    ''|*[!0-9a-z.-]*) echo "Invalid release version: $version." >&2; exit 1 ;;
 esac
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' || exit 1
 if [ -n "${BENDER_RELEASE_TAG:-}" ] && [ "$BENDER_RELEASE_TAG" != "v$version" ]; then
     printf 'Tag %s does not match compiler version %s\n' "$BENDER_RELEASE_TAG" "$version" >&2
     exit 1

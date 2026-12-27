@@ -202,9 +202,12 @@
 
 (def core-dir (gen-site (string out "/core")))
 (assert (empty? (check-links core-dir)) (string "core site has no dangling links: " (string/join (take 5 (check-links core-dir)) "; ")))
-(def github-link "href=\"https://github.com/metacritical/Bender\">GitHub</a>")
+(def github-link `href="https://github.com/metacritical/Bender" aria-label="Bender on GitHub" title="Bender on GitHub"><svg aria-hidden="true"`)
 (each page ["index.html" "g-building.html" "names.html"]
-  (assert (contains? (string (slurp (string core-dir "/" page))) github-link)
+  (def html (string (slurp (string core-dir "/" page))))
+  (assert (contains? html (string "<span>Bender</span><small>" bender/version "</small>"))
+          (string "header matches the compiler version on " page))
+  (assert (contains? html (string `<a class="repo-link" ` github-link))
           (string "Bender site links to its GitHub repository from " page)))
 (assert (contains? (string (slurp (string core-dir "/index.html")))
                     (string "<a class=\"btn alt\" href=\"g-benchmarks.html\">Benchmarks</a>"

@@ -61,7 +61,7 @@ conf = configuration_data()
 version_parts = meson.project_version().split('.')
 last_parts = version_parts[2].split('-')
 if last_parts.length() > 1
-  conf.set_quoted('BENDER_VERSION_EXTRA', '-' + last_parts[1])
+  conf.set_quoted('BENDER_VERSION_EXTRA', '-' + meson.project_version().split('-')[1])
 else
   conf.set_quoted('BENDER_VERSION_EXTRA', '')
 endif

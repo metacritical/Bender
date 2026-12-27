@@ -6,13 +6,22 @@ permissions:
   contents: read
 
 jobs:
+  release:
+    if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
+    needs: [test-posix, test-native-regressions, test-posix-sanitizers, test-windows, test-windows-sanitizers, test-windows-min, test-mingw, test-mingw-linux, test-arm-linux, test-s390x-linux, test-cosmo]
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/release.yml
+
 
   test-posix:
     name: Build and test on POSIX systems
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-14, macos-15-intel ]
+        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15, macos-15-intel ]
     steps:
       - name: Checkout the repository
         uses: actions/checkout@master
@@ -145,7 +154,7 @@ jobs:
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
       - name: Setup Python
-        uses: actions/setup-python@v2
+        uses: actions/setup-python@v6
         with:
           python-version: '3.x'
       - name: Install Python Dependencies

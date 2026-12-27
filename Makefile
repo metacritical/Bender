@@ -2623,6 +2623,10 @@ endif
 DOCS_OUT?=build/site
 DOCS_FLAGS?=
 .PHONY: docs cheatsheet docs-legacy test-bender-doc test-cheatsheet
+.PHONY: test-version-policy
+test-version-policy:
+	python3 -B test/version-policy.py
+
 docs: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) doc -o $(DOCS_OUT) $(DOCS_FLAGS)
 

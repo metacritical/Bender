@@ -1,25 +1,59 @@
-# AI-authored: build and qualify each macOS archive before publishing one release.
-name: Release
-run-name: Release ${{ inputs.tag || github.ref_name }}
-
+# AI-authored. Called only after the full upstream master test matrix.
+name: Release and documentation
 on:
-  push:
-    tags: ["v*.*.*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing Bender release tag (does not move the tag)
-        required: true
-        type: string
+  workflow_call:
 
 permissions:
   contents: read
 
-env:
-  BENDER_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+concurrency:
+  group: bender-release-pages
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      revision: ${{ steps.commit.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: test "$(git rev-parse origin/master)" = "$GITHUB_SHA"
+      - run: make test-version-policy
+      - id: plan
+        run: python3 -B scripts/bender-version.py --stamp
+      - id: commit
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          git switch -c candidate
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Release Bender $TAG" -- src/conf/benderconf.h meson.build
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git bundle create candidate.bundle "$GITHUB_SHA"..candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate
+          path: candidate.bundle
+      - name: Build and verify documentation from the candidate
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          make -j"$(nproc)" NATIVE_EXECUTORS=1
+          test "$(build/bender -e '(print bender/version)')" = "${TAG#v}"
+          BENDER_NO_PROFILE=1 make NATIVE_EXECUTORS=1 test-bender-doc
+          make docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
   macos:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -29,21 +63,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Check out the tagged compiler source
-        uses: actions/checkout@v4
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
         with:
-          ref: refs/tags/${{ env.BENDER_RELEASE_TAG }}
-          path: release-source
-          persist-credentials: false
-      - name: Build and verify the archive
-        env:
+          name: candidate
+      - env:
           ARCH: ${{ matrix.arch }}
+          BENDER_RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          REV: ${{ needs.prepare.outputs.revision }}
         run: |
+          git fetch ./candidate.bundle refs/heads/candidate
+          test "$(git rev-parse FETCH_HEAD)" = "$REV"
+          git checkout --detach "$REV"
           test "$(uname -m)" = "$ARCH"
-          sh scripts/package-macos.sh "$RUNNER_TEMP/dist" release-source
+          sh scripts/package-macos.sh "$RUNNER_TEMP/dist"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
@@ -51,27 +87,57 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: macos
+    needs: [prepare, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          ref: refs/tags/${{ env.BENDER_RELEASE_TAG }}
-          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
       - uses: actions/download-artifact@v4
         with:
           pattern: macos-*
           merge-multiple: true
           path: dist
-      - name: Publish the verified release
+      - name: Publish the qualified commit, tag and packages
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REV: ${{ needs.prepare.outputs.revision }}
         run: |
-          (
-            cd dist
-            sha256sum -c ./*.sha256
-          )
-          gh release create "$BENDER_RELEASE_TAG" --verify-tag --title "Bender ${BENDER_RELEASE_TAG#v}" \
-            --notes-file docs/releasing.md dist/*.tar.gz dist/*.sha256
+          (cd dist && sha256sum -c ./*.sha256)
+          git fetch ./candidate.bundle refs/heads/candidate
+          test "$(git rev-parse FETCH_HEAD)" = "$REV"
+          test "$(git rev-parse "$REV^")" = "$GITHUB_SHA"
+          current=$(git ls-remote origin refs/heads/master | cut -f1)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            git push --atomic origin "$REV:refs/heads/master" "$REV:refs/tags/$TAG"
+          else
+            test "$current" = "$REV"
+            test "$(git rev-parse "refs/tags/$TAG")" = "$REV"
+          fi
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "Bender ${TAG#v}" \
+            --generate-notes "${flags[@]}" dist/*.tar.gz dist/*.sha256
+
+  deploy:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Verify published revision is still current
+        env:
+          REV: ${{ needs.prepare.outputs.revision }}
+        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master | cut -f1)" = "$REV"
+      - id: deployment
+        uses: actions/deploy-pages@v5
