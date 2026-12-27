@@ -9,6 +9,7 @@ WPO_TOOLS+=tools/wpo/seal.ben
 WPO_TOOLS+=tools/wpo/early-compare.ben
 WPO_TOOLS+=tools/wpo/early-verify.ben tools/wpo/early-shadow.ben
 WPO_TOOLS+=tools/wpo/early-worklist.ben
+WPO_TOOLS+=tools/wpo/early-facts.ben
 
 .PHONY: test-wpo-sealed-aot
 test-wpo-sealed-aot: $(NATIVE_TEST_RUNTIME)

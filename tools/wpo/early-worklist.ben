@@ -1,6 +1,7 @@
 # AI-authored Phase 12 shadow solver. A solve owns all state for one batch;
 # no facts survive a changed graph or an abandoned iteration.
 (import ./early-verify :as verifier)
+(import ./early-facts :as semantic)
 
 (defn- need [condition reason] (unless condition (error reason)))
 
@@ -141,3 +142,10 @@
 (defn solve [batch lattice &opt limit]
   (try (solve-batch batch lattice (or limit 262144))
     ([why] {:ok false :reason (if (keyword? why) why :invalid-batch)})))
+
+(defn infer
+  `Solve one fresh compilation sink. Return facts at [function-path value-id].
+  A return marker carries the returned operand fact for callers.`
+  [batch &opt limit]
+  (solve batch {:top semantic/top :bottom semantic/bottom
+                :join semantic/join :transfer semantic/transfer} limit))
