@@ -1,0 +1,148 @@
+# AI-authored portable-C qualification. Run from the checkout root with
+# `make all && ./build/bender test/suite-wpo-nest.ben` (uses CC, default cc).
+# Hosts without the native executor tier still check the VM workload.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def fixture "test/fixtures/wpo-nest.ben")
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT") (os/getenv "TMPDIR") "/tmp")
+                               "/bender-wpo-nest-" (os/getpid))))
+(def cc (os/getenv "CC" "cc"))
+(def run-env
+  (merge (os/environ)
+         {"BENDER_NO_PROFILE" "1" "BENDER_JIT" "off" "BENDER_SCHED_FAIRTICK" "0"
+          "BENDER_QUANTUM_REFILL" "0" "BENDER_NATIVE_EXECUTORS" "1"
+          "BENDER_NATIVE_RECURSIVE" "0" "BENDER_NATIVE_LOOP_STRIP" "1"
+          "BENDER_NATIVE_LOOP_STRIP_ARRAYS" "1" "BENDER_NATIVE_LOOP_STRIP_LOG" "1"
+          "BENDER_WPO_TVEC_BOUNDS" "0"}))
+(put run-env "BENDER_WPO_NEST" nil)
+(put run-env "BENDER_NATIVE_FORCE_DEOPT" nil)
+
+(defn run [tag argv env]
+  (def out-path (string root "/" tag ".out"))
+  (def err-path (string root "/" tag ".err"))
+  (def out (file/open out-path :w))
+  (def err (file/open err-path :w))
+  (def status (os/execute argv :ep (merge env {:out out :err err})))
+  (file/close out)
+  (file/close err)
+  (def diagnostic (string (slurp err-path)))
+  (assert (= 0 status) (string tag ": " diagnostic))
+  [(string (slurp out-path)) diagnostic])
+
+(def [vm] (run "vm" ["./build/bender" "--no-jit" fixture] run-env))
+(each expected ["stable [8000000000000000 8000000000000000]"
+                "stable [7ff8000000000001 7ff0000000000001]"
+                "zero-inner [:ok [8000000000000000 0000000000000000]]"
+                "bad-get [4028000000000000 nil]"
+                "not-number [4028000000000000 :tag]"
+                "alias [4028000000000000 4010000000000000]"
+                "vary-key 4030000000000000"
+                "vary-receiver 403a000000000000"
+                "callback [4035000000000000 401c000000000000]"
+                "park-saw-both true"]
+  (assert (string/find expected vm) expected))
+(assert (= 3 (length (string/find-all "bad-in [:error" vm))) "invalid `in` keys raise")
+
+(def capability (string root "/capability.c"))
+(spit capability
+      ``
+#include <float.h>
+#include <bender.h>
+#ifdef BENDER_NATIVE_EXECUTORS
+wpo_nest_executors
+#endif
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0
+wpo_nest_strips
+#endif
+``)
+(def [cap] (run "capability" [cc "-E" "-P" "-Ibuild" "-Isrc/include" capability] run-env))
+(unless (string/find "wpo_nest_executors" cap)
+  (print "suite-wpo-nest: runtime built without native executors")
+  (end-suite)
+  (os/exit 0))
+
+(defn emit-c [name switch]
+  (def base (string root "/" name))
+  (def env (table/clone run-env))
+  (put env "BENDER_WPO_NEST" switch)
+  (run (string name "-emit")
+       ["./build/bender" "--aot" fixture "--native" "--native-telemetry"
+        "--no-auto-pgo" "--no-jit" "-c" "-o" base] env)
+  (def dir (string base "-native/"))
+  {:c (string (slurp (string dir "native.c")))
+   :manifest (string (slurp (string dir "native-executors.txt")))
+   :name name :base base :dir dir})
+
+(def default-c (emit-c "default" nil))
+(def off (emit-c "off" "0"))
+(def on (emit-c "on" "1"))
+(assert (= (default-c :c) (off :c)) "default and explicit off emit byte-identical native C")
+(assert (= (default-c :manifest) (off :manifest) (on :manifest)) "executor set is unchanged")
+(assert (not (string/find "nxls_nest_ready" (off :c))) "off emits no cache")
+
+(defn bodies [name]
+  (def row (find |(string/has-suffix? (string " " name) $)
+                 (string/split "\n" (on :manifest))))
+  (def id (first (string/split " " row)))
+  (def c (on :c))
+  (map (fn [start]
+         (string/slice c start (string/find "\n#undef NXLS_TICK" c start)))
+       (string/find-all (string "NXLS_STRICT_FP int32_t nxls_nx_" id "_") c)))
+
+(def cached-read
+  ~(* "if (!nxls_nest_ready" :d+ "_) {\n{\n"
+      (thru "Bender nxls_el_ = nxls_e") (thru "bender_unwrap_number(nxls_el_);")
+      (thru "\nnxls_nest_value") :d+ "_ = nxls_d" :d+ "_;\n"
+      "nxls_nest_ready" :d+ "_ = 1;\n} else {\n"
+      "nxls_d" :d+ "_ = nxls_nest_value" :d+ "_;\n}\n"))
+
+(def cached-bodies
+  (filter |(string/find "double nxls_nest_value" $) (bodies "stable-nest")))
+(assert (= 2 (length cached-bodies)) "whole-nest boxed and byte variants cache both reads")
+(each body cached-bodies
+  (assert (= 2 (length (peg/find-all cached-read body)))
+          "both reads load only on a miss and restore the exact double on a hit")
+  (assert (< (string/find "double nxls_nest_value" body) (string/find "nxls_top_" body))
+          "cache lives across outer and inner back edges"))
+(each name ["alias-nest" "changing-key-nest" "changing-receiver-nest" "call-nest"]
+  (def bs (bodies name))
+  (assert (>= (length bs) 4) (string name ": inner and outer strips were emitted"))
+  (assert (not (find |(string/find "nxls_nest_ready" $) bs))
+          (string name ": unsafe read was not cached")))
+
+(defn build [image &opt no-strip]
+  (def bin (string (image :base) (if no-strip "-no-strip" "-bin")))
+  (run (string (image :name) (if no-strip "-no-strip-cc" "-cc"))
+       [cc "-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
+        "-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT" "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
+        (if no-strip "-DBENDER_NATIVE_LOOP_STRIPS=0" "-DBENDER_NATIVE_LOOP_STRIPS=1")
+        "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"
+        (string (image :base) ".c") (string (image :dir) "native.c")
+        "build/libbender.a" "-lm" "-ldl" "-lpthread" "-o" bin] run-env)
+  bin)
+
+(def on-bin (build on))
+(def [off-out] (run "off-run" [(build off)] run-env))
+(def [on-out on-probe] (run "on-run" [on-bin] run-env))
+(def [deopt-out] (run "deopt-run" [on-bin] (merge run-env {"BENDER_NATIVE_FORCE_DEOPT" "1"})))
+(def [no-strip-out no-strip-probe] (run "no-strip-run" [(build on true)] run-env))
+(def [gc-out]
+  (run "gc-run" [on-bin] (merge run-env {"BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"
+                                        "BENDER_QUANTUM_REFILL" "1"})))
+(each [mode output] [[:off off-out] [:on on-out] [:forced-deopt deopt-out]
+                     [:no-strip no-strip-out] [:gc-verification-with-refill gc-out]]
+  (assert (= vm output) (string mode " matches the VM:\n" output)))
+(assert (not (string/find "loop-strip-probe " no-strip-probe)) "strip-off binary ran no strips")
+
+(when (string/find "wpo_nest_strips" cap)
+  (def stem (first (peg/match ~(* "NXLS_STRICT_FP int32_t " (capture (* "nxls_nx_" :d+ "_" :d+)))
+                              (first cached-bodies))))
+  (def [exits interrupts]
+    (peg/match ~(* (thru (* "loop-strip-probe " ,stem " refused=")) :d+
+                   " exits=" (number :d+) " interrupts=" (number :d+))
+               on-probe))
+  (assert (> (or exits 0) 0) "the scalarized outer strip ran and exited")
+  (assert (> (or interrupts 0) 0) "the scalarized outer strip parked at a latch"))
+
+(end-suite)

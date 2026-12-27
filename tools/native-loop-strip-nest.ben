@@ -25,6 +25,8 @@
 #
 # Written without gensym-producing macros: loaded for every strip.
 
+(import ./native-loop-strip-range :as lr)
+
 (defn- check [x reason] (if x nil (error reason)))
 
 (defn inner-edges
@@ -136,3 +138,95 @@
   (while (< i (length vs)) (set total (+ total (vs i))) (++ i))
   (put out :total total)
   out)
+
+# AI-authored WPO Phase 4B: cache a numeric element at its first successful
+# read, for the lifetime of the outlined whole-nest strip. No load or guard
+# moves ahead of its original PC, so unused reads never run and a failed read
+# still resumes the boxed operation with its original pre-op state.
+# Only doubles are cached; receivers remain rooted in their original slots.
+# An in-place poll refill runs no Bender code. A real exit drops the cache.
+(def- scalar-on (= "1" (os/getenv "BENDER_WPO_NEST")))
+(def- scalar-reads {'get :slot 'in :slot 'geti :imm 'inim :imm})
+# Bound the extra resident locals in large nests.
+(def- scalar-limit 8)
+
+(defn- has-store? [p write-ops]
+  (def rows (p :rows))
+  (var pc (p :H))
+  (while (<= pc (p :L))
+    (if (write-ops ((rows pc) :op)) (break))
+    (++ pc))
+  (<= pc (p :L)))
+
+(defn- scalar-read? [p written pc row kind]
+  (def args (row :args))
+  (def recv (args 1))
+  (def key (args 2))
+  (cond
+    (not= :seq ((p :receivers) recv)) false
+    (written recv) false
+    (get (p :cread) pc) false
+    (= :imm kind) true
+    (if (written key) false (= :num ((p :guards) key))) true
+    # For example, a key slot loaded with a literal at the preceding PC.
+    # The current variant already proves the same exact integer at this
+    # PC on every path. The first read still performs its normal checks.
+    (lr/const-of (((p :int-facts) pc) key))))
+
+(defn scalar-sites
+  "PCs of read-only inner-loop accesses with a fixed receiver and key."
+  [p write-ops]
+  (def inner (p :inner))
+  (cond
+    (not scalar-on) nil
+    (nil? inner) nil
+    (empty? inner) nil
+    # Reads on guarded built-ins are pure; other receiver kinds or keys
+    # leave via the checked read before executing any boxed operation.
+    # Exclude all call paths and record/handle specializations here.
+    (p :calls) nil
+    (p :calls-cx) nil
+    (p :records) nil
+    # Reject every store in the whole region, including between inner
+    # loops/iterations. Distinct slots can hold the same mutable receiver.
+    (has-store? p write-ops) nil
+    (do
+      (def rows (p :rows))
+      (def written @{})
+      (def slots (p :written))
+      (var i 0)
+      (while (< i (length slots))
+        (put written (slots i) true)
+        (++ i))
+      (def sites @{})
+      (var inner-end (p :H))
+      (var pc (+ 1 (p :H)))
+      (while (if (< (length sites) scalar-limit) (< pc (p :L)) false)
+        (if (inner pc) (set inner-end (max inner-end (inner pc))))
+        (def row (rows pc))
+        (def kind (scalar-reads (row :op)))
+        (if (if kind (< pc inner-end) false)
+          (if (scalar-read? p written pc row kind) (put sites pc true)))
+        (++ pc))
+      (if (empty? sites) nil sites))))
+
+(defn scalar-entry [out sites]
+  (def pcs (sort (keys sites)))
+  (var i 0)
+  (while (< i (length pcs))
+    (def pc (string (pcs i)))
+    (out "double nxls_nest_value" pc "_ = 0.0; int nxls_nest_ready" pc "_ = 0;")
+    (++ i)))
+
+(defn emit-scalar-read
+  "Emit the original guarded read on the miss path; hits only copy its bits."
+  [out pc dst checked-read]
+  (def value (string "nxls_nest_value" pc "_"))
+  (def ready (string "nxls_nest_ready" pc "_"))
+  (out "if (!" ready ") {")
+  (checked-read)
+  (out value " = " dst ";")
+  (out ready " = 1;")
+  (out "} else {")
+  (out dst " = " value ";")
+  (out "}"))
