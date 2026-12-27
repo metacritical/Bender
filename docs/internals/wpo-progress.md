@@ -110,12 +110,19 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `wpo/p5-parity` in `../bender-wpo-p5-parity`, `d9eaee7fa` → `7cacfd207`, clean and merged after independent rerun. On a native-executor host with a C compiler and Python 3, run `make test-wpo-closure-parity`. Ten fixture/mode combinations passed including FASTA N=1000, mutation, park/resume, GC and fallback. Repeat after A/B with feature-specific execution checks; the base ignores both switches.
 - [x] Coordinator: integrated `5b1e46730` passed both feature gates separately and together, installed AOT after correcting nested import validation, closure and loop parity, upstream compatibility, 542 golden cases against `d9eaee7fa`, 285 test files and 48 examples.
 
-## Phase 6 — shared unboxed internal calls (active)
+## Phase 6 — shared unboxed internal calls (complete)
 
 - [x] A: `../bender-wpo-p6-leaf`, `wpo/p6-leaf` `399d6db52` → `0596d64c2`, clean and merged after independent rerun. `BENDER_WPO_UNBOXED=1` shares a guarded C helper for fixed-arity, capture-free straight-line numeric leaves. On a native-strip host with a C compiler run `make test-wpo-unboxed`. Three sites in two callers shared one helper; 126 strip hits, 126 boxed-executor hits with strips disabled, zero forced-deopt hits. This dedicated fixture supplies positive evidence absent from the general parity fixture.
 - [x] B: `../bender-wpo-p6-rec`, `wpo/p6-rec` `399d6db52` → `176a01202`, clean and merged after 18 verifier checks and C recovery tests. Run `make test-wpo-recursive` on AArch64 with Clang (GCC execution unverified). `BENDER_WPO_RECURSIVE=1` completed 94,637 raw fib calls and 14,684 tak calls. Equivalent definitions shared one executor with both tiers enabled. Mutable cross-definition takr calls are excluded; optionally set `WPO_RECURSIVE_TAKR_SOURCE` to the canonical `takr.sc` with Python 3 available.
 - [x] C: `wpo/p6-parity` in `../bender-wpo-p6-parity`, `399d6db52` → `5843c913f`, clean and fast-forwarded after independent rerun. On a native-executor host with a C compiler and Python 3 run `make test-wpo-unboxed-parity`. Ten fixture/mode combinations passed including repeated callers, recursion, exceptional numeric inputs, rebinding, GC, interrupts, forced fallback and disabled artifact identity. Both switches are inert on this base; repeat with execution checks after A/B.
-- [ ] Coordinator: review branches, integrate manifests and switches, verify sharing and actual native execution, run full correctness and golden checks.
+- [x] Coordinator: integrated `43a1a09b0` passed build, installed AOT, Meson manifest, shared and recursive execution gates, parity, legacy private calls, 542 golden cases against `399d6db52`, upstream compatibility, 287 test files and 48 examples. The leaf worker's GC timing assertion passed on isolated reruns and in the combined suite.
+
+## Phase 7 — escape analysis and scalar replacement (active)
+
+- [ ] A: classify tuple and array allocations using verified SSA def-use links. Track storage, returns, aliases, identity observations, captures, calls and unknown uses. Report by original PC.
+- [ ] B: `BENDER_WPO_SCALAR=1` opt-in portable C scalar replacement for proven local aggregates. Require independent verification of every removed operation, safe fallback, GC and poll behavior and positive allocation elimination evidence.
+- [ ] C: VM/native differential tests for local and escaping objects, identity, mutation, key retention, fiber sharing, GC and forced fallback. Preserve binary-trees allocation semantics.
+- [ ] Coordinator: integrate analysis and native checks, cross-check classification against actual eliminations, install tools, verify disabled identity and run full correctness gates.
 
 ## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
 
