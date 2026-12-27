@@ -26,3 +26,12 @@
   (out "    if (nxknown_ == 1) { NX_CONT(); *pc=nxknown_pc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
   (out "    if (nxknown_ == 2) NX_EXIT(" (string pc) ",BENDER_NATIVE_INTERRUPT);")
   (out "  }"))
+
+# AI-authored Phase 5A. The older known-call route does not load CFG/SSA.
+(def- direct-source (dyn :current-file))
+(defn direct-module []
+  (if (= "1" (os/getenv "BENDER_WPO_DIRECT"))
+    (do
+      (def path (with-dyns [:current-file direct-source]
+                  (module/expand-path "native-known-lexical.ben" ":cur:/:all:")))
+      (require (string path)))))

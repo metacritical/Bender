@@ -1,0 +1,110 @@
+# AI-authored Phase 5A fixture and VM regressions.
+(defn wpo-direct-make [seed]
+  (var wpo-direct-leaf (fn wpo-direct-leaf [x y]
+    (if x (if (= y 0) (+ seed x) (+ seed x y)) wpo-direct-leaf)))
+  (defn wpo-direct-run [x n]
+    (var result nil)
+    (var i 0)
+    (while (< i n)
+      (set result (wpo-direct-leaf x i))
+      (++ i))
+    result)
+  (defn wpo-direct-bad-arity [n]
+    (var i 0)
+    (while (< i n)
+      (wpo-direct-leaf i 0 0)
+      (++ i)))
+  (defn replace-leaf [replacement] (set wpo-direct-leaf replacement))
+  [wpo-direct-run replace-leaf wpo-direct-leaf wpo-direct-bad-arity])
+
+(defn global-stat [i]
+  (def entry (get (curenv) 'executor-global-stats))
+  (if entry (((if (function? entry) entry (entry :value))) i) 0))
+
+(defn report [tag start]
+  (when (os/getenv "BENDER_WPO_DIRECT_STATS")
+    (eprint "wpo-direct " tag " " (- (global-stat 6) (start 0))
+            " " (- (global-stat 8) (start 1)))))
+
+(defn edge-stats [] [(global-stat 6) (global-stat 8)])
+
+(def [run-a replace-a leaf-a bad-arity] (wpo-direct-make 100))
+(def [run-b _ leaf-b] (wpo-direct-make 200))
+(def start (edge-stats))
+(assert (= 122 (run-a 3 20)))
+(assert (= 222 (run-b 3 20)))
+(assert (= leaf-a (run-a nil 3)))
+(assert (= leaf-b (run-b nil 3)))
+(assert (not= leaf-a leaf-b))
+(report "hit" start)
+
+(def before-rebind (edge-stats))
+(replace-a leaf-b)
+(assert (= 222 (run-a 3 20)))
+(assert (= leaf-b (run-a nil 3)))
+(report "same-definition" before-rebind)
+
+(def before-miss (edge-stats))
+(replace-a +)
+(assert (= 22 (run-a 3 20)))
+(def replacement-calls @[])
+(replace-a (fn [x y] (array/push replacement-calls [x y]) (+ x y)))
+(assert (= 7 (run-a 5 3)))
+(assert (deep= @[[5 0] [5 1] [5 2]] replacement-calls))
+(report "miss" before-miss)
+
+(defn observe-error [tag thunk]
+  (def f (fiber/new thunk :e))
+  (def err (resume f))
+  (assert (= :error (fiber/status f)))
+  (def trace @[])
+  (each frame (debug/stack f)
+    (when (frame :name)
+      (array/push trace [(frame :name) (frame :pc)])))
+  (printf "%s %q %q" tag err trace))
+
+(replace-a leaf-a)
+(def before-arity (edge-stats))
+(observe-error "arity" (fn [] (bad-arity 1)))
+(report "arity" before-arity)
+(observe-error "bad-number" (fn [] (run-a :bad-number 1)))
+
+(def before-trace (edge-stats))
+(trace leaf-a)
+(assert (= 108 (run-a 7 2)))
+(untrace leaf-a)
+(report "trace" before-trace)
+
+(def old-interval (gcinterval))
+(gcsetinterval 1)
+(gccollect)
+(def before-gc (edge-stats))
+(assert (= 233 (run-b 2 32)))
+(assert (= leaf-b (run-b nil 2)))
+(report "gc" before-gc)
+(gcsetinterval old-interval)
+
+(def [run-fp] (wpo-direct-make -0.0))
+(each x [-0.0 math/inf (- math/inf) math/nan]
+  (printf "fp %q" (string (buffer/push-float64 @"" :le (run-fp x 1)))))
+
+(defn expiries [] (get-in (proc/lanes-stats) [:lanes 0 :quantum-expiries]))
+(defn check-interruption []
+  (def [run replace-target] (wpo-direct-make 300))
+  (def seen @[])
+  (def done (ev/chan))
+  (ev/timeslice true)
+  (def before (expiries))
+  (ev/go (fn []
+    (ev/give done (run 4 400))))
+  (ev/go (fn []
+    (replace-target (fn [x y] (array/push seen y) (+ x y 5000)))))
+  (assert (= 5403 (ev/take done)))
+  (assert (> (expiries) before))
+  (ev/timeslice false)
+  (assert (< 0 (first seen) 399))
+  (assert (deep= (array/slice (range 400) (first seen)) seen))
+  (printf "interrupt-rebind %d %d" (first seen) (length seen)))
+
+(check-interruption)
+(print "WPO direct closure assertions passed")

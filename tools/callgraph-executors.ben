@@ -600,6 +600,9 @@
   (setdyn :native-record-sst record-sst-before)
   (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
                                        array-region-module))
+  # AI-authored Phase 5A: light descriptors are defined above the callers.
+  (def wpo-direct (if (= "1" (os/getenv "BENDER_WPO_DIRECT"))
+                    ((((array-region-module "native-known-call.ben") 'direct-module) :value))))
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
@@ -626,6 +629,8 @@
                       (if fill-site? ((fill 'emit-site) :value)))
                     :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
                     :native-call-targets (vm-call-targets id ffi-alias-names)
+                    :native-wpo-direct (if wpo-direct
+                      (((wpo-direct 'bind) :value) (info :d) (get call-map id) defs (light-plan :rep) light-set))
                     :native-records records-used
                     :native-record-sst record-sst
                     :native-strip-calls (if strip-resolver (strip-resolver id) nil)]
