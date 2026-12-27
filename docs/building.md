@@ -81,6 +81,13 @@ musl, runtime plugin loading and the FFI are unavailable. `make help` lists
 the common targets. Change `PREFIX` for a custom install location and use
 `DESTDIR` for staging a package.
 
+### Optional self-specialized compiler
+
+After `make all`, run `make wpo-stage2` to build `build/bender-stage2`
+alongside the reference `build/bender`. Run `make test-wpo-stage2` to
+check native execution and bytecode fallback. See the
+[compiler architecture and bootstrap diagrams](compiler.md#how-bender-compiles-part-of-its-own-optimizer).
+
 ## Meson
 
 From the repository root, with Meson, Ninja, and a C compiler:

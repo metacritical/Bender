@@ -325,6 +325,9 @@
 (def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))
 # AI-authored: the public architecture follows the selected source revision.
 (def public-compiler (string (slurp (string src-site "/g-compiler.html"))))
+(each marker ["bootstrap interpreter" "kernel.a" "Attach native executor"
+              "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"]
+  (assert (contains? public-compiler marker) (string "public bootstrap guide: " marker)))
 (assert (contains? public-compiler "native-part-1.c") "public compiler guide includes the build graph")
 (each file ["native-partition" "aot-compile-objects" "aot-compile-cache"]
   (assert (contains? public-compiler (string "href=\"https://example.org/r/tools/" file ".ben\""))

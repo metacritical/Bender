@@ -295,6 +295,156 @@ when incremental caching is enabled. Changes to the input identity invalidate
 those counts. These tools are opt-in and separate from ordinary `--native`
 builds. The live loader has been tested on macOS arm64.
 
+## How Bender compiles part of its own optimizer
+
+<!-- AI-authored guide to the optional Stage 2 build. -->
+
+There are two different programs to compile here: Bender itself and your
+application. Stage 2 changes how the compiler runs one analysis routine.
+You can still build native applications with Stage 1 alone.
+
+### Building the reference compiler
+
+The C runtime provides the parser, bytecode compiler, VM, fibers and garbage
+collector. A bootstrap interpreter runs `src/boot/boot.ben` to build the core
+environment, including the command-line driver. The build embeds that
+environment as bytecode. This first build needs no installed Bender.
+
+```text
+C runtime + bootstrap sources
+            |
+       host C compiler
+            |
+    bootstrap interpreter <--- boot.ben
+            |
+    serialized core environment
+            |
+    build/c/bender.c + shell
+            |
+       compile and link
+            |
+    build/bender (Stage 1)
+```
+
+### Building the optional Stage 2 compiler
+
+Much of the whole-program optimizer is written in Bender. For example,
+`intersect-indexed` in [the control-flow analysis](../tools/native-tvec-cfg.ben)
+filters a list of instruction positions using a membership bitset. The
+optimizer uses it to compute dominators: instructions that every path to
+a given instruction must pass through.
+
+The [bootstrap generator](../tools/wpo/stage2-generate.ben) uses Stage 1
+to produce two forms of this routine. One is executable bytecode for
+fallback. The other is a native executor generated from the original tool
+module. The executor runs within the VM and can return control to it.
+
+```text
+             Stage 1 reads native-tvec-cfg.ben
+                            |
+             +--------------+---------------+
+             |                              |
+     Isolate the helper             Analyze the module
+     and a restore function         and emit native.c
+             |                              |
+     Unit initializer image         kernel.c selects the
+     and factory in kernel.a        helper's descriptor
+             |                              |
+             +--------------+---------------+
+                            |
+             Link with the shell and one runtime
+                            |
+                build/bender-stage2
+```
+
+The archive uses the same compilation units available to library authors.
+A manifest names imports, exports and an optional entry point. Without an
+entry point, a unit can initialize its dependencies once per instance
+without defining `main`. The static archive contains the initializer image;
+the native executor is compiled separately. The shared-library tool can
+also generate a C/C++ header and versioned boxed-value API for a host VM.
+Stage 2 uses static linking.
+
+### How the compiler selects native code
+
+At startup the [Stage 2 host](../tools/wpo/stage2-host.c) restores the
+embedded function. When the optimizer loads the source module, the host
+checks the live function separately. Editing the helper can therefore
+invalidate its native attachment without preventing compilation.
+
+```text
+Restored function or live optimizer function
+                  |
+    Enabled and compatible runtime ABI?
+                  | yes                   no
+                  v                       |
+    Fixed arity, no captures,             |
+    matching verified bytecode? ----no----+
+                  | yes                   |
+                  v                       v
+    Attach native executor          Keep VM bytecode
+                  |                       ^
+                  +--- runtime fallback --+
+```
+
+Only this helper is bundled. The other optimizer passes still load from
+the tools directory. The native executor backend generates this helper;
+the experimental early semantic SSA pipeline is a separate option.
+
+### Following an application build
+
+```text
+Application source and imports
+            |
+    Parse, expand macros and compile bytecode
+            |
+    Whole-program analysis in Bender
+            |
+    Eligible loop analysis calls intersect-indexed
+            |     (native executor or VM)
+            v
+    Select application specializations
+            |
+    Emit launcher, bytecode image and native C
+            |
+    Host C compiler and linker
+            |
+    Application executable
+```
+
+From a macOS checkout with the native executor runtime enabled, a C
+toolchain and Python 3.9 or later, run:
+
+```sh
+make all
+make test-wpo-stage2
+BENDER_STAGE2_TRACE=1 BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=1 \
+  ./build/bender-stage2 --aot test/fixtures/wpo-stage2.ben \
+  --native --no-auto-pgo -o build/stage2-example
+./build/stage2-example
+```
+
+`make wpo-stage2` builds the second compiler alone. `make test-wpo-stage2` also
+checks fallback, diagnostics, generated files and application output.
+The example prints `7168`. To repeat the build with native attachment
+disabled, add `BENDER_STAGE2_DISABLE=1` to the compiler environment.
+This leaves the application's `--native` setting intact.
+
+For executor counters, run the analysis directly so the shell reaches
+normal teardown:
+
+```sh
+mkdir -p build/stage2-analysis
+BENDER_STAGE2_TRACE=1 BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=1 \
+  ./build/bender-stage2 tools/callgraph.ben test/fixtures/wpo-stage2.ben \
+  --emit-native-lib build/stage2-analysis
+```
+
+`restored` and `live` report attachment to the embedded and live functions.
+Positive `entries` and `ops` show that the executor ran. Measuring compile
+time requires a separate comparison; these counters alone cannot establish
+a speedup.
+
 ## Where to go next
 
 - [Getting started](getting-started.md) shows the whole path from source to
