@@ -651,13 +651,35 @@ bytecode executable. No production substitution before lowering qualification.
 
 AI-authored task split, initially opt-in fixed-arity acyclic leaves:
 
-- [ ] A: assign boxed slots, schedule phi copies on edges and lower
+- [x] A: assign boxed slots, schedule phi copies on edges and lower
   verified leaf graphs to executable VM assembly with source maps.
-- [ ] B: independently qualify reference bytecode for replacement, reject
+- [x] B: independently qualify reference bytecode for replacement, reject
   hidden effects, captures, suspension, polls and ambiguous provenance.
 - [ ] Coordinator: bind both paths to a single compilation, retain the
   original thunk for fallback, test selection and differential execution,
   install modules and qualify the integrated result.
+  AI-authored branches `wpo/p14-lower` (`../bender-wpo-p14-lower`,
+  `52753b632`) and `wpo/p14-admit` (`../bender-wpo-p14-admit`, `55e0bcc5f`)
+  based on `d7bc9bd23` were clean at handoff. Independent GC-verified
+  reruns passed 378 and 81 checks. The selection suite at `8518a7702`
+  passed 25 checks with GC verification and again with legacy codegen.
+  It exercises an overloaded subtraction that yields during dispatch,
+  survives collection, resumes and preserves mutation order.
+
+  From the repository root after `make all`, try:
+
+  ```sh
+  ./build/bender -e '(import ./tools/wpo/early-bytecode :as bc)
+    (def choice (bc/compile-form (parse "(fn [x y] (- x y))") "leaf.ben" :ssa))
+    (print (choice :mode))
+    (print ((bc/instantiate choice) 11 4))'
+  ```
+
+  Omitting `:ssa` keeps the reference compiler. This API accepts standalone
+  forms in a fresh standard environment. Selection happens before execution.
+  A second admission check binds final SSA IDs to reference PCs after
+  optimization. Split returns keep multiple PCs. Synthetic instructions
+  have source provenance only; there is no mid-frame transfer between VMs.
 
 - [ ] Lower joins and assign slots while preserving source maps, recovery PCs, polls, GC roots and suspension state. Keep the existing bytecode path independently selectable.
 - [ ] Differentially test VM results, overloads, errors, strict arithmetic, observable effects and forced fallback against the reference compiler.
