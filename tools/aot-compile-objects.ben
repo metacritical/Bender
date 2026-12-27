@@ -1,0 +1,137 @@
+# AI-authored planner for the stock native AOT compiler invocation in boot.ben.
+
+(def- section-flags ["-ffunction-sections" "-fdata-sections"])
+(def- native-flags ["-fwrapv" "-fno-math-errno" "-fno-trapping-math"
+                    "-ffp-contract=off" "-w" "-DBENDER_AOT_NATIVE_INIT"])
+(def- trained-flag "-DBENDER_AOT_TRAINED=1")
+(def- metal-flags ["-framework" "Metal" "-framework" "Foundation"
+                   "-framework" "MetalPerformanceShaders"
+                   "-framework" "MetalPerformanceShadersGraph"])
+(def- ane-flags ["-framework" "IOSurface"])
+
+(defn- driver-path? [path]
+  (and (string? path) (not (empty? path))
+       (not (or (string/has-prefix? "-" path)
+                (string/has-prefix? "@" path)
+                (string/find "\x00" path)))))
+
+(defn- matches-at? [argv pos expected]
+  (var matches true)
+  (eachp [offset arg] expected
+    (unless (= arg (get argv (+ pos offset)))
+      (set matches false)
+      (break)))
+  matches)
+
+(defn- quoted-define? [arg name]
+  (def prefix (string "-D" name "=\""))
+  (and arg (string/has-prefix? prefix arg) (string/has-suffix? "\"" arg)
+       (> (length arg) (+ 1 (length prefix)))))
+
+(defn- compile-layout [argv size-opt]
+  (var pos 2)
+  (when size-opt
+    (unless (matches-at? argv pos section-flags) (break nil))
+    (+= pos (length section-flags)))
+  (unless (matches-at? argv pos native-flags) (break nil))
+  (+= pos (length native-flags))
+  (when (or (= (get argv pos) trained-flag) (= (get argv pos) "-DBENDER_NO_PGO"))
+    (++ pos))
+  (when (= (get argv pos) "-DBENDER_NATIVE_TELEMETRY=0") (++ pos))
+  (when (quoted-define? (get argv pos) "BENDER_AOT_SRC_HASH")
+    (unless (quoted-define? (get argv (+ pos 1)) "BENDER_AOT_PATH_TAG") (break nil))
+    (+= pos 2))
+  (def build-dir (get argv (+ pos 1)))
+  (when (and (driver-path? build-dir) (string/has-suffix? "/build" build-dir))
+    (def root (string/slice build-dir 0 (- (length build-dir) 6)))
+    (when (matches-at? argv pos ["-I" build-dir "-I" (string root "/src/include")])
+      {:start (+ pos 4) :archive (string build-dir "/libbender.a")})))
+
+(defn- part-source? [source prefix]
+  (when (and source (string/has-prefix? prefix source))
+    (def name (string/slice source (length prefix)))
+    (and (string/has-suffix? ".c" name) (> (length name) 2)
+         (not (or (string/find "/" name) (string/find "\\" name))))))
+
+(defn- link-tail-end [argv start size-opt]
+  # Match the driver-owned suffix only. Custom link flags and extra archives
+  # (including an explicitly linked TinyCC archive) use the stock command.
+  (var pos start)
+  (def macos (matches-at? argv pos metal-flags))
+  (when macos
+    (+= pos (length metal-flags))
+    (when (matches-at? argv pos ane-flags) (+= pos (length ane-flags))))
+  (when size-opt
+    (unless (= (get argv pos) (if macos "-Wl,-dead_strip" "-Wl,--gc-sections"))
+      (break nil))
+    (++ pos))
+  (when (matches-at? argv pos ["-lm" "-lpthread"]) (+ pos 2)))
+
+(defn plan
+  ``Split stock native AOT argv, or return nil to use the serial driver.
+
+  The caller supplies a fresh private staging directory on the target
+  filesystem, runs tasks respecting :deps, and publishes :output to :target
+  after a successful link. This function only inspects argv. Generated native
+  parts, if present, follow native.c and must be distinct direct children of its
+  directory.
+  ``
+  [argv staging-dir]
+  (unless (and (indexed? argv) (driver-path? staging-dir)
+               (all |(and (string? $) (not (string/find "\x00" $))) argv)
+               (driver-path? (get argv 0)))
+    (break nil))
+  (def size-opt (= (get argv 1) "-Oz"))
+  (unless (or size-opt (= (get argv 1) "-O3")) (break nil))
+  (def layout (compile-layout argv size-opt))
+  (unless layout (break nil))
+  (def {:start start :archive archive} layout)
+  (def launcher (get argv start))
+  (unless (and (driver-path? launcher) (string/has-suffix? ".c" launcher))
+    (break nil))
+  (def base (string/slice launcher 0 (- (length launcher) 2)))
+  (unless (driver-path? base) (break nil))
+  (def native-dir (string base "-native/"))
+  (def native-source (string native-dir "native.c"))
+  (unless (= (get argv (+ start 1)) native-source) (break nil))
+  (def seen @{native-source true})
+  (var archive-pos (+ start 2))
+  (while (and (part-source? (get argv archive-pos) native-dir)
+              (not (get seen (get argv archive-pos))))
+    (put seen (get argv archive-pos) true)
+    (++ archive-pos))
+  (unless (= (get argv archive-pos) archive) (break nil))
+  (def tail-end (link-tail-end argv (+ archive-pos 1) size-opt))
+  (unless tail-end (break nil))
+  # The gated invocation appends its trained define after the link flags.
+  # The driver applies that define to every source, so carry it into each -c.
+  (def trained (= (get argv tail-end) trained-flag))
+  (def output-flag (+ tail-end (if trained 1 0)))
+  (def target (get argv (+ output-flag 1)))
+  (unless (and (= (+ output-flag 2) (length argv))
+               (= (get argv output-flag) "-o")
+               (= target (string base (cond trained ".pgo-tmp" size-opt ".size-tmp" ""))))
+    (break nil))
+
+  (def prefix (array/slice argv 0 start))
+  (def compile-prefix [#@prefix #@(if trained [trained-flag] [])])
+  (def stage (if (string/has-suffix? "/" staging-dir) staging-dir (string staging-dir "/")))
+  (def output (string stage "image"))
+  (def tasks @[])
+  (def objects @[])
+  (def deps @[])
+  (for pos start archive-pos
+    (def index (- pos start))
+    (def id (case index 0 "launcher" 1 "native" (string "native-" index)))
+    (def object (string stage id ".o"))
+    (def launcher? (= pos start))
+    (array/push objects object)
+    (array/push deps id)
+    # Relative work and memory estimates (MiB) are scheduler hints.
+    (array/push tasks {:id id :argv [#@compile-prefix "-c" (argv pos) "-o" object]
+                       :deps [] :cost (if launcher? 1 4) :memory (if launcher? 64 256)}))
+  (when (or (= output target) (has-value? objects target)) (break nil))
+  (def tail (array/slice argv archive-pos (+ output-flag 1)))
+  (array/push tasks {:id "link" :argv [#@prefix #@objects #@tail output]
+                     :deps deps :cost 1 :memory 128})
+  {:tasks tasks :output output :target target})
