@@ -110,6 +110,26 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [ ] C: differential execution of FASTA and closure fixtures, including fallback, mutation, interrupted execution and GC.
 - [ ] Coordinator: connect opt-in switches and manifests, verify positive execution and disabled identity, review each branch and rerun combined correctness gates.
 
+### Development build latency — Phase 9 acceptance criteria
+
+AI-authored follow-up to the user's Trinexraft build report. The pre-WPO
+native build was interrupted after 25 minutes. Its final cost and the cause
+of the delay remain unknown. Keep the ordinary VM edit/run path available.
+
+- Record stage times and work counts for loading, analysis, C emission,
+  native compilation and linking. Inspect repeated whole-program work first.
+- Test cold, unchanged, leaf-edit and shared-dependency builds in fresh
+  processes. Reuse compatible summaries and native objects; report exactly
+  what was invalidated and why. Verify results against a clean build and
+  exercise cache corruption, changed flags, compiler and profile identities.
+- Evaluate bounded parallel jobs for independent compilation units after
+  identifying the dominant stages. Preserve serial macro effects, deterministic
+  assembly and a single-job path. Compare outputs and peak memory across job
+  counts. Keep timing comparisons for the final regression run.
+- Use a tracked deterministic multi-module fixture; include Trinexraft as
+  an additional local case when available. Report clean and incremental
+  latency separately from executable runtime.
+
 ### Implementation order
 
 1. SSA identities and def-use diagnostics.
