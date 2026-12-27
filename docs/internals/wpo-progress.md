@@ -316,6 +316,18 @@ cannot establish a WPO regression or identify the bottleneck.
       passed on macOS with the integrated driver. `BENDER_AOT_JOBS=2` opts
       into launcher and native object compilation followed by ordered linking.
       Default builds remain serial. No end-to-end speedup claimed.
+      AI-run `3849f398f` Trinexraft comparison (`../wpo-runs/jobs-pair`,
+      `--jobs-pair --repeats 2`, no PGO, order 1/2/2/1): all four native
+      artifact trees matched. Means below; CPU includes user and system.
+
+      | Jobs | Wall trials (s) | Mean wall (s) | CPU (s) | CC/link (s) | `wait4` peak GiB | Sampled group peak GiB |
+      |---|---|---:|---:|---:|---:|---:|
+      | 1 | 231.31 / 268.30 | 249.80 | 244.62 | 134.83 | 2.27 | 2.50 |
+      | 2 | 247.67 / 254.24 | 250.96 | 247.49 | 134.85 | 2.49 | 2.43 |
+
+      The difference is smaller than run-to-run variation. Retain serial
+      defaults. More jobs cannot increase concurrency on the current two
+      independent C inputs. These runs do not measure parallel WPO or PGO.
     - [x] J feasibility: `wpo/p85-partition` in `../bender-wpo-p85-partition`,
       `e8a03c61e` → `554b09db8`. `make test-wpo-compile-partition` passed.
       The AI-authored analyzer found 108 recognized cross-bucket references
