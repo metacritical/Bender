@@ -642,6 +642,9 @@ install_data(
   'tools/wpo/early-escape.ben',
   'tools/wpo/early-inference.ben',
   'tools/wpo/early-budget.ben',
+  'tools/wpo/early-inline.ben',
+  'tools/wpo/early-fold.ben',
+  'tools/wpo/early-optimize.ben',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )

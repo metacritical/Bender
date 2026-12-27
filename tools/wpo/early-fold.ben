@@ -147,7 +147,7 @@
   # Inference verifies every supported graph and solves again on the new IDs.
   (def fresh (inference/analyze output))
   (unless (fresh :ok) (error (fresh :reason)))
-  {:ok true :batch output :folded folded :removed removed})
+  {:ok true :batch output :solution fresh :folded folded :removed removed})
 
 (defn rewrite
   `Rewrite a verified sink with its fresh early-inference/analyze result.
