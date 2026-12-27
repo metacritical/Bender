@@ -687,7 +687,7 @@ AI-authored task split, initially opt-in fixed-arity acyclic leaves:
   cases against `d7bc9bd23`, GC-verified early suites, installation, parity,
   sealed AOT, incremental partitions and Clojure compatibility.
 
-### Phase 15 — direct SSA-to-portable-C lowering (active)
+### Phase 15 — direct SSA-to-portable-C lowering (complete for opt-in leaf subset)
 
 AI-authored task split for the opt-in leaf backend:
 
@@ -705,7 +705,7 @@ AI-authored task split for the opt-in leaf backend:
   projected at constant index 0 or 1, with the matching seven-instruction VM
   sequence. The integrated projection fixture qualified for one allocation
   removal. This proof alone does not measure native execution.
-- [ ] Coordinator: bind admission and emission to one capture, execute the
+- [x] Coordinator: bind admission and emission to one capture, execute the
   generated C against the VM, check fallback, install and measure scaling.
 
   Run `make test-wpo-early-native` with the default native executor build,
@@ -741,10 +741,23 @@ AI-authored task split for the opt-in leaf backend:
   done
   ```
 
-- [ ] Select boxed, unboxed and aggregate representations from verified facts. Emit portable C from structured IR without an LLVM dependency.
-- [ ] Verify actual native execution, allocation elimination and exact recovery on guard failure. Compare with VM and existing native paths; repeat the Phase 8.5 scaling checks.
+- [x] Select boxed, unboxed and aggregate representations from verified facts. Emit portable C from structured IR without an LLVM dependency.
+- [x] Verify actual native execution, allocation elimination and exact recovery on guard failure. Compare with VM and existing native paths; repeat the Phase 8.5 scaling checks.
+  `96b1d9d54` passed 325 test files, 48 examples, 542 byte-identical golden
+  cases against `945a5fd68`, GC-verified early suites, installation, native
+  parity, direct SSA C execution, incremental and sealed AOT and Clojure checks.
 
-### Phase 16 — shared SSA infrastructure for JIT and AOT (planned)
+### Phase 16 — shared SSA infrastructure for JIT and AOT (active)
+
+AI-authored task split for opt-in standalone leaves:
+
+- [ ] A: build an immutable same-compilation plan containing identity,
+  verified summaries, guards, recovery and materialization for both consumers.
+- [ ] B: compile the emitted leaf on demand in a live VM and test safe
+  guard misses, invalidation and native entry.
+- [ ] Coordinator: integrate static and live consumers, compare against VM
+  including edited dependencies, GC and suspension, qualify the combined
+  tree and reconcile the roadmap before local master integration.
 
 - [ ] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
 - [ ] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
