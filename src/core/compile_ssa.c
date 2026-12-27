@@ -68,8 +68,8 @@ BENDERC_PRIVATE void benderc_ssa_init(BenderCompiler *c) {
         bender_dict_find_keyword(c->env->data, c->env->capacity, option, sizeof(option) - 1) : NULL;
     if (sink && bender_checktype(sink->key, BENDER_KEYWORD) && bender_checktype(sink->value, BENDER_ARRAY)) {
         c->ssa_sink = bender_unwrap_array(sink->value);
-        benderc_pin(c, sink->value);
-        if (c->source) benderc_pin(c, bender_wrap_string(c->source));
+        bender_gcroot(sink->value);
+        if (c->source) bender_gcroot(bender_wrap_string(c->source));
     }
 }
 
@@ -80,6 +80,8 @@ BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c) {
     }
     bender_v_free(c->ssa_functions);
     bender_v_free(c->ssa_defs);
+    if (c->source) bender_gcunroot(bender_wrap_string(c->source));
+    bender_gcunroot(bender_wrap_array(c->ssa_sink));
 }
 
 BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c) {
@@ -135,10 +137,10 @@ static int32_t ssa_emit(BenderCompiler *c, SsaValue value) {
     value.block = fn->current_block;
     value.source = c->current_mapping;
     value.pc = bender_v_count(c->buffer) - fn->bytecode_start;
-    if (value.name) benderc_pin(c, bender_wrap_symbol(value.name));
     if (value.op == SSA_CONST && (value.type == SSA_STRING || value.type == SSA_KEYWORD ||
             value.type == SSA_FUNCTION || value.type == SSA_TUPLE))
         benderc_pin(c, value.literal);
+    if (value.name) benderc_pin(c, bender_wrap_symbol(value.name));
     bender_v_push(fn->values, value);
     c->ssa_value_count++;
     return bender_v_count(fn->values);

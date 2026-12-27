@@ -132,6 +132,12 @@
         "ordinary compile error survives shadow capture")
 (assert (= before (length refused)) "failure after recording a child appends nothing")
 
+(def budget @[])
+(def long-form (apply tuple (array/concat @['do] (range 1100))))
+(def long-thunk (compile long-form (with-ssa budget)))
+(assert (= 1099 (long-thunk)) "capture exhaustion does not limit ordinary compilation")
+(assert (= :value-budget ((at-path budget []) :refusal)) "oversized graphs are refused as a whole")
+
 (def inherited @[])
 (compile program (make-env (with-ssa inherited)))
 (assert (empty? inherited) "inherited settings do not opt in")
