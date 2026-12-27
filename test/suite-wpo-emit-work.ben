@@ -1,0 +1,81 @@
+# AI-authored: bounded strip-planning fixture and dominator work regression.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-tvec-cfg :as cfg)
+(import ../tools/native-tvec-decode :as decode)
+(import ../tools/loop-executor :as executor)
+(start-suite)
+
+# A long boxed prefix feeds a small, genuinely strip-lowered loop. Work
+# depends on the length of the definition, not just the size of its loop.
+(defn fixture [prefix-count]
+  (string "(defn prefix-loop [n a]\n  (var x a)\n"
+          (string/repeat "  (set x (+ x 3))\n" prefix-count)
+          "  (var i 0)\n  (while (< i n)\n    (set x (+ x i))\n    (++ i))\n  x)\n"
+          "(print (prefix-loop 4 2))\n"))
+
+(defn rows-of [d]
+  (map |(decode/decode d $) (range (length (d :bytecode)))))
+
+# The previous ordered dominator fixed point, retaining its linear
+# membership search so the regression can count the comparisons it needed.
+(defn legacy-dominators [facts work]
+  (def predecessors (facts :predecessors))
+  (def reachable (facts :reachable))
+  (def dom (map (fn [pc] (if (= pc 0) @[0] (array/slice reachable)))
+                (range (length predecessors))))
+  (defn contains-counted? [xs x]
+    (var hit false)
+    (var i 0)
+    (while (and (not hit) (< i (length xs)))
+      (put work :dom-probes (+ 1 (work :dom-probes)))
+      (set hit (= x (xs i)))
+      (++ i))
+    hit)
+  (var changed true)
+  (while changed
+    (set changed false)
+    (for pc 0 (length predecessors)
+      (when (cfg/contains? reachable pc)
+        (var ds (if (= pc 0) @[] (array/slice reachable)))
+        (each p (predecessors pc)
+          (when (cfg/contains? reachable p)
+            (set ds (filter |(contains-counted? (dom p) $) ds))))
+        (unless (cfg/contains? ds pc) (array/push ds pc))
+        (unless (deep= ds (dom pc))
+          (put dom pc ds)
+          (set changed true)))))
+  dom)
+
+(defn compare-facts [d]
+  (def rows (rows-of d))
+  (def work @{})
+  (def facts (with-dyns [:native-strip-cfg-work work]
+               (cfg/facts rows (d :slotcount) (d :arity))))
+  # Count only dominator-intersection membership probes in both versions.
+  (def legacy-work @{:dom-probes 0})
+  (assert (deep= (legacy-dominators facts legacy-work) (facts :dominators))
+          "ordered dominator lists match the legacy analysis")
+  [facts work (legacy-work :dom-probes)])
+
+(def code (disasm (eval (first (parse-all (fixture 120))))))
+(def [_ work old-probes] (compare-facts code))
+(assert (<= 1 (work :dom-probes) (* 5 (length (code :bytecode)) (length (code :bytecode))))
+        "dominator intersection does at most quadratic work on the long prefix")
+(assert (> old-probes (* 20 (work :dom-probes)))
+        (string "indexed intersection probes: " (work :dom-probes) "; legacy comparisons: " old-probes))
+(def emitted-work @{})
+(def c (with-dyns [:native-strip-cfg-work emitted-work] (executor/emit 0 code)))
+(assert (string/find "Unboxed scalar strip at an original bytecode loop header"
+                     c)
+        "the normal emitter plans and emits a strip for the same fixture")
+(assert (deep= work emitted-work)
+        "both strip planners share a single indexed CFG analysis in the normal emitter")
+
+# Both arms of a diamond, an edge to entry, and a predecessor that is never
+# reached from entry must preserve the old dominance facts.
+(def [branch-facts] (compare-facts (disasm (asm {:arity 1 :slotcount 1
+  :bytecode '[(jmpno 0 3) (noop) (jmp 2) (noop) (jmpif 0 -4) (retn) (jmp -2)]}))))
+(assert (deep= @[0 3 4 5 1 2] (branch-facts :reachable)) "reachability preserves traversal order")
+(assert (deep= @[2 3 6] ((branch-facts :predecessors) 4)) "unreachable predecessor is retained")
+
+(end-suite)
