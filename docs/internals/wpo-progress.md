@@ -117,12 +117,19 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `wpo/p6-parity` in `../bender-wpo-p6-parity`, `399d6db52` → `5843c913f`, clean and fast-forwarded after independent rerun. On a native-executor host with a C compiler and Python 3 run `make test-wpo-unboxed-parity`. Ten fixture/mode combinations passed including repeated callers, recursion, exceptional numeric inputs, rebinding, GC, interrupts, forced fallback and disabled artifact identity. Both switches are inert on this base; repeat with execution checks after A/B.
 - [x] Coordinator: integrated `43a1a09b0` passed build, installed AOT, Meson manifest, shared and recursive execution gates, parity, legacy private calls, 542 golden cases against `399d6db52`, upstream compatibility, 287 test files and 48 examples. The leaf worker's GC timing assertion passed on isolated reruns and in the combined suite.
 
-## Phase 7 — escape analysis and scalar replacement (active)
+## Phase 7 — escape analysis and scalar replacement (complete)
 
 - [x] A: `../bender-wpo-p7-escape`, `wpo/p7-escape` `901572e3e` → `d352fb786`, clean and merged after 58/58 independent checks. Integrated report suite passed 23/23. The tree fixture reports escaping arrays. Callable aggregate access and ambiguous aliases remain conservative.
 - [x] B: `../bender-wpo-p7-scalar`, `wpo/p7-scalar` `901572e3e` → `2f3e119d6`, clean and merged after independent rerun. On a native-executor host with Python 3 and a C compiler run `make test-wpo-scalar`. `BENDER_WPO_SCALAR=1` reduced fixture allocations from 12,428 to 11,943; forced fallback restored 12,428. The 20-check cross-suite verifies all eight definitions. General SSA classifies two callable reads as exposure; the independent verifier proves fixed built-in reads in these straight-line functions under numeric entry guards.
 - [x] C: `../bender-wpo-p7-parity`, `wpo/p7-parity` `901572e3e` → `3ab0aab5e`, clean and fast-forwarded after independent rerun. On a native-executor host with a C compiler, run `make test-wpo-aggregate-parity`. Six combinations passed for objects and distinct tree nodes, including GC and forced fallback. The worker's optional full run timed out during C compilation. Repeat with scalar replacement and run the complete suite before closing Phase 7.
-- [ ] Coordinator: integrate analysis and native checks, cross-check classification against actual eliminations, install tools, verify disabled identity and run full correctness gates.
+- [x] Coordinator: `240d774e2` passed build, installed tools with scalar replacement off and on, Meson manifest, allocation counts, aggregate/unboxed/closure parity, 542 golden cases against `901572e3e`, upstream compatibility, 289 test files and 48 examples.
+
+## Phase 8 — profile-guided specialization budgets (active)
+
+- [ ] A: deterministic bounded ranking of verified scalar candidates. `BENDER_WPO_PGO=1` with `BENDER_WPO_SCALAR=1` enables selection; `BENDER_WPO_BUDGET=1` allows one distinct scalar descriptor. Use compatible call counts only for ranking. Report selection and rejection reasons.
+- [ ] B: persist compatible observations across successive native builds using the existing auto-PGO pipeline. Reject stale code, dependencies, compiler/options, malformed and ambiguous evidence. Respect disabled collection/reuse.
+- [ ] C: train A, rebuild, train B and rebuild again with competing eligible functions. Verify actual emitted C, reversed inputs, forced fallback, stale data and disabled behavior in fresh processes.
+- [ ] Coordinator: connect validated evidence to candidate selection, review scope and tests, require end-to-end redirection and full correctness gates before Phase 8.5.
 
 ## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
 
