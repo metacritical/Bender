@@ -1,0 +1,115 @@
+# AI-authored compile/unmarshal tests for Phase 16.5A. Run from the checkout
+# root with `./build/bender test/suite-wpo-unit-compile.ben`.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/unit-compile :as units)
+(start-suite)
+
+(def registry (env-lookup root-env))
+
+(defn compile-image [source path imports exports]
+  (def result (units/compile-unit source path imports exports))
+  (assert (and (result :ok) (buffer? (result :image)))
+          (string path ": initializer compiles, got " (result :reason)))
+  (result :image))
+
+(def dep-path "fixtures/dependency.ben")
+(def app-path "fixtures/application.ben")
+(def dep-source "(defn twice [x] (+ x x))\n(def offset 3)\n(def printer print)")
+(def app-source "(defn start [x] (twice (+ x offset)))\n(def captured offset)")
+(defn check-linked-units []
+  (def dep-image (compile-image dep-source dep-path [] '[offset twice printer]))
+  (def app-image (compile-image app-source app-path '[twice offset] '[start captured]))
+  (gccollect)
+  (def app (unmarshal app-image registry))
+  (def dep (unmarshal dep-image registry))
+  (def [offset twice printer] (dep))
+  (assert (= offset 3) "first export is the second definition")
+  (assert (= printer print) "C function binds through the core registry")
+  (assert (= (get (disasm twice) :source) dep-path) "source path is retained")
+  (def [start captured] (app twice offset))
+  (gccollect)
+  (assert (= 3 captured) "second positional import is captured")
+  (assert (= 20 (start 7)) "exported closure calls the first positional import")
+  (def [other-start other-captured] (app |(+ $ 100) 2))
+  (assert (= [107 2 20] [(other-start 5) other-captured (start 7)])
+          "reinitializing keeps imports independent across closures")
+  (assert-error "initializer rejects too few arguments" (app twice))
+  (assert-error "initializer rejects extra arguments" (app twice offset printer)))
+(check-linked-units)
+
+(def events @[])
+(def effects-source
+  ```
+  (record :before)
+  (var current (record :definition))
+  (set current (+ current (record :assignment)))
+  (defn read-current [] current)
+  (record :after)
+  ```)
+(def effects-image
+  (compile-image (buffer effects-source) "fixtures/effects.ben" '[record] '[read-current current]))
+(assert (empty? events) "no top-level effects while compiling")
+(def initialize (unmarshal effects-image registry))
+(assert (empty? events) "no top-level effects while unmarshalling")
+(defn record [event] (length (array/push events event)))
+(def [read-first first-value] (initialize record))
+(assert (= [:before :definition :assignment :after] (tuple #@events))
+        "each top-level form executes once in source order")
+(def [read-second second-value] (initialize record))
+(assert (= [:before :definition :assignment :after :before :definition :assignment :after]
+           (tuple #@events)) "each initializer call runs the complete body")
+(gccollect)
+(assert (= [5 13 5 13] [first-value second-value (read-first) (read-second)])
+        "exported closures keep their own mutable captures after collection")
+
+(def empty-unit (unmarshal (compile-image "" "fixtures/empty.ben" [] []) registry))
+(assert (= [] (empty-unit)) "an empty unit returns an empty tuple")
+(def quoted
+  (unmarshal (compile-image "(def datum '(import unsupported))\n(def unset-value nil)"
+                           "fixtures/data.ben" [] '[unset-value datum]) registry))
+(assert (= [nil '(import unsupported)] (quoted)) "quoted syntax is inert data and nil is exportable")
+(def scoped
+  (unmarshal (compile-image "(def answer (let [x 40 f (fn [y] (+ x y))] (if true (f 2) nil)))"
+                           "fixtures/scoped.ben" [] '[answer]) registry))
+(assert (= [42] (scoped)) "scoped locals and function literals compile normally")
+
+(def error-image (compile-image "(error :deferred)" "fixtures/error.ben" [] []))
+(assert-error-value "source errors occur on invocation" :deferred ((unmarshal error-image registry)))
+
+(def unit-host-ambient 11)
+(each [source imports exports reason]
+  [["(def hidden 2)" [] '[offset] :missing-export]
+   ["" '[offset] '[offset] :missing-export]
+   ["(def offset 2)" [] '[offset offset] :duplicate-export]
+   ["" '[offset offset] [] :duplicate-import]
+   ["(def offset 2)" '[offset] [] :binding-collision]
+   ["(def offset 2) (defn offset [] 3)" [] [] :binding-collision]
+   ["" '[+] [] :binding-collision]
+   ["(var print 5)" [] [] :binding-collision]
+   ["" '[&opt] [] :binding-collision]
+   ["" '[&] [] :binding-collision]
+   ["" @[] [] :invalid-imports]
+   ["" [] [:offset] :invalid-exports]
+   ["(def [offset] [2])" [] '[offset] :unsupported-form]
+   ["(defn offset :macro [] 2)" [] '[offset] :unsupported-form]
+   ["(defn offset [x x] x)" [] '[offset] :unsupported-form]
+   ["(do (upscope (def hidden 2)))" [] [] :unsupported-form]
+   ["(import ./not-present)" [] [] :unsupported-form]
+   ["(def offset (when-let [x 2] x))" [] '[offset] :unsupported-form]
+   ["(defn offset [] (as-macro (fn [] (error :ran))))" [] '[offset] :unsupported-form]
+   ["(break :not-a-tuple)" [] [] :unsupported-form]
+   ["(def offset unit-host-ambient)" [] '[offset] :compile-error]
+   ["(def offset missing)" [] '[offset] :compile-error]
+   ["(def offset other) (def other 2)" [] '[offset] :compile-error]
+   ["(def offset" [] '[offset] :parse-error]]
+  (assert (= {:ok false :reason reason} (units/compile-unit source app-path imports exports))
+          (string "reject " (describe [source imports exports]) " as " reason)))
+
+(def old-gc-interval (gcinterval))
+(try
+  (do
+    (gcsetinterval 1)
+    (check-linked-units))
+  ([err] (gcsetinterval old-gc-interval) (error err)))
+(gcsetinterval old-gc-interval)
+(end-suite)

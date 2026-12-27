@@ -1,0 +1,153 @@
+# AI-authored Phase 16.5 unit compiler. Imports are initializer parameters;
+# direct top-level definitions are its frame locals, shared with its closures.
+
+(def- specials '[break def do fn if quasiquote quote recur set splice unquote upscope var while])
+(def- trusted-macros '[and cond defn let or unless when])
+(def- module-forms '[as-macro compile defglobal dobytes dofile eval eval-string
+                     import import* require run-context use varglobal])
+
+(def- core-lookup (env-lookup root-env))
+(def- core-macros @{})
+(def- standard-env
+  (do
+    (def env @{})
+    # Omit dynamic compiler settings and unvetted macros. Each compile gets
+    # its own child of this standard binding environment.
+    (eachp [name entry] root-env
+      (when (symbol? name)
+        (when (get entry :macro) (put core-macros name true))
+        (when (or (not (get core-macros name)) (has-value? trusted-macros name))
+          (put env name entry))))
+    env))
+
+(def- reverse-registry
+  (do
+    (def registry @{})
+    # env-lookup is the same forward registry used by the C runtime. Sort
+    # names for stable alias choices, and marshal immediate literals as data.
+    (each name (sort (keys core-lookup))
+      (def value (get core-lookup name))
+      (when (has-value? [:abstract :array :buffer :cfunction :fiber :function :table] (type value))
+        (put registry value name)))
+    registry))
+
+(defn- plain-name? [name]
+  (when (symbol? name)
+    (def text (string name))
+    (and (not (empty? text))
+         (not (string/has-prefix? "&" text))
+         (not (string/has-prefix? "^" text)))))
+
+(defn- local-name? [name]
+  (and (plain-name? name)
+       (not (has-value? specials name))
+       (not (get core-macros name))
+       (not (has-value? module-forms name))))
+
+(defn- brackets? [form]
+  (and (tuple? form) (= :brackets (tuple/type form))))
+
+(defn- call-form? [form]
+  (and (tuple? form) (= :parens (tuple/type form)) (pos? (length form))))
+
+(defn- distinct-names? [names]
+  (= (length names) (length (distinct names))))
+
+(defn- simple-params? [params self]
+  (and (brackets? params) (all local-name? params)
+       (distinct-names? params) (not (has-value? params self))))
+
+(defn- supported-expression? [form in-function]
+  (cond
+    (call-form? form)
+    (let [head (form 0)
+          args (tuple/slice form 1)]
+      (cond
+        (= head 'quote) (= 1 (length args))
+        (= head 'fn)
+        (let [head-arg (get args 0)
+              named (symbol? head-arg)
+              i (if named 1 0)]
+          (and (or (not named) (local-name? head-arg))
+               (simple-params? (get args i) (when named head-arg))
+               (all |(supported-expression? $ true) (tuple/slice args (+ i 1)))))
+        (= head 'let)
+        (let [bindings (get args 0)]
+          (and (brackets? bindings) (even? (length bindings))
+               (let [binding-pairs (partition 2 bindings)
+                     names (map first binding-pairs)]
+                 (and (all local-name? names) (distinct-names? names)
+                      (all |(supported-expression? (get $ 1) in-function) binding-pairs)))
+               (all |(supported-expression? $ in-function) (tuple/slice args 1))))
+        (or (has-value? '[def defn quasiquote unquote upscope var] head)
+            (has-value? module-forms head)
+            (and (get core-macros head) (not (has-value? trusted-macros head)))
+            (and (not in-function) (has-value? '[break recur] head))) false
+        (all |(supported-expression? $ in-function) form)))
+    (indexed? form) (all |(supported-expression? $ in-function) form)
+    (dictionary? form)
+    (all (fn [[key value]]
+           (and (supported-expression? key in-function)
+                (supported-expression? value in-function)))
+         (pairs form))
+    true))
+
+(defn- check-definition [form]
+  (def head (form 0))
+  (def name (get form 1))
+  (and (local-name? name)
+       (if (= head 'defn)
+         (let [i (if (string? (get form 2)) 3 2)]
+           (and (simple-params? (get form i) name)
+                (all |(supported-expression? $ true) (tuple/slice form (+ i 1)))))
+         (and (= 3 (length form)) (supported-expression? (form 2) false)))))
+
+(defn- check-unit [forms imports exports]
+  (def bound @{})
+  (each name imports
+    (when (or (not (local-name? name)) (get core-lookup name))
+      (error :binding-collision))
+    (put bound name :import))
+  (each form forms
+    (if (and (call-form? form) (has-value? '[def defn var] (form 0)))
+      (do
+        (unless (check-definition form) (error :unsupported-form))
+        (def name (form 1))
+        (when (or (get bound name) (get core-lookup name))
+          (error :binding-collision))
+        (put bound name :definition))
+      (unless (supported-expression? form false) (error :unsupported-form))))
+  (each name exports
+    (unless (= :definition (get bound name)) (error :missing-export))))
+
+(defn compile-unit
+  ``Compile source text into a marshalled fixed-arity initializer without
+  evaluating source. The initializer takes the imports in order and returns
+  a tuple containing the requested definitions in export order.
+
+  The unit subset has direct, single-name def/var forms and plain defn with
+  fixed, symbol-only parameters and an optional docstring. Nested bindings
+  use simple fn/let; other macros, dynamic module/eval forms, and upscope
+  are outside this subset. Units resolve against the standard core and their
+  explicit imports; forward references and re-exports are unsupported.``
+  [source-text source-path imports exports]
+  (try
+    (do
+      (unless (and (or (string? source-text) (buffer? source-text)) (string? source-path))
+        (error :bad-source))
+      (unless (and (tuple? imports) (all symbol? imports)) (error :invalid-imports))
+      (unless (and (tuple? exports) (all symbol? exports)) (error :invalid-exports))
+      (unless (distinct-names? imports) (error :duplicate-import))
+      (unless (distinct-names? exports) (error :duplicate-export))
+      (def forms (try (parse-all source-text) ([_] (error :parse-error))))
+      (check-unit forms imports exports)
+      (def literal (tuple 'fn (tuple/brackets #@imports) #@forms (tuple/brackets #@exports)))
+      (def image
+        (let [factory (try (compile literal (make-env standard-env) source-path)
+                           ([_] (error :compile-error)))]
+          (unless (function? factory) (error :compile-error))
+          # Only run the compiler's outer thunk for a function literal: it
+          # creates the initializer; the source body is inside the closure.
+          (try (marshal (factory) reverse-registry) ([_] (error :marshal-error)))))
+      {:ok true :image image})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :compile-error)})))
