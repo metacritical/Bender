@@ -191,6 +191,15 @@ cannot establish a WPO regression or identify the bottleneck.
     calls during S1. The AI-authored regression passed 134 assertions.
     Treat concurrent Trinexraft probes as diagnostic only: the initial process
     can load later tools lazily from the changing integration checkout.
+    AI-run `4348619c3` probe of Trinexraft `4c3c1c64b` (`main.ben` via
+    `bench/wpo_compile.py`, macOS arm64) succeeded in 331.399 s wall,
+    319.220 s user, 9.388 s system, 2,333,605,888 bytes peak RSS.
+    S1 took 108.497 s (7,284 definitions), executor emission 96.112 s
+    (571 executors), C transformation 0.229 s (38,173,190 bytes), and
+    compilation/linking 121.446 s. The earlier `run.sh` build used a
+    different invocation and compiler. No paired speedup is inferred.
+  - [ ] F/G: investigate remaining S1 and executor emission costs on
+    `wpo/p85-cfa` and `wpo/p85-emit`, both based on `60de274af`.
 - [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
