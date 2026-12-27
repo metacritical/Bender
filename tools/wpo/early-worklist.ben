@@ -1,0 +1,143 @@
+# AI-authored Phase 12 shadow solver. A solve owns all state for one batch;
+# no facts survive a changed graph or an abandoned iteration.
+(import ./early-verify :as verifier)
+
+(defn- need [condition reason] (unless condition (error reason)))
+
+(defn- index-batch [batch]
+  (def graphs @{})
+  (def checked @{})
+  (def params @{})
+  (def returns @{})
+  (def seen @{})
+  (var total-values 0)
+  (need (and (indexed? batch) (<= 1 (length batch) 1024)) :batch-size)
+  (each graph batch
+    (def path (graph :path))
+    (need (and (tuple? path) (<= (length path) 128) (not (seen path))) :function-path)
+    (put seen path true)
+    (unless (graph :refusal)
+      (+= total-values (length (graph :values)))
+      (need (<= total-values 32768) :value-budget)
+      (def result (verifier/verify graph))
+      (need (result :ok) (result :reason))
+      (put graphs path graph)
+      (put checked path (result :uses))
+      (def ps @[])
+      (def rs @[])
+      (each v (graph :values)
+        (case (v :op)
+          :param (do (need (= (length ps) (v :index)) :parameter-order)
+                     (array/push ps (v :id)))
+          :return (array/push rs (v :id))))
+      (need (not (empty? rs)) :missing-return)
+      (put params path ps)
+      (put returns path rs)))
+  (need (not (empty? graphs)) :no-graphs)
+  [graphs checked params returns])
+
+# Only direct local closure creation and immutable forwarding sites establish
+# a target. A use as data makes the function externally callable. Captures
+# and joins conservatively lose the closed set of callers.
+(defn- resolve [graphs checked params]
+  (def targets @{})
+  (def private @{})
+  (def escaped @{})
+  (def owners @{})
+  (def captured @{})
+  (eachp [_ graph] graphs
+    (each v (graph :values)
+      (when (= :capture (v :op))
+        (put captured [(v :owner-path) (v :binding)] true))))
+  (eachp [path graph] graphs
+    (def rows (graph :values))
+    (each origin rows
+      (when (= :closure (origin :op))
+        (def child (origin :child-path))
+        (when (and (tuple? child) (graphs child))
+          (need (and (= (length child) (inc (length path)))
+                     (= path (tuple/slice child 0 -2)) (not (owners child))) :child-identity)
+          (put owners child true)
+          (def todo @[(origin :id)])
+          (while (not (empty? todo))
+            (def id (array/pop todo))
+            (def row (rows id))
+            (when (captured [path (row :binding)]) (put escaped child true))
+            (each link ((checked path) id)
+              (def user (rows (link :value)))
+              (cond
+                (index-of (user :op) [:read :bind :move])
+                (array/push todo (user :id))
+                (and (= :call (user :op)) (= 0 (link :index))
+                     (= (length (params child)) (dec (length (user :args)))))
+                (do (put targets [path (user :id)] child)
+                    (put private child true))
+                (put escaped child true))))))))
+  (each path (keys escaped) (put private path nil))
+  [targets private])
+
+(defn- solve-batch [batch lattice limit]
+  (def [graphs checked params returns] (index-batch batch))
+  (def [targets private] (resolve graphs checked params))
+  # A refused sibling can capture a lexical alias without publishing a
+  # capture row. Retain direct targets but widen all externally supplied args.
+  (when (< (length graphs) (length batch)) (table/clear private))
+  (def {:bottom bottom :top top :join combine :transfer transfer} lattice)
+  (def facts @{})
+  (def deps @{})
+  (def inputs @{})
+  (def todo @[])
+  (def pending @{})
+  (var edges 0)
+  (defn enqueue [key]
+    (unless (pending key)
+      (put pending key true)
+      (array/push todo key)))
+  (defn edge [src dst]
+    (++ edges)
+    (need (<= edges 262144) :edge-budget)
+    (unless (deps src) (put deps src @[]))
+    (array/push (deps src) dst))
+  (defn forward [src dst]
+    (edge src dst)
+    (unless (inputs dst) (put inputs dst @[]))
+    (array/push (inputs dst) src))
+  (each graph batch
+    (def path (graph :path))
+    (when (graphs path)
+      (each v (graph :values)
+        (def key [path (v :id)])
+        (put facts key bottom)
+        (enqueue key)
+        (each arg (v :args) (edge [path arg] key))
+        (when-let [target (targets key)]
+          (eachp [index param] (params target)
+            (forward [path ((v :args) (inc index))] [target param]))
+          (each ret (returns target) (forward [target ret] key))))))
+  (var cursor 0)
+  (var work 0)
+  (while (< cursor (length todo))
+    (def key (todo cursor))
+    (++ cursor)
+    (put pending key nil)
+    (def [path id] key)
+    (def v (((graphs path) :values) id))
+    (def incoming (get inputs key []))
+    (+= work (+ 1 (length incoming) (length (v :args))))
+    (need (<= work limit) :work-budget)
+    (def candidate
+      (cond
+        (and (= :param (v :op)) (not (private path))) top
+        (not (empty? incoming)) (reduce combine bottom (map |(facts $) incoming))
+        (index-of (v :op) [:param :call :capture]) top
+        (= :return (v :op)) (if (empty? (v :args)) top (facts [path (first (v :args))]))
+        (transfer v (map |(facts [path $]) (v :args)))))
+    (def joined (combine (facts key) candidate))
+    (unless (deep= joined (facts key))
+      (put facts key joined)
+      (each user (get deps key []) (enqueue user))))
+  {:ok true :graphs graphs :facts facts :targets targets :work work :visits cursor})
+
+(defn solve [batch lattice &opt limit]
+  (try (solve-batch batch lattice (or limit 262144))
+    ([why] {:ok false :reason (if (keyword? why) why :invalid-batch)})))

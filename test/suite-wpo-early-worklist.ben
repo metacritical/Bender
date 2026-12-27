@@ -1,0 +1,36 @@
+# AI-authored solver tests use a tiny finite lattice to isolate scheduling.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-worklist :as solver)
+(start-suite)
+(defn combine [a b]
+  (cond (= a :bottom) b (= b :bottom) a (= a b) a :any))
+(def lattice
+  {:bottom :bottom :top :any :join combine
+   :transfer (fn [v args] (case (v :op)
+                            :const (v :literal)
+                            :read (first args)
+                            :any))})
+(defn row [id op args]
+  {:id id :op op :block 0 :args args :type :any :pc 0 :line 1 :column 1})
+(defn graph [path rows] {:path path :blocks [{:id 0 :succ []}] :values rows})
+(def child (graph [0] [(assoc (row 0 :param []) :index 0)
+                      (row 1 :read [0]) (row 2 :return [1])]))
+(defn parent [n ret]
+  (graph [] [(assoc (row 0 :closure []) :child-path [0])
+             (assoc (row 1 :const []) :literal n)
+             (row 2 :call [0 1]) (row 3 :return [ret])]))
+(defn result [batch]
+  (def answer (solver/solve batch lattice))
+  (assert (answer :ok) (string/format "valid batch: %q" answer))
+  (get-in answer [:facts [[] 2]]))
+(assert (= 3 (result [(parent 3 2) child])) "return dependency revisits caller")
+(assert (= 7 (result [child (parent 7 2)])) "edited batch has fresh facts")
+(assert (= :any (result [(parent 3 0) child])) "returned closure has external callers")
+(assert (= :any (result [(parent 3 2)])) "missing callee has unknown result")
+(assert (= :any (result [(parent 3 2) child {:path [1] :refusal :opaque}]))
+        "opaque sibling can hide capture")
+(def exhausted (solver/solve [(parent 3 2) child] lattice 1))
+(assert (= :work-budget (exhausted :reason)) "bounded traversal")
+(assert (nil? (exhausted :facts)) "no partial answers")
+(assert (= :function-path ((solver/solve [child child] lattice) :reason)) "duplicate path rejected")
+(end-suite)
