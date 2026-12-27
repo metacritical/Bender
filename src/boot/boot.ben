@@ -6597,8 +6597,8 @@
 
 # --pgo-auto: every auto-PGO profile carries a companion <profile>.workload
 # record written by the running binary (see src/core/vm.c). Validate one.
-(defn- aot-auto-workload [profile]
-  (def rec (try (parse (slurp (string profile ".workload"))) ([_] nil)))
+(defn- aot-auto-workload [profile &opt read-record]
+  (def rec (try ((or read-record parse) (slurp (string profile ".workload"))) ([_] nil)))
   (unless (and (dictionary? rec)
                (= 1 (get rec :version))
                (string? (get rec :args))
@@ -7226,6 +7226,7 @@
   # about 13% on the eight-workload suite and 28% on buffer-fill loops.
   # --pgo and --pgo-auto need the counters to collect evidence, so they force
   # it on; --work-profile refuses an image built without it (mkimage.ben).
+  (def requested-telemetry native-telemetry)
   (when (or pgo pgo-auto) (set native-telemetry true))
   (when release (set native-telemetry false))
   (def telemetry-flags (if native-telemetry [] ["-DBENDER_NATIVE_TELEMETRY=0"]))
@@ -7647,14 +7648,29 @@
       (def dce-excluded-file (string ndir "/dce-excluded.txt"))
       (unless (os/stat ndir) (os/mkdir ndir))
       (when (os/stat dce-excluded-file) (try (os/rm dce-excluded-file) ([_] nil)))
+      (def feedback
+        (when (and (= "1" (os/getenv "BENDER_WPO_PGO")) (= "1" (os/getenv "BENDER_WPO_SCALAR"))
+                   (not (or no-auto-pgo release pack-upx only-c print-c run-mode)))
+          (if (or (not (empty? extrac)) (not (empty? ldflags)))
+            (eprint "bender --aot: WPO feedback unavailable: external C or linker dependencies")
+            (do (def module (dofile (string tooldir "/aot-wpo-feedback.ben") :env (make-env)))
+                ((get (get module 'prepare) :value)
+                 {:units [src #@includes] :inputs [#@(if externs [externs] []) #@jit-link]
+                  :options [dce optflag jit-policy requested-telemetry] :compiler cc
+                  :tooldir tooldir :root root :out out :stage ndir :cache (aot-cache-dir)}
+                 {:digest aot-fnv64 :workload aot-auto-workload :transaction aot-cache-transaction
+                  :mkdir aot-mkdir-p})))))
       (aot-run-tool tooldir "callgraph.ben"
                     [src #@inc-args #@profile-args "--emit-native-lib" ndir
+                     #@(if-let [path (get feedback :profile)] ["--wpo-profile" path] [])
                      #@(if native-fib-frame ["--native-fib-frame"] [])
                      #@(if dce ["--dce"] [])
                      #@(if externs ["--externs" externs] [])])
+      (when-let [path (get feedback :profile)] (try (os/rm path) ([_] nil)))
       (aot-run-tool tooldir "mkimage.ben"
                     [src "--native" (string ndir "/native-names.txt")
                      (or jit-policy "--jit=auto")
+                     #@(if feedback ["--wpo-feedback" (get feedback :epoch)] [])
                      #@(if (and dce (os/stat dce-excluded-file))
                         ["--dce-excluded" dce-excluded-file] [])
                      cfile])
@@ -7672,9 +7688,9 @@
           (def ccbase [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
                        "-w" "-DBENDER_AOT_NATIVE_INIT" #@release-flags #@telemetry-flags
-                       #@(if-let [tag (aot-sources-tag [src #@includes #@extrac])]
-                          [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")
-                           (string "-DBENDER_AOT_PATH_TAG=\"" (aot-path-tag src) "\"")] [])
+                        #@(if-let [tag (or (get feedback :stamp) (aot-sources-tag [src #@includes #@extrac]))]
+                           [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")
+                            (string "-DBENDER_AOT_PATH_TAG=\"" (or (get feedback :scope) (aot-path-tag src)) "\"")] [])
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
                        cfile native-c #@extrac libbender #@jit-link #@metal-link #@ane-link
