@@ -103,12 +103,19 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `wpo/p4-parity` in `../bender-wpo-p4-parity`, `5543bc451` → `823ffd224`, clean and merged after independent rerun. On a native-executor host with a C compiler, `make test-wpo-loop-parity` passed 13 cases with A integrated, including emitted bounds guards only when enabled, disabled identity, native probes, forced boxed fallback, mutation order and error PCs. Repeat after B lands; its switch had no effect yet.
 - [x] Coordinator: `ca0f83bb8` passed the combined build, installed AOT, Meson manifest, bounds and loop parity gates, native nests and WPO parity with both switches off and on, 542 byte-identical golden cases against `5543bc451`, upstream compatibility, 283 test files and 48 examples. The bounds worker's scoped GC timing failure passed in isolation and on the integrated run.
 
-## Phase 5 — direct closure calls and captured state (active)
+## Phase 5 — direct closure calls and captured state (complete)
 
 - [x] A: `../bender-wpo-p5-direct`, `d9eaee7fa` → `wpo/p5-direct` `b54f19053` → `wpo/p5-direct-wiring` `783a7a77f`. The first commit alone failed the emission check as expected; the complete pair passed before and after integration. Run `make test-wpo-direct` on a native-executor host with a C compiler. `BENDER_WPO_DIRECT=1` guards plain calls to selected fixed-arity light-frame closures; the live closure supplies its environment. FASTA's upvalue writer remains outside this path.
 - [x] B: `../bender-wpo-p5-state`, `wpo/p5-state` `d9eaee7fa` → `38b43fe35`, clean and merged after independent rerun. `BENDER_WPO_STATE=1` specializes a straight-line numeric prefix in one validated environment with immediate write-through. Run `make test-wpo-state` on a native-executor host with a C compiler and Python 3. Eight exact resume PCs passed; 11 writes versus zero under forced fallback. FASTA recorded 8,000 native entries and 104,000 retired words.
 - [x] C: `wpo/p5-parity` in `../bender-wpo-p5-parity`, `d9eaee7fa` → `7cacfd207`, clean and merged after independent rerun. On a native-executor host with a C compiler and Python 3, run `make test-wpo-closure-parity`. Ten fixture/mode combinations passed including FASTA N=1000, mutation, park/resume, GC and fallback. Repeat after A/B with feature-specific execution checks; the base ignores both switches.
-- [ ] Coordinator: connect opt-in switches and manifests, verify positive execution and disabled identity, review each branch and rerun combined correctness gates.
+- [x] Coordinator: integrated `5b1e46730` passed both feature gates separately and together, installed AOT after correcting nested import validation, closure and loop parity, upstream compatibility, 542 golden cases against `d9eaee7fa`, 285 test files and 48 examples.
+
+## Phase 6 — shared unboxed internal calls (active)
+
+- [ ] A: verify and emit shared portable C numeric leaf helpers behind `BENDER_WPO_UNBOXED=1`. Require actual unboxed arguments and result across an internal call, guarded callee identity, strict arithmetic, exact recovery and execution evidence.
+- [ ] B: investigate recursive private-call support in `fib`, `tak` and `takr`. Extend safe admission or record concrete barriers with reproducible tests. Keep existing private-call behavior independently selectable.
+- [ ] C: differential tests for repeated callers, recursion, exceptional numeric inputs, rebinding, GC, interrupt and forced fallback. Verify disabled output identity.
+- [ ] Coordinator: review branches, integrate manifests and switches, verify sharing and actual native execution, run full correctness and golden checks.
 
 ## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
 
