@@ -7665,6 +7665,11 @@
       # both "flag absent" and ":unsafe verdict".
       (def dce-excluded-file (string ndir "/dce-excluded.txt"))
       (unless (os/stat ndir) (os/mkdir ndir))
+      (def partitioning (os/getenv "BENDER_AOT_PARTITIONS"))
+      (when (and partitioning (or print-c run-mode))
+        (aot-die "BENDER_AOT_PARTITIONS requires a persistent native output"))
+      (def parts-file (string ndir "/native-parts.jdn"))
+      (when (and partitioning (os/lstat parts-file)) (os/rm parts-file))
       (when (os/stat dce-excluded-file) (try (os/rm dce-excluded-file) ([_] nil)))
       (def feedback
         (when (and (= "1" (os/getenv "BENDER_WPO_PGO")) (= "1" (os/getenv "BENDER_WPO_SCALAR"))
@@ -7699,6 +7704,10 @@
         (when only-c (print "wrote " cfile " + " ndir "/native.c"))
         (unless only-c
           (def native-c (string ndir "/native.c"))
+          (def driver (when (or partitioning (os/getenv "BENDER_AOT_JOBS")
+                                (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")))
+                        (dofile (string tooldir "/aot-compile-driver.ben") :env (make-env))))
+          (def parts (if partitioning ((get-in driver ['parts :value]) ndir) []))
           (def libbender (string root "/build/libbender.a"))
           # -ffp-contract=off: native kernels must round like the boxed VM
           # (no fused multiply-add). The emitted native.c also carries the
@@ -7711,13 +7720,12 @@
                             (string "-DBENDER_AOT_PATH_TAG=\"" (or (get feedback :scope) (aot-path-tag src)) "\"")] [])
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile native-c #@extrac libbender #@jit-link #@metal-link #@ane-link
+                       cfile native-c #@parts #@extrac libbender #@jit-link #@metal-link #@ane-link
                        #@(aot-words ldflags) #@sizelink "-lm" "-lpthread" "-o"])
           (def planner
-            (when (and (os/getenv "BENDER_AOT_JOBS") (empty? extrac) (empty? ldflags)
+            (when (and driver (empty? extrac) (empty? ldflags)
                        (not (or release pack-upx run-mode size-opt)))
-              (def module (dofile (string tooldir "/aot-compile-driver.ben") :env (make-env)))
-              ((get (get module 'configure) :value) (os/getenv "BENDER_AOT_JOBS"))))
+              ((get-in driver ['configure :value]) (os/getenv "BENDER_AOT_JOBS" "1"))))
           (var gate-fallback false)
           (when gate
             # phase 1+2 (seeded build, parity gate): binary goes to a

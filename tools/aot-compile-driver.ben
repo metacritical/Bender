@@ -6,13 +6,36 @@
   (os/rmdir dir))
 
 (def- driver-file (dyn :current-file))
+(defn parts [dir]
+  # Only consume a newly generated manifest, never glob a reused output dir.
+  (def manifest (string dir "/native-parts.jdn"))
+  (if-not (os/stat manifest) []
+    (do
+      (def forms (parse-all (slurp manifest)))
+      (assert (and (= 1 (length forms)) (indexed? (forms 0))
+                   (<= (length (forms 0)) 256)) "invalid native parts manifest")
+      (def paths @[])
+      (each name (forms 0)
+        (assert (and (string? name) (not= name "native.c")
+                     (peg/match '(* (some (range "az" "AZ" "09" "--" "__")) ".c" -1) name))
+                "invalid native part name")
+        (def path (string dir "/" name))
+        (assert (and (= :file (os/lstat path :mode)) (not (has-value? paths path)))
+                "duplicate or missing native part")
+        (array/push paths path))
+      paths)))
+
 (defn configure [requested]
   (def jobs (scan-number requested))
   (unless (and (nat? jobs) (<= 1 jobs 64))
     (error "BENDER_AOT_JOBS must be an integer from 1 to 64"))
-  (when (> jobs 1)
+  (def incremental (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")))
+  (when (or incremental (> jobs 1))
     (def objects (with-dyns [:current-file driver-file] (require "./aot-compile-objects")))
     (def scheduler (with-dyns [:current-file driver-file] (require "./aot-compile-planner")))
+    (def runner (if incremental
+                  (with-dyns [:current-file driver-file] (require "./aot-compile-cache"))
+                  scheduler))
     (fn [argv]
       (def target (last argv))
       (def dir (string target ".jobs-" (os/getpid)))
@@ -22,7 +45,7 @@
           (when-let [plan ((get-in objects ['plan :value]) argv dir)]
             (def tasks (plan :tasks))
             (eprint "bender --aot: scheduling " (length tasks) " tasks, job limit " jobs)
-            ((get-in scheduler ['run :value]) tasks jobs)
+            ((get-in runner ['run :value]) (if incremental plan tasks) jobs)
             (os/rename (plan :output) target)
             true)
           ([why] (cleanup dir) (error why))))
