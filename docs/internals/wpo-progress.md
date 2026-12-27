@@ -198,6 +198,11 @@ cannot establish a WPO regression or identify the bottleneck.
     (571 executors), C transformation 0.229 s (38,173,190 bytes), and
     compilation/linking 121.446 s. The earlier `run.sh` build used a
     different invocation and compiler. No paired speedup is inferred.
+    The concurrent `47b97ccb2` probe with the same driver finished in
+    1,447.372 s (S1 1,023.378 s, emission 184.450 s, cc-link 229.312 s,
+    peak RSS 2,665,594,880 bytes). `diff -qr` on the two `app-native`
+    directories found no differences. The 4.37× elapsed ratio includes
+    differing contention and late tool loading; it is diagnostic only.
   - [ ] F/G: investigate remaining S1 and executor emission costs on
     `wpo/p85-cfa` and `wpo/p85-emit`, both based on `60de274af`.
 - [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
