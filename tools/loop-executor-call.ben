@@ -202,6 +202,8 @@
           (out "  Bender nxargv_[1]; nxargv_[0] = " fused ";")
           (out "  int32_t nxargc_ = 1;"))
         (out "  int32_t nxargc_ = f->stacktop - f->stackstart;"))
+      (def wpo-unboxed (dyn :native-wpo-unboxed))
+      (if (if wpo-unboxed (wpo-unboxed out k a argv fused) false) (break nil))
       # AI-authored (records step 9, C5): a record field read with a constant
       # keyword takes its site table before the ladder.
       (record-lower/call-sst out d k a argv0)

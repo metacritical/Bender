@@ -18,6 +18,8 @@
 #      :fn     a Bender function with a helper descriptor: its loop-free
 #              bytecode is inlined (typed like the strip: :num / :bool),
 #              nested resolved calls inlined the same way (depth-limited);
+#      :unboxed a shared, finite numeric leaf with a runtime identity guard
+#               at the call's cold-exit boundary;
 #      :kernel a clean numeric Tier-A kernel bound by its wrapper: the C
 #              kernel is called directly;
 #      :cfun   a pure core math cfunction: called on its argument vector;
@@ -410,6 +412,11 @@
           (put s :an an)
           (put s :maxp (+ 1 (an :polls)))
           (an :ret))
+      (= kind :unboxed)
+      (do (check (= (length ptypes) (info :argc)) :callee-arity)
+          (put s :hr (+ (length ptypes) 16 ((info :d) :slotcount)))
+          (put s :maxp 1)
+          :num)
       (do (check (= (length ptypes) (info :argc)) :callee-arity)
           (put s :hr (+ 8 (length ptypes)))
           (put s :maxp 1)

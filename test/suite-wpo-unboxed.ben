@@ -1,0 +1,117 @@
+# AI-authored Phase 6A VM regressions and native differential fixture.
+(defn make-callers []
+  (var wpo-unboxed-leaf (fn wpo-unboxed-leaf [x y] (/ (- (* x y) 0.5) y)))
+  (defn wpo-unboxed-first [x y n]
+    (var result 0)
+    (var i 0)
+    (while (< i n)
+      (set result (wpo-unboxed-leaf x y))
+      (++ i))
+    result)
+  (defn wpo-unboxed-second [x y n]
+    (var result 0)
+    (var i 0)
+    (while (< i n)
+      (set result (wpo-unboxed-leaf x y))
+      (set result (wpo-unboxed-leaf result y))
+      (++ i))
+    result)
+  (defn wpo-unboxed-wrong-arity [x n]
+    (var i 0)
+    (while (< i n)
+      (wpo-unboxed-leaf x)
+      (++ i)))
+  [wpo-unboxed-first wpo-unboxed-second wpo-unboxed-wrong-arity
+   (fn [replacement] (set wpo-unboxed-leaf replacement)) wpo-unboxed-leaf])
+
+(defn fp-bits [x] (string (buffer/push-float64 @"" :le x)))
+
+(defn successes []
+  (def [first-call second-call] (make-callers))
+  (assert (= 3.75 (first-call 4 2 40)))
+  (assert (= 3.5 (second-call 4 2 40)))
+  (assert (= (fp-bits -0.0) (fp-bits (first-call -0.5 -1 2))))
+  (def delta (math/pow 2 -27))
+  (def canceled (first-call (* 0.5 (+ 1 delta)) (- 1 delta) 2))
+  (assert (= (fp-bits 0.0) (fp-bits canceled)))
+  (assert (= -0.25 (first-call 5e-324 2 2)))
+  (printf "rounded %q" (fp-bits canceled)))
+
+(defn observe-error [tag thunk]
+  (def f (fiber/new thunk :e))
+  (def value (resume f))
+  (assert (= :error (fiber/status f)))
+  (def frames (map (fn [frame] [(frame :name) (frame :pc)]) (debug/stack f)))
+  (printf "%s %q %q" tag value frames))
+
+(defn refusals []
+  (def [first-call second-call wrong-arity replace leaf] (make-callers))
+  (each [x y] [[math/nan 2] [math/inf 2] [(- math/inf) 2]
+              [1 0] [1 -0.0] [1e308 2]]
+    (printf "exceptional %q" (fp-bits (first-call x y 3))))
+  (observe-error "type" (fn [] (first-call :bad 2 1)))
+  (observe-error "arity" (fn [] (wrong-arity 1 1)))
+  (def effects @[])
+  (def receiver @{:* (fn [_ value] (array/push effects [:multiply value]) 4)})
+  (assert (= 1.75 (first-call receiver 2 2)))
+  (assert (deep= effects @[[:multiply 2] [:multiply 2]]))
+  (replace (fn [x y] (array/push effects [:rebound x y]) (+ x y)))
+  (assert (= 9 (second-call 5 2 2)))
+  (assert (deep= (array/slice effects 2)
+                 @[[:rebound 5 2] [:rebound 7 2] [:rebound 5 2] [:rebound 7 2]]))
+  (replace leaf)
+  (trace leaf)
+  (assert (= 3.75 (first-call 4 2 1)))
+  (untrace leaf)
+  (debug/fbreak leaf 0)
+  (def breakpoint (fiber/new (fn [] (first-call 4 2 1)) :d))
+  (resume breakpoint)
+  (assert (= :debug (fiber/status breakpoint)))
+  (assert (= 0 (get-in (debug/stack breakpoint) [0 :pc])))
+  (debug/unfbreak leaf 0)
+  (assert (= 3.75 (resume breakpoint))))
+
+(defn check-resume []
+  # The first call succeeds and its raw result becomes the next call's
+  # input. The second call overflows and resumes before its argument pushes.
+  (def [_ second-call] (make-callers))
+  (def result (second-call -5e307 5e-309 1))
+  (assert (= (- math/inf) result))
+  (printf "resume %q" (fp-bits result)))
+
+(defn check-gc []
+  (def [first-call second-call] (make-callers))
+  (def interval (gcinterval))
+  (gcsetinterval 1)
+  (def roots @[])
+  (for i 0 30
+    (array/push roots @[i (first-call i 2 3) (second-call i 2 3)]))
+  (gccollect)
+  (gcsetinterval interval)
+  (assert (deep= (roots 29) @[29 28.75 28.5]))
+  (printf "gc %q" (roots 29)))
+
+(defn check-interrupt []
+  (def [first-call _ _ replace] (make-callers))
+  (def seen @[])
+  (def done (ev/chan))
+  (defn expiries [] (get-in (proc/lanes-stats) [:lanes 0 :quantum-expiries]))
+  (ev/timeslice true)
+  (def before (expiries))
+  (ev/go (fn [] (ev/give done (first-call 4 2 400))))
+  (ev/go (fn [] (replace (fn [x y] (array/push seen [x y]) (+ x y)))))
+  (assert (= 6 (ev/take done)))
+  (assert (> (expiries) before))
+  (ev/timeslice false)
+  (assert (< 0 (length seen) 400))
+  (assert (every? (map |(deep= $ [4 2]) seen)))
+  (printf "interrupt %d" (length seen)))
+
+(case (get (dyn :args) 1)
+  "success" (successes)
+  "refuse" (refusals)
+  "resume" (check-resume)
+  "gc" (check-gc)
+  "interrupt" (check-interrupt)
+  (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt)))
+(print "WPO unboxed assertions passed")
