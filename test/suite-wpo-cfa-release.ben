@@ -1,0 +1,73 @@
+# AI-authored bounded fixture for CFA cache retention and downstream queries.
+(import ./helper :prefix "" :exit true)
+(import ../tools/callgraph-state :as state)
+(def cfa (require "../tools/sa-cfa" :fresh true))
+(start-suite)
+
+(defn add-def [arity code &opt calls metadata]
+  (def id (length state/defs))
+  (array/push state/defs {:d (merge {:arity arity :bytecode code} (or metadata {}))})
+  (when calls (put state/call-map id calls)))
+
+# Def 1 has only direct callers. Def 2 is also stored in an array and
+# captured in its own closure. Keep an empty site and a TOP site as well.
+(add-def 0 '[(clo 0 0) (clo 1 1) (calli 2 0 3) (call1 3 1 1)
+             (push 1) (mkarr 4) (geti 5 4 0) (calli 6 5 3)
+             (calli 7 8 3) (res 9 10 11) (calli 12 9 3)]
+         {2 1 3 2} {:defs [{} {}]})
+(add-def 1 '[(retn)])
+(add-def 1 '[(ldu 1 0 1) (calli 2 1 3) (retn)] nil
+         {:environments [-1] :symbolmap [[:upvalue 0 1 "callback"]]})
+(for _ 0 64
+  (add-def 0 '[(push 10) (call 2 3) (retn)] {1 1}))
+
+(defn cfa-value [name] (get-in cfa [name :value]))
+(defn report [level]
+  (def out @"")
+  (with-dyns [:out out] ((cfa-value 'sa-report) level))
+  (string out))
+
+((cfa-value 'sa-run))
+(def box (cfa-value 'sa-box))
+(defn work [] [(box :rounds) (box :steps) (box :key-builds)
+               (box :writer-scans) (box :pending-scans)])
+(def solved-work (work))
+(assert (= [2 414 207 70 65] solved-work)
+        "same rounds, instruction visits, key builds and single-pass lookbacks as the baseline")
+(defn cache-shape []
+  [(length (cfa-value 'sa-pc-data)) (length (cfa-value 'sa-keys))
+   (get (get-in cfa ['sa-parent :ref]) 0)])
+# At this boundary 3ae15906d retained 71 PC entries, 207 key entries and
+# three parent entries (including its sentinel).
+(assert (= [0 0 nil] (cache-shape)) "no transient cache roots remain after sa-run")
+(assert (= 2 (length (cfa-value 'sa-report-rows))) "only exceptional site rows are retained")
+
+(def singletons (cfa-value 'sa-singletons))
+(assert (= 1 (get (singletons 0) 2)) "direct walk singleton survives")
+(assert (= 2 (get (singletons 0) 7)) "container element singleton survives")
+(assert (= 2 (get (singletons 2) 1)) "upvalue writer singleton survives")
+(assert (= 1 (get (singletons 66) 1)) "last definition's singleton survives")
+(assert (nil? (get (singletons 0) 10)) "TOP remains excluded")
+
+(def open ((cfa-value 'sa-open-parameters)))
+(assert (and (not (get open 1)) (get open 2) (get open 66))
+        "direct-only, exposed, and unbound parameters keep distinct results")
+(assert (= (table/to-struct open) (table/to-struct ((cfa-value 'sa-open-parameters))))
+        "the open query is repeatable")
+
+(def summary (string "sa-cfa sites=70 singleton=68 multi=0 top=1 empty=1 gained=2 "
+                     "walk-unsound=0 rounds=2 incomplete=false steps=414\n"))
+(assert (= summary (report "1")) "level 1 prints the same summary")
+(assert (= (string "sa-gained 0 7 def:2\nsa-gained 2 1 def:2\n" summary) (report "2"))
+        "level 2 prints gains in def/PC order")
+(def detail (report "3"))
+(each line ["sa-set 0:0 = def:1\n" "sa-cell 0:0:1 = def:2\n"
+            "sa-elem site:0:5 = def:2\n" "sa-top 0:9\n"]
+  (assert (string/find line detail) "level 3 retains full lattice diagnostics"))
+(assert (string/has-suffix? summary detail) "level 3 still ends in the summary")
+(assert (= detail (report "3")) "late reports are repeatable")
+((cfa-value 'sa-run))
+(assert (= solved-work (work)) "late queries and a repeated run do not redo solve or scan work")
+(assert (= [0 0 nil] (cache-shape)) "late queries do not rebuild transient caches")
+
+(end-suite)
