@@ -222,6 +222,12 @@ cannot establish a WPO regression or identify the bottleneck.
     - [ ] Repeat isolated clean serial builds with identical source, flags,
       compiler and disabled PGO. Compare baseline, CFA caching alone,
       dominator indexing alone and both changes. Record run-to-run variation.
+      AI-authored harness: `make test-wpo-memory` on macOS/Linux with
+      Python 3.10+, `ps`, `diff`, Git history including `4348619c3`, and
+      `make all`. Run `python3 -B -u bench/wpo_memory.py /absolute/main.ben --out ../wpo-runs/memory-286d2152e --repeats 2`
+      with a fresh destination. Alternate order, compare all native trees
+      against the first, sample process-group RSS every 0.5 s (`rss.tsv`,
+      shared pages may count twice), and use `summary.json` for `wait4`.
     - [ ] Attribute peaks by stage and process. Track live and retained CFA
       tables, dominator buffers, generated C, GC and C compiler memory.
       Report simultaneous process-tree RSS separately from `wait4` peak RSS.
