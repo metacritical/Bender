@@ -1,0 +1,70 @@
+# AI-authored shadow specialization budget. Evidence cannot create candidates.
+(import ./budget)
+(import ./cache)
+
+(defn identity-key
+  `Use exact source and dependency bytes and ordered compiler options, never
+  file timestamps. Only the standalone source path has a closed input set.`
+  [source dependencies options]
+  (assert (and (string? source) (indexed? dependencies) (indexed? options)
+               (all string? dependencies) (all string? options)))
+  (string/format "%j" [:early-sites-v1 bender/version bender/build source
+                       (tuple #@dependencies) (tuple #@options)]))
+
+(defn- valid-count? [n]
+  (and (number? n) (<= 0 n 9007199254740991) (= (math/floor n) n)))
+
+(defn- counts-for [key evidence]
+  (when (and (string? key) (struct? evidence) (= key (evidence :key))
+             (struct? (evidence :counts)) (nil? (getproto (evidence :counts))))
+    (evidence :counts)))
+
+(defn select
+  `Rank only proven lexical sites. Resolve ties in lexical path and value
+  order, independently of graph traversal order. Unknown counts sort last.`
+  [sites requested &opt key evidence]
+  (def capacity (budget/capacity-for requested))
+  (assert (<= (length sites) 32768))
+  (def counts (counts-for key evidence))
+  (def ranks @[])
+  (def seen @{})
+  (each site sites
+    (assert (not (seen site)) "duplicate specialization candidate")
+    (put seen site true)
+    (array/push ranks (budget/rank-key (get counts site) site)))
+  (def chosen @{})
+  (each [_ _ site] (sort ranks)
+    (when (= (length chosen) capacity) (break))
+    (put chosen site true))
+  {:selected (table/to-struct chosen) :capacity capacity :candidates (length sites)
+   :profile (cond counts :compatible evidence :stale :static)})
+
+# The Phase 9 cache checks the compiler/tool identity, exact key and payload.
+# Read fixed-position ASCII counts only; never load or execute cached forms.
+(defn- cache-key [key sites]
+  (string/format "%j" [key (tuple #@sites)]))
+
+(defn save-counts [key sites counts]
+  (assert (and (string? key) (<= (length sites) 32768)))
+  (def lines @[])
+  (each site sites
+    (def n (get counts site))
+    (assert (or (nil? n) (valid-count? n)))
+    (array/push lines (if n (string/format "%.0f" n) "-")))
+  (cache/write-entry "early-sites" (cache-key key sites) (string/join lines "\n")))
+
+(defn load-counts [key sites]
+  (try
+    (when (and (string? key) (<= 1 (length sites) 32768))
+      (when-let [bytes (cache/read-entry "early-sites" (cache-key key sites))]
+        (assert (<= (length bytes) (* 17 (length sites))))
+        (def lines (string/split "\n" bytes))
+        (assert (= (length lines) (length sites)))
+        (def counts @{})
+        (eachp [i text] lines
+          (unless (= "-" text)
+            (def n (scan-number text))
+            (assert (and (valid-count? n) (= text (string/format "%.0f" n))))
+            (put counts (sites i) n)))
+        {:key key :counts (table/to-struct counts)}))
+    ([_] nil)))

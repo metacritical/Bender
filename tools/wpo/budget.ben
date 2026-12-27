@@ -7,6 +7,13 @@
 (defn- natural? [value]
   (and (number? value) (<= 0 value max-safe-integer) (= value (math/floor value))))
 
+(defn rank-key [calls id]
+  (if (natural? calls) [0 (- calls) id] [1 0 id]))
+
+(defn capacity-for [requested]
+  (assert (natural? requested) "WPO budget must be a nonnegative safe integer")
+  (min requested max-descriptors))
+
 (defn- descriptor-size [d]
   [(length (d :bytecode-words)) (length (or (d :constants) []))])
 
@@ -32,7 +39,7 @@
   (assert (natural? requested) "WPO scalar budget must be a nonnegative safe integer")
   (assert (and (dictionary? counts) (nil? (getproto counts)))
           "WPO scalar counts must be a dictionary without a prototype")
-  (def capacity (min requested max-descriptors))
+  (def capacity (capacity-for requested))
   (def ids @[])
   (def claims @[])
   (def n (length defs))
@@ -66,7 +73,7 @@
               (put sizes (descriptor-size d) true)
               # Every compatible count, including zero, ranks ahead of
               # missing evidence. Tuple order then breaks ties by static id.
-              (array/push ranks [(if (nil? calls) 1 (- calls)) id]))
+              (array/push ranks (rank-key calls id)))
             (put row :reason (or reason :unverified)))
           (put rows id row)))
       (def keys-taken @{})
@@ -78,7 +85,7 @@
             (when (and (d :bytecode-words) (get sizes (descriptor-size d)))
               (put keys-taken (structural-key (key-of d)) true)))))
       (def selected @{})
-      (each [_ id] (sort ranks)
+      (each [_ _ id] (sort ranks)
         (def row (rows id))
         (def key (row :key))
         (cond
