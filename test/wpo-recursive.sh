@@ -221,6 +221,17 @@ compile() {
 }
 
 compile default "$root/recursive.ben" -c
+# With both recursive tiers enabled, identical definitions share one executor.
+sed -n '2,3p' "$fixture" > "$root/twins.ben"
+sed -n '2,3s/wpo-rec-fib/wpo-rec-twin/gp' "$fixture" >> "$root/twins.ben"
+echo '(assert (= 55 (wpo-rec-fib 10) (wpo-rec-twin 10)))' >> "$root/twins.ben"
+(BENDER_NATIVE_RECURSIVE=1 BENDER_WPO_RECURSIVE=1 compile twins "$root/twins.ben")
+test "$(grep -c 'WPO recursive numeric self-call' "$root/twins-native/native.c")" = 1
+if grep -E '^recursive-native [0-9]+ wpo-rec-(fib|twin)$' "$root/twins.log"; then
+    echo 'duplicate legacy recursive executor' >&2
+    exit 1
+fi
+"$root/twins"
 BENDER_WPO_RECURSIVE=0 compile off "$root/recursive.ben"
 BENDER_WPO_RECURSIVE=1 compile on "$root/recursive.ben"
 for name in native.c native-executors.txt native-continuations.txt; do

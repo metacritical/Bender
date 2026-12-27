@@ -142,7 +142,7 @@
   under outdir. Returns the emitted ids. The full tier is the default of
   --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out. Ids in
   `claimed` belong to a generated recursive executor and are skipped.`
-  [cout outdir &opt claimed recursive-ok]
+  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:
@@ -167,8 +167,9 @@
   (def captured-env (captured-module))
   (def captured-plans @{})
   (def private-plans @{})
+  (def raw-selected @{})
   (def private-kernels @{})
-  (when private-env
+  (when (if raw-module true private-env)
     (each kernel (or native-inline-kernels [])
       (put private-kernels (kernel :id) true)))
   (def emitted-descriptors @{})
@@ -204,6 +205,8 @@
                  (not (get ffi-alias-names (d :name))))
           (((private-env 'plan) :value) d) nil))
       (def private-eligible (if private-plan (private-plan :ok) false))
+      (def raw (if (get private-kernels id) nil
+                  (if (get ffi-alias-names (d :name)) nil (get raw-plans id))))
       (def captured-eligible (if captured-env (((captured-env 'pattern?) :value) d) false))
       (def part (if regions (((regions 'partition?) :value) d) nil))
       (def affine-eligible (if full-tier false
@@ -229,17 +232,20 @@
                " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
                " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
       (when (and picked (nil? ((get defs id) :name-duplicate)) (not (get (or claimed {}) id))
-                 (or loop-eligible leaf-eligible private-eligible captured-eligible))
+                 (or loop-eligible leaf-eligible private-eligible (if raw true captured-eligible)))
         (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
                   (map (fn [x] (if (loop-executor/primitive-constant? x)
                                 (tuple (type x) x)
                                 :opaque))
                        (or (d :constants) []))
                   (d :bytecode-words)])
-        (unless (get emitted-descriptors key)
+        (def signature (if raw (get-in raw [:contract :identity])))
+        (unless (if (get emitted-descriptors key) true (if signature (get raw-owners signature)))
           (put emitted-descriptors key true)
           (array/push executors id)
-          (when private-eligible (put private-plans id private-plan))
+          (if raw
+            (do (put raw-selected id raw) (put raw-owners signature id))
+            (when private-eligible (put private-plans id private-plan)))
           (when captured-eligible (put captured-plans id true))
           (put executor-keys id key)
           (print "native-executor " id " " (d :name) (if leaf-eligible " leaf" ""))))))
@@ -615,7 +621,7 @@
       (((unboxed 'plan) :value)
         cout defs (filter (fn [id]
                       (not (find identity [(get light-set id) (get captured-plans id)
-                                           (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
+                                           (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
                     executors)
         call-map
         (fn [id]
@@ -637,6 +643,8 @@
       (if (get light-set id) ""
       (if (get captured-plans id)
         (((captured-env 'emit) :value) id (info :d))
+      (if (get raw-selected id)
+        (((raw-module 'recursive-emit) :value) id (info :d) (get raw-selected id))
       (if (get private-plans id)
         (((private-env 'emit) :value) id (info :d) (get private-plans id))
       (if (get s4-ids id)
@@ -668,7 +676,7 @@
                               (if profile-index
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil))))))))))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))))))))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors

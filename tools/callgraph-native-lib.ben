@@ -400,7 +400,20 @@
                  (< recursive-ok-count 64))
         (put recursive-claims id true))
       (when (= :ok (r 0)) (++ recursive-ok-count))))
-  (def executors (emit-executors cout outdir recursive-claims recursive-ok))
+  # AI-authored: prefer verified self-calls, preserving pinned fib precedence.
+  (def raw-plans @{})
+  (def raw-owners @{})
+  (def raw-module (if fib-frame nil
+    (if (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
+      (if (= :aarch64 (os/arch)) (recursive-load "native-private-call.ben")))))
+  (when raw-module
+    (each id (range (length defs))
+      (def p (((raw-module 'recursive-plan) :value) ((defs id) :d)))
+      (when (p :ok)
+        (put raw-plans id p)
+        (put recursive-claims id nil)
+        (put recursive-ok id true))))
+  (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
   # loaded or emitted; docs/internals/native-recursive-executor-design.md).
@@ -415,6 +428,8 @@
             taken @{}
             seen @{}]
         (each id executors (put taken id true))
+        (eachp [id p] raw-plans
+          (when (get raw-owners (get-in p [:contract :identity])) (put taken id true)))
         (each id (range (length defs))
           (def d ((get defs id) :d))
           (def [tag plan] (recursive-plans id))

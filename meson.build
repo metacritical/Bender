@@ -753,6 +753,7 @@ install_data(
   'tools/bytecode-write-tags.ben',
   'tools/native-known-call.ben',
   'tools/native-known-lexical.ben',
+  'tools/native-private-recursive.ben', 'tools/bytecode-private-recursive-verify.ben',
   'tools/native-unboxed-calls.ben', 'tools/native-unboxed-leaf.ben',
   'tools/native-captured-state-wpo.ben',
   'tools/native-main-region.ben',
