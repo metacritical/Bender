@@ -362,7 +362,7 @@ cannot establish a WPO regression or identify the bottleneck.
   These targeted compiler measurements leave the full cross-language
   benchmark scheduled for final integration only.
 
-## Phase 9 — incremental development builds (active)
+## Phase 9 — incremental development builds (complete within documented limits)
 
 AI-authored worker changes based on `d80888128`, independently reviewed and
 tested before integration. All four worker trees were clean at handoff:
@@ -444,13 +444,13 @@ and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
 - [x] C: fresh-process regression for cold/warm, leaf/shared edits,
   stale evidence, changed options, corrupt entries and disabled reuse.
   Compare clean output, native execution, forced fallback and work counts.
-- [ ] D (user direction): generate [independent native C translation units](wpo-parallelization.md#phase-9-independent-native-c-translation-units)
+- [x] D (user direction): generate [independent native C translation units](wpo-parallelization.md#phase-9-independent-native-c-translation-units)
   under `BENDER_AOT_PARTITIONS=N`. Share declarations, give descriptors,
   registration and mutable state a single owner, and schedule the resulting
   objects with `BENDER_AOT_JOBS`. Verify actual concurrent compilation and
   selective reuse after edits. Preserve monolithic emission when disabled or
   unsafe. Textual inclusion of all bodies in one source does not qualify.
-- [ ] Coordinator: connect cache identities, reports, planner and manifests.
+- [x] Coordinator: connect cache identities, reports, planner and manifests.
   Validate one- and two-job paths, unchanged relink avoidance and PGO
   compatibility. Measure isolated rebuilds and run full correctness gates.
 
@@ -464,6 +464,27 @@ and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
   processes. Reuse compatible summaries and native objects; report exactly
   what was invalidated and why. Verify results against a clean build and
   exercise cache corruption, changed flags, compiler and profile identities.
+
+## Phase 10 — sealed compilation research gate (active)
+
+AI-authored plan based on the [sealed compilation requirements](wpo-stalin.md).
+Begin with a single module and no imports. Only the verified region may
+use the seal. Keep the default build and all unrelated guards unchanged.
+
+- [ ] A: derive a manifest of bindings, exports, imports and effects from a
+  restricted source grammar. Reject unknown forms, aliasing writes, callbacks,
+  macros outside the approved subset, dynamic loading, eval and foreign calls.
+  Never evaluate source to decide whether it is admissible.
+- [ ] B: identify one redundant hot guard in emitted portable C. Require
+  independent bytecode evidence for the precise operation, preserve recovery
+  PCs and test an ordinary guarded path alongside the sealed path.
+- [ ] Coordinator: bind source and bytecode checks to the actual emission,
+  reject unverifiable requests, install tools, and isolate cache decisions.
+  Exercise positive native work, guard counts, forced fallback, mutation and
+  refusal cases. Preserve GC roots, polls, fiber behavior and strict arithmetic.
+- [ ] Independently review and rerun worker tests. Qualify the integrated
+  compiler with disabled-mode golden comparisons, installed AOT, full suites
+  and compatibility checks. Defer runtime timing to the final panel.
 
 ## Implementation order
 
