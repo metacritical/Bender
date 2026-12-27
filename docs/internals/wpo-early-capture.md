@@ -2,6 +2,31 @@
 
 AI-authored Phase 11 and Phase 12A shadow compiler work under user direction.
 
+## Can another frontend target this IR?
+
+The graph is a candidate for the Phase 18 builder API. Phase 17 first
+specifies the executable bytecode that current admission and fallback rely
+on. The graph format below is internal and unversioned. A frontend can use
+`tools/wpo/early-verify.ben` to check graph structure today. Passing that
+check does not establish language semantics or authorize native execution.
+
+For example, represent two parameters and a subtraction as two `:param`
+definitions, `:sub` with those IDs in operand order, and a `:return` using
+the result. Unknown operands start at `:any`. Bender's subtraction may
+dispatch a method, throw or suspend. A frontend whose subtraction has
+different rules must specify the conversions and dispatch it needs.
+A numeric representation alone cannot establish equivalence.
+
+Before exposing a stable target, define a versioned operation and type
+contract, binding and import identities, exceptional and suspension edges,
+source locations and recovery state. Provide a builder and conformance
+tests comparing each frontend's reference execution with lowered code.
+The existing native leaf path still checks a Bender graph against its own
+compilation's bytecode and can resume only at entry. See the deferred
+[frontend roadmap](wpo-future-expansions.md).
+
+## Capturing a graph
+
 Give `compile` an environment with its own `:wpo-ssa` array to append a
 batch of records. Inherited and non-array settings are ignored. The compiler
 captures the sink at entry; changing the environment during expansion cannot
