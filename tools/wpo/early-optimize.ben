@@ -2,6 +2,7 @@
 (import ./early-inference :as inference)
 (import ./early-inline :as inline)
 (import ./early-fold :as fold)
+(import ./early-pair :as pair)
 (import ./early-budget :as budget)
 
 (defn- checked [result]
@@ -23,9 +24,14 @@
       (def expanded (checked (inline/rewrite batch initial (ranking :selected))))
       (def middle (checked (inference/analyze (expanded :batch))))
       (def folded (checked (fold/rewrite (expanded :batch) middle)))
-      (def final (folded :solution))
-      {:ok true :batch (folded :batch) :solution final :sites sites :ranking ranking
+      # Recovery operand IDs must survive every subsequent pass.
+      (def reduced (checked (pair/rewrite (folded :batch) (folded :solution))))
+      (def changed (pos? (reduced :count)))
+      (def final (if changed (checked (inference/analyze (reduced :batch))) (folded :solution)))
+      {:ok true :batch (reduced :batch) :solution final :sites sites :ranking ranking
+       :pairs (reduced :count) :recovery (reduced :recovery)
        :inlined (expanded :count) :folded (folded :folded) :removed (folded :removed)
-       :sizes [(size batch) (size (expanded :batch)) (size (folded :batch))]
-       :inference-work [(initial :work) (middle :work) (final :work)]})
+       :sizes [(size batch) (size (expanded :batch)) (size (folded :batch)) (size (reduced :batch))]
+       :inference-work [(initial :work) (middle :work) ((folded :solution) :work)
+                        (if changed (final :work) 0)]})
     ([why] {:ok false :reason (if (keyword? why) why :optimization-input)})))
