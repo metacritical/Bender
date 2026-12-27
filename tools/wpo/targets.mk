@@ -12,6 +12,11 @@ test-wpo-rebuild: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_scale.py --definitions 128 --density 4 --out "$$root/src"; \
 	$(PYTHON) -B bench/wpo_rebuild.py "$$root/src/main.ben" --out "$$root/reports"
 
+.PHONY: test-wpo-edit-timings
+test-wpo-edit-timings: $(NATIVE_TEST_RUNTIME)
+	WPO_CYCLE_TIMINGS=1 BENDER_AOT_JOBS=1 sh test/wpo-incremental-cycle.sh
+	WPO_CYCLE_TIMINGS=1 BENDER_AOT_JOBS=2 sh test/wpo-incremental-cycle.sh
+
 .PHONY: test-wpo-incremental-parts
 test-wpo-incremental-parts: $(NATIVE_TEST_RUNTIME)
 	sh test/wpo-incremental-parts.sh

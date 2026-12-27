@@ -394,17 +394,32 @@ at one output path. The script verifies scheduler and cache selection and
 does not launch the application. Cache checks and preprocessing are included
 in elapsed times. A cache hit can still be slower than a small clean build.
 
+The AI-authored `make test-wpo-edit-timings` uses the same prerequisites.
+Run separately from the large-build probe. It times fresh compiler processes
+with one and two jobs, excluding fixture edits, VM oracles and application
+execution. Compare `leaf` with `leaf-clean` and `shared` with `shared-clean`:
+each clean reference uses an empty cache with reuse enabled and must produce
+identical artifacts. The `cc_link_s` column includes dependency validation.
+Set `BENDER_AOT_TEST_ROOT` to an existing directory to retain `rebuild.tsv`
+and per-build logs. Each row is a single observation, with no speed threshold.
+
+After deferring partition eligibility checks to native emission (`974cdd56a`),
+the combined Phase 9 run passed 303 test files, 48 examples, 542 byte-identical
+golden cases against `d80888128`, Clojure compatibility and native partition,
+incremental and rebuild tests. The initial ten generated-name differences
+were resolved without normalizing the golden outputs.
+
 AI-authored implementation tasks under user direction. Opt in via
 `BENDER_WPO_INCREMENTAL=1`; keep caches under the user's local cache root
 and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
 
-- [ ] A: cache parameterized function summaries, validate code, capture
+- [x] A: cache parameterized function summaries, validate code, capture
   layout and dependencies, and import only summaries needed by consumers.
   Require real avoided analysis work and conservative misses.
-- [ ] B: reuse compiler objects through the AOT planner after validating
+- [x] B: reuse compiler objects through the AOT planner after validating
   compiler, flags, source, headers and dependencies. Publish atomically;
   preserve the previous executable on failure.
-- [ ] C: fresh-process regression for cold/warm, leaf/shared edits,
+- [x] C: fresh-process regression for cold/warm, leaf/shared edits,
   stale evidence, changed options, corrupt entries and disabled reuse.
   Compare clean output, native execution, forced fallback and work counts.
 - [ ] D (user direction): generate [independent native C translation units](wpo-parallelization.md#phase-9-independent-native-c-translation-units)

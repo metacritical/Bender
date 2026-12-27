@@ -39,6 +39,10 @@ export BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=1
 export BENDER_WPO_SCALAR=1 BENDER_WPO_PGO=0 BENDER_NATIVE_S1A=0 BENDER_NATIVE_S4=0
 unset BENDER_WPO_INCREMENTAL BENDER_AUTO_PGO BENDER_AUTO_PGO_ACTIVE BENDER_PROFILE
 unset BENDER_PROFILE_OUT BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION
+unset BENDER_WPO_TIMINGS BENDER_AOT_PARTITIONS
+if [ "${WPO_CYCLE_TIMINGS:-0}" = 1 ]; then
+    printf 'stage\tjobs\twall_s\tanalysis_emit_s\tcc_link_s\tcompiles\tlinks\n' > "$root/rebuild.tsv"
+fi
 
 cp -R test/fixtures/wpo-incremental-program "$root/program"
 src="$root/program/main.ben"
@@ -73,8 +77,20 @@ build() (
         export CC="$WPO_CYCLE_CC" BENDER_AOT_TASK_TRACE=1
     fi
     status=0
-    BENDER_AOT_JOBS="$jobs" "$bender" --aot "$src" --native --no-auto-pgo --no-jit \
-        -o "$out" "$@" > "$root/$stage/build.log" 2>&1 </dev/null || status=$?
+    set -- "$bender" --aot "$src" --native --no-auto-pgo --no-jit -o "$out" "$@"
+    if [ "${WPO_CYCLE_TIMINGS:-0}" = 1 ]; then
+        export BENDER_WPO_TIMINGS="$root/$stage/stages.tsv"
+        set -- python3 -I -c '
+import subprocess, sys, time
+start = time.monotonic()
+result = subprocess.run(sys.argv[2:])
+elapsed = time.monotonic() - start
+with open(sys.argv[1], "w") as f:
+    print(elapsed, file=f)
+sys.exit(result.returncode)
+' "$root/$stage/wall" "$@"
+    fi
+    BENDER_AOT_JOBS="$jobs" "$@" > "$root/$stage/build.log" 2>&1 </dev/null || status=$?
     if [ "$reuse" = 1 ]; then
         awk '/^aot-task-start / {
             if ($2 == "link") print "link"
@@ -82,6 +98,19 @@ build() (
         }' "$root/$stage/build.log" > "$WPO_CYCLE_CC_LOG"
     fi
     cp "$WPO_CYCLE_CC_LOG" "$root/$stage/cc.log"
+    if [ "$status" = 0 ] && [ "${WPO_CYCLE_TIMINGS:-0}" = 1 ]; then
+        awk -v stage="$stage" -v jobs="$jobs" -v wall="$(cat "$root/$stage/wall")" '
+            $1 == "callgraph.ben" { analysis += $2; a++ }
+            $1 == "cc-link" { cc += $2; c++ }
+            $1 == "compile" { compiles++ }
+            $1 == "link" { links++ }
+            END {
+                if (!a || !c) exit 1
+                printf "%s\t%d\t%.6f\t%.6f\t%.6f\t%d\t%d\n", stage, jobs, wall, analysis, cc, compiles, links
+            }
+        ' "$root/$stage/stages.tsv" "$root/$stage/cc.log" >> "$root/rebuild.tsv" ||
+            fail "$stage missing build timings"
+    fi
     return "$status"
 )
 
@@ -359,4 +388,5 @@ same_artifacts flags
 clean_reference flags
 
 disabled shared
+if [ "${WPO_CYCLE_TIMINGS:-0}" = 1 ]; then cat "$root/rebuild.tsv"; fi
 echo "WPO incremental cycle: cache validation, work avoidance, artifact identity and parity passed (jobs=$jobs)"
