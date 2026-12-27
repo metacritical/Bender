@@ -779,20 +779,44 @@ AI-authored task split for opt-in standalone leaves:
   Production defaults remain unchanged. The available integration history
   contains the 16.5 proposal; no 16.6–16.8 text was located for review.
 
-### Phase 16.5 — compilation units, explicit entry points and module initialisation (active)
+### Phase 16.5 — compilation units, explicit entry points and module initialisation (complete for explicit manifests)
 
 User-supplied numbering supersedes the earlier bootstrap proposal's number.
 AI-authored task split, separate from the pinned `24d35b3f5` benchmark:
 
-- [ ] A: compile each unit into a marshalled initializer without running
+- [x] A: compile each unit into a marshalled initializer without running
   its top-level code. Resolve explicitly declared imports and exports.
-- [ ] B: provide per-runtime initialization state, dependency ordering,
+- [x] B: provide per-runtime initialization state, dependency ordering,
   cycle and failure handling, GC roots and explicit entry invocation.
-- [ ] Coordinator: validate the unit graph, emit portable C descriptors
+- [x] Coordinator: validate the unit graph, emit portable C descriptors
   and an optional launcher, integrate tooling, test linked execution and
   confirm existing script and AOT defaults remain unchanged.
 
-### Phase 16.6 — relocatable objects, symbol visibility and static libraries (planned)
+  AI-authored branches `wpo/p165-compile` (`../bender-wpo-p165-compile`,
+  `1fd3049dd`) and `wpo/p165-runtime` (`../bender-wpo-p165-runtime`,
+  `3be9da50a`), base `69738b35e`, clean at handoff. Independent checks:
+  58 compiler, 13 graph and 6 emission assertions; GC-verified runtime
+  and linked diamond dependency passed `make test-wpo-units NATIVE_TEST_RUNTIME=`
+  using the existing default build. Rerun `make test-wpo-units` with the
+  project C99 toolchain. Full regression qualification follows the isolated
+  benchmark. The new driver is separate from ordinary script and AOT paths.
+
+  `build/bender tools/wpo/unit-build.ben test/fixtures/wpo-units/manifest.ben out.c`
+  reads one data manifest. Sources are relative to that manifest. Each import
+  is `[unit export local-alias]`; declaration order determines export slots.
+  `:entry [unit export]` receives command-line strings, excluding argv[0].
+  Omitting it emits a factory without `main`. Use trusted sources and images.
+  Each program instance owns its initialization state in one VM. Failed
+  initialization is sticky. The protected call API rejects suspension.
+
+### Phase 16.6 — relocatable objects, symbol visibility and static libraries (active)
+
+- [ ] A: emit separate portable C translation units for the initializer
+  images and a namespaced factory. Hide internal symbols and omit `main`.
+- [ ] B: build PIC objects and a static archive with a host toolchain.
+  Reject invalid inputs and stale members, publish only on success.
+- [ ] Coordinator: connect the manifest driver, test linking two archives
+  with one runtime, inspect symbols, verify relocation and document usage.
 
 ### Phase 16.7 — shared libraries, C ABI and header generation (planned)
 

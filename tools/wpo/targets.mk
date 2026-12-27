@@ -18,6 +18,23 @@ WPO_TOOLS+=tools/wpo/early-lower.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
+WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben
+WPO_TOOLS+=tools/wpo/unit-runtime.h tools/wpo/unit-runtime.c
+
+.PHONY: test-wpo-units
+test-wpo-units: $(NATIVE_TEST_RUNTIME)
+	mkdir -p build/wpo-units
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Itools/wpo $(LDFLAGS) tools/wpo/unit-runtime.c test/c/test-wpo-unit-runtime.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/wpo-units/runtime-test
+	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1 ./build/wpo-units/runtime-test
+	$(BENDER_TARGET) tools/wpo/unit-build.ben test/fixtures/wpo-units/manifest.ben build/wpo-units/app.c >build/wpo-units/compile.log
+	test ! -s build/wpo-units/compile.log
+	$(BENDER_TARGET) tools/wpo/unit-build.ben test/fixtures/wpo-units/library.ben build/wpo-units/lib.c
+	! grep -F 'int main(' build/wpo-units/lib.c
+	$(HOSTCC) $(BUILD_CFLAGS) -Itools/wpo -c build/wpo-units/lib.c -o build/wpo-units/lib.o
+	$(HOSTCC) $(BUILD_CFLAGS) -Itools/wpo $(LDFLAGS) build/wpo-units/app.c tools/wpo/unit-runtime.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/wpo-units/app
+	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/wpo-units/app sum >build/wpo-units/actual.txt
+	diff -u test/fixtures/wpo-units/expected.txt build/wpo-units/actual.txt
+	! ./build/wpo-units/app >build/wpo-units/bad-arity.txt 2>&1
 
 .PHONY: test-wpo-early-live test-wpo-early-tier
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)

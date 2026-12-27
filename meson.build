@@ -655,6 +655,12 @@ install_data(
   'tools/wpo/early-plan.ben',
   'tools/wpo/early-live.ben',
   'tools/wpo/early-tier.ben',
+  'tools/wpo/unit-compile.ben',
+  'tools/wpo/unit-graph.ben',
+  'tools/wpo/unit-emit.ben',
+  'tools/wpo/unit-build.ben',
+  'tools/wpo/unit-runtime.h',
+  'tools/wpo/unit-runtime.c',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
