@@ -1,6 +1,13 @@
 # AI-authored Phase 4 differential fixture. The named kernels let the runner
 # check the outer nest and both typed-vector strips independently.
 
+(defn wpo-read-nest [a key n m]
+  (var sum 0)
+  (for i 0 n
+    (for j 0 m
+      (+= sum (* (in a key) (get a 0)))))
+  sum)
+
 (defn wpo-numeric-nest [out rows cols scale bias]
   (var total 0.0)
   (var i 0)
@@ -58,6 +65,8 @@
 (def src (double-array [2 4 6 8 10]))
 
 (defn successful []
+  (observe :read-nest :dead @[2 3] @[2 3]
+           (fn [out] (wpo-read-nest out 1 3 4)))
   (observe :nest :dead @[4.5 12 22.5] @[7 7 7]
            (fn [out] (wpo-numeric-nest out 3 2 1.5 1.5)))
   (observe :changed-invariants :dead @[-6 -18.75] @[7 7]

@@ -45,7 +45,7 @@ compile() (
 )
 
 check_strips() {
-    for kernel in wpo-numeric-nest wpo-fixed-transfer wpo-fixed-store; do
+    for kernel in wpo-read-nest wpo-numeric-nest wpo-fixed-transfer wpo-fixed-store; do
         id=$(awk -v name="$kernel" '$2 == name && NF == 2 {print $1}' \
             "$image-native/native-executors.txt")
         # In a nest prove that the outermost strip ran, even if an inner
@@ -85,6 +85,15 @@ for mode in off bounds nest both; do
         fi
     done
     check_strips
+    case "$mode" in
+        nest|both)
+            grep -rFq 'nxls_nest_ready' "$image-native" ||
+                fail "$mode: missing nested scalar cache" ;;
+        *)
+            if grep -rFq 'nxls_nest_ready' "$image-native"; then
+                fail "$mode: unexpected nested scalar cache"
+            fi ;;
+    esac
     case "$mode" in
         bounds|both)
             grep -rFq '/* tvec bounds */' "$image-native" ||
