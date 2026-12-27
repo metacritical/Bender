@@ -1,0 +1,35 @@
+# AI-authored Phase 12. Analyze a fresh sink without retaining state across
+# compilations. No mutation of the source graphs or production compiler.
+(import ./early-worklist :as worklist)
+(import ./early-escape :as escape)
+
+(defn- refined-graphs [solution]
+  # Only refine numeric operands for the purpose of ruling out overloaded
+  # operators. Union, range and representation facts remain separate.
+  (def out @{})
+  (eachp [path graph] (solution :graphs)
+    (def rows @[])
+    (each row (graph :values)
+      (def fact ((solution :facts) [path (row :id)]))
+      (array/push rows
+        (if (and (= :number (fact :type)) (= :any (row :type)))
+          (assoc row :type :number) row)))
+    (put out path (assoc graph :values rows)))
+  out)
+
+(defn analyze
+  `Analyze one complete :wpo-ssa sink. Returns semantic :facts, alias and
+  materialization :values, function :effects and resolved :targets. A failed
+  stage publishes no partial facts. Refused bodies stay outside the graph.`
+  [batch &opt limit]
+  (def solved (worklist/infer batch limit))
+  (if-not (solved :ok)
+    solved
+    (do
+      (def escaped (escape/analyze (refined-graphs solved) (solved :targets)))
+      (if-not (escaped :ok)
+        escaped
+        {:ok true :facts (solved :facts) :targets (solved :targets)
+         :values (escaped :values) :effects (escaped :effects)
+         :refusals (filter |(get $ :refusal) batch)
+         :visits (solved :visits) :work (solved :work)}))))

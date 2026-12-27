@@ -1,0 +1,40 @@
+# AI-authored end-to-end tests from one compile per source revision.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inference :as inference)
+(start-suite)
+(defn capture [source]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile (parse source) env "inference.ben"))
+  (def sink (env :wpo-ssa))
+  (def result (inference/analyze sink))
+  (assert (result :ok) "analyze captured graph tree")
+  [thunk sink result])
+
+(each [source expected] [[`(do (def f (fn [x] (+ x x))) (f 3))` 6]
+                         [`(do (def f (fn [x] (* x x))) (f 3))` 9]]
+  (def [thunk sink result] (capture source))
+  (def site (find |(= :call ($ :op)) (get-in sink [0 :values])))
+  (def key [[] (site :id)])
+  (assert (= [0] ((result :targets) key)) "unique child path")
+  (assert (= :any (site :type)) "original graph untouched")
+  (assert (= :number (get-in result [:facts key :type])) "refine known call")
+  (assert (= expected (thunk) (get-in result [:facts key :literal])) "edited callee matches VM")
+  (assert (= :escapes (get-in result [:values key :escape])) "result visible to host")
+  (assert (get-in result [:values key :materialize]) "host-visible result materializes")
+  (assert (= :local (get-in result [:values [[] 0] :escape])) "direct closure stays local")
+  (assert (empty? (get-in result [:effects [0]])) "proven numeric operands exclude overloads")
+  (def exhausted (inference/analyze sink 1))
+  (assert (and (= :work-budget (exhausted :reason)) (nil? (exhausted :facts)))
+          "budget refusal exposes no candidate facts"))
+
+(def [callback graphs report] (capture `(fn [cb] (cb 42))`))
+(def literal (find |(= :const ($ :op)) (get-in graphs [1 :values])))
+(def argument [[0] (literal :id)])
+(assert (empty? (report :targets)) "callback unresolved")
+(assert (get-in report [:values argument :materialize]) "opaque callback exposes argument")
+(assert (= 42 (get-in report [:facts argument :literal])) "escape retains scalar fact")
+(each effect [:unknown :suspend]
+  (assert (index-of effect (get-in report [:effects [0]])) "conservative callback effect"))
+(assert (= 42 ((callback) identity)) "callback remains executable")
+(end-suite)
