@@ -107,7 +107,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 - [ ] A: extend guarded direct calls for known lexical closures, preserving actual closure identity, arity, poll and fallback contracts. Test generated C and runtime guards.
 - [ ] B: extend captured numeric state specialization through validated environment storage. Preserve write order and publish before every observable boundary. Test independent and shared environments.
-- [ ] C: differential execution of FASTA and closure fixtures, including fallback, mutation, interrupted execution and GC.
+- [x] C: `wpo/p5-parity` in `../bender-wpo-p5-parity`, `d9eaee7fa` → `7cacfd207`, clean and merged after independent rerun. On a native-executor host with a C compiler and Python 3, run `make test-wpo-closure-parity`. Ten fixture/mode combinations passed including FASTA N=1000, mutation, park/resume, GC and fallback. Repeat after A/B with feature-specific execution checks; the base ignores both switches.
 - [ ] Coordinator: connect opt-in switches and manifests, verify positive execution and disabled identity, review each branch and rerun combined correctness gates.
 
 ### Development build latency — Phase 9 acceptance criteria
