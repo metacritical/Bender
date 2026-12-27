@@ -698,6 +698,29 @@ AI-authored task split for the opt-in leaf backend:
 - [ ] Coordinator: bind admission and emission to one capture, execute the
   generated C against the VM, check fallback, install and measure scaling.
 
+  AI-authored Phase 8.5 scaling rerun at `945a5fd68`, macOS 26.6.2 arm64.
+  `make test-wpo-scale` passed five tests. Each row below is one fresh
+  `--aot --native --no-auto-pgo` build with the existing AOT driver.
+  These measurements exclude the experimental SSA leaf emitter and do
+  not establish a runtime speedup.
+
+  | Definitions | Call density | Wall seconds | Peak RSS (bytes) |
+  | ---: | ---: | ---: | ---: |
+  | 128 | 4 | 0.813 | 123535360 |
+  | 128 | 8 | 0.815 | 122814464 |
+  | 4096 | 8 | 19.857 | 1747140608 |
+
+  Reproduce after `make all` with fresh output directories:
+
+  ```sh
+  set -e
+  for spec in 128:4 128:8 4096:8; do
+    base=build/p15-scale-$spec
+    python3 -B bench/wpo_scale.py --out "$base" --definitions "${spec%:*}" --density "${spec#*:}"
+    python3 -B bench/wpo_compile.py "$base/main.ben" --out "$base-measure"
+  done
+  ```
+
 - [ ] Select boxed, unboxed and aggregate representations from verified facts. Emit portable C from structured IR without an LLVM dependency.
 - [ ] Verify actual native execution, allocation elimination and exact recovery on guard failure. Compare with VM and existing native paths; repeat the Phase 8.5 scaling checks.
 
