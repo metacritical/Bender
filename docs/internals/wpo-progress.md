@@ -203,8 +203,10 @@ cannot establish a WPO regression or identify the bottleneck.
     peak RSS 2,665,594,880 bytes). `diff -qr` on the two `app-native`
     directories found no differences. The 4.37× elapsed ratio includes
     differing contention and late tool loading; it is diagnostic only.
-  - [ ] F/G: investigate remaining S1 and executor emission costs on
-    `wpo/p85-cfa` and `wpo/p85-emit`, both based on `60de274af`.
+  - [x] F/G: from `60de274af`, `wpo/p85-cfa` (`../bender-wpo-p85-cfa`,
+    `ca199c2f8`) caches static call inputs while reading live analysis facts;
+    `wpo/p85-emit` (`../bender-wpo-p85-emit`, `a023bc9ba`) indexes dominator
+    membership. Both clean, 168 independent assertions passed, integrated at `e8a03c61e`.
 - [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
@@ -213,6 +215,14 @@ cannot establish a WPO regression or identify the bottleneck.
     `wpo/p85-jobs` `cf2b86f8f` → `5809ad673`, clean and merged after
     five tests. Run `make test-wpo-native-jobs` on a native host with
     Python 3 and a C compiler. The production CLI remains unchanged.
+  - [ ] **AOT compile planner (user requirement).** Schedule independent
+    jobs from a dependency graph. Prioritize expensive ready work, bound
+    concurrency and memory, and keep macro expansion and final linking ordered.
+    H: scheduler. I: object compilation and staged linking. J: identify safe
+    balanced native translation units. Preserve serial compilation for unsupported
+    inputs and small builds. Test deterministic output, failure cleanup and
+    actual overlap. Measure end-to-end wall time and peak memory at multiple
+    job counts before changing defaults.
 - [ ] **Gate Phase 9.** Document before/after clean-build times and work
   counts, verify generated-code identity for behavior-preserving changes,
   run differential and full correctness tests, and record remaining costs.
@@ -220,6 +230,10 @@ cannot establish a WPO regression or identify the bottleneck.
   benchmark scheduled for final integration only.
 
 ## Phase 9 — incremental development builds (planned)
+
+- Reuse the AOT planner: remove validated cache hits from the work queue,
+  schedule invalidated units and relink only when inputs change. Verify
+  identical dependency decisions with one and multiple workers.
 
 - Use the Phase 8.5 fixture and stage counters to measure rebuild latency
   separately from executable runtime. Keep the ordinary VM edit/run path available.
