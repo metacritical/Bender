@@ -2,6 +2,10 @@
 
 AI-authored prototype and smoke comparison under user direction.
 
+This Phase 8.5 experiment used one launcher and one native translation unit.
+For the Phase 9 emitter, shared header, independent object tasks and cache
+rules, see [independent native C translation units](wpo-parallelization.md#phase-9-independent-native-c-translation-units).
+
 The default `--aot --native` path generates the launcher and `native.c` in
 order, then passes both files to one C compiler-driver invocation. The probe
 runs the stock build once with a forwarding `CC` shim that records the real
