@@ -1,0 +1,4 @@
+# Edit the captured value without changing the function's bytecode. The
+# launcher must embed the new value; the emitted native bodies can be reused.
+(var factor 3)
+(defn leaf-value [i] (* i factor))

@@ -1,0 +1,1 @@
+(defn shared-value [i] (+ i 7))

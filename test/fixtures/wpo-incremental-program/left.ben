@@ -1,0 +1,9 @@
+# Only this branch depends on leaf; both branches depend on shared.
+(import ./leaf)
+(import ./shared)
+
+(defn wpo-cycle-left [n]
+  (var total 0)
+  (for i 0 n
+    (+= total (+ (leaf/leaf-value i) (shared/shared-value i))))
+  total)
