@@ -1,0 +1,86 @@
+# AI-authored shared-leaf cases for test/wpo-unboxed-parity.sh.
+(defn check [case-name expected actual]
+  (assert (deep= expected actual)
+          (string/format "%s: expected %q, got %q" case-name expected actual))
+  (printf "%s %q" case-name actual))
+
+(defn bits [x]
+  (string/join (map |(string/format "%02x" $) (buffer/push-float64 @"" :be x))))
+
+(defn wpo-shared-leaf [x y] (* x y))
+(defn wpo-shared-double [x y] (* (wpo-shared-leaf x y) 2))
+(defn wpo-shared-subtract [x y] (- (wpo-shared-leaf x y) y))
+
+(defn wpo-shared-repeat [n]
+  (var total 0)
+  (for i 0 n
+    (+= total (wpo-shared-double i 3))
+    (+= total (wpo-shared-subtract i 3)))
+  total)
+
+(check "repeated shared calls" 28200 (wpo-shared-repeat 80))
+
+# Report raw IEEE bits, including an observed signed zero and arithmetic
+# that overflows, underflows, or produces a NaN at the call boundary.
+(def negative-zero (/ -1 math/inf))
+(check "signed zero" "8000000000000000" (bits (wpo-shared-double negative-zero 2)))
+(check "round before subtracting" "3cb0000000000000"
+       (bits (wpo-shared-subtract 1.0000000000000002 1.0000000000000002)))
+(each [case-name x y] [[:rounding 9007199254740991 1.5]
+                      [:subnormal 1e-310 0.5]
+                      [:underflow -1e-310 1e-310]
+                      [:overflow 1e308 1e308]
+                      [:positive-infinity math/inf 2]
+                      [:negative-infinity (- math/inf) 2]
+                      [:invalid-product math/inf 0]
+                      [:nan-input math/nan 1]]
+  (printf "numeric %q %s %s" case-name (bits (wpo-shared-double x y))
+          (bits (wpo-shared-subtract x y))))
+
+(def callbacks @[])
+(def operand @{:* (fn [_ y] (array/push callbacks y) (gccollect) 11)})
+(check "overloaded multiplication" [22 8 @[3 3]]
+       [(wpo-shared-double operand 3) (wpo-shared-subtract operand 3) callbacks])
+
+(defn wpo-shared-error [] (wpo-shared-double :not-a-number 2))
+(def stopped (fiber/new wpo-shared-error :e))
+(def message (resume stopped))
+(assert (and (= :error (fiber/status stopped)) (string? message)))
+(def frames @[])
+(each frame (debug/stack stopped)
+  (def name (frame :name))
+  (when (or (= name "wpo-shared-leaf") (= name "wpo-shared-double"))
+    (array/push frames [name (frame :pc)])))
+(assert (deep= @["wpo-shared-leaf" "wpo-shared-double"] (map first frames)))
+(assert (all nat? (map last frames)))
+(printf "arithmetic error %q %q" message frames)
+
+(defn wpo-make-dispatch []
+  (var target wpo-shared-leaf)
+  (defn wpo-shared-dispatch [x y] (+ (target x y) 1))
+  (defn rebind [f] (set target f))
+  [wpo-shared-dispatch rebind])
+
+(def [dispatch rebind] (wpo-make-dispatch))
+(check "before rebind" 22 (dispatch 7 3))
+# The new closure, including its heap capture, is rooted through the
+# mutable binding. Calls at the same site must now execute the new body.
+(defn make-replacement [log]
+  (def bias @[100])
+  (fn wpo-replacement [x y]
+    (array/push log [x y])
+    (+ (bias 0) x y)))
+(def effects @[])
+(rebind (make-replacement effects))
+(gccollect)
+(check "rebound closure" [111 113 @[[7 3] [9 3]]]
+       [(dispatch 7 3) (dispatch 9 3) effects])
+(rebind wpo-shared-leaf)
+(check "restored leaf" 22 (dispatch 7 3))
+
+(def old-interval (gcinterval))
+(gcsetinterval 1)
+(gccollect)
+(check "shared calls under forced GC" 28200 (wpo-shared-repeat 80))
+(gcsetinterval old-interval)
+(print "WPO shared parity fixture passed")

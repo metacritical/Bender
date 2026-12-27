@@ -1,0 +1,67 @@
+# AI-authored recursion and interrupt cases for test/wpo-unboxed-parity.sh.
+(defn fib [n]
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+(defn tak [x y z]
+  (if (< y x)
+    (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y))
+    z))
+
+# A small mutually recursive Takeuchi graph exercises the same recursion
+# pattern as takr without depending on generated benchmark ports.
+(declare takr-peer)
+(defn takr [x y z]
+  (if (< y x)
+    (takr-peer (takr (- x 1) y z) (takr-peer (- y 1) z x) (takr (- z 1) x y))
+    z))
+(defn takr-peer [x y z]
+  (if (< y x)
+    (takr (takr-peer (- x 1) y z) (takr (- y 1) z x) (takr-peer (- z 1) x y))
+    z))
+
+(def results [(fib 0) (fib 1) (fib 10) (fib 16)
+              (tak 2 4 7) (tak 12 8 4) (tak 18 12 6)
+              (takr 2 4 7) (takr 12 8 4) (takr 18 12 6)])
+(assert (= [0 1 55 987 7 5 7 7 5 7] results))
+(printf "recursion %q" results)
+
+(def negative-zero (/ -1 math/inf))
+(def fp [(fib negative-zero) (fib (- math/inf)) (tak 2 4 negative-zero) (tak 2 4 math/nan)])
+(assert (= (- math/inf) (/ 1 (fp 0)) (fp 1) (/ 1 (fp 2))))
+(assert (nan? (fp 3)))
+(each x fp
+  (printf "recursive numeric %q" (string (buffer/push-float64 @"" :be x))))
+
+(defn check-interrupt [interrupt?]
+  (def supervisor (ev/chan 2))
+  (defn wpo-recursive-worker []
+    # Keep the initial fib call non-tail, and the heap value live across it.
+    (def retained @[17])
+    (+ (fib 18) (retained 0)))
+  (def victim (ev/go (fiber/new wpo-recursive-worker :ye) nil supervisor))
+  (var parked-in-fib false)
+  (ev/go (fn []
+    # The peer runs at a quantum boundary before the worker returns.
+    (set parked-in-fib (not (nil? (find |(= "fib" ($ :name)) (debug/stack victim)))))
+    (gccollect)
+    (when interrupt? (ev/interrupt victim :pause))))
+  (def [signal source] (ev/take supervisor))
+  (assert (and parked-in-fib (= source victim)))
+  (def result (fiber/last-value victim))
+  (if interrupt?
+    (do
+      (assert (and (= :yield signal) (= :pause result)))
+      (ev/cancel victim :stop)
+      (def [cancel-signal cancel-source] (ev/take supervisor))
+      (assert (and (= :error cancel-signal) (= victim cancel-source)
+                   (= :stop (fiber/last-value victim))))
+      (printf "recursive interrupt and cancel %q" [signal result cancel-signal :stop]))
+    (do
+      (assert (and (= :ok signal) (= :dead (fiber/status victim)) (= 2601 result)))
+      (printf "recursive quantum resumes after GC %q" [signal result]))))
+
+(ev/timeslice true)
+(ev/deadline 10 (fiber/current))
+(check-interrupt false)
+(check-interrupt true)
+(print "WPO recursive parity fixture passed")
