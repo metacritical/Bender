@@ -216,6 +216,19 @@ cannot establish a WPO regression or identify the bottleneck.
     17.178 s, C compile/link 125.884 s. Peak RSS increased from 2,333,605,888
     to 3,357,720,576 bytes. Investigate memory before increasing concurrency.
     These single observations do not measure PGO or planner speedups.
+  - [ ] **Investigate Trinexraft peak memory regression (user requirement,
+    Phase 8.5 gate).** Peak RSS rose from 2.17 GiB at `4348619c3` to
+    3.13 GiB at `e8a03c61e` (about 44%). Before raising concurrency:
+    - [ ] Repeat isolated clean serial builds with identical source, flags,
+      compiler and disabled PGO. Compare baseline, CFA caching alone,
+      dominator indexing alone and both changes. Record run-to-run variation.
+    - [ ] Attribute peaks by stage and process. Track live and retained CFA
+      tables, dominator buffers, generated C, GC and C compiler memory.
+      Report simultaneous process-tree RSS separately from `wait4` peak RSS.
+    - [ ] Test bounded storage or earlier release where justified. Add a
+      reproducible regression check and verify artifact identity and latency.
+    - [ ] Record before/after results, residual costs and a justified worker
+      memory budget. Validate it across job counts before enabling more jobs.
   - [ ] Measure profile discovery, compatibility validation, merging and replay
     separately with fresh, compatible and stale evidence. Evaluate independent
     compiler analysis and emission jobs alongside C compilation; preserve ordered
