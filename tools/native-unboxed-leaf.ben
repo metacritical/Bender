@@ -1,0 +1,81 @@
+# AI-authored Phase 6A. A deliberately small original-word verifier for
+# non-allocating numeric leaves. On the successful path each slot is a
+# binary64 value; there is no VM instruction left that can call out, poll,
+# inspect the frame, or raise an error. NAN signals refusal to the caller:
+# it replays the original Bender call rather than boxing that sentinel.
+(import ./native-tvec-decode :as decode)
+
+(def- binary {'add "+" 'addd "+" 'sub "-" 'subd "-"
+              'mul "*" 'muld "*" 'div "/" 'divd "/"})
+(def- immediate {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
+# NEEDSENV, VARARG, STRUCTARG, NAMEDARGS, and the runtime FFI alias bit.
+(def- nonleaf-flags 0x0D030000)
+
+(defn- finite? [x]
+  (and (number? x) (< (math/abs x) math/inf)))
+
+(defn verify [d]
+  (def words (d :bytecode-words))
+  (def argc (d :arity))
+  (def constants (get d :constants []))
+  (when (and words (<= 2 (length words) 48)
+             (<= 1 argc 4) (= argc (d :min-arity) (d :max-arity))
+             (<= argc (d :slotcount) 48)
+             (zero? (band (d :flags) nonleaf-flags))
+             (empty? (get d :environments [])) (empty? (get d :defs []))
+             (every? (map finite? constants)))
+    (try
+      (do
+        (def rows (map |(decode/decode d $) (range (length words))))
+        (def numeric @{})
+        (each slot (range argc) (put numeric slot true))
+        (eachp [pc row] rows
+          (def op (row :op))
+          (decode/check
+            (if (= pc (- (length rows) 1))
+              (= op 'ret)
+              (or (get binary op) (get immediate op)
+                  (get '{ldi true ldc true movn true movf true noop true} op)))
+            :unsupported-leaf-op)
+          (each slot (row :uses) (decode/check (numeric slot) :uninitialized-leaf-slot))
+          (each slot (row :defs) (put numeric slot true)))
+        rows)
+      ([_] nil))))
+
+(defn- slot-name [slot] (string "v" slot))
+
+(defn emit [out name d rows]
+  (def argc (d :arity))
+  (def params (map |(string "double " (slot-name $)) (range argc)))
+  (def temps (sort (distinct (filter |(>= $ argc) (mapcat |($ :defs) rows)))))
+  (out "/* AI-authored: shared checked numeric leaf. */")
+  (out "NX_WPO_UNBOXED_NOINLINE static double " name "(" (string/join params ", ") ") {")
+  (each v temps (out "  double " (slot-name v) ";"))
+  (each v (range argc) (out "  if (!isfinite(" (slot-name v) ")) return NAN;"))
+  (each row rows
+    (def op (row :op))
+    (def args (row :args))
+    (def dst (first (row :defs)))
+    (def lhs (first (row :uses)))
+    (def sym (or (get binary op) (get immediate op)))
+    (cond
+      sym
+      (do
+        (def rhs (if (get binary op) (slot-name ((row :uses) 1)) (string (args 2) ".0")))
+        (out "  {")
+        (when (= sym "/")
+          (out "    volatile double divisor = " rhs ";")
+          (out "    if (divisor == 0.0) return NAN;"))
+        # One binary64 rounding at each original opcode, even with excess
+        # precision or a compiler option that would otherwise contract.
+        (out "    volatile double rounded = " (slot-name lhs) " " sym " "
+             (if (= sym "/") "divisor" rhs) ";")
+        (out "    " (slot-name dst) " = rounded;")
+        (out "    if (!isfinite(" (slot-name dst) ")) return NAN;")
+        (out "  }"))
+      (= op 'ret) (out "  return " (slot-name lhs) ";")
+      (= op 'ldi) (out "  " (slot-name dst) " = " (string (args 1)) ".0;")
+      (= op 'ldc) (out "  " (slot-name dst) " = " (string/format "%#.17g" ((d :constants) (args 1))) ";")
+      (= op 'noop) nil
+      (out "  " (slot-name dst) " = " (slot-name lhs) ";")))
+  (out "}"))

@@ -1,0 +1,123 @@
+# AI-authored Phase 6A. Static edges only nominate a numeric leaf. Reuse
+# the existing executor/shape descriptor for the live identity proof and
+# intern the C body by that descriptor, across all eligible caller PCs.
+(import ./native-unboxed-leaf :as leaf)
+
+(defn- cname [rep] (string "nx_wpo_unboxed_" rep))
+(defn- descriptor [rep] (string "nx_" rep "_code"))
+
+(def- prelude ```
+#include <float.h>
+#include <fenv.h>
+#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__
+#error Shared numeric leaves require NaN/inf semantics
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+#define NX_WPO_UNBOXED_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define NX_WPO_UNBOXED_NOINLINE __declspec(noinline)
+#else
+#define NX_WPO_UNBOXED_NOINLINE
+#endif
+#ifdef BENDER_WPO_UNBOXED_PROBE
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_unboxed_hits[2];
+#define NX_WPO_UNBOXED_HIT(K) (++nx_wpo_unboxed_hits[K])
+static void __attribute__((destructor)) nx_wpo_unboxed_report(void) {
+  fprintf(stderr, "wpo-unboxed boxed=%" PRIu64 " strip=%" PRIu64 "\n",
+          nx_wpo_unboxed_hits[0], nx_wpo_unboxed_hits[1]);
+}
+#else
+#define NX_WPO_UNBOXED_HIT(K) ((void)0)
+#endif
+
+/* No frame growth, tracing, profiling, breakpoints or due GC. Because the
+ * proven leaf does not allocate or call, neither the VM's after-push check
+ * nor its after-pop check can collect when this guard passes. */
+static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
+                             const BenderNativeCode *code, int32_t argc) {
+  if (bender_native_force_deopt || !bender_checktype(callee, BENDER_FUNCTION))
+    return 0;
+  /* Use the ordinary native-C FP contract; additionally refuse excess
+   * precision and non-default rounding rather than specializing them. */
+  if (FLT_EVAL_METHOD != 0 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 ||
+      fegetround() != FE_TONEAREST)
+    return 0;
+  BenderFuncDef *def = bender_unwrap_function(callee)->def;
+  if (f->capacity - f->stackstart < code->slotcount + BENDER_FRAME_SIZE)
+    return 0;
+  if (!def->native_code && def->native_attach_gen != bender_native_registry_generation())
+    bender_native_try_attach(def);
+  return bender_native_inline_ok(f, callee, code, argc) && !bender_native_gc_due();
+}
+```)
+
+(defn plan [out defs callers call-map code-id]
+  (def bodies @{})
+  (def sites @{})
+  (def used @{})
+  (each id callers
+    (def d ((defs id) :d))
+    (each pc (sort (keys (get call-map id {})))
+      (when (< pc (- (length (d :bytecode)) 1))
+        (def op (((d :bytecode) pc) 0))
+        (def tid (get (call-map id) pc))
+        (def rep (if (number? tid) (code-id tid)))
+        (when (and rep (or (= 'call op) (= 'call1 op)))
+          (when (nil? (get bodies rep))
+            (def target ((defs rep) :d))
+            (def rows (leaf/verify target))
+            (put bodies rep (if rows {:d target :rows rows} false)))
+          (when-let [body (get bodies rep)]
+            (def argc ((body :d) :arity))
+            (when (or (= 'call op) (= argc 1))
+              (def per (get sites id @{}))
+              (put per pc {:fn (cname rep) :code (descriptor rep) :argc argc
+                           :d (body :d)})
+              (put used rep true)
+              (put sites id per)))))))
+  (unless (empty? sites)
+    (defn line [& xs] (buffer/push-string out #@xs "\n"))
+    (line prelude)
+    (each rep (sort (keys used))
+      (def body (bodies rep))
+      (line "static const BenderNativeCode " (descriptor rep) ";")
+      (leaf/emit line (cname rep) (body :d) (body :rows))))
+  sites)
+
+(defn boxed [sites]
+  (when sites
+    (fn [out pc dst argv fused]
+      (when-let [site (get sites pc)]
+        (def argc (site :argc))
+        (def args (map |(string "(" argv ")[" $ "]") (range argc)))
+        (def checked (map |(string "bender_checktype(" $ ", BENDER_NUMBER)") args))
+        (def doubles (map |(string "bender_unwrap_number(" $ ")") args))
+        (out "  /* WPO shared unboxed numeric call */")
+        (out "  if (nxargc_ == " (string argc)
+             (if fused " && f->stacktop < f->capacity" "")
+             " && " (string/join checked " && ")
+             " && bender_native_poll_room(1)"
+             " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
+        (out "    double nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
+        (out "    if (isfinite(nxur_)) {")
+        (out "      bender_native_poll_consume(1);")
+        (out "      s[" (string dst) "] = bender_wrap_number(nxur_);")
+        (out "      f->stacktop = f->stackstart;")
+        (out "      NX_RETIRE(" (string pc) ");")
+        (out "      NX_WPO_UNBOXED_HIT(0);")
+        (out "      goto L" (string (+ pc 1)) ";")
+        (out "    }")
+        (out "  }")
+        # In particular, a due GC check belongs in the real callee frame
+        # before its first opcode; do not fall through to a frame-eliding
+        # older helper on any refusal.
+        (out "  NX_BOUNDARY(" (string pc) "); }")
+        true))))
+
+(defn strip [sites prior]
+  (if (nil? sites) prior
+    {:resolve (fn [pc]
+                (if-let [site (get sites pc)]
+                  (merge site {:kind :unboxed})
+                  (if prior ((prior :resolve) pc))))
+     :data (fn [row] (if prior ((prior :data) row) false))}))

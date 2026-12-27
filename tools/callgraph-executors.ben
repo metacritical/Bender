@@ -607,6 +607,25 @@
   # AI-authored Phase 5A: light descriptors are defined above the callers.
   (def wpo-direct (if (= "1" (os/getenv "BENDER_WPO_DIRECT"))
                     ((((array-region-module "native-known-call.ben") 'direct-module) :value))))
+  (def unboxed
+    (if (= "1" (os/getenv "BENDER_WPO_UNBOXED"))
+      (array-region-module "native-unboxed-calls.ben")))
+  (def unboxed-sites
+    (if unboxed
+      (((unboxed 'plan) :value)
+        cout defs (filter (fn [id]
+                      (not (find identity [(get light-set id) (get captured-plans id)
+                                           (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
+                    executors)
+        call-map
+        (fn [id]
+          (def light (get (light-plan :rep) id))
+          (def body (if helper-plan (get (helper-plan :bodies) id)))
+          (cond
+            (get light-set light) light
+            body (body :code-id)
+            (get executor-keys id) id
+            (get s1a-shape id) id)))))
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
@@ -627,17 +646,22 @@
           ((helper-fn 'emit-shape) id (info :d))
           (s1a-emit-shape id (info :d)))
         (with-dyns [:native-linked-fill-site
-                    (if fusion-site?
-                      (((format-fusion 'combined) :value)
-                        (if fill-site? ((fill 'emit-site) :value)))
-                      (if fill-site? ((fill 'emit-site) :value)))
-                    :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
+                     (if fusion-site?
+                       (((format-fusion 'combined) :value)
+                         (if fill-site? ((fill 'emit-site) :value)))
+                       (if fill-site? ((fill 'emit-site) :value)))
+                     :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
                     :native-call-targets (vm-call-targets id ffi-alias-names)
+                    :native-wpo-unboxed (if unboxed
+                      (((unboxed 'boxed) :value) (get unboxed-sites id)))
                     :native-wpo-direct (if wpo-direct
                       (((wpo-direct 'bind) :value) (info :d) (get call-map id) defs (light-plan :rep) light-set))
                     :native-records records-used
                     :native-record-sst record-sst
-                    :native-strip-calls (if strip-resolver (strip-resolver id) nil)]
+                    :native-strip-calls (if unboxed
+                      (((unboxed 'strip) :value) (get unboxed-sites id)
+                        (if strip-resolver (strip-resolver id)))
+                      (if strip-resolver (strip-resolver id) nil))]
           (loop-executor/emit id (info :d)
                             (get cont-by-key (get executor-keys id))
                             (if bucket (fold-receivers bucket)
