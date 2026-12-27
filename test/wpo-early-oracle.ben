@@ -1,0 +1,68 @@
+# AI-authored independent evaluation of the strict numeric shadow subset.
+# Never invoke captured functions or user methods. Unsupported values and
+# control paths are errors, never assumed to have the expected result.
+(import ../tools/wpo/early-verify :as verifier)
+
+(defn run [batch entry-path arguments]
+  (def graphs @{})
+  (each graph batch
+    (unless (graph :refusal)
+      (assert ((verifier/verify graph) :ok) "invalid shadow graph")
+      (assert (nil? (graphs (graph :path))) "duplicate path")
+      (put graphs (graph :path) graph)))
+  (var fuel 32768)
+  (def counts @{})
+  (defn execute [path params depth]
+    (assert (< depth 32) "oracle recursion limit")
+    (def graph (graphs path))
+    (assert graph "missing graph")
+    (def rows (graph :values))
+    (assert (= (length params) (length (filter |(= :param ($ :op)) rows))) "arity")
+    (def slots (array/new-filled (length rows) nil))
+    (var block 0)
+    (var pred nil)
+    (var returned false)
+    (var result nil)
+    (while (not returned)
+      (-= fuel (+ 1 (length rows)))
+      (assert (>= fuel 0) "oracle work limit")
+      (def successors (get-in graph [:blocks block :succ]))
+      (var destination nil)
+      (def previous (array/slice slots))
+      (each v rows
+        (when (= block (v :block))
+          (def op (v :op))
+          (def ids (v :args))
+          (def args (map |(slots $) ids))
+          (def value
+            (case op
+              :param (params (v :index))
+              :const (v :literal)
+              :closure {:child (v :child-path)}
+              :bind (first args)
+              :read (first args)
+              :move (first args)
+              :phi (previous (ids (index-of pred (v :preds))))
+              :jump (set destination (first successors))
+              :branch (set destination (successors (if (first args) 0 1)))
+              :return (do (set returned true) (set result (get args 0)))
+              :call (do
+                      (def key [path (v :id)])
+                      (put counts key (inc (get counts key 0)))
+                      (assert (struct? (first args)) "opaque callee")
+                      (execute ((first args) :child) (array/slice args 1) (inc depth)))
+              (do
+                (def [x y] args)
+                (assert (and (= :number (type x)) (= :number (type y))
+                             (not (abstract? x)) (not (abstract? y))) "non-numeric operand")
+                (case op
+                  :add (+ x y) :sub (- x y) :mul (* x y) :div (/ x y)
+                  :lt (< x y) :eq (= x y) (error "unsupported oracle operation")))))
+          (put slots (v :id) value)))
+      (unless returned
+        (assert destination "missing explicit transfer")
+        (set pred block)
+        (set block destination)))
+    result)
+  (def result (execute entry-path arguments 0))
+  {:result result :counts (table/to-struct counts)})

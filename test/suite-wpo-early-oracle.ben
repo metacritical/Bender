@@ -1,0 +1,18 @@
+# AI-authored VM differential checks for the test-only shadow evaluator.
+(import ./helper :prefix "" :exit true)
+(import ./wpo-early-oracle :as oracle)
+(start-suite)
+(defn capture [text]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  [(compile (parse text) env "oracle.ben") (env :wpo-ssa)])
+(def [leaf graphs] (capture `(do (def f (fn [x] (* x x))) (+ (f 2) (f 3)))`))
+(def actual (oracle/run graphs [] []))
+(assert (= (leaf) 13 (actual :result)) "two lexical calls")
+(assert (= 2 (length (actual :counts))) "two distinct sites observed")
+(def [branch branch-graphs] (capture `(fn [x] (if (< x 0) (- 0 x) (+ x 1)))`))
+(each x [-9 0 3.5]
+  (assert (= ((branch) x) ((oracle/run branch-graphs [0] [x]) :result)) "select correct phi input"))
+(assert-error "reject arity mismatch" (oracle/run branch-graphs [0] []))
+(assert-error "no method dispatch" (oracle/run branch-graphs [0] [:opaque]))
+(end-suite)
