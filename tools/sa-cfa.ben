@@ -28,6 +28,8 @@
 (def- sa-rettop @{})
 (def- sa-box @{:changed false :rounds 0 :incomplete false :steps 0})
 (def- sa-parent @{})
+(def- sa-keys @[])     # defid -> {slot -> diagnostic string}
+(def- sa-pc-data @[])  # defid -> {pc -> call plan or allocation's incoming args}
 (var- sa-done false)
 
 # Core callees whose returns are known non-callable: infer.ben pure-calls
@@ -69,7 +71,19 @@
     'ltim true 'gtim true 'neq true 'neqim true 'ltu true 'gtu true
     'cmp true 'addd true 'subd true 'muld true 'divd true})
 
-(defn- sa-key [d s] (string d ":" s))
+(defn- sa-def-cache [cache id]
+  (or (get cache id)
+      (let [entries @{}] (put cache id entries) entries)))
+
+(defn- sa-key [d s]
+  # Keep the original keys (including their table iteration order in reports),
+  # but format a def/slot pair only on its first use. Wide slots stay sparse.
+  (let [entries (sa-def-cache sa-keys d)]
+    (or (get entries s)
+        (let [key (string d ":" s)]
+          (put entries s key)
+          (put sa-box :key-builds (+ 1 (get sa-box :key-builds 0)))
+          key))))
 
 (defn- sa-add [m key obj]
   (let [s (get m key)]
@@ -173,134 +187,156 @@
           (get load-ops op) (sa-pending-from d (- j 1) (+ scanned 1) acc)
           true :spread)))))
 
-(defn- sa-bind [caller tid args]
-  # bind arg slot sets (in caller) into tid's params; args may be :spread,
-  # a list of slots, a list containing nil markers (immediate), or a set
-  # table (single computed arg set, callk)
+(defn- sa-pending [d pc]
+  (put sa-box :pending-scans (+ 1 (get sa-box :pending-scans 0)))
+  (sa-pending-from d (- pc 1) 0 @[]))
+
+(defn- sa-bind [caller tid actuals]
+  # actuals is :spread or an indexed list of slots, nil (immediate), or
+  # computed sets (callk). Bind parameters in argument order.
   (when (number? tid)
     (let [arity (or (((defs tid) :d) :arity) 0)]
-      (if (= args :spread)
-        (let [i @[0]]
-          (while (< (i 0) arity)
-            (sa-topify sa-top (sa-key tid (i 0)))
-            (put i 0 (+ (i 0) 1))))
-        (let [i @[0]]
-          (each a args
-            (when (and a (< (i 0) arity))
-              (if (dictionary? a)
-                (sa-union sa-sets (sa-key tid (i 0)) a)
-                (if (get sa-top (sa-key caller a))
-                  (sa-topify sa-top (sa-key tid (i 0)))
-                  (do (sa-union sa-sets (sa-key tid (i 0)) (sa-slotset caller a))
-                      (sa-union sa-sites (sa-key tid (i 0)) (sa-sites-of caller a)))))
-            (put i 0 (+ (i 0) 1)))))))))
+      (if (= actuals :spread)
+        # Once globally TOP, parameters still receive sets and sites below,
+        # but marking them TOP again cannot change the fixed-point round.
+        (unless (sa-box :parameter-sweeps)
+          (put sa-box :spread-parameters (+ arity (get sa-box :spread-parameters 0)))
+          (for i 0 arity (sa-topify sa-top (sa-key tid i))))
+        (for i 0 (min arity (length actuals))
+          (let [a (actuals i)]
+            (cond
+              (dictionary? a) (sa-union sa-sets (sa-key tid i) a)
+              a (let [src (sa-key caller a)]
+                  (if (get sa-top src)
+                    (unless (sa-box :parameter-sweeps)
+                      (sa-topify sa-top (sa-key tid i)))
+                    (let [objects (get sa-sets src) sites (get sa-sites src)]
+                      (when (or objects sites)
+                        (let [dst (sa-key tid i)]
+                          (sa-union sa-sets dst objects)
+                          (sa-union sa-sites dst sites))))))
+              true nil)))))))
 
-(defn- sa-dest-of [ins]
+(defn- sa-dest-of [ins op]
   # slot written by ins (value semantics), or nil
-  (let [op (bc-compat/canonical-op (ins 0))]
-    (cond
-      (= op 'movf) (ins 2)
-      (get sa-data-ops op) (ins 1)
-      (or (= op 'call) (= op 'callk) (= op 'calli) (= op 'call1)
-          (= op 'tcall) (= op 'put) (= op 'puti) (= op 'putin)
-          (= op 'setu) (= op 'push) (= op 'push2) (= op 'push3)
-          (= op 'pusha) (= op 'ret) (= op 'retn))
-      (when (or (= op 'call) (= op 'callk) (= op 'calli) (= op 'call1)) (ins 1))
-      (get sa-dst-ops op) (ins (get sa-dst-ops op))
-      true (when (or (= op 'geti) (= op 'res) (= op 'cncl) (= op 'next)
-                     (= op 'sig) (= op 'prop)) (ins 1)))))
+  (cond
+    (= op 'movf) (ins 2)
+    (get sa-data-ops op) (ins 1)
+    (or (= op 'call) (= op 'callk) (= op 'calli) (= op 'call1)
+        (= op 'tcall) (= op 'put) (= op 'puti) (= op 'putin)
+        (= op 'setu) (= op 'push) (= op 'push2) (= op 'push3)
+        (= op 'pusha) (= op 'ret) (= op 'retn))
+    (when (or (= op 'call) (= op 'callk) (= op 'calli) (= op 'call1)) (ins 1))
+    (get sa-dst-ops op) (ins (get sa-dst-ops op))
+    true (when (or (= op 'geti) (= op 'res) (= op 'cncl) (= op 'next)
+                   (= op 'sig) (= op 'prop)) (ins 1))))
 
-(defn- sa-writer-value [id d pc slot]
-  # may-values of slot flowing into pc: nearest straight-line writer's value
-  # set (nil = proven non-callable), or :summary (fall back to the
-  # flow-insensitive slot summary at flow stops / call-written slots /
-  # scan exhaustion -- sound overapprox).
-  (let [code (or (d :bytecode) @[]) j @[(- pc 1)] res @[:summary]]
-    (while (and (>= (j 0) 0) (> (j 0) (- pc 41)) (= (res 0) :summary))
-      (let [ins (code (j 0)) op (bc-compat/canonical-op (ins 0))]
-        (cond
-          (get flow-stop-ops op) nil
-          (= (sa-dest-of ins) slot)
-          (put res 0
+(defn- sa-writer-plan [id d pc slot]
+  # Keep the existing 40-instruction lookback, including skipping flow
+  # stops and writers that yield :summary. Cache only the search result:
+  # a dynamic writer names its live value table, TOP table (if any), and key.
+  (put sa-box :writer-scans (+ 1 (get sa-box :writer-scans 0)))
+  (let [code (d :bytecode)]
+    (var j (- pc 1))
+    (var writer :summary)
+    (while (and (>= j 0) (> j (- pc 41)) (= writer :summary))
+      (let [ins (code j) op (bc-compat/canonical-op (ins 0))]
+        (when (and (not (get flow-stop-ops op)) (= (sa-dest-of ins op) slot))
+          (set writer
             (cond
               (= op 'ldc) (sa-const-objs id d (ins 2))
-              (= op 'clo) (let [cid2 (child-at id (ins 2))]
-                            (if cid2 @{(string "def:" cid2) true} :summary))
+              (= op 'clo) (let [cid (child-at id (ins 2))]
+                            (if cid @{(string "def:" cid) true} :summary))
               (= op 'lds) @{(string "def:" id) true}
-              (= op 'ldu) (let [ck (sa-cell-key id (ins 2) (ins 3))]
-                            (if (get sa-celltop ck) :top (or (get sa-cells ck) @{})))
-              (= op 'movn) (or (sa-slotset id (ins 2)) @{})
-              (= op 'movf) (or (sa-slotset id (ins 1)) @{})
-              (get sa-data-ops op) @{}
+              (= op 'ldu) [sa-cells sa-celltop (sa-cell-key id (ins 2) (ins 3))]
+              (= op 'movn) [sa-sets nil (sa-key id (ins 2))]
+              (= op 'movf) [sa-sets nil (sa-key id (ins 1))]
+              (get sa-data-ops op) nil
               (or (= op 'mkarr) (= op 'mktup) (= op 'mktab) (= op 'mkbuf)
-                  (= op 'mkstu) (= op 'mkbtp) (= op 'mkscr)) @{}
-              true :summary))
-          true nil))
-      (put j 0 (- (j 0) 1)))
-    (res 0)))
+                  (= op 'mkstu) (= op 'mkbtp) (= op 'mkscr)) nil
+              true :summary))))
+      (-- j))
+    writer))
 
-(defn- sa-site-targets [id pc ins cmap]
+(defn- sa-call-plan [id d pc ins]
+  # The walk and bytecode are fixed for S1. Leave lattice reads and every
+  # transfer in the original scan order; only memoize static site inputs.
+  (let [cache (sa-def-cache sa-pc-data id)]
+    (or (get cache pc)
+        (let [sop (ins 0)
+              op (if (get call-superops sop) 'call sop)
+              callee (ins (if (= op 'call) 2 1))
+              actuals (cond
+                        (= sop 'callk) (let [o (sa-const-objs id d (ins 3))]
+                                         (if (= o :top) :spread [o]))
+                        (= sop 'calli) [nil]
+                        (= sop 'call1) [(ins 3)]
+                        true (sa-pending d pc))
+              wid (get (get call-map id) pc)
+              cn (get (get core-call-map id) pc)
+              en (get (get extern-call-map id) pc)
+              plan {:op op :dest (when (= op 'call) (sa-key id (ins 1)))
+                    :callee (sa-key id callee) :args actuals
+                    :walk (when (number? wid) (string "def:" wid))
+                    :core (when cn (string "core:" cn))
+                    :extern (when en (string "ext:" en))
+                    :writer (sa-writer-plan id d pc callee)}]
+          (put cache pc plan)
+          plan))))
+
+(defn- sa-site-targets [plan]
   # {:set <set> :top <bool>} effective may-targets at a call site: nearest
   # writer refined set when available, else the slot summary; walk/core/
   # extern singletons unioned in (walk subset S1 by construction).
-  (let [sop (ins 0)
-        sup (get call-superops sop)
-        norm (if sup ['call (ins 1) (ins 2)] ins)
-        op (bc-compat/canonical-op (norm 0))
-        callee (if (= op 'call) (norm 2) (norm 1))
+  (let [callee (plan :callee)
         set @{}
-        wv (sa-writer-value id ((defs id) :d) pc callee)]
+        writer (plan :writer)
+        wv (if (tuple? writer)
+             (if (and (writer 1) (get (writer 1) (writer 2))) :top
+               (get (writer 0) (writer 2)))
+             writer)]
     (cond (= wv :summary)
-          (when (sa-slotset id callee)
-            (eachp [o v] (sa-slotset id callee) (put set o true)))
+          (when-let [objects (get sa-sets callee)]
+            (eachk o objects (put set o true)))
           (= wv :top) nil
-          wv (eachp [o v] wv (put set o true))
+          wv (eachk o wv (put set o true))
           true nil)
     # call-shaped access ((xs i) ...): callee slot holds a container, so
     # targets are its element callables (elemtop site => TOP)
-    (let [et @[false] sites (sa-sites-of id callee)]
+    (let [sites (get sa-sites callee)]
+      (var et false)
       (when (and (empty? set) sites (not (= wv :top)))
-        (eachp [s v] sites
-          (when (get sa-elem s) (eachp [o2 v2] (get sa-elem s) (put set o2 true)))
-          (when (get sa-elemtop s) (put et 0 true))))
-      (let [wid (get cmap pc)]
-        (when (number? wid) (put set (string "def:" wid) true))
-      (let [cn (get (get core-call-map id) pc)]
-        (when cn (put set (string "core:" cn) true))
-        (let [en (get (get extern-call-map id) pc)]
-          (when en (put set (string "ext:" en) true))
-          {:set set :top (or (= wv :top)
-                             (and (= wv :summary) (get sa-top (sa-key id callee)))
-                             (et 0))}))))))
+        (eachk s sites
+          (when-let [objects (get sa-elem s)] (eachk o objects (put set o true)))
+          (when (get sa-elemtop s) (set et true))))
+      (when-let [o (plan :walk)] (put set o true))
+      (when-let [o (plan :core)] (put set o true))
+      (when-let [o (plan :extern)] (put set o true))
+      {:set set :top (or (= wv :top)
+                         (and (= wv :summary) (get sa-top callee))
+                         et)})))
 
-(defn- sa-call [id d pc ins cmap]
-  (let [sop (ins 0)
-        sup (get call-superops sop)
-        norm (if sup ['call (ins 1) (ins 2)] ins)
-        op (bc-compat/canonical-op (norm 0))
-        dest (when (= op 'call) (norm 1))
-        tg (sa-site-targets id pc ins cmap)
+(defn- sa-call [id d pc ins]
+  (let [plan (sa-call-plan id d pc ins)
+        op (plan :op)
+        dest (plan :dest)
+        tg (sa-site-targets plan)
         set (tg :set)
-        args (cond
-               (= sop 'callk) (let [o (sa-const-objs id d (ins 3))]
-                                (if (= o :top) :spread [o]))
-               (= sop 'calli) [nil]
-               (= sop 'call1) [(ins 3)]
-               true (sa-pending-from d (- pc 1) 0 @[]))]
+        actuals (plan :args)]
     (cond
       # record/define core contract: constructor object per define site
       (and (= 1 (length set)) (get set "core:record/define"))
-      (when dest (sa-add sa-sets (sa-key id dest) (string "ctor:" id ":" pc)))
+      (when dest (sa-add sa-sets dest (string "ctor:" id ":" pc)))
       # core constructors: allocation site for element-flow reads
       (and (= 1 (length set))
            (some (fn [o] (get sa-ctors (string/slice o 5))) (keys set)))
-      (when dest (sa-add sa-sites (sa-key id dest) (string "site:core:" id ":" pc)))
+      (when dest (sa-add sa-sites dest (string "site:core:" id ":" pc)))
       # record ctor call: instance allocation site for element reads
       (and (= 1 (length set)) (some (fn [o] (string/find "ctor:" o)) (keys set)))
-      (when dest (sa-add sa-sites (sa-key id dest) (string "site:ctor:" id ":" pc)))
+      (when dest (sa-add sa-sites dest (string "site:ctor:" id ":" pc)))
       # fiber/new contract: fiber object per site (flows are TOP, C1)
       (and (= 1 (length set)) (get set "core:fiber/new"))
-      (when dest (sa-add sa-sets (sa-key id dest) (string "fiber:" id ":" pc)))
+      (when dest (sa-add sa-sets dest (string "fiber:" id ":" pc)))
       # pure core calls: known non-callable returns
       (and (= 1 (length set)) (some (fn [o] (get sa-pure-nocall (string/slice o 5))) (keys set)))
       nil
@@ -308,35 +344,33 @@
       (do
         (eachp [o v] set
           (when (string/find "def:" o)
-            (sa-bind id (scan-number (string/slice o 4)) args))
+            (sa-bind id (scan-number (string/slice o 4)) actuals))
           (when dest
             (cond
               (string/find "def:" o)
               (let [tid (scan-number (string/slice o 4))]
-                (sa-union sa-sets (sa-key id dest) (get sa-retsets tid))
-                (when (get sa-rettop tid) (sa-topify sa-top (sa-key id dest))))
+                (sa-union sa-sets dest (get sa-retsets tid))
+                (when (get sa-rettop tid) (sa-topify sa-top dest)))
               (string/find "core:" o)
               (unless (get sa-pure-nocall (string/slice o 5))
-                (sa-topify sa-top (sa-key id dest)))
+                (sa-topify sa-top dest))
               (string/find "ext:" o)
               (unless (get sa-pure-nocall (string/slice o 4))
-                (sa-topify sa-top (sa-key id dest)))
+                (sa-topify sa-top dest))
               true nil)))
         (when (tg :top)
-          (when dest (sa-topify sa-top (sa-key id dest)))
+          (when dest (sa-topify sa-top dest))
           # sound phase-1 rule: an unknown callee may be any def, so every
           # def's params are TOP (design 4.3); arg slots escape (overapprox)
           # AI-authored: defs are fixed during S1 and TOP is monotone.
           # Preserve the first sweep's exact position and every site's escapes.
           (unless (sa-box :parameter-sweeps)
             (each did (range (length defs))
-              (let [arity (or (((defs did) :d) :arity) 0) i @[0]]
-                (while (< (i 0) arity)
-                  (sa-topify sa-top (sa-key did (i 0)))
-                  (put i 0 (+ (i 0) 1)))))
+              (let [arity (or (((defs did) :d) :arity) 0)]
+                (for i 0 arity (sa-topify sa-top (sa-key did i)))))
             (put sa-box :parameter-sweeps (+ 1 (get sa-box :parameter-sweeps 0))))
-          (when (indexed? args)
-            (each a args (when (number? a) (sa-topify sa-top (sa-key id a))))))
+          (when (indexed? actuals)
+            (each a actuals (when (number? a) (sa-topify sa-top (sa-key id a))))))
         (when (= op 'tcall)
           (eachp [o v] set
             (when (string/find "def:" o)
@@ -361,7 +395,7 @@
         (sa-union sa-sets (sa-key did dest) (get sa-elem s))
         (when (get sa-elemtop s) (sa-topify sa-top (sa-key did dest)))))))
 
-(defn- sa-ins [id d pc ins cmap]
+(defn- sa-ins [id d pc ins]
   (let [op (bc-compat/canonical-op (ins 0))]
     (cond
       (= op 'ldc)
@@ -401,7 +435,9 @@
       (or (= op 'mkarr) (= op 'mktup) (= op 'mktab))
       (do (def site (string "site:" id ":" pc))
           (sa-add sa-sites (sa-key id (ins 1)) site)
-          (let [pend (sa-pending-from d (- pc 1) 0 @[])]
+          (let [cache (sa-def-cache sa-pc-data id)
+                pend (or (get cache pc)
+                         (let [p (sa-pending d pc)] (put cache pc p) p))]
             (if (= pend :spread)
               (sa-topify sa-elemtop site)
               (each s pend
@@ -415,7 +451,7 @@
       (or (= op 'get) (= op 'geti) (= op 'in) (= op 'inim))
       (sa-elem-read id (ins 2) (ins 1))
       (or (= op 'call) (= op 'tcall) (= op 'callk) (= op 'calli) (= op 'call1))
-      (sa-call id d pc ins cmap)
+      (sa-call id d pc ins)
       (= op 'ret)
       (do (sa-union sa-retsets id (sa-slotset id (ins 1)))
           (when (get sa-top (sa-key id (ins 1))) (sa-topify sa-rettop id)))
@@ -428,9 +464,9 @@
       true nil)))
 
 (defn- sa-scan [id]
-  (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
+  (let [d ((defs id) :d)]
     (put sa-box :steps (+ (get sa-box :steps) (length (or (d :bytecode) @[]))))
-    (eachp [pc ins] (or (d :bytecode) @[]) (sa-ins id d pc ins cmap))))
+    (eachp [pc ins] (or (d :bytecode) @[]) (sa-ins id d pc ins))))
 
 (defn- sa-iterate [n]
   (put sa-box :changed false)
@@ -445,12 +481,12 @@
 (defn- sa-compute-singletons []
   (var id 0)
   (while (< id (length defs))
-    (let [d ((defs id) :d) cmap (or (get call-map id) @{}) tbl @{}]
+    (let [d ((defs id) :d) tbl @{}]
       (eachp [pc ins] (or (d :bytecode) @[])
         (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
                   (= (bc-compat/canonical-op (ins 0)) 'tcall)
                   (get call-superops (ins 0)))
-          (let [tg (sa-site-targets id pc ins cmap)]
+          (let [tg (sa-site-targets (sa-call-plan id d pc ins))]
             (when (and (not (tg :top)) (= 1 (length (tg :set))))
               (let [o (first (keys (tg :set)))]
                 (when (string/find "def:" o)
@@ -528,7 +564,7 @@
           (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
                     (= (bc-compat/canonical-op (ins 0)) 'tcall)
                     (get call-superops (ins 0)))
-            (let [tg (sa-site-targets id pc ins cmap)
+            (let [tg (sa-site-targets (sa-call-plan id d pc ins))
                   set (tg :set) wid (get cmap pc)]
               (put counts :sites (+ (counts :sites) 1))
               (cond (tg :top) (put counts :top (+ (counts :top) 1))
