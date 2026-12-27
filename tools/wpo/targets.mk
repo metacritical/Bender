@@ -3,7 +3,7 @@ WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/
 WPO_TOOLS+=tools/wpo/effects.ben tools/wpo/call-targets.ben tools/wpo/summaries.ben
 WPO_TOOLS+=tools/wpo/provenance.ben tools/wpo/captures.ben tools/wpo/cross-vector.ben
 WPO_TOOLS+=tools/wpo/escape.ben
-WPO_TOOLS+=tools/wpo/observations.ben
+WPO_TOOLS+=tools/wpo/observations.ben tools/wpo/budget.ben
 define install_wpo_tools
 mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
 cp $(WPO_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
