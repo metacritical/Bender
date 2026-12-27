@@ -27,7 +27,7 @@
 (def- sa-retsets @{})  # defid -> set
 (def- sa-rettop @{})
 (def- sa-box @{:changed false :rounds 0 :incomplete false :steps 0})
-(def- sa-parent @{})
+(var- sa-parent @{})
 (def- sa-keys @[])     # defid -> {slot -> diagnostic string}
 (def- sa-pc-data @[])  # defid -> {pc -> call plan or allocation's incoming args}
 (var- sa-done false)
@@ -477,22 +477,47 @@
         (put sa-box :incomplete (get sa-box :changed)) nil)))
 
 (def- sa-single-map @{})   # defid -> {pc -> tid} S1 singleton-def sites
+(def- sa-report-counts @{:singleton 0 :multi 0 :top 0 :empty 0 :gained 0 :unsound 0})
+(def- sa-report-rows @[])  # [kind defid pc target], in diagnostic order
 
-(defn- sa-compute-singletons []
-  (var id 0)
-  (while (< id (length defs))
-    (let [d ((defs id) :d) tbl @{}]
-      (eachp [pc ins] (or (d :bytecode) @[])
-        (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
-                  (= (bc-compat/canonical-op (ins 0)) 'tcall)
-                  (get call-superops (ins 0)))
-          (let [tg (sa-site-targets (sa-call-plan id d pc ins))]
-            (when (and (not (tg :top)) (= 1 (length (tg :set))))
-              (let [o (first (keys (tg :set)))]
-                (when (string/find "def:" o)
-                  (put tbl pc (scan-number (string/slice o 4)))))))))
-      (put sa-single-map id tbl))
-    (++ id)))
+(defn- sa-finish-site [id pc plan wid singletons]
+  (def counts sa-report-counts)
+  (def tg (sa-site-targets plan))
+  (def targets (tg :set))
+  (def n (length targets))
+  (def kind (cond (tg :top) :top (= n 1) :singleton (> n 1) :multi :empty))
+  (put counts kind (+ 1 (counts kind)))
+  (when (= kind :singleton)
+    (def obj (next targets))
+    (when (string/find "def:" obj)
+      (put singletons pc (scan-number (string/slice obj 4))))
+    (when (and (nil? wid) (nil? (get (get core-call-map id) pc))
+               (nil? (get (get extern-call-map id) pc)))
+      (put counts :gained (+ 1 (counts :gained)))
+      (array/push sa-report-rows [:gained id pc obj])))
+  (when (and (number? wid) (not (tg :top))
+             (nil? (get targets (plan :walk))))
+    (put counts :unsound (+ 1 (counts :unsound)))
+    (array/push sa-report-rows [:unsound id pc wid])))
+
+(defn- sa-finish-sites []
+  # AI-authored: Native emission needs only singleton PCs; reporting later
+  # needs counts and exceptional rows, not the plans or target sets.
+  (eachp [id info] defs
+    (def d (info :d))
+    (def tbl @{})
+    (def cmap (get call-map id))
+    (eachp [pc ins] (or (d :bytecode) @[])
+      (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
+                (= (bc-compat/canonical-op (ins 0)) 'tcall)
+                (get call-superops (ins 0)))
+        (sa-finish-site id pc (sa-call-plan id d pc ins) (get cmap pc) tbl)))
+    (put sa-single-map id tbl)
+    (when (get sa-pc-data id) (put sa-pc-data id nil))
+    (when (get sa-keys id) (put sa-keys id nil)))
+  (array/trim (array/clear sa-pc-data))
+  (array/trim (array/clear sa-keys))
+  (set sa-parent nil))
 
 (defn sa-singletons [id] (get sa-single-map id))
 
@@ -500,7 +525,7 @@
   (unless sa-done
     (sa-parent-build)
     (sa-iterate 0)
-    (sa-compute-singletons)
+    (sa-finish-sites)
     (set sa-done true)))
 
 # AI-authored diagnostic only. S2 binds parameters only on walk edges
@@ -517,28 +542,30 @@
         (when (string/has-prefix? "def:" obj)
           (def tid (scan-number (string/slice obj 4)))
           (unless (= tid except) (put open tid true))))))
+  (defn expose-slot [id slot &opt except]
+    # Read the original slot summary without rebuilding the solve's key cache.
+    (expose (get sa-sets (string id ":" slot)) except))
   (eachp [id info] defs
     (def d (info :d))
     (eachp [pc ins] (d :bytecode)
       (def op (ins 0))
       (cond
         (or (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha))
-        (for i 1 (length ins) (expose (sa-slotset id (ins i))))
-        (or (= op 'ret) (= op 'setu) (= op 'err)) (expose (sa-slotset id (ins 1)))
+        (for i 1 (length ins) (expose-slot id (ins i)))
+        (or (= op 'ret) (= op 'setu) (= op 'err)) (expose-slot id (ins 1))
         # SIGNAL/PROPAGATE send B to the parent. RESUME/CANCEL send C
         # to the child. Either side can call the value it receives.
-        (or (= op 'sig) (= op 'prop)) (expose (sa-slotset id (ins 2)))
-        (or (= op 'res) (= op 'cncl)) (expose (sa-slotset id (ins 3)))
-        (= op 'put) (do (expose (sa-slotset id (ins 2)))
-                        (expose (sa-slotset id (ins 3))))
-        (= op 'puti) (expose (sa-slotset id (ins 2)))
+        (or (= op 'sig) (= op 'prop)) (expose-slot id (ins 2))
+        (or (= op 'res) (= op 'cncl)) (expose-slot id (ins 3))
+        (= op 'put) (do (expose-slot id (ins 2)) (expose-slot id (ins 3)))
+        (= op 'puti) (expose-slot id (ins 2))
         (or (= op 'call) (= op 'tcall) (get call-superops op))
         (do
           (def wid (get-in call-map [id pc]))
           (def direct (when (and (number? wid) (= wid (get-in sa-single-map [id pc]))) wid))
           (when direct (put bound direct true))
-          (expose (sa-slotset id (ins (if (= op 'tcall) 1 2))) direct)
-          (when (= op 'call1) (expose (sa-slotset id (ins 3))))
+          (expose-slot id (ins (if (= op 'tcall) 1 2)) direct)
+          (when (= op 'call1) (expose-slot id (ins 3)))
           (when (= op 'callk) (expose (sa-const-objs id d (ins 3))))))))
   (eachp [id info] defs
     (when (or (sa-box :incomplete) (not (bound id))) (put open id true)))
@@ -555,40 +582,19 @@
 
 (defn sa-report [level]
   (sa-run)
-  (let [counts @{:sites 0 :singleton 0 :multi 0 :top 0 :empty 0
-                 :gained 0 :unsound 0}]
-    (var id 0)
-    (while (< id (length defs))
-      (let [info (get defs id) d (info :d) cmap (or (get call-map id) @{})]
-        (eachp [pc ins] (or (d :bytecode) @[])
-          (when (or (= (bc-compat/canonical-op (ins 0)) 'call)
-                    (= (bc-compat/canonical-op (ins 0)) 'tcall)
-                    (get call-superops (ins 0)))
-            (let [tg (sa-site-targets (sa-call-plan id d pc ins))
-                  set (tg :set) wid (get cmap pc)]
-              (put counts :sites (+ (counts :sites) 1))
-              (cond (tg :top) (put counts :top (+ (counts :top) 1))
-                    (= 1 (length set)) (put counts :singleton (+ (counts :singleton) 1))
-                    (> (length set) 1) (put counts :multi (+ (counts :multi) 1))
-                    true (put counts :empty (+ (counts :empty) 1)))
-              (when (and (nil? wid) (not (tg :top)) (= 1 (length set))
-                         (nil? (get (get core-call-map id) pc))
-                         (nil? (get (get extern-call-map id) pc)))
-                (put counts :gained (+ (counts :gained) 1))
-                (when (= level "2")
-                  (print "sa-gained " id " " pc " " (string (first (keys set))))))
-              (when (and (number? wid) (not (tg :top))
-                         (nil? (get set (string "def:" wid))))
-                (put counts :unsound (+ (counts :unsound) 1))
-                (print "sa-walk-unsound " id " " pc " walk=" wid)))))
-      (++ id)))
+  (let [counts sa-report-counts]
+    (each [kind id pc target] sa-report-rows
+      (if (= kind :unsound)
+        (print "sa-walk-unsound " id " " pc " walk=" target)
+        (when (= level "2") (print "sa-gained " id " " pc " " (string target)))))
     (when (= level "3")
       (eachp [k s] sa-sets (print "sa-set " k " = " (string/join (map string (keys s)) ",")))
       (eachp [k s] sa-cells (print "sa-cell " k " = " (string/join (map string (keys s)) ",")))
       (eachp [k s] sa-elem (print "sa-elem " k " = " (string/join (map string (keys s)) ",")))
       (eachp [k v] sa-top (print "sa-top " k))
       (eachp [k v] sa-celltop (print "sa-celltop " k)))
-    (print "sa-cfa sites=" (counts :sites) " singleton=" (counts :singleton)
+    (print "sa-cfa sites=" (+ (counts :singleton) (counts :multi) (counts :top) (counts :empty))
+           " singleton=" (counts :singleton)
            " multi=" (counts :multi) " top=" (counts :top) " empty=" (counts :empty)
            " gained=" (counts :gained) " walk-unsound=" (counts :unsound)
            " rounds=" (sa-box :rounds) " incomplete=" (sa-box :incomplete)
