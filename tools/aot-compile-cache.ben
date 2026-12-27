@@ -1,0 +1,340 @@
+# AI-authored incremental execution for stock AOT object plans.
+(import ./aot-compile-planner :as scheduler)
+(import ./wpo/cache :as cache)
+
+(def- object-namespace "native-object")
+(def- link-namespace "native-link")
+(def- version 1)
+
+# Stock generated C uses simple instruction templates and SDK symbol aliases.
+# Any other assembly template could introduce inputs outside the C depfile.
+(def- opaque-assembly
+  (peg/compile
+    '{:ws (any (set " \t\r\n"))
+      :ident-char (+ (range "az" "AZ" "09") "_")
+      :ident (some :ident-char)
+      :quoted (* "\"" (any (+ (* "\\" 1) (if-not "\"" 1))) "\"")
+      :char (* "'" (any (+ (* "\\" 1) (if-not "'" 1))) "'")
+      :asm (* (+ "__asm__" "__asm" "asm") (! :ident-char))
+      :qualifier (* (+ "__volatile__" "__volatile" "volatile") (! :ident-char) :ws)
+      :template (* "\"" (any (+ (range "az" "AZ" "09") (set "_$%, +-"))) "\"")
+      :simple (* :ws (? :qualifier) "(" :ws (some (* :template :ws)) (+ ":" ")"))
+      :unknown (* :asm (! :simple))
+      :main (* (any (if-not :unknown (+ :quoted :char :ident 1))) :unknown)}))
+
+(defn- need [condition]
+  (unless condition (error "unverifiable native cache input")))
+
+(defn- capture [argv &opt stderr?]
+  (def stream (if stderr? :err :out))
+  (def process (os/spawn argv :p {stream :pipe}))
+  (def bytes (:read (process stream) :all))
+  (need (zero? (os/proc-wait process)))
+  (string bytes))
+
+(defn- safe-path? [path]
+  (and (string? path) (not (empty? path))
+       (not (find |(string/find $ path) ["\x00" "\n" "\r"]))))
+
+(defn- file-path [path]
+  (need (and (safe-path? path) (= :file (os/stat path :mode))))
+  (os/realpath path))
+
+(defn- absolute-command [command]
+  (def paths (string/split ":" (os/getenv "PATH" "")))
+  (def candidates (if (string/find "/" command) [command]
+                    (map |(string (if (empty? $) "." $) "/" command) paths)))
+  (file-path (find |(and (= :file (os/stat $ :mode))
+                         (not= 0 (band (os/stat $ :int-permissions) 8r111))) candidates)))
+
+(defn- file-bytes [path]
+  (need (= :file (os/stat path :mode)))
+  (string (slurp path)))
+
+(defn- file-magic [path]
+  (with [f (file/open path :rb)] (string (file/read f 4))))
+
+(defn- mach-o? [bytes]
+  (has-value? ["\xcf\xfa\xed\xfe" "\xca\xfe\xba\xbe" "\xca\xfe\xba\xbf"]
+              (string/slice bytes 0 (min 4 (length bytes)))))
+
+(defn- digest-lines [paths]
+  (def bytes (capture ["/usr/bin/openssl" "dgst" "-sha256" "-binary" #@paths]))
+  (need (= (length bytes) (* 32 (length paths))))
+  (seq [i :range [0 (length bytes) 32]] (string/slice bytes i (+ i 32))))
+
+(defn- file-identities [paths]
+  (def canonical (map file-path paths))
+  (def digests (mapcat digest-lines (partition 96 canonical)))
+  (map (fn [path real digest]
+         (need (= (file-path path) real))
+         [path real digest])
+       paths canonical digests))
+
+(defn- effective-command [argv]
+  # Clang prints the effective subprocess as individual quoted arguments.
+  # A configured compiler or a driver with multiple subprocesses is opaque.
+  (def lines (string/split "\n" (capture [#@argv "-###"] true)))
+  (need (not (find |(string/has-prefix? "Configuration file:" $) lines)))
+  (def commands (filter |(string/has-prefix? " \"" $) lines))
+  (need (= 1 (length commands)))
+  (def command (parse-all (first commands)))
+  (need (and (not (empty? command)) (all safe-path? command)))
+  command)
+
+(defn- following [argv flag]
+  (when-let [pos (index-of flag argv)] (get argv (+ pos 1))))
+
+(defn- compiler-context [task]
+  (need (= :macos (os/which)))
+  (def env (os/environ))
+  (need (not (find |(or (string/has-prefix? "DYLD_" $)
+                       (string/has-prefix? "LD_" $)
+                       (string/has-prefix? "CLANG_CONFIG_" $)
+                       (string/has-prefix? "CCC_" $)
+                       (string/has-prefix? "LLVM_" $)
+                       (string/has-prefix? "RC_" $)
+                       (= "SDK_STAT_CACHE_ENABLE" $))
+                   (keys env))))
+  (def argv (task :argv))
+  (def driver (absolute-command (first argv)))
+  (need (mach-o? (file-magic driver)))
+  (def compiler-version (capture [(first argv) "--version"]))
+  (need (string/has-prefix? "Apple clang version " compiler-version))
+  (def effective (effective-command argv))
+  (def clang (file-path (first effective)))
+  (need (and (= "-cc1" (get effective 1)) (mach-o? (file-magic clang))))
+  # An Apple system driver can dispatch into Xcode; reject other dispatchers.
+  (need (or (= driver clang) (has-value? ["/usr/bin/cc" "/usr/bin/clang"] driver)))
+  (def sdk (following effective "-isysroot"))
+  (need (and sdk (= :directory (os/stat sdk :mode))))
+  (def settings (filter |(os/lstat $) [(string sdk "/SDKSettings.json")
+                                       (string sdk "/SDKSettings.plist")]))
+  (need (not (empty? settings)))
+  (def paths (distinct [driver clang "/System/Library/CoreServices/SystemVersion.plist" #@settings]))
+  (def names ["PATH" "DEVELOPER_DIR" "TOOLCHAINS" "SDKROOT" "MACOSX_DEPLOYMENT_TARGET"
+              "CPATH" "C_INCLUDE_PATH" "LIBRARY_PATH" "COMPILER_PATH" "GCC_EXEC_PREFIX"
+              "SOURCE_DATE_EPOCH" "LANG" "LC_ALL"])
+  {:paths paths :files (file-identities paths) :cwd (os/cwd) :clang clang
+   :target (following effective "-triple") :version compiler-version
+   :env (map |[$ (get env $)] names)})
+
+(defn- dependency-paths [path source]
+  # This is a single Make rule with a fixed target. Recognize the escaping
+  # needed for whitespace and line continuations; other syntax is a miss.
+  (def text (string/replace-all "\\\n" "" (file-bytes path)))
+  (need (and (string/has-prefix? "wpo: " text) (string/has-suffix? "\n" text)))
+  (def tokens @[])
+  (def token @"")
+  (var escaped false)
+  (each byte (string/slice text 5 -2)
+    (cond
+      escaped (do (need (has-value? [32 9 92] byte))
+                  (buffer/push-byte token byte)
+                  (set escaped false))
+      (= 92 byte) (set escaped true)
+      (has-value? [32 9] byte)
+      (unless (empty? token)
+        (array/push tokens (string token))
+        (buffer/clear token))
+      (has-value? [0 10 13 35 36] byte) (need false)
+      (buffer/push-byte token byte)))
+  (need (not escaped))
+  (unless (empty? token) (array/push tokens (string token)))
+  (need (has-value? tokens source))
+  (sort (distinct tokens)))
+
+(defn- prepare-object [context task]
+  (def {:source source :output object :argv argv} task)
+  (def prefix (array/slice argv 0 -5))
+  (def preprocessed (string object ".i"))
+  (def dependencies (string object ".d"))
+  (need (zero? (os/execute [#@prefix "-E" "-MD" "-MF" dependencies "-MT" "wpo"
+                           source "-o" preprocessed] :p)))
+  (def bytes (file-bytes preprocessed))
+  # Inline assembler can read files without reporting them to the C
+  # preprocessor. The stock generated C needs neither external assembly
+  # input nor a precompiled/module input.
+  (need (not (or (peg/match opaque-assembly bytes)
+                 (find |(string/find $ bytes) ["#pragma clang module" "#pragma GCC pch_preprocess"]))))
+  (def deps (dependency-paths dependencies source))
+  (def effective (effective-command argv))
+  (need (and (= "-cc1" (get effective 1)) (= (context :clang) (file-path (first effective)))
+             (= (context :target) (following effective "-triple"))))
+  # The staging path is a private scratch name. Keep its bytes in the key
+  # without including that ephemeral filename.
+  (def identifiers (file-identities [preprocessed #@deps]))
+  (def stable-key (string/format "%j"
+                   [version (context :cwd) (context :env) (context :version) (context :files)
+                    (task :id) prefix source (map |(if (= $ object) :object $) effective)
+                    (get-in identifiers [0 2]) (drop 1 identifiers)]))
+  {:key stable-key :output object
+   :task (merge @{} task {:argv [#@prefix "-c" "-x" "cpp-output" preprocessed "-o" object]})})
+
+(defn- file-input? [bytes]
+  (and (string? bytes) (mach-o? bytes)))
+
+(defn- copy-entry [namespace key output]
+  (when-let [bytes (cache/read-entry namespace key)]
+    (when (file-input? bytes)
+      (spit output bytes)
+      true)))
+
+(defn- parent-directory [path]
+  (def slash (string/find "/" (string/reverse path)))
+  (need (and slash (not= "/" path)))
+  (string/slice path 0 (max 1 (- (length path) slash 1))))
+
+(defn- closest-directory [path]
+  (var parent path)
+  (while (not= :directory (os/stat parent :mode))
+    (set parent (parent-directory parent)))
+  parent)
+
+(defn- search-directories [argv]
+  (def sdk (following argv "-syslibroot"))
+  (need (and sdk (= :directory (os/stat sdk :mode))))
+  (def roots ["" sdk])
+  (def implicit ["/usr/lib" "/usr/local/lib" "/System/Library/Frameworks" "/Library/Frameworks"])
+  (def explicit @[])
+  (eachp [i arg] argv
+    (when (or (string/has-prefix? "-L" arg) (string/has-prefix? "-F" arg))
+      (array/push explicit (if (= 2 (length arg)) (get argv (+ i 1)) (string/slice arg 2)))))
+  (distinct [#@explicit #@(seq [root :in roots dir :in implicit] (string root dir))]))
+
+(defn- directory-identities [paths]
+  (map (fn [path]
+         (need (safe-path? path))
+         [path (when (os/lstat path)
+                 (need (= :directory (os/stat path :mode)))
+                 (os/realpath path))])
+       paths))
+
+(defn- link-dependencies [path excluded output]
+  (def records (string/split "\x00" (file-bytes path)))
+  (need (and (empty? (first records)) (empty? (last records))
+             (or (string/has-prefix? "@(#)PROGRAM:ld " (get records 1))
+                 (string/has-prefix? "@(#)PROGRAM:ld64 " (get records 1)))))
+  (def present @{})
+  (def missing @{})
+  (var wrote false)
+  (each record (array/slice records 2 -2)
+    (def name (string/slice record 1))
+    (need (and (safe-path? name) (string/has-prefix? "/" name)))
+    (case (get record 0)
+      0x10 (put present name (file-path name))
+      0x11 (put missing name true)
+      0x40 (do (need (and (= (file-path name) output) (not wrote))) (set wrote true))
+      (need false)))
+  (def resolved (values present))
+  (need (and wrote (all |(has-value? resolved $) excluded)))
+  [(sort (filter |(not (has-value? excluded (present $))) (keys present)))
+   (sort (keys missing))])
+
+(defn- link-recipe [context plan tasks task]
+  (def argv (task :argv))
+  (def target (plan :target))
+  (def output (plan :output))
+  (def archive (plan :archive))
+  (need (= "!<arch>\n" (with [f (file/open archive :rb)] (string (file/read f 8)))))
+  (def objects (map |($ :output) tasks))
+  (def effective (effective-command argv))
+  (def linker (file-path (first effective)))
+  (need (and (mach-o? (file-magic linker))
+             (= linker (file-path (string (parent-directory (context :clang)) "/ld")))))
+  (def lto (following effective "-lto_library"))
+  (def files (distinct [#@(context :paths) linker #@(if lto [lto] []) archive]))
+  (def baseline (file-identities files))
+  (def dirs (search-directories effective))
+  (def dir-baseline (directory-identities dirs))
+  (def staged @{})
+  (eachp [i path] objects (put staged path i))
+  (put staged output :output)
+  (defn stable [args] (map |(get staged $ $) args))
+  (def key (string/format "%j"
+            [version (context :cwd) (context :env) (context :version) target
+             (stable argv) (stable effective) baseline dir-baseline
+             (map last (file-identities objects))]))
+  {:key key :paths files :baseline baseline :excluded (map file-path [archive #@objects])
+   :dirs dirs :dir-baseline dir-baseline})
+
+(defn- same-link-inputs? [recipe]
+  (and (deep= (recipe :baseline) (file-identities (recipe :paths)))
+       (deep= (recipe :dir-baseline) (directory-identities (recipe :dirs)))))
+
+(defn- restore-link [recipe output]
+  (when-let [entry (cache/read-entry link-namespace (recipe :key))]
+    (when-let [end (string/find "\n" entry)]
+      (def manifest (parse-all (string/slice entry 0 end)))
+      (need (= 1 (length manifest)))
+      (def [present missing] (first manifest))
+      (def bytes (string/slice entry (+ end 1)))
+      (need (and (indexed? present) (indexed? missing) (not (empty? present))
+                 (file-input? bytes) (all safe-path? missing)
+                 (all |(not (os/lstat $)) missing)
+                 (deep= present (file-identities (map first present)))
+                 (same-link-inputs? recipe)))
+      (spit output bytes)
+      # The driver created the staging directory under the current umask.
+      (os/chmod output (band 8r755 (os/stat (parent-directory output) :int-permissions)))
+      true)))
+
+(defn- save-link [recipe output depfile started]
+  (def [present missing] (link-dependencies depfile (recipe :excluded) (os/realpath output)))
+  (need (not (empty? present)))
+  (def identities (file-identities present))
+  # Ignore the objects and archive here: they were known before linking.
+  # Reject newly discovered dependencies touched during the link window.
+  (need (and (all |(< (os/stat $ :changed) started) present)
+             (all |(and (not (os/lstat $))
+                        (< (os/stat (closest-directory $) :changed) started)) missing)
+             (same-link-inputs? recipe)))
+  (def bytes (file-bytes output))
+  (need (file-input? bytes))
+  (cache/write-entry link-namespace (recipe :key)
+                      (string (string/format "%j\n" [identities missing]) bytes)))
+
+(defn run
+  "Run a stock AOT plan, producing its staged output or throwing. The caller
+   owns staging cleanup and publication. Reuse currently supports Apple Clang
+   and Xcode's dependency-reporting ld; unknown inputs compile normally."
+  [plan jobs]
+  (def tasks (plan :tasks))
+  (unless (= "1" (os/getenv "BENDER_WPO_INCREMENTAL"))
+    (break (scheduler/run tasks jobs)))
+  (def objects (array/slice tasks 0 -2))
+  (def context (try (compiler-context (first objects)) ([_] nil)))
+  (def pending @[])
+  (def writes @[])
+  (each task objects
+    (def prep (when context (try (prepare-object context task) ([_] nil))))
+    (def hit (when prep (try (copy-entry object-namespace (prep :key) (prep :output))
+                            ([_] nil))))
+    (eprint "wpo-cache object " (if hit "hit " "miss ") (task :id))
+    (unless hit
+      (array/push pending (if prep (prep :task) task))
+      (when prep (array/push writes prep))))
+  (scheduler/run pending jobs)
+  (when context
+    (assert (deep= (context :files) (file-identities (context :paths)))
+            "native AOT compiler inputs changed during compilation")
+    (each prep writes
+      (try
+        (let [bytes (file-bytes (prep :output))]
+          (when (file-input? bytes) (cache/write-entry object-namespace (prep :key) bytes)))
+        ([_] nil))))
+  (def output (plan :output))
+  (def link (merge @{} (last tasks) {:deps []}))
+  (def recipe (when context (try (link-recipe context plan objects link) ([_] nil))))
+  (def hit (when recipe (try (restore-link recipe output) ([_] nil))))
+  (eprint "wpo-cache link " (if hit "hit" "miss"))
+  (unless hit
+    (if recipe
+      (do
+        (def depfile (string output ".deps"))
+        (def started (os/time))
+        (put link :argv [#@(link :argv) "-Xlinker" "-dependency_info" "-Xlinker" depfile])
+        (scheduler/run [link] jobs)
+        (try (save-link recipe output depfile started) ([_] nil)))
+      (scheduler/run [link] jobs)))
+  (assert (os/stat output) "native AOT link did not create the staged executable"))

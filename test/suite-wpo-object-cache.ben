@@ -1,0 +1,128 @@
+# AI-authored native object and link cache regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/aot-compile-objects :as objects)
+(import ../tools/aot-compile-cache :as incremental)
+
+(defn stock-argv [root cc telemetry?]
+  (def target (string root "/image"))
+  [cc "-O3" "-fwrapv" "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off" "-w"
+   "-DBENDER_AOT_NATIVE_INIT" #@(if telemetry? ["-DBENDER_NATIVE_TELEMETRY=0"] [])
+   "-I" (string root "/repo/build") "-I" (string root "/repo/src/include")
+   (string target ".c") (string target "-native/native.c")
+   (string target "-native/native-2.c") (string root "/repo/build/libbender.a")
+   "-framework" "Metal" "-framework" "Foundation"
+   "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"
+   "-lm" "-lpthread" "-o" target])
+
+(when (= "child" (get (dyn :args) 1))
+  (def [root cc jobs telemetry] (array/slice (dyn :args) 2))
+  (def dir (string root "/stage-" (os/getpid)))
+  (os/mkdir dir)
+  (try
+    (do
+      (def plan (objects/plan (stock-argv root cc (= "telemetry" telemetry)) dir))
+      (incremental/run plan (scan-number jobs))
+      (os/rename (plan :output) (plan :target)))
+    ([why]
+      (eprint why)
+      (os/exit 1)))
+  (os/exit 0))
+
+(start-suite)
+(when (= :macos (os/which))
+  (def runner (os/realpath (dyn :current-file)))
+  (def bender (dyn :executable))
+  (def root (scratch-dir (string (os/getenv "TMPDIR" "/tmp") "/bender object cache")))
+  (def target (string root "/image"))
+  (def native-dir (string target "-native"))
+  (def build (string root "/repo/build"))
+  (def libraries (string root "/extra libraries"))
+  (each dir [native-dir (string root "/repo") build (string root "/repo/src")
+             (string root "/repo/src/include") libraries]
+    (os/mkdir dir))
+  (defn launcher [extra]
+    (spit (string target ".c")
+          (string ``
+#include <stdio.h>
+int native_value(void);
+int part_value(void);
+int archive_value(void);
+int main(void) {
+    printf("%d\n", native_value() + part_value() + archive_value() +
+`` extra ");\n    return 0;\n}\n")))
+  (launcher 1)
+  (spit (string native-dir "/native.c") ``
+#include "shared.h"
+int native_value(void) { return VALUE; }
+``)
+  (spit (string native-dir "/native-2.c") ``
+#include "shared.h"
+int part_value(void) { return VALUE * 2; }
+``)
+  (spit (string build "/shared.h") "#include \"leaf.h\"\n")
+  (spit (string build "/leaf.h") "#define VALUE 3\n")
+  (defn archive [value]
+    (def source (string build "/archive.c"))
+    (def object (string build "/archive.o"))
+    (spit source (string "int archive_value(void) { return " value "; }\n"))
+    (assert (= 0 (os/execute ["/usr/bin/cc" "-c" source "-o" object] :p)))
+    (assert (= 0 (os/execute ["/usr/bin/ar" "rcs" (string build "/libbender.a") object] :p))))
+  (archive 20)
+  (def env (merge @{} (os/environ)
+                  {"BENDER_WPO_INCREMENTAL" "1" "XDG_CACHE_HOME" (string root "/cache")}))
+  (defn invoke [argv child-env]
+    (def stdout-path (string root "/stdout"))
+    (def stderr-path (string root "/stderr"))
+    (def status
+      (with [out (file/open stdout-path :w)]
+        (with [err (file/open stderr-path :w)]
+          (os/execute argv :ep (merge @{} child-env {:out out :err err})))))
+    [status (string (slurp stdout-path)) (string (slurp stderr-path))])
+  (defn build-image [jobs &opt cc telemetry child-env]
+    (invoke [bender runner "child" root (or cc "/usr/bin/cc") (string jobs) (or telemetry "")]
+            (or child-env env)))
+  (defn reports [result expected total]
+    (assert (= 0 (first result)) (last result))
+    (assert (deep= expected (filter |(string/has-prefix? "wpo-cache " $)
+                                    (string/split "\n" (last result))))
+            (string "unexpected cache decisions:\n" (last result)))
+    (assert (deep= [0 (string total "\n") ""] (invoke [target] env))
+            "published image has the expected result"))
+  (def cold @["wpo-cache object miss launcher" "wpo-cache object miss native"
+              "wpo-cache object miss native-2" "wpo-cache link miss"])
+  (def warm @["wpo-cache object hit launcher" "wpo-cache object hit native"
+              "wpo-cache object hit native-2" "wpo-cache link hit"])
+  (reports (build-image 1) cold 30)
+  (def first-image (string (slurp target)))
+  (reports (build-image 2) warm 30)
+  (assert (= first-image (string (slurp target))) "warm link restored the original executable bytes")
+  (launcher 2)
+  (reports (build-image 2) @[(cold 0) (warm 1) (warm 2) (cold 3)] 31)
+  (spit (string build "/leaf.h") "#define VALUE 4\n")
+  (reports (build-image 1) @[(warm 0) (cold 1) (cold 2) (cold 3)] 34)
+  (archive 40)
+  (reports (build-image 2) @[(warm 0) (warm 1) (warm 2) (cold 3)] 54)
+  (reports (build-image 1) warm 54)
+  (reports (build-image 2 "/usr/bin/cc" "telemetry") cold 54)
+  (reports (build-image 1 "/usr/bin/cc" "telemetry") warm 54)
+  (def cache-dir (string root "/cache/bender/incremental-v1"))
+  (each file (os/dir cache-dir)
+    (when (string/has-prefix? "native-link-" file)
+      (spit (string cache-dir "/" file) "corrupt")))
+  (reports (build-image 2) @[(warm 0) (warm 1) (warm 2) (cold 3)] 54)
+  (def link-env (merge @{} env {"LIBRARY_PATH" libraries}))
+  (reports (build-image 1 "/usr/bin/cc" "" link-env) cold 54)
+  (reports (build-image 2 "/usr/bin/cc" "" link-env) warm 54)
+  (spit (string libraries "/libm.a") (slurp (string build "/libbender.a")))
+  (reports (build-image 1 "/usr/bin/cc" "" link-env)
+           @[(warm 0) (warm 1) (warm 2) (cold 3)] 54)
+  (def wrapper (string root "/opaque cc"))
+  (spit wrapper "#!/bin/sh\nexec /usr/bin/cc \"$@\"\n")
+  (os/chmod wrapper 8r700)
+  (reports (build-image 2 wrapper) cold 54)
+  (reports (build-image 2 "/usr/bin/cc" "" (merge @{} env {"BENDER_WPO_INCREMENTAL" "0"})) @[] 54)
+  (def prior (string (slurp target)))
+  (spit (string native-dir "/native-2.c") "invalid C\n")
+  (assert (not= 0 (first (build-image 2))) "failed compile propagates out of the cache runner")
+  (assert (= prior (string (slurp target))) "failure leaves the published executable untouched"))
+(end-suite)
