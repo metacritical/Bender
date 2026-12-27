@@ -1,0 +1,219 @@
+# AI-authored immutable facts for verified pre-slot semantic SSA.
+
+(def bottom {:type :bottom})
+(def top {:type :any})
+
+(def- number-fact {:type :number})
+(def- boolean-fact {:type :boolean})
+(def- function-fact {:type :function})
+(def- tuple-fact {:type :tuple})
+(def- max-union-types 4)
+(def- max-shape-depth 2)
+(def- max-shape-elements 8)
+(def- max-path-depth 1024)
+(def- max-natural 9007199254740991)
+
+# Sorted once here, so the order in a union does not depend on the worklist.
+(def- kinds [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple])
+(def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
+(def- binary-ops {:add true :sub true :mul true :div true :lt true :eq true})
+
+(defn- field [row key]
+  (if (table? row) (table/rawget row key) (struct/rawget row key)))
+
+(defn- canonical-zero [x]
+  (if (= x 0) 0 x))
+
+(defn- finite? [x]
+  (< (math/abs x) math/inf))
+
+(defn- scalar-constant [kind x]
+  {:type kind :constant true :literal x})
+
+(defn- number-constant [x]
+  # deep= treats both zero signs alike and NaN differs even from itself.
+  # Keep an explicit sign marker, and never put a NaN into a fact.
+  (cond
+    (not= x x) number-fact
+    (= x 0)
+    (if (< (/ 1 x) 0)
+      {:type :number :constant true :literal x :negative-zero true :range [0 0]}
+      {:type :number :constant true :literal x :range [0 0]})
+    (finite? x) {:type :number :constant true :literal x :range [x x]}
+    (scalar-constant :number x)))
+
+(defn- leaf-fact [kind]
+  (cond
+    (= kind :nil) (scalar-constant :nil nil)
+    (has-value? kinds kind) {:type kind}
+    top))
+
+(defn- literal-fact [x depth]
+  # An abstract type name need not uniquely identify a VM primitive.
+  (def kind (if-not (abstract? x) (type x)))
+  (cond
+    (= kind :number) (number-constant x)
+    (scalar-kinds kind) (scalar-constant kind x)
+    (= kind :tuple)
+    (if (< depth max-shape-depth)
+      (let [size (length x)]
+        {:type :tuple
+         :shape (if (<= size max-shape-elements)
+                  {:length size :elements (tuple #@(map |(literal-fact $ (+ depth 1)) x))}
+                  {:length size})})
+      tuple-fact)
+    (= kind :function) function-fact
+    (= kind :cfunction) {:type :cfunction}
+    top))
+
+# Nonconstant interval endpoints use a fixed grid. Round a hull outward
+# rather than repeatedly extending it by an arbitrarily small amount. Exact
+# constants still retain their actual value, including numbers off the grid.
+(def- unit-edge 16)
+(def- outer-edges [32 64 128 256 1024 4096 65536 16777216 9007199254740992])
+(def- range-edge (last outer-edges))
+
+(defn- upper-endpoint [x]
+  (cond
+    (<= (- unit-edge) x unit-edge) (math/ceil x)
+    (> x unit-edge) (find |(>= $ x) outer-edges)
+    (do
+      (var endpoint (- unit-edge))
+      (each edge outer-edges
+        (when (< (- edge) x) (break))
+        (set endpoint (- edge)))
+      endpoint)))
+
+(defn- bounded-range [lo hi]
+  (if (<= (- range-edge) lo hi range-edge)
+    {:type :number :range [(canonical-zero (- (upper-endpoint (- lo))))
+                           (canonical-zero (upper-endpoint hi))]}
+    number-fact))
+
+(defn- contains-kind? [fact kind]
+  (if (= :union (fact :type))
+    (has-value? (fact :types) kind)
+    (= kind (fact :type))))
+
+(defn- join-types [a b]
+  (def types (filter |(or (contains-kind? a $) (contains-kind? b $)) kinds))
+  (if (<= (length types) max-union-types)
+    {:type :union :types (tuple #@types)}
+    top))
+
+(defn- same-constant? [a b]
+  (and (a :constant) (b :constant)
+       (= (a :literal) (b :literal))
+       (= (a :negative-zero) (b :negative-zero))))
+
+(defn join
+  `Least upper bound of two facts in this module's bounded domain. A union
+  carries only its sorted type tuple. Tuple shapes keep common length and
+  join retained elements positionally. Numeric ranges enclose finite values
+  and say nothing about the sign of zero.`
+  [a b]
+  (def ta (a :type))
+  (def tb (b :type))
+  (cond
+    (= ta :bottom) b
+    (= tb :bottom) a
+    (or (= ta :any) (= tb :any)) top
+    (or (not= ta tb) (= ta :union)) (join-types a b)
+    (same-constant? a b) a
+    (= ta :number)
+    (let [ra (a :range) rb (b :range)]
+      (if (and ra rb)
+        (bounded-range (min (ra 0) (rb 0)) (max (ra 1) (rb 1)))
+        number-fact))
+    (= ta :function)
+    (if (and (a :target) (= (a :target) (b :target))) a function-fact)
+    (= ta :tuple)
+    (let [sa (a :shape) sb (b :shape)]
+      (if (and sa sb (= (sa :length) (sb :length)))
+        {:type :tuple
+         :shape (if (and (sa :elements) (sb :elements))
+                  {:length (sa :length)
+                   :elements (tuple #@(map join (sa :elements) (sb :elements)))}
+                  {:length (sa :length)})}
+        tuple-fact))
+    {:type ta}))
+
+(defn- natural? [n]
+  (and (not (abstract? n)) (number? n) (<= 0 n max-natural) (= n (math/floor n))))
+
+(defn- closure-fact [path]
+  # The graph verifier does not validate this optional row field. The caller
+  # still matches the lexical path against the containing compilation unit.
+  (if (and (indexed? path) (<= 1 (length path) max-path-depth) (all natural? path))
+    {:type :function :target (tuple #@(map canonical-zero path))}
+    function-fact))
+
+(defn- numeric-op [op x y]
+  (case op
+    :add (+ x y)
+    :sub (- x y)
+    :mul (* x y)
+    :div (/ x y)))
+
+(defn- arithmetic [op a b]
+  # Any non-number may invoke a method with an arbitrary result. Only
+  # evaluate these four built-in operators on proven Bender numbers.
+  (if-not (= :number (a :type) (b :type))
+    top
+    (if (and (a :constant) (b :constant))
+      (number-constant (numeric-op op (a :literal) (b :literal)))
+      (let [ra (a :range) rb (b :range)]
+        (if (and ra rb (not (and (= op :div) (<= (rb 0) 0 (rb 1)))))
+          (let [ll (numeric-op op (ra 0) (rb 0))
+                lh (numeric-op op (ra 0) (rb 1))
+                hl (numeric-op op (ra 1) (rb 0))
+                hh (numeric-op op (ra 1) (rb 1))]
+            (bounded-range (min ll lh hl hh) (max ll lh hl hh)))
+          number-fact)))))
+
+(defn- comparison [op a b]
+  # Do not compare composite or abstract literals: their VM comparison can
+  # traverse user objects or invoke native callbacks.
+  (if (and (a :constant) (b :constant))
+    (scalar-constant :boolean (if (= op :lt)
+                                (< (a :literal) (b :literal))
+                                (= (a :literal) (b :literal))))
+    (let [ra (a :range) rb (b :range)]
+      (if (and ra rb)
+        (cond
+          (= op :lt)
+          (cond
+            (< (ra 1) (rb 0)) (scalar-constant :boolean true)
+            (>= (ra 0) (rb 1)) (scalar-constant :boolean false)
+            boolean-fact)
+          (or (< (ra 1) (rb 0)) (< (rb 1) (ra 0))) (scalar-constant :boolean false)
+          (= (ra 0) (ra 1) (rb 0) (rb 1)) (scalar-constant :boolean true)
+          boolean-fact)
+        boolean-fact))))
+
+(defn transfer
+  `Infer one verified semantic row from canonical facts in operand order.
+  Control markers produce bottom; parameters and calls are supplied by the
+  caller. A capture or operand-less read retains only its verified leaf
+  type. A closure target describes a child path, never closure identity.
+  :constant marks known scalars, including nil with no :literal field.
+  Exact negative zero has :negative-zero true in addition to its literal.`
+  [value arg-facts]
+  (def op (field value :op))
+  (cond
+    (= op :phi) (reduce join bottom arg-facts)
+    (or (= op :bind) (= op :move)) (arg-facts 0)
+    (or (= op :read) (= op :capture))
+    (if (empty? arg-facts) (leaf-fact (field value :type)) (arg-facts 0))
+    (= op :const)
+    (let [literal (field value :literal)]
+      (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
+    (= op :closure) (closure-fact (field value :child-path))
+    (binary-ops op)
+    (let [a (arg-facts 0) b (arg-facts 1)]
+      (cond
+        (or (= :bottom (a :type)) (= :bottom (b :type))) bottom
+        (or (= :lt op) (= :eq op)) (comparison op a b)
+        (arithmetic op a b)))
+    (or (= op :branch) (= op :jump) (= op :return)) bottom
+    top))
