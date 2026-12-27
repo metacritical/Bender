@@ -647,7 +647,7 @@ bytecode executable. No production substitution before lowering qualification.
 - [x] Combine closure resolution, bounded polyvariant specialization, inlining, scalar replacement, constant propagation and dead code elimination. Revisit affected facts and measure work, code size and memory.
 - [x] Require static proof or dominating guards. Test generic dispatch, misleading profiles, budget exhaustion, identity, mutation order and recovery of eliminated aggregates. Reuse Phase 8 ranking and Phase 9 dependency checks.
 
-### Phase 14 — SSA-to-bytecode lowering (active)
+### Phase 14 — SSA-to-bytecode lowering (complete for opt-in leaf subset)
 
 AI-authored task split, initially opt-in fixed-arity acyclic leaves:
 
@@ -655,7 +655,7 @@ AI-authored task split, initially opt-in fixed-arity acyclic leaves:
   verified leaf graphs to executable VM assembly with source maps.
 - [x] B: independently qualify reference bytecode for replacement, reject
   hidden effects, captures, suspension, polls and ambiguous provenance.
-- [ ] Coordinator: bind both paths to a single compilation, retain the
+- [x] Coordinator: bind both paths to a single compilation, retain the
   original thunk for fallback, test selection and differential execution,
   install modules and qualify the integrated result.
   AI-authored branches `wpo/p14-lower` (`../bender-wpo-p14-lower`,
@@ -681,10 +681,22 @@ AI-authored task split, initially opt-in fixed-arity acyclic leaves:
   optimization. Split returns keep multiple PCs. Synthetic instructions
   have source provenance only; there is no mid-frame transfer between VMs.
 
-- [ ] Lower joins and assign slots while preserving source maps, recovery PCs, polls, GC roots and suspension state. Keep the existing bytecode path independently selectable.
-- [ ] Differentially test VM results, overloads, errors, strict arithmetic, observable effects and forced fallback against the reference compiler.
+- [x] Lower joins and assign slots while preserving source maps, recovery PCs, polls, GC roots and suspension state. Keep the existing bytecode path independently selectable.
+- [x] Differentially test VM results, overloads, errors, strict arithmetic, observable effects and forced fallback against the reference compiler.
+  `8518a7702` passed 323 test files, 48 examples, 542 byte-identical golden
+  cases against `d7bc9bd23`, GC-verified early suites, installation, parity,
+  sealed AOT, incremental partitions and Clojure compatibility.
 
-### Phase 15 — direct SSA-to-portable-C lowering (planned)
+### Phase 15 — direct SSA-to-portable-C lowering (active)
+
+AI-authored task split for the opt-in leaf backend:
+
+- [ ] A: emit strict portable C from verified numeric SSA, including joins,
+  boxed entry guards and allocation-free scalar results.
+- [ ] B: independently qualify local pair elimination against original
+  bytecode and the semantic recovery recipe.
+- [ ] Coordinator: bind admission and emission to one capture, execute the
+  generated C against the VM, check fallback, install and measure scaling.
 
 - [ ] Select boxed, unboxed and aggregate representations from verified facts. Emit portable C from structured IR without an LLVM dependency.
 - [ ] Verify actual native execution, allocation elimination and exact recovery on guard failure. Compare with VM and existing native paths; repeat the Phase 8.5 scaling checks.
