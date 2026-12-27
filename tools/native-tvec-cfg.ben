@@ -28,6 +28,11 @@
   (if work (put work :dom-probes (+ (get work :dom-probes 0) i)))
   out)
 
+# AI-authored opt-in Stage 2 attaches only after exact descriptor checks.
+# Keep this outside the kernel body and avoid consuming compiler gensyms.
+(if (get root-env 'wpo/stage2-attach)
+  ((get-in root-env ['wpo/stage2-attach :value]) intersect-indexed))
+
 (defn facts [rows slots arity]
   (def n (length rows))
   (def index-bytes (div (+ n 7) 8))

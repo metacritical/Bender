@@ -864,15 +864,15 @@ The AOT driver separately loads `tools/callgraph.ben` through `aot-run-tool`
 and `dofile`. Emitting native C for an application does not specialize the
 analysis functions that produced it.
 
-- [ ] Use Phase 8.5 evidence to select a hot graph traversal or inference
+- [x] Use Phase 8.5 evidence to select a hot graph traversal or inference
   routine. Distinguish VM dispatch from allocation, formatting, native
   primitives and repeated analysis before expanding to other passes.
-- [ ] Preserve the current clean bootstrap as Stage 1. Use that compiler to
+- [x] Preserve the current clean bootstrap as Stage 1. Use that compiler to
   emit portable C for selected optimizer functions, then build linkable
   objects or a static archive without a second `main`. Link these into one
   Stage 2 `bender` executable sharing the runtime and GC. Keep this opt-in
   and ensure Stage 1 never depends on Stage 2.
-- [ ] Embed the selected tools' bytecode and dependencies for fallback.
+- [x] Embed the selected tools' bytecode and dependencies for fallback.
   Register executors against restored functions after checking code identity,
   captures and runtime ABI. Exercise stale objects, registration refusal and
   disabled mode. Preserve fresh tool environments and argument handling.
@@ -884,6 +884,27 @@ analysis functions that produced it.
   compile times separately, peak memory, binary size and extra bootstrap
   cost. Require reproducible gains and semantic parity before enabling by
   default. Record a deferral if the evidence favors algorithmic work.
+
+AI-authored implementation: `wpo/p168-kernel` (`../bender-wpo-p168-kernel`,
+`af92de1a2`) and `wpo/p168-host` (`../bender-wpo-p168-host`, `637daf062`),
+base `a68bd21bb`, both clean at handoff. `make wpo-stage2` produces
+`build/bender-stage2`. Only the dominator intersection helper in
+`native-tvec-cfg.ben` is bundled. Other passes still need the tools tree.
+The helper loops over PCs, probes a buffer and appends matches; counters
+show executor work but cannot attribute time in allocation or primitives.
+`BENDER_STAGE2_DISABLE=1` disables attachment; `BENDER_STAGE2_TRACE=1`
+reports counters at normal shell teardown.
+
+Run `make test-wpo-stage2` with the executor-enabled runtime, Python 3.9+,
+and the Phase 16.6 toolchain. On macOS arm64 with existing build products,
+the generator and eight host cases passed. The isolated helper recorded
+7 entries and 58 operations, both zero when disabled. Live analysis of
+`test/fixtures/wpo-stage2.ben` recorded 2,772 entries and 21,096 operations.
+Diagnostics and emitted files matched across all three modes; both AOT
+programs matched the VM. Clean qualification and timing remain pending.
+After `make all`, run `python3 -B bench/wpo_stage2.py --out FRESH_DIR`
+on an idle machine. The default fixture checks overhead on a small input;
+use `--source PATH` for a larger deterministic application.
 
 ## Phases 17–22 — optional future expansions (deferred)
 

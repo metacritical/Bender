@@ -23,6 +23,30 @@ WPO_TOOLS+=tools/wpo/unit-runtime.h tools/wpo/unit-runtime.c
 WPO_TOOLS+=tools/wpo/unit-objects.ben tools/wpo/unit-archive.ben tools/wpo/unit-static.ben
 WPO_TOOLS+=tools/wpo/unit-abi.ben tools/wpo/unit-shared.ben tools/wpo/unit-library.ben
 
+# Stage 1 never depends on this optional second link. Use the native-capable
+# runtime object rather than the smaller interpreter-only CLI object.
+.PHONY: wpo-stage2 test-wpo-stage2 test-wpo-stage2-host
+wpo-stage2: $(NATIVE_TEST_RUNTIME)
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/bootstrap.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	BENDER_NO_PROFILE=1 BENDER_NATIVE_TVEC_REGION=0 $(BENDER_TARGET) tools/wpo/stage2-generate.ben "$$root" "$(CURDIR)/build"; \
+	$(HOSTCC) $(BUILD_CFLAGS) -Itools/wpo -ffp-contract=off -fno-fast-math \
+	  -DBENDER_NATIVE_TELEMETRY=1 $(LDFLAGS) -o "$$root/stage2" \
+	  tools/wpo/stage2-shell.c tools/wpo/stage2-host.c tools/wpo/unit-runtime.c \
+	  "$$root/kernel.c" "$$root/kernel.a" $(filter-out build/shell.o,$(BENDER_TARGET_OBJECTS)) $(CLIBS); \
+	mv "$$root/stage2" build/bender-stage2
+
+test-wpo-stage2-host: $(NATIVE_TEST_RUNTIME)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Itools/wpo $(LDFLAGS) tools/wpo/stage2-host.c tools/wpo/unit-runtime.c test/c/test-wpo-stage2-host.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-stage2-host
+	@set -e; for mode in match disabled bad-abi stale captured-descriptor no-factory bad-entry bad-kernel; do \
+	  disabled=0; if [ "$$mode" = disabled ]; then disabled=1; fi; \
+	  BENDER_STAGE2_TRACE=1 BENDER_STAGE2_DISABLE=$$disabled BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 build/test-stage2-host "$$mode"; \
+	done
+
+test-wpo-stage2: wpo-stage2 test-wpo-stage2-host
+	$(BENDER_TARGET) test/wpo-stage2-generate.ben "$(CURDIR)/build"
+	$(PYTHON) -B test/wpo-stage2.py
+
 WPO_UNIT_SUFFIX=$(if $(filter Darwin,$(UNAME)),dylib,so)
 .PHONY: test-wpo-shared
 test-wpo-shared: $(NATIVE_TEST_RUNTIME)

@@ -1,0 +1,16 @@
+# AI-authored deterministic compiler workload for the dominator pass.
+(defn transform [dst src start stop]
+  (var i start)
+  (while (< i stop)
+    (put dst i (+ (src i) 3))
+    (++ i)))
+(defn total [values n]
+  (var i 0)
+  (var acc 0)
+  (while (< i n)
+    (+= acc (values i))
+    (++ i))
+  acc)
+(def dst (tvec/new :f64 1024))
+(transform dst (tvec/new :f64 1024 4) 0 1024)
+(print (total dst 1024))
