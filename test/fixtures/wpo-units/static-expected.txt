@@ -1,0 +1,6 @@
+common
+common
+left
+right
+app
+sum:10

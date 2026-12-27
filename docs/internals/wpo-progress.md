@@ -809,16 +809,36 @@ AI-authored task split, separate from the pinned `24d35b3f5` benchmark:
   Each program instance owns its initialization state in one VM. Failed
   initialization is sticky. The protected call API rejects suspension.
 
-### Phase 16.6 — relocatable objects, symbol visibility and static libraries (active)
+### Phase 16.6 — relocatable objects, symbol visibility and static libraries (complete for explicit units)
 
-- [ ] A: emit separate portable C translation units for the initializer
+- [x] A: emit separate portable C translation units for the initializer
   images and a namespaced factory. Hide internal symbols and omit `main`.
-- [ ] B: build PIC objects and a static archive with a host toolchain.
+- [x] B: build PIC objects and a static archive with a host toolchain.
   Reject invalid inputs and stale members, publish only on success.
-- [ ] Coordinator: connect the manifest driver, test linking two archives
+- [x] Coordinator: connect the manifest driver, test linking two archives
   with one runtime, inspect symbols, verify relocation and document usage.
 
-### Phase 16.7 — shared libraries, C ABI and header generation (planned)
+  AI-authored branches `wpo/p166-objects` (`../bender-wpo-p166-objects`,
+  `f86ad4917`) and `wpo/p166-archive` (`../bender-wpo-p166-archive`,
+  `d18e4b21e`), base `b46cc8c62`, clean at handoff. Independent tests:
+  62 emitter checks and archive failure, replacement and cleanup checks.
+  `make test-wpo-static NATIVE_TEST_RUNTIME=` passed using the existing build.
+  Rerun `make test-wpo-static` with Python 3.9+, `/usr/bin/cc`, `/usr/bin/ar`
+  and Darwin `nm` or ELF `readelf`. The deliberate negative compilation
+  checks preservation of a previous archive. Two relocated archives (2 and
+  5 objects) each exposed one factory and shared the VM under GC verification.
+  Example: `build/bender tools/wpo/unit-static.ben test/fixtures/wpo-units/library.ben demo build/demo.a build`.
+  Link `tools/wpo/unit-runtime.c` once in the host with the Bender runtime.
+  The generated objects contain initializer images, not native user bodies.
+
+### Phase 16.7 — shared libraries, C ABI and header generation (active)
+
+- [ ] A: generate a namespaced C/C++ header and C wrappers for versioned
+  VM-owned handles and explicitly exported function calls.
+- [ ] B: link PIC units and wrappers into a shared library with a restricted
+  export list, using the host's VM and rejecting failed builds.
+- [ ] Coordinator: drive generation, verify header and library agreement,
+  direct linking, dynamic loading, failure paths, ownership and GC.
 
 ### Phase 16.8 — native compiler self-specialisation using these capabilities (planned)
 

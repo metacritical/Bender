@@ -20,6 +20,19 @@ WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
 WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben
 WPO_TOOLS+=tools/wpo/unit-runtime.h tools/wpo/unit-runtime.c
+WPO_TOOLS+=tools/wpo/unit-objects.ben tools/wpo/unit-archive.ben tools/wpo/unit-static.ben
+
+.PHONY: test-wpo-static
+test-wpo-static: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) test/wpo-unit-archive.ben
+	mkdir -p build/wpo-static/moved
+	$(BENDER_TARGET) tools/wpo/unit-static.ben test/fixtures/wpo-units/library.ben first build/wpo-static/first.a build
+	$(BENDER_TARGET) tools/wpo/unit-static.ben test/fixtures/wpo-units/manifest.ben second build/wpo-static/second.a build
+	mv build/wpo-static/first.a build/wpo-static/second.a build/wpo-static/moved/
+	$(PYTHON) -B test/wpo-unit-symbols.py build/wpo-static/moved
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Itools/wpo $(LDFLAGS) test/c/test-wpo-static.c tools/wpo/unit-runtime.c build/wpo-static/moved/first.a build/wpo-static/moved/second.a $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/wpo-static/check
+	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/wpo-static/check >build/wpo-static/result.txt
+	diff -u test/fixtures/wpo-units/static-expected.txt build/wpo-static/result.txt
 
 .PHONY: test-wpo-units
 test-wpo-units: $(NATIVE_TEST_RUNTIME)

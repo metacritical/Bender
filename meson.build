@@ -661,6 +661,9 @@ install_data(
   'tools/wpo/unit-build.ben',
   'tools/wpo/unit-runtime.h',
   'tools/wpo/unit-runtime.c',
+  'tools/wpo/unit-objects.ben',
+  'tools/wpo/unit-archive.ben',
+  'tools/wpo/unit-static.ben',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
