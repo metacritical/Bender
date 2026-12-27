@@ -342,7 +342,10 @@
     (do (array/push (p :cold) pc)
         (if (typed-kind? ((p :receivers) (args 1)))
           ((typed-fn "native-loop-strip-typed.ben" 'emit-read) out p pc row local (xb-label p pc))
-          (lsa/emit-read out p pc row local (xb-label p pc))))
+          (if (get (p :scalar-sites) pc)
+            (nest/emit-scalar-read out pc (local dst :num)
+              (fn [] (lsa/emit-read out p pc row local (xb-label p pc))))
+            (lsa/emit-read out p pc row local (xb-label p pc)))))
     # AI-authored (Phase 3h step 7): a receiver's length.
     (= op 'len) (out (local dst :num) " = (double)nxls_n" (string (args 1)) "_; "
                      (lsi/shadow (local dst :num)) " = nxls_n" (string (args 1)) "_;")
@@ -500,7 +503,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "if (!nxls_vp_) NXLS_RETURN(-1);")
   (out "const BenderNativePollView nxls_view_ = *nxls_vp_;")
   (out "int nxls_it_ = 0, nxls_last_;")
-  (out "int32_t nxls_cap_, nxls_done_;"))
+  (out "int32_t nxls_cap_, nxls_done_;")
+  (if (p :scalar-sites) (nest/scalar-entry out (p :scalar-sites))))
 
 (defn- emit-macros [out p tag]
   (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
@@ -625,6 +629,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (put p :cold @[])
   (put p :cold-back @[])
   (if (nest/reach-mode? p) (put p :reach (nest/reach p)))
+  (put p :scalar-sites (nest/scalar-sites p lsp/write-ops))
   # Forward targets inside the region need C labels.
   (def targets @{})
   (var pc h)
