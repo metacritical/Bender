@@ -87,6 +87,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/native-known-lexical.ben \
+	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben \
 	tools/native-captured-state-wpo.ben \
 	tools/sa-copy-census.ben \
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-libraries.ben tools/doc-benchmarks.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \

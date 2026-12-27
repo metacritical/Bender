@@ -12,6 +12,11 @@ endef
 test-wpo-compare:
 	$(PYTHON) -B bench/test_wpo_compare.py
 
+.PHONY: test-wpo-unboxed
+test-wpo-unboxed: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	CC='$(HOSTCC)' sh test/wpo-unboxed.sh
+
 .PHONY: test-wpo-unboxed-parity
 test-wpo-unboxed-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

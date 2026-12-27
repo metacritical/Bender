@@ -112,7 +112,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 ## Phase 6 — shared unboxed internal calls (active)
 
-- [ ] A: verify and emit shared portable C numeric leaf helpers behind `BENDER_WPO_UNBOXED=1`. Require actual unboxed arguments and result across an internal call, guarded callee identity, strict arithmetic, exact recovery and execution evidence.
+- [x] A: `../bender-wpo-p6-leaf`, `wpo/p6-leaf` `399d6db52` → `0596d64c2`, clean and merged after independent rerun. `BENDER_WPO_UNBOXED=1` shares a guarded C helper for fixed-arity, capture-free straight-line numeric leaves. On a native-strip host with a C compiler run `make test-wpo-unboxed`. Three sites in two callers shared one helper; 126 strip hits, 126 boxed-executor hits with strips disabled, zero forced-deopt hits. This dedicated fixture supplies positive evidence absent from the general parity fixture.
 - [ ] B: investigate recursive private-call support in `fib`, `tak` and `takr`. Extend safe admission or record concrete barriers with reproducible tests. Keep existing private-call behavior independently selectable.
 - [x] C: `wpo/p6-parity` in `../bender-wpo-p6-parity`, `399d6db52` → `5843c913f`, clean and fast-forwarded after independent rerun. On a native-executor host with a C compiler and Python 3 run `make test-wpo-unboxed-parity`. Ten fixture/mode combinations passed including repeated callers, recursion, exceptional numeric inputs, rebinding, GC, interrupts, forced fallback and disabled artifact identity. Both switches are inert on this base; repeat with execution checks after A/B.
 - [ ] Coordinator: review branches, integrate manifests and switches, verify sharing and actual native execution, run full correctness and golden checks.
