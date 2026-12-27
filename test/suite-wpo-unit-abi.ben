@@ -1,0 +1,126 @@
+# AI-authored emitter checks. From the checkout root, run
+# `./build/bender test/suite-wpo-unit-abi.ben` with C99 and C++11 compilers
+# (CC and CXX default to cc and c++).
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/unit-abi :as abi)
+(start-suite)
+
+(def directory "test/fixtures/wpo-units")
+(defn fixture [name] (parse (slurp (string directory "/" name ".ben"))))
+(def library (fixture "library"))
+(def app (fixture "manifest"))
+(def lib-output (abi/emit library "demo"))
+(def app-output (abi/emit app "app_2"))
+
+(assert (= {:ok true :symbols ["bender_demo_open" "bender_demo_close" "bender_demo_call_common_twice"]}
+           (select-keys lib-output [:ok :symbols]))
+        "public names include only open, close and the declared exports")
+(assert (= {:ok true :symbols ["bender_app_2_open" "bender_app_2_close" "bender_app_2_call_app_start"
+                              "bender_app_2_call_left_run" "bender_app_2_call_right_run"
+                              "bender_app_2_call_common_twice"]}
+           (select-keys app-output [:ok :symbols]))
+        "all units expose their exports in manifest order")
+(assert (= app-output (abi/emit (assoc app :entry nil) "app_2"))
+        "a validated launcher entry has no effect on the generated ABI")
+(assert (not (string/find "bender_demo_new" (lib-output :header)))
+        "the public header does not expose the factory")
+(assert (string/find "extern __attribute__((visibility(\"hidden\"))) BenderUnits *bender_demo_new"
+                     (lib-output :wrapper))
+        "the internal factory reference is hidden")
+
+(def slots (abi/emit '{:units [{:name First_Unit :source "unused.ben" :exports [main side_]}]} "slots"))
+(assert (= ["bender_slots_open" "bender_slots_close"
+            "bender_slots_call_First_Unit_main" "bender_slots_call_First_Unit_side_"] (slots :symbols))
+        "case and underscores in safe identifiers are preserved")
+(assert (string/find "return call_export(handle, 0, 1, argc, argv, out);" (slots :wrapper))
+        "export slots follow declaration order")
+(assert (string/find "return call_export(handle, 3, 0, argc, argv, out);" (app-output :wrapper))
+        "unit indexes follow manifest order")
+
+(def root (fresh-root "bender-wpo-unit-abi"))
+(def cc (os/getenv "CC" "cc"))
+(def cxx (os/getenv "CXX" "c++"))
+(def flags ["-Wall" "-Wextra" "-Werror" "-fvisibility=hidden" "-Isrc/include" "-Isrc/conf"])
+(def empty-output (abi/emit '{:units [{:name empty :source "unused.ben" :exports []}]} "empty"))
+
+(defer (rmrf root)
+  (each [stem result] [["demo" lib-output] ["app" app-output] ["empty" empty-output]]
+    (def header (string root "/" stem ".h"))
+    (def source (string root "/" stem ".c"))
+    (def object (string root "/" stem ".o"))
+    (spit header (result :header))
+    (spit source (result :wrapper))
+    (def wrapper-flags [cc "-std=c99" #@flags "-fPIC" "-Itools/wpo"])
+    (assert (= 0 (os/execute [#@wrapper-flags "-c" source "-o" object] :p))
+            (string stem ": the wrapper compiles on its own"))
+    (assert (= 0 (os/execute [#@wrapper-flags "-include" header "-fsyntax-only" source] :p))
+            (string stem ": the wrapper agrees with its header")))
+
+  (def consumer (string root "/consumer.c"))
+  (spit consumer
+        `#include "demo.h"
+#include "app.h"
+#include "demo.h"
+
+#if BENDER_WPO_DEMO_ABI_VERSION != 1 || BENDER_WPO_APP_2_ABI_VERSION != 1
+#error unexpected ABI version
+#endif
+
+#ifdef __cplusplus
+extern "C" int bender_demo_call_common_twice(bender_demo_handle *, int32_t, const Bender *, Bender *);
+#endif
+
+int consumer(BenderTable *env, Bender *out) {
+    bender_demo_handle *demo = bender_demo_open(env, BENDER_WPO_DEMO_ABI_VERSION, bender_config_current());
+    bender_app_2_handle *app = bender_app_2_open(env, BENDER_WPO_APP_2_ABI_VERSION, bender_config_current());
+    int result = bender_demo_call_common_twice(demo, 0, NULL, out);
+    bender_app_2_close(app);
+    bender_demo_close(demo);
+    return result;
+}
+`)
+  (assert (= 0 (os/execute [cc "-std=c99" #@flags "-c" consumer
+                           "-o" (string root "/consumer-c.o")] :p))
+          "both generated headers compile together and are usable from C99")
+  (assert (= 0 (os/execute [cxx "-x" "c++" "-std=c++11" #@flags "-c" consumer
+                           "-o" (string root "/consumer-cpp.o")] :p))
+          "both generated headers compile together and declare C linkage in C++11"))
+
+(assert (= ["bender_empty_open" "bender_empty_close"] (empty-output :symbols))
+        "a unit with no exports still has an open and close API")
+(def max-prefix (string "a" (string/repeat "x" 46) "9"))
+(assert ((abi/emit library max-prefix) :ok) "a 48-byte prefix is accepted")
+(each prefix [nil 42 :demo 'demo @"demo" "" "1demo" "_demo" "Demo" "a-b" "a b"
+              "a\0b" "a\nb" "a/b" "aé" "a;/*" "a__b" "a_" (string max-prefix "x")]
+  (assert (= {:ok false :reason :invalid-prefix} (abi/emit library prefix))
+          (string "reject invalid prefix " (describe prefix))))
+(each prefix ["units" "record" "record_native_ctor" "stream" "file" "cfun_stream"
+              "core_native" "poll_v2" "a_call" "a_call_b"]
+  (assert (= {:ok false :reason :reserved-prefix} (abi/emit library prefix))
+          (string "reject a reserved or ambiguous prefix: " prefix)))
+
+(def lib-unit (first (library :units)))
+(each name ["" "1run" "_run" "a__b" "a-b" "a\nb" "a b" "a\0b" "a/b" "café" "a;/*"]
+  (def sym (symbol name))
+  (assert (= {:ok false :reason :invalid-unit-name}
+             (abi/emit {:units [(assoc lib-unit :name sym)]} "demo"))
+          (string "reject invalid unit name " (describe name)))
+  (assert (= {:ok false :reason :invalid-export-name}
+             (abi/emit {:units [(assoc lib-unit :exports [sym])]} "demo"))
+          (string "reject invalid export name " (describe name))))
+(assert (= {:ok false :reason :invalid-unit-name}
+           (abi/emit {:units [(assoc lib-unit :name 'common_)]} "demo"))
+        "a trailing unit underscore would become a reserved double underscore")
+(assert (= {:ok false :reason :symbol-collision}
+           (abi/emit '{:units [{:name a_b :source "unused.ben" :exports [c]}
+                               {:name a :source "unused.ben" :exports [b_c]}]} "demo"))
+        "different unit/export pairs cannot emit the same C name")
+(each [manifest reason]
+  [[(assoc app :entry '[app unknown]) :missing-export]
+   [(assoc app :entry false) :entry]
+   [{:units [(first (app :units))]} :missing-unit]
+   ['{:units [{:name loop :source "absent.ben" :imports [[loop step retry]] :exports [step]}]}
+    :cycle]]
+  (assert (= {:ok false :reason reason} (abi/emit manifest "demo"))
+          (string "retain graph validation failure: " reason)))
+(end-suite)

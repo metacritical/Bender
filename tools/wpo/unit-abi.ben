@@ -1,0 +1,155 @@
+# AI-authored C ABI for explicit WPO compilation units.
+(import ./unit-graph :as graph)
+
+(def- abi-version 1)
+
+(defn- letter? [byte]
+  (or (<= 97 byte 122) (<= 65 byte 90)))
+
+(defn- safe-name? [name]
+  (and (pos? (length name))
+       (letter? (get name 0))
+       (all |(or (letter? $) (<= 48 $ 57) (= $ 95)) (string/bytes name))
+       (not (string/find "__" name))))
+
+(defn- check-prefix [prefix]
+  # Lowercase and length also match the unit-objects factory contract.
+  (unless (and (string? prefix) (<= 1 (length prefix) 48)
+               (= prefix (string/ascii-lower prefix))
+               (safe-name? prefix) (not (string/has-suffix? "_" prefix)))
+    (error :invalid-prefix))
+  # Keep the _call_ namespace boundary unambiguous across distinct prefixes.
+  # Reserve factories and open/close names already used by the VM or runtime.
+  (when (or (string/find "_call_" prefix) (string/has-suffix? "_call" prefix)
+            (has-value? ["units" "record" "record_native_ctor"
+                         "stream" "file" "cfun_stream" "core_native" "poll_v2"] prefix))
+    (error :reserved-prefix)))
+
+(defn- line [out & parts]
+  (buffer/push-string out (string #@parts "\n")))
+
+(defn- emit-header [prefix handle open close calls]
+  (def out @"")
+  (def macro (string "BENDER_WPO_" (string/ascii-upper prefix) "_ABI"))
+  (line out "#ifndef " macro "_H")
+  (line out "#define " macro "_H")
+  (line out "\n#include <bender.h>")
+  (line out "\n#define " macro "_VERSION " abi-version "u")
+  (line out "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n")
+  (line out "typedef struct " handle " " handle ";")
+  (line out "\n/* Open in the host's current VM with an environment from that VM.")
+  (line out " * Returns NULL on failure; pass the ABI version above and bender_config_current().")
+  (line out " * Close in the same VM, before deinitializing it or unloading the library.")
+  (line out " * Close ignores NULL, foreign-library and wrong-VM handles, and reentrant close.")
+  (line out " * Once closed, a handle is invalid. */")
+  (line out open ";")
+  (line out close ";")
+  (unless (empty? calls)
+    (line out "\n/* Calls return 0 and write *out only on success.")
+    (line out " * Reentrant calls on the same handle and VM suspension fail.")
+    (line out " * Root a returned GC value before further VM work. */")
+    (each [signature _ _] calls (line out signature ";")))
+  (line out "\n#ifdef __cplusplus\n}\n#endif\n\n#endif")
+  (string out))
+
+(defn- emit-wrapper [namespace handle open close calls]
+  (def out @"")
+  (line out "#include \"unit-runtime.h\"\n\n#include <stdlib.h>\n#include <string.h>")
+  (line out "\nextern __attribute__((visibility(\"hidden\"))) BenderUnits *"
+        namespace "_new(BenderTable *env);")
+  (line out "\n" handle " {")
+  (line out "    const void *owner;")
+  (line out "    BenderUnits *units;")
+  (line out "    uint64_t vm;")
+  (line out "    int busy;")
+  (line out "};")
+  (line out "\nstatic unsigned char owner_cookie;")
+  (line out "\nstatic int can_use(const " handle " *handle) {")
+  (line out "    const void *owner;")
+  (line out "    if (!handle) return 0;")
+  (line out "    /* Read the cookie without assuming a foreign handle has this struct type. */")
+  (line out "    memcpy(&owner, handle, sizeof(owner));")
+  (line out "    return owner == &owner_cookie && handle->vm == bender_vm_identity() && !handle->busy;")
+  (line out "}")
+  (line out "\nBENDER_EXPORT " open " {")
+  (line out "    const BenderBuildConfig current = bender_config_current();")
+  (line out "    if (!env || version != " abi-version "u || config.major != current.major ||")
+  (line out "            config.minor != current.minor || config.patch != current.patch ||")
+  (line out "            config.bits != current.bits) return NULL;")
+  (line out "    uint64_t vm = bender_vm_identity();")
+  (line out "    if (!vm) return NULL;")
+  (line out "    " handle " *handle = malloc(sizeof(*handle));")
+  (line out "    if (!handle) return NULL;")
+  (line out "    BenderUnits *units = " namespace "_new(env);")
+  (line out "    if (!units) {")
+  (line out "        free(handle);")
+  (line out "        return NULL;")
+  (line out "    }")
+  (line out "    *handle = (" handle "){.owner = &owner_cookie, .units = units, .vm = vm};")
+  (line out "    return handle;")
+  (line out "}")
+  (line out "\nBENDER_EXPORT " close " {")
+  (line out "    if (!can_use(handle)) return;")
+  (line out "    bender_units_free(handle->units);")
+  (line out "    free(handle);")
+  (line out "}")
+  (unless (empty? calls)
+    (line out "\nstatic int call_export(" handle " *handle, int32_t unit, int32_t slot,")
+    (line out "                       int32_t argc, const Bender *argv, Bender *out) {")
+    (line out "    if (!can_use(handle)) return 1;")
+    (line out "    handle->busy = 1;")
+    (line out "    int status = bender_units_call(handle->units, unit, slot, argc, argv, out);")
+    (line out "    handle->busy = 0;")
+    (line out "    return status;")
+    (line out "}")
+    (each [signature unit slot] calls
+      (line out "\nBENDER_EXPORT " signature " {")
+      (line out "    return call_export(handle, " unit ", " slot ", argc, argv, out);")
+      (line out "}")))
+  (string out))
+
+(defn- emit-abi [manifest prefix]
+  (check-prefix prefix)
+  (def plan (graph/resolve manifest))
+  (unless (plan :ok) (error (plan :reason)))
+  (def namespace (string "bender_" prefix))
+  (def handle-name (string namespace "_handle"))
+  (def handle (string "struct " handle-name))
+  (def open-name (string namespace "_open"))
+  (def close-name (string namespace "_close"))
+  (def open (string handle " *" open-name "(BenderTable *env, uint32_t version, BenderBuildConfig config)"))
+  (def close (string "void " close-name "(" handle " *handle)"))
+  (def calls @[])
+  (def symbols @[open-name close-name])
+  (def used @{})
+  (eachp [id unit] (plan :units)
+    (def name (string (unit :name)))
+    (unless (and (safe-name? name) (not (string/has-suffix? "_" name))) (error :invalid-unit-name))
+    (eachp [slot member] (unit :exports)
+      (def export (string member))
+      (unless (safe-name? export) (error :invalid-export-name))
+      (def symbol-name (string namespace "_call_" name "_" export))
+      (when (used symbol-name) (error :symbol-collision))
+      (put used symbol-name true)
+      (array/push symbols symbol-name)
+      (def signature (string "int " symbol-name "(" handle " *handle, int32_t argc, "
+                             "const Bender *argv, Bender *out)"))
+      (array/push calls [signature id slot])))
+  {:ok true
+   :header (emit-header prefix handle-name open close calls)
+   :wrapper (emit-wrapper namespace handle open close calls)
+   :symbols (tuple #@symbols)})
+
+(defn emit
+  `Generate a C/C++ header and a standalone C99 wrapper for a unit manifest.
+  :symbols lists public C names (open, close, then calls in manifest order).
+  Link with the associated unit-objects factory and the unit runtime. The
+  factory is internal and must not appear in the library's export list.
+  Prefixes are lowercase ASCII, at most 48 bytes; unit and export names use
+  ASCII letters, digits and underscores. Names must begin with a letter.
+  Double underscores and ambiguous or reserved namespaces are refused.
+  An optional :entry is validated but does not affect the library ABI.
+  On refusal return {:ok false :reason <keyword>}.`
+  [manifest prefix]
+  (try (emit-abi manifest prefix)
+    ([reason] {:ok false :reason (if (keyword? reason) reason :emission-error)})))
