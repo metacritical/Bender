@@ -172,6 +172,10 @@ cannot establish a WPO regression or identify the bottleneck.
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
   memory and retain parallelism only where measurements justify it.
+  - [x] [Prototype](wpo-native-jobs.md): `../bender-wpo-p85-jobs`,
+    `wpo/p85-jobs` `cf2b86f8f` → `5809ad673`, clean and merged after
+    five tests. Run `make test-wpo-native-jobs` on a native host with
+    Python 3 and a C compiler. The production CLI remains unchanged.
 - [ ] **Gate Phase 9.** Document before/after clean-build times and work
   counts, verify generated-code identity for behavior-preserving changes,
   run differential and full correctness tests, and record remaining costs.
