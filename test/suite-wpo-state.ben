@@ -1,0 +1,98 @@
+# AI-authored Phase 5B workload. `sh test/wpo-state.sh` also compiles this
+# fixture with the captured-state switch and compares VM/native executions.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn wpo-state-factory [initial &opt live]
+  (var state initial)
+  (defn wpo-state-step [amount observer]
+    (set state (+ state 2))
+    (set state (+ state amount))
+    (observer state))
+  (defn wpo-state-read [] state)
+  (defn wpo-state-replace [value] (set state value))
+  (when live (assert (= (+ initial 3) (wpo-state-step 1 identity)) "same-fiber owner"))
+  [wpo-state-step wpo-state-read wpo-state-replace])
+
+(def [step read-state replace-state] (wpo-state-factory 10 true))
+(def [other-step other-read] (wpo-state-factory 100))
+(assert (not= step other-step) "closures from one definition retain distinct identity")
+(def aliases @{step :first other-step :second})
+(assert (= :first (aliases step)))
+(assert (= :second (aliases other-step)))
+(assert (= 13 (read-state)) "a sibling sees the same-fiber update after detachment")
+
+(def effects @[])
+(defn observe [n]
+  (gccollect)
+  (array/push effects [:observer n (read-state)])
+  n)
+(assert (= 18 (step 3 observe)))
+(assert (= 106 (other-step 4 identity)))
+(assert (= 18 (read-state)))
+(assert (= 106 (other-read)))
+
+# The second arithmetic guard fails after the first write. The method must
+# see that write, and its own mutation must precede the second original SETU.
+(def overloaded
+  @{:r+ (fn [_ lhs]
+          (gccollect)
+          (array/push effects [:method lhs (read-state)])
+          (replace-state 999)
+          (+ lhs 5))})
+(assert (= 25 (step overloaded observe)))
+(assert (= [[:observer 18 18] [:method 20 20] [:observer 25 25]]
+           (tuple/slice effects 0)))
+
+(def arithmetic-error
+  (try (step :bad observe)
+    ([err failed]
+      (def frame (find |(= "wpo-state-step" (get $ :name)) (debug/stack failed)))
+      [err (get frame :source-line) (read-state)])))
+(assert (string/find "could not find method :+" (first arithmetic-error)))
+(assert (pos? (or (arithmetic-error 1) 0)) "error reports the original arithmetic site")
+(assert (= 27 (arithmetic-error 2)) "error observes exactly the first write")
+
+# Range guard at the second arithmetic word, then ordinary VM completion.
+(assert (= 1e101 (step 1e101 identity)))
+(assert (= 1e101 (read-state)))
+(replace-state 27)
+
+# A boundary can park, collect, and allow a sibling to mutate the environment.
+(def parked (fiber/new (fn [] (step 4 (fn [n] (yield n) n))) :y))
+(assert (= 33 (resume parked)))
+(assert (= :pending (fiber/status parked)))
+(assert (= 33 (read-state)))
+(replace-state 77)
+(gccollect)
+(assert (= 33 (resume parked)))
+(assert (= 77 (read-state)) "resumption must not publish stale state")
+
+# A heap value still uses the VM capture-store barrier and survives collection.
+(replace-state @{:sentinel @[101 102]})
+(gccollect)
+(assert (= [101 102] (tuple/slice ((read-state) :sentinel) 0)))
+(assert (= 106 (other-read)))
+
+(defn wpo-state-scale [initial]
+  (var state initial)
+  (fn wpo-state-scale-step [factor]
+    (set state (* state factor))
+    state))
+(def scale (wpo-state-scale -0.0))
+(assert (= (- math/inf) (/ 1 (scale 1))) "numeric capture preserves the signed zero")
+(assert (= math/inf (/ 1 (scale -1))))
+(def infinite (wpo-state-scale math/inf))
+(assert (= math/inf (infinite 2)) "a nonfinite capture follows ordinary VM arithmetic")
+
+(printf "wpo-state %j %j" effects arithmetic-error)
+
+(when-let [raw (os/getenv "BENDER_WPO_STATE_TEST_ID")]
+  (def id (scan-number raw))
+  (def captures ((get (get (curenv) 'executor-captured-stats) :value) id))
+  (def stats ((get (get (curenv) 'executor-stats) :value) id))
+  (eprint "wpo-state-evidence commits=" (captures 0) " forced=" (captures 1)
+          " storage=" (captures 2) " range=" (captures 3) " type=" (captures 4)
+          " entries=" (stats 0) " ops=" (stats 3)))
+
+(end-suite)

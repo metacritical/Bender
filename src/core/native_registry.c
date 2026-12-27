@@ -121,7 +121,8 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
      * under the VM's operand guards. A version this runtime does not know
      * promises semantics it cannot check: refuse it, shifts or not. */
     if (n->shift_boundary_contract > 2u) return 0;
-    if (n->frame_contract & ~(BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_DEFER_PC)) return 0;
+    if (n->frame_contract & ~(BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_DEFER_PC |
+                              BENDER_NATIVE_CAPTURED_NUMERIC)) return 0;
     if (!n->region_mask || n->region_mask_words != (n->length + 63) / 64) return 0;
     if (memcmp(d->bytecode, n->words, (size_t)n->length * sizeof(uint32_t))) return 0;
     for (int32_t i = 0; i < n->constants_length; i++) {
@@ -143,6 +144,10 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             default: return 0;
         }
     }
+    /* The bounded captured prefix has one entry and owns its VM-only suffix.
+     * Recheck the live environment mapping on every structural proof. */
+    if (n->frame_contract & BENDER_NATIVE_CAPTURED_NUMERIC)
+        return bender_native_captured_numeric_matches(d, n);
 #ifdef BENDER_NATIVE_FIB_FRAME_SUPPORTED
     /* All ten words matched the hidden immutable descriptor above. This is
      * a separate admission, not permission for generic executors to use lds. */

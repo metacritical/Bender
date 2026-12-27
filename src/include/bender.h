@@ -1492,11 +1492,16 @@ typedef struct BenderNativeCode {
     const uint64_t *known_capture_mask; /* proven plain-call sites; same mask length */
     /* AI-authored: zero by default; reject unknown bits. LIGHT_FRAME
      * implements bender-native-frame.h and lowers LOAD_SELF at any PC.
-     * DEFER_PC keeps the dispatch PC separate from the last VM commit. */
+     * DEFER_PC keeps the dispatch PC separate from the last VM commit.
+     * CAPTURED_NUMERIC is a separately validated entry-only numeric prefix. */
     uint32_t frame_contract;
 } BenderNativeCode;
 #define BENDER_NATIVE_LIGHT_FRAME 1u
 #define BENDER_NATIVE_DEFER_PC 2u
+#define BENDER_NATIVE_CAPTURED_NUMERIC 4u
+/* For a validated captured-numeric entry only. Event-free, non-normalizing
+ * borrow of environment zero, valid only until the next VM boundary. */
+BENDER_API Bender *bender_native_captured_values(BenderFiber *, BenderFuncDef *, int32_t last_slot);
 /* Explicitly attach one structurally matching descriptor to a function.
  * The caller must keep the descriptor and its referenced metadata immutable
  * and live for process lifetime, including referenced code and owning DSOs.
