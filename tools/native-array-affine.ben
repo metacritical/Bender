@@ -133,31 +133,104 @@
     "  }\n"
     "}\n#endif\n"))
 
-(defn- insert-before [text at new]
-  (string (string/slice text 0 at) new (string/slice text at)))
+# Canonical decimal C identifiers, bounded by the emitter's 32-bit indices.
+(def- decimal-id '(+ "0" (* (range "19") (between 0 9 (range "09")))))
+(def- executor-marker
+  (peg/compile
+    ~(+ (* "static BenderNativeStep nx_" (<- ,decimal-id)
+           "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {" (constant :start))
+        (* "static const BenderNativeCode nx_" (<- ,decimal-id)
+           "_code = {" (constant :end)))))
 
-(defn- apply-site [body p]
-  (def h-label (string "\nL" (p :header) ":;\n"))
-  (def put-label (string "\nL" (p :store) ":;\n"))
-  # Do not combine with another lowering that has taken over either label.
-  (def head (string/find (string h-label "NX_TICK();\nNX_NUM(") body))
-  (def store (string/find (string put-label "NX_TICK();\n{ Bender nxds_ = ") body))
-  (if (and head store)
-    (insert-before (insert-before body (+ store (length put-label))
-      (string gate "NX_BOUNDARY(" (p :store) "); /* VM owns unspecialized PUT */\n#endif\n"))
-      (+ head (length h-label)) (strip p))
-    body))
+(defn- scan-offsets [needle text work kind]
+  (when work
+    (def [passes bytes] (get work kind [0 0]))
+    (put work kind [(+ passes 1) (+ bytes (length text))]))
+  (string/find-all needle text))
 
-(defn transform [text defs]
-  (var result text)
-  (for id 0 (length defs)
-    (def tag (string "nx_" id))
-    (def start (string/find (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {") result))
-    (def end (if start (string/find (string "static const BenderNativeCode " tag "_code = {") result start) nil))
-    (when end
-      (def original (string/slice result start end))
-      (var body original)
-      (each p (plans ((defs id) :d)) (set body (apply-site body p)))
-      (unless (= original body)
-        (set result (string (string/slice result 0 start) declarations body (string/slice result end))))))
-  result)
+(defn executor-spans
+  `Index exact, unambiguous executor/descriptor pairs as [id start end] in C order.`
+  [text &opt work]
+  (def spans @[])
+  (def heads @{})
+  (def ends @{})
+  (def ambiguous @{})
+  (var pending nil)
+  # One forward search. A new top-level static declaration ends the
+  # candidate even if it is not a supported executor or descriptor.
+  (each at (scan-offsets "static " text work :executors)
+    (when (or (zero? at) (= 10 (text (- at 1))))
+      (def marker (peg/match executor-marker text at))
+      (def kind (get marker 1))
+      (def id (if kind (scan-number (marker 0))))
+      (when kind
+        (def seen (if (= kind :start) heads ends))
+        (when (seen id) (put ambiguous id true))
+        (put seen id true))
+      (when (and (= kind :end) pending (= id (pending 0)))
+        (array/push spans [id (pending 1) at]))
+      (set pending (if (= kind :start) [id at]))))
+  (filter |(not (ambiguous ($ 0))) spans))
+
+(def- label-marker
+  (peg/compile
+    ~(* "\nL" (<- ,decimal-id) ":;\n" (position)
+        (+ (* "NX_TICK();\nNX_NUM(" (constant :head))
+           (* "NX_TICK();\n{ Bender nxds_ = " (constant :store))
+           (constant nil)))))
+
+(def- executor-tail "\n}\n")
+(def- gcc-tail
+  (string executor-tail "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif\n"))
+
+(defn- closed-executor? [text start end]
+  (or (= executor-tail (string/slice text (max start (- end (length executor-tail))) end))
+      (= gcc-tail (string/slice text (max start (- end (length gcc-tail))) end))))
+
+(defn- add-patches [patches text start end d work]
+  (def sites (plans d))
+  (when (and (not (empty? sites)) (closed-executor? text start end))
+    (def body (string/slice text start end))
+    (def offsets (scan-offsets "\nL" body work :labels))
+    (def labels @{})
+    (each at offsets
+      (when-let [[digits after kind] (peg/match label-marker body at)]
+        (def pc (scan-number digits))
+        (put labels pc (if (labels pc) [:duplicate] [kind at after]))))
+    # A proved window contains no second `lt`, so plans cannot share labels.
+    (def additions @{})
+    (each p sites
+      (def [head-kind head head-after] (get labels (p :header)))
+      (def [store-kind store store-after] (get labels (p :store)))
+      # Another lowering, duplicate labels, or out-of-order sites do not
+      # authorize either insertion.
+      (when (and (= head-kind :head) (= store-kind :store) (< head store))
+        (put additions head [(+ start head-after) (strip p)])
+        (put additions store [(+ start store-after)
+          (string gate "NX_BOUNDARY(" (p :store) "); /* VM owns unspecialized PUT */\n#endif\n")])))
+    (unless (empty? additions)
+      (array/push patches [start declarations])
+      (each at offsets
+        (when-let [patch (additions at)] (array/push patches patch))))))
+
+(defn transform
+  `Insert affine lowerings. Optional work table records [passes input-bytes]
+   per scan kind and counts output reconstructions.`
+  [text defs &opt work]
+  (when (empty? defs) (break text))
+  (def patches @[])
+  (each [id start end] (executor-spans text work)
+    (when (< id (length defs))
+      (when-let [d (get (defs id) :d)]
+        (add-patches patches text start end d work))))
+  (if (empty? patches) text
+    (do
+      (when work (put work :rebuilds (+ 1 (get work :rebuilds 0))))
+      (def out (buffer/new (length text)))
+      (var cursor 0)
+      (each [at insertion] patches
+        (buffer/blit out text (length out) cursor at)
+        (buffer/push-string out insertion)
+        (set cursor at))
+      (buffer/blit out text (length out) cursor)
+      (string out))))
