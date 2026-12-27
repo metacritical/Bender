@@ -536,7 +536,7 @@ Keep that verbatim archive unchanged (commit `e195be102`, SHA-256
 Track implementation here, one phase at a time after Phase 10. Start in
 shadow mode and retain existing executable bytecode as reference and fallback.
 
-### Phase 11 — early semantic IR and typed SSA construction (active)
+### Phase 11 — early semantic IR and typed SSA construction (complete for shadow subset)
 
 AI-authored task split. Shadow mode only: no code generation decisions.
 
@@ -564,13 +564,30 @@ AI-authored task split. Shadow mode only: no code generation decisions.
   verification enabled. Legacy mode passed 81 capture and 14 shadow checks.
   The subtraction fixture matched PCs 0 and 1; the conditional's split
   returns remained explicitly unmapped. Neither result affects execution.
-- [ ] Review and qualify integrated changes against Phase 10 with full
+- [x] Review and qualify integrated changes against Phase 10 with full
   suites, disabled golden output, installed tooling and native parity.
+  `5ed151f65` passed 309 test files, 48 examples, 542 byte-identical golden
+  cases against `361cb90e2`, installed AOT, Meson manifest, native parity,
+  incremental partitions, sealed AOT and Clojure compatibility checks.
 
-- [ ] Capture resolved bindings, captures, source locations and provenance during the original compilation without replaying macro expansion. Build per-function SSA before slot assignment, allowing `Any` and unreachable `Bottom`.
-- [ ] Verify dominance, joins, def-use links and mapping to final PCs. Compare shadow facts with bytecode SSA; require unchanged output and macro side effects.
+- [x] Capture resolved bindings, captures, source locations and provenance during the original compilation without replaying macro expansion. Build per-function SSA before slot assignment, allowing `Any` and unreachable `Bottom`.
+- [x] Verify dominance, joins, def-use links and mapping to final PCs. Compare shadow facts with bytecode SSA; require unchanged output and macro side effects.
 
-### Phase 12 — unified interprocedural type and escape inference (planned)
+### Phase 12 — unified interprocedural type and escape inference (active)
+
+AI-authored implementation tasks, still shadow-only:
+
+- [ ] A: capture ordinary positional calls in semantic SSA, preserving
+  callee and argument identities, tail calls and explicit unsupported cases.
+- [ ] B: implement bounded semantic facts and monotone joins, including
+  constant, numeric range, union, tuple shape and closure target tracking.
+- [ ] C: propagate aliases and escape through verified call edges and
+  captures. Keep unknown calls and externally observable objects materialized.
+- [ ] Coordinator: verify graphs, resolve unique lexical callees, run a
+  bounded worklist, and unify value, effect and escape reports. Test actual
+  captured calls, recursion, refusal and edits without rerunning expansion.
+- [ ] Review worker commits independently, install the new modules and
+  rerun integrated correctness, golden, GC and native checks.
 
 - [ ] Refine local facts across call boundaries with bounded dependency-driven worklists. Track unions, ranges, constants, shapes, callable targets, aliases, effects and escape separately from machine representation.
 - [ ] Test convergence on recursion, invalidation on incremental edits, and preservation of known types across escapes. Check materialization for callbacks, global stores, shared closures and fiber suspension.
