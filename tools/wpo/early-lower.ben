@@ -1,0 +1,164 @@
+# AI-authored boxed VM lowering for the fixed-arity acyclic subset of early SSA.
+(import ./early-verify :as verifier)
+
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- block-fields {:id true :succ true})
+(def- row-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true
+   :preds true :index true :name true :binding true :literal true})
+(def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
+(def- forwards {:bind true :read true :move true})
+(def- control {:branch true :jump true :return true})
+(def- literal-types {:nil true :boolean true :number true :string true :keyword true})
+(def- max-slots 256) # Generic binary ops and conditional jumps encode 8-bit slots.
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- reference-arity [reference]
+  (need (dictionary? reference) :reference-shape)
+  (def arity (reference :arity))
+  (need (and (int? arity) (<= 0 arity max-slots)
+             (= arity (reference :min-arity) (reference :max-arity))
+             (not (or (reference :vararg) (reference :structarg)
+                      (reference :namedargs) (reference :multi-arity))))
+        :arity)
+  (each key [:environments :defs]
+    (def items (reference key))
+    (need (and (indexed? items) (empty? items)) :reference-leaf))
+  arity)
+
+(defn- topological-order [blocks]
+  (def block-count (length blocks))
+  (def incoming (array/new-filled block-count 0))
+  (each block blocks
+    (need (all block-fields (keys block)) :block-metadata)
+    (each succ (block :succ) (put incoming succ (inc (incoming succ)))))
+  (def order @[0])
+  (need (zero? (incoming 0)) :cycle)
+  (var cursor 0)
+  (while (< cursor (length order))
+    (each succ ((blocks (order cursor)) :succ)
+      (def remaining (dec (incoming succ)))
+      (put incoming succ remaining)
+      (when (zero? remaining) (array/push order succ)))
+    (++ cursor))
+  (need (= block-count (length order)) :cycle)
+  order)
+
+(defn- plan-slots [blocks definitions uses arity]
+  (def slots (array/new-filled (length definitions) nil))
+  (def rows (map (fn [_] @[]) blocks))
+  (def edges @{})
+  (def params (array/new-filled arity false))
+  (var next-slot arity)
+  (eachp [id row] definitions
+    (need (all row-fields (keys row)) :value-metadata)
+    (def {:op op :block block :args args} row)
+    (def used? (not (empty? (uses id))))
+    (array/push (rows block) row)
+    (cond
+      (= op :param)
+      (do
+        (def slot (row :index))
+        (need (and (int? slot) (<= 0 slot) (< slot arity) (not (params slot))) :parameter-slot)
+        (put params slot true)
+        (put slots id slot))
+      (forwards op)
+      (need (= 1 (length args)) :external-read)
+      (control op) nil
+      # A captured intrinsic has an unused function-constant row even when
+      # its only runtime operation is a primitive binary opcode.
+      (and (= op :const) (function? (row :literal)) (not used?)) nil
+      (or (= op :const) (= op :phi) (binary op))
+      (do
+        (when (= op :const)
+          (def literal (row :literal))
+          (need (and (literal-types (type literal))
+                     (or (not (nil? literal)) (= :nil (row :type))))
+                :literal))
+        (when (or used? (not= op :const))
+          (need (< next-slot max-slots) :slot-budget)
+          (put slots id next-slot)
+          (++ next-slot))
+        (when (= op :phi)
+          (eachp [index pred] (row :preds)
+            (def edge [pred block])
+            (unless (edges edge) (put edges edge @[]))
+            (array/push (edges edge) [row (args index)]))))
+      (error :unsupported-value)))
+  (need (all identity params) :parameter-slot)
+  (each body rows (need (and (not (empty? body)) (control ((last body) :op))) :implicit-transfer))
+  [slots rows edges])
+
+(defn- emit-function [graph reference arity order slots rows edges]
+  (def path (tuple #@(graph :path)))
+  (def blocks (graph :blocks))
+  (def bytecode @[])
+  (def constants @[])
+  (def sourcemap @[])
+  (def origins @[])
+  (def labels (map |(keyword (string "block-" ($ :id))) blocks))
+  (defn emit [row instruction]
+    (def {:id id :pc anchor :line line :column column} row)
+    (array/push bytecode instruction)
+    (array/push sourcemap [line column])
+    (array/push origins {:path path :value id :anchor-pc anchor :line line :column column}))
+  (defn transfer [row from to]
+    # Each phi owns a fresh destination slot. In a DAG no source on the
+    # incoming edge can be a phi in its target block, so no scratch slot or
+    # copy cycle is needed. Copies execute only on the selected edge.
+    (each [phi input] (get edges [from to] [])
+      (emit phi (tuple 'movn (slots (phi :id)) (slots input))))
+    (emit row (tuple 'jmp (labels to))))
+  (each block order
+    (def succ ((blocks block) :succ))
+    (array/push bytecode (labels block))
+    (each row (rows block)
+      (def {:id id :op op :args args} row)
+      (def destination (slots id))
+      (cond
+        (forwards op) (put slots id (slots (args 0)))
+        (binary op) (emit row (tuple (binary op) destination (slots (args 0)) (slots (args 1))))
+        (= op :const)
+        (unless (nil? destination)
+          (emit row (tuple 'ldc destination (length constants)))
+          (array/push constants (row :literal)))
+        (= op :branch)
+        (do
+          (def falsy (keyword (string "falsy-" block)))
+          (emit row (tuple 'jmpno (slots (args 0)) falsy))
+          (transfer row block (succ 0))
+          (array/push bytecode falsy)
+          (transfer row block (succ 1)))
+        (= op :jump) (transfer row block (succ 0))
+        (= op :return)
+        (emit row (if (empty? args) '(retn) (tuple 'ret (slots (args 0))))))))
+  (def function
+    (try (asm {:arity arity :name (reference :name) :source (reference :source)
+               :bytecode bytecode :constants constants :sourcemap sourcemap})
+      ([_] (error :assembly))))
+  {:ok true :function function :origins (tuple #@origins)})
+
+(defn lower
+  `Lower a verified Phase 13 leaf graph using its original child disasm.
+
+  The caller must independently qualify and pair the reference bytecode with
+  this graph. :origins is indexed by new PC; each row identifies the SSA
+  :path, :value, :anchor-pc, :line and :column. An anchor is pre-optimization
+  provenance and does not identify a reference bytecode or recovery PC.
+  Unsupported inputs return {:ok false :reason keyword}.`
+  [graph reference]
+  (try
+    (do
+      (need (dictionary? graph) :graph-shape)
+      (when-let [refusal (graph :refusal)] (error refusal))
+      (def checked (verifier/verify graph))
+      (need (checked :ok) (checked :reason))
+      (need (all graph-fields (keys graph)) :graph-metadata)
+      (def arity (reference-arity reference))
+      (def blocks (graph :blocks))
+      (def order (topological-order blocks))
+      (def [slots rows edges] (plan-slots blocks (graph :values) (checked :uses) arity))
+      (emit-function graph reference arity order slots rows edges))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :lowering-input)})))

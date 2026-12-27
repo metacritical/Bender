@@ -1,0 +1,126 @@
+# AI-authored differential tests for lowering early SSA to boxed VM bytecode.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-optimize :as opt)
+(import ../tools/wpo/early-lower :as lowering)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn fixture [source &opt path]
+  (default path [0])
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile (parse source) env "lower-fixture.ben"))
+  (def report (opt/optimize sink 0))
+  (assert (report :ok) (string/format "phase 13: %q" (report :reason)))
+  (def graph (find |(= ($ :path) path) (report :batch)))
+  (def reference (reduce |(get-in $0 [:defs $1]) (disasm thunk) path))
+  {:thunk thunk :graph graph :reference reference})
+
+(defn check-lowered [graph reference]
+  (def output (lowering/lower graph reference))
+  (assert (output :ok) (string/format "lower leaf: %q" (output :reason)))
+  (def assembled (disasm (output :function)))
+  (def origins (output :origins))
+  (assert (= (reference :source) (assembled :source)) "source file is retained")
+  (assert (= (reference :arity) (assembled :arity) (assembled :min-arity) (assembled :max-arity))
+          "fixed entry arity is retained")
+  (assert (= (length origins) (length (assembled :bytecode)) (length (assembled :sourcemap)))
+          "every emitted PC has both an origin and a source location")
+  (eachp [pc origin] origins
+    (def row ((graph :values) (origin :value)))
+    (assert (= (graph :path) (origin :path)) "origin stays in its lexical function")
+    (assert (= (row :pc) (origin :anchor-pc)) "retain the exact SSA anchor")
+    (assert (nil? (origin :recovery-pc)) "no inferred recovery PC")
+    (assert (= [(row :line) (row :column)] [(origin :line) (origin :column)]
+               ((assembled :sourcemap) pc)) "location follows the producing row"))
+  output)
+
+(defn differential [source inputs]
+  (def {:graph graph :reference reference :thunk thunk} (fixture source))
+  (def original (thunk))
+  (def output (check-lowered graph reference))
+  (each args inputs
+    (assert (deep= (apply original args) (apply (output :function) args))
+            (string/format "reference parity for %q" args)))
+  [original (output :function)])
+
+(def [subtract lowered-subtract]
+  (differential `(fn [x y] (- x y))` [[12 3] [-7 5] [4 19]]))
+(assert (= 'sub (get-in (disasm lowered-subtract) [:bytecode 0 0])) "sub remains generic")
+(def left @{:id :left :- (fn [lhs rhs] [(lhs :id) rhs])})
+(def right @{:id :right :r- (fn [rhs lhs] [lhs (rhs :id)])})
+(assert (= [:left 8] (subtract left 8) (lowered-subtract left 8)) "left method and operand order")
+(assert (= [8 :right] (subtract 8 right) (lowered-subtract 8 right)) "reflected method and operand order")
+(def original-error (try (subtract :invalid 0) ([err] err)))
+(assert (and (string? original-error)
+             (= original-error (try (lowered-subtract :invalid 0) ([err] err))))
+        "generic dispatch reports the reference error")
+
+(differential `(fn [flag x y] (if flag x y))`
+              [[true :x :y] [false :x :y] [nil :x :y] [0 :x :y]])
+(differential `(fn [flag inner x y]
+                  (let [n (if flag
+                            (if inner (+ x y) (* x y))
+                            (- x y))]
+                    (/ n y)))`
+              [[true true 10 4] [true false 10 4] [false true 10 4]])
+(differential `(fn [x y] (if (< x y) (= x y) (= y x)))` [[1 3] [3 1] [2 2]])
+(differential `(fn [x y] (if (= x nil) y x))` [[nil 2] [false 3] [true 4]])
+(differential `(fn [] nil)` [[]])
+(differential `(fn [] (+ 2 (* 4 5)))` [[]])
+(def [divide-zero lowered-zero] (differential `(fn [] (/ -0.0 3))` [[]]))
+(assert (= (- math/inf) (/ 1 (divide-zero)) (/ 1 (lowered-zero))) "division preserves negative zero")
+
+# The compiler emits split incoming edges already. This verified shape also
+# exercises two phi copies on a critical branch edge with reversed pred order.
+(defn row [id block op kind args]
+  {:id id :block block :op op :type kind :args args :pc 0 :line 1 :column 1})
+(def critical
+  {:path [0] :source "lower-fixture.ben"
+   :blocks [{:id 0 :succ [2 1]} {:id 1 :succ [2]} {:id 2 :succ []}]
+   :values [(assoc (row 0 0 :param :any []) :index 0)
+            (assoc (row 1 0 :param :any []) :index 1)
+            (assoc (row 2 0 :param :any []) :index 2)
+            (row 3 0 :branch :bottom [0])
+            (row 4 1 :jump :bottom [])
+            (assoc (row 5 2 :phi :any [2 1]) :preds [1 0])
+            (assoc (row 6 2 :phi :any [1 2]) :preds [1 0])
+            (row 7 2 :sub :any [5 6])
+            (row 8 2 :return :bottom [7])]})
+(def critical-reference (fixture `(fn [flag x y] (if flag (- x y) (- y x)))`))
+(def critical-function ((check-lowered critical (critical-reference :reference)) :function))
+(def critical-original ((critical-reference :thunk)))
+(each flag [true false]
+  (assert (= (critical-original flag 12 3) (critical-function flag 12 3))
+          "only the selected critical edge copies its incoming values"))
+
+(defn check-refusal [graph reference reason]
+  (def result (lowering/lower graph reference))
+  (assert (= false (result :ok)) (string/format "reject %q" reason))
+  (assert (= reason (result :reason)) (string/format "refusal, got %q" (result :reason)))
+  (assert (not (or (result :function) (result :origins))) "no partial lowering"))
+
+(each [source path reason] [[`(fn [f x] (f x))` [0] :unsupported-value]
+                            [`(fn [x] (do (print x) x))` [0] :constant-kind]
+                            [`(fn [n] (fn [] n))` [0 0] :reference-leaf]
+                            [`(fn [] (while true nil))` [0] :special-form]
+                            [`(fn [&opt x] x)` [0] :parameters]
+                            [`(fn [] [1 2])` [0] :literal]]
+  (def {:graph graph :reference reference} (fixture source path))
+  (check-refusal graph reference reason))
+
+(def {:graph identity-graph :reference identity-reference} (fixture `(fn [x] x)`))
+(def cyclic
+  (assoc identity-graph
+         :blocks [{:id 0 :succ [1]} {:id 1 :succ [1 2]} {:id 2 :succ []}]
+         :values [(assoc (row 0 0 :param :any []) :index 0)
+                  (row 1 0 :jump :bottom [])
+                  (row 2 1 :branch :bottom [0])
+                  (row 3 2 :return :bottom [0])]))
+(assert ((verifier/verify cyclic) :ok) "cycle is valid SSA but outside this lowerer")
+(check-refusal cyclic identity-reference :cycle)
+(check-refusal (assoc identity-graph :values (slice (identity-graph :values) 0 -2))
+               identity-reference :implicit-transfer)
+(check-refusal identity-graph (assoc identity-reference :min-arity 0) :arity)
+(end-suite)
