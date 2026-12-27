@@ -1,0 +1,133 @@
+# AI-authored scheduling and real subprocess regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/aot-compile-planner :as planner)
+(start-suite)
+
+(def workdir (scratch-dir ".wpo-compile-planner"))
+(def worker (string workdir "/worker.ben"))
+(spit worker `
+(def [_ root id peer prerequisite-a prerequisite-b duration status payload] (dyn :args))
+(defn path [name suffix] (string root "/" name suffix))
+(each prerequisite [prerequisite-a prerequisite-b]
+  (unless (= prerequisite "-")
+    (assert (os/stat (path prerequisite ".done")) (string "started before " prerequisite " finished"))))
+(spit (path id ".started") "")
+(unless (= peer "-")
+  (def deadline (+ (os/clock) 15))
+  (while (and (not (os/stat (path peer ".started"))) (< (os/clock) deadline))
+    (os/sleep 0.01))
+  (assert (os/stat (path peer ".started")) (string "never overlapped with " peer)))
+(os/sleep (scan-number duration))
+(spit (path id ".done") payload)
+(os/exit (scan-number status))
+`)
+
+(def bender (dyn *executable*))
+(defn task [id deps cost memory &opt options]
+  (def {:peer peer :after-a after-a :after-b after-b :delay duration :status status :payload payload}
+    (or options {}))
+  {:id id :argv [bender worker workdir id (or peer "-") (or after-a "-") (or after-b "-")
+                 (string (or duration 0)) (string (or status 0)) (or payload id)]
+   :deps deps :cost cost :memory memory})
+
+(defn marker [id suffix] (string workdir "/" id suffix))
+
+# The two handshaking tasks can finish only if subprocesses really overlap.
+# The next two tasks would fit independently in the memory budget, but one
+# must wait for memory and the tail must wait for a job slot in batch two.
+(def payload (if (= :windows (os/which)) "$HOME;&|<>*"
+                `spaces, "quotes", $HOME; & | < > * $(echo expanded)`))
+(def parallel
+  @[(task "small" [] 6 1 {:peer "heavy" :payload payload})
+    (task "wide" [] 7 2 {:after-a "heavy" :after-b "small"})
+    (task "heavy" [] 8 5 {:peer "small"})
+    (task "tail" [] 1 1 {:after-a "wide" :after-b "derived"})
+    (task "derived" @["heavy" "small" "heavy"] 20 3 {:after-a "heavy" :after-b "small"})])
+(def dry (planner/plan parallel 2 6))
+(assert (deep= @[@["heavy" "small"] @["derived" "wide"] @["tail"]] (dry :batches))
+        "most expensive fitting ready jobs form deterministic batches")
+(assert (deep= @["heavy" "small" "derived" "wide" "tail"] (dry :order)) "flat launch order")
+(assert (= 2 (dry :peak-jobs)) "job accounting")
+(assert (= 6 (dry :peak-memory)) "memory accounting")
+(assert (not (os/stat (marker "heavy" ".started"))) "dry planning has no process effects")
+(assert (deep= dry (planner/run parallel 2 6)) "dry schedule matches the real subprocess schedule")
+(assert (= payload (string (slurp (marker "small" ".done")))) "argv passes verbatim without shell expansion")
+(assert (= "tail" (string (slurp (marker "tail" ".done")))) "all bounded jobs completed")
+
+(def serial
+  [(task "first" [] 2.5 1.5)
+   (task "last" [] 1 1 {:after-a "second"})
+   (task "second" [] 2.5 1.5 {:after-a "first"})])
+(def serial-report (planner/run serial 1))
+(assert (deep= @[@["first"] @["second"] @["last"]] (serial-report :batches))
+        "one job is serial and equal costs follow input order")
+(assert (= 1 (serial-report :peak-jobs)) "serial job bound")
+(assert (= 1.5 (serial-report :peak-memory)) "fractional memory estimates are accepted")
+(assert (deep= {:jobs 3 :order @[] :batches @[] :peak-jobs 0 :peak-memory 0}
+              (planner/run [] 3)) "empty graph needs no subprocess")
+
+# After taking a high-priority large task, look past all the other large
+# tasks to the first fitting small task. Equal minima must advance correctly.
+(def large (seq [i :range [0 65]] (task (string "large-" i) [] 2 5)))
+(def small (seq [i :range [0 65]] (task (string "small-" i) [] 1 1)))
+(def packed (planner/plan [#@large #@small] 4 6))
+(assert (deep= (map (fn [a b] @[(a :id) (b :id)]) large small) (packed :batches))
+        "packed batches choose the earliest affordable task at every priority")
+
+# Validation must finish for the whole graph even if some tasks are ready.
+(def guard (task "preflight-guard" [] 20 1))
+(assert-error-value "unknown dependency is a preflight error"
+  `compile task "missing" depends on missing task "absent"`
+  (planner/run [guard (task "missing" ["absent"] 1 1)] 2))
+(assert-error-value "cycle diagnostics identify blocked tasks in input order"
+  `compile dependency cycle blocks tasks @["cycle-b" "blocked" "cycle-a"]`
+  (planner/run [guard (task "cycle-b" ["cycle-a"] 1 1)
+                (task "blocked" ["cycle-b"] 1 1) (task "cycle-a" ["cycle-b"] 1 1)] 2))
+(assert-error "self edges are cycles" (planner/plan [(task "self" ["self"] 1 1)] 1))
+(assert-error-value "reject oversize tasks before any launch"
+  `compile task "oversize" memory 4 exceeds the limit 3`
+  (planner/run [guard (task "oversize" [] 1 4)] 2 3))
+(assert-error "reject duplicate task IDs" (planner/run [guard guard] 2))
+(assert (not (os/stat (marker "preflight-guard" ".started"))) "invalid graphs never launch ready jobs")
+
+(each slots [0 -2 1.5 math/inf math/nan "2"]
+  (assert-error "invalid job count" (planner/plan [] slots)))
+(each limit [0 -1 math/inf math/nan false]
+  (assert-error "invalid memory limit" (planner/plan [] 1 limit)))
+(each bad
+  [{:argv []} {:argv [""]} {:argv ["tool" :not-string]} {:argv ["tool" "\x00"]}
+   {:deps "not-indexed"} {:deps [:not-string]} {:id :not-string}
+   {:cost math/inf} {:cost 0} {:memory math/nan} {:memory -1}]
+  (assert-error "invalid task field" (planner/plan [(merge guard bad)] 1)))
+
+# The lower priority process can fail first in real time. The error still
+# identifies the earlier launch, and waiting on the final child proves that
+# the function does not return while another started job is still running.
+(def failures
+  [(task "earlier" [] 10 1 {:peer "later" :delay 0.05 :status 7})
+   (task "later" [] 9 1 {:status 9})
+   (task "drained" [] 8 1 {:delay 0.1})
+   (task "dependent" ["later"] 99 1)
+   (task "unstarted" [] 1 1)])
+(assert-error-value "first error follows launch order" `compile task "earlier" exited with status 7`
+  (planner/run failures 3))
+(assert (= "drained" (string (slurp (marker "drained" ".done")))) "a started sibling is drained on failure")
+(assert (not (os/stat (marker "dependent" ".started"))) "dependent command never starts on failure")
+(assert (not (os/stat (marker "unstarted" ".started"))) "no later batch starts after failure")
+
+(def bad-executable (string workdir "/missing-executable"))
+(def broken [(task "before-spawn-failure" [] 4 1 {:delay 0.05})
+             (merge (task "spawn-failure" [] 3 1) {:argv [bad-executable]})
+             (task "after-spawn-failure" [] 2 1)])
+(assert (deep= @[@["before-spawn-failure" "spawn-failure" "after-spawn-failure"]]
+              ((planner/plan broken 3) :batches))
+        "dry plan does not try to launch or resolve executables")
+(def spawn-error (try (planner/run broken 3) ([err] err)))
+(assert (and (string? spawn-error) (string/find `compile task "spawn-failure" could not start` spawn-error))
+        "spawn error identifies the failed task")
+(assert (= "before-spawn-failure" (string (slurp (marker "before-spawn-failure" ".done"))))
+        "spawn failure drains children already started")
+(assert (not (os/stat (marker "after-spawn-failure" ".started")))
+        "spawn failure skips remaining launches in the batch")
+
+(end-suite)

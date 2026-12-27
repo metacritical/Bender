@@ -1,0 +1,157 @@
+# AI-authored bounded process scheduler for AOT compiler commands.
+# Each deterministic batch is a barrier: its children all finish before the
+# next batch can use their outputs. This avoids timing-dependent admission
+# and failure ordering at the cost of leaving slots idle at stragglers.
+
+(defn- positive-finite? [value]
+  (and (number? value) (< 0 value math/inf)))
+
+(defn- priority-before? [a b]
+  (or (> (a :cost) (b :cost))
+      (and (= (a :cost) (b :cost)) (< (a :index) (b :index)))))
+
+# Leaves are in priority order. Each branch caches the smallest memory
+# estimate of its ready leaves (infinity for none). This finds the first job
+# that fits in logarithmic time, even when many higher-priority jobs cannot fit.
+(defn- ready-set [ready leaf memory]
+  (put ready leaf memory)
+  (var parent (div leaf 2))
+  (while (> parent 0)
+    (def left (* parent 2))
+    (def smallest (min (ready left) (ready (+ left 1))))
+    (when (= smallest (ready parent)) (break))
+    (put ready parent smallest)
+    (set parent (div parent 2))))
+
+(defn- ready-fits? [smallest available]
+  (and (< smallest math/inf) (<= smallest available)))
+
+(defn- ready-first [ready first-leaf available]
+  (var position 1)
+  (while (< position first-leaf)
+    (def left (* position 2))
+    (set position (if (ready-fits? (ready left) available) left (+ left 1))))
+  position)
+
+(defn- task-graph [tasks memory-limit]
+  (assert (indexed? tasks) "compile tasks must be indexed")
+  (def by-id @{})
+  (def nodes @[])
+  (eachp [index task] tasks
+    (assertf (dictionary? task) "compile task %d must be a dictionary" index)
+    (def {:id id :argv argv :deps deps :cost cost :memory memory} task)
+    (assertf (string? id) "compile task %d must have a string ID" index)
+    (assertf (nil? (get by-id id)) "duplicate compile task ID %j" id)
+    (assertf (and (indexed? argv) (not (empty? argv)))
+             "compile task %j must have a nonempty argv" id)
+    (each arg argv
+      (assertf (and (string? arg) (nil? (string/find "\x00" arg)))
+               "compile task %j argv must contain only strings without NUL bytes" id))
+    (assertf (not (empty? (argv 0))) "compile task %j must name an executable" id)
+    (assertf (indexed? deps) "compile task %j dependencies must be indexed" id)
+    (assertf (positive-finite? cost) "compile task %j cost must be positive and finite" id)
+    (assertf (positive-finite? memory) "compile task %j memory must be positive and finite" id)
+    (assertf (or (nil? memory-limit) (<= memory memory-limit))
+             "compile task %j memory %v exceeds the limit %v" id memory memory-limit)
+    (def node @{:id id :index index :argv (tuple/slice argv) :deps (tuple/slice deps)
+                :cost cost :memory memory :unmet (length deps) :dependents @[]})
+    (put by-id id node)
+    (array/push nodes node))
+  (each node nodes
+    (def id (node :id))
+    (each dependency (node :deps)
+      (assertf (string? dependency) "compile task %j dependency IDs must be strings" id)
+      (def parent (get by-id dependency))
+      (assertf parent "compile task %j depends on missing task %j" id dependency)
+      (array/push (parent :dependents) node)))
+  nodes)
+
+(defn- make-schedule [tasks jobs memory-limit]
+  (assert (and (positive-finite? jobs) (= jobs (math/trunc jobs)))
+          "compile job count must be a positive integer")
+  (assert (or (nil? memory-limit) (positive-finite? memory-limit))
+          "compile memory limit must be positive and finite")
+  (def nodes (task-graph tasks memory-limit))
+  (def ranked (sort (array/slice nodes) priority-before?))
+  (var first-leaf 1)
+  (while (< first-leaf (length ranked)) (set first-leaf (* 2 first-leaf)))
+  (def ready (array/new-filled (* 2 first-leaf) math/inf))
+  (eachp [rank node] ranked
+    (def leaf (+ first-leaf rank))
+    (put node :leaf leaf)
+    (when (zero? (node :unmet)) (ready-set ready leaf (node :memory))))
+  (def batches @[])
+  (def order @[])
+  (var peak-jobs 0)
+  (var peak-memory 0)
+  (def budget (or memory-limit math/inf))
+  (while (ready-fits? (ready 1) budget)
+    (def batch @[])
+    (var used-memory 0)
+    (var available budget)
+    (while (and (< (length batch) jobs) (ready-fits? (ready 1) available))
+      (def leaf (ready-first ready first-leaf available))
+      (def node (ranked (- leaf first-leaf)))
+      (ready-set ready leaf math/inf)
+      (array/push batch node)
+      (array/push order (node :id))
+      (+= used-memory (node :memory))
+      (when memory-limit (set available (- memory-limit used-memory))))
+    (array/push batches batch)
+    (set peak-jobs (max peak-jobs (length batch)))
+    (set peak-memory (max peak-memory used-memory))
+    # Kahn's algorithm, with edges released only at the end of each batch.
+    (each node batch
+      (each dependent (node :dependents)
+        (def unmet (- (dependent :unmet) 1))
+        (put dependent :unmet unmet)
+        (when (zero? unmet) (ready-set ready (dependent :leaf) (dependent :memory))))))
+  (unless (= (length order) (length nodes))
+    (def blocked (seq [node :in nodes :when (> (node :unmet) 0)] (node :id)))
+    (errorf "compile dependency cycle blocks tasks %j" blocked))
+  [batches {:jobs jobs :memory-limit memory-limit :order order
+            :batches (map |(map (fn [node] (node :id)) $) batches)
+            :peak-jobs peak-jobs :peak-memory peak-memory}])
+
+(defn plan
+  "Validate and return the dry schedule without launching commands. Each task
+  supplies :id, :argv, :deps, positive :cost and positive :memory. Higher cost
+  runs first among ready tasks that fit; input order breaks ties. Memory is an
+  estimate in caller-defined units. Return :jobs, optional :memory-limit,
+  :order (flat IDs), :batches (groups of IDs), :peak-jobs and :peak-memory."
+  [tasks jobs &opt memory-limit]
+  (last (make-schedule tasks jobs memory-limit)))
+
+(defn- run-batch [batch]
+  (def started @[])
+  (var spawn-error nil)
+  (each node batch
+    (def {:id id :argv argv} node)
+    (def [process reason] (try [(os/spawn argv :p) nil] ([err] [nil err])))
+    (unless process
+      (set spawn-error (string/format "compile task %j could not start %j: %s" id (argv 0) reason))
+      (break))
+    (array/push started [id process]))
+  # A spawn failure skips the rest of the batch. Always wait on every child
+  # that did start, reporting the first failure in launch order.
+  (var failure nil)
+  (each [id process] started
+    (def reason
+      (try (let [status (os/proc-wait process)]
+             (unless (zero? status)
+               (string/format "compile task %j exited with status %d" id status)))
+           ([err] (string/format "compile task %j could not be waited for: %s" id err))))
+    (set failure (or failure reason)))
+  (when (or failure spawn-error) (error (or failure spawn-error))))
+
+(defn run
+  "Run the validated schedule and return the same report as `plan`. With one
+  job each command finishes before another starts. Commands run directly
+  through os/spawn with PATH lookup and inherited environment and stdio.
+  On failure, wait for started children to exit, skip later batches and throw
+  the first failure in launch order. A spawn error also skips any remaining
+  launches in its own batch."
+  [tasks jobs &opt memory-limit]
+  (def [batches report] (make-schedule tasks jobs memory-limit))
+  (each batch batches (run-batch batch))
+  report)
