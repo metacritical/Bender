@@ -1,0 +1,34 @@
+# AI-authored callgraph stage profiling. Set BENDER_WPO_TIMINGS to an
+# absolute path to append headerless TSV: stage, wall seconds, work count.
+# Intervals are disjoint; stage-local counts are documented at the boundaries.
+# Keep this module free of gensym-producing forms, including on error paths:
+# callgraph compiles user code using the same process-wide gensym counter.
+
+(defn destination [path]
+  (when path
+    (if (string/has-prefix? "/" path)
+      path
+      (when (if (>= (length path) 3) (index-of (os/which) [:windows :mingw]) false)
+        (cond
+          (string/has-prefix? "\\\\" path) path
+          (= ":\\" (string/slice path 1 3)) path
+          (= ":/" (string/slice path 1 3)) path)))))
+
+(defn start [path]
+  (when path (os/clock :monotonic)))
+
+(defn finish [path started stage work]
+  (when started
+    (def elapsed (- (os/clock :monotonic) started))
+    # One append and close (which flushes) per boundary. Mask diagnostic I/O
+    # failures so they do not change the CLI result or stderr.
+    (resume
+      (fiber/new
+        (fn []
+          (def output (file/open path :ab))
+          (when output
+            (def row (string/format "%s\t%.9f\t%.0f\n" stage elapsed work))
+            (resume (fiber/new (fn [] (file/write output row)) :ie))
+            (file/close output)))
+        :ie))
+    nil))

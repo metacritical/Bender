@@ -15,6 +15,7 @@
 (import ./callgraph-ffi-alias :prefix "")
 (import ./callgraph-executors :prefix "")
 (import ./callgraph-linkage :prefix "")
+(import ./callgraph-timing :as timing)
 (import ./loop-executor :as loop-executor)
 (def- native-lib-source-file (dyn :current-file))
 (import ./infer)
@@ -36,13 +37,14 @@
                                    (= (symbol nm) (f 1))))
                       (or (get unit-raw-forms source) [])))))
 
-(defn emit-native-lib [outdir]
+(defn emit-native-lib [outdir &opt timings]
   # Step 12: hybrid-binary flavor. Emits native.c with the kernels PLUS
   # bender-cfunction wrappers (unbox args -> kernel -> rebox result) and a
   # native_init(BenderTable*) that registers the wrappers into the runtime
   # env. The host app calls native_init(env) after bender_core_env and
   # before running/compiling any bender code — env-resolved call sites
   # (notably eval'd code) then dispatch straight to the natives.
+  (var stage-start (timing/start timings))
   (os/mkdir outdir)
   (def fib-frame
     (if native-fib-frame-emit
@@ -218,6 +220,8 @@
               (unless (get joint-cand id)
                 (array/push lib-skips [id nmj
                                        (string (or why "refused") ": " (describe-types-lib pt rt))])))))))
+  (timing/finish timings stage-start "native-candidates" (length defs))
+  (set stage-start (timing/start timings))
   (def emitted-names @{}) # direct-callable only, never guarded roots
   (def completed @{})
   (def protected @{})
@@ -275,6 +279,9 @@
       (def d ((get defs id) :d))
       (array/push lib-skips [id (string (or (d :name) "?"))
                              (or (get lib-skip-reason id) "calls non-emitted native")])))
+  # Candidate-list visits across dependency rounds.
+  (timing/finish timings stage-start "native-tier-a-rounds" (* round (length cand)))
+  (set stage-start (timing/start timings))
   # Phase 4 emission pass: runs AFTER the dependency rounds so branch
   # kernels can call already-emitted natives. Branch kernels are NOT
   # registered in emitted-names (other kernels refuse to call a
@@ -347,6 +354,8 @@
                      :dispatch true})
         (print "native-dispatch " id " " nm " slot " slot " "
                (string/join (map string (disp :types)) " ")))))
+  (timing/finish timings stage-start "native-dispatch" (+ (length joint-cand) (length disp-cand)))
+  (set stage-start (timing/start timings))
   (each [id nm r] lib-skips (print "native-skip " id " " nm " " r))
   # AI-authored: generated recursive executors, analysis only for now
   # (docs/internals/native-recursive-executor-design.md). Loaded and printed
@@ -371,6 +380,8 @@
   (set native-direct-names @{})
   (each k kernels (put native-direct-names (string (k :name)) true))
   (each n2 disp-names (put native-direct-names (string n2) true))
+  (timing/finish timings stage-start "native-diagnostics" (length lib-skips))
+  (set stage-start (timing/start timings))
   # AI-authored (Phase 3d): recursive plans are analysed before the frame
   # executors. An extended plan (loops, array parameters, shifts) claims its
   # definition: one native chain runs the loops and the self-calls, where a
@@ -400,6 +411,8 @@
                  (< recursive-ok-count 64))
         (put recursive-claims id true))
       (when (= :ok (r 0)) (++ recursive-ok-count))))
+  (timing/finish timings stage-start "native-recursion-plan" (length recursive-plans))
+  (set stage-start (timing/start timings))
   # AI-authored: prefer verified self-calls, preserving pinned fib precedence.
   (def raw-plans @{})
   (def raw-owners @{})
@@ -413,7 +426,9 @@
         (put raw-plans id p)
         (put recursive-claims id nil)
         (put recursive-ok id true))))
-  (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners))
+  (timing/finish timings stage-start "native-raw-recursion-plan" (if raw-module (length defs) 0))
+  (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners timings))
+  (set stage-start (timing/start timings))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
   # loaded or emitted; docs/internals/native-recursive-executor-design.md).
@@ -446,6 +461,8 @@
             # a line per definition to every native build's output.
             (if (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE"))
               (print "recursive-skip " id " " (or (d :name) "?") " " plan)))))))
+  (timing/finish timings stage-start "native-recursion-emit" (length recursive-emits))
+  (set stage-start (timing/start timings))
   (buffer/push-string cout "/* AI-authored: an out-of-domain input leaves a Tier-A kernel through its\n * deopt epilogue (undo own stores, set *nxta_dp); the caller replays the\n * call in the boxed original, which raises the VM error. */\n#define NXTA_DEOPT(why) goto nxta_deopt_\n/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (deopt otherwise). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
   # Phase 2/3: one static slot per distinct string/keyword/symbol
   # literal referenced by any kernel in this build, declared here and
@@ -498,9 +515,13 @@
         "    (void) bender_native_leaf_install(w, argv[1]);\n"
         "    return bender_wrap_nil();\n"
         "}\n\n")))
+  (timing/finish timings stage-start "native-kernel-assembly" (length kernels))
+  (set stage-start (timing/start timings))
   (def linked (emit-linked-kernels cout kernels))
   # AI-authored (S1-b): inline bodies that may call linked wrappers.
   (if native-inline-deferred (buffer/push-string cout (native-inline-deferred linked)) nil)
+  (timing/finish timings stage-start "native-linkage" (length linked))
+  (set stage-start (timing/start timings))
   # --- FFI alias tier: plan, emit, manifest ------------------------------
   # The census above is the static contract; emit only where THIS image
   # actually contains a definition with the verified body shape (a refusal
@@ -536,6 +557,8 @@
       (buffer/push-string am (string id " " (a :bender) " " (a :argcount) " "
                                      (p :source-base) "\n")))
     (spit (string outdir "/native-ffi-aliases.txt") am))
+  (timing/finish timings stage-start "native-ffi-aliases" (length ffi-aliases))
+  (set stage-start (timing/start timings))
   (emit-work-profile cout executors)
   (buffer/push-string cout "#if BENDER_NATIVE_TELEMETRY\nstatic void native_telemetry_report_all(void) {\n")
   (each k kernels
@@ -639,6 +662,8 @@
       (buffer/push-string cout (string
         " if (!strcmp(key,\"native/pure-leaf-install-" id "\")) return bender_wrap_cfunction(n_guard_" id "_install);\n"))))
   (buffer/push-string cout " return bender_wrap_nil();\n}\n")
+  (timing/finish timings stage-start "native-c-assembly" (length cout))
+  (set stage-start (timing/start timings))
   (spit (string outdir "/native-protected.jdn")
         (string/format "%j" {:version 1 :entries (map |($0 :protected) (filter |($0 :protected) kernels))}))
   # Always written (possibly empty) so a reused native dir never carries a
@@ -649,24 +674,31 @@
                                              :source ($0 :source) :arity (length ($0 :pt))
                                              :words ($0 :words) :constants ($0 :constants)}
                                           linked)}))
+  (timing/finish timings stage-start "native-identities" (+ (length kernels) (length linked)))
+  (set stage-start (timing/start timings))
   # Load after analysis and emission: unrelated generated functions keep
   # their bytecode identities. The feature is local to static native images.
-  (if (array-regions-enabled?)
-    (do
-      (def m (array-region-module "native-array-regions.ben"))
-      (def scans (((m 'transform) :value) (string cout) defs outdir))
-      (def clip (array-region-module "native-array-clip.ben"))
-      (def clipped (((clip 'transform) :value) scans defs outdir))
-      (def affine (array-affine-module))
-      (spit (string outdir "/native.c")
-            (if affine (((affine 'transform) :value) clipped defs) clipped)))
-    (do
-       (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
-       # Avoid a macro-generated binding here: this module loads before
-       # analyzed source and generated symbol names are observable.
-       (if (os/stat (string outdir "/native-array-scan-types.jdn"))
-         (os/rm (string outdir "/native-array-scan-types.jdn")) nil)
-      (spit (string outdir "/native.c") cout)))
+  (def native-c
+    (if (array-regions-enabled?)
+      (do
+        (def m (array-region-module "native-array-regions.ben"))
+        (def scans (((m 'transform) :value) (string cout) defs outdir))
+        (def clip (array-region-module "native-array-clip.ben"))
+        (def clipped (((clip 'transform) :value) scans defs outdir))
+        (def affine (array-affine-module))
+        (if affine (((affine 'transform) :value) clipped defs) clipped))
+      (do
+        (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
+        # Avoid a macro-generated binding here: this module loads before
+        # analyzed source and generated symbol names are observable.
+        (if (os/stat (string outdir "/native-array-scan-types.jdn"))
+          (os/rm (string outdir "/native-array-scan-types.jdn")) nil)
+        cout)))
+  (timing/finish timings stage-start "native-c-transform" (length native-c))
+  (set stage-start (timing/start timings))
+  (spit (string outdir "/native.c") native-c)
+  (timing/finish timings stage-start "native-c-write" (length native-c))
+  (set stage-start (timing/start timings))
   (def nl @"")
   (each k kernels
     (when (k :protected)
@@ -680,4 +712,5 @@
     (def dnl @"")
     (each n2 disp-names (buffer/push-string dnl n2) (buffer/push-string dnl "\n"))
     (spit (string outdir "/native-dispatch.txt") dnl))
+  (timing/finish timings stage-start "native-name-manifests" (+ (length kernels) (length disp-names)))
   (print "native-lib " (length kernels) " kernels " outdir))
