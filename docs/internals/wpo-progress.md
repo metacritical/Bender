@@ -10,17 +10,16 @@ Do not switch backends, require LLVM libraries or tools, or route WPO through LL
 IR. Extend Bender's own C compiler/runtime where necessary. Keep the existing
 optional backend separate. Validate the ordinary C path without enabling it.
 
-## Mandatory per-phase benchmark (user direction)
+## Final regression benchmark only (updated user direction)
 
 Merge each reviewed worker after its tests pass. Build and test the combined
-phase tip and run the full sequential `make bench` panel for that exact build
-before closing the phase. Retain the final master retest and benchmark.
-Use `sh bench/wpo-phase.sh PHASE COMMIT /absolute/output/parent` with
-`CLOJURE_TEST_FILES` pointing to the pinned upstream inputs and the normal
-benchmark toolchain environment. This creates a detached checkout, builds,
-tests, and runs five blocks with the existing 150-second cap. Preserve all
-reports, review failed/missing cells and compare matched accepted results
-against the preceding phase. Investigate regressions before promotion.
+phase tip before proceeding. Use correctness, generated-code and execution
+counter checks during development. Skip intermediate timing panels.
+After all phases, integrate into local master, rebuild and retest master,
+then run the full sequential `make bench` regression comparison. Use the
+pre-WPO baseline `db4b19936` and final master with identical settings, five
+blocks and the existing 150-second cap. If a clean baseline is missing,
+measure it at that final stage. Preserve reports and review failed/missing cells.
 Never run competing panels concurrently. Mark timing interference explicitly.
 
 Run `make test-wpo-compare` (Python 3), then
@@ -32,12 +31,10 @@ If reproducible, bisect the phase's scoped changes with the same workload,
 fix or hold the culprit and repeat the gates before promotion. Preserve
 commit IDs and results under `../wpo-runs/` beside the integration checkout.
 
-Retroactive runs for previously passed correctness gates (pending timing review):
-
-- [ ] Phase 0 `df354b17f`
-- [ ] Phase 1 `afc6cdc5e`
-- [ ] Phase 2 `b022907c5`
-- [ ] Phase 3 after integrated validation
+The retrospective queue was canceled by user direction. Phase 0 passed its
+build and tests; partial timings at `../wpo-runs/p0-df354b17f.6UgyUX83/`
+are unscored. No Phase 1–3 panel is required. The older reader panel used
+different source and overlapped other work; it cannot be the clean baseline.
 
 ## Phase 0 — baseline and existing native work (complete)
 
@@ -109,6 +106,6 @@ User requirement: when profile collection and reuse are enabled, persist observa
 7. Escape analysis and scalar replacement.
 8. Profile-guided specialization budgets.
 9. Cached summaries and selective import.
-10. Research gate: opt-in closed-world compilation with verified module boundaries and strict runtime semantics. Evaluate only after measuring the Phase 1–9 implementation.
+10. Research gate: opt-in closed-world compilation with verified module boundaries and strict runtime semantics. Evaluate correctness after Phases 1–9; defer timing to the final comparison.
 
 For each phase expand its task tree before implementation. Apply sections 14–16 throughout. Require positive optimization evidence, fallback and differential tests, disabled-mode identity and full integration tests. Record refusal or blockers explicitly; a diagnostic alone cannot qualify an optimization.
