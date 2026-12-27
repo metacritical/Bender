@@ -1,0 +1,102 @@
+# AI-authored Phase 4 differential fixture. The named kernels let the runner
+# check the outer nest and both typed-vector strips independently.
+
+(defn wpo-numeric-nest [out rows cols scale bias]
+  (var total 0.0)
+  (var i 0)
+  (while (< i rows)
+    (var j 0)
+    (while (< j cols)
+      (put out i -99)
+      (+= total (+ (* (+ i j) scale) bias))
+      (put out i total)
+      (++ j))
+    (++ i))
+  total)
+
+(defn wpo-fixed-transfer {:hint {:params [:f64-array :f64-array]}} [dst src]
+  (var i 1)
+  (var total 0.0)
+  (while (< i 6)
+    (put dst i (+ 100 i))
+    (put dst i (+ (src (- i 1)) 1))
+    (+= total (dst i))
+    (++ i))
+  total)
+
+(defn wpo-fixed-store {:hint {:params [:s32-array :s32-array :double]}} [dst src scale]
+  (var row 0)
+  (while (< row 3)
+    (var i 0)
+    (while (< i 4)
+      (put dst i (- 0 i))
+      (put dst i (* (+ (src i) (* 2 row)) scale))
+      (++ i))
+    (++ row)))
+
+(defn wpo-dynamic-index {:hint {:params [:f64-array :f64-array :double]}} [dst src start]
+  (var i start)
+  (while (< i 6)
+    (put dst i (+ 100 i))
+    (put dst i (src (- i 1)))
+    (++ i)))
+
+(defn observe [case-name expected-status expected-output out run]
+  (def fib (fiber/new run :e))
+  (def result (resume fib out))
+  (def status (fiber/status fib))
+  (assert (= expected-status status) (string case-name ": " status " " result))
+  (def output (seq [i :range [0 (length out)]] (out i)))
+  (assert (deep= expected-output output) (string case-name ": " (string/format "%q" output)))
+  (def frames @[])
+  (when (= status :error)
+    (each f (debug/stack fib)
+      (when (f :name)
+        (array/push frames (string (f :name) "@" (f :pc))))))
+  (printf "%v %v %q %q %q" case-name status result frames output))
+
+(def src (double-array [2 4 6 8 10]))
+
+(defn successful []
+  (observe :nest :dead @[4.5 12 22.5] @[7 7 7]
+           (fn [out] (wpo-numeric-nest out 3 2 1.5 1.5)))
+  (observe :changed-invariants :dead @[-6 -18.75] @[7 7]
+           (fn [out] (wpo-numeric-nest out 2 3 -2.25 0.25)))
+  (observe :exact-length :dead @[7 3 5 7 9 11] (double-array [7 7 7 7 7 7])
+           (fn [out] (wpo-fixed-transfer out src)))
+  # Aliased reads depend on the already committed prior iterations.
+  (observe :alias :dead @[2 3 4 5 6 7] (double-array [2 4 6 8 10 12])
+           (fn [out] (wpo-fixed-transfer out out)))
+  (observe :exact-store :dead @[6 -1 4 8] (int-array [7 7 7 7])
+           (fn [out] (wpo-fixed-store out (int-array [8 -6 4 12]) 0.5))))
+
+(defn guard-cases []
+  # A scalar used only in the inner body may fail its guard even when the
+  # body is never reached. A real type error preserves the earlier write.
+  (observe :empty-nest :dead @[7 7] @[7 7]
+           (fn [out] (wpo-numeric-nest out 2 0 :not-numeric 1.5)))
+  (observe :bad-invariant :error @[-99 7] @[7 7]
+           (fn [out] (wpo-numeric-nest out 2 3 :not-numeric 1.5)))
+  # A failed read leaves the first write of that iteration visible.
+  (observe :short-read :error @[7 3 5 7 9 105] (double-array [7 7 7 7 7 7])
+           (fn [out] (wpo-fixed-transfer out (double-array [2 4 6 8]))))
+  (observe :short-write :error @[7 3 5 7 9] (double-array [7 7 7 7 7])
+           (fn [out] (wpo-fixed-transfer out src)))
+  (observe :negative-index :error @[100 7 7 7 7 7] (double-array [7 7 7 7 7 7])
+           (fn [out] (wpo-dynamic-index out src 0)))
+  (observe :fractional-index :error @[7 7 7 7 7 7] (double-array [7 7 7 7 7 7])
+           (fn [out] (wpo-dynamic-index out src 1.5)))
+  (observe :wrong-receiver-kind :dead @[7 3 5 7 9 11] (float-array [7 7 7 7 7 7])
+           (fn [out] (wpo-fixed-transfer out src)))
+  # The indices fit throughout; the store conversion itself can still fail.
+  (observe :fractional-store :error @[4 -3 -2 7] (int-array [7 7 7 7])
+           (fn [out] (wpo-fixed-store out (int-array [8 -6 5 12]) 0.5))))
+
+(defn main [&]
+  # The CLI and the AOT launcher pass different positional arguments to main.
+  # Both put the program path at index 0 of (dyn :args).
+  (case (get (dyn :args) 1)
+    "success" (successful)
+    "guards" (guard-cases)
+    nil (do (successful) (guard-cases))
+    (error "expected success or guards")))
