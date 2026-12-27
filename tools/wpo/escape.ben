@@ -1,0 +1,235 @@
+# AI-authored escape diagnostics over final disassembly and slot SSA.
+(import ../bytecode-types :as types)
+(import ./cfg)
+(import ./ssa)
+(import ./provenance)
+
+(def- push-counts '{push 1 push2 2 push3 3})
+(def- calls '{call true tcall true callk true calli true call1 true})
+(def- constructors '{mkarr true mkbuf true mkstr true mkstu true
+                      mktab true mktup true mkbtp true mkscr true})
+(def- allocations '{mkarr true mktup true})
+(def- moves '{movn true movf true})
+(def- read-ops '{get true geti true in true inim true len true})
+(def- exposed-ops
+  '{ret true err true sig true res true prop true cncl true
+    push true push2 true push3 true pusha true
+    put true puti true setu true mkscr true
+    eq true eqim true neq true neqim true cmp true
+    gt true gtim true gte true lt true ltim true lte true})
+
+(defn- candidates [d]
+  # Keep original PCs even when CFG construction or SSA verification fails.
+  # Only raw allocation opcodes seed this fallback, never a supplied graph.
+  (def out @{})
+  (def words (when (dictionary? d) (get d :bytecode-words)))
+  (when (and (indexed? words) (<= (length words) 65536))
+    (eachp [pc word] words
+      (when (and (types/natural? word 4294967295)
+                 # JOP_MAKE_ARRAY and JOP_MAKE_TUPLE, excluding the break bit.
+                 (case (mod word 128) 64 true 69 true false))
+        (put out pc :unknown))))
+  out)
+
+(defn- stack-heights [rows]
+  # Track the pending argument count, which supplies constructor arity.
+  # A PC can change from unseen to exact to unknown, at most two visits
+  # to each successor. An unknown height can be reset by a stack consumer.
+  (def heights (array/new-filled (length rows) nil))
+  (def work @[0])
+  (put heights 0 0)
+  (while (not (empty? work))
+    (def pc (array/pop work))
+    (def row (rows pc))
+    (def op (row :op))
+    (def depth (heights pc))
+    (def pushed (push-counts op))
+    (def after
+      (cond
+        (or (calls op) (constructors op)) 0
+        (or (= op 'pusha) (= op 'sig)) :unknown
+        (and pushed (number? depth)) (+ depth pushed)
+        depth))
+    (each succ (row :successors)
+      (def before (heights succ))
+      (unless (or (= before after) (= before :unknown))
+        (put heights succ (if (nil? before) after :unknown))
+        (array/push work succ))))
+  heights)
+
+(defn- value-facts [d graph flow]
+  (def constants (get d :constants []))
+  (provenance/value-facts
+    graph flow
+    (fn [record row]
+      (case (record :kind)
+        # Refuse join aliases even when the static origins agree. A loop
+        # can bring different dynamic instances of one allocation to a join.
+        :phi :unknown
+        :def (if (allocations (row :op))
+               [:allocation (record :pc)]
+               (let [index (case (row :op)
+                             'ldi ((row :args) 1)
+                             'ldc (constants ((row :args) 1))
+                             nil)]
+                 (when (types/natural? index 2147483647) [:index index])))
+        nil))))
+
+(defn- read-sites [rows uses heights facts]
+  (def reads (array/new-filled (length rows) nil))
+  (eachp [pc row] rows
+    (def op (row :op))
+    (when (and (read-ops op) (not (empty? (uses pc))))
+      (def receiver (facts (((uses pc) 0) :value)))
+      (when (and (tuple? receiver) (= :allocation (receiver 0)))
+        (def extent (heights (receiver 1)))
+        (when (number? extent)
+          (def index
+            (case op
+              'len nil
+              'inim ((row :args) 2)
+              'geti ((row :args) 2)
+              (let [key (facts (((uses pc) 1) :value))]
+                (when (and (tuple? key) (= :index (key 0))) (key 1)))))
+          (when (or (= op 'len) (and (number? index) (< index extent)))
+            (put reads pc (receiver 1)))))))
+  reads)
+
+(defn- use-status [rows reads user]
+  (if (= :use (user :kind))
+    (let [pc (user :pc)
+          op ((rows pc) :op)
+          operand (user :index)]
+      (cond
+        (moves op) nil
+        (and (reads pc) (= 0 operand)) nil
+        # A key may be hashed or handed to a getter. Never treat it as
+        # the receiver, even when both operands read the same SSA value.
+        (or (calls op) (exposed-ops op) (and (read-ops op) (= 1 operand))) :escapes
+        :unknown))
+    # Phi edges and opaque conditional writes can retain an alias.
+    :unknown))
+
+(defn- note [statuses work id status]
+  (def before (statuses id))
+  (when (and status (not= before status) (not= before :escapes))
+    (put statuses id status)
+    (array/push work id)))
+
+(defn- value-statuses [rows flow reads]
+  (def records (flow :values))
+  (def uses (flow :uses))
+  (def statuses (array/new-filled (length records) nil))
+  (def work @[])
+  (eachp [id record] records
+    (each user (record :users)
+      (note statuses work id (use-status rows reads user))))
+  # Propagate observations backward through possible aliases. Even an
+  # ambiguous join can carry an escaping object. Each status only moves
+  # from unseen to unknown to escapes, keeping the traversal linear.
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (def record (records id))
+    (def status (statuses id))
+    (case (record :kind)
+      :def (let [pc (record :pc)]
+             (when (moves ((rows pc) :op))
+               (note statuses work (((uses pc) 0) :value) status)))
+      :phi (each input (record :inputs)
+             (note statuses work (input :value) status))
+      :may-def (note statuses work (record :input) status)
+      nil))
+  statuses)
+
+(def- transparent-ops
+  '{noop true ret true retn true movn true movf true
+    jmp true jmpif true jmpno true jmpni true jmpnn true
+    ldn true ldt true ldf true ldi true ldc true lds true
+    push true push2 true push3 true mkarr true clo true lazyp true})
+
+(defn- mark-observable [marked work pc]
+  (unless (marked pc)
+    (put marked pc true)
+    (array/push work pc)))
+
+(defn- observable-continuations [graph reads result]
+  # An opaque operation may inspect the current frame (e.g. debug/stack
+  # via a call), or expose it by suspending. Even slots dead in SSA may
+  # still be physically present. Conservatively fence all preceding PCs.
+  (def {:rows rows :preds preds :reachable reachable} graph)
+  (def marked (array/new-filled (length rows) false))
+  (def strict-array-reads @{})
+  (def work @[])
+  (eachp [pc row] rows
+    (when (reachable pc)
+      (def op (row :op))
+      (def origin (reads pc))
+      (cond
+        (and origin (or (= op 'in) (= op 'inim)) (= 'mkarr ((rows origin) :op)))
+        (do
+          # An exposed array can shrink, making its formerly in-bounds
+          # strict read an error site. Track this dependency even if the
+          # origin is only later rejected by this continuation walk.
+          (unless (strict-array-reads origin) (put strict-array-reads origin @[]))
+          (array/push (strict-array-reads origin) pc)
+          (unless (= :local (result origin)) (mark-observable marked work pc)))
+        (not (or (transparent-ops op) origin))
+        (mark-observable marked work pc))))
+  (while (not (empty? work))
+    (def pc (array/pop work))
+    (each pred (preds pc)
+      (when (reachable pred) (mark-observable marked work pred)))
+    (each read (get strict-array-reads pc [])
+      (mark-observable marked work read)))
+  marked)
+
+(defn- classify [d graph flow]
+  (def rows (graph :rows))
+  (def heights (stack-heights rows))
+  (def reads (read-sites rows (flow :uses) heights (value-facts d graph flow)))
+  (def statuses (value-statuses rows flow reads))
+  (def result @{})
+  (eachp [id record] (flow :values)
+    (when (= :def (record :kind))
+      (def pc (record :pc))
+      (when (allocations ((rows pc) :op))
+        (put result pc (or (statuses id) (if (number? (heights pc)) :local :unknown))))))
+  (def observed (observable-continuations graph reads result))
+  (eachp [pc _] result
+    (when (and (= :local (result pc)) (some observed ((rows pc) :successors)))
+      (put result pc :unknown)))
+  result)
+
+(defn analyze
+  `Return original mktup/mkarr PC -> :local, :escapes or :unknown.
+
+  :local requires a fixed pending argument count and no uses except slot
+  copies and in-bounds literal get/geti/in/inim or length reads. :escapes
+  includes uses exposing or observing the aggregate even if it is not
+  retained. Unsupported uses, unreachable allocations, and allocations in
+  a captured frame are conservative. Callable aggregate access is opaque.
+  A later opaque operation can expose slots that are already dead in SSA.
+
+  CFG and SSA must match the bounded producers on this disassembly.
+  Malformed, stale or over-budget evidence leaves inventoried allocation PCs
+  unknown. Constructor effects (e.g. tuple hashing), GC, polls, and
+  debugger/error-frame reconstruction require independent checks before
+  any bytecode operations are removed.`
+  [d graph flow]
+  (def out (candidates d))
+  (unless (empty? out)
+    (try
+      (let [flags (get d :flags 0)]
+        # NEEDSENV records frame capture independently of the child metadata
+        # checked by cfg/build. Either source of evidence can veto the proof.
+        (types/require! (and (nil? (getproto d)) (types/natural? flags 2147483647)
+                             (= 0 (band flags 0x20000)))
+                        :escape-frame)
+        (def checked-graph (cfg/build d))
+        (when (deep= checked-graph graph)
+          (def checked-flow (ssa/analyze checked-graph))
+          (when (deep= checked-flow flow)
+            (eachp [pc status] (classify d checked-graph checked-flow)
+              (put out pc status)))))
+      ([_] nil)))
+  (table/to-struct out))
