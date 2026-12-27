@@ -1,0 +1,128 @@
+# AI-authored Phase 8.5J. Run from the checkout with a built Bender:
+#   build/bender tools/aot-compile-partition.ben /path/to/native.c 4
+#   sh test/wpo-compile-partition.sh
+#
+# The current emitter has no separable-unit contract. Keep the original C
+# input until one exists. In particular:
+# - native_init and executor-register publish the same descriptor addresses
+#   that light/lexical/helper guards compare. Copying a static descriptor (or
+#   leaving a tentative static declaration in another TU) breaks identity.
+# - executor-stats and the work report read the executor's own TLS counters.
+#   FFI alias installers, record-site binding and captured/private paths also
+#   own state that must not be duplicated. Some static helper/ABI declarations
+#   precede the executors that use them.
+# - Repeated #defines, conditional includes/definitions and FP pragmas apply
+#   in C source order. In particular ordinary executors push/pop GCC options,
+#   and light code uses a shared NfCtx prelude. A body range alone provides
+#   neither its declarations nor its preprocessing environment.
+#
+# A future emitter contract should assign definitions and state to one owner,
+# explicitly declare cross-unit edges, and keep native_init's registration
+# and telemetry order. For example, native_init can call descriptor accessors
+# in its current order while each descriptor and its private tables have one
+# definition. The work report and executor-stats can call counter readers on
+# that same owner. Emit preambles and shared interfaces explicitly; preserve
+# the monolithic and partitioned modes through the C transforms.
+#
+# Trinexraft, run 4348619c3 (app-native/native.c, measured read-only):
+# - 538 recognized spans occupy 34,103,104 of 38,173,190 bytes (89.3%).
+#   The largest span is 579,938 bytes; 626 IDs appear in both registration
+#   and stats. Unmeasured bytes include shape-only descriptors and preludes.
+# - Four byte buckets range from 9,542,200 to 9,544,464 bytes; eight range
+#   from 4,770,125 to 4,772,862. The four-bucket assignment cuts 108
+#   recognized caller/target pairs. The census counts 132 direct descriptor
+#   edges and four light accessor edges. Registry and stats dependencies
+#   are additional. The buckets demonstrate byte balance, not independent
+#   compilation, measured compiler cost or a speedup.
+
+(import ./native-array-affine :as affine)
+
+(defn partition [_native-path _staging-dir _jobs]
+  `Return replacement C paths in compile order, or nil to use native-path.
+   Current generated C is unsupported, so this leaves both paths untouched.`
+  nil)
+
+(def- decimal-id '(+ "0" (* (range "19") (between 0 9 (range "09")))))
+(def- registry-ref
+  (peg/compile ~(* "\n    bender_native_registry_add(&nx_" (<- ,decimal-id) "_code);")))
+(def- stats-ref
+  (peg/compile ~(* "\ncase " (<- ,decimal-id :id) ": a=nx_" (backmatch :id) "_entries;")))
+(def- descriptor-ref (peg/compile ~(* "&nx_" (<- ,decimal-id) "_code" (not (range "az" "AZ" "09" "__")))))
+(def- light-ref (peg/compile ~(* "nf_code_" (<- ,decimal-id) "()")))
+
+(defn- referenced-ids [text prefix grammar]
+  (def ids @{})
+  (each at (string/find-all prefix text)
+    (when-let [[id] (peg/match grammar text at)]
+      (put ids (scan-number id) true)))
+  ids)
+
+(defn- buckets [spans remainder jobs]
+  (def bucket-count (min jobs (+ 1 (length spans))))
+  (def loads (array/new-filled bucket-count 0))
+  (def owners @{})
+  (put loads 0 remainder)
+  # Largest span first, ties by numeric executor id and then bucket index.
+  # The primary bucket starts with all the bytes outside the measured spans.
+  (def costs (map (fn [[id start end]] [id (- end start)]) spans))
+  (sort costs (fn [[a x] [b y]] (if (= x y) (< a b) (> x y))))
+  (each [id bytes] costs
+    (var lightest 0)
+    (for i 1 bucket-count
+      (when (< (loads i) (loads lightest)) (set lightest i)))
+    (put owners id lightest)
+    (put loads lightest (+ (loads lightest) bytes)))
+  [loads owners])
+
+(defn analyze [native-path jobs]
+  `Estimate per-bucket source bytes using exact emitter body/descriptor markers.
+   Counts cover exact emitted reference spellings only. Unmeasured bytes,
+   including declarations before the executor bodies, stay in bucket zero.
+   The byte costs exclude preprocessing and compiler effects.`
+  (assert (and (int? jobs) (> jobs 0)) "jobs must be a positive integer")
+  (def text (string (slurp native-path)))
+  (def spans (affine/executor-spans text))
+  (def bytes (length text))
+  (def executor-bytes (sum (map (fn [[_ start end]] (- end start)) spans)))
+  (def remainder (- bytes executor-bytes))
+  (def [loads owners] (buckets spans remainder jobs))
+  (def members (seq [_ :range [0 (length loads)]] @[]))
+  (def registered (referenced-ids text "\n    bender_native_registry_add(&nx_" registry-ref))
+  (def stats (referenced-ids text "\ncase " stats-ref))
+  (var descriptor-edges 0)
+  (var light-edges 0)
+  (var crossing-edges 0)
+  (var largest 0)
+  (each [id start end] spans
+    (def owner (owners id))
+    (array/push (members owner) id)
+    (set largest (max largest (- end start)))
+    (def body (string/slice text start end))
+    (def descriptors (referenced-ids body "&nx_" descriptor-ref))
+    (def light (referenced-ids body "nf_code_" light-ref))
+    (put descriptors id nil)
+    (put light id nil)
+    (+= descriptor-edges (length descriptors))
+    (+= light-edges (length light))
+    # A callee without a measured span is part of the primary bucket.
+    (each target (keys (merge descriptors light))
+      (when (not= owner (get owners target 0)) (++ crossing-edges))))
+  {:status :analysis-only
+   :source-bytes bytes
+   :unmeasured-bytes remainder
+   :executor-spans (length spans)
+   :executor-span-bytes executor-bytes
+   :largest-executor-span-bytes largest
+   :registered-executors (length registered)
+   :stats-executors (length stats)
+   :body-descriptor-edges descriptor-edges
+   :body-light-accessor-edges light-edges
+   :body-cross-bucket-edges crossing-edges
+   :bucket-bytes loads
+   :bucket-executor-ids members})
+
+(defn main [& args]
+  (unless (= 3 (length args))
+    (eprint "usage: bender tools/aot-compile-partition.ben NATIVE-C JOBS")
+    (os/exit 2))
+  (print (string/format "%j" (analyze (args 1) (scan-number (args 2))))))
