@@ -18,13 +18,17 @@
 # AI-authored: mutable captured-state plan loads only on explicit opt-in.
 (def- captured-source-file (dyn :current-file))
 (var- captured-module-env nil)
+(var- captured-module-file nil)
 (defn- captured-module []
-  (if (not= "1" (os/getenv "BENDER_NATIVE_CAPTURED_STATE_LEAF")) nil
+  (def file (if (= "1" (os/getenv "BENDER_WPO_STATE")) "native-captured-state-wpo.ben"
+              (if (= "1" (os/getenv "BENDER_NATIVE_CAPTURED_STATE_LEAF")) "native-captured-state-production.ben")))
+  (if (nil? file) nil
     (do
-      (when (nil? captured-module-env)
+      (when (not= captured-module-file file)
         (def path (with-dyns [:current-file captured-source-file]
-                    (module/expand-path "native-captured-state-production.ben" ":cur:/:all:")))
-        (set captured-module-env (require (string path))))
+                    (module/expand-path file ":cur:/:all:")))
+        (set captured-module-env (require (string path)))
+        (set captured-module-file file))
       captured-module-env)))
 
 # AI-authored: new private ABI producer is loaded only on explicit opt-in.
@@ -610,7 +614,7 @@
     (buffer/push-string cout
       (if (get light-set id) ""
       (if (get captured-plans id)
-        (((captured-env 'emit) :value) id)
+        (((captured-env 'emit) :value) id (info :d))
       (if (get private-plans id)
         (((private-env 'emit) :value) id (info :d) (get private-plans id))
       (if (get s4-ids id)

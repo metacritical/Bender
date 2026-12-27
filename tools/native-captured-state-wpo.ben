@@ -1,0 +1,208 @@
+# AI-authored Phase 5B: one bounded, entry-only numeric prefix of an actual
+# closure. The registry independently checks the words and capture contract.
+(import ./bytecode-compat :as bc)
+
+(def- binary
+  '{add "+" sub "-" mul "*" div "/" rem "fmod"})
+(def- immediate
+  '{addim "+" subim "-" mulim "*" divim "/"})
+
+(defn plan [d]
+  (def words (d :bytecode-words))
+  (def rows (d :bytecode))
+  (def slots (d :slotcount))
+  (when (and (indexed? words) (indexed? rows) (= (length words) (length rows))
+             (<= 2 (length rows) 64) (int? slots) (<= 1 slots 32)
+             (= (d :arity) (d :min-arity) (d :max-arity))
+             (not (or (d :vararg) (d :structarg) (d :namedargs)))
+             (empty? (or (d :defs) []))
+             (= [-1] (tuple/slice (or (d :environments) []) 0))
+             (not (find |(>= (% $ 256) 128) words)))
+    (defn slot? [x] (and (int? x) (<= 0 x) (< x slots)))
+    (var pc 0)
+    (var last-slot -1)
+    (var math false)
+    (var store false)
+    (while (< pc (length rows))
+      (def [raw a b c] (rows pc))
+      (def op (bc/canonical-op raw))
+      (cond
+        (or (= op 'ldu) (= op 'setu))
+        (do (unless (and (slot? a) (= b 0) (int? c) (<= 0 c 255)) (break))
+            (set last-slot (max last-slot c))
+            (when (and (= op 'setu) math) (set store true)))
+        (= op 'ldi)
+        (unless (and (slot? a) (int? b) (<= -32768 b 32767)) (break))
+        (or (= op 'movn) (= op 'movf))
+        (unless (and (slot? a) (slot? b)) (break))
+        (or (binary op) (immediate op))
+        (do (unless (and (slot? a) (slot? b)
+                         (if (immediate op) (and (int? c) (<= -128 c 127)) (slot? c)))
+              (break))
+            (set math true))
+        (break))
+      (++ pc))
+    (when (and store (< pc (length rows)))
+      {:boundary pc :last-slot last-slot})))
+
+(defn pattern? [d] (not (nil? (plan d))))
+
+(def- preamble
+  ``#include <float.h>
+#include <math.h>
+#include <string.h>
+#if FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 \
+    && !defined(__FAST_MATH__) && (defined(__clang__) || defined(__GNUC__))
+#define WPOS_FP 1
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize ("fp-contract=off")
+#endif
+#else
+#define WPOS_FP 0
+#endif
+#ifdef BENDER_WPO_STATE_TEST
+#define WPOS_SEAM(k) ((k) == wpo_state_test_pc)
+#else
+#define WPOS_SEAM(k) 0
+#endif
+``)
+
+(def- postamble
+  ``#if WPOS_FP && defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
+#undef WPOS_FP
+#undef WPOS_SEAM
+#undef WPOS_COUNT
+#undef WPOS_GUARD
+#undef WPOS_RETIRE
+``)
+
+(defn emit [id d]
+  (def spec (plan d))
+  (assert spec "invalid captured numeric specialization")
+  (def rows (d :bytecode))
+  (def end (spec :boundary))
+  (def tag (string "nx_" id))
+  (def body @"")
+  (def exits @"")
+  (defn out [& parts] (buffer/push-string body (string #@parts "\n")))
+  (defn exit-line [& parts] (buffer/push-string exits (string #@parts "\n")))
+  (defn at-exit [pc] (string "wpo_state_exit_" pc))
+  (def slots @{})    # frame slot -> live scalar (including guarded live-in reads)
+  (def dirty @{})    # only retired VM definitions need materializing
+  (def captures @{}) # env slot -> last validated read or immediately published store
+  (defn read-number [name boxed pc]
+    (out "    Bender " name "_box = " boxed ";")
+    (out "    if (!bender_checktype(" name "_box, BENDER_NUMBER)) WPOS_GUARD(" pc ", 3);")
+    (out "    double " name " = bender_unwrap_number(" name "_box);")
+    # Inspect the bits without a floating-point comparison on a possible sNaN.
+    (out "    uint64_t " name "_bits; memcpy(&" name "_bits, &" name ", sizeof " name "_bits);")
+    (out "    if ((" name "_bits & UINT64_C(0x7ff0000000000000)) == UINT64_C(0x7ff0000000000000)) WPOS_GUARD(" pc ", 3);")
+    name)
+  (defn read-slot [slot pc]
+    (or (slots slot)
+        (do (def name (read-number (string "wpos_input_" pc "_" slot) (string "s[" slot "]") pc))
+            (put slots slot name)
+            name)))
+  (defn write-slot [slot value]
+    (put slots slot value)
+    (put dirty slot true))
+  (defn save-exit [pc]
+    (exit-line (at-exit pc) ":")
+    (each slot (sort (keys dirty))
+      (exit-line "    s[" slot "] = bender_wrap_number(" (slots slot) ");"))
+    (exit-line "    *pc = d->bytecode + " pc ";")
+    (exit-line "    WPOS_COUNT(_vmexits);")
+    (exit-line "    return BENDER_NATIVE_VM;"))
+  (out "/* AI-authored WPO captured numeric prefix. */")
+  (out preamble)
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_commits, " tag "_guards[4];")
+  (out "#if BENDER_NATIVE_TELEMETRY")
+  (out "#define WPOS_COUNT(field) (++" tag " ## field)")
+  (out "#define WPOS_GUARD(k, why) do { " tag "_guards[why]++; WPOS_COUNT(_fallbacks); goto wpo_state_exit_ ## k; } while (0)")
+  (out "#else")
+  (out "#define WPOS_COUNT(field) ((void)0)")
+  (out "#define WPOS_GUARD(k, why) goto wpo_state_exit_ ## k")
+  (out "#endif")
+  (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_retired[" (length rows) "];")
+  (out "static BENDER_THREAD_LOCAL uint8_t " tag "_retired_overflow[" (length rows) "];")
+  (out "#define WPOS_RETIRE(k) do { WPOS_COUNT(_ops); if (" tag "_retired[k] == UINT64_MAX) " tag "_retired_overflow[k] = 1; else " tag "_retired[k]++; } while (0)")
+  (out "#else")
+  (out "#define WPOS_RETIRE(k) WPOS_COUNT(_ops)")
+  (out "#endif")
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "#if WPOS_FP")
+  (out "#if defined(__clang__)")
+  (out "#pragma clang fp contract(off)")
+  (out "#endif")
+  (out "    WPOS_COUNT(_entries);")
+  (out "    if (*pc != d->bytecode) return BENDER_NATIVE_VM;")
+  (out "    if (bender_native_force_deopt) WPOS_GUARD(0, 0);")
+  (out "    Bender *v = bender_native_captured_values(f, d, " (spec :last-slot) ");")
+  (out "    if (!v) WPOS_GUARD(0, 1);")
+  (out "    Bender *s = f->data + f->frame;")
+  (for pc 0 end
+    (save-exit pc)
+    (out "    if (WPOS_SEAM(" pc ")) goto " (at-exit pc) ";")
+    (def [raw a b c] (rows pc))
+    (def op (bc/canonical-op raw))
+    (cond
+      (= op 'ldu)
+      (do (def value
+            (or (captures c)
+                (read-number (string "wpos_load_" pc) (string "v[" c "]") pc)))
+          (put captures c value)
+          (write-slot a value))
+      (= op 'setu)
+      (do (def value (read-slot a pc))
+          (out "    v[" c "] = bender_wrap_number(" value "); WPOS_COUNT(_commits);")
+          (put captures c value))
+      (= op 'ldi) (write-slot a (string "(double)(" b ")"))
+      (= op 'movn) (write-slot a (read-slot b pc))
+      (= op 'movf) (write-slot b (read-slot a pc))
+      (do
+        (def operation (or (binary op) (immediate op)))
+        (def left (read-slot b pc))
+        (def right (if (immediate op) (string "(double)(" c ")") (read-slot c pc)))
+        # A finite result must round-trip through a VM number at each word.
+        # Bound both inputs before doing arithmetic; unsupported values exit
+        # before the operation (and before any error or overload can occur).
+        (out "    if (!islessequal(fabs(" left "), 1e100) || !islessequal(fabs(" right "), 1e100)) WPOS_GUARD(" pc ", 2);")
+        (when (= operation "/")
+          (out "    if (fabs(" right ") < 1.0) WPOS_GUARD(" pc ", 2);")
+          (out "    volatile double wpos_divisor_" pc " = " right ";"))
+        (when (= operation "fmod")
+          (out "    if (" right " == 0.0) WPOS_GUARD(" pc ", 2);"))
+        (def value (string "wpos_result_" pc))
+        (out "    double " value " = "
+             (cond (= operation "fmod") (string "fmod(" left ", " right ")")
+                   (= operation "/") (string left " / wpos_divisor_" pc)
+                   (string left " " operation " " right)) ";")
+        (write-slot a value)))
+    (out "    WPOS_RETIRE(" pc ");"))
+  (save-exit end)
+  (out "    goto " (at-exit end) ";")
+  (out (string exits))
+  (out "#else")
+  (out "    (void)f; (void)d; (void)pc;")
+  (out "    return BENDER_NATIVE_VM;")
+  (out "#endif")
+  (out "}")
+  (out postamble)
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const uint64_t " tag "_mask[] = {1};")
+  (def constants (length (or (d :constants) [])))
+  (when (pos? constants)
+    (out "static const BenderNativeConstant " tag "_constants[] = {"
+         (string/join (map (fn [_] "{BENDER_NATIVE_OPAQUE,0}") (range constants)) ",") "};"))
+  (out "static const BenderNativeCode " tag "_code = {"
+       tag "," tag "_words," (if (pos? constants) (string tag "_constants") "NULL") "," tag "_mask,"
+       (string/join (map string [(length rows) (d :slotcount) (d :arity) (d :min-arity)
+                                 (d :max-arity) (d :flags) constants]) ",")
+       ",1,0,NULL,BENDER_NATIVE_CAPTURED_NUMERIC | BENDER_NATIVE_DEFER_PC};")
+  (string body))

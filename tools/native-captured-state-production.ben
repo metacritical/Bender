@@ -6,7 +6,7 @@
   (unless (= 1 (length (string/find-all needle text)))
     (error "captured-state Stage A template mismatch"))
   (string/replace needle replacement text))
-(defn emit [id]
+(defn emit [id &opt _definition]
   (def tag (string "nx_" id))
   (var c (leaf/emit))
   # Runtime admission owns structural verification; do not repeat it here.
