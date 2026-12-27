@@ -1,0 +1,146 @@
+# AI-authored tests for the pre-slot shadow optimizer.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-fold :as fold)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn capture [source]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile (parse source) env "early-fold.ben"))
+  (assert (function? thunk) "fixture compiles")
+  [thunk (env :wpo-ssa)])
+
+(defn rewrite [batch]
+  (def solution (inference/analyze batch))
+  (assert (solution :ok) "input inference succeeds")
+  (def result (fold/rewrite batch solution))
+  (assert (result :ok) (string "rewrite succeeds: " (result :reason)))
+  result)
+
+(defn site [graph op]
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn returned [graph]
+  ((graph :values) (get-in (site graph :return) [:args 0])))
+
+(def [arithmetic source] (capture "(do (+ 10 20) (* (+ 2 3) 4))"))
+(def original (source 0))
+(def candidate (rewrite source))
+(def optimized ((candidate :batch) 0))
+(assert (= [1 7] [(candidate :folded) (candidate :removed)]) "fold chains and sweep dead pure rows")
+(assert (= 20 (arithmetic) ((returned optimized) :literal)) "folded value agrees with the reference VM")
+(assert (= :mul ((returned original) :op)) "the input graph was not rewritten")
+(assert (= (original :source) (optimized :source)) "source file survives")
+(each key [:pc :line :column :block]
+  (assert (= ((returned original) key) ((returned optimized) key)) "folded row retains its source anchor"))
+(eachp [id row] (optimized :values)
+  (assert (= id (row :id)) "output IDs are dense"))
+(assert ((verifier/verify optimized) :ok) "operand references are remapped")
+(def converged (rewrite (candidate :batch)))
+(assert (= [0 0] [(converged :folded) (converged :removed)]) "second pass is stable")
+
+(def [bindings with-bindings]
+  (capture "(do (def x (+ 2 3)) (def f (fn [] x)) (f))"))
+(def bind-result (rewrite with-bindings))
+(def new-owner ((bind-result :batch) 0))
+(def new-capture (site ((bind-result :batch) 1) :capture))
+(def local (site new-owner :bind))
+(assert (= 5 (bindings) (get-in new-owner [:values (get-in local [:args 0]) :literal]))
+        "captured binding still has its computed value")
+(assert (= [(new-owner :path) (local :binding) 'x]
+           [(new-capture :owner-path) (new-capture :binding) (new-capture :name)])
+        "capture still names the same source declaration")
+(assert (= :call ((returned new-owner) :op)) "a resolved call is never folded")
+(assert (site new-owner :closure) "closure identity survives")
+
+(def [local-use local-graphs] (capture "(do (def x (+ 2 3)) (* x 4))"))
+(def local-fold (((rewrite local-graphs) :batch) 0))
+(assert (= 20 (local-use) ((returned local-fold) :literal)) "local reads forward a constant")
+(assert (and (= 'x ((site local-fold :bind) :name)) (= 'x ((site local-fold :read) :name)))
+        "the debugger's declaration and read survive even after folding their consumer")
+
+(def [generic caller] (capture "(do (def f (fn [x] (+ x 2))) (f 3))"))
+(def inferred (inference/analyze caller))
+(def generic-add (site (caller 1) :add))
+(assert (= 5 (get-in inferred [:facts [[0] (generic-add :id)] :literal])) "caller supplies a constant fact")
+(assert (deep= caller ((fold/rewrite caller inferred) :batch)) "caller-specific facts do not rewrite either body")
+(assert (= 5 (generic)) "reference invocation still runs")
+
+(def [branch branches] (capture "(fn [x] (if x (+ 1 2) (/ 21 3)))"))
+(def cfg (((rewrite branches) :batch) 1))
+(def join (site cfg :phi))
+(assert (= ((site (branches 1) :branch) :args) ((site cfg :branch) :args))
+        "branch still consumes the runtime parameter")
+(assert (= ((branches 1) :blocks) (cfg :blocks)) "CFG edges and ordering survive")
+(assert (= ((site (branches 1) :phi) :preds) (join :preds)) "phi edges keep predecessor ordering")
+(assert (= [3 7]
+           [((branch) true) ((branch) false)]
+           (tuple #@(map |(get-in cfg [:values $ :literal]) (join :args))))
+        "both alternatives survive with remapped folded operands")
+
+(def [strict fp]
+  (capture `(do (+ 2 -2) (/ 1 0) (/ 1 3) (* 0 -5)
+                (+ 9007199254740992 1) (+ 2.5 0.25) (- 2 2) 31)`))
+(assert (deep= fp ((rewrite fp) :batch))
+        "cancellation, zero, fractional and large inputs keep their original operations")
+(assert (= 31 (strict)) "reference executes even unused FP operations")
+
+(def [invoke opaque] (capture "(fn [object cb] (cb (+ object 2)))"))
+(var seen 0)
+(def receiver @{:+ (fn [_ value] (++ seen) (tuple :overloaded value))})
+(def unknown (rewrite opaque))
+(assert (deep= opaque (unknown :batch)) "overloaded arithmetic and opaque calls are refused as fold sites")
+(assert (= 0 seen) "rewriting never runs overloads")
+(assert (= [:overloaded 2] ((invoke) receiver identity)) "reference performs overload and opaque call")
+(assert (= 1 seen) "observable overload is executed once")
+
+(def [_ unsupported] (capture "(fn [f xs] (f (splice xs)))"))
+(assert (= :special-form (get-in unsupported [1 :refusal])) "the compiler refuses this child")
+(assert (deep= (unsupported 1) (((rewrite unsupported) :batch) 1)) "refusal survives unchanged")
+
+(defn row [id op kind args]
+  {:id id :op op :type kind :args args :block 0 :pc id :line 10 :column 5})
+
+(defn constant [id literal]
+  (assoc (row id :const (type literal) []) :literal literal))
+
+(defn graph [rows]
+  {:path [] :blocks [{:id 0 :succ []}] :values rows})
+
+# The compiler cannot yet publish :move; model the inliner's SSA convention.
+(def anchor {:inline-path [0] :inline-id 1 :call-site [[] 27]})
+(def inlined
+  (graph [(constant 0 999)
+          (constant 1 7)
+          (assoc (row 2 :move :any [1]) :inline-path [0] :inline-id 1 :call-site [[] 27])
+          (constant 3 3)
+          (assoc (row 4 :lt :boolean [2 3]) :inline-path [0] :inline-id 1 :call-site [[] 27])
+          (assoc (row 5 :move :any [4]) :inline-path [0] :inline-id 1 :call-site [[] 27])
+          (row 6 :return :bottom [5])]))
+(def inlined-result (rewrite [inlined]))
+(def inlined-copy ((inlined-result :batch) 0))
+(assert (= [3 3] [(inlined-result :folded) (inlined-result :removed)])
+        "forward numbers and false Boolean results through synthetic moves")
+(eachp [id literal] [7 false false]
+  (def folded (get-in inlined-copy [:values id]))
+  (assert (= :const (folded :op)) "fold preserves a materialized inline row")
+  (assert (= literal (folded :literal)) "exact literal survives")
+  (eachp [key expected] anchor
+    (assert (= expected (folded key)) "inline provenance uses original coordinates")))
+(assert (= [2] ((site inlined-copy :return) :args)) "return uses the remapped inline-result ID")
+
+(def signed-zero (graph [(constant 0 -0.0) (row 1 :move :number [0]) (row 2 :return :bottom [1])]))
+(assert (= (- math/inf) (/ 1 ((returned (((rewrite [signed-zero]) :batch) 0)) :literal)))
+        "forwarding does not change the sign of a numeric literal")
+
+(def exceptional (assoc inlined :blocks [{:id 0 :succ [] :exception [0]}]))
+(assert (deep= exceptional (((rewrite [exceptional]) :batch) 0))
+        "graphs with unmodeled exceptional edges stay intact")
+(def malformed (assoc inlined :values [(row 0 :return :bottom [4])]))
+(assert (= {:ok false :reason :operand-id} (fold/rewrite [malformed] (inference/analyze [inlined])))
+        "invalid input refuses without publishing a partial batch")
+(assert (= {:ok false :reason :inference-input} (fold/rewrite [inlined] {:ok false :reason :work-budget}))
+        "analysis refusal cannot authorize a rewrite")
+(end-suite)
