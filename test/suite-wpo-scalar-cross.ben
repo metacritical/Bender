@@ -1,0 +1,28 @@
+# AI-authored cross-check on the actual native allocation-count fixture.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-aggregate-proof :as proof)
+(import ../tools/wpo/escape)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/ssa)
+(start-suite)
+(def source (string (slurp "test/suite-wpo-scalar.ben")))
+(def unit (disasm (compile (tuple 'do #@(parse-all source)) (make-env) "scalar.ben")))
+(def seen @{})
+(each d (unit :defs)
+  (def name (string (d :name)))
+  (when (string/has-prefix? "wpo-scalar-" name)
+    (def graph (cfg/build d))
+    (def facts (escape/analyze d graph (ssa/analyze graph)))
+    (def plan (proof/verify d))
+    (put seen name true)
+    (assert (= 1 (length facts)) name)
+    (if (index-of name ["wpo-scalar-tuple" "wpo-scalar-array" "wpo-scalar-copy"])
+      (do
+        (assert (and plan (= 1 (length (plan :allocations)))) name)
+        # General SSA treats callable reads as exposure. The independent
+        # straight-line verifier proves a built-in receiver and constant key.
+        (def pc (first (first (plan :allocations))))
+        (assert (= (facts pc) (if (= name "wpo-scalar-copy") :local :escapes)) name))
+      (assert (nil? plan) name))))
+(assert (= 8 (length seen)) "all positive and negative fixture definitions checked")
+(end-suite)
