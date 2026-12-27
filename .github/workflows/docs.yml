@@ -37,6 +37,8 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
+    # Manual builds on work branches may validate docs but cannot publish them.
+    if: github.ref == 'refs/heads/master'
     needs: build
     runs-on: ubuntu-latest
     permissions:

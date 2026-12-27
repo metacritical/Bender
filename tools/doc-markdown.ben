@@ -97,7 +97,10 @@
 
 # Unlabelled and indented snippets default to Bender. Explicit tags go through
 # the same highlighter as split panes and the printable reference.
-(defn- code-html [lang lines]
+(defn- code-html [tag lines]
+  # AI-authored: the static site has no Mermaid runtime. Display escaped
+  # diagram source as text while retaining GitHub's Markdown rendering.
+  (def lang (if (= tag "mermaid") "text" tag))
   (def code (string/join lines "\n"))
   (string "<pre><code" (if (empty? lang) "" (string " class=\"lang-" (escape lang) "\""))
           ">" (hl/highlight-code lang code) "</code></pre>"))

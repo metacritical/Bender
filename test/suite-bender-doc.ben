@@ -320,6 +320,15 @@
   (assert (= 0 code) (string "bender " (first form) " exits 0"))
   (assert (os/stat (string cli-out "/m-shapes.html")) (string "bender " (first form) " writes the site")))
 (def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))
+# AI-authored: the public architecture follows the selected source revision.
+(def public-compiler (string (slurp (string src-site "/g-compiler.html"))))
+(assert (contains? public-compiler "native-part-1.c") "public compiler guide includes the build graph")
+(each file ["native-partition" "aot-compile-objects" "aot-compile-cache"]
+  (assert (contains? public-compiler (string "href=\"https://example.org/r/tools/" file ".ben\""))
+          (string "compiler guide links to the matching source: " file)))
+(assert (not (contains? public-compiler "internals/wpo-")) "public architecture excludes archived WPO plans")
+(assert (not (find |(contains? $ "g-internals-") (html-files src-site)))
+        "default Pages build excludes internal archive pages")
 (assert (contains? (string (slurp (string src-site "/g-jit.html"))) "href=\"https://example.org/r/src/core/execmem.c\"")
         "guide links to repository files use --source-url")
 
@@ -426,6 +435,9 @@
 # silently falling back to plain source. Explicit text blocks are transcripts,
 # diagrams or logs rather than code.
 (def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+(assert (contains? (string (slurp (string full-docs "/g-internals-wpo-parallelization.html")))
+                   `<code class="lang-text">flowchart TB`)
+        "static site displays Mermaid diagram source as text")
 (def pre-blocks
   (peg/compile ~(any (* (to "<pre") "<pre" (to ">") ">" "<code" (<- (to ">")) ">"
                         (<- (to "</code></pre>")) "</code></pre>"))))

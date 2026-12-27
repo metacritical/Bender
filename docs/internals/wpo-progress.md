@@ -5,6 +5,20 @@ AI-authored implementation record under user direction. Preserve [the original p
 See the [parallel AOT compilation strategy](wpo-parallelization.md) for the
 stage-by-stage scheduling plan, safety constraints and acceptance checks.
 
+## Documentation handoff to master
+
+- [ ] At final integration verify all tracked `docs/internals/wpo-*.md`
+  files, both verbatim archive digests, and the architecture diagram in
+  [From Bender to C](../compiler.md) on local `master`. Refresh the guide
+  as phases land. Use the implementation on the integrated commit as the
+  authority. Reconcile competing branch descriptions against code and tests;
+  publish only the current architecture. Keep historical notes and proposals
+  in Git. Reserve `--internals` for optional local archive builds.
+- [ ] Run `make test-bender-doc` and generate the site with the source URL
+  for the integrated commit. Check `g-compiler.html`, the diagram and links
+  to the matching compiler sources. After an authorized push to `master`, verify the Pages
+  workflow and [hosted guide](https://selfdotsend.com/Bender/g-compiler.html).
+
 ## Backend constraint (user direction)
 
 Keep the existing portable C implementation and C emission path throughout WPO.

@@ -195,10 +195,84 @@ the call frames are written out only when control leaves the executor.
 > `native-skip` lines that `--aot --native` prints to see what was and was not
 > compiled.
 
+## How a native build fits together
+
+<!-- AI-authored overview of the WPO pipeline and native translation units. -->
+
+With `--aot --native`, Bender analyzes calls across the program before it
+decides which functions and loops to compile to C. The compiler records
+lexical information during source compilation. It can then reconstruct
+static single assignment (SSA) form from bytecode to track where values
+come from. The bytecode remains executable: if a native guard fails, the
+VM can resume at the corresponding instruction.
+
+Profile-guided optimization (PGO) can help choose where to spend a limited
+specialization budget. For example, call counts can favor a frequently used
+function that reads a temporary tuple. Eliminating that tuple still requires
+proof that the program cannot observe its allocation or identity. If a
+callback could retain it, Bender must preserve the object.
+
+### Compiling generated C in parallel
+
+By default the compiler emits a launcher and one `native.c`. For a larger
+program, try splitting eligible executor bodies into separate C translation
+units. Each unit can be compiled independently. For example, from a checkout
+with a native build, replace `app.ben` with your entry point:
+
+```sh
+BENDER_AOT_PARTITIONS=4 BENDER_AOT_JOBS=4 BENDER_AOT_TASK_TRACE=1 \
+  ./build/bender --aot app.ben --native -o app
+```
+
+`BENDER_AOT_PARTITIONS` limits the number of native C files, including
+`native.c`. `BENDER_AOT_JOBS` limits concurrent compiler tasks. The launcher
+is an additional task. With enough eligible executors, the example produces
+the following build graph:
+
+```text
+Source and imports
+        |
+Bytecode and whole-program analysis
+        |
+        +-- app.c -------------------------> launcher.o ---+
+        |                                                  |
+        +-- app-native/                                    |
+            native-parts.h   (shared declarations)         |
+            native.c ----------------------> native.o -----+
+            native-part-1.c ---------------> native-2.o ---+
+            native-part-2.c ---------------> native-3.o ---+
+            native-part-3.c ---------------> native-4.o ---+
+                                                           |
+                                   Runtime libraries --> Link --> app
+```
+
+`native.c` owns the descriptors and registers the executors in order.
+`native-parts.jdn` lists the additional sources for the build. Functions
+that depend on private helpers can stay in the primary file. If no bodies
+can move, the compiler keeps one native unit. Look for `aot-task-start` in
+the trace to see which jobs the scheduler actually launched.
+
+### What gets reused on the next build?
+
+Set `BENDER_WPO_INCREMENTAL=1` on both builds and use the same output path.
+Bender can reuse validated inference summaries and, with Apple Clang and
+Xcode's linker, native objects and the linked executable. Use a trusted
+private cache directory. Cache integrity checks currently use
+`/usr/bin/openssl`. Other toolchains can still build without object reuse.
+
+An edit confined to the launcher can leave every native object reusable.
+Changing the shared header can invalidate several objects at once. Look for
+`wpo-cache object` and `wpo-cache link` in the build log. Even a fully cached
+build spends time checking dependencies, so small programs may build faster
+with the defaults.
+
+For the exact rules in this version, see the
+[partition writer](../tools/native-partition.ben),
+[object planner](../tools/aot-compile-objects.ben) and
+[cache validator](../tools/aot-compile-cache.ben).
+
 ## Where to go next
 
 - [Getting started](getting-started.md) shows the whole path from source to
   executable.
 - [Records](records.md) describes the object layout used above.
-- The native tier's internals are in `docs/internals/native-loop-executors.md`
-  and `docs/internals/native-recursive-executor-design.md`.
