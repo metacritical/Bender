@@ -1,0 +1,174 @@
+# AI-authored source manifest for the Phase 10 standalone numeric experiment.
+# The caller must use the stock core bindings and default stdout, and run the
+# module as an executable without external callers. A source seal alone does
+# not authorize native optimization; the emitter must verify the bytecode.
+#
+# One or more definitions precede any (print expr) forms:
+#   (defn name [param ...] expr)
+#   (defn name [param ...] (var acc expr) (for i expr expr (+= acc expr)) acc)
+# Expressions are finite decimal literals, local numeric reads, binary + - * /,
+# or direct calls to earlier numeric leaves. Print expressions can also call
+# reductions. Numeric values produced at runtime obey ordinary FP semantics.
+# The accumulator is the only source-visible mutable binding.
+
+(def- max-source-bytes (* 256 1024))
+(def- max-expression-depth 48)
+(def- arithmetic '{+ true - true * true / true})
+# Some compiler specials are not entries in root-env.
+(def- specials '[break def do fn if quasiquote quote recur set splice unquote upscope var while])
+
+# Restrict the raw text before parse-all: reader conditionals and #_ can
+# silently remove forms. Delimit tokens the same way as the accepted reader
+# syntax, and recognize only the non-dispatch cases of #.
+(def- source-lexemes
+  (peg/compile
+    '{:main (* (any (+ :separator :comment (* :token (look (+ :separator (set "#;") -1))))) -1)
+      :separator (set " \t\r\n()[]")
+      :comment (* (+ ";" (* "#" (not (set "@_?")))) (any (if-not (set "\r\n") 1)))
+      :token (+ :identifier :decimal "+=" (set "+-*/"))
+      :identifier (* (range "az") (any (+ (range "az" "09") "-")))
+      :decimal (* (? (set "+-"))
+                  :digits
+                  (? (* "." :digits))
+                  (? (* (set "eE") (? (set "+-")) :digits)))
+      :digits (some (range "09"))}))
+(def- identifier-pattern (peg/compile '(* (range "az") (any (+ (range "az" "09") "-")) -1)))
+
+(defn- refuse [reason]
+  (error (string "closed-world seal: " reason)))
+
+(defn- need [condition reason]
+  (unless condition (refuse reason)))
+
+(defn- form? [value]
+  (and (tuple? value) (= :parens (tuple/type value)) (pos? (length value))))
+
+(defn- shape? [value head size]
+  (and (form? value) (= size (length value)) (= head (first value))))
+
+(defn- check-name [name]
+  (need (and (symbol? name) (peg/match identifier-pattern name)) "expected a plain binding name")
+  (when (or (get root-env name) (find |(= name $) specials))
+    (refuse (string "binding shadows core name: " name))))
+
+(defn- add-local [locals module-names name role]
+  (check-name name)
+  (when (or (get module-names name) (get locals name))
+    (refuse (string "binding shadows another name: " name)))
+  (put locals name role))
+
+(defn- add-effects [effects added]
+  (each effect added
+    (put effects effect true)))
+
+(defn- ordered-keys [dictionary]
+  (tuple #@(sort (keys dictionary))))
+
+(defn- check-expression [expr context depth]
+  (need (< depth max-expression-depth) "numeric expression is too deeply nested")
+  (cond
+    (= :number (type expr))
+    (need (< (math/abs expr) math/inf) "expected a finite number literal")
+
+    (symbol? expr)
+    (unless (get (context :locals) expr)
+      (refuse (string "expected a local numeric value: " expr)))
+
+    (do
+      (need (and (form? expr) (symbol? (first expr))) "expected a numeric expression or direct call")
+      (def target (first expr))
+      (def effects (context :effects))
+      (if (get arithmetic target)
+        (need (= 3 (length expr)) "expected binary arithmetic")
+        (do
+          (def callee (get (context :functions) target))
+          (unless (and callee (or (= :leaf (callee :kind)) (context :entry)))
+            (refuse (string "expected a direct call to a previously verified "
+                            (if (context :entry) "function: " "numeric leaf: ") target)))
+          (need (= (callee :arity) (dec (length expr))) (string "incorrect call arity: " target))
+          (when-let [calls (context :calls)]
+            (put calls target true))
+          (add-effects effects (callee :effects))))
+      (put effects :throw true)
+      (for i 1 (length expr)
+        (check-expression (expr i) context (inc depth))))))
+
+(defn- check-reduction [form context module-names]
+  (def locals (context :locals))
+  (def init (form 3))
+  (def loop-form (form 4))
+  (need (and (shape? init 'var 3) (shape? loop-form 'for 5))
+        "expected one accumulator and one for loop")
+  (def accumulator (init 1))
+  (def increment (loop-form 4))
+  (need (and (shape? increment '+= 3) (= accumulator (increment 1) (form 5)))
+        "expected one += to the accumulator and a return of that accumulator")
+  (check-expression (init 2) context 0)
+  (add-local locals module-names accumulator :accumulator)
+  (check-expression (loop-form 2) context 0)
+  (check-expression (loop-form 3) context 0)
+  (add-local locals module-names (loop-form 1) :index)
+  (check-expression (increment 2) context 0)
+  (add-effects (context :effects) [:throw :write-local]))
+
+(defn- check-function [form module-names functions]
+  (def params (form 2))
+  (need (and (tuple? params) (= :brackets (tuple/type params))) "expected a bracketed parameter list")
+  (def locals @{})
+  (each param params
+    (add-local locals module-names param :parameter))
+  (def effects @{})
+  (def calls @{})
+  (def context {:functions functions :locals locals :calls calls :effects effects})
+  (def kind (if (= 4 (length form)) :leaf :reduction))
+  (if (= :leaf kind)
+    (check-expression (form 3) context 0)
+    (check-reduction form context module-names))
+  {:kind kind :arity (length params) :parameters (tuple #@params) :locals (table/to-struct locals)
+   :calls (ordered-keys calls) :effects (ordered-keys effects)})
+
+(defn verify
+  ``Verify exact source text without evaluating it. Return a versioned,
+  immutable manifest for a single standalone module with no imports.
+  Exports are public defn symbols in source order; bindings describe numeric
+  functions, their source-local bindings and direct callees. Effects are a
+  conservative union of source effects; ordinary VM/runtime behavior still
+  applies. All module call arguments are numeric; external entry is excluded.``
+  [source-text]
+  (need (string? source-text) "expected source text")
+  (need (<= (length source-text) max-source-bytes) "source text exceeds 256 KiB")
+  (need (peg/match source-lexemes source-text) "unsupported reader syntax or token")
+  (def forms (try (parse-all source-text) ([err] (refuse (string "parse error: " err)))))
+  (def module-names @{})
+  (def exports @[])
+  (var saw-entry false)
+  (each form forms
+    (cond
+      (or (shape? form 'defn 4) (shape? form 'defn 6))
+      (do
+        (need (not saw-entry) "definitions must precede top-level print")
+        (def name (form 1))
+        (check-name name)
+        (when (get module-names name)
+          (refuse (string "duplicate function binding: " name)))
+        (put module-names name true)
+        (array/push exports name))
+      (shape? form 'print 2)
+      (set saw-entry true)
+      (refuse "expected a numeric defn or a single-argument top-level print")))
+  (need (pos? (length exports)) "expected at least one numeric defn")
+
+  (def functions @{})
+  (def effects @{:allocate true})
+  (def entry {:functions functions :locals {} :effects effects :entry true})
+  (each form forms
+    (if (= 'defn (first form))
+      (do
+        (def binding (check-function form module-names functions))
+        (put functions (form 1) binding)
+        (add-effects effects (binding :effects)))
+      (do
+        (check-expression (form 1) entry 0)
+        (add-effects effects [:io :throw]))))
+  {:version 1 :imports [] :exports (tuple #@exports) :bindings (table/to-struct functions)
+   :effects (ordered-keys effects)})
