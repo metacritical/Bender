@@ -693,8 +693,14 @@ AI-authored task split for the opt-in leaf backend:
 
 - [ ] A: emit strict portable C from verified numeric SSA, including joins,
   boxed entry guards and allocation-free scalar results.
-- [ ] B: independently qualify local pair elimination against original
+- [x] B: independently qualify local pair elimination against original
   bytecode and the semantic recovery recipe.
+  AI-authored `wpo/p15-pair` in `../bender-wpo-p15-pair`, base `945a5fd68`,
+  tip `51267fcb3`, clean at handoff. Independent GC-verified rerun passed
+  125 checks. The proof accepts a bounded exact-integer sum and product
+  projected at constant index 0 or 1, with the matching seven-instruction VM
+  sequence. The integrated projection fixture qualified for one allocation
+  removal. This proof alone does not measure native execution.
 - [ ] Coordinator: bind admission and emission to one capture, execute the
   generated C against the VM, check fallback, install and measure scaling.
 
