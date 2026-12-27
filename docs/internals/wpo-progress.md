@@ -577,15 +577,27 @@ AI-authored task split. Shadow mode only: no code generation decisions.
 
 AI-authored implementation tasks, still shadow-only:
 
-- [ ] A: capture ordinary positional calls in semantic SSA, preserving
+- [x] A: capture ordinary positional calls in semantic SSA, preserving
   callee and argument identities, tail calls and explicit unsupported cases.
-- [ ] B: implement bounded semantic facts and monotone joins, including
+- [x] B: implement bounded semantic facts and monotone joins, including
   constant, numeric range, union, tuple shape and closure target tracking.
-- [ ] C: propagate aliases and escape through verified call edges and
+- [x] C: propagate aliases and escape through verified call edges and
   captures. Keep unknown calls and externally observable objects materialized.
-- [ ] Coordinator: verify graphs, resolve unique lexical callees, run a
+- [x] Coordinator: verify graphs, resolve unique lexical callees, run a
   bounded worklist, and unify value, effect and escape reports. Test actual
   captured calls, recursion, refusal and edits without rerunning expansion.
+  AI-authored workers based on `f2ac61d1e`, clean at handoff, reviewed
+  and independently tested before merge into `wpo/integration`:
+  `wpo/p12-calls` (`../bender-wpo-p12-calls`, `8a3100779`),
+  `wpo/p12-facts` (`../bender-wpo-p12-facts`, `a0d96ad21`), and
+  `wpo/p12-escape` (`../bender-wpo-p12-escape`, `a0e1ad4d9`).
+  At `72de31b21` all 435 assertions in `test/suite-wpo-early-*.ben`
+  passed with `BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1`. The unified
+  report retains numeric facts for host-visible results. Unknown callback
+  arguments require materialization. The solver starts fresh per sink;
+  it does not persist Phase 12 facts in the Phase 9 cache. Recursive
+  escape propagation uses supplied edges in tests; automatic target
+  resolution currently handles direct lexical closures and immutable aliases.
 - [ ] Review worker commits independently, install the new modules and
   rerun integrated correctness, golden, GC and native checks.
 
