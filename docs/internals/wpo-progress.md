@@ -153,7 +153,9 @@ with `BENDER_NO_PROFILE=1` and compiler `60c75ee09` took 1,585.70 s wall,
 after 25 minutes. These observations establish a latency problem; they
 cannot establish a WPO regression or identify the bottleneck.
 
-- [ ] **Profile the build.** Add opt-in wall and CPU times, peak memory
+- [x] **Profile the build.** `wpo/p85-stages` in `../bender-wpo-p85-stages`,
+  `cf2b86f8f` → `f0f573a9c`, clean and merged after independent checks.
+  `make test-wpo-stages test-wpo-compile` passed at integration. Added wall and CPU times, peak memory
   and work counters for loading, call graph construction, inference,
   specialization, C emission, C compilation and linking. Verify that
   disabling instrumentation preserves generated artifacts and CLI output.
@@ -168,6 +170,18 @@ cannot establish a WPO regression or identify the bottleneck.
 - [ ] **Reduce repeated work.** Rank stages by measured cost. Investigate
   repeated graph scans, inference iterations, serialization and allocation.
   Fix the highest-cost confirmed issue and add a work-count regression test.
+  - [ ] D: `wpo/p85-affine`, base `47b97ccb2`. Replace per-definition
+    full-text searches in the affine pass. AI-run serial cold builds at this
+    base on macOS arm64, single observations in `../wpo-runs/47b97ccb2-*`:
+
+    | Fixture | Total seconds | C transform seconds | C compile/link seconds |
+    |---|---:|---:|---:|
+    | scale512d1 (density 1) | 4.162 | 1.964 | 1.654 |
+    | scale512 (density 8) | 4.328 | 1.984 | 1.625 |
+    | scale4096 (density 8) | 145.056 | 124.256 | 12.159 |
+
+    The transform stage includes scan, clip and affine passes. This table
+    does not isolate an individual pass or establish Trinexraft's bottleneck.
 - [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
