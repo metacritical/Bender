@@ -1,0 +1,74 @@
+# AI-authored Phase 5A: guarded real-frame calls of known lexical closures.
+(import ./bytecode-compat :as bc)
+(import ./native-call-edge :as edge)
+(import ./wpo/cfg)
+(import ./wpo/ssa)
+
+(defn- from-upvalue? [rows flow pc]
+  (def uses (flow :uses))
+  (def values (flow :values))
+  (var read (first (uses pc)))
+  (var found false)
+  # Do not follow joins, may-defs, or a long chain of copies.
+  (for _ 0 32
+    (when (nil? read) (break))
+    (def value (values (read :value)))
+    (unless (= :def (value :kind)) (break))
+    (def origin (value :pc))
+    (case ((rows origin) :op)
+      'ldu (do (set found true) (break))
+      'movn (set read (first (uses origin)))
+      'movf (set read (first (uses origin)))
+      (break)))
+  found)
+
+(defn sites
+  `Plan boxed executor sites. The callee must come from a lexical
+  environment, and the static call map must nominate an emitted
+  fixed-arity light-frame closure. The map only nominates a candidate:
+  generated code must match the descriptor of the actual callee.`
+  [d call-map defs light-reps emitted-light]
+  (def sites @{})
+  (unless (empty? (get d :environments []))
+    (def code (d :bytecode))
+    (eachp [pc id] call-map
+      (def rep (if (number? id) (get light-reps id) nil))
+      (when (and (get emitted-light rep)
+                 (< pc (- (length code) 1))
+                 (= 'call (bc/canonical-op ((code pc) 0))))
+        (def target ((defs id) :d))
+        (def argc (target :arity))
+        (when (and (not (empty? (get target :environments [])))
+                   (= argc (target :min-arity) (target :max-arity)))
+          (put sites pc {:rep rep :argc argc}))))
+    (unless (empty? sites)
+      (def proof (try (let [graph (cfg/build d)] [graph (ssa/analyze graph)])
+                     ([_] nil)))
+      (if proof
+        (each pc (keys sites)
+          (unless (from-upvalue? ((proof 0) :rows) (proof 1) pc)
+            (put sites pc nil)))
+        (table/clear sites))))
+  sites)
+
+(defn emit
+  `Guard one plain CALL. Enter the same real frame as the ordinary native
+  continuation, with the live closure value still rooted in the caller.
+  No poll, stack write, or PC change occurs on a guard miss.`
+  [out pc site]
+  (out "  /* WPO direct lexical closure */")
+  (out "  if (nxargc_ == " (string (site :argc)) " && bender_checktype(nxcallee_, BENDER_FUNCTION)) {")
+  (out "    BenderFuncDef *nxlexdef_ = bender_unwrap_function(nxcallee_)->def;")
+  (out "    if (!nxlexdef_->native_code && nxlexdef_->native_attach_gen != bender_native_registry_generation())")
+  (out "      bender_native_try_attach(nxlexdef_);")
+  (out "    if (nxlexdef_->native_code == &nx_" (string (site :rep)) "_code) {")
+  (edge/emit-edge out pc nil false)
+  (out "    }")
+  (out "  }"))
+
+(defn bind [d call-map defs light-reps emitted-light]
+  (def plan (sites d (or call-map {}) defs light-reps emitted-light))
+  (unless (empty? plan)
+    (fn [out pc]
+      (when-let [site (get plan pc)]
+        (emit out pc site)))))
