@@ -26,7 +26,7 @@
       (error :unexpected-export)
       (error :missing-export))))
 
-(defn- build-staged [sources symbols destination includes stage suffix macos]
+(defn- build-staged [sources symbols destination includes stage suffix macos install-path]
   (def env {"PATH" "/usr/bin:/bin" "LC_ALL" "C" "TMPDIR" stage})
   (def include-args @[])
   (each dir includes (array/push include-args "-I" dir))
@@ -59,7 +59,7 @@
     (if macos
       ["-dynamiclib" "-Xlinker" "-undefined" "-Xlinker" "dynamic_lookup"
        "-Xlinker" "-exported_symbols_list" "-Xlinker" exports
-       "-Xlinker" "-install_name" "-Xlinker" destination]
+       "-Xlinker" "-install_name" "-Xlinker" (or install-path destination)]
       ["-shared" "-Xlinker" "--version-script" "-Xlinker" exports]))
   (def image (string stage "/library" suffix))
   (run-tool ["/usr/bin/cc" #@link-flags #@objects "-o" image] env :link)
@@ -75,12 +75,13 @@
   Output is an absolute .dylib (macOS) or .so (Linux) path in an existing,
   caller-controlled directory; includes is an ordered tuple of absolute
   existing include directories. The host must supply Bender symbols at load
-  time (for example, link the host with -rdynamic).
+  time (for example, link the host with -rdynamic). When publishing an
+  entire directory, supply the final absolute install-path for Mach-O.
 
   Uses /usr/bin/cc and /usr/bin/nm; compiler and linker diagnostics are visible.
   Returns {:ok true} after atomic publication or {:ok false :reason keyword}
   on failure, leaving the destination untouched.`
-  [sources symbols output includes]
+  [sources symbols output includes &opt install-path]
   (try
     (do
       (def platform (os/which))
@@ -94,6 +95,9 @@
         (error :invalid-symbols))
       (unless (and (absolute-path? output) (string/has-suffix? suffix output))
         (error :invalid-output))
+      (when (and install-path (not (and (absolute-path? install-path)
+                                        (string/has-suffix? suffix install-path))))
+        (error :invalid-install-path))
       (unless (and (tuple? includes)
                    (all |(and (absolute-path? $) (= :directory (os/stat $ :mode))) includes))
         (error :invalid-includes))
@@ -109,5 +113,5 @@
       (run-tool ["/bin/mkdir" "-m" "700" stage] {} :staging)
       (defer
         (try (os/execute ["/bin/rm" "-rf" stage] :e {}) ([_] nil))
-        (build-staged sources symbols destination includes stage suffix macos)))
+        (build-staged sources symbols destination includes stage suffix macos install-path)))
     ([reason] {:ok false :reason (if (keyword? reason) reason :staging)})))

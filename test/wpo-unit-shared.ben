@@ -91,6 +91,7 @@ int main(int argc, char **argv) {
          [[[other] [42] output []] :invalid-symbols]
          [[[other] public (string "relative" suffix) []] :invalid-output]
          [[[other] public (string output ".o") []] :invalid-output]
+         [[[other] public output [] (string "relative" suffix)] :invalid-install-path]
          [[[other] public (string output "\0" suffix) []] :invalid-output]
          [[[other] public (string root "/missing/other" suffix) []] :invalid-output]
          [[[other] public output @[]] :invalid-includes]
