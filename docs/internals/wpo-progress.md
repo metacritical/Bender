@@ -219,7 +219,7 @@ cannot establish a WPO regression or identify the bottleneck.
   - [ ] **Investigate Trinexraft peak memory regression (user requirement,
     Phase 8.5 gate).** Peak RSS rose from 2.17 GiB at `4348619c3` to
     3.13 GiB at `e8a03c61e` (about 44%). Before raising concurrency:
-    - [ ] Repeat isolated clean serial builds with identical source, flags,
+    - [x] Repeat isolated clean serial builds with identical source, flags,
       compiler and disabled PGO. Compare baseline, CFA caching alone,
       dominator indexing alone and both changes. Record run-to-run variation.
       AI-authored harness: `make test-wpo-memory` on macOS/Linux with
@@ -228,6 +228,24 @@ cannot establish a WPO regression or identify the bottleneck.
       with a fresh destination. Alternate order, compare all native trees
       against the first, sample process-group RSS every 0.5 s (`rss.tsv`,
       shared pages may count twice), and use `summary.json` for `wait4`.
+      All eight AI-run macOS arm64 builds of Trinexraft completed with
+      byte-identical `app-native` trees. The baseline here retains the
+      one-time parameter sweep and affine rewrite. Each pair lists the
+      forward and reverse trials; group RSS is the mean of sampled peaks.
+
+      | Tool changes | Wall seconds | `wait4` peak GiB | Group peak GiB |
+      |---|---:|---:|---:|
+      | Neither | 321.02 / 325.54 | 2.602 / 2.438 | 2.936 |
+      | CFA cache | 303.08 / 311.68 | 2.807 / 2.538 | 3.048 |
+      | Dominator index | 235.99 / 237.61 | 2.907 / 2.640 | 3.424 |
+      | Both | 223.04 / 222.53 | 3.030 / 2.930 | 3.556 |
+
+      Both changes together lowered mean wall time 31.1% and raised mean
+      `wait4` peak RSS 18.2%. The earlier 44% difference did not reproduce.
+      All sampled process-group peaks followed `mkimage.ben` during the
+      compile/link interval. Compiler-only peaks varied by stage. Two runs
+      per variant cannot identify which live allocations caused the increase.
+      Check transient CFA cache lifetime and dominator storage independently.
     - [ ] Attribute peaks by stage and process. Track live and retained CFA
       tables, dominator buffers, generated C, GC and C compiler memory.
       Report simultaneous process-tree RSS separately from `wait4` peak RSS.
