@@ -1,0 +1,12 @@
+# AI-authored. Read the build's actual accumulated profile; never write it.
+(def [script profile source tuple-calls array-calls] (dyn :args))
+(def rows (parse (slurp profile)))
+(each [name count] [["wpo-pgo-tuple" tuple-calls] ["wpo-pgo-array" array-calls]]
+  (def matches (filter (fn [[id _]] (= name (id 2))) rows))
+  (assert (= 1 (length matches)) (string profile ": expected one row for " name))
+  (def [id info] (first matches))
+  (assert (= (os/realpath source) (os/realpath (id 0)))
+          (string profile ": wrong source for " name ": " id))
+  (assert (= (scan-number count) (info :calls))
+          (string profile ": " name " has " (info :calls) " calls, expected " count))
+  (print name " calls=" (info :calls)))
