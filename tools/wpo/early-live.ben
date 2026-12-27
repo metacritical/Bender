@@ -1,0 +1,100 @@
+# AI-authored opt-in loader for coordinator-proven Phase 15 leaf plans.
+(def- handles (table/weak-keys 8))
+
+(def- adapter ``
+
+static BENDER_CFUNCTION_ALIGN Bender run_leaf(int32_t argc, Bender *argv) {
+    Bender out;
+    if (bender_ssa_leaf(argc, argv, &out)) return out;
+    /* Phase 15 only emits numeric returns, so nil is reserved for a miss. */
+    return bender_wrap_nil();
+}
+
+BENDER_MODULE_ENTRY(BenderTable *env) {
+    bender_def(env, "run-leaf", bender_wrap_cfunction(run_leaf), NULL);
+}
+``)
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- failure [reason] {:ok false :reason reason})
+
+(defn- absolute? [path]
+  (and (string? path) (string/has-prefix? "/" path) (nil? (string/find "\0" path))))
+
+(defn- build-leaf [code directory include-directory link-flags]
+  # native retains the mapping for the process lifetime. Give each load a
+  # new absolute path, even after the caller has removed its build directory.
+  (def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
+  (def job (string directory "/leaf-" nonce))
+  (need (os/mkdir job) :build-directory)
+  (def source (string job "/leaf.c"))
+  (def image (string job "/leaf.so"))
+  (defer
+    (do
+      (try (os/rm source) ([_] nil))
+      (try (os/rm image) ([_] nil))
+      (try (os/rmdir job) ([_] nil)))
+    (spit source (string code adapter))
+    (def argv ["/usr/bin/cc" "-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
+               #@link-flags "-I" include-directory "-o" image source])
+    (def [compiled status]
+      (protect
+        (with [sink (file/open "/dev/null" :w)]
+          (os/execute argv :e {"PATH" "/usr/bin:/bin" "LC_ALL" "C" "TMPDIR" job
+                               :out sink :err :out}))))
+    (need (and compiled (= 0 status) (= :file (os/lstat image :mode))) :compile)
+    (def [loaded runner]
+      (protect (get-in (native image) ['run-leaf :value])))
+    (need (and loaded (cfunction? runner)) :load)
+    runner))
+
+(defn install
+  `Build and load a trusted immutable plan with the system C compiler.
+  The caller supplies a fresh, empty, owner-only absolute build directory and
+  the absolute directory of the running VM's build headers. Returns an opaque
+  per-VM handle on success. Code is compiled anew for every installation.`
+  [plan build-directory include-directory]
+  (try
+    (do
+      (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
+                 (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
+            :plan)
+      (def link-flags
+        (case (os/which)
+          :macos ["-bundle" "-undefined" "dynamic_lookup"]
+          :linux ["-shared" "-fPIC" "-Wl,-Bsymbolic-functions"]
+          (error :unsupported-host)))
+      (need (absolute? build-directory) :build-directory)
+      (def directory (os/realpath build-directory))
+      (def stat (os/stat directory))
+      (need (and (= :directory (get stat :mode))
+                 (zero? (band 8r077 (stat :int-permissions)))
+                 (empty? (os/dir directory))) :build-directory)
+      (need (and (absolute? include-directory)
+                 (= :file (os/stat (string include-directory "/bender.h") :mode)))
+            :include-directory)
+      (def runner (build-leaf (plan :c) directory include-directory link-flags))
+      (def handle @{})
+      (put handles handle {:key (plan :key) :runner runner})
+      {:ok true :handle handle :fallback-pc 0})
+    ([why] (failure (if (keyword? why) why :build-directory)))))
+
+(defn invoke
+  `Try a live leaf with the coordinator's current key and a tuple or array of
+  arguments. Stale keys and guard misses return a reason to the caller.`
+  [handle current-key args]
+  (def entry (get handles handle))
+  (cond
+    (nil? entry) (failure :invalidated)
+    (not= current-key (entry :key)) (failure :stale-key)
+    (not (and (indexed? args) (<= (length args) 256))) (failure :guard)
+    (let [result (apply (entry :runner) args)]
+      (if (nil? result) (failure :guard) {:ok true :result result}))))
+
+(defn invalidate
+  `Permanently revoke a handle. The native module remains mapped.`
+  [handle]
+  (put handles handle nil)
+  nil)
