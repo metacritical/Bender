@@ -1,0 +1,64 @@
+# AI-authored: a local bytecode proof for one boxed induction-variable guard.
+# The seal selects which definitions to consider. No input types, bytecode
+# facts, or assumptions about caller behavior come from the seal.
+(import ./native-tvec-decode :as dec)
+
+(def- ops '{noop true ret true retn true ldi true ldc true ldn true ldt true ldf true
+            movn true movf true jmp true jmpif true jmpno true jmpni true jmpnn true
+            lt true gt true lte true gte true ltim true gtim true eq true neq true
+            eqim true neqim true add true addd true addim true sub true subd true
+            subim true mul true muld true mulim true})
+
+(defn- prove [d]
+  (def n (length (d :bytecode)))
+  (dec/check (and (<= 6 n 64) (= n (length (d :bytecode-words)))
+                  (dec/nat? (d :slotcount) 64) (dec/nat? (d :arity) (d :slotcount))
+                  (= (d :min-arity) (d :arity) (d :max-arity))
+                  (not (or (d :vararg) (d :structarg) (d :namedargs)))
+                  (empty? (d :defs)) (empty? (d :environments))
+                  # Tags, source/name/symbol metadata and codegen generation only.
+                  (= 0 (band (d :flags) (bnot 0x60dcffff))))
+             :frame)
+  (def rows (map (fn [pc] (dec/decode d pc)) (range n)))
+  (def latch (- n 2))
+  (def step (- latch 1))
+  (def increment ((rows step) :args))
+  (def slot (increment 0))
+  (def init ((rows 1) :args))
+  (def header (rows 2))
+  (dec/check (and (deep= @[1] ((rows 0) :successors))
+                  (= 'ldi ((rows 1) :op)) (= slot (init 0)) (>= (init 1) 0)
+                  (= 'lt (header :op)) (= slot ((header :args) 1))
+                  (= 'addim ((rows step) :op)) (= slot (increment 1)) (> (increment 2) 0)
+                  (>= slot (d :arity))
+                  (= 'jmp ((rows latch) :op)) (deep= @[2] ((rows latch) :successors)))
+             :induction)
+  (each row rows
+    (def pc (row :pc))
+    (dec/check (ops (row :op)) :effect)
+    (unless (or (= pc 1) (= pc step))
+      (dec/check (nil? (index-of slot (row :defs))) :counter-write))
+    (each target (row :successors)
+      (unless (= pc latch)
+        (dec/check (> target pc) :backedge))))
+  # An in-place addition of a positive int8 to a nonnegative double stays
+  # nonnegative and cannot create a NaN/tag, even with rounding or overflow.
+  # No other op writes the slot; none of these emitters calls back into Bender.
+  # All C reads and writes remain boxed, including on a poll exit.
+  {:slot slot :pc 2})
+
+(defn proof [d]
+  (def [ok result] (protect (prove d)))
+  (if ok result))
+
+(defn emit-entry [out plan]
+  (def counter (string "s[" (plan :slot) "]"))
+  # Resumes after the initializer, including VM fallbacks, may arrive with an
+  # arbitrary live frame. Re-establish the invariant or let the VM run at the
+  # exact incoming PC. Ordinary function arguments keep their existing guards.
+  (out "/* sealed guard proof: nonnegative induction slot " (string (plan :slot))
+       ", removed NX_NUM at PC " (string (plan :pc)) " */")
+  (out "if (*pc - d->bytecode > 1 && (!bender_checktype(" counter ", BENDER_NUMBER) ||"
+       " !(bender_unwrap_number(" counter ") >= 0.0))) {")
+  (out "  NX_FALLBACK(); NX_FLUSH(); return BENDER_NATIVE_VM;")
+  (out "}"))
