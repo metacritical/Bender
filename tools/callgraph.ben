@@ -145,7 +145,13 @@
 (import ./callgraph-linkage :prefix "" :fresh true)
 (import ./callgraph-native-lib :prefix "" :fresh true)
 (timing/finish timings stage-start "native-lib-setup" 0)
-(when emit-native-lib-dir (emit-native-lib emit-native-lib-dir timings))
+(when emit-native-lib-dir
+  (if (dyn :wpo-seal)
+    (do
+      (def select-sealed (get-in (require "./wpo/seal") ['select-definitions :value]))
+      (with-dyns [:wpo-seal (select-sealed (dyn :wpo-seal) (args 0) defs name-ids)]
+        (emit-native-lib emit-native-lib-dir timings)))
+    (emit-native-lib emit-native-lib-dir timings)))
 
 # --- SA diagnostics print (fact computation ran at the native-lib boundary
 # above). Prints only under BENDER_SA_REPORT=1|2|3.

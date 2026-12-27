@@ -131,4 +131,14 @@
          "too deeply nested")
 (assert-error "oversized source rejected before parsing" (seal/verify (string/repeat " " 262145)))
 
+(refused "(defn check-val [v] (if v 1))" "both branches")
+(refused "(defn check-val [v] (if v 1 (eval v)))" "direct call")
+(def verified (seal/verify (string (slurp "test/fixtures/wpo-sealed-guard.ben"))))
+(def reduction {:source "unit" :d {:source "unit" :name "sealed-sum" :arity 2}})
+(defn selection [source ids]
+  (seal/select-definitions verified source [nil nil reduction] {"sealed-sum" ids}))
+(assert (get-in (selection "unit" [2]) [:definition-ids 2]) "resolve actual reduction ID")
+(assert-error "missing definition" (selection "unit" []))
+(assert-error "ambiguous definition" (selection "unit" [2 2]))
+(assert-error "foreign source" (selection "other" [2]))
 (end-suite)

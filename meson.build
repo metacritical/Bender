@@ -688,6 +688,7 @@ install_data(
   'tools/aot-compile-objects.ben',
   'tools/aot-compile-cache.ben',
   'tools/native-partition.ben',
+  'tools/native-sealed-guard.ben',
   'tools/wpo/incremental-summary.ben',
   'tools/aot-compile-partition.ben',
   'tools/native-captured-state-leaf.ben',

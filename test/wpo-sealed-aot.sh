@@ -4,6 +4,7 @@ set -eu
 root=$(mktemp -d "$PWD/build/sealed-aot.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
 export BENDER_NO_PROFILE=1 XDG_CACHE_HOME="$root/cache"
+export BENDER_NATIVE_EXECUTORS=1
 unset BENDER_AOT_PARTITIONS BENDER_WPO_INCREMENTAL
 src="$root/main.ben"
 printf 'previous executable\n' > "$root/app"
@@ -62,3 +63,28 @@ printf '(defmacro unsafe [] (spit "%s/evaluated" "macro"))\n(unsafe)\n' "$root" 
 refuse --native --no-auto-pgo
 grep -q -- '--closed-world refused:' "$root/log"
 echo "Sealed AOT: rejected unsupported inputs without evaluating or publishing"
+
+# Reach the same boxed executor as the instrumented C probe, through the CLI.
+fixture=test/fixtures/wpo-sealed-guard.ben
+./build/bender --no-jit "$fixture" > "$root/oracle"
+for mode in ordinary sealed; do
+    set --
+    if [ "$mode" = sealed ]; then set -- --closed-world; fi
+    image="$root/$mode"
+    ./build/bender --aot "$fixture" --native --no-auto-pgo --native-telemetry \
+        "$@" -o "$image" >"$image.log" 2>&1 || { cat "$image.log"; exit 1; }
+    c="$image-native/native.c"
+    grep -Fq 'NX_NUM(0,2);' "$c"
+    if [ "$mode" = sealed ]; then
+        grep -Fq 'sealed guard proof: nonnegative induction slot 3' "$c"
+        if grep -Fq 'NX_NUM(3,2);' "$c"; then exit 1; fi
+    else
+        grep -Fq 'NX_NUM(3,2);' "$c"
+    fi
+    "$image" --work-profile "$image.json" > "$image.out"
+    grep -Eq '"name":"sealed-sum","entries":[1-9][0-9]*,"ops":[1-9][0-9]*' "$image.json"
+    BENDER_NATIVE_FORCE_DEOPT=1 "$image" > "$image.forced"
+    cmp "$root/oracle" "$image.out"
+    cmp "$root/oracle" "$image.forced"
+done
+echo "Sealed AOT: verified guard selection, native work and fallback"

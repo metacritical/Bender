@@ -7,7 +7,7 @@
 #   (defn name [param ...] expr)
 #   (defn name [param ...] (var acc expr) (for i expr expr (+= acc expr)) acc)
 # Expressions are finite decimal literals, local numeric reads, binary + - * /,
-# or direct calls to earlier numeric leaves. Print expressions can also call
+# three-operand if, or direct calls to earlier numeric leaves. Print expressions can also call
 # reductions. Numeric values produced at runtime obey ordinary FP semantics.
 # The accumulator is the only source-visible mutable binding.
 
@@ -78,8 +78,9 @@
       (need (and (form? expr) (symbol? (first expr))) "expected a numeric expression or direct call")
       (def target (first expr))
       (def effects (context :effects))
-      (if (get arithmetic target)
-        (need (= 3 (length expr)) "expected binary arithmetic")
+      (cond
+        (= 'if target) (need (= 4 (length expr)) "expected condition and both branches")
+        (get arithmetic target) (need (= 3 (length expr)) "expected binary arithmetic")
         (do
           (def callee (get (context :functions) target))
           (unless (and callee (or (= :leaf (callee :kind)) (context :entry)))
@@ -172,3 +173,21 @@
         (add-effects effects [:io :throw]))))
   {:version 1 :imports [] :exports (tuple #@exports) :bindings (table/to-struct functions)
    :effects (ordered-keys effects)})
+
+# Resolve source bindings only after the final callgraph registry exists.
+# The native emitter independently proves the induction variable invariant.
+(defn select-definitions [manifest source defs name-ids]
+  (def ids @{})
+  (each name (manifest :exports)
+    (def matches (get name-ids (string name)))
+    (need (= 1 (length (or matches []))) "missing or ambiguous definition")
+    (def id (first matches))
+    (def info (defs id))
+    (def d (info :d))
+    (def binding (get-in manifest [:bindings name]))
+    (need (and (= source (info :source)) (= source (d :source))
+               (= (string name) (string (d :name)))
+               (not (info :name-duplicate)) (= (binding :arity) (d :arity)))
+          "definition identity mismatch")
+    (when (= :reduction (binding :kind)) (put ids id true)))
+  {:ok true :definition-ids (table/to-struct ids)})
