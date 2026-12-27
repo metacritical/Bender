@@ -16,6 +16,19 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_one_extended_table_preserves_suite_keys(self):
+        arms = ['c', 'natalie', 'clojurenative']
+        entries = [dict(suite=s, workload=w, arm=a, port=False)
+                   for s, w in [('extended', 'nbody'), ('ruby-native', 'hello')] for a in arms]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write(out, entries, arms, {}, {}, {}, 5, {})
+            report = (out / 'README.md').read_text()
+            self.assertEqual(report.count('| Workload |'), 1)
+            for text in ('| hello |', '| nbody |', 'Natalie AOT', 'ClojureNative'):
+                self.assertIn(text, report)
+            self.assertIn('ruby-native,hello,natalie', (out / 'results.csv').read_text())
+
     def test_complete_case_catalog_and_shared_ports(self):
         self.assertEqual([len(rows) for rows in catalog.SUITES.values()], [8, 11, 9, 5, 47])
         self.assertEqual(len(set(suite.OLD) & set(suite.FDLCC)), 11)

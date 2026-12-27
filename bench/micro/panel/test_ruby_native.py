@@ -38,12 +38,14 @@ class RubyNative(unittest.TestCase):
         self.assertNotIn("clojurenative", rows["fib-1"])
         self.assertFalse(ruby_native.publishable(self.receipt))
 
-    def test_ruby_alone_and_smoke_cannot_publish(self):
+    def test_regular_peers_and_optional_strict_check(self):
         self.receipt["smoke"] = True
         self.assertFalse(ruby_native.publishable(self.receipt))
         self.assertIn("no timings for publication", ruby_native.render(self.receipt))
         self.receipt.update(smoke=False, arms={"bender-interp": arm(), "cruby-yjit": arm()})
-        self.assertFalse(ruby_native.publishable(self.receipt))
+        self.assertTrue(ruby_native.publishable(self.receipt))
+        self.assertFalse(ruby_native.publishable(self.receipt, require_native_peer=True))
+        self.assertNotIn("Natalie blog", ruby_native.render(self.receipt))
 
 
 if __name__ == "__main__":

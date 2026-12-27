@@ -174,9 +174,10 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
     suites, issues = measures(panel, game)
     companion = (json.loads((ruby_native_dir / "results.json").read_text()) if ruby_native_dir else panel)
     native = companion["suites"].get(ruby_native.SUITE)
-    if (native is not None or require_native_peer) and (native is None or not ruby_native.publishable(native)):
-        raise ValueError("Natalie blog results require complete, non-smoke Bender timings "
-                         "and complete timings from Natalie or ClojureNative")
+    if (native is not None or require_native_peer) and (
+            native is None or not ruby_native.publishable(native, require_native_peer=require_native_peer)):
+        peer = "Natalie or ClojureNative" if require_native_peer else "one comparison language"
+        raise ValueError(f"Whole-process results require complete non-smoke timings for Bender and {peer}")
     expected = {"Warm micros": MICRO, "Extended": EXTENDED, "Benchmarks Game": GAME}
     game_baseline = "bender-native" if game_aot_baseline else LOOP
     for suite, rows in suites.items():
@@ -200,7 +201,7 @@ def report(panel_dir, out, game_dir=None, extended_dir=None, matrix_retries=None
         writer.writerow(["suite", "program", "arm", "median_ms", "sample_ms"])
         csv_suites = dict(suites)
         if native is not None:
-            csv_suites["Natalie blog workloads"] = ruby_native.verified_samples(native)
+            csv_suites["Startup, primes and Fibonacci"] = ruby_native.verified_samples(native)
         for suite, rows in csv_suites.items():
             for name, row in rows.items():
                 for arm, samples in row.items():
@@ -249,9 +250,9 @@ if __name__ == "__main__":
     parser.add_argument("--game", type=Path, help="full Benchmarks Game result directory")
     parser.add_argument("--extended", type=Path, help="separate extended panel result directory")
     parser.add_argument("--matrix-retries", type=Path, help="separately recorded Julia matrix retries, with operand hash")
-    parser.add_argument("--ruby-native", type=Path, help="separate Natalie blog suite result directory")
+    parser.add_argument("--ruby-native", type=Path, help="startup, primes and Fibonacci result directory")
     parser.add_argument("--require-native-peer", action="store_true",
-                        help="require the new compiler comparison when publishing a CPU report")
+                        help="optionally require complete Natalie or ClojureNative coverage")
     parser.add_argument("--game-aot-baseline", action="store_true",
                         help="use Bender native AOT for Game differences in an AOT-only panel")
     args = parser.parse_args()

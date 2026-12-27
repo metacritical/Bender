@@ -99,13 +99,14 @@ output directory to `competitive-table.py`:
 ```sh
 python3 -B bench/micro/desktop-jit/competitive-table.py \
   build/cpu-panel build/cpu-report \
-  --ruby-native build/ruby-native-panel --require-native-peer
+  --ruby-native build/ruby-native-panel
 ```
 
-The publication gate requires a non-smoke receipt with every workload
-verified for at least one Bender arm and either Natalie or ClojureNative. A
-report can include partial results from the other compiler, with failures
-listed. If the main CPU receipt already includes `ruby-native`, the renderer
+The full runner groups these five workloads with the extended workloads.
+Natalie and ClojureNative appear alongside other languages. The CPU renderer
+requires complete non-smoke results for one Bender mode and one comparison
+language. `--require-native-peer` explicitly restricts that check to Natalie
+or ClojureNative. If the main CPU receipt already includes `ruby-native`, the renderer
 reads it directly. Older receipts without this suite can still be rendered
 without the publication flag. Results stay separate from the warm micro
 tables and their averages.

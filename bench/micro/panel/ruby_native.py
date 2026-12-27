@@ -171,12 +171,13 @@ def verified_samples(result):
     return rows
 
 
-def publishable(result):
+def publishable(result, *, require_native_peer=False):
     if result["smoke"] or result["blocks"] < 2:
         return False
     rows = verified_samples(result).values()
+    peers = COMPILER_PEERS if require_native_peer else (*PEERS, *OTHER_PEERS)
     return (any(all(name in row for row in rows) for name in BENDER_MODES)
-            and any(all(name in row for row in rows) for name in COMPILER_PEERS))
+            and any(all(name in row for row in rows) for name in peers))
 
 
 def render(result):
@@ -185,7 +186,7 @@ def render(result):
         return ""
     names = list(arms)
     rows = verified_samples(result)
-    lines = ["## Natalie blog workloads", "",
+    lines = ["## Startup, primes and Fibonacci", "",
              "Whole-process median milliseconds, including launch and any runtime JIT. "
              "Offline builds and preflight launches are excluded.", ""]
     if result["smoke"]:

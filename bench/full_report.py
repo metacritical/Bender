@@ -83,12 +83,16 @@ def write(out, entries, arms, packet, game, stalin, blocks, stage_failures):
         lines.append('')
     descriptions = {
         'eight-row': 'Warm microbenchmarks', 'extended': 'Extended workloads', 'game': 'Benchmarks Game',
-        'ruby-native': 'Ruby compiler blog', 'stalin': 'Stalin old and FDLCC workloads',
+        'stalin': 'Stalin old and FDLCC workloads',
     }
-    for suite in dict.fromkeys(cell['suite'] for cell in ranked):
+    # Keep receipt keys stable for comparisons; share the whole-process table.
+    def section(cell):
+        return 'extended' if cell['suite'] == 'ruby-native' else cell['suite']
+
+    for suite in dict.fromkeys(section(cell) for cell in ranked):
         rows = {}
         for cell in ranked:
-            if cell['suite'] == suite:
+            if section(cell) == suite:
                 rows.setdefault(cell['workload'], {})[cell['arm']] = cell
         lines.extend([f'## {descriptions[suite]}', '',
                       '| Workload | ' + ' | '.join(ARM_LABELS[arm] for arm in arms) + ' |',
