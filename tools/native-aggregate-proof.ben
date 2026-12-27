@@ -1,0 +1,128 @@
+# AI-authored Phase 7B. Independently check original words and replay reaching
+# values and the argument stack. A virtual allocation can be copied or read at
+# an in-range fixed index; the allowlist has no other way to observe it.
+(import ./native-tvec-decode :as decode)
+
+(def arithmetic
+  '{add "+" addd "+" sub "-" subd "-" mul "*" muld "*"
+    addim "+" subim "-" mulim "*"})
+
+(def- allocation-ops '{mkarr true mktup true mkbtp true})
+(def- push-ops '{push true push2 true push3 true})
+(def- read-ops '{get true in true geti true inim true calli true call1 true callk true})
+# NEEDSENV, VARARG, STRUCTARG, NAMEDARGS, and the runtime FFI alias bit.
+(def- excluded-flags 0x0D030000)
+(def input-limit 18446744073709551616)
+
+(defn- shape? [d]
+  (def words (d :bytecode-words))
+  (def argc (d :arity))
+  (and (indexed? words) (indexed? (d :bytecode))
+       (= (length words) (length (d :bytecode))) (<= 4 (length words) 48)
+       (decode/nat? argc 8) (= argc (d :min-arity) (d :max-arity))
+       (decode/nat? (d :slotcount) 64) (<= argc (d :slotcount))
+       (decode/nat? (d :flags) 4294967295)
+       (zero? (band (d :flags) excluded-flags))
+       (empty? (get d :environments [])) (empty? (get d :defs []))
+       # Cheap nomination only; the following proof decodes every original word.
+       (some (fn [ins] (get allocation-ops (get ins 0))) (d :bytecode))))
+
+(defn- numeric [value]
+  (decode/check (and value (not (value :fields))) :expected-numeric-scalar)
+  value)
+
+(defn- small-number? [value]
+  (and (number? value) (<= (math/abs value) input-limit)))
+
+(defn- value [pc exponent &opt literal]
+  {:pc pc :exponent exponent :literal literal})
+
+(defn- fixed-index [row object slots constants pending]
+  (def {:op op :args args :uses uses} row)
+  (decode/check (and object (object :fields)) :unproven-read-receiver)
+  (when (get '{call1 true calli true callk true} op)
+    (decode/check (empty? pending) :pending-call-arguments))
+  (def key (case op
+             'callk (constants (args 2))
+             'get ((numeric (get slots (uses 1))) :literal)
+             'in ((numeric (get slots (uses 1))) :literal)
+             'call1 ((numeric (get slots (uses 1))) :literal)
+             (args 2)))
+  (decode/check (decode/nat? key (- (length (object :fields)) 1)) :unproven-read-index)
+  key)
+
+(defn- scan [d]
+  (def rows (map (fn [pc] (decode/decode d pc)) (range (length (d :bytecode-words)))))
+  (def constants (get d :constants []))
+  (decode/check (and (<= (length constants) 48) (every? (map small-number? constants)))
+                :unsupported-constant-pool)
+  (def slots @{})
+  (def lowered @[])
+  (def allocations @[])
+  (def read-allocations @{})
+  (var pending @[])
+  (var max-push 0)
+  (var polls 0)
+  (var last-commit nil)
+  (var result nil)
+  (var has-arithmetic false)
+  (each slot (range (d :arity)) (put slots slot (value (- -1 slot) 64)))
+  (each row rows
+    (def {:op op :pc pc :args args :defs defs :uses uses} row)
+    (decode/check (= (= pc (- (length rows) 1)) (= op 'ret)) :nonterminal-return)
+    (def dst (first defs))
+    (cond
+      (= op 'noop) nil
+      (= op 'ret)
+      (do (decode/check (empty? pending) :pending-return-arguments)
+          (set result (numeric (get slots (uses 0)))))
+      (get push-ops op)
+      (do (each slot uses (array/push pending (numeric (get slots slot))))
+          (set max-push (max max-push (length pending)))
+          (decode/check (<= max-push 4) :aggregate-too-large))
+      (get allocation-ops op)
+      (do (decode/check (not (empty? pending)) :empty-aggregate)
+          (put slots dst {:pc pc :fields pending})
+          (set pending @[])
+          (array/push allocations [pc op]))
+      (get read-ops op)
+      (do (def object (get slots (uses 0)))
+          (def key (fixed-index row object slots constants pending))
+          (put slots dst ((object :fields) key))
+          (put read-allocations (object :pc) true)
+          (when (get '{calli true call1 true callk true} op) (++ polls))
+          (set last-commit pc))
+      (get '{movn true movf true} op)
+      (do (def src (get slots (uses 0)))
+          (decode/check src :uninitialized-move)
+          (put slots dst src))
+      (get '{ldi true ldc true} op)
+      (do (def literal (if (= op 'ldi) (args 1) (constants (args 1))))
+          (decode/check (small-number? literal) :unsupported-numeric-constant)
+          (put slots dst (value pc 64 literal))
+          (array/push lowered {:pc pc :op op :arg (args 1)}))
+      (get arithmetic op)
+      (do (def lhs (numeric (get slots (uses 0))))
+          (def rhs (if (= 2 (length uses)) (numeric (get slots (uses 1)))))
+          (def right-bound (if rhs (rhs :exponent) 7))
+          (def sym (arithmetic op))
+          # No NaN can arise: inputs are bounded and each result remains
+          # finite. Round to binary64 at every step, as the VM's boxes do.
+          (def exp (if (= sym "*") (+ (lhs :exponent) right-bound)
+                      (+ 1 (max (lhs :exponent) right-bound))))
+          (decode/check (<= exp 1020) :unbounded-arithmetic)
+          (put slots dst (value pc exp))
+          (array/push lowered {:pc pc :op op :lhs (lhs :pc) :rhs (if rhs (rhs :pc))
+                               :imm (if (nil? rhs) (args 2))})
+          (set has-arithmetic true))
+      (error :unsupported-scalar-op)))
+  (decode/check (and (not (empty? allocations))
+                     (= (length read-allocations) (length allocations))) :unread-allocation)
+  {:result (result :pc) :return-slot (((last rows) :args) 0)
+   :ret-pc (- (length rows) 1) :last-commit last-commit
+   :polls polls :allocations allocations :stack max-push
+   :arithmetic has-arithmetic :lowered lowered})
+
+(defn verify [d]
+  (when (shape? d)
+    (try (scan d) ([_] nil))))
