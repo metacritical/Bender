@@ -4,6 +4,20 @@ WPO_TOOLS+=tools/wpo/effects.ben tools/wpo/call-targets.ben tools/wpo/summaries.
 WPO_TOOLS+=tools/wpo/provenance.ben tools/wpo/captures.ben tools/wpo/cross-vector.ben
 WPO_TOOLS+=tools/wpo/escape.ben
 WPO_TOOLS+=tools/wpo/cache.ben
+WPO_TOOLS+=tools/wpo/incremental-summary.ben
+
+.PHONY: test-wpo-incremental-parts
+test-wpo-incremental-parts: $(NATIVE_TEST_RUNTIME)
+	sh test/wpo-incremental-parts.sh
+
+.PHONY: test-wpo-incremental test-wpo-native-partition test-wpo-incremental-summary
+test-wpo-incremental: $(NATIVE_TEST_RUNTIME)
+	BENDER_AOT_JOBS=1 sh test/wpo-incremental-cycle.sh
+	BENDER_AOT_JOBS=2 sh test/wpo-incremental-cycle.sh
+test-wpo-native-partition: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' sh test/wpo-native-partition.sh
+test-wpo-incremental-summary: $(BENDER_TARGET)
+	sh test/wpo-incremental-summary.sh
 WPO_TOOLS+=tools/wpo/observations.ben tools/wpo/budget.ben
 define install_wpo_tools
 mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'

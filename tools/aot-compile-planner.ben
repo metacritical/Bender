@@ -131,7 +131,9 @@
     (unless process
       (set spawn-error (string/format "compile task %j could not start %j: %s" id (argv 0) reason))
       (break))
-    (array/push started [id process]))
+    (array/push started [id process])
+    (when (= "1" (os/getenv "BENDER_AOT_TASK_TRACE"))
+      (eprint "aot-task-start " id)))
   # A spawn failure skips the rest of the batch. Always wait on every child
   # that did start, reporting the first failure in launch order.
   (var failure nil)

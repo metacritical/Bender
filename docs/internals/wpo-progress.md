@@ -134,7 +134,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `../bender-wpo-p8-cycle`, `wpo/p8-cycle` `80e6eb1e7` → `beca75d99` reproduced the missing budget on the base. Coordinator integrated `0976ab96a` on `wpo/p8-cycle-epoch`, updated the test for stable output paths and per-build counts, then fast-forwarded `a5757e294`. `make test-wpo-pgo-cycle` (native host, C compiler, Python 3) verified tuple → array (1,000 vs 7 calls) → tuple (4,000 vs 11), generated registration, native operations, reversed inputs, forced fallback, stale rejection and disabled reuse.
 - [x] Coordinator: integrated `a5757e294` passed the successive selection and feedback checks, installed AOT with both switches off and on, Meson manifest, scalar/aggregate parity, upstream compatibility, 542 golden cases against `80e6eb1e7`, 292 test files and 48 examples.
 
-## Phase 8.5 — compiler profiling and scalability (validation pending)
+## Phase 8.5 — compiler profiling and scalability (complete with deferred work)
 
 User direction: defer further memory optimization and proceed to Phase 9.
 Retain the measurements and leave forced GC and parallel builds off by
@@ -340,13 +340,36 @@ cannot establish a WPO regression or identify the bottleneck.
     - [ ] Define emitter ownership of shared descriptors, TLS counters,
       cross-unit declarations, preprocessing state and registration order
       before allowing more than two simultaneous translation units.
-- [ ] **Gate Phase 9.** Document before/after clean-build times and work
+- [x] **Gate Phase 9.** `3849f398f` passed 300 test files, 48 examples,
+  542 byte-identical golden cases against `cf2b86f8f`, upstream compatibility,
+  installed tools, planner, memory, scaling and PGO checks. Document before/after clean-build times and work
   counts, verify generated-code identity for behavior-preserving changes,
   run differential and full correctness tests, and record remaining costs.
   These targeted compiler measurements leave the full cross-language
   benchmark scheduled for final integration only.
 
 ## Phase 9 — incremental development builds (active)
+
+AI-authored worker changes based on `d80888128`, independently reviewed and
+tested before integration. All four worker trees were clean at handoff:
+
+| Branch (worktree under `../bender-wpo-`) | Tip | Independent evidence |
+|---|---|---|
+| `wpo/p9-summary` (`p9-summary`) | `f9339369b` | selective inference, profile and dependency tests with shared cache |
+| `wpo/p9-objects` (`p9-objects`) | `0350313ea` | 49 object and link assertions with shared cache |
+| `wpo/p9-cycle` (`p9-cycle`) | `2b1854097` | serial and two-job baseline fixture, edits and disabled parity |
+| `wpo/p9-partition` (`p9-partition`) | `ea6167bbc` | 32 executor bodies across four units, native and forced fallback |
+
+On macOS with Apple Clang, Xcode linker, `/usr/bin/openssl`, Python 3 and
+`make all`, run `make test-wpo-incremental-summary test-wpo-native-partition test-wpo-incremental test-wpo-incremental-parts`.
+Integrated tests observed zero compiler and linker launches on warm builds,
+one launcher rebuild on a leaf edit and two object rebuilds on a shared edit.
+The 512-definition split fixture reused all five objects and the executable,
+then reused two of three secondary units after a kernel edit. It avoided
+7,428 inference instruction visits warm; unsupported functions still scan.
+These are work counts, not elapsed-time measurements. The cache still runs
+dependency preprocessing and toolchain probes. Other toolchains currently
+compile without object reuse. Use only a trusted private local cache.
 
 AI-authored implementation tasks under user direction. Opt in via
 `BENDER_WPO_INCREMENTAL=1`; keep caches under the user's local cache root

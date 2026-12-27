@@ -66,9 +66,21 @@ build() (
     fi
     mkdir -p "$XDG_CACHE_HOME" "$root/$stage"
     : > "$WPO_CYCLE_CC_LOG"
+    # The persistent cache validates the actual Apple compiler executable.
+    # Count successful scheduler launches for these builds; retain the
+    # forwarding CC shim for the ordinary serial and disabled paths.
+    if [ "$reuse" = 1 ]; then
+        export CC="$WPO_CYCLE_CC" BENDER_AOT_TASK_TRACE=1
+    fi
     status=0
     BENDER_AOT_JOBS="$jobs" "$bender" --aot "$src" --native --no-auto-pgo --no-jit \
         -o "$out" "$@" > "$root/$stage/build.log" 2>&1 </dev/null || status=$?
+    if [ "$reuse" = 1 ]; then
+        awk '/^aot-task-start / {
+            if ($2 == "link") print "link"
+            else print "compile " ($2 == "launcher" ? "app.c" : $2 ".c")
+        }' "$root/$stage/build.log" > "$WPO_CYCLE_CC_LOG"
+    fi
     cp "$WPO_CYCLE_CC_LOG" "$root/$stage/cc.log"
     return "$status"
 )
@@ -281,14 +293,22 @@ same_artifacts cold
 
 # Poison one cache entry without changing its size. Remove the installed
 # binary so a valid previous link cannot bypass object validation.
-object=$(find "$cache" -type f -name '*.o' -print | sort | sed -n '1p')
+object=$(find "$cache" -type f -name 'native-object-*.bin' -print | sort | sed -n '1p')
 test -n "$object" || fail "cold build did not publish a cached object"
 before=$(cksum < "$object")
-printf '\000' | dd of="$object" bs=1 count=1 conv=notrunc 2>/dev/null
+python3 -I - "$object" <<'PY'
+import sys
+with open(sys.argv[1], "r+b") as entry:
+    entry.seek(-33, 2)
+    byte = entry.read(1)[0]
+    entry.seek(-33, 2)
+    entry.write(bytes([byte ^ 1]))
+PY
 [ "$(cksum < "$object")" != "$before" ] || fail "object corruption did not change its bytes"
 rm -f "$out"
 build_ok corrupt 1 "$cache" --native-telemetry
-check_cache corrupt 1 miss
+# The repaired object is byte-identical; a verified cached link remains valid.
+check_cache corrupt 1 hit
 same_artifacts cold
 parity corrupt initial on
 build_ok repaired 1 "$cache" --native-telemetry
