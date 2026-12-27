@@ -7,6 +7,7 @@
 (import ./call-targets :as targets)
 (import ./summaries)
 (import ./provenance)
+(import ./escape)
 (import ./captures)
 (import ./cross-vector :as cross)
 
@@ -33,6 +34,7 @@
   (def local (effects/local graph))
   {:path path :sites sites :edges edges :reads reads :calls calls
    :vector-sites (provenance/analyze d graph flow)
+   :allocations (escape/analyze d graph flow)
    :local (if packs (tuple #@(sort (distinct [#@local :allocate :unknown]))) local)
    :words (length (graph :rows)) :slots (graph :slotcount)
    :values (length (flow :values)) :phis (length (flow :phis))})
@@ -79,7 +81,8 @@
       (try (analyze node unit path)
         ([reason]
          (if (index-of reason [:captured-frame :ssa-size-budget :ssa-work-budget :pc-budget])
-           {:path path :refused reason :local [:unknown] :calls [] :vector-sites {}}
+           {:path path :refused reason :local [:unknown] :calls [] :vector-sites {}
+            :allocations (escape/analyze node nil nil)}
            (error reason)))))
     (array/push rows row)
     (put nodes path node)
@@ -118,12 +121,16 @@
   (walk-unit (disasm code) unit visit bindings))
 
 (defn line [row]
+  (def statuses (values (row :allocations)))
   (def path-text (string "path=root" (if (empty? (row :path)) ""
                       (string "/" (string/join (map string (row :path)) "/")))))
   (def effect-text
     (string " effects=" (string/join (map string (row :effects)) ",")
             " vector-sites=" (length (row :vector-sites))
             " parameter-sites=" (length (row :parameter-sites))
+            " local-aggregates=" (length (filter |(= :local $) statuses))
+            " escaping-aggregates=" (length (filter |(= :escapes $) statuses))
+            " unknown-aggregates=" (length (filter |(= :unknown $) statuses))
             " capture-reads=" (length (row :captures))
             " name-slot-agreements=" (row :capture-agreements)
             (if (row :binding-count) (string " unit-bindings=" (row :binding-count)) "")))

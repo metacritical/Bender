@@ -87,6 +87,14 @@ are excluded. This cross-check cannot establish binding identity across
 different scopes. Missing or ambiguous early evidence leaves the independent
 capture analysis intact and never changes generated code.
 
+## Aggregate escapes
+
+`:allocations` maps original tuple and array construction PCs to `:local`,
+`:escapes` or `:unknown`. The driver reports each count separately. An
+identity observation counts as escape even without retention. A local result
+still requires independent checks for hashing, GC, polls and frame recovery
+before removing an allocation.
+
 ## Checks
 
 Run `make test` for ordinary suites. On a native-executor host with a C compiler,

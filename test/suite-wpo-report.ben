@@ -45,4 +45,8 @@
 (def closures (collect "(var x 2) (fn [n] (set x n) x)"))
 (assert (= :captured-frame ((closures 0) :refused)) "captured parent explicitly refused")
 (assert (pos? ((closures 1) :reads)) "child analyzed independently")
+(def aggregates (collect "(defn pick [x y] (get [x y] 0)) (defn wrap [x] @[x]) (wrap (pick 1 2))"))
+(assert (deep= @[:local] (values ((aggregates 1) :allocations))) "literal tuple read")
+(assert (deep= @[:escapes] (values ((aggregates 2) :allocations))) "returned array escapes")
+(assert (string/find "local-aggregates=1" (report/line (aggregates 1))) "local count")
 (end-suite)
