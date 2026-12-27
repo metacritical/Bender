@@ -99,7 +99,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 - [x] A: `wpo/p4-bounds` in `../bender-wpo-p4-bounds`, `5543bc451` → `ec246d907`, clean and fast-forwarded. `BENDER_WPO_TVEC_BOUNDS=1` hoists proven typed-vector bounds to strip entry. Unknown and negative ranges retain checks. On a native-executor host with a C compiler, `make test-wpo-bounds` passed 25 assertions, generated C checks, native execution and entry refusal probes, forced fallback and GC verification. The coordinator also ran the script before integration.
 - [ ] B: opt-in `BENDER_WPO_NEST=1` retain invariant numeric values in scalar locals across nested iterations. Reject unsafe aliasing, writes and effects. Test generated C and differential execution.
-- [ ] C: independent end-to-end native qualification for both switches, including disabled identity, mutation order and guard failures.
+- [x] C: `wpo/p4-parity` in `../bender-wpo-p4-parity`, `5543bc451` → `823ffd224`, clean and merged after independent rerun. On a native-executor host with a C compiler, `make test-wpo-loop-parity` passed 13 cases with A integrated, including emitted bounds guards only when enabled, disabled identity, native probes, forced boxed fallback, mutation order and error PCs. Repeat after B lands; its switch had no effect yet.
 - [ ] Coordinator: review each scoped change and tests, integrate manifests, verify actual native execution separately and together, run golden and full correctness gates.
 
 ### Implementation order

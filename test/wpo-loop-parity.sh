@@ -85,6 +85,15 @@ for mode in off bounds nest both; do
         fi
     done
     check_strips
+    case "$mode" in
+        bounds|both)
+            grep -rFq '/* tvec bounds */' "$image-native" ||
+                fail "$mode: missing hoisted typed-vector guard" ;;
+        *)
+            if grep -rFq '/* tvec bounds */' "$image-native"; then
+                fail "$mode: unexpected hoisted typed-vector guard"
+            fi ;;
+    esac
     echo "$mode: native loop strips and forced fallback match the VM"
 done
 

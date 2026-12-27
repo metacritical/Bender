@@ -12,6 +12,11 @@ endef
 test-wpo-compare:
 	$(PYTHON) -B bench/test_wpo_compare.py
 
+.PHONY: test-wpo-loop-parity
+test-wpo-loop-parity: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	CC='$(HOSTCC)' sh test/wpo-loop-parity.sh
+
 .PHONY: test-wpo-bounds
 test-wpo-bounds: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
