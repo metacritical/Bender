@@ -18,6 +18,10 @@ test-wpo-compare:
 test-wpo-stages: $(BENDER_TARGET)
 	BENDER="$(CURDIR)/build/bender" sh test/wpo-stages.sh
 
+.PHONY: test-wpo-aot-jobs
+test-wpo-aot-jobs: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' sh test/wpo-aot-jobs.sh
+
 .PHONY: test-wpo-native-jobs
 test-wpo-native-jobs: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' $(PYTHON) -B -m unittest discover -v -s bench -p 'test_wpo_native_jobs.py'

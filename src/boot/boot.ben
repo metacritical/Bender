@@ -7016,11 +7016,11 @@
   (file/close inf)
   result)
 
-(defn- aot-run-cc [parts]
+(defn- aot-run-cc [parts &opt planner]
   # :p so a bare "cc"/"$CC" resolves via PATH (absolute paths pass through).
   (def timing (os/getenv "BENDER_WPO_TIMINGS"))
   (def start (if timing (os/clock :monotonic)))
-  (def code (os/execute parts :p))
+  (def code (if (and planner (planner parts)) 0 (os/execute parts :p)))
   (aot-timing timing "cc-link" start)
   (when (not= code 0)
     (eprint "bender --aot: cc failed with exit " code)
@@ -7708,6 +7708,11 @@
                        "-I" (string root "/src/include")
                        cfile native-c #@extrac libbender #@jit-link #@metal-link #@ane-link
                        #@(aot-words ldflags) #@sizelink "-lm" "-lpthread" "-o"])
+          (def planner
+            (when (and (os/getenv "BENDER_AOT_JOBS") (empty? extrac) (empty? ldflags)
+                       (not (or release pack-upx run-mode size-opt)))
+              (def module (dofile (string tooldir "/aot-compile-driver.ben") :env (make-env)))
+              ((get (get module 'configure) :value) (os/getenv "BENDER_AOT_JOBS"))))
           (var gate-fallback false)
           (when gate
             # phase 1+2 (seeded build, parity gate): binary goes to a
@@ -7718,7 +7723,7 @@
             (do (def candidate (string out ".pgo-tmp"))
               # The gated binary is trained: it must not keep profiling its runs.
               (aot-run-cc [#@(array/slice ccbase 0 (- (length ccbase) 1))
-                           "-DBENDER_AOT_TRAINED=1" "-o" candidate])
+                           "-DBENDER_AOT_TRAINED=1" "-o" candidate] planner)
               (def actual (string ndir "/actual.out"))
               (for idx 0 (length gate-records)
                 (def rec (gate-records idx))
@@ -7800,7 +7805,7 @@
             (aot-die "--upx cannot package an unverified fallback" 1))
           (unless (and gate (not gate-fallback))
             (do (def target (if size-opt (string out ".size-tmp") out))
-              (aot-run-cc [#@ccbase target])
+              (aot-run-cc [#@ccbase target] planner)
               (size-finish target)
               (when size-opt (os/rename target out))
               (unless run-mode (print "built " out))))))))

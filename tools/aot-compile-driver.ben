@@ -1,0 +1,29 @@
+# AI-authored opt-in native AOT scheduling. The existing parity gate owns
+# publication of trained binaries; this driver only replaces its candidate.
+(defn- cleanup [dir]
+  (each name (os/dir dir)
+    (os/rm (string dir "/" name)))
+  (os/rmdir dir))
+
+(defn configure [requested]
+  (def jobs (scan-number requested))
+  (unless (and (nat? jobs) (<= 1 jobs 64))
+    (error "BENDER_AOT_JOBS must be an integer from 1 to 64"))
+  (when (> jobs 1)
+    (def objects (require "./aot-compile-objects"))
+    (def scheduler (require "./aot-compile-planner"))
+    (fn [argv]
+      (def target (last argv))
+      (def dir (string target ".jobs-" (os/getpid)))
+      (unless (os/mkdir dir) (error (string "AOT staging directory already exists: " dir)))
+      (def result
+        (try
+          (when-let [plan ((get-in objects ['plan :value]) argv dir)]
+            (def tasks (plan :tasks))
+            (eprint "bender --aot: scheduling " (length tasks) " tasks, job limit " jobs)
+            ((get-in scheduler ['run :value]) tasks jobs)
+            (os/rename (plan :output) target)
+            true)
+          ([why] (cleanup dir) (error why))))
+      (cleanup dir)
+      result)))
