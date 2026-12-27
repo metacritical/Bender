@@ -37,8 +37,8 @@ refuse --native --no-auto-pgo --externs "$src"
 refuse --native --no-auto-pgo -x "$src"
 refuse --native --no-auto-pgo --ldflags -lm
 refuse --native --no-auto-pgo --dce
-BENDER_WPO_INCREMENTAL=1 refuse --native --no-auto-pgo
-BENDER_AOT_PARTITIONS=2 refuse --native --no-auto-pgo
+(export BENDER_WPO_INCREMENTAL=1; refuse --native --no-auto-pgo)
+(export BENDER_AOT_PARTITIONS=2; refuse --native --no-auto-pgo)
 # Simulate an editor replacing the input immediately after verification.
 # The analyzer and image generator must still use the admitted bytes.
 cp -R tools "$root/tools"

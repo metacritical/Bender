@@ -5,6 +5,7 @@ WPO_TOOLS+=tools/wpo/provenance.ben tools/wpo/captures.ben tools/wpo/cross-vecto
 WPO_TOOLS+=tools/wpo/escape.ben
 WPO_TOOLS+=tools/wpo/cache.ben
 WPO_TOOLS+=tools/wpo/incremental-summary.ben
+WPO_TOOLS+=tools/wpo/seal.ben
 
 .PHONY: test-wpo-sealed-aot
 test-wpo-sealed-aot: $(NATIVE_TEST_RUNTIME)

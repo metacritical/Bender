@@ -471,10 +471,18 @@ AI-authored plan based on the [sealed compilation requirements](wpo-stalin.md).
 Begin with a single module and no imports. Only the verified region may
 use the seal. Keep the default build and all unrelated guards unchanged.
 
-- [ ] A: derive a manifest of bindings, exports, imports and effects from a
+- [x] A: derive a manifest of bindings, exports, imports and effects from a
   restricted source grammar. Reject unknown forms, aliasing writes, callbacks,
   macros outside the approved subset, dynamic loading, eval and foreign calls.
   Never evaluate source to decide whether it is admissible.
+  AI-authored `wpo/p10-manifest` in `../bender-wpo-p10-manifest` at
+  `81d435716` (base `d61764584`, clean handoff) passed 71/71 assertions on
+  independent rerun. The coordinator verified `sh test/wpo-sealed-aot.sh`
+  after integration: input replacement, VM/native/forced output, refusal
+  before macro/import evaluation, and preservation of the existing output.
+  `make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=d61764584` passed 542
+  cases after removing a gensym-consuming macro from source selection.
+  The manifest alone cannot authorize guard removal.
 - [ ] B: identify one redundant hot guard in emitted portable C. Require
   independent bytecode evidence for the precise operation, preserve recovery
   PCs and test an ordinary guarded path alongside the sealed path.
