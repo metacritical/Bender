@@ -7044,7 +7044,7 @@
   (when (nil? v) (aot-die (string what " needs a value")))
   v)
 
-(defn- aot-compile [aotargs]
+(defn- aot-compile [aotargs &opt ranking-only]
   (var closed-world false)
   (var src "")
   (var out "")
@@ -7696,7 +7696,7 @@
       (when (os/stat dce-excluded-file) (try (os/rm dce-excluded-file) ([_] nil)))
       (def feedback
         (when (and (= "1" (os/getenv "BENDER_WPO_PGO")) (= "1" (os/getenv "BENDER_WPO_SCALAR"))
-                   (not (or no-auto-pgo release pack-upx only-c print-c run-mode)))
+                   (not (or (and no-auto-pgo (not ranking-only)) release pack-upx only-c print-c run-mode)))
           (if (or (not (empty? extrac)) (not (empty? ldflags)))
             (eprint "bender --aot: WPO feedback unavailable: external C or linker dependencies")
             (do (def module (dofile (string tooldir "/aot-wpo-feedback.ben") :env (make-env)))
@@ -7859,8 +7859,6 @@
     (os/exit code))
   math/inf)
 
-# AI-authored: `bender doc [paths...] [-o dir]` runs tools/bender-doc.ben, the
-# rdoc-style documentation generator, found the same way the AOT tools are.
 (defn- doc-run [subargs]
   (def tooldir (aot-tools-dir))
   (def path (and tooldir (string tooldir "/bender-doc.ben")))
@@ -7881,7 +7879,11 @@
 
   (setdyn *args* args)
 
-  # `bender doc ...` (a bare first word, unless a file named doc exists).
+  (when (and (= "build" (get args 0)) (not= :file (os/stat "build" :mode)))
+    (def dir (or (aot-tools-dir) (aot-die "build tools missing; set BENDER_TOOLS")))
+    (def tool (dofile (string dir "/wpo/build-profile.ben") :env (make-env)))
+    (aot-compile #@((get-in tool ['configure :value]) (array/slice args 1)))
+    (os/exit 0))
   (when (and (> (length args) 0) (= "doc" (in args 0)) (not (os/stat "doc")))
     (doc-run (array/slice args 1))
     (os/exit 0))
@@ -7949,6 +7951,7 @@
                 --list (-L)             : List all installed bundles
                 doc [paths...] [-o dir] : Generate an HTML documentation site (also --doc);
                                           no paths documents Bender itself (--all, --source-url U)
+                build FILE.ben          : Native release by default; --dev, --production or build --help
                --aot args...           : Build an AOT executable (plain VM image or --native hybrid)
                                           --aot app.ben [-o app] [-c] [-S] [-E args...]
                                           [--native] [--externs F] [--include F] [-x F]

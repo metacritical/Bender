@@ -205,25 +205,26 @@ task was started before the take.
 
 ## Compile it
 
-`--aot` compiles a script into a standalone executable:
+Use `build` to compile a standalone executable with `$CC` (or `cc`):
 
 ```sh
-bender --aot hello.ben -o hello
+bender build hello.ben
 ./hello
 ```
 
-This embeds the compiled program in the VM. Adding `--native` also lowers code
-the compiler can specialize to native C kernels; it uses `$CC` (or `cc`):
+The default release build compiles eligible code ahead of time and keeps
+the interpreter available for dynamic code. Choose a different profile
+when you want a bytecode image or additional experimental optimization:
 
 ```sh
-bender --aot hello.ben --native -o hello
+bender build hello.ben --dev -o hello-dev
+bender build hello.ben --production -o hello-prod
 ```
 
-`--pgo ARGS` trains a native build on a workload you choose. Ordinary
-`bender app.ben` runs do not profile unless requested. For a build that
-doesn't collect or use automatic PGO, pass `--no-auto-pgo`. `--no-jit` is a
-separate hard runtime compilation opt-out. See [Benchmarks](benchmarks.md)
-for what is measured and how.
+On supported hosts, the JIT can compile hot bytecode at runtime in all
+three profiles. Add `--no-jit` to omit it. For source execution, use
+`bender --no-jit hello.ben`. See [build profiles](compiler.md#run-a-script-or-build-an-executable)
+for overrides and [Benchmarks](benchmarks.md) for measurement details.
 
 ## Document your code
 

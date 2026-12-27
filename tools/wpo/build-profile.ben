@@ -1,0 +1,70 @@
+# AI-authored CLI policy. Keep the low-level AOT grammar independent.
+(def usage `usage: bender build FILE.ben [-o OUTPUT] [--dev | --release | --production]
+  --dev          bytecode image with automatic JIT where supported
+  --release      native AOT with VM fallback (default)
+  --production   native AOT with experimental whole-program passes
+  --no-jit       omit the runtime code generator from the application
+  --no-native    build a VM image instead of native AOT
+  --wpo / --no-wpo    override whole-program passes
+  --no-pgo       ignore cached ranking observations
+  --no-incremental    disable incremental cache reuse
+Advanced compilation and explicit profile training: bender --aot`)
+
+(defn- fail [message]
+  (eprint "bender build: " message)
+  (eprint usage)
+  (os/exit 2))
+
+(defn configure [args]
+  (when (or (= 0 (length args)) (has-value? args "--help"))
+    (print usage)
+    (os/exit (if (empty? args) 2 0)))
+  (var profile nil)
+  (var source nil)
+  (var output nil)
+  (def flags @{})
+  (var i 0)
+  (while (< i (length args))
+    (def arg (args i))
+    (++ i)
+    (cond
+      (has-value? ["--dev" "--release" "--production"] arg)
+      (do (when profile (fail "select one profile")) (set profile arg))
+      (= arg "-o")
+      (do (when output (fail "duplicate -o"))
+          (set output (get args i))
+          (when (or (not output) (empty? output) (string/has-prefix? "-" output))
+            (fail "-o requires an output path"))
+          (++ i))
+      (has-value? ["--no-jit" "--no-native" "--wpo" "--no-wpo" "--no-pgo" "--no-incremental"] arg)
+      (put flags arg true)
+      (string/has-prefix? "-" arg) (fail (string "unknown option " arg))
+      source (fail "expected one source file")
+      (set source arg)))
+  (unless (and source (string/has-suffix? ".ben" source)
+               (> (length (last (string/split "/" source))) 4))
+    (fail "expected a .ben source file"))
+  (unless output (set output (string/slice source 0 (- (length source) 4))))
+  (when (and (os/stat output) (os/stat source)
+             (= (os/realpath source) (os/realpath output)))
+    (fail "output would overwrite the source"))
+  (def native (not (or (= profile "--dev") (flags "--no-native"))))
+  (when (and (flags "--wpo") (or (not native) (flags "--no-wpo")))
+    (fail "--wpo requires native compilation without --no-wpo"))
+  (def wpo (and native (not (flags "--no-wpo"))
+                (or (= profile "--production") (flags "--wpo"))))
+  (def ranking (and wpo (not (flags "--no-pgo"))))
+  (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR"]
+    (def key (string "BENDER_WPO_" pass))
+    (os/setenv key (if wpo (os/getenv key "1") "0")))
+  # The budget planner also works with an empty observation set.
+  (os/setenv "BENDER_WPO_PGO" (if wpo "1" "0"))
+  (when wpo
+    (os/setenv "BENDER_WPO_BUDGET"
+               (os/getenv "BENDER_WPO_BUDGET" (if (= profile "--production") "256" "64"))))
+  (when (flags "--no-incremental") (os/setenv "BENDER_WPO_INCREMENTAL" "0"))
+  # Never trigger legacy profile collection or replay through a build profile.
+  (def argv @[source "--no-auto-pgo" "-o" output])
+  (when native (array/push argv "--native"))
+  (when (flags "--no-jit") (array/push argv "--no-jit"))
+  [argv ranking])

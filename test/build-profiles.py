@@ -1,0 +1,60 @@
+"""AI-authored CLI integration checks. Run make test-build-profiles."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / 'build/bender'
+
+
+def run(*args, reject=False):
+    result = subprocess.run(args, cwd=work, env=env, capture_output=True, text=True,
+                            stdin=subprocess.DEVNULL, timeout=120)
+    if result.returncode != (2 if reject else 0):
+        raise RuntimeError(f'{args}: {result.returncode}: {result.stderr}')
+    return result.stdout
+
+
+with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
+    work = Path(tmp)
+    (work / 'build').mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('BENDER_', 'JANET_'))}
+    env.update(XDG_CACHE_HOME=str(work / 'cache'), BENDER_NO_PROFILE='1')
+    source = work / 'a test.ben'
+    source.write_text('(spit "executed" "yes")\n(print (+ 40 2))\n')
+    marker = work / 'executed'
+    assert 'build FILE.ben' in run(CLI, '--help')
+    assert '--production' in run(CLI, 'build', '--help')
+    for flags in [[], ['--dev', '--production'], ['--release', '--dev'], ['--unknown'],
+                  ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source]]:
+        run(CLI, 'build', *([source] if flags else []), *flags, reject=True)
+    for flags in [[], ['--no-jit']]:
+        assert run(CLI, *flags, source).strip() == '42'
+        marker.unlink()
+    run(CLI, 'build', source)
+    assert run(source.with_suffix('')).strip() == '42'
+    marker.unlink()
+    run(CLI, '--aot', source, '--no-jit', '-o', 'legacy')
+    assert run(work / 'legacy').strip() == '42'
+    marker.unlink()
+    for name, flags, native in [
+        ('default', [], True), ('release', ['--release', '--no-jit'], True),
+        ('dev', ['--dev'], False), ('vm', ['--production', '--no-native', '--no-jit'], False),
+        ('prod', ['--production'], True), ('off', ['--production', '--no-wpo', '--no-pgo'], True),
+    ]:
+        exe = work / name
+        run(CLI, 'build', source, *flags, '-o', exe)
+        assert not marker.exists(), 'build executed user code'
+        assert (work / (name + '-native/native.c')).exists() == native
+        assert run(exe).strip() == '42'
+        marker.unlink()
+    # A known eligible body checks actual emitted code, including the opt-out.
+    fixture = ROOT / 'test/suite-wpo-bounds.ben'
+    for name, flags, guards in [('bounds', ['--production'], True),
+                                ('control', ['--production', '--no-wpo'], False)]:
+        run(CLI, 'build', *flags, fixture, '-o', name)
+        code = (work / (name + '-native/native.c')).read_text()
+        assert ('tvec bounds' in code) == guards
+        assert run(work / name) == run(CLI, '--no-jit', fixture)
+    print('build profiles: VM, automatic JIT policy, native, WPO and fallback passed')

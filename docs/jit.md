@@ -6,6 +6,11 @@ is needed to get the automatic JIT.** Native AOT takes priority. Runtime
 compilation is for eligible hot code that still runs in the VM, including code
 created by `eval` after an AOT image starts.
 
+All three [build profiles](compiler.md#run-a-script-or-build-an-executable)
+keep the automatic JIT policy on supported hosts.
+`bender build app.ben --dev --no-jit` builds an interpreter-only image.
+`bender build app.ben --no-jit` keeps ahead-of-time native code and VM fallback.
+
 | Path | How to choose it | What it generates |
 |---|---|---|
 | Direct ARM64 | Ordinary `bender`, or `--aot` with no JIT flag. Explicit: `--jit=arm64`. | AArch64 instruction words in executable memory |

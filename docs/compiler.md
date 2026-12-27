@@ -14,6 +14,45 @@ pane) the C code the native compiler really generates for it.
      `/* ... */` in the excerpts replace whole lines of that file that were left
      out for length; no line is edited. Generated on arm64 macOS. -->
 
+## Run a script or build an executable
+
+<!-- AI-authored guide to the build profiles. -->
+
+`bender app.ben` runs source directly. The interpreter executes bytecode
+and the automatic JIT can compile eligible hot code on supported hosts.
+Use `bender --no-jit app.ben` to run without runtime code generation.
+
+| Command | Ahead-of-time work | At runtime |
+|---|---|---|
+| `bender build app.ben --dev` | Embed bytecode | VM and automatic JIT |
+| `bender build app.ben` | Compile eligible code to native C | Native code, VM fallback and automatic JIT |
+| `bender build app.ben --production` | Also request experimental whole-program optimizations | Same runtime fallback rules |
+
+`--release` explicitly selects the default build. The executable goes next
+to the source without its `.ben` suffix; use `-o PATH` to choose another
+location. For example, `bender build app.ben --production --no-jit -o app`
+keeps native AOT and the interpreter while omitting runtime code generation.
+`--no-native` selects a VM image. Combine it with `--no-jit` for a bytecode
+image without either native tier. See [JIT backends](jit.md) for platform
+support. A regular script named `build` takes precedence; run the command
+from another directory in that case.
+
+`--wpo` enables seven experimental passes on a release build: bounds
+hoisting, nested-loop scalarization, guarded direct calls, captured state,
+unboxed helpers, recursion and scalar replacement. Each has its own
+eligibility checks. `--no-wpo` disables these passes in production.
+Production raises the scalar selection budget from 64 to 256. Compatible
+cached observations can rank candidates; `--no-pgo` skips them. These
+profiles never launch the application to collect or replay a workload.
+Compilation still runs macros. Incremental caching remains opt-in via
+`BENDER_WPO_INCREMENTAL=1`; `--no-incremental` overrides it.
+
+Use `bender build --help` for the short interface. The existing `--aot`
+interface retains its advanced options, including explicit training and
+its stricter `--release` option that requires verified profile evidence.
+Run `make test-build-profiles` on a native-executor host with Python 3
+and a C compiler to check the profiles and generated bounds guards.
+
 ## How to read the panes
 
 The left pane is ordinary Bender. The right pane has a small toggle: **Result**
