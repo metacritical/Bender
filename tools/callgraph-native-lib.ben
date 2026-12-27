@@ -46,6 +46,29 @@
   # (notably eval'd code) then dispatch straight to the natives.
   (var stage-start (timing/start timings))
   (os/mkdir outdir)
+  # The manifest commits an entire generated C set. Invalidate it even when
+  # this invocation later refuses an unsupported partition configuration.
+  (def parts-manifest (string outdir "/native-parts.jdn"))
+  (if (os/lstat parts-manifest) (os/rm parts-manifest) nil)
+  (def partition-raw (os/getenv "BENDER_AOT_PARTITIONS"))
+  (def partition-count (if partition-raw (scan-number partition-raw) 0))
+  (if partition-raw
+    (if (if (int? partition-count) (<= 0 partition-count 64) false)
+      (if (= partition-raw (string partition-count)) nil
+        (error "BENDER_AOT_PARTITIONS must be a decimal integer from 0 to 64"))
+      (error "BENDER_AOT_PARTITIONS must be a decimal integer from 0 to 64")) nil)
+  (def partition-module
+    (if (> partition-count 1) (array-region-module "native-partition.ben") nil))
+  (def partition
+    (if partition-module
+      (do
+        (def partition-regions (if (array-regions-enabled?) (array-region-module "native-array-regions.ben") nil))
+        (def partition-clip
+          (if partition-regions
+            (if (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP")) (array-region-module "native-array-clip.ben"))))
+        (def partition-affine (if partition-regions (array-affine-module)))
+        (((partition-module 'plan) :value) partition-count partition-regions partition-clip partition-affine))
+      nil))
   (def fib-frame
     (if native-fib-frame-emit
       (let [path (with-dyns [:current-file fib-frame-source-file]
@@ -375,7 +398,8 @@
   (each s ffi-alias-skips
     (print "ffi-alias-skip " (s 0) " " (s 1)))
   (def cout @"")
-  (buffer/push-string cout (native-lib-preamble loop-executor/nanbox-inline-prelude))
+  (def preamble (native-lib-preamble loop-executor/nanbox-inline-prelude))
+  (if partition nil (buffer/push-string cout preamble))
   (set native-inline-kernels kernels)
   (set native-direct-names @{})
   (each k kernels (put native-direct-names (string (k :name)) true))
@@ -427,7 +451,8 @@
         (put recursive-claims id nil)
         (put recursive-ok id true))))
   (timing/finish timings stage-start "native-raw-recursion-plan" (if raw-module (length defs) 0))
-  (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners timings))
+  (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners timings
+                                (if partition (partition :choose))))
   (set stage-start (timing/start timings))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
@@ -696,7 +721,18 @@
         cout)))
   (timing/finish timings stage-start "native-c-transform" (length native-c))
   (set stage-start (timing/start timings))
-  (spit (string outdir "/native.c") native-c)
+  (if partition
+    (do
+      (def units
+        (((partition-module 'write-cu) :value) partition outdir preamble native-c native-executor-pure-cfun))
+      (if (zero? units) (print "native-partitions: no independent executor bodies")
+        (print "native-partitions: " units " C units")))
+    (do
+      # Load cleanup only at the end of a monolithic emission. In particular,
+      # it cannot affect the generated identities when reusing an output dir.
+      (if (os/lstat (string outdir "/native-parts.h"))
+        ((((array-region-module "native-partition.ben") 'clear-files) :value) outdir) nil)
+      (spit (string outdir "/native.c") native-c)))
   (timing/finish timings stage-start "native-c-write" (length native-c))
   (set stage-start (timing/start timings))
   (def nl @"")

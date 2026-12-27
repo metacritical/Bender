@@ -1,0 +1,97 @@
+# AI-authored native C partition writer. The executor emitter supplies whole
+# bodies with their private helpers and state. native.c owns every descriptor
+# and all registration in its original order; the internal header declares
+# the entry points and the very same TLS counters read by primary telemetry.
+
+(def header-name "native-parts.h")
+(def manifest-name "native-parts.jdn")
+
+(defn- part-name [i] (string "native-part-" i ".c"))
+
+(defn clear-files [dir]
+  (def header (string dir "/" header-name))
+  # The writer creates the header before any numbered files and removes it
+  # after the numbered files. This also cleans a partially written set.
+  (when (os/lstat header)
+    (for i 1 64
+      (def part (string dir "/" (part-name i)))
+      (when (os/lstat part) (os/rm part)))
+    (os/rm header)))
+
+(defn plan [count regions clip affine]
+  (def incompatible
+    (find (fn [name] (= "1" (os/getenv name)))
+          ["BENDER_NATIVE_PC0_ENTRY" "BENDER_NATIVE_TVEC_REGION"
+           "BENDER_WPO_DIRECT" "BENDER_WPO_UNBOXED"]))
+  (when incompatible
+    (error (string "BENDER_AOT_PARTITIONS is incompatible with " incompatible "=1")))
+  (def bodies @[])
+  (defn add-body [id body] (array/push bodies [id body]))
+  {:count count :bodies bodies
+   :choose (fn [d]
+     # These array passes operate on the primary C and need both the original
+     # static executor and its descriptor. Leave all possible matches there.
+     (unless (or (and regions (not (empty? (((regions 'typed-scans) :value) d))))
+                 (and clip (((clip 'candidate?) :value) d))
+                 (and affine (not (empty? (((affine 'plans) :value) d)))))
+       add-body))})
+
+(defn- declarations [out id]
+  (def tag (string "nx_" id))
+  (buffer/push-string out
+    "extern BenderNativeStep bender_aot_part_exec_" (string id)
+    "(BenderFiber *, BenderFuncDef *, uint32_t **);\n"
+    "extern BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, "
+    tag "_fallbacks, " tag "_ops, " tag "_vmexits, " tag "_conts;\n"))
+
+(defn- assign [bodies n]
+  # Largest-first scheduling by emitted bytes; stable ties by definition id
+  # and then lowest part index. Emit each bucket in original executor order.
+  (def buckets (map (fn [_] @[]) (range n)))
+  (def loads (array/new-filled n 0))
+  (def owners @{})
+  (each [id body] (sorted bodies (fn [[i a] [j b]]
+                   (if (= (length a) (length b)) (< i j) (> (length a) (length b)))))
+    (var owner 0)
+    (for i 1 n
+      (when (< (loads i) (loads owner)) (set owner i)))
+    (put owners id owner)
+    (put loads owner (+ (loads owner) (length body))))
+  (each [id body] bodies (array/push (buckets (owners id)) body))
+  buckets)
+
+(defn write-cu [partition dir preamble primary-c pure-cfun]
+  (clear-files dir)
+  (def primary (string dir "/native.c"))
+  (def bodies (partition :bodies))
+  (if (empty? bodies)
+    (do (spit primary (string preamble primary-c)) 0)
+    (do
+      (def header @"#ifndef BENDER_AOT_NATIVE_PARTS_H\n#define BENDER_AOT_NATIVE_PARTS_H\n")
+      (buffer/push-string header preamble)
+      (each [id _] bodies (declarations header id))
+      (when pure-cfun
+        (buffer/push-string header
+          "extern int bender_aot_part_pure_cfun(BenderCFunction, int32_t, const Bender *);\n"))
+      (buffer/push-string header "#endif\n")
+      (spit (string dir "/" header-name) header)
+      (def include-line (string "#include \"" header-name "\"\n"))
+      (def buckets (assign bodies (min (- (partition :count) 1) (length bodies))))
+      (def names @[])
+      (eachp [i bucket] buckets
+        (def name (part-name (+ i 1)))
+        (def c (buffer/push-string @"" include-line))
+        (when pure-cfun
+          (buffer/push-string c "#define nx_s4_pure_cfun bender_aot_part_pure_cfun\n"))
+        (each body bucket (buffer/push-string c body))
+        (spit (string dir "/" name) c)
+        (array/push names name))
+      (def c (buffer/push-string @"" include-line primary-c))
+      (when pure-cfun
+        (buffer/push-string c
+          "int bender_aot_part_pure_cfun(BenderCFunction cf, int32_t argc, const Bender *argv) {\n"
+          "    return nx_s4_pure_cfun(cf, argc, argv);\n}\n"))
+      (spit primary c)
+      # Publish the exact build inputs only after all of them exist.
+      (spit (string dir "/" manifest-name) (string/format "%j\n" names))
+      (+ 1 (length names)))))
