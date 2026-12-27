@@ -409,6 +409,28 @@ golden cases against `d80888128`, Clojure compatibility and native partition,
 incremental and rebuild tests. The initial ten generated-name differences
 were resolved without normalizing the golden outputs.
 
+AI-run Trinexraft `main.ben` probe at checkout `84941fc8a` (four jobs,
+`../wpo-runs/p9-rebuild-84941fc8a`, one sequential observation per mode):
+
+| Build | Wall seconds | Analysis and emission | C compilation, validation and link |
+|---|---:|---:|---:|
+| Monolithic serial | 249.99 | 121.37 | 127.72 |
+| Four units serial | 242.13 | 118.19 | 122.98 |
+| Four units parallel | 167.54 | 119.15 | 47.50 |
+| Incremental cold | 172.87 | 118.56 | 53.58 |
+| Incremental warm | 125.88 | 117.86 | 7.03 |
+
+Warm reuse skipped five object tasks and the link. The 824 summary hits
+avoided 8,968 of 2,534,832 inference visits; 57,448 scans declined reuse.
+Analysis and emission remain the dominant warm cost. This measures builds
+only; the probe did not run the game.
+
+`make test-wpo-edit-timings` passed both cycles at `0c253dd8d`. In seconds
+(one job / two jobs): leaf edit 1.068 / 0.953 versus clean 1.078 / 1.002;
+shared edit 1.101 / 0.995 versus clean 1.061 / 1.068. The leaf reused one
+object; the shared edit rebuilt both. Warm 0.816 / 0.810 still included
+cache validation. The small fixture shows no consistent shared-edit gain.
+
 AI-authored implementation tasks under user direction. Opt in via
 `BENDER_WPO_INCREMENTAL=1`; keep caches under the user's local cache root
 and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
