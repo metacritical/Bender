@@ -97,7 +97,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 ## Phase 4 — guard hoisting and nested-loop scalarization (active)
 
-- [ ] A: opt-in `BENDER_WPO_TVEC_BOUNDS=1` hoist proven typed-vector bounds to strip entry, retaining exact index semantics, conversion checks and recovery. Test generated C, negative ranges and fallback.
+- [x] A: `wpo/p4-bounds` in `../bender-wpo-p4-bounds`, `5543bc451` → `ec246d907`, clean and fast-forwarded. `BENDER_WPO_TVEC_BOUNDS=1` hoists proven typed-vector bounds to strip entry. Unknown and negative ranges retain checks. On a native-executor host with a C compiler, `make test-wpo-bounds` passed 25 assertions, generated C checks, native execution and entry refusal probes, forced fallback and GC verification. The coordinator also ran the script before integration.
 - [ ] B: opt-in `BENDER_WPO_NEST=1` retain invariant numeric values in scalar locals across nested iterations. Reject unsafe aliasing, writes and effects. Test generated C and differential execution.
 - [ ] C: independent end-to-end native qualification for both switches, including disabled identity, mutation order and guard failures.
 - [ ] Coordinator: review each scoped change and tests, integrate manifests, verify actual native execution separately and together, run golden and full correctness gates.
