@@ -1,0 +1,113 @@
+# AI-authored Phase 16.7 host build for trusted unit translation units.
+
+(def- c-name
+  (peg/compile '(* (range "az" "AZ" "__") (any (range "az" "AZ" "09" "__")) -1)))
+
+(defn- absolute-path? [path]
+  (and (string? path) (string/has-prefix? "/" path) (nil? (string/find "\0" path))))
+
+(defn- run-tool [argv env reason]
+  (try (os/execute argv :ex env) ([_] (error reason))))
+
+(defn- verify-exports [image expected stage env macos]
+  # On ELF a version script can name nonexistent symbols. On either platform
+  # check the dynamic definitions without loading or running the library.
+  (def listing (string stage "/defined"))
+  (def flags (if macos ["-g" "-U" "-j"] ["-D" "-g" "--defined-only" "-j"]))
+  (try
+    (with [out (file/open listing :w)]
+      (run-tool ["/usr/bin/nm" #@flags image] (merge env {:out out}) :inspect-exports))
+    ([_] (error :inspect-exports)))
+  (def actual
+    (try (filter |(not (empty? $)) (string/split "\n" (slurp listing)))
+         ([_] (error :inspect-exports))))
+  (unless (deep= (sorted expected) (sort actual))
+    (if (all |(has-value? actual $) expected)
+      (error :unexpected-export)
+      (error :missing-export))))
+
+(defn- build-staged [sources symbols destination includes stage suffix macos]
+  (def env {"PATH" "/usr/bin:/bin" "LC_ALL" "C" "TMPDIR" stage})
+  (def include-args @[])
+  (each dir includes (array/push include-args "-I" dir))
+  (def objects @[])
+  (eachp [index source] sources
+    (def unit (string stage "/unit-" index))
+    (def c-file (string unit ".c"))
+    (def object (string unit ".o"))
+    (try (spit c-file source) ([_] (error :write-source)))
+    (run-tool ["/usr/bin/cc" "-std=c99" "-fPIC" "-fvisibility=hidden"
+               #@include-args "-c" c-file "-o" object] env :compile)
+    (unless (= :file (os/lstat object :mode)) (error :compile))
+    (array/push objects object))
+
+  (def exports (string stage "/exports"))
+  (def expected (if macos (map |(string "_" $) symbols) symbols))
+  (def export-text
+    (if macos
+      (string/join (map |(string $ "\n") expected))
+      (if (empty? symbols)
+        "{\n  local: *;\n};\n"
+        (string "{\n  global:\n"
+                (string/join (map |(string "    \"" $ "\";\n") symbols))
+                "  local: *;\n};\n"))))
+  (try (spit exports export-text) ([_] (error :write-exports)))
+
+  # Pass each linker argument separately; paths may contain spaces or commas.
+  # The Mach-O load ID points to the published library for direct linkers.
+  (def link-flags
+    (if macos
+      ["-dynamiclib" "-Xlinker" "-undefined" "-Xlinker" "dynamic_lookup"
+       "-Xlinker" "-exported_symbols_list" "-Xlinker" exports
+       "-Xlinker" "-install_name" "-Xlinker" destination]
+      ["-shared" "-Xlinker" "--version-script" "-Xlinker" exports]))
+  (def image (string stage "/library" suffix))
+  (run-tool ["/usr/bin/cc" #@link-flags #@objects "-o" image] env :link)
+  (unless (= :file (os/lstat image :mode)) (error :link))
+  (verify-exports image expected stage env macos)
+  (try (os/rename image destination) ([_] (error :publish)))
+  {:ok true})
+
+(defn build
+  `Compile a nonempty ordered tuple of trusted C99 source strings into a
+  shared library with hidden default visibility. Symbols is a tuple of
+  distinct ASCII C names whose definitions must have default visibility.
+  Output is an absolute .dylib (macOS) or .so (Linux) path in an existing,
+  caller-controlled directory; includes is an ordered tuple of absolute
+  existing include directories. The host must supply Bender symbols at load
+  time (for example, link the host with -rdynamic).
+
+  Uses /usr/bin/cc and /usr/bin/nm; compiler and linker diagnostics are visible.
+  Returns {:ok true} after atomic publication or {:ok false :reason keyword}
+  on failure, leaving the destination untouched.`
+  [sources symbols output includes]
+  (try
+    (do
+      (def platform (os/which))
+      (def macos (= :macos platform))
+      (def suffix (case platform :macos ".dylib" :linux ".so" (error :unsupported-host)))
+      (unless (and (tuple? sources) (not (empty? sources))
+                   (all |(and (string? $) (nil? (string/find "\0" $))) sources))
+        (error :invalid-sources))
+      (unless (and (tuple? symbols) (all |(and (string? $) (peg/match c-name $)) symbols)
+                   (= (length symbols) (length (distinct symbols))))
+        (error :invalid-symbols))
+      (unless (and (absolute-path? output) (string/has-suffix? suffix output))
+        (error :invalid-output))
+      (unless (and (tuple? includes)
+                   (all |(and (absolute-path? $) (= :directory (os/stat $ :mode))) includes))
+        (error :invalid-includes))
+      (def slash (last (string/find-all "/" output)))
+      (def parent (try (os/realpath (string/slice output 0 (inc slash)))
+                       ([_] (error :invalid-output))))
+      (unless (= :directory (os/stat parent :mode)) (error :invalid-output))
+      (def prefix (string (string/trimr parent "/") "/"))
+      (def destination (string prefix (string/slice output (inc slash))))
+      (def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
+      (def stage (string prefix ".bender-unit-shared-" nonce))
+      # Create privately and only clean up what this invocation created.
+      (run-tool ["/bin/mkdir" "-m" "700" stage] {} :staging)
+      (defer
+        (try (os/execute ["/bin/rm" "-rf" stage] :e {}) ([_] nil))
+        (build-staged sources symbols destination includes stage suffix macos)))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :staging)})))

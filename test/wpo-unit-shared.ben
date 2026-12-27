@@ -1,0 +1,122 @@
+# AI-authored host integration test; requires /usr/bin/cc and /usr/bin/nm.
+# Run from the worktree root: ../bender-wpo/build/bender test/wpo-unit-shared.ben
+(import ../tools/wpo/unit-shared :as shared)
+
+(def source `
+#include "value.h"
+#if VALUE != 17
+#error wrong include directory order
+#endif
+extern int other_unit(void);
+extern int wpo_test_host_value(void);
+__attribute__((visibility("default")))
+int public_value(void) { return VALUE + other_unit() + wpo_test_host_value(); }
+`)
+(def other `
+int other_unit(void) { return 20; }
+__attribute__((visibility("default")))
+int not_public(void) { return 40; }
+__attribute__((visibility("default")))
+int public_other(void) { return not_public() + 2; }
+`)
+(def replacement `
+__attribute__((visibility("default")))
+int public_value(void) { return 7; }
+__attribute__((visibility("default")))
+int public_other(void) { return 42; }
+`)
+(def host-source `
+#include <dlfcn.h>
+#include <stdlib.h>
+
+extern int public_value(void);
+int wpo_test_host_value(void) { return 5; }
+
+int main(int argc, char **argv) {
+    if (argc != 3) return 1;
+    if (public_value() != atoi(argv[2])) return 2;
+    void *handle = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
+    if (!handle) return 3;
+    int (*other)(void) = (int (*)(void))dlsym(handle, "public_other");
+    if (!other || other() != 42) return 4;
+    if (dlsym(handle, "other_unit") || dlsym(handle, "not_public")) return 5;
+    return dlclose(handle) != 0;
+}
+`)
+
+(def macos (= :macos (os/which)))
+(def suffix (if macos ".dylib" ".so"))
+(def temporary (os/realpath (or (os/getenv "TMPDIR") "/tmp")))
+(def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
+(def root (string temporary "/bender ; shared, test " nonce))
+(os/execute ["/bin/mkdir" "-m" "700" root] :x)
+(defer
+  (os/execute ["/bin/rm" "-rf" root] :x)
+  (def output-name (string "unit ; library" suffix))
+  (def output (string root "/" output-name))
+  (def blocked (string root "/blocked" suffix))
+  (def no-exports (string root "/no exports" suffix))
+  (def first-include (string root "/first include"))
+  (def second-include (string root "/second include"))
+  (def main (string root "/main.c"))
+  (def program (string root "/run test"))
+  (def public ["public_value" "public_other"])
+  (each dir [first-include second-include blocked] (assert (os/mkdir dir)))
+  (spit (string first-include "/value.h") "#define VALUE 17\n")
+  (spit (string second-include "/value.h") "#define VALUE 100\n")
+  (spit main host-source)
+
+  (def base-entries (os/dir root))
+  (assert (= {:ok true} (shared/build [source other] public output [first-include second-include])))
+  (assert (= {:ok true} (shared/build [other] [] no-exports [])))
+  (os/execute ["/usr/bin/cc" "-std=c99" "-rdynamic" main output
+               #@(if macos [] ["-ldl"]) "-o" program] :x)
+  (assert (deep= (sort @[#@base-entries output-name "run test" (string "no exports" suffix)])
+                 (sort (os/dir root)))
+          "staging leaked after success")
+  (os/execute [program output "42"] :x)
+
+  (def saved (string (slurp output)))
+  (def entries (sort (os/dir root)))
+  (each [args reason]
+        [[[[] public output []] :invalid-sources]
+         [[@[other] public output []] :invalid-sources]
+         [[[other 123] public output []] :invalid-sources]
+         [[["int a;\0int b;"] public output []] :invalid-sources]
+         [[[other] @["public_other"] output []] :invalid-symbols]
+         [[[other] ["public_other" "public_other"] output []] :invalid-symbols]
+         [[[other] ["public*"] output []] :invalid-symbols]
+         [[[other] ["public_other\nextra"] output []] :invalid-symbols]
+         [[[other] ["1public"] output []] :invalid-symbols]
+         [[[other] [42] output []] :invalid-symbols]
+         [[[other] public (string "relative" suffix) []] :invalid-output]
+         [[[other] public (string output ".o") []] :invalid-output]
+         [[[other] public (string output "\0" suffix) []] :invalid-output]
+         [[[other] public (string root "/missing/other" suffix) []] :invalid-output]
+         [[[other] public output @[]] :invalid-includes]
+         [[[other] public output ["relative include"]] :invalid-includes]
+         [[[other] public output [(string first-include "\0")]] :invalid-includes]
+         [[[other] public output [(string root "/missing")]] :invalid-includes]
+         [[[other] public output [output]] :invalid-includes]]
+    (assert (= {:ok false :reason reason} (apply shared/build args))))
+  (assert (= {:ok false :reason :compile}
+             (shared/build [other "#error expected negative shared build\n"] public output [])))
+  (assert (= {:ok false :reason :link}
+             (shared/build [replacement replacement] public output [])))
+  (each missing ["missing" "other_unit" "wpo_test_host_value"]
+    (def result (shared/build [source other] [#@public missing] output [first-include]))
+    (assert (false? (result :ok)))
+    # The Mach-O linker itself can reject a missing export.
+    (assert (or (= :missing-export (result :reason))
+                (and macos (= :link (result :reason))))))
+  (assert (= saved (string (slurp output))) "a failed build changed the existing library")
+  (assert (= {:ok false :reason :publish} (shared/build [replacement] public blocked [])))
+  (assert (= :directory (os/lstat blocked :mode)))
+  (assert (empty? (os/dir blocked)))
+  (assert (deep= entries (sort (os/dir root))) "staging leaked after failure")
+
+  (assert (= {:ok true} (shared/build [replacement] public output [])))
+  (os/execute [program output "7"] :x)
+  (assert (deep= entries (sort (os/dir root))) "staging leaked after replacement"))
+
+(print "wpo-unit-shared: ok")
