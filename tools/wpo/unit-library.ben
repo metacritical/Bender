@@ -1,0 +1,42 @@
+# AI-authored shared-library driver. Publish the matching header and image
+# together in a new directory, inside a caller-controlled parent.
+(import ./unit-abi :as abi)
+(import ./unit-objects :as objects)
+(import ./unit-shared :as shared)
+
+(defn parent [path] (string/join (slice (string/split "/" path) 0 -2) "/"))
+(defn checked [result]
+  (unless (result :ok) (error (result :reason)))
+  result)
+(def args (dyn *args*))
+(assert (= 5 (length args)) "usage: unit-library.ben MANIFEST PREFIX NEW_DIRECTORY BENDER_INCLUDE_DIR")
+(def input (os/realpath (args 1)))
+(def prefix (args 2))
+(def destination (if (string/has-prefix? "/" (args 3)) (args 3) (string (os/cwd) "/" (args 3))))
+(assert (and (not (os/lstat destination)) (not (string/has-suffix? "/" destination)))
+        "expected a new output directory")
+(def forms (parse-all (slurp input)))
+(assert (= 1 (length forms)) "expected one manifest")
+(def plan (checked (objects/emit (first forms) (parent input) prefix)))
+(def api (checked (abi/emit (first forms) prefix)))
+(def tools (parent (os/realpath (dyn :current-file))))
+(def sources (tuple #@(plan :sources) (plan :factory)
+                    (string (slurp (string tools "/unit-runtime.c"))) (api :wrapper)))
+(def suffix (case (os/which) :macos ".dylib" :linux ".so" (error :unsupported-host)))
+(def stage (string (parent destination) "/.unit-lib-"
+                   (string/join (map |(string/format "%02x" $) (os/cryptorand 16)))))
+(def header (string stage "/" prefix ".h"))
+(def library (string stage "/lib" prefix suffix))
+(assert (os/mkdir stage))
+(try
+  (do
+    (os/chmod stage 8r700)
+    (spit header (api :header))
+    (checked (shared/build sources (api :symbols) library [tools (os/realpath (args 4))]
+                           (string destination "/lib" prefix suffix)))
+    (assert (not (os/lstat destination)))
+    (os/rename stage destination))
+  ([why]
+    (each file [header library] (try (os/rm file) ([_] nil)))
+    (try (os/rmdir stage) ([_] nil))
+    (error why)))

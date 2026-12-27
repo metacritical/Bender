@@ -831,16 +831,29 @@ AI-authored task split, separate from the pinned `24d35b3f5` benchmark:
   Link `tools/wpo/unit-runtime.c` once in the host with the Bender runtime.
   The generated objects contain initializer images, not native user bodies.
 
-### Phase 16.7 — shared libraries, C ABI and header generation (active)
+### Phase 16.7 — shared libraries, C ABI and header generation (complete for boxed unit exports on macOS arm64)
 
-- [ ] A: generate a namespaced C/C++ header and C wrappers for versioned
+- [x] A: generate a namespaced C/C++ header and C wrappers for versioned
   VM-owned handles and explicitly exported function calls.
-- [ ] B: link PIC units and wrappers into a shared library with a restricted
+- [x] B: link PIC units and wrappers into a shared library with a restricted
   export list, using the host's VM and rejecting failed builds.
-- [ ] Coordinator: drive generation, verify header and library agreement,
+- [x] Coordinator: drive generation, verify header and library agreement,
   direct linking, dynamic loading, failure paths, ownership and GC.
 
-### Phase 16.8 — native compiler self-specialisation using these capabilities (planned)
+  AI-authored branches `wpo/p167-abi` (`../bender-wpo-p167-abi`,
+  `6ebbc05e4`) and `wpo/p167-shared` (`../bender-wpo-p167-shared`,
+  `d56258f95`), base `f66bec7fa`, clean at handoff. Independent ABI suite
+  passed 75 checks. `make test-wpo-shared NATIVE_TEST_RUNTIME=` passed with
+  the existing default build, including direct linking and `dlopen`, ABI
+  mismatch and foreign-handle rejection, and GC verification. Negative
+  compile/link cases deliberately print errors. Linux remains unverified.
+  Rerun `make test-wpo-shared` with `/usr/bin/cc`, `/usr/bin/nm` and C++11.
+  Example: `build/bender tools/wpo/unit-library.ben test/fixtures/wpo-units/manifest.ben demo build/demo-api build`.
+  Use a new destination. The host exports Bender symbols (`-rdynamic`),
+  initializes the VM and passes its exact build config. Close live handles
+  before VM teardown. The generated header uses boxed Bender values.
+
+### Phase 16.8 — native compiler self-specialisation using these capabilities (active)
 
 AI-authored bootstrap proposal under user direction. Preserve Stage 1 as
 the reference and qualify Stage 2 before changing defaults.

@@ -21,6 +21,24 @@ WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tie
 WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben
 WPO_TOOLS+=tools/wpo/unit-runtime.h tools/wpo/unit-runtime.c
 WPO_TOOLS+=tools/wpo/unit-objects.ben tools/wpo/unit-archive.ben tools/wpo/unit-static.ben
+WPO_TOOLS+=tools/wpo/unit-abi.ben tools/wpo/unit-shared.ben tools/wpo/unit-library.ben
+
+WPO_UNIT_SUFFIX=$(if $(filter Darwin,$(UNAME)),dylib,so)
+.PHONY: test-wpo-shared
+test-wpo-shared: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) test/wpo-unit-shared.ben
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/unit-library.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	$(BENDER_TARGET) tools/wpo/unit-library.ben test/fixtures/wpo-units/manifest.ben demo "$$root/api" build; \
+	$(BENDER_TARGET) tools/wpo/unit-library.ben test/fixtures/wpo-units/manifest.ben demo "$$root/other" build; \
+	lib="$$root/api/libdemo.$(WPO_UNIT_SUFFIX)"; \
+	for mode in linked dynamic; do \
+	  if [ "$$mode" = linked ]; then arg="$$lib"; else arg=-DLOAD_AT_RUNTIME; fi; \
+	  $(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -I"$$root/api" $(LDFLAGS) test/c/test-wpo-shared.c "$$arg" $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$root/$$mode"; \
+	  BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 "$$root/$$mode" "$$lib" "$$root/other/libdemo.$(WPO_UNIT_SUFFIX)" >"$$root/actual"; \
+	  diff -u test/fixtures/wpo-units/expected.txt "$$root/actual"; \
+	  echo "unit ABI: $$mode calls, version and foreign handle checks passed"; \
+	done
 
 .PHONY: test-wpo-static
 test-wpo-static: $(NATIVE_TEST_RUNTIME)
