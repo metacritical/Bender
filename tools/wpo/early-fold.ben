@@ -1,0 +1,159 @@
+# AI-authored shadow rewrites. No VM instructions or compiler state are edited.
+(import ./early-verify :as verifier)
+(import ./early-inference :as inference)
+
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- block-fields {:id true :succ true})
+(def- row-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true
+   :preds true :index true :name true :binding true :literal true
+   :owner-path true :child-path true :inline-path true :inline-id true :call-site true})
+(def- operations {:add true :sub true :mul true :div true :lt true :eq true :move true})
+(def- control {:branch true :jump true :return true})
+
+(defn- known-fields? [row allowed]
+  (all allowed (keys row)))
+
+(defn- modeled? [graph]
+  # The verifier allows extension metadata and implicit transfers. Unknown
+  # fields may describe exceptional edges or non-operand references to IDs.
+  # The rewrite only knows how to renumber explicit SSA operand references.
+  (and (known-fields? graph graph-fields)
+       (all |(known-fields? $ block-fields) (graph :blocks))
+       (all |(known-fields? $ row-fields) (graph :values))
+       (let [ends (array/new-filled (length (graph :blocks)) false)]
+         (each row (graph :values)
+           (when (control (row :op)) (put ends (row :block) true)))
+         (all identity ends))))
+
+(defn- small-integer? [x]
+  (and (number? x) (<= -67108864 x 67108864) (= x (math/floor x))))
+
+(defn- numeric-result [op x y]
+  # With |operand| <= 2^26 the integer sum, difference, and product are
+  # exact doubles in every rounding mode. Division must also be exact.
+  # Avoid zero arithmetic and cancellation: the sign can depend on FP
+  # mode, and division by zero is exceptional. No operations on NaNs,
+  # infinities, subnormals, or inexact results are removed.
+  (when (and (small-integer? x) (small-integer? y))
+    (cond
+      (= :lt op) (< x y)
+      (= :eq op) (= x y)
+      (and (not= x 0) (not= y 0))
+      (case op
+        :add (unless (= x (- y)) (+ x y))
+        :sub (unless (= x y) (- x y))
+        :mul (* x y)
+        :div (when (= 0 (% x y)) (/ x y))))))
+
+(defn- local-result [row known]
+  (def op (row :op))
+  (def args (row :args))
+  (cond
+    (and (index-of op [:bind :read :move]) (= 1 (length args))) (known (args 0))
+    (operations op) (numeric-result op (known (args 0)) (known (args 1)))))
+
+(defn- local-literals [rows uses]
+  # Only literal leaves seed facts. In particular, Phase 12's call-joined
+  # parameters and resolved call results are not proofs inside a generic body.
+  (def known (array/new-filled (length rows) nil))
+  (def pending @[])
+  (eachp [id row] rows
+    (when (= :const (row :op))
+      (def literal (row :literal))
+      (when (or (number? literal) (boolean? literal))
+        (put known id literal)
+        (array/push pending id))))
+  (while (not (empty? pending))
+    (each link (uses (array/pop pending))
+      (def user (link :value))
+      (when (nil? (known user))
+        (def literal (local-result (rows user) known))
+        (unless (nil? literal)
+          (put known user literal)
+          (array/push pending user)))))
+  known)
+
+(defn- lexical? [row]
+  (or (row :binding) (row :name)))
+
+(defn- discardable? [row visibility]
+  (and (= :local (visibility :escape)) (false? (visibility :materialize))
+       (not (or (lexical? row) (row :inline-path) (row :inline-id) (row :call-site)))
+       (or (= :move (row :op))
+           (and (= :const (row :op))
+                (let [literal (row :literal)]
+                  (or (number? literal) (boolean? literal) (keyword? literal)
+                      (= :nil (row :type))))))))
+
+(defn- live-values [path rows visibility]
+  (def live (array/new-filled (length rows) false))
+  (def pending @[])
+  (defn mark [id]
+    (unless (live id)
+      (put live id true)
+      (array/push pending id)))
+  (eachp [id row] rows
+    (unless (discardable? row (visibility [path id]))
+      (mark id)))
+  (while (not (empty? pending))
+    (each operand ((rows (array/pop pending)) :args) (mark operand)))
+  live)
+
+(defn- rewrite-graph [graph visibility]
+  (def verified (verifier/verify graph))
+  (unless (verified :ok) (error (verified :reason)))
+  (def rows (graph :values))
+  (def known (local-literals rows (verified :uses)))
+  (def rewritten
+    (map (fn [row]
+           (def literal (known (row :id)))
+           (if (and (operations (row :op)) (not (lexical? row)) (not (nil? literal)))
+             (assoc row :op :const :literal literal :args [])
+             row))
+         rows))
+  (def live (live-values (graph :path) rewritten visibility))
+  (def ids (array/new-filled (length rows) nil))
+  (var next-id 0)
+  (eachp [id _] rows
+    (when (live id)
+      (put ids id next-id)
+      (++ next-id)))
+  (var folded 0)
+  (def survivors (array/new next-id))
+  (eachp [id row] rewritten
+    (when (live id)
+      (when (not= (row :op) ((rows id) :op)) (++ folded))
+      (array/push survivors
+        (assoc row :id (ids id) :args (tuple #@(map ids (row :args)))))))
+  (def removed (- (length rows) next-id))
+  [(if (> (+ folded removed) 0) (assoc graph :values (tuple #@survivors)) graph)
+   folded removed])
+
+(defn- rewrite-batch [batch solution]
+  (unless (and (indexed? batch) (<= 1 (length batch) 1024)) (error :batch-size))
+  (unless (and (solution :ok) (dictionary? (solution :values))) (error :inference-input))
+  (def output (array/new (length batch)))
+  (var folded 0)
+  (var removed 0)
+  (each graph batch
+    (if (or (graph :refusal) (not (modeled? graph)))
+      (array/push output graph)
+      (do
+        (def [copy replacements dead] (rewrite-graph graph (solution :values)))
+        (array/push output copy)
+        (+= folded replacements)
+        (+= removed dead))))
+  # Inference verifies every supported graph and solves again on the new IDs.
+  (def fresh (inference/analyze output))
+  (unless (fresh :ok) (error (fresh :reason)))
+  {:ok true :batch output :folded folded :removed removed})
+
+(defn rewrite
+  `Rewrite a verified sink with its fresh early-inference/analyze result.
+  Visibility is only a veto for elimination; literal proofs are graph-local.
+  Counts refer to surviving folds and eliminated rows. Inline provenance
+  continues to identify the original call sites after dense SSA ID remapping.`
+  [batch solution]
+  (try (rewrite-batch batch solution)
+    ([reason] {:ok false :reason (if (keyword? reason) reason :fold-input)})))
