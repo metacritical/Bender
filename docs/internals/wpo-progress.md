@@ -124,14 +124,19 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - [x] C: `../bender-wpo-p7-parity`, `wpo/p7-parity` `901572e3e` → `3ab0aab5e`, clean and fast-forwarded after independent rerun. On a native-executor host with a C compiler, run `make test-wpo-aggregate-parity`. Six combinations passed for objects and distinct tree nodes, including GC and forced fallback. The worker's optional full run timed out during C compilation. Repeat with scalar replacement and run the complete suite before closing Phase 7.
 - [x] Coordinator: `240d774e2` passed build, installed tools with scalar replacement off and on, Meson manifest, allocation counts, aggregate/unboxed/closure parity, 542 golden cases against `901572e3e`, upstream compatibility, 289 test files and 48 examples.
 
-## Phase 8 — profile-guided specialization budgets (active)
+## Phase 8 — profile-guided specialization budgets (complete)
 
 - [x] A: `../bender-wpo-p8-budget`, `wpo/p8-budget` `80e6eb1e7` → `6bca5ba47`, clean and merged after 99/99 independent assertions. Integrated `BENDER_WPO_PGO=1 BENDER_WPO_SCALAR=1 BENDER_WPO_BUDGET=1` with `--no-auto-pgo` selected ID 1 over ID 2 in the cycle fixture and returned `2409 5925`. Counts only rank verified candidates. Default budget 64, hard cap 256; skip scalar selection above 16,384 definitions.
 - [x] B: `../bender-wpo-p8-feedback`, `wpo/p8-feedback` `80e6eb1e7` → `bd1800db0`, clean and merged after `make test-wpo-feedback`. Newest compatible build epoch supplies call counts. Opaque dependencies force static ranking; see [feedback limitations](pgo-auto.md).
 - [x] C: `../bender-wpo-p8-cycle`, `wpo/p8-cycle` `80e6eb1e7` → `beca75d99` reproduced the missing budget on the base. Coordinator integrated `0976ab96a` on `wpo/p8-cycle-epoch`, updated the test for stable output paths and per-build counts, then fast-forwarded `a5757e294`. `make test-wpo-pgo-cycle` (native host, C compiler, Python 3) verified tuple → array (1,000 vs 7 calls) → tuple (4,000 vs 11), generated registration, native operations, reversed inputs, forced fallback, stale rejection and disabled reuse.
-- [ ] Coordinator: connect validated evidence to candidate selection, review scope and tests, require end-to-end redirection and full correctness gates before Phase 8.5.
+- [x] Coordinator: integrated `a5757e294` passed the successive selection and feedback checks, installed AOT with both switches off and on, Meson manifest, scalar/aggregate parity, upstream compatibility, 542 golden cases against `80e6eb1e7`, 292 test files and 48 examples.
 
-## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
+## Phase 8.5 — compiler profiling and scalability (active)
+
+Work in order: A instruments the callgraph driver, B builds the scaling
+fixture, C evaluates independent native C compilation jobs. The coordinator
+owns the end-to-end driver, Trinexraft reproduction and integration. Use
+the measurements to assign the targeted optimization before closing this phase.
 
 AI-authored plan requested by the user. Trinexraft's `./run.sh build`
 with `BENDER_NO_PROFILE=1` and compiler `60c75ee09` took 1,585.70 s wall,
