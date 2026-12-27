@@ -613,15 +613,31 @@ AI-authored implementation tasks, still shadow-only:
 AI-authored task split. Transform copies of verified SSA; keep the reference
 bytecode executable. No production substitution before lowering qualification.
 
-- [ ] A: inline selected direct lexical calls to bounded pure leaves, with
+- [x] A: inline selected direct lexical calls to bounded pure leaves, with
   distinct call-site contexts, provenance and refusal of dynamic targets.
-- [ ] B: propagate proven constants and remove dead pure values while
+- [x] B: propagate proven constants and remove dead pure values while
   retaining effects, captures, exceptional paths and source anchors.
-- [ ] C: capture and scalar-replace a bounded local immutable pair read;
+- [x] C: capture and scalar-replace a bounded local immutable pair read;
   preserve evaluation, identity and recovery metadata. Refuse opaque uses.
-- [ ] Coordinator: rank proven candidates under a hard budget, bind counts
+- [x] Coordinator: rank proven candidates under a hard budget, bind counts
   to current inputs, reverify and reinfer between passes, and compare shadow
   execution with the VM. Report work, graph growth and storage limits.
+  AI-authored worker branches `wpo/p13-inline` (`b7cfe92ab`), `wpo/p13-fold`
+  (`06e6b2c8b`) and `wpo/p13-pair` (`a58a02651322`) started at `00edde246`
+  in `../bender-wpo-p13-{inline,fold,pair}`. Independent GC-verified reruns
+  passed 70, 87 and 54 assertions respectively. At `abd480124` the pipeline
+  runs pair replacement last so recovery operands index the final graph.
+  The combined suite passed 24 assertions using the pair worker binary.
+
+  For the two square calls in `test/suite-wpo-early-optimize.ben`, budgets
+  0/1/2 grew 17 initial rows to 17/23/29 after inlining and 17/22/27 after
+  folding. Summed inference work was 147/149/139 units. One macOS
+  `/usr/bin/time -l` process running all three budgets with the pair worker
+  binary peaked at 17,629,184 bytes RSS including startup and imports.
+  These are shadow graph sizes; executable code remains unchanged.
+  Limits: 256 selected sites, 32 rows per leaf, 1,024 added rows and
+  32,768 batch rows. Reuse requires the caller's complete input key;
+  the test supplies counts explicitly. No production SSA profiler runs.
 - [ ] Independently review worker changes and run integrated regression,
   installed AOT, golden, GC, fallback and compatibility checks.
 
