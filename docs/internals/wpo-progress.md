@@ -524,6 +524,7 @@ use the seal. Keep the default build and all unrelated guards unchanged.
 14. SSA-to-bytecode lowering.
 15. Direct SSA-to-portable-C lowering.
 16. Shared SSA infrastructure for JIT and AOT.
+    - **Phase 16.5 (proposed):** evaluate native specialization of Bender's own optimizer before opening Phases 17–22.
 
 For each phase expand its task tree before implementation. Apply sections 14–16 throughout. Require positive optimization evidence, fallback and differential tests, disabled-mode identity and full integration tests. Record refusal or blockers explicitly; a diagnostic alone cannot qualify an optimization.
 
@@ -584,6 +585,39 @@ AI-authored task split. Shadow mode only: no code generation decisions.
 
 - [ ] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
 - [ ] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
+
+### Phase 16.5 — native specialization of the optimizer (proposed)
+
+AI-authored proposal under user direction. After Phase 16, decide whether to
+develop this before starting Phase 17. Record the decision and evidence here.
+This review does not block Phase 16 integration or its final benchmark.
+
+The bootstrap interpreter runs `src/boot/boot.ben` to embed a serialized core
+environment in `build/c/bender.c`. Compiling that C embeds the bytecode.
+The AOT driver separately loads `tools/callgraph.ben` through `aot-run-tool`
+and `dofile`. Emitting native C for an application does not specialize the
+analysis functions that produced it.
+
+- [ ] Use Phase 8.5 evidence to select a hot graph traversal or inference
+  routine. Distinguish VM dispatch from allocation, formatting, native
+  primitives and repeated analysis before expanding to other passes.
+- [ ] Preserve the current clean bootstrap as Stage 1. Use that compiler to
+  emit portable C for selected optimizer functions, then build linkable
+  objects or a static archive without a second `main`. Link these into one
+  Stage 2 `bender` executable sharing the runtime and GC. Keep this opt-in
+  and ensure Stage 1 never depends on Stage 2.
+- [ ] Embed the selected tools' bytecode and dependencies for fallback.
+  Register executors against restored functions after checking code identity,
+  captures and runtime ABI. Exercise stale objects, registration refusal and
+  disabled mode. Preserve fresh tool environments and argument handling.
+- [ ] Prove native execution with counters. Compare Stage 1 and Stage 2
+  analysis decisions, diagnostics, generated code and program behavior on
+  identical inputs. Test clean builds without an installed Bender and run
+  the bundled passes without external tool sources.
+- [ ] At the authorized final comparison, report optimizer and end-to-end
+  compile times separately, peak memory, binary size and extra bootstrap
+  cost. Require reproducible gains and semantic parity before enabling by
+  default. Record a deferral if the evidence favors algorithmic work.
 
 ## Phases 17–22 — optional future expansions (deferred)
 
