@@ -214,6 +214,7 @@ BENDERC_PRIVATE int benderc_selftail_try(BenderFopts opts, BenderSlot *slots, Be
     dest.envindex = -1;
     dest.flags = BENDER_SLOTTYPE_ANY;
     dest.constant = bender_wrap_nil();
+    dest.ssa_value = 0;
     for (int32_t i = 0; i < arity; i++) {
         src[i] = slots[i];
         istemp[i] = 0;

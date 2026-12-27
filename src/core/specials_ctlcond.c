@@ -263,6 +263,10 @@ static int cj_leaf(BenderCompiler *c, Bender x, BendercCondKind kind, int want, 
     BenderSourceMapping m = c->current_mapping;
     c->current_mapping = jumpmap;
     uint8_t op = benderc_cond_false_jump(want ? kind : benderc_negate_cond(kind));
+    if (c->ssa_sink) {
+        j->ssa_condition = s.ssa_value;
+        j->ssa_false_jump = op;
+    }
     bender_v_push(j->away, benderc_emit_si(c, op, s, 0, 0));
     c->current_mapping = m;
     return BENDERC_CJ_DYN;
@@ -289,7 +293,7 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
      * does), unless it is the value of a dropped binding (amap). */
     int a_full = !bender_checktype(amap, BENDER_TUPLE);
     BenderScope ifscope, tempscope;
-    BendercJumps ja = {NULL, NULL};
+    BendercJumps ja = {0};
     int r, ra, tb = 1, tc = 0, rb, rc;
     const uint8_t *sym = cj_tested_symbol(a);
     benderc_scope(&ifscope, c, 0, "if");
@@ -489,8 +493,10 @@ static int cj_form(BenderCompiler *c, Bender form, int want, BendercJumps *j, in
     const Bender *tup = spec ? bender_unwrap_tuple(x) : NULL;
     int32_t argn = spec ? bender_tuple_length(tup) - 1 : 0;
     if (spec && spec->compile == benderc_if && argn >= 2 && argn <= 3) {
+        if (c->ssa_sink) benderc_ssa_refuse(c, "control-condition");
         r = cj_if(c, tup[1], tup[2], argn == 3 ? tup[3] : bender_wrap_nil(), want, j, 0, bender_wrap_nil());
     } else if (spec && spec->compile == benderc_do) {
+        if (c->ssa_sink) benderc_ssa_refuse(c, "control-condition");
         r = cj_do(c, argn, tup + 1, want, j);
     } else {
         /* benderc_value re-expands nothing (x is expanded) and sets the

@@ -120,10 +120,12 @@ BENDERC_PRIVATE BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bend
             benderc_throwaway(bodyopts, falsebody);
         }
         benderc_popscope(c);
+        target.ssa_value = right.ssa_value;
         return target;
     }
 
     /* Compile jump to right */
+    int32_t ssa_right = c->ssa_sink ? benderc_ssa_branch(c, cond.ssa_value, ifnjmp) : -1;
     labeljr = benderc_emit_si(c, ifnjmp, cond, 0, 0);
 
     /* Condition left body */
@@ -133,6 +135,7 @@ BENDERC_PRIVATE BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bend
     benderc_popscope(c);
 
     /* Compile jump to done */
+    int32_t ssa_left = c->ssa_sink ? benderc_ssa_else(c, ssa_right) : -1;
     labeljd = bender_v_count(c->buffer);
     if (!tail && !(drop && bender_checktype(falsebody, BENDER_NIL))) benderc_emit(c, JOP_JUMP);
 
@@ -142,6 +145,7 @@ BENDERC_PRIVATE BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bend
     right = benderc_value(bodyopts, falsebody);
     if (!drop && !tail) benderc_copy(c, target, right);
     benderc_popscope(c);
+    if (c->ssa_sink) target.ssa_value = benderc_ssa_join(c, ssa_left, left.ssa_value, right.ssa_value);
 
     /* Pop main scope */
     benderc_popscope(c);
@@ -389,6 +393,7 @@ BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const B
         if (c->mapbuffer) bender_v__cnt(c->mapbuffer) = labelwt;
 
         benderc_scope(&tempscope, c, BENDER_SCOPE_FUNCTION, "while-iife");
+        if (c->ssa_sink) benderc_ssa_refuse(c, "loop");
 
         /* Recompile in the function scope */
         cond = benderc_value(subopts, condform);

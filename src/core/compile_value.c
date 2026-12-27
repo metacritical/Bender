@@ -178,6 +178,7 @@ static BenderSlot benderc_tuple_scratch(BenderFopts opts, Bender x) {
     scratch_slot.envindex = -1;
     scratch_slot.flags = 0;
     scratch_slot.index = scratch;
+    scratch_slot.ssa_value = 0;
     /* The two-slot emitter keeps the near/far destination rules in one
      * place: a destination above 255 goes through a near temporary and
      * is moved back, while the scratch operand uses the full 16-bit E
@@ -355,7 +356,15 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
     /* Special forms */
     if (spec) {
         const Bender *tup = bender_unwrap_tuple(x);
+        if (c->ssa_sink && spec->compile != benderc_if && spec->compile != benderc_do &&
+                spec->compile != benderc_upscope && spec->compile != benderc_def &&
+                spec->compile != benderc_fn && spec->compile != benderc_quote)
+            benderc_ssa_refuse(c, "special-form");
         ret = spec->compile(opts, bender_tuple_length(tup) - 1, tup + 1);
+        if (c->ssa_sink && c->result.status == BENDER_COMPILE_OK &&
+                (spec->compile == benderc_quote || (bender_tuple_length(tup) == 1 &&
+                 (spec->compile == benderc_do || spec->compile == benderc_upscope))))
+            ret.ssa_value = benderc_ssa_constant(c, ret.constant, NULL);
     } else {
         switch (bender_type(x)) {
             case BENDER_TUPLE: {
@@ -365,7 +374,9 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                 if (bender_tuple_length(tup) == 0) {
                     ret = benderc_cslot(bender_wrap_tuple(bender_tuple_n(NULL, 0)));
                     benderc_pin(c, ret.constant);
+                    if (c->ssa_sink) ret.ssa_value = benderc_ssa_constant(c, ret.constant, NULL);
                 } else if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) { /* [] tuples are not function call */
+                    if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                     ret = benderc_tuple(opts, x);
                 } else {
                     /* Function calls. Alias calls can reuse scratch
@@ -378,6 +389,7 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                                       benderc_toslots_alias(c, tup + 1, bender_tuple_length(tup) - 1, alias),
                                       head,
                                       tup);
+                    if (c->ssa_sink && !ret.ssa_value) benderc_ssa_refuse(c, "call");
                     benderc_freeslot(c, head);
                 }
                 ret.flags &= ~BENDER_SLOT_SPLICED;
@@ -388,20 +400,27 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                 ret = benderc_resolve(c, bender_unwrap_symbol(x), BENDERC_WPO_READ);
                 break;
             case BENDER_ARRAY:
+                if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                 ret = benderc_array(opts, x);
                 break;
             case BENDER_STRUCT:
+                if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                 ret = benderc_tablector(opts, x, JOP_MAKE_STRUCT);
                 break;
             case BENDER_TABLE:
+                if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                 ret = benderc_tablector(opts, x, JOP_MAKE_TABLE);
                 break;
             case BENDER_BUFFER:
+                if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                 ret = benderc_bufferctor(opts, x);
                 break;
-            default:
+            default: {
+                int32_t value = c->ssa_sink ? benderc_ssa_constant(c, x, NULL) : 0;
                 ret = benderc_cslot(x);
+                ret.ssa_value = value;
                 break;
+            }
         }
     }
 
@@ -410,8 +429,10 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
     if (opts.flags & BENDER_FOPTS_TAIL)
         ret = benderc_return(c, ret);
     if (opts.flags & BENDER_FOPTS_HINT) {
+        int32_t value = ret.ssa_value;
         benderc_copy(c, opts.hint, ret);
         ret = opts.hint;
+        ret.ssa_value = value;
     }
     c->current_mapping = last_mapping;
     c->recursion_guard++;

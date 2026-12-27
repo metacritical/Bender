@@ -141,6 +141,8 @@ static void bn_compiler(BNWalk *w, BenderCompiler *c) {
     bn_add(w, c->env, BENDER_TABLE, 0, "compiler env");
     bn_add(w, c->lints, BENDER_ARRAY, 0, "compiler lints");
     bn_add(w, c->result.funcdef, BN_DEF, 0, "compiler result");
+    for (int32_t i = 0; i < bender_v_count(c->ssa_defs); i++)
+        bn_add(w, c->ssa_defs[i], BN_DEF, 0, "semantic SSA child");
     for (int32_t i = 0; i < bender_v_count(c->numeric_hints); i++) {
         bn_value(w, c->numeric_hints[i].hint, "numeric hint");
         bn_add(w, c->numeric_hints[i].child, BN_DEF, 0, "numeric child");

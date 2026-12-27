@@ -213,6 +213,7 @@ BenderFuncDef *benderc_pop_funcdef(BenderCompiler *c, BenderString name) {
     if (def->symbolmap_length) def->flags |= BENDER_FUNCDEF_FLAG_HASSYMBOLMAP;
 
     /* Pop the scope */
+    if (c->ssa_sink) benderc_ssa_finish(c, def);
     benderc_popscope(c);
 
     /* Add a name _before_ optimization for debugging */

@@ -212,6 +212,9 @@ SlotHeadPair *dohead_destructure(BenderCompiler *c, SlotHeadPair *into, BenderFo
 
 /* Def or var a symbol in a local scope */
 static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, BenderSlot ret, uint32_t def_flags) {
+    int32_t ssa_value = 0, ssa_binding = 0;
+    if (c->ssa_sink && !(flags & BENDER_SLOT_MUTABLE))
+        ssa_value = benderc_ssa_name(c, head, -1, ret.ssa_value, &ssa_binding);
     int isUnnamedRegister = !(ret.flags & BENDER_SLOT_NAMED) &&
                             ret.index > 0 &&
                             ret.envindex >= 0;
@@ -244,7 +247,8 @@ static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, Bend
     if (c->scope->flags & BENDER_SCOPE_TOP) {
         def_flags |= BENDER_DEFFLAG_NO_UNUSED;
     }
-    benderc_nameslot(c, head, ret, def_flags);
+    ret.ssa_value = ssa_value;
+    benderc_nameslot(c, head, ret, def_flags, ssa_binding);
     if (coalesced) {
         /* benderc_nameslot dates the binding from the last emitted
          * instruction, which here is the producer itself (the call that
@@ -508,6 +512,10 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
     BenderTable *attr_table = handleattr(c, "def", argn, argv);
     if (c->result.status == BENDER_COMPILE_ERROR) {
         return benderc_cslot(bender_wrap_nil());
+    }
+    if (c->ssa_sink) {
+        if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "global-definition");
+        else if (!bender_checktype(argv[0], BENDER_SYMBOL)) benderc_ssa_refuse(c, "destructuring");
     }
     check_metadata_lint(c, attr_table);
     /* The expanded binding metadata is authoritative. Only a direct named

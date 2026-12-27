@@ -100,6 +100,7 @@ typedef struct BenderRetainedDef BenderRetainedDef;
 typedef struct BenderNumericHint BenderNumericHint;
 typedef struct BenderWpoBinding BenderWpoBinding;
 typedef struct BenderWpoFunction BenderWpoFunction;
+typedef struct BenderSsaFunction BenderSsaFunction;
 
 typedef enum {
     BENDERC_WPO_BIND,
@@ -139,6 +140,7 @@ struct BenderSlot {
     int32_t index;
     int32_t envindex; /* -1 is local, positive number is an upvalue */
     uint32_t flags;
+    int32_t ssa_value; /* Shadow value handle (0 = none), unrelated to index. */
 };
 
 #define BENDER_SCOPE_FUNCTION 1
@@ -159,6 +161,7 @@ typedef struct SymPair {
     uint32_t death_pc;
     int declared; /* AI-authored: a var made by `declare`, not yet filled */
     int32_t wpo_binding; /* Index of the diagnostic declaration, or -1. */
+    int32_t ssa_binding; /* Shadow declaration handle (0 = none). */
 } SymPair;
 
 typedef struct BenderEnvRef {
@@ -202,6 +205,7 @@ struct BenderScope {
     uint32_t wpo_scope_id;
     int32_t wpo_function;
     int32_t wpo_record_start;
+    int32_t ssa_function; /* Shadow graph index, or -1 in discarded code. */
 
     /* AI-authored self tail jumps (compile_selftail.c): the fn's self slot
      * (-1 when not eligible), its fixed arity and the loop header pc. */
@@ -255,6 +259,12 @@ struct BenderCompiler {
     BenderWpoBinding *wpo_records;
     BenderWpoFunction *wpo_functions;
     uint32_t wpo_next_scope_id;
+    BenderArray *ssa_sink;
+    BenderSsaFunction *ssa_functions;
+    BenderFuncDef **ssa_defs; /* Traced identities for matching the final tree. */
+    int32_t ssa_next_binding;
+    int32_t ssa_value_count;
+    int ssa_function_limit;
 
     /* Cached version of (dyn *redef*) and (dyn *optimize*) */
     int is_redef;
@@ -329,7 +339,7 @@ const BenderSpecial *benderc_special(const uint8_t *name);
 #define BENDER_DEFFLAG_DECLARED 4
 
 void benderc_freeslot(BenderCompiler *c, BenderSlot s);
-void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint32_t flags);
+void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint32_t flags, int32_t ssa_binding);
 BenderSlot benderc_farslot(BenderCompiler *c);
 
 /* Throw away some code after checking that it is well formed. */

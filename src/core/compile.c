@@ -94,7 +94,7 @@ void benderc_freeslot(BenderCompiler *c, BenderSlot s) {
 }
 
 /* Add a slot to a scope with a symbol associated with it (def or var). */
-void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint32_t flags) {
+void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint32_t flags, int32_t ssa_binding) {
     if (!(flags & BENDER_DEFFLAG_NO_SHADOWCHECK)) {
         if (sym[0] != '_') {
             switch (benderc_shadowcheck(c, sym)) {
@@ -131,6 +131,7 @@ void benderc_nameslot(BenderCompiler *c, const uint8_t *sym, BenderSlot s, uint3
     sp.birth_pc = cnt ? cnt - 1 : 0;
     sp.death_pc = UINT32_MAX;
     sp.wpo_binding = -1;
+    sp.ssa_binding = ssa_binding;
     bender_v_push(c->scope->syms, sp);
     if (c->wpo_bindings)
         benderc_wpo_record(c, &bender_v_last(c->scope->syms), BENDERC_WPO_BIND);
@@ -143,6 +144,7 @@ BenderSlot benderc_cslot(Bender x) {
     ret.index = -1;
     ret.constant = x;
     ret.envindex = -1;
+    ret.ssa_value = 0;
     return ret;
 }
 
@@ -153,6 +155,7 @@ BenderSlot benderc_farslot(BenderCompiler *c) {
     ret.index = benderc_allocfar(c);
     ret.constant = bender_wrap_nil();
     ret.envindex = -1;
+    ret.ssa_value = 0;
     return ret;
 }
 
@@ -171,6 +174,7 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
     scope.wpo_scope_id = 0;
     scope.wpo_function = -1;
     scope.wpo_record_start = 0;
+    scope.ssa_function = -1;
     scope.selftail_slot = -1;
     scope.selftail_arity = 0;
     scope.selftail_header = 0;
@@ -188,6 +192,7 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
     c->scope = s;
     *s = scope;
     if (c->wpo_bindings) benderc_wpo_enter_scope(c);
+    if (c->ssa_sink) benderc_ssa_enter(c);
 }
 
 /* Leave a scope. */
@@ -423,6 +428,12 @@ BenderSlot benderc_resolve(
         if (binding.deprecation != BENDER_BINDING_DEP_NONE) {
             benderc_lintf(c, depLevel, "%q is deprecated", bender_wrap_symbol(sym));
         }
+        if (c->ssa_sink && use == BENDERC_WPO_READ) {
+            if (binding.type == BENDER_BINDING_DEF || binding.type == BENDER_BINDING_MACRO)
+                ret.ssa_value = benderc_ssa_constant(c, binding.value, sym);
+            else
+                benderc_ssa_refuse(c, "dynamic-binding");
+        }
         return ret;
     }
 
@@ -431,6 +442,9 @@ found:
 
     if (c->wpo_bindings)
         benderc_wpo_record(c, pair, use);
+    if (c->ssa_sink && use == BENDERC_WPO_READ)
+        ret.ssa_value = benderc_ssa_read(c, pair, scope->ssa_function,
+                !!(pair->slot.flags & (BENDER_SLOT_MUTABLE | BENDER_SLOT_REF)));
 
     /* Constants can be returned immediately (they are stateless) */
     if (ret.flags & (BENDER_SLOT_CONSTANT | BENDER_SLOT_REF))
