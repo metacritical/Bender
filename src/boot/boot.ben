@@ -6363,7 +6363,8 @@
 # AI-authored outer stage totals include any nested callgraph measurements.
 (defn- aot-timing [path stage start]
   (when path
-    (spit path (string stage "\t" (- (os/clock :monotonic) start) "\t1\n") :ab)))
+    (try (spit path (string stage "\t" (- (os/clock :monotonic) start) "\t1\n") :ab)
+         ([_] nil))))
 
 (defn- aot-run-tool [tooldir name toolargs]
   (def toolpath (string tooldir "/" name))
