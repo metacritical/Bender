@@ -1,0 +1,24 @@
+# AI-authored Phase 16.5 manifest and symbol resolution tests.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/unit-graph :as graph)
+(start-suite)
+(def app '{:name app :source "app.ben" :imports [[math twice double]] :exports [start]})
+(def math-unit '{:name math :source "math.ben" :exports [inc twice]})
+(def manifest {:units [app math-unit] :entry '[app start]})
+(def result (graph/resolve manifest))
+(assert (result :ok) "forward dependency")
+(assert (= [0 0] (result :entry)) "explicit entry")
+(assert (= [[1 1]] (get-in result [:units 0 :edges])) "slot order")
+(assert (= (tuple 'double) (get-in result [:units 0 :aliases])) "local alias")
+(assert ((graph/resolve {:units [math-unit]}) :ok) "library without main")
+(each [input why]
+  [[{:units [app]} :missing-unit]
+   [{:units [app app]} :unit-name]
+   [(assoc manifest :entry '[app main]) :missing-export]
+   [(assoc manifest :entry false) :entry]
+   [{:units [(assoc app :imports '[[app start self]])]} :cycle]
+   [{:units [app (assoc math-unit :imports '[[app start run]])]} :cycle]
+   [{:units [math-unit (assoc app :imports '[[math inc x] [math twice x]])]} :duplicate-import]
+   [{:units [(assoc math-unit :exports '[x x])]} :exports]]
+  (assert (= why ((graph/resolve input) :reason)) (string why)))
+(end-suite)

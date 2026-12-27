@@ -1,0 +1,55 @@
+# AI-authored linker for explicitly named units. Manifest data is never eval'd.
+(defn- need [ok reason] (unless ok (error reason)))
+(defn- vector? [v] (tuple? v))
+(defn- fields [record allowed]
+  (need (and (struct? record) (all |(index-of $ allowed) (keys record))) :fields))
+
+(defn- resolve-graph [manifest]
+  (fields manifest [:units :entry])
+  (def units (manifest :units))
+  (need (and (vector? units) (<= 1 (length units) 256)) :units)
+  (def names @{})
+  (eachp [id unit] units
+    (fields unit [:name :source :imports :exports])
+    (def {:name name :source source :exports exports} unit)
+    (need (and (symbol? name) (nil? (names name))) :unit-name)
+    (need (and (string? source) (pos? (length source)) (nil? (string/find "\0" source))) :source)
+    (need (and (vector? exports) (<= (length exports) 256) (all symbol? exports)
+               (= (length exports) (length (distinct exports)))) :exports)
+    (put names name id))
+  (defn address [name member]
+    (def id (names name))
+    (need (not (nil? id)) :missing-unit)
+    (def slot (index-of member ((units id) :exports)))
+    (need (not (nil? slot)) :missing-export)
+    [id slot])
+  (def rows @[])
+  (each unit units
+    (def imports (get unit :imports []))
+    (need (and (vector? imports) (<= (length imports) 255)) :imports)
+    (def aliases @[])
+    (def edges @[])
+    (each item imports
+      (need (and (vector? item) (= 3 (length item)) (all symbol? item)) :import)
+      (def [name member alias] item)
+      (need (nil? (index-of alias aliases)) :duplicate-import)
+      (array/push aliases alias)
+      (array/push edges (address name member)))
+    (array/push rows (assoc unit :aliases (tuple #@aliases) :edges (tuple #@edges))))
+  # Reject cycles even in units not reachable from the requested entry.
+  (def marks @{})
+  (defn visit [id]
+    (need (not= :active (marks id)) :cycle)
+    (unless (marks id)
+      (put marks id :active)
+      (each [dependency _] ((rows id) :edges) (visit dependency))
+      (put marks id :done)))
+  (for id 0 (length rows) (visit id))
+  (def entry (manifest :entry))
+  (when (not (nil? entry))
+    (need (and (vector? entry) (= 2 (length entry)) (all symbol? entry)) :entry))
+  {:ok true :units (tuple #@rows) :entry (when entry (address #@entry))})
+
+(defn resolve [manifest]
+  (try (resolve-graph manifest)
+    ([why] {:ok false :reason (if (keyword? why) why :manifest)})))
