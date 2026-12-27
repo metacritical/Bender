@@ -78,6 +78,42 @@ are authorized by this plan. A future relaxed numeric or cooperative scheduling
 experiment requires a separate user decision, documented semantics and separate
 results. Never score a relaxed result as strict parity.
 
+### Sealed reduction experiment
+
+The AI-authored Phase 10 prototype accepts one standalone module with
+stock core bindings, no imports and no external entry points. Use a native
+build with a host C compiler. From the checkout:
+
+```sh
+make all
+./build/bender --aot test/fixtures/wpo-sealed-guard.ben --native --no-auto-pgo --closed-world -o build/sealed
+./build/sealed
+make test-wpo-sealed-aot
+./build/bender test/suite-wpo-seal.ben
+./build/bender test/suite-wpo-sealed-guard.ben
+```
+
+The last suite compiles a C probe on macOS and Linux. It instruments the
+specific comparison guard and exercises an interrupt and an invalid resume.
+The CLI regression checks that the same guard disappears in the emitted C
+and that both ordinary and sealed images execute the native function.
+
+The source verifier admits numeric leaves, single-accumulator reductions,
+binary arithmetic, conditionals with both branches checked, direct calls to
+earlier leaves and optional trailing prints. It rejects unrecognized forms
+before evaluation. Analysis and image generation read one immutable snapshot.
+The emitter matches each binding by source, unique name and arity. Only a
+boxed reduction with a separate bytecode proof can omit the loop counter's
+number check: initialization must establish a nonnegative number, and the
+only other write must add a positive immediate in place. Resumption after
+initialization checks the invariant or returns to the VM at the incoming PC.
+The external limit retains its guard. A valid seal can yield no optimization.
+
+The source seal selects candidates. The proof is local and does not establish
+that arbitrary cross-module assumptions are safe. The prototype excludes
+incremental reuse, partitioning and PGO. It provides no sandbox for untrusted
+code and makes no elapsed-time claim.
+
 ## Measurement gate
 
 Use isolated, alternating runs with identical inputs and validated outputs;

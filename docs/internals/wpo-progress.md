@@ -483,9 +483,17 @@ use the seal. Keep the default build and all unrelated guards unchanged.
   `make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=d61764584` passed 542
   cases after removing a gensym-consuming macro from source selection.
   The manifest alone cannot authorize guard removal.
-- [ ] B: identify one redundant hot guard in emitted portable C. Require
+- [x] B: identify one redundant hot guard in emitted portable C. Require
   independent bytecode evidence for the precise operation, preserve recovery
   PCs and test an ordinary guarded path alongside the sealed path.
+  AI-authored `wpo/p10-guard` in `../bender-wpo-p10-guard` at `b436d833b`
+  (base `d61764584`, clean handoff) passed 38/38 assertions independently.
+  The instrumented boxed executor ran the slot 3 number check at PC 2
+  1,001 times ordinarily and zero times sealed, including interrupt/resume.
+  The integrated CLI resolved actual IDs and retained the external limit
+  guard. Both modes executed 10,004 native operations and returned 500000.
+  `test/suite-wpo-seal.ben` passed 77 assertions including branch validation
+  and source identity. See [the experiment](wpo-stalin.md#sealed-reduction-experiment).
 - [ ] Coordinator: bind source and bytecode checks to the actual emission,
   reject unverifiable requests, install tools, and isolate cache decisions.
   Exercise positive native work, guard counts, forced fallback, mutation and
