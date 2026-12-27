@@ -563,8 +563,13 @@
   # AI-authored Phase 7B: reserve proven entry-only scalar descriptors.
   (def scalar-ids
     (if (if full-tier (= "1" (os/getenv "BENDER_WPO_SCALAR")) false)
-      ((((array-region-module "native-aggregate-scalar.ben") 'emit) :value)
-        cout defs light-taken loop-executor/primitive-constant?)
+      (do
+        (def emit-scalar (((array-region-module "native-aggregate-scalar.ben") 'emit) :value))
+        (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+          (emit-scalar cout defs light-taken loop-executor/primitive-constant?
+            ((((array-region-module "wpo/observations.ben") 'options) :value)
+              wpo-profile-file defs name-ids))
+          (emit-scalar cout defs light-taken loop-executor/primitive-constant?)))
       []))
   (def light-roots @{})
   (each id executors (put light-roots id true))

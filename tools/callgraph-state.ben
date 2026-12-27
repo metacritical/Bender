@@ -39,6 +39,7 @@
 (var dce-emit false)
 (var externs-file nil)
 (var profile-file nil)
+(var wpo-profile-file nil)
 # Step 13: int-overflow policy. wrap (default): kernels compute in
 # exact int widths with two's-complement wrap (shipped/harness builds
 # must pass -fwrapv: C signed overflow is otherwise UB). promote:

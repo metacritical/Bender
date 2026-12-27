@@ -631,6 +631,7 @@ install_data(
   'tools/wpo/effects.ben', 'tools/wpo/call-targets.ben', 'tools/wpo/summaries.ben',
   'tools/wpo/provenance.ben', 'tools/wpo/captures.ben', 'tools/wpo/cross-vector.ben',
   'tools/wpo/escape.ben',
+  'tools/wpo/observations.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
 install_data(
