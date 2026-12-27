@@ -271,6 +271,30 @@ For the exact rules in this version, see the
 [object planner](../tools/aot-compile-objects.ben) and
 [cache validator](../tools/aot-compile-cache.ben).
 
+### Trying SSA on a standalone function
+
+The experimental compiler tools can capture semantic SSA during compilation
+and compare it with the final bytecode. From a source checkout after `make all`:
+
+```sh
+./build/bender -e '(import ./tools/wpo/early-bytecode :as bc)
+  (def choice (bc/compile-form (parse "(fn [x y] (- x y))") "leaf.ben" :ssa))
+  (print (choice :mode))
+  (print ((bc/instantiate choice) 11 4))'
+```
+
+`ssa` means the compiler verified the function and assembled new bytecode.
+`reference` means it retained the original bytecode. Both paths return `7`.
+
+For a small subset of numeric functions, the AI-authored `early-plan` tool
+also produces portable C. Static builds and the experimental live compiler
+share the same source, dependency, guard and recovery information. A failed
+guard leaves the result untouched so the caller can start the original
+function with its boxed arguments. The live compiler can reuse entry counts
+when incremental caching is enabled. Changes to the input identity invalidate
+those counts. These tools are opt-in and separate from ordinary `--native`
+builds. The live loader has been tested on macOS arm64.
+
 ## Where to go next
 
 - [Getting started](getting-started.md) shows the whole path from source to

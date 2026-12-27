@@ -1,0 +1,56 @@
+# AI-authored standalone leaf tier. Compile only between calls. An active
+# VM invocation always resumes in its original frame after suspension.
+(import ./early-plan :as plan)
+(import ./early-live :as live)
+(import ./cache)
+
+(defn- previous [key]
+  (try
+    (when-let [text (cache/read-entry "ssa-entries" key)]
+      (when (<= 1 (length text) 10)
+        (def n (scan-number text))
+        (when (and (int? n) (<= 0 n 2147483647) (= text (string n))) n)))
+    ([_] nil)))
+
+(defn open-tier
+  `Build a single trusted plan. Supply a private new directory per live
+  compilation and the runtime's header directory. Incremental mode persists
+  only entry counts. Call :save at a workload boundary.`
+  [source dependencies options threshold directory headers]
+  (assert (and (int? threshold) (<= 0 threshold 2147483647)))
+  (def current (plan/build source dependencies options))
+  (unless (current :ok) (error (current :reason)))
+  (def key (current :key))
+  (def reference ((current :reference)))
+  (def prior (or (plan/observations current {:key key :count (previous key)}) 0))
+  (var entries prior)
+  (var native 0)
+  (var misses 0)
+  (var handle nil)
+  (var revoked false)
+  (defn invalidate []
+    (unless revoked
+      (set revoked true)
+      (when (and handle (handle :ok)) (live/invalidate (handle :handle)))))
+  (defn invoke [args]
+    (when revoked (error :revoked))
+    (when (and (>= entries threshold) (nil? handle))
+      (set handle (live/install current directory headers)))
+    (set entries (min 2147483647 (inc entries)))
+    (def attempt (when (and handle (handle :ok)) (live/invoke (handle :handle) key args)))
+    (if (and attempt (attempt :ok))
+      (do (++ native) (attempt :result))
+      (do
+        (when attempt (++ misses))
+        # Never catch and retry a VM error or yield.
+        (apply reference args))))
+  {:invoke invoke :invalidate invalidate
+   :validate (fn [text deps opts]
+               (unless (or revoked (plan/compatible? current text deps opts)) (invalidate))
+               (not revoked))
+   :save (fn []
+           (unless revoked
+             (when-let [evidence (plan/feedback current entries)]
+               (cache/write-entry "ssa-entries" (evidence :key) (string (evidence :count))))))
+   :stats (fn [] {:prior prior :entries entries :native native :misses misses
+                  :revoked revoked :failure (get handle :reason)})})

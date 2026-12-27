@@ -17,6 +17,17 @@ WPO_TOOLS+=tools/wpo/early-pair.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
+WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
+
+.PHONY: test-wpo-early-live test-wpo-early-tier
+test-wpo-early-live: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) test/wpo-early-live.ben "$(CURDIR)/build" </dev/null
+
+test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/ssa-tier.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=1 \
+	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(BENDER_TARGET) test/wpo-early-tier.ben
 
 .PHONY: test-wpo-early-native
 test-wpo-early-native: $(NATIVE_TEST_RUNTIME)

@@ -1,10 +1,11 @@
 # AI-authored fixed inputs, shared by the reference VM and generated C.
 (import ../tools/wpo/early-native :as native)
+(import ../tools/wpo/early-plan :as plan)
 (each [name source eliminated]
   [["sub" "(fn [x y] (- x y))" 0]
    ["join" "(fn [flag x y] (if flag x y))" 0]
    ["pair" "(fn [] (get [(+ 1 2) (* 3 4)] 1))" 1]]
-  (def result (native/compile-form (parse source) "native.ben"))
+  (def result (plan/build source [] []))
   (assert (result :ok) (string/format "%s: %q" name (result :reason)))
   (assert (= 0 (result :fallback-pc)))
   (assert (= eliminated (result :allocations-eliminated)))

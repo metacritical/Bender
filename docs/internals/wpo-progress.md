@@ -751,13 +751,24 @@ AI-authored task split for the opt-in leaf backend:
 
 AI-authored task split for opt-in standalone leaves:
 
-- [ ] A: build an immutable same-compilation plan containing identity,
+- [x] A: build an immutable same-compilation plan containing identity,
   verified summaries, guards, recovery and materialization for both consumers.
-- [ ] B: compile the emitted leaf on demand in a live VM and test safe
+- [x] B: compile the emitted leaf on demand in a live VM and test safe
   guard misses, invalidation and native entry.
 - [ ] Coordinator: integrate static and live consumers, compare against VM
   including edited dependencies, GC and suspension, qualify the combined
   tree and reconcile the roadmap before local master integration.
+  AI-authored branches `wpo/p16-plan` (`../bender-wpo-p16-plan`, `a5823abd5`)
+  and `wpo/p16-live` (`../bender-wpo-p16-live`, `830951651`) were clean at
+  handoff, based on `95e603246`. Independent plan checks passed 101 assertions.
+  Run `make test-wpo-early-native test-wpo-early-live test-wpo-early-tier`
+  with the default telemetry-enabled runtime, `/usr/bin/cc`, `mktemp` and
+  `/usr/bin/openssl` on macOS arm64. Linux loading remains unverified.
+  The tier test checks fresh-process count reuse, VM warmup, native entry,
+  stale dependencies, revocation and resuming a suspended fallback across GC.
+  Callers supply dependency bytes, call `:validate` when inputs change and
+  `:save` at workload boundaries. Each installation compiles a fresh image;
+  invalidation revokes its handle but the image stays mapped until exit.
 
 - [ ] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
 - [ ] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
