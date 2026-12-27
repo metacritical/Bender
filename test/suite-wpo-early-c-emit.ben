@@ -1,0 +1,105 @@
+# AI-authored C99 emission checks. Run from the checkout root with
+# `./build/bender test/suite-wpo-early-c-emit.ben` (uses CC, default cc).
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-c-emit :as c)
+(import ../tools/wpo/early-optimize :as optimizer)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "early-c-fixture.ben"))
+  (assert (function? thunk) "fixture compiles")
+  batch)
+
+(defn optimized [batch]
+  (def result (optimizer/optimize batch 0))
+  (assert (result :ok) "fixture optimizes")
+  (get-in result [:batch 1]))
+
+(def root (fresh-root "bender-early-c"))
+(def cc (os/getenv "CC" "cc"))
+(def cflags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror"
+             "-Isrc/include" "-Isrc/conf"])
+
+(defn compile-c [name graph arity]
+  (def result (c/emit graph arity))
+  (assert (result :ok) (string name ": " (result :reason)))
+  (when (result :ok)
+    (def source (string root "/" name ".c"))
+    (def object (string root "/" name ".o"))
+    (spit source (result :c))
+    (assert (= 0 (os/execute [#@cflags "-fno-fast-math" "-ffp-contract=off"
+                             "-c" source "-o" object] :p))
+            (string name ": generated C99 compiles")))
+  (result :c))
+
+(def subtraction (optimized (capture '(fn [x y] (- x y)))))
+(def sub-c (compile-c "subtraction" subtraction 2))
+(assert (= sub-c ((c/emit subtraction 2) :c)) "deterministic emission")
+(assert (and (string/find "bender_checktype(argv[0], BENDER_NUMBER)" sub-c)
+             (string/find "bender_checktype(argv[1], BENDER_NUMBER)" sub-c))
+        "each numeric argument has an exact entry guard")
+(assert (string/find "bender_wrap_number_safe(rounded)" sub-c)
+        "box arithmetic through the runtime's safe NaN normalization")
+
+(def join (optimized (capture '(fn [flag x y] (if flag x y)))))
+(def join-c (compile-c "join" join 3))
+(assert (and (string/find "bender_truthy(argv[0])" join-c)
+             (not (string/find "bender_checktype(argv[0]" join-c)))
+        "a truthiness-only argument accepts false, nil and other boxed values")
+
+(def pair-batch (capture '(fn [] (get [(+ 1 2) (* 3 4)] 1))))
+(assert (= :unsupported-value ((c/emit (pair-batch 1) 0) :reason))
+        "unoptimized pair allocation is refused")
+(def pair-c (compile-c "local-pair" (optimized pair-batch) 0))
+(assert (string/find "bender_wrap_number(0x1.8p+3)" pair-c)
+        "optimized pair projects a boxed scalar literal")
+
+(compile-c "chain" (optimized (capture '(fn [x y z] (+ (* x y) z)))) 3)
+(compile-c "division" (optimized (capture '(fn [x y] (/ x y)))) 2)
+(compile-c "compare" (optimized (capture '(fn [x y] (if (< x y) x y)))) 2)
+(compile-c "boxed-join" (optimized (capture '(fn [flag x y]
+                                               (def choice (if flag x nil))
+                                               (if choice x y)))) 3)
+(def special (compile-c "special" (optimized (capture '(fn [flag]
+                                                         (if flag math/nan -0.0)))) 1))
+(assert (and (string/find "ssa_double_bits(UINT64_C(0x" special)
+             (string/find "-0x0p+0" special))
+        "NaN payload and negative zero are serialized exactly")
+(def unused-nan (compile-c "unused-nan" (optimized (capture '(fn []
+                                                               (def unused math/nan)
+                                                               1))) 0))
+(assert (not (string/find "ssa_double_bits" unused-nan))
+        "an unused NaN binding needs no C literal helper")
+
+(def error-path (string root "/fast-math.err"))
+(def diagnostic (file/open error-path :w))
+(def fast-status (os/execute [#@cflags "-ffast-math" "-fsyntax-only"
+                             (string root "/subtraction.c")]
+                            :p {:err diagnostic}))
+(file/close diagnostic)
+(assert (and (not= 0 fast-status)
+             (string/find "requires strict floating-point semantics" (string (slurp error-path))))
+        "generated C refuses fast math")
+
+(def cyclic
+  {:path [0]
+   :blocks [{:id 0 :succ [0]}]
+   :values [{:id 0 :block 0 :op :jump :args [] :type :bottom :pc 0 :line -1 :column -1}]})
+(assert (= {:ok false :reason :cycle} (c/emit cyclic 0)) "cycles are refused")
+(assert (= :parameter-slot ((c/emit subtraction 3) :reason)) "arity must match the graph")
+(assert (= :non-numeric ((c/emit (optimized (capture '(fn [] false))) 0) :reason))
+        "non-numeric results are refused")
+(assert (= :graph-shape ((c/emit (struct/with-proto subtraction) 2) :reason))
+        "graph metadata cannot be inherited")
+(def sub-rows (subtraction :values))
+(def malformed
+  (assoc subtraction :values
+         (tuple #@(slice sub-rows 0 -2) (assoc (last sub-rows) :args [999]))))
+(assert (= :operand-id
+           ((c/emit malformed 2) :reason))
+        "invalid SSA operands are refused by the verifier")
+
+(end-suite)
