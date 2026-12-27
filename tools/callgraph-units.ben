@@ -176,7 +176,7 @@
 (defn analyze-unit [f]
   (when (get analyzed-files f) (break))
   (put analyzed-files f true)
-  (def text (slurp f))
+  (def text (or (dyn :wpo-sealed-source) (slurp f)))
   (def forms (parse-all text))
   (put unit-raw-forms f forms)
   (def env (make-env))

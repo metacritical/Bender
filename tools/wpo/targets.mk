@@ -6,6 +6,10 @@ WPO_TOOLS+=tools/wpo/escape.ben
 WPO_TOOLS+=tools/wpo/cache.ben
 WPO_TOOLS+=tools/wpo/incremental-summary.ben
 
+.PHONY: test-wpo-sealed-aot
+test-wpo-sealed-aot: $(NATIVE_TEST_RUNTIME)
+	sh test/wpo-sealed-aot.sh
+
 .PHONY: test-wpo-rebuild
 test-wpo-rebuild: $(NATIVE_TEST_RUNTIME)
 	@set -e; root=$$(mktemp -d "$(CURDIR)/build/rebuild.XXXXXXXX"); \

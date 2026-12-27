@@ -6366,10 +6366,13 @@
     (try (spit path (string stage "\t" (- (os/clock :monotonic) start) "\t1\n") :ab)
          ([_] nil))))
 
-(defn- aot-run-tool [tooldir name toolargs]
+(defn- aot-run-tool [tooldir name toolargs &opt seal]
   (def toolpath (string tooldir "/" name))
   (def env (make-env))
   (put env *args* (tuple toolpath #@toolargs))
+  (when seal
+    (put env :wpo-seal (seal :manifest))
+    (put env :wpo-sealed-source (seal :text)))
   (def timing (os/getenv "BENDER_WPO_TIMINGS"))
   (def start (if timing (os/clock :monotonic)))
   (def result (dofile toolpath :exit true :env env))
@@ -7042,6 +7045,7 @@
   v)
 
 (defn- aot-compile [aotargs]
+  (var closed-world false)
   (var src "")
   (var out "")
   (var includes @[])
@@ -7082,6 +7086,7 @@
       (= a "-E") (do (set run-mode true) (++ i)
                      (while (< i n) (array/push appargs (in aotargs i)) (++ i)))
       (= a "--native") (do (set native true) (++ i))
+      (= a "--closed-world") (do (set closed-world true) (++ i))
       (or (= a "--no-jit") (= a "--jit=auto") (= a "--jit=arm64") (= a "--jit=x86") (= a "--jit=x86_64") (= a "--jit=tinycc") (= a "--jit=clang"))
       (do (when (and jit-policy (not= jit-policy a))
             (aot-die "conflicting JIT policies"))
@@ -7130,6 +7135,13 @@
     (aot-die "--dce requires --native (the dce-reachable gate runs in the native callgraph pass)"))
   (when (and native-telemetry (not native))
     (aot-die "--native-telemetry requires --native"))
+  (when closed-world
+    (unless (and native no-auto-pgo
+                 (empty? includes) (empty? extrac) (empty? ldflags)
+                 (not (or externs pgo pgo-auto dce release pack-upx native-fib-frame
+                          jit-tcc-lib run-mode (os/getenv "BENDER_AOT_PARTITIONS")
+                          (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")))))
+      (aot-die "--closed-world requires --native --no-auto-pgo and one standalone module without PGO, DCE, extra inputs, partitioning or incremental reuse")))
   (when native-fib-frame
     (def modes "--native-fib-frame requires --native --no-auto-pgo, without --pgo/--pgo-auto/--release/--dce")
     (def host "--native-fib-frame needs a static macOS arm64 runtime with native executors (not BENDER_NATIVE_EXECUTORS=0)")
@@ -7187,6 +7199,17 @@
     (set out (string stage "/app")))
   (def tooldir (or (aot-tools-dir)
                    (aot-die "AOT tools not found (set BENDER_TOOLS to the tools/ dir)")))
+  # Both compilation passes consume exactly the bytes admitted by the seal.
+  (def seal
+    (when closed-world
+      (try
+        (do (def text (string (slurp src)))
+            (def module (dofile (string tooldir "/wpo/seal.ben") :env (make-env)))
+            (def manifest ((get-in module ['verify :value]) text))
+            (unless (struct? manifest) (error "missing module manifest"))
+            (eprint "bender --aot: closed-world manifest " (string/format "%j" manifest))
+            {:text text :manifest manifest})
+        ([reason] (aot-die (string "--closed-world refused: " reason))))))
   (def root (string/slice tooldir 0 (- (length tooldir) 6))) # strip "/tools"
   (def cc (os/getenv "CC" "cc"))
   (def inc-args includes) # callgraph takes extra files bare (no flag)
@@ -7688,7 +7711,7 @@
                      #@(if-let [path (get feedback :profile)] ["--wpo-profile" path] [])
                      #@(if native-fib-frame ["--native-fib-frame"] [])
                      #@(if dce ["--dce"] [])
-                     #@(if externs ["--externs" externs] [])])
+                     #@(if externs ["--externs" externs] [])] seal)
       (when-let [path (get feedback :profile)] (try (os/rm path) ([_] nil)))
       (aot-run-tool tooldir "mkimage.ben"
                     [src "--native" (string ndir "/native-names.txt")
@@ -7696,7 +7719,7 @@
                      #@(if feedback ["--wpo-feedback" (get feedback :epoch)] [])
                      #@(if (and dce (os/stat dce-excluded-file))
                         ["--dce-excluded" dce-excluded-file] [])
-                     cfile])
+                     cfile] seal)
       (when print-c
         (file/write stdout (slurp cfile))
         (file/write stdout (slurp (string ndir "/native.c"))))

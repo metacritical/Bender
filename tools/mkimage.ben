@@ -74,7 +74,7 @@
 (def srcpath (get args 0))
 (def outpath (get args 1))
 
-(def src (slurp srcpath))
+(def src (or (dyn :wpo-sealed-source) (slurp srcpath)))
 (when (nil? src)
   (eprint "mkimage: cannot read " srcpath)
   (os/exit 1))
