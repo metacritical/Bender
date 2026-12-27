@@ -747,7 +747,7 @@ AI-authored task split for the opt-in leaf backend:
   cases against `945a5fd68`, GC-verified early suites, installation, native
   parity, direct SSA C execution, incremental and sealed AOT and Clojure checks.
 
-### Phase 16 — shared SSA infrastructure for JIT and AOT (active)
+### Phase 16 — shared SSA infrastructure for JIT and AOT (complete for opt-in leaf subset)
 
 AI-authored task split for opt-in standalone leaves:
 
@@ -755,7 +755,7 @@ AI-authored task split for opt-in standalone leaves:
   verified summaries, guards, recovery and materialization for both consumers.
 - [x] B: compile the emitted leaf on demand in a live VM and test safe
   guard misses, invalidation and native entry.
-- [ ] Coordinator: integrate static and live consumers, compare against VM
+- [x] Coordinator: integrate static and live consumers, compare against VM
   including edited dependencies, GC and suspension, qualify the combined
   tree and reconcile the roadmap before local master integration.
   AI-authored branches `wpo/p16-plan` (`../bender-wpo-p16-plan`, `a5823abd5`)
@@ -770,8 +770,14 @@ AI-authored task split for opt-in standalone leaves:
   `:save` at workload boundaries. Each installation compiles a fresh image;
   invalidation revokes its handle but the image stays mapped until exit.
 
-- [ ] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
-- [ ] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
+- [x] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
+- [x] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
+  `e6d8ce4c6` passed 326 test files, 48 examples and 542 byte-identical
+  golden cases against `95e603246`, GC-verified early suites, static and
+  live SSA runners, tier transitions, installation, native parity, sealed
+  and incremental AOT, and Clojure compatibility. Recovery is entry-only.
+  Production defaults remain unchanged. The available integration history
+  contains the 16.5 proposal; no 16.6–16.8 text was located for review.
 
 ### Phase 16.5 — native specialization of the optimizer (proposed)
 
