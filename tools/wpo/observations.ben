@@ -1,0 +1,63 @@
+# AI-authored Phase 8 bridge. Boot checks build compatibility before passing
+# this data file. Never feed these counts to inference or guard generation.
+(import ../callgraph-profile-identity :as ids)
+(import ../callgraph-profile :as profiles)
+
+(defn- check [ok reason]
+  (unless ok (error (string "invalid --wpo-profile: " reason))))
+
+(defn- text? [s] (and (string? s) (not (empty? s))))
+(defn- count? [n] (and (number? n) (<= 0 n 9007199254740991) (= n (math/trunc n))))
+
+(defn parse [text]
+  (def forms (parse-all text))
+  (check (= 1 (length forms)) "expected one data form")
+  (def object (forms 0))
+  (check (and (dictionary? object) (= 1 (object :version))) "version")
+  (def p (object :provenance))
+  (check (and (dictionary? p) (= :auto-pgo (p :kind))
+              (text? (p :profile)) (text? (p :compatibility))
+              (indexed? (p :argv)) (every? (map string? (p :argv)))) "provenance")
+  (def rows (object :rows))
+  (check (and (indexed? rows) (<= (length rows) 262144)) "rows")
+  (each row rows
+    (check (and (indexed? row) (= 2 (length row))) "row")
+    (def [key info] row)
+    (check (and (indexed? key) (= 3 (length key)) (text? (key 0))
+                (count? (key 1)) (text? (key 2))) "identity")
+    (check (and (dictionary? info) (count? (info :calls))
+                (nat? (info :codegen)) (<= (info :codegen) 3)) "counts or generation"))
+  object)
+
+(defn match-counts [object defs names]
+  (def counts @{})
+  (def seen @{})
+  (each [key info] (object :rows)
+    (def [source line name] key)
+    (def candidates (get names name []))
+    (when (= 1 (length candidates))
+      (def id (first candidates))
+      (def entry (defs id))
+      (def d (entry :d))
+      (if (seen id)
+        (put counts id nil)
+        (when (and (not (entry :name-duplicate))
+                   (= line (get-in d [:sourcemap 0 0]))
+                   (= (info :codegen) (profiles/codegen-generation d))
+                   (ids/profile-source-matches? (entry :source) source))
+          (put counts id (info :calls))))
+      (put seen id true)))
+  counts)
+
+(defn options [path defs names]
+  (def budget (scan-number (or (os/getenv "BENDER_WPO_BUDGET") "64")))
+  (unless (and (nat? budget) (<= budget 65536)) (error "invalid BENDER_WPO_BUDGET"))
+  (def counts (if path
+    (do
+      (def object (parse (slurp path)))
+      (def accepted (match-counts object defs names))
+      (print "wpo-profile compatibility=" (get-in object [:provenance :compatibility])
+             " accepted=" (length accepted) " rejected=" (- (length (object :rows)) (length accepted)))
+      accepted)
+    @{}))
+  {:budget budget :counts counts})

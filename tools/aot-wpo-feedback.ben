@@ -1,0 +1,242 @@
+# AI-authored: strict, ranking-only feedback for successive native builds.
+# The AOT launcher uses the existing auto-PGO collector and workload records.
+# Each binary gets its own slot, so a trained binary can replace older
+# observations without accumulating their counts or overwriting a live run.
+
+(def- version 1)
+(def- max-bytes (* 32 1024 1024))
+(def- retained-epochs 4)
+
+(defn- read-one [bytes]
+  (def values (parse-all bytes))
+  (assert (= 1 (length values)) "expected one JDN value")
+  (first values))
+
+(defn- capture [argv]
+  (def proc (os/spawn argv :p {:out :pipe}))
+  (def bytes (:read (proc :out) :all))
+  (assertf (= 0 (os/proc-wait proc)) "%s failed" (first argv))
+  (string bytes))
+
+(defn- absolute-command [command]
+  (def paths (string/split ":" (os/getenv "PATH" "")))
+  (def candidates (if (string/find "/" command) [command]
+                    (map |(string (if (empty? $) "." $) "/" command) paths)))
+  (def found (find |(and (= :file (os/stat $ :mode))
+                         (not= 0 (band (or (os/stat $ :int-permissions) 0) 8r111))) candidates))
+  (assertf found "cannot identify compiler executable: %s" command)
+  (os/realpath found))
+
+(def- import-heads {'import true 'use true 'require true})
+(def- opaque-dependency-forms
+  {'import* true 'dofile true 'dobytes true 'eval true 'eval-string true 'defmacro true
+   'module/loaders true 'module/add-paths true 'module/add-syspath true
+   'module/add-file-extension true})
+
+(defn- check-source-form [form]
+  (cond
+    (symbol? form)
+    (assertf (not (or (get opaque-dependency-forms form) (get import-heads form)))
+             "dynamic dependency: %s" form)
+    (indexed? form)
+    (unless (= 'quote (get form 0)) (each child form (check-source-form child)))
+    (dictionary? form)
+    (each [key value] (pairs form) (check-source-form key) (check-source-form value))))
+
+(defn- source-files [units]
+  (def files @{})
+  (var scan nil)
+  (set scan (fn [file]
+    (def canonical (os/realpath file))
+    (unless (get files canonical)
+      (put files canonical true)
+      (with-dyns [:current-file file]
+        (each form (parse-all (slurp canonical))
+          (if (and (tuple? form) (get import-heads (get form 0)))
+            (do
+              (def requested (get form 1))
+              (assert (if (= 'require (form 0)) (string? requested)
+                        (or (string? requested) (symbol? requested))) "dynamic import")
+              (each option (drop 2 form) (check-source-form option))
+              (def [path kind] (module/find (string requested)))
+              (assertf (and path (or (= :source kind) (= :image kind) (= :native kind)))
+                       "unresolved dependency: %s" requested)
+              (if (and (= :source kind) (string/has-suffix? ".ben" path))
+                (scan path)
+                (error (string "cannot verify dependencies of " path))))
+            (check-source-form form)))))))
+  (with-dyns [*module-cache* @{} *module-paths* (array/slice module/paths 0)]
+    (each unit units
+      # The AOT compiler adds the unit directory to the same module search
+      # list. The loader sets :current-file on nested imports.
+      (def slash (string/find "/" (string/reverse unit)))
+      (module/add-syspath (if slash (string/slice unit 0 (- (length unit) slash 1)) "."))
+      (scan unit)))
+  (sort (keys files)))
+
+(defn- codegen-env []
+  (def env (os/environ))
+  (def names (filter (fn [key]
+                      (or (and (string/has-prefix? "BENDER_WPO_" key)
+                               (not (find |(string/find $ key)
+                                          ["_REPORT" "_MANIFEST" "_TRACE" "_DEBUG" "_LOG"])))
+                          (string/has-prefix? "BENDER_NATIVE_" key)
+                          (string/has-prefix? "BENDER_EXECUTOR_" key)
+                          (string/has-prefix? "BENDER_OPT" key)
+                          (string/has-prefix? "BENDER_CODEGEN_" key)
+                          (string/has-prefix? "BENDER_COMPILE_" key)
+                          (string/has-prefix? "BENDER_BYTECODE_" key)
+                          (has-value? ["BENDER_PATH" "JANET_PATH" "PATH" "SDKROOT"
+                                       "MACOSX_DEPLOYMENT_TARGET" "CPATH" "C_INCLUDE_PATH"
+                                       "LIBRARY_PATH" "COMPILER_PATH" "GCC_EXEC_PREFIX"
+                                       "DEVELOPER_DIR" "TOOLCHAINS" "BENDER_JIT_BACKEND"] key)))
+                    (keys env)))
+  (map |[$ (get env $)] (sort names)))
+
+(defn- compatibility [context digest]
+  (def {:units units :tooldir tooldir :root root :compiler cc :inputs inputs
+        :options options} context)
+  (def cc-path (absolute-command cc))
+  (def sources (source-files units))
+  (defn tool-inputs [dir]
+    (map |(string dir "/" $)
+         (sort (filter |(or (string/has-suffix? ".ben" $)
+                            (string/has-suffix? ".c" $)
+                            (string/has-suffix? ".h" $)) (os/dir dir)))))
+  (def tools [#@(tool-inputs tooldir) #@(tool-inputs (string tooldir "/wpo"))])
+  (def headers (map |(string root "/build/" $)
+                   (sort (filter |(string/has-suffix? ".h" $) (os/dir (string root "/build"))))))
+  (def paths (distinct (map os/realpath [#@sources #@inputs #@tools #@headers
+                                        cc-path (absolute-command (dyn *executable* "bender"))
+                                        (string root "/build/libbender.a")])))
+  # Use the POSIX checksum utility rather than interpreting every byte of
+  # the compiler/runtime archives. Also check the selected CC driver's
+  # version (covering drivers that dispatch through a platform shim).
+  (def contents (map |(capture ["cksum" #@$]) (partition 128 paths)))
+  [(digest (string/format "%j" [version (os/arch) (os/which) cc-path
+                                (capture [cc "--version"]) units options
+                                (codegen-env) contents]))
+   sources])
+
+(defn- integer-range? [value low high]
+  (and (number? value) (<= low value high) (= value (math/trunc value))))
+
+(defn- small-file? [path]
+  (and (= :file (os/lstat path :mode)) (<= 1 (or (os/lstat path :size) 0) max-bytes)))
+
+(defn- count-rows [path sources]
+  (assert (small-file? path) "invalid profile file")
+  (def raw (read-one (slurp path)))
+  (assert (indexed? raw) "expected profile rows")
+  (def rows @{})
+  (def ambiguous @{})
+  (def normalized @{})
+  (each row raw
+    (assert (and (indexed? row) (= 2 (length row))) "invalid profile row")
+    (def [id info] row)
+    (assert (and (dictionary? info) (indexed? id) (= 3 (length id))) "invalid profile identity")
+    (def [source line name] id)
+    (def calls (get info :calls))
+    (def codegen (get info :codegen 0))
+    (assert (and (or (nil? source) (string? source)) (or (nil? name) (string? name))
+                 (integer-range? line -1 0x7fffffff)
+                 (integer-range? calls 0 9007199254740991)
+                 (integer-range? codegen 0 3)) "invalid profile values")
+    (when (and source name (>= line 0))
+      (def canonical (or (get normalized source)
+                         (do (def path (try (os/realpath source) ([_] false)))
+                             (put normalized source path)
+                             path)))
+      (when (and canonical (has-value? sources canonical))
+        (def key [canonical line name])
+        (if (get rows key)
+          (put ambiguous key true)
+          (put rows key @[@[source line name] {:calls calls :codegen codegen}])))))
+  (when (next ambiguous)
+    (eprint "bender --aot: WPO feedback omitting " (length ambiguous) " ambiguous profile identities"))
+  (def eligible (filter |(not (get ambiguous $)) (sort (keys rows))))
+  (assert (not (empty? eligible)) "no unambiguous project call counts")
+  (map |(get rows $) eligible))
+
+(defn- observation [path stamp scope sources workload]
+  (assert (small-file? (string path ".workload")) "invalid or missing workload record")
+  (def record (workload path read-one))
+  (def stdout-hash (get record :stdout-hash))
+  (assert (and record (= :auto-pgo (get record :source))
+                (= scope (get record :path-tag))
+                (all string? (get record :argv))
+                (= (get record :args) (string/join (get record :argv) " "))
+                (integer-range? (get record :image-bytes) 1 9007199254740991)
+                (integer-range? (get record :wall-ms) 0 9007199254740991)
+                (integer-range? (get record :stdout-bytes) 0 9007199254740991)
+                (string? stdout-hash)
+                (peg/match '(* (16 (range "09" "af")) -1) stdout-hash)) "malformed workload record")
+  (assert (= stamp (get record :source-hash)) "stale source, dependencies, compiler or options")
+  (assert (get record :replayable) "non-replayable workload")
+  {:version version
+   :provenance {:kind :auto-pgo :profile path :compatibility stamp
+                :argv (get record :argv) :stdout-hash stdout-hash}
+   :rows (count-rows path sources)})
+
+(defn- epoch-files [dir scope]
+  (def prefix (string "wpo-" scope "-"))
+  (def epochs @{})
+  (each name (os/dir dir)
+    (when (string/has-prefix? prefix name)
+      (when-let [end (string/find ".jdn" name)]
+        (def epoch (string/slice name 0 (+ end 4)))
+        (def files (or (get epochs epoch)
+                       (do (def entries @[]) (put epochs epoch entries) entries)))
+        (array/push files name))))
+  epochs)
+
+(defn- select-observation [context helpers scope stamp sources]
+  (def {:cache dir :stage stage} context)
+  (def {:workload workload :transaction transaction} helpers)
+  (def epochs (epoch-files dir scope))
+  (def names (sort (keys epochs) >))
+  (var selected nil)
+  (each name names
+    (def path (string dir "/" name))
+    (when (has-value? (get epochs name) name)
+      (def evidence
+        (try (observation path stamp scope sources workload)
+          ([why] (eprint "bender --aot: WPO feedback rejected " name ": " why) nil)))
+      (when evidence
+        (def dest (string stage "/wpo-profile-" (os/getpid) ".jdn"))
+        (spit dest (string/format "%j\n" evidence))
+        (set selected [dest name])
+        (break))))
+  # Epoch files are immutable. A newly completed run absent from the
+  # directory snapshot is never touched, and retain the selected epoch
+  # even if newer incompatible/malformed observations precede it.
+  (when (> (length names) retained-epochs)
+    (transaction dir (string "wpo-" scope) (fn []
+      (each name (drop retained-epochs names)
+        (unless (= name (get selected 1))
+          (each file (get epochs name)
+            (def path (string dir "/" file))
+            # Recently reserved slots and companion records may be live.
+            (when (or (and (has-value? (get epochs name) name)
+                           (or (= file name) (= file (string name ".workload"))))
+                      (> (- (os/time) (or (os/lstat path :modified) (os/time))) 600))
+              (try (os/rm path) ([_] nil)))))))))
+  (when selected (eprint "bender --aot: WPO feedback accepted " (selected 1)))
+  (get selected 0))
+
+(defn prepare [context helpers]
+  (try
+    (do
+      (def {:out out :cache dir} context)
+      (def {:digest digest :mkdir mkdir} helpers)
+      (assert dir "no cache directory")
+      (def slash (string/find "/" (string/reverse out)))
+      (def parent (if slash (string/slice out 0 (- (length out) slash)) "."))
+      (def scope (digest (string (os/realpath parent) "/" (last (string/split "/" out)))))
+      (def [stamp sources] (compatibility context digest))
+      (mkdir dir)
+      (def [seconds ns] (os/clock :realtime :tuple))
+      (def epoch (string/format "wpo-%s-%010d%09d-%010d" scope seconds ns (os/getpid)))
+      (def profile (select-observation context helpers scope stamp sources))
+      {:profile profile :epoch epoch :stamp stamp :scope scope})
+    ([why] (eprint "bender --aot: WPO feedback unavailable: " why) nil)))

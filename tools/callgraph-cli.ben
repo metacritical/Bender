@@ -30,6 +30,12 @@
       (do (set externs-file (args (+ i 1))) (++ i))
       (and (= a "--profile") (< (+ i 1) (length args)))
       (do (set profile-file (args (+ i 1))) (++ i))
+      (= a "--wpo-profile")
+      (do
+        (when wpo-profile-file (error "duplicate --wpo-profile"))
+        (unless (< (+ i 1) (length args)) (error "missing --wpo-profile path"))
+        (set wpo-profile-file (args (+ i 1)))
+        (++ i))
       (and (= a "--int-policy") (< (+ i 1) (length args)))
       (do (def pv (keyword (args (+ i 1))))
         (unless (or (= pv :wrap) (= pv :promote))
@@ -40,12 +46,17 @@
       (array/push filtered a))
     (++ i))
   (set args filtered)
+  (when wpo-profile-file
+    (unless (= "1" (os/getenv "BENDER_WPO_PGO") (os/getenv "BENDER_WPO_SCALAR"))
+      (error "--wpo-profile requires WPO PGO and scalar replacement"))
+    (unless emit-native-lib-dir (error "--wpo-profile requires --emit-native-lib")))
   # Do not spend gensyms before compiling the input on the default path.
   (when native-fib-frame-emit
     (def message "--native-fib-frame requires profile-free --emit-native-lib, without BENDER_NATIVE_EXECUTORS=0")
     (cond (not emit-native-lib-dir) (error message)
           dce-emit (error message)
           profile-file (error message)
+          wpo-profile-file (error message)
           (= "0" (os/getenv "BENDER_NATIVE_EXECUTORS")) (error message)))
   (when externs-file
     # the externs file must define an `externs` dictionary binding

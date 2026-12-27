@@ -126,7 +126,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 ## Phase 8 — profile-guided specialization budgets (active)
 
-- [ ] A: deterministic bounded ranking of verified scalar candidates. `BENDER_WPO_PGO=1` with `BENDER_WPO_SCALAR=1` enables selection; `BENDER_WPO_BUDGET=1` allows one distinct scalar descriptor. Use compatible call counts only for ranking. Report selection and rejection reasons.
+- [x] A: `../bender-wpo-p8-budget`, `wpo/p8-budget` `80e6eb1e7` → `6bca5ba47`, clean and merged after 99/99 independent assertions. Integrated `BENDER_WPO_PGO=1 BENDER_WPO_SCALAR=1 BENDER_WPO_BUDGET=1` with `--no-auto-pgo` selected ID 1 over ID 2 in the cycle fixture and returned `2409 5925`. Counts only rank verified candidates. Default budget 64, hard cap 256; skip scalar selection above 16,384 definitions.
 - [ ] B: persist compatible observations across successive native builds using the existing auto-PGO pipeline. Reject stale code, dependencies, compiler/options, malformed and ambiguous evidence. Respect disabled collection/reuse.
 - [ ] C: train A, rebuild, train B and rebuild again with competing eligible functions. Verify actual emitted C, reversed inputs, forced fallback, stale data and disabled behavior in fresh processes.
 - [ ] Coordinator: connect validated evidence to candidate selection, review scope and tests, require end-to-end redirection and full correctness gates before Phase 8.5.

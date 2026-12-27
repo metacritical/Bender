@@ -1,0 +1,23 @@
+# AI-authored tests for the validated auto-PGO handoff.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/observations :as obs)
+(start-suite)
+(def path (os/realpath "test/suite-wpo-observations.ben"))
+(def defs [{:source path :d {:flags 0x20000000 :sourcemap [[7 1]]}}])
+(def names {"pick" [0]})
+(defn row [file line gen calls] [[file line "pick"] {:calls calls :codegen gen}])
+(def good (row path 7 1 3000000000))
+(defn read-rows [rows]
+  (obs/parse (string/format "%q" {:version 1 :rows rows
+    :provenance {:kind :auto-pgo :profile "run" :compatibility "abc" :argv @["x"]}})))
+(defn counts [rows] (obs/match-counts (read-rows rows) defs names))
+(assert (= 3000000000 ((counts [good]) 0)) "preserve exact large counts")
+(assert (empty? (obs/match-counts (read-rows [good]) defs {"pick" [0 1]})) "ambiguous definition")
+(each rows [[good good] [(row path 7 0 1)] [(row path 8 1 1)]
+            [(row (os/realpath "Makefile") 7 1 1)]]
+  (assert (empty? (counts rows)) "ambiguous or stale evidence"))
+(each bad [(row path 7 4 1) (row path 7 1 -1) (row path 7 1 1.5) []]
+  (assert (not (first (protect (read-rows [bad])))) "invalid row rejected"))
+(each text ["{}" "{} {}" "(error :unsafe)" "{:version 1 :rows @[]}"]
+  (assert (not (first (protect (obs/parse text)))) "invalid envelope rejected"))
+(end-suite)

@@ -1,0 +1,114 @@
+# AI-authored Phase 8A emission checks. Use real bytecode and synthetic
+# already-validated counts to exercise the scalar emitter's public API.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-aggregate-scalar :as scalar)
+(import ../tools/loop-executor :as loop-executor)
+
+(start-suite)
+
+(defn array-read [x] (get @[x] 0))
+(defn tuple-read [x] (get [x] 0))
+(defn equivalent-read [x] (get @[x] 0))
+(defn ambiguous-read [x] (+ (get @[x] 0) 1))
+(defn escapes [x] @[x])
+
+(def definitions
+  [{:d (disasm array-read)}
+   {:d (disasm tuple-read)}
+   {:d (disasm equivalent-read)}
+   {:d (disasm ambiguous-read) :name-duplicate 0}
+   {:d (disasm escapes)}])
+
+(defn emission [options &opt taken defs]
+  (default taken @{})
+  (default defs definitions)
+  (def c @"")
+  (def log @"")
+  (def primitive? loop-executor/primitive-constant?)
+  (def ids (with-dyns [:out log]
+             (if (= options :four-arguments)
+               (scalar/emit c defs taken primitive?)
+               (scalar/emit c defs taken primitive? options))))
+  {:ids ids :c (string c) :log (string log) :taken taken})
+
+(defn has? [text needle] (not (nil? (string/find needle text))))
+
+(defn check-ids [result ids]
+  (assert (deep= (array #@ids) (result :ids)))
+  (each id (range (length definitions))
+    (assert (= (not (nil? (index-of id ids)))
+               (has? (result :c) (string "WPO scalar executor " id "."))))))
+
+(def disabled (emission :four-arguments))
+(assert (= (disabled :c) ((emission nil) :c)) "disabled generated C is identical")
+(assert (deep= disabled (emission nil)) "disabled ids, claims and diagnostics are identical")
+(assert (not (has? (disabled :log) "wpo-scalar-budget")))
+(assert (has? (disabled :c) "WPO scalar executor 0."))
+(assert (has? (disabled :c) "WPO scalar executor 1."))
+
+(def tuple-first (emission {:budget 1 :counts {0 10 1 90 3 1000 4 2000}}))
+(check-ids tuple-first [1])
+(assert (deep= (tuple-first :taken) @{1 true}))
+(assert (has? (tuple-first :log) "id=1 reason=selected provenance=compatible calls=90"))
+(assert (has? (tuple-first :log) "id=0 reason=budget provenance=compatible calls=10"))
+(assert (has? (tuple-first :log) "id=3 reason=ambiguous provenance=compatible calls=1000"))
+(assert (has? (tuple-first :log) "id=4 reason=unverified provenance=compatible calls=2000"))
+(each guard ["if (*pc != d->bytecode ||" "bender_native_strip_call_ok"
+             "bender_native_frame_enter" "|| *ctx.profilep"
+             "nx_wpo_scalar_gc_room(&ctx" "nx_wpo_scalar_numeric(s[0]"
+             "goto refuse;" "return BENDER_NATIVE_VM;"]
+  (assert (has? (tuple-first :c) guard) guard))
+
+(def array-first (emission {:budget 1 :counts {0 90 1 10}}))
+(check-ids array-first [0])
+(assert (deep= (array-first :taken) @{0 true 2 true}) "claim every verified equivalent")
+(assert (has? (array-first :log) "id=2 reason=equivalent provenance=none representative=0"))
+
+(def hottest-alias (emission {:budget 2 :counts {0 40 1 60 2 90}}))
+(check-ids hottest-alias [2 1])
+(assert (deep= (hottest-alias :taken) @{0 true 1 true 2 true}))
+(assert (has? (hottest-alias :log) "id=0 reason=equivalent provenance=compatible calls=40 representative=2"))
+
+(def already-taken (emission {:budget 2 :counts {0 90 2 99}} @{0 true}))
+(check-ids already-taken [1])
+(assert (deep= (already-taken :taken) @{0 true 1 true}))
+(assert (has? (already-taken :log) "id=0 reason=already-taken provenance=compatible calls=90"))
+(assert (has? (already-taken :log) "id=2 reason=descriptor-taken provenance=compatible calls=99"))
+
+(def tied (emission {:budget 1 :counts @{1 12 2 12 0 12}}))
+(check-ids tied [0])
+(assert (deep= tied (emission {:budget 1 :counts @{0 12 2 12 1 12}}))
+        "count insertion order cannot change any output")
+(check-ids (emission {:budget 1 :counts {}}) [0])
+(check-ids (emission {:budget 1 :counts {1 0}}) [1])
+(def invalid (emission {:budget 1 :counts {1 math/inf 2 12.5}}))
+(check-ids invalid [0])
+(assert (has? (invalid :log) "id=1 reason=budget provenance=invalid-count"))
+
+(def zero (emission {:budget 0 :counts {1 100}} @{4 true}))
+(check-ids zero [])
+(assert (empty? (zero :c)))
+(assert (deep= (zero :taken) @{4 true}))
+(assert (has? (zero :log) "id=1 reason=budget provenance=compatible calls=100"))
+
+(defn constant-read [value]
+  {:d (disasm (asm {:arity 0 :slotcount 3 :constants [value]
+                    :bytecode '[(ldc 0 0) (push 0) (mkarr 1) (geti 2 1 0) (ret 2)]}))})
+
+(def signed-zero (emission {:budget 2 :counts {}} @{}
+                          [(constant-read 0.0) (constant-read -0.0)]))
+(check-ids signed-zero [0 1])
+(assert (has? (signed-zero :c) "{BENDER_NUMBER, -0.0") "descriptor constants retain exact bits")
+
+(def capped (emission {:budget 1000 :counts {}} @{} (map constant-read (range 257))))
+(assert (= (length (capped :ids)) 256))
+(assert (has? (capped :c) "WPO scalar executor 255."))
+(assert (not (has? (capped :c) "WPO scalar executor 256.")))
+(assert (has? (capped :log) "requested=1000 effective=256 selected=256 reason=descriptor-cap"))
+(def oversized (emission {:budget 1 :counts {1 100}} @{} (array/new-filled 16385 nil)))
+(assert (empty? (oversized :ids)))
+(assert (empty? (oversized :c)))
+(assert (has? (oversized :log) "selected=0 reason=work-cap"))
+(assert-error "reject a negative specialization budget" (emission {:budget -1 :counts {}}))
+
+(end-suite)

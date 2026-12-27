@@ -144,7 +144,7 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
 # Run after earlier descriptor producers and before light selection. Equivalent
 # definitions share one registration. Claim all equivalent eligible ids so the
 # light tier does not publish a second descriptor for the same exact words.
-(defn emit [cout defs taken primitive?]
+(defn- emit-default [cout defs taken primitive?]
   (def keys-taken @{})
   (each id (keys taken)
     (def d ((defs id) :d))
@@ -168,3 +168,43 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
             (print "native-executor " id " " (d :name) " scalar"))))))
   (unless (empty? ids) (out gen/postamble))
   ids)
+
+(def- scalar-source-file (dyn :current-file))
+
+# AI-authored Phase 8A. Load the budget planner only on opt-in; the default
+# compiler path retains the original scalar emission and logging.
+(defn- emit-budgeted [cout defs taken primitive? options]
+  (def path (with-dyns [:current-file scalar-source-file]
+              (module/expand-path "wpo/budget.ben" ":cur:/:all:")))
+  (def budget (require (string path)))
+  (def plan (((budget 'plan) :value) defs taken
+             (fn [d] (gen/key-of primitive? d)) proof/verify options))
+  (((budget 'report) :value) plan)
+  (def ids (plan :ids))
+  (if (empty? ids) ids
+    (do
+      (defn out [& xs] (buffer/push-string cout #@xs "\n"))
+      (out preamble)
+      (var i 0)
+      (while (< i (length ids))
+        (def id (ids i))
+        (def d ((defs id) :d))
+        (emit-one out id d (((plan :rows) id) :proof))
+        (print "native-executor " id " " (d :name) " scalar")
+        (++ i))
+      (out gen/postamble)
+      (def claims (plan :claims))
+      (set i 0)
+      (while (< i (length claims))
+        (put taken (claims i) true)
+        (++ i))
+      ids)))
+
+(defn emit
+  `Emit and claim scalar descriptors, returning their representative ids.
+  With nil options use static Phase 7 selection. An opt-in dictionary supplies
+  :budget and :counts (validated call counts keyed by definition id).`
+  [cout defs taken primitive? &opt options]
+  (if (nil? options)
+    (emit-default cout defs taken primitive?)
+    (emit-budgeted cout defs taken primitive? options)))

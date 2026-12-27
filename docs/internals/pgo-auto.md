@@ -149,3 +149,46 @@ access to it. A design that reuses the same records:
 * Evidence carries a hash of the main source path; apps sharing an output
   basename keep each other's evidence. The v3 manifest is still one per
   basename, so such apps retrain from evidence after the other one is built.
+
+## Successive WPO feedback
+
+The AI-authored WPO feedback path is enabled for linked `--native` builds
+with `BENDER_WPO_PGO=1 BENDER_WPO_SCALAR=1`. Each build reserves a fresh
+slot name for the existing auto-PGO runtime collector, including binaries
+installed through the ordinary PGO parity gate. A replay never fills a slot.
+At the next build the compiler uses the newest compatible build's completed
+observation. Counts do not accumulate over earlier builds, so a different
+workload on a newly built binary can redirect specialization. The existing
+auto-PGO runtime call/time floors and replayability rules apply.
+
+WPO slots live beside the normal auto-PGO cache under `wpo-<output identity>-*`.
+Their companion workload records bind counts to the build's source and
+compiler configuration. The compatibility stamp includes source bytes,
+`--include` and recursively resolved literal import dependencies, externs,
+the Bender executable, runtime archive and headers, AOT tools, architecture,
+C compiler and code-generation options. It ignores mtimes. When the
+dependency closure cannot be determined (for example, a dynamic loader
+expression, user-defined macro, foreign C input or arbitrary linker flag),
+WPO feedback is unavailable and the build can proceed with static ranking.
+
+The AOT driver passes `--wpo-profile PATH` to callgraph only for validated
+evidence. The temporary file contains one JDN value:
+
+```janet
+{:version 1
+ :provenance {:kind :auto-pgo :profile "cache-path.jdn"
+              :compatibility "stamp" :argv @["workload"] :stdout-hash "hash"}
+ :rows @[@[["source.ben" 10 "function-name"] {:calls 42 :codegen 3}]]}
+```
+
+Only original function identities and counts cross this interface. Counts
+are ranking hints; callgraph must still match an unambiguous definition and
+verify each specialization independently. WPO feedback does not seed types
+or stand in for the ordinary PGO parity gate. `--no-auto-pgo` disables WPO
+collection and reuse. `BENDER_NO_PROFILE` disables collection at runtime.
+Plain, release, packed, `-c`, `-S`, and `-E` builds do not use the WPO cache.
+
+On a native-executor host with a C compiler and POSIX `cksum`, run
+`make test-wpo-feedback` to verify the collector and handoff using successive
+real linked builds in an isolated cache, including a parity-gated build,
+workload reversal, forced fallback, stale inputs and malformed observations.

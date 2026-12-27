@@ -631,6 +631,7 @@ install_data(
   'tools/wpo/effects.ben', 'tools/wpo/call-targets.ben', 'tools/wpo/summaries.ben',
   'tools/wpo/provenance.ben', 'tools/wpo/captures.ben', 'tools/wpo/cross-vector.ben',
   'tools/wpo/escape.ben',
+  'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
 install_data(
@@ -679,6 +680,7 @@ install_data(
   'tools/sa-types.ben',
   'tools/callgraph.ben',
   'tools/mkimage.ben',
+  'tools/aot-wpo-feedback.ben',
   'tools/native-captured-state-leaf.ben',
   'tools/native-captured-state-production.ben',
   'tools/native-private-call.ben',
