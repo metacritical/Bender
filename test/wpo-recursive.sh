@@ -1,6 +1,6 @@
 #!/bin/sh
 # AI-authored Phase 6B gate. Run from the checkout root with an AArch64 native
-# executor build and Clang: make -j4 all && sh test/wpo-recursive.sh
+# executor build and Clang or GCC: make -j4 all && sh test/wpo-recursive.sh
 # Optional full TAKR port check: WPO_RECURSIVE_TAKR_SOURCE=/path/to/takr.sc
 # runs the repository's translator and requires Python 3.
 set -eu
@@ -42,15 +42,33 @@ cc=${CC:-cc}
 "$cc" -Ibuild -E -P -x c - >"$root/host" <<'EOF'
 #include <bender.h>
 #include <float.h>
-#if defined(BENDER_NATIVE_EXECUTORS) && defined(__aarch64__) && defined(__clang__) \
+#if defined(BENDER_NATIVE_EXECUTORS) && defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) \
+    && !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) \
     && FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
 wpo_recursive_supported
 #endif
+#if defined(__clang__)
+wpo_recursive_clang
+#endif
 EOF
 if ! grep -qx wpo_recursive_supported "$root/host"; then
-    echo 'SKIP native recursive execution: requires an AArch64 native executor build and Clang'
+    echo 'SKIP native recursive execution: requires an AArch64 native executor build and Clang or GCC'
     exit 0
 fi
+if grep -qx wpo_recursive_clang "$root/host"; then
+    other_compiler=-U__clang__
+else
+    other_compiler=-D__clang__=1
+fi
+for family in default "$other_compiler"; do
+    if [ "$family" = default ]; then
+        "$cc" -Ibuild -Isrc/include -Isrc/conf -E -P "$root/explicit.c" >"$root/$family.i"
+    else
+        "$cc" "$family" -Ibuild -Isrc/include -Isrc/conf -E -P "$root/explicit.c" >"$root/$family.i"
+    fi
+    grep -oE 'nx_[1-4]_recursive_level' "$root/$family.i" | sort -u >"$root/$family.ids"
+    [ "$(wc -l <"$root/$family.ids" | tr -d ' ')" -eq 4 ]
+done
 
 # Call the actual generated code at controlled poll, GC, and stack frontiers.
 # The normal AOT driver differential below also tests attachment and VM return.

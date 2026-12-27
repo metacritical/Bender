@@ -117,8 +117,8 @@
 (defn- emit-core [out tag c slots arity stride]
   (emit-materializers out tag c stride)
   (def params (string/join (seq [i :range [0 arity]] (string "double a" i)) ","))
-  (out "static int " tag "_recursive_level(NrgCtx *c,int k,double *result," params ") {")
-  (out "#pragma clang fp exceptions(strict)")
+  (out "static NX_REC_STRICT_FP int " tag "_recursive_level(NrgCtx *c,int k,double *result," params ") {")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
   (out "    double v[" slots "] = {" (string/join (seq [i :range [0 arity]] (string "a" i)) ",") "};")
   (def labels @{})
   (eachp [pc row] (c :rows)
@@ -129,8 +129,8 @@
       (when (labels pc) (out "L" pc ":;"))
       (emit-word out tag c pc row)))
   (out "}")
-  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
-  (out "#pragma clang fp exceptions(strict)")
+  (out "static NX_REC_STRICT_FP BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
   (out "    if (*pc != d->bytecode || f->stackstart - f->frame != " stride " ||")
   (out "        f->capacity < f->stackstart || d->environments_length) return BENDER_NATIVE_VM;")
   (out "    NrgCtx c = {.f = f, .base = d->bytecode, .root = f->frame};")
@@ -161,10 +161,12 @@
   (out "#include <bender-native-rec.h>\n#include <float.h>\n#include <math.h>")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
-  (out "#if defined(__aarch64__) && defined(__clang__) && FLT_EVAL_METHOD == 0 && "
+  (out "#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && "
+       "!defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && FLT_EVAL_METHOD == 0 && "
        "FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 && "
        "!defined(__FAST_MATH__) && (!defined(__FINITE_MATH_ONLY__) || !__FINITE_MATH_ONLY__)")
-  (out "#pragma STDC FP_CONTRACT OFF")
+  (out "#if defined(__clang__)\n#pragma STDC FP_CONTRACT OFF\n#define NX_REC_STRICT_FP\n#else")
+  (out "#define NX_REC_STRICT_FP __attribute__((optimize(\"trapping-math\", \"signaling-nans\", \"fp-contract=off\")))\n#endif")
   (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_retired[" (length words) "];")
   (out "static BENDER_THREAD_LOCAL uint8_t " tag "_retired_overflow[" (length words) "];")
@@ -176,7 +178,7 @@
   (out "#else\n#define NX_REC_COUNT(metric) ((void)0)\n#endif")
   (out "#define NX_REC_RETIRE(pc) do { NX_REC_COUNT(ops); NX_REC_PC(pc); } while (0)")
   (emit-core out tag c slots arity stride)
-  (out "#undef NX_REC_RETIRE\n#undef NX_REC_COUNT\n#undef NX_REC_PC\n#else")
+  (out "#undef NX_REC_RETIRE\n#undef NX_REC_COUNT\n#undef NX_REC_PC\n#undef NX_REC_STRICT_FP\n#else")
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"
        " (void)f; (void)d; (void)pc; return BENDER_NATIVE_VM; }")
   (out "#endif")
