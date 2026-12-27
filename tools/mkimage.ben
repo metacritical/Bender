@@ -38,6 +38,7 @@
 # pre-Piece-1c behavior of this file.
 (var dce-excluded-names @{})
 (var dce-excluded-file nil)
+(var wpo-feedback nil)
 (var nai 0)
 (while (< nai (length rawargs))
   (def a (rawargs nai))
@@ -51,6 +52,17 @@
         (++ nai))
     (and (= a "--dce-excluded") (< (+ nai 1) (length rawargs)))
     (do (set dce-excluded-file (rawargs (+ nai 1)))
+        (++ nai))
+    (= a "--wpo-feedback")
+    (do (def key (get rawargs (+ nai 1)))
+        # Keep argument parsing gensym-neutral: the compiler's counter
+        # also supplies names embedded in the subsequent AOT image.
+        (if (if (string? key)
+              (if (< (length key) 64)
+                (peg/match '(* "wpo-" (some (+ (range "09" "az") "-")) -1) key)))
+          nil
+          (error "invalid WPO feedback cache key"))
+        (set wpo-feedback key)
         (++ nai))
     (array/push args a))
   (++ nai))
@@ -765,6 +777,7 @@
                               ", image bytes: " (length image)
                               ", registry names: " (length regnames) " */\n"))
 (buffer/push-string out "#include <bender.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n")
+(when wpo-feedback (buffer/push-string out "#define BENDER_AOT_EVIDENCE_SLOTS 0\n"))
 (if jit-backend
   (do (def backend-macro (case jit-backend
                           "--jit=arm64" "BENDER_JIT_REQUIRE_ARM64"
@@ -867,6 +880,12 @@
   }
   ```)
 (buffer/push-string out "\n#endif /* BENDER_NO_PGO (auto-profile helpers) */\n")
+(when wpo-feedback
+  # AI-authored: share the launcher/VM collector, with a single new slot for
+  # this binary even if it also passed the legacy type profile parity gate.
+  (buffer/push-string out "#undef BENDER_AOT_TRAINED\n")
+  (buffer/push-string out "#define bender_aot_key(base, cap, exe) snprintf(base, cap, \"%s\", \""
+                      wpo-feedback "\")\n"))
 (buffer/push-string out "static const unsigned char bender_aot_image[] = {")
 (each b image
   (buffer/push-string out (string/format "0x%02x," b)))

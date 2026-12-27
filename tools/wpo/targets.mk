@@ -18,6 +18,11 @@ test-wpo-scalar: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-scalar.sh
 
+.PHONY: test-wpo-feedback
+test-wpo-feedback: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	CC='$(HOSTCC)' sh test/wpo-feedback.sh
+
 .PHONY: test-wpo-aggregate-parity
 test-wpo-aggregate-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

@@ -679,6 +679,7 @@ install_data(
   'tools/sa-types.ben',
   'tools/callgraph.ben',
   'tools/mkimage.ben',
+  'tools/aot-wpo-feedback.ben',
   'tools/native-captured-state-leaf.ben',
   'tools/native-captured-state-production.ben',
   'tools/native-private-call.ben',

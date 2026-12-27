@@ -86,6 +86,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-literal-shapes.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/aot-wpo-feedback.ben \
 	tools/native-known-lexical.ben \
 	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben \
 	tools/native-aggregate-proof.ben tools/native-aggregate-scalar.ben \
