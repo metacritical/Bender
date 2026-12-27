@@ -103,6 +103,15 @@ check_module() {
 check_module portable-core "portable clj/core: ok"
 check_module math-namespaces "math namespaces: ok"
 check_module spec-namespaces "spec namespace: ok"
+# AI-authored: verify the installed seal module outside the checkout.
+cat > sealed.ben <<'EOF'
+(defn sealed-sum [n] (var acc 0) (for i 0 n (+= acc i)) acc)
+(print (sealed-sum 1000))
+EOF
+"$prefix/bin/bender" --aot sealed.ben --native --closed-world --no-auto-pgo \
+    -o sealed > sealed.log 2>&1 || { cat sealed.log >&2; exit 1; }
+grep -q 'closed-world manifest' sealed.log
+test "$(./sealed)" = 499500
 # AI-authored: the optional report uses a lazy require, outside the import scan.
 BENDER_FACTS_REPORT=1 "$prefix/bin/bender" --no-jit "$tools/callgraph.ben" tiny.ben > facts.txt
 grep -q '^facts-v1 .*"spin"' facts.txt
