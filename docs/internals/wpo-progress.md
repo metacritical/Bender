@@ -465,7 +465,7 @@ and test with isolated `XDG_CACHE_HOME`. Preserve clean builds by default.
   what was invalidated and why. Verify results against a clean build and
   exercise cache corruption, changed flags, compiler and profile identities.
 
-## Phase 10 — sealed compilation research gate (active)
+## Phase 10 — sealed compilation research gate (complete for numeric subset)
 
 AI-authored plan based on the [sealed compilation requirements](wpo-stalin.md).
 Begin with a single module and no imports. Only the verified region may
@@ -494,13 +494,16 @@ use the seal. Keep the default build and all unrelated guards unchanged.
   guard. Both modes executed 10,004 native operations and returned 500000.
   `test/suite-wpo-seal.ben` passed 77 assertions including branch validation
   and source identity. See [the experiment](wpo-stalin.md#sealed-reduction-experiment).
-- [ ] Coordinator: bind source and bytecode checks to the actual emission,
+- [x] Coordinator: bind source and bytecode checks to the actual emission,
   reject unverifiable requests, install tools, and isolate cache decisions.
   Exercise positive native work, guard counts, forced fallback, mutation and
   refusal cases. Preserve GC roots, polls, fiber behavior and strict arithmetic.
-- [ ] Independently review and rerun worker tests. Qualify the integrated
+- [x] Independently review and rerun worker tests. Qualify the integrated
   compiler with disabled-mode golden comparisons, installed AOT, full suites
   and compatibility checks. Defer runtime timing to the final panel.
+  Integrated `f94a1e2dd` passed 305 test files, 48 examples, 542 golden
+  comparisons against `d61764584`, installed AOT, native parity, sealed
+  AOT, incremental partitions and upstream compatibility.
 
 ## Implementation order
 
@@ -532,7 +535,21 @@ Keep that verbatim archive unchanged (commit `e195be102`, SHA-256
 Track implementation here, one phase at a time after Phase 10. Start in
 shadow mode and retain existing executable bytecode as reference and fallback.
 
-### Phase 11 — early semantic IR and typed SSA construction (planned)
+### Phase 11 — early semantic IR and typed SSA construction (active)
+
+AI-authored task split. Shadow mode only: no code generation decisions.
+
+- [ ] A: construct semantic values in the original compiler before slot
+  assignment for a bounded subset. Track source, binding identity, captures,
+  operations and control flow. Roll back discarded scopes and failed compiles.
+  Publish only through an explicit per-compilation `:wpo-ssa` array sink.
+- [ ] B: independently verify per-function value IDs, semantic types, block
+  successors, dominance, use links and phi edges. Reject malformed graphs.
+- [ ] Coordinator: compare shadow graphs to final disassembly, integrate
+  diagnostics and build lists, test macro side effects and unchanged VM
+  results. Report unsupported constructs and ambiguous PC mappings.
+- [ ] Review and qualify integrated changes against Phase 10 with full
+  suites, disabled golden output, installed tooling and native parity.
 
 - [ ] Capture resolved bindings, captures, source locations and provenance during the original compilation without replaying macro expansion. Build per-function SSA before slot assignment, allowing `Any` and unreachable `Bottom`.
 - [ ] Verify dominance, joins, def-use links and mapping to final PCs. Compare shadow facts with bytecode SSA; require unchanged output and macro side effects.
