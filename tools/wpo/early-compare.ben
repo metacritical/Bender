@@ -25,17 +25,25 @@
   (def occupied @{})
   (var param 0)
   (each value (graph :values)
-    (def {:id id :op op :args args :pc pc} value)
+    (def {:id id :op op :args args :pc anchor} value)
+    # A tail return is recorded after the compiler emits the final ret.
+    # Still check its opcode, reachability and incoming slot version below.
+    (def pc (if (and (= op :return) (= anchor (length (flow :rows))))
+              (dec anchor) anchor))
     (def opcode (get binary op))
     (cond
       (= op :param)
       (do
         (need (< param (d :arity)) :param-arity)
+        (need (= param (get value :index param)) :param-index)
         (def entry (versions param))
         (need (and (= :entry (entry :kind)) (= param (entry :slot))) :entry-slot)
         (put mapped id (entry :id))
         (++ param))
-      (and (index-of [:read :bind :move] op) (= 1 (length args)))
+      # The resolved intrinsic is metadata. If used as a runtime operand
+      # it remains unmapped and the operand-identity check must fail.
+      (and (= op :const) (= :function (value :type))) nil
+      (and (index-of op [:read :bind :move]) (= 1 (length args)))
       (when-let [resolved (get mapped (first args))] (put mapped id resolved))
       (or opcode (= op :return))
       (do
