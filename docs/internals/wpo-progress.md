@@ -127,8 +127,8 @@ User requirement: when profile collection and reuse are enabled, persist observa
 ## Phase 8 — profile-guided specialization budgets (active)
 
 - [x] A: `../bender-wpo-p8-budget`, `wpo/p8-budget` `80e6eb1e7` → `6bca5ba47`, clean and merged after 99/99 independent assertions. Integrated `BENDER_WPO_PGO=1 BENDER_WPO_SCALAR=1 BENDER_WPO_BUDGET=1` with `--no-auto-pgo` selected ID 1 over ID 2 in the cycle fixture and returned `2409 5925`. Counts only rank verified candidates. Default budget 64, hard cap 256; skip scalar selection above 16,384 definitions.
-- [ ] B: persist compatible observations across successive native builds using the existing auto-PGO pipeline. Reject stale code, dependencies, compiler/options, malformed and ambiguous evidence. Respect disabled collection/reuse.
-- [ ] C: train A, rebuild, train B and rebuild again with competing eligible functions. Verify actual emitted C, reversed inputs, forced fallback, stale data and disabled behavior in fresh processes.
+- [x] B: `../bender-wpo-p8-feedback`, `wpo/p8-feedback` `80e6eb1e7` → `bd1800db0`, clean and merged after `make test-wpo-feedback`. Newest compatible build epoch supplies call counts. Opaque dependencies force static ranking; see [feedback limitations](pgo-auto.md).
+- [x] C: `../bender-wpo-p8-cycle`, `wpo/p8-cycle` `80e6eb1e7` → `beca75d99` reproduced the missing budget on the base. Coordinator integrated `0976ab96a` on `wpo/p8-cycle-epoch`, updated the test for stable output paths and per-build counts, then fast-forwarded `a5757e294`. `make test-wpo-pgo-cycle` (native host, C compiler, Python 3) verified tuple → array (1,000 vs 7 calls) → tuple (4,000 vs 11), generated registration, native operations, reversed inputs, forced fallback, stale rejection and disabled reuse.
 - [ ] Coordinator: connect validated evidence to candidate selection, review scope and tests, require end-to-end redirection and full correctness gates before Phase 8.5.
 
 ## Phase 8.5 — compiler profiling and scalability (planned, required before Phase 9)
