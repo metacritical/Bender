@@ -16,6 +16,22 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_daily_deep_and_wpo(self):
+        for flags, modes, cases, blocks in [([], 8, 8, 3), (['--deep'], 25, 80, 5)]:
+            with (tempfile.TemporaryDirectory() as tmp, patch.object(bench_all, 'run', return_value=0) as run,
+                  patch('sys.argv', ['bench', '--out', tmp + '/result', '--wpo', *flags])):
+                self.assertEqual(bench_all.main(), 0)
+                opts, _, entries = run.call_args.args
+                self.assertTrue(opts.wpo)
+                self.assertEqual((len(opts.arms), len(entries), opts.blocks), (modes, modes * cases, blocks))
+                if not flags:
+                    self.assertTrue(all(e['port'] for e in entries))
+        with patch.dict('os.environ', {'BENDER_WPO_PGO': '1', 'BENDER_WPO_DIRECT': '1'}):
+            self.assertNotIn('BENDER_WPO_DIRECT', bench_all.compiler_env(False))
+            env = bench_all.compiler_env(True)
+            self.assertNotIn('BENDER_WPO_PGO', env)
+            self.assertEqual(sum(k.startswith('BENDER_WPO_') for k in env), 7)
+
     def test_one_extended_table_preserves_suite_keys(self):
         arms = ['c', 'natalie', 'clojurenative']
         entries = [dict(suite=s, workload=w, arm=a, port=False)
@@ -72,13 +88,14 @@ class FullBench(unittest.TestCase):
         self.assertIn('ruby-native,fib-12,stalin,False,no port', csv)
 
     def test_runner_orders_suites_and_never_runs_globally_missing_arms(self):
-        opts = SimpleNamespace(suites=list(catalog.SUITES), arms=['c', 'stalin'],
+        opts = SimpleNamespace(suites=list(catalog.SUITES), arms=['c', 'stalin'], deep=True, wpo=False,
                                blocks=2, timeout=60, no_build_bender=True,
                                stalin_source=Path('/unused'), require_complete=False)
         entries = catalog.inventory(opts.arms, opts.suites)
         invocations = []
 
-        def invoked(label, command, log, failures):
+        def invoked(label, command, log, failures, env):
+            self.assertNotIn('--skip-matrix', command)
             invocations.append(label)
             self.assertEqual(command[command.index('--langs') + 1] if label == 'panel'
                              else command[command.index('--arms') + 1], 'c')

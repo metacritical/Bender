@@ -7,9 +7,25 @@ distinct entries from the upstream old and FDLCC lists. Workloads that occur in
 different suites retain their own inputs and output checks.
 
 ```sh
-make bench ARGS="--list --out build/inventory" # inventory only, with coverage.csv
-make bench ARGS="--out build/full-comparison"   # five blocks per suite
+make bench                                      # daily, three blocks
+make bench ARGS="--wpo --arms bender-aot-native" # repeat just Bender with experimental passes
+make bench ARGS="--deep --list --out build/inventory"
+make bench ARGS="--deep --out build/full-comparison"
 ```
+
+The AI-authored daily preset runs eight warm microbenchmarks with Bender
+Native, C, Rust, Julia, Go, SBCL, Zig and LuaJIT. `--deep` selects all 80
+workloads, 25 modes, five blocks and the Apple matrix companion. Explicit
+arms, suites and block counts override either preset. Use `--blocks 1` for
+a quick check. Use five blocks for `wpo_compare.py`.
+
+`--wpo` is a runner option. It requests bounds hoisting, nested-loop
+scalarization, direct calls, captured state, unboxed helpers, recursion and
+scalar replacement. It checks generated bounds guards on a fixture before
+timing; individual workloads can still be ineligible. `configuration.json`
+records the request. Both presets strip inherited `BENDER_WPO_*` settings.
+These comparisons exclude profile training and incremental reuse. Run
+`make test-full-bench` to check preset selection without benchmarking.
 
 The runner executes the micro panel, Benchmarks Game, and Stalin suites
 sequentially. It writes the port matrix to `coverage.csv`, per-case medians and
@@ -45,7 +61,7 @@ Apple matrix results remain in the micro panel's own report.
 These are **25 execution modes**. A listed mode is a comparison target, not
 a claim that its toolchain is installed or every benchmark is ported. The
 catalog reuses existing sources rather than adding duplicate ports for
-execution modes. `make bench ARGS="--list"` is the authoritative per-case
+execution modes. `make bench ARGS="--deep --list"` is the authoritative per-case
 list; it says which ports exist before any runtime is contacted.
 
 ## When to add a port

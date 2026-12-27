@@ -111,6 +111,7 @@ def main():
     ap.add_argument('--out', default=os.path.join(os.environ.get('TMPDIR', tempfile.gettempdir()), 'bender-micro-panel'),
                     help='scratch/build/results directory (default $TMPDIR/bender-micro-panel)')
     ap.add_argument('--blocks', type=int, default=5)
+    ap.add_argument('--skip-matrix', action='store_true', help='omit the separate Apple matrix companion')
     ap.add_argument('--langs', help='comma list; group alias bender-all = all Bender variants')
     ap.add_argument('--all-langs', action='store_true', help='also run Fortran, Bun and Deno')
     ap.add_argument('--suites', default='eight-row,extended,ruby-native',
@@ -186,7 +187,7 @@ def run_panel(a, out, wanted):
         for v, d in (res.get('bender_commands') or {}).items():
             results['bender_modes'].setdefault(v, {})['extended'] = d
         md_all.append(md)
-    if 'eight-row' in suites and any(l == 'julia' or l.startswith('bender') for l in wanted):
+    if not a.skip_matrix and 'eight-row' in suites and any(l == 'julia' or l.startswith('bender') for l in wanted):
         matrix, md = apple_matrix.run(ctx, wanted, ready, a, results['suites']['eight-row'])
         results['suites']['apple-matrix'] = matrix
         md_all.append(md)

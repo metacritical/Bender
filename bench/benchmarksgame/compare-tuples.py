@@ -163,6 +163,8 @@ def main():
                 dst = image(case, arm)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 env = dict(ENV, CC=CC, BENDER_TOOLS=str(root/'checkout/tools'), BENDER_NATIVE_EXECUTORS='1')
+                if arm == 'native' and os.environ.get('BENCH_NATIVE_WPO') == '1':
+                    env.update({k: v for k, v in os.environ.items() if k.startswith('BENDER_WPO_') and v == '1'})
                 if arm == 'off':
                     env.update(BENDER_NATIVE_TUPLE_READ='0', BENDER_NATIVE_TUPLE_DOT='0')
                 flags = [] if arm == 'plain' else ['--native', '--no-auto-pgo']

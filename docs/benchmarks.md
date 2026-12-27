@@ -6,8 +6,11 @@ from building the site. Read the matching rules before ranking a row:
 some ports have different numeric, library, or scheduling semantics.
 
 The [full 80-case runner and inventory](../bench/README.md) cover the standard
-CPU suites and the Stalin old and FDLCC benchmarks. `make bench ARGS="--list"`
-shows port coverage without executing a workload.
+CPU suites and the Stalin old and FDLCC benchmarks. `make bench` runs eight
+warm workloads across Bender Native, C, Rust, Julia, Go, SBCL, Zig and LuaJIT
+for three blocks. `make bench ARGS="--deep"` runs the full catalog with five
+blocks. Add `--list` to inspect coverage or `--wpo` to request experimental
+native optimizations for Bender.
 
 ## Per-program JIT, AOT, and language results
 

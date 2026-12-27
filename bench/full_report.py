@@ -63,7 +63,7 @@ def reduce_cell(entry, packet, game, stalin, blocks):
     return cell
 
 
-def write(out, entries, arms, packet, game, stalin, blocks, stage_failures):
+def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, wpo=None):
     ranked = [reduce_cell(entry, packet, game, stalin, blocks) for entry in entries]
     with (out / 'results.csv').open('w', newline='') as file:
         fields = ('suite', 'workload', 'arm', 'port', 'status', 'median_ms', 'samples_ms', 'load_flagged_blocks')
@@ -72,12 +72,15 @@ def write(out, entries, arms, packet, game, stalin, blocks, stage_failures):
         for cell in ranked:
             csvout.writerow({**cell, 'samples_ms': ';'.join(str(ms) for ms in cell['samples_ms'])})
 
-    lines = ['# Full benchmark comparison', '', 'AI-authored report. One column per execution mode; '
+    lines = ['# Benchmark comparison', '', 'AI-authored report. One column per execution mode; '
              'milliseconds, lower is faster.', '',
              'Warm micros report in-process times. Other suites report whole processes, including startup. '
              'Offline compilation is excluded. `—` means there was no accepted timing.', '',
              'Game keeps original attempts; its load flags are in [results.csv](results.csv). '
              'Only complete timing series are shown.', '']
+    if wpo is not None:
+        mode = 'experimental WPO requested' if wpo else 'default native passes'
+        lines += [f'Bender native: {mode}. {blocks} blocks. See [configuration](configuration.json).', '']
     lines += [f'- {name}: {value}' for name, value in stage_failures.items()]
     if stage_failures:
         lines.append('')
