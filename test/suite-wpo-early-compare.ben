@@ -1,0 +1,22 @@
+# AI-authored: compare against the actual bytecode, including operand order.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-compare :as early)
+(start-suite)
+(def root (disasm (compile (parse `(fn [x y] (- x y))`) (make-env) "early.ben")))
+(def params [{:id 0 :op :param} {:id 1 :op :param}])
+(def sub {:id 2 :op :sub :args [0 1] :pc 0})
+(def ret {:id 3 :op :return :args [2] :pc 1})
+(defn check [path expr result]
+  (early/compare-verified root {:path path :values [#@params expr result]}))
+(def good (check [0] sub ret))
+(assert (good :ok) (string/format "match actual SSA: %j" good))
+(assert (= 2 (length (or (good :matches) []))) "both operations mapped")
+(each [path expr result reason]
+  [[[1] sub ret :function-path]
+   [[0] (assoc sub :args [1 0]) ret :operand-identity]
+   [[0] (assoc sub :op :add) ret :opcode]
+   [[0] (assoc sub :pc 10) ret :pc]
+   [[0] sub (assoc ret :args [0]) :operand-identity]
+   [[0] (assoc sub :op :call) ret :unsupported-value]]
+  (assert (= reason ((check path expr result) :reason)) (string "refuse " reason)))
+(end-suite)

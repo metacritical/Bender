@@ -1,0 +1,66 @@
+# AI-authored Phase 11 shadow comparison. Never feed these matches into
+# code generation. A source anchor alone is not a recovery PC.
+(import ./cfg)
+(import ./ssa)
+
+(def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
+
+(defn- need [ok reason]
+  (unless ok (error reason)))
+
+(defn- compare-one [root graph]
+  (var d root)
+  (each child (graph :path)
+    (need (and (int? child) (<= 0 child) (< child (length (d :defs)))) :function-path)
+    (set d ((d :defs) child)))
+  (def flow (cfg/build d))
+  (def reference (ssa/analyze flow))
+  (def versions (reference :values))
+  (def writes @{})
+  (each value versions
+    (when (= :def (value :kind))
+      (put writes [(value :pc) (value :slot)] (value :id))))
+  (def mapped @{})
+  (def matched @[])
+  (def occupied @{})
+  (var param 0)
+  (each value (graph :values)
+    (def {:id id :op op :args args :pc pc} value)
+    (def opcode (get binary op))
+    (cond
+      (= op :param)
+      (do
+        (need (< param (d :arity)) :param-arity)
+        (def entry (versions param))
+        (need (and (= :entry (entry :kind)) (= param (entry :slot))) :entry-slot)
+        (put mapped id (entry :id))
+        (++ param))
+      (and (index-of [:read :bind :move] op) (= 1 (length args)))
+      (when-let [resolved (get mapped (first args))] (put mapped id resolved))
+      (or opcode (= op :return))
+      (do
+        (need (and (int? pc) (<= 0 pc) (< pc (length (flow :rows)))) :pc)
+        (need ((flow :reachable) pc) :unreachable)
+        (def row ((flow :rows) pc))
+        (need (= (or opcode 'ret) (row :op)) :opcode)
+        (need (not (get occupied pc)) :ambiguous-pc)
+        (put occupied pc true)
+        (def uses ((reference :uses) pc))
+        (need (= (length args) (length uses)) :operand-count)
+        (eachp [i arg] args
+          (need (= (get mapped arg) ((uses i) :value)) :operand-identity))
+        (when opcode
+          (def dst (get writes [pc (first (row :defs))]))
+          (need dst :missing-definition)
+          (put mapped id dst))
+        (array/push matched {:value id :pc pc :op op}))
+      (error :unsupported-value)))
+  (need (and (= param (d :arity)) (pos? (length matched))) :incomplete)
+  {:ok true :matches matched})
+
+(defn compare-verified
+  `Compare a structurally verified graph with final bytecode SSA. Only
+  direct binary operations and returns with exact operand identities qualify.
+  Optimized-away operations and unsupported shapes yield explicit refusals.`
+  [root graph]
+  (try (compare-one root graph) ([why] {:ok false :reason why})))
