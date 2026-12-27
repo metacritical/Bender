@@ -83,7 +83,7 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 
 The [Stalin optimization addendum](wpo-stalin.md) records user-proposed
 extensions, the evidence for them and acceptance tests. Expand its numbered
-items into the matching phase's task tree. Phase 2 remains the only active
+items into the matching phase's task tree. Phase 8.5 remains the only active
 phase. Preserve the original 17-section proposal unchanged.
 
 ### Required across phases: PGO feedback on successive compilations
@@ -241,5 +241,49 @@ cannot establish a WPO regression or identify the bottleneck.
    - **Phase 8.5 (required):** compiler profiling, clean-build scalability and multicore evaluation.
 9. Cached summaries, selective import and incremental native builds.
 10. Research gate: opt-in closed-world compilation with verified module boundaries and strict runtime semantics. Evaluate correctness after Phases 1–9; defer timing to the final comparison.
+11. Early semantic IR and typed SSA construction.
+12. Unified interprocedural type and escape inference.
+13. SSA optimization passes and specialization.
+14. SSA-to-bytecode lowering.
+15. Direct SSA-to-portable-C lowering.
+16. Shared SSA infrastructure for JIT and AOT.
 
 For each phase expand its task tree before implementation. Apply sections 14–16 throughout. Require positive optimization evidence, fallback and differential tests, disabled-mode identity and full integration tests. Record refusal or blockers explicitly; a diagnostic alone cannot qualify an optimization.
+
+## Progressive typed SSA — accepted follow-on tasks
+
+The user accepted the [AI-authored architecture recommendation](wpo-progressive-typed-ssa.md).
+Keep that verbatim archive unchanged (commit `e195be102`, SHA-256
+`e52e0dd8aeff2b0f51d2821ffbc5148ac85973f094ac0589d043a6974856b6ce`).
+Track implementation here, one phase at a time after Phase 10. Start in
+shadow mode and retain existing executable bytecode as reference and fallback.
+
+### Phase 11 — early semantic IR and typed SSA construction (planned)
+
+- [ ] Capture resolved bindings, captures, source locations and provenance during the original compilation without replaying macro expansion. Build per-function SSA before slot assignment, allowing `Any` and unreachable `Bottom`.
+- [ ] Verify dominance, joins, def-use links and mapping to final PCs. Compare shadow facts with bytecode SSA; require unchanged output and macro side effects.
+
+### Phase 12 — unified interprocedural type and escape inference (planned)
+
+- [ ] Refine local facts across call boundaries with bounded dependency-driven worklists. Track unions, ranges, constants, shapes, callable targets, aliases, effects and escape separately from machine representation.
+- [ ] Test convergence on recursion, invalidation on incremental edits, and preservation of known types across escapes. Check materialization for callbacks, global stores, shared closures and fiber suspension.
+
+### Phase 13 — SSA optimization passes and specialization (planned)
+
+- [ ] Combine closure resolution, bounded polyvariant specialization, inlining, scalar replacement, constant propagation and dead code elimination. Revisit affected facts and measure work, code size and memory.
+- [ ] Require static proof or dominating guards. Test generic dispatch, misleading profiles, budget exhaustion, identity, mutation order and recovery of eliminated aggregates. Reuse Phase 8 ranking and Phase 9 dependency checks.
+
+### Phase 14 — SSA-to-bytecode lowering (planned)
+
+- [ ] Lower joins and assign slots while preserving source maps, recovery PCs, polls, GC roots and suspension state. Keep the existing bytecode path independently selectable.
+- [ ] Differentially test VM results, overloads, errors, strict arithmetic, observable effects and forced fallback against the reference compiler.
+
+### Phase 15 — direct SSA-to-portable-C lowering (planned)
+
+- [ ] Select boxed, unboxed and aggregate representations from verified facts. Emit portable C from structured IR without an LLVM dependency.
+- [ ] Verify actual native execution, allocation elimination and exact recovery on guard failure. Compare with VM and existing native paths; repeat the Phase 8.5 scaling checks.
+
+### Phase 16 — shared SSA infrastructure for JIT and AOT (planned)
+
+- [ ] Share validated summaries, specialization plans, guards, profile identities, materialization and invalidation rules across AOT and JIT consumers.
+- [ ] Verify VM/AOT/JIT parity after dependency edits, stale feedback, deoptimization, GC and fiber resumption. Require full integration checks before replacing any production path.
