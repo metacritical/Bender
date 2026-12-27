@@ -128,10 +128,11 @@
     (array/push objects object)
     (array/push deps id)
     # Relative work and memory estimates (MiB) are scheduler hints.
-    (array/push tasks {:id id :argv [#@compile-prefix "-c" (argv pos) "-o" object]
-                       :deps [] :cost (if launcher? 1 4) :memory (if launcher? 64 256)}))
+     (array/push tasks {:id id :argv [#@compile-prefix "-c" (argv pos) "-o" object]
+                        :source (argv pos) :output object
+                        :deps [] :cost (if launcher? 1 4) :memory (if launcher? 64 256)}))
   (when (or (= output target) (has-value? objects target)) (break nil))
   (def tail (array/slice argv archive-pos (+ output-flag 1)))
   (array/push tasks {:id "link" :argv [#@prefix #@objects #@tail output]
                      :deps deps :cost 1 :memory 128})
-  {:tasks tasks :output output :target target})
+   {:tasks tasks :output output :target target :archive archive})
