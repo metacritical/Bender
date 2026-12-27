@@ -540,10 +540,15 @@ shadow mode and retain existing executable bytecode as reference and fallback.
 
 AI-authored task split. Shadow mode only: no code generation decisions.
 
-- [ ] A: construct semantic values in the original compiler before slot
+- [x] A: construct semantic values in the original compiler before slot
   assignment for a bounded subset. Track source, binding identity, captures,
   operations and control flow. Roll back discarded scopes and failed compiles.
   Publish only through an explicit per-compilation `:wpo-ssa` array sink.
+  AI-authored `wpo/p11-capture` in `../bender-wpo-p11-capture` at
+  `9d67fcab8`, base `361cb90e2`, clean handoff. The initial worker build
+  passed the full test run; the final worker tip passed a clean rebuild,
+  81 capture assertions in four modes and loader GC checks. See the
+  [capture schema and limits](wpo-early-capture.md).
 - [x] B: independently verify per-function value IDs, semantic types, block
   successors, dominance, use links and phi edges. Reject malformed graphs.
   AI-authored `wpo/p11-verify` at `b3ada59bd`, base `361cb90e2`, clean
@@ -552,9 +557,13 @@ AI-authored task split. Shadow mode only: no code generation decisions.
   unsupported capture, invalid graphs, unmapped sites and matched operands.
   Synthetic graphs against real bytecode passed 7 report and 8 comparator
   checks. Compiler-generated graphs require separate qualification.
-- [ ] Coordinator: compare shadow graphs to final disassembly, integrate
+- [x] Coordinator: compare shadow graphs to final disassembly, integrate
   diagnostics and build lists, test macro side effects and unchanged VM
   results. Report unsupported constructs and ambiguous PC mappings.
+  Integrated `5ed151f65` passed 165 focused assertions with heap and GC
+  verification enabled. Legacy mode passed 81 capture and 14 shadow checks.
+  The subtraction fixture matched PCs 0 and 1; the conditional's split
+  returns remained explicitly unmapped. Neither result affects execution.
 - [ ] Review and qualify integrated changes against Phase 10 with full
   suites, disabled golden output, installed tooling and native parity.
 
