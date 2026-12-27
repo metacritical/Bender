@@ -47,12 +47,18 @@
 # number of gensyms callgraph's own code consumes before each compile of
 # user code (--externs, the analyzed units and their imports, the
 # --emit-native oracle evals) must not change. Each module is therefore
-# imported at the phase boundary where its code always compiled, and every
-# callgraph-* module is imported :fresh so a second in-process run (bender
-# --aot dofiles this file) recompiles and starts from fresh state.
+# imported at the phase boundary where its code always compiled, and the
+# analysis and emission modules are imported :fresh so a second in-process
+# run (bender --aot dofiles this file) recompiles and starts from fresh state.
+# The stateless timing module and probes must not consume gensyms.
 # test/callgraph-golden.sh checks both.
 
 # --- Startup: compiled before --externs loads.
+# Take the first timestamp without importing the reporter. Loading a
+# module here can move a GC boundary and change which gensyms are live
+# when the compiler processes the source units.
+(def timing-request (os/getenv "BENDER_WPO_TIMINGS"))
+(var stage-start (when timing-request (os/clock :monotonic)))
 (import ./callgraph-state :prefix "" :fresh true)
 (import ./loop-executor :as loop-executor)
 (import ./native-pure-leaf :as pure-leaf)
@@ -76,47 +82,90 @@
 (each source (keys dynamic-require-sources)
   (unless (get analyzed-files source)
     (eprint "callgraph: dynamic require module not analyzed for hints: " source)))
+(import ./callgraph-timing :as timing)
+(def timings (timing/destination timing-request))
+(timing/finish timings (when timings stage-start) "unit-load" (length analyzed-files))
 
 # --- Whole program: compiled after the units, before the --emit-native
 # oracle evaluates kernel forms.
+(set stage-start (timing/start timings))
 (import ./callgraph-graph :prefix "" :fresh true)
 (def [nhints nbad-hints] (walk-program))
+(timing/finish timings stage-start "graph-walk" (length defs))
+(set stage-start (timing/start timings))
 (print-graph)
+(timing/finish timings stage-start "graph-report" (length edges))
+(set stage-start (timing/start timings))
 (graph-fixpoint nhints nbad-hints)
+(timing/finish timings stage-start "graph-fixpoint" (length defs))
+(set stage-start (timing/start timings))
 (import ./infer)
 (import ./callgraph-profile :prefix "" :fresh true)
 (load-profile-index)
+(timing/finish timings stage-start "profile-load" (if profile-index (length profile-index) 0))
+(set stage-start (timing/start timings))
 (filter-profile-identities)
+(timing/finish timings stage-start "profile-filter" (if profile-index (length defs) 0))
+(set stage-start (timing/start timings))
 (import ./callgraph-inference :prefix "" :fresh true)
 (run-inference)
+# Definition-rounds; inference scans the program to a fixed point.
+(timing/finish timings stage-start "inference" (* (length defs) (res :rounds)))
+(set stage-start (timing/start timings))
 (print-inference-summary)
+(timing/finish timings stage-start "inference-report" (length defs))
+(set stage-start (timing/start timings))
 (import ./callgraph-tier-a-ops :prefix "" :fresh true)
 (import ./callgraph-tier-a-flow :prefix "" :fresh true)
 (import ./callgraph-tier-a :prefix "" :fresh true)
 (import ./callgraph-emit-native :prefix "" :fresh true)
 (import ./callgraph-wrappers :prefix "" :fresh true)
 (import ./callgraph-dce :prefix "" :fresh true)
+(timing/finish timings stage-start "tier-a-setup" 0)
+(set stage-start (timing/start timings))
 (dce-gate)
 (shape-report)
-(when emit-native-dir (emit-native-all emit-native-dir))
+(timing/finish timings stage-start "dce-and-shapes" (length defs))
+(when emit-native-dir
+  (set stage-start (timing/start timings))
+  (emit-native-all emit-native-dir)
+  (timing/finish timings stage-start "native-oracle" (length defs)))
 
 # --- Native library: compiled after the --emit-native oracle evals.
 # AI-authored (SA Stage 3): S1 runs here (post-oracle boundary, gensym-safe)
 # so emit-native-lib consumers can use its singleton facts.
+(set stage-start (timing/start timings))
 (import ./sa-cfa :prefix "" :fresh true)
 (sa-run)
+(timing/finish timings stage-start "sa-cfa" (length defs))
+(set stage-start (timing/start timings))
 (import ./callgraph-dispatch :prefix "" :fresh true)
 (import ./callgraph-ffi-alias :prefix "" :fresh true)
 (import ./callgraph-executors :prefix "" :fresh true)
 (import ./callgraph-linkage :prefix "" :fresh true)
 (import ./callgraph-native-lib :prefix "" :fresh true)
-(when emit-native-lib-dir (emit-native-lib emit-native-lib-dir))
+(timing/finish timings stage-start "native-lib-setup" 0)
+(when emit-native-lib-dir (emit-native-lib emit-native-lib-dir timings))
 
 # --- SA diagnostics print (fact computation ran at the native-lib boundary
 # above). Prints only under BENDER_SA_REPORT=1|2|3.
-(when (os/getenv "BENDER_SA_REPORT") (sa-report (os/getenv "BENDER_SA_REPORT")))
+(when (os/getenv "BENDER_SA_REPORT")
+  (set stage-start (timing/start timings))
+  (sa-report (os/getenv "BENDER_SA_REPORT"))
+  (timing/finish timings stage-start "sa-cfa-report" (length defs)))
+(set stage-start (timing/start timings))
 (import ./sa-types :prefix "" :fresh true)
-(when (os/getenv "BENDER_SA_TYPES_REPORT") (sa-types-report) (sa-types2-report))
+(timing/finish timings stage-start "sa-types-setup" 0)
+(when (os/getenv "BENDER_SA_TYPES_REPORT")
+  (set stage-start (timing/start timings))
+  (sa-types-report)
+  (timing/finish timings stage-start "sa-types-census" (length defs))
+  (set stage-start (timing/start timings))
+  (sa-types2-report)
+  (timing/finish timings stage-start "sa-types-powerset" (length defs)))
+# This report also triggers the lazy powerset pass if it has not run yet.
 (when (= "1" (os/getenv "BENDER_FACTS_REPORT"))
+  (set stage-start (timing/start timings))
   (def facts (require "./sa-facts" :fresh true))
-  ((get-in facts ['report :value]) defs name-ids profile-index sa-type-may))
+  ((get-in facts ['report :value]) defs name-ids profile-index sa-type-may)
+  (timing/finish timings stage-start "sa-facts" (length defs)))

@@ -8,6 +8,7 @@
 
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
+(import ./callgraph-timing :as timing)
 (import ./sa-cfa :prefix "")
 (import ./loop-executor :as loop-executor)
 (import ./loop-executor-call :as call-ladder)
@@ -142,12 +143,13 @@
   under outdir. Returns the emitted ids. The full tier is the default of
   --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out. Ids in
   `claimed` belong to a generated recursive executor and are skipped.`
-  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners]
+  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners timings]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:
   # exact duplicate descriptors are emitted once, and the runtime registry
   # resolves attachment by exact validation, never by name.
+  (var stage-start (timing/start timings))
   (def executors @[])
   (set record-sst-current nil)
   (def regions (if (array-regions-enabled?) (array-region-module "native-array-regions.ben") nil))
@@ -249,6 +251,8 @@
           (when captured-eligible (put captured-plans id true))
           (put executor-keys id key)
           (print "native-executor " id " " (d :name) (if leaf-eligible " leaf" ""))))))
+  (timing/finish timings stage-start "executor-select" (if (if full-tier true regions) (length defs) 0))
+  (set stage-start (timing/start timings))
   # ---------------------------------------------------------------------
   # Continuation-edge selection (design 7 steps 8-11). Emission of the
   # native-to-native continuation attempt is NARROWED to the call PCs the
@@ -364,6 +368,8 @@
     (def merged (or (get cont-by-key key) @{}))
     (each pc (keys pcs) (put merged pc true))
     (put cont-by-key key merged))
+  (timing/finish timings stage-start "executor-continuations" (length executors))
+  (set stage-start (timing/start timings))
   # AI-authored (S3-lite): per-PC receiver types for field-read site
   # selection (loop-executor/field-read-pcs). A name bucket's rows union per
   # PC; any :open vector or length disagreement makes the evidence unknown
@@ -468,6 +474,8 @@
   (while (if s1a-plan (< s1a-i (length (s1a-plan :lines))) false)
     (print ((s1a-plan :lines) s1a-i))
     (++ s1a-i))
+  (timing/finish timings stage-start "executor-inline-plan" (if s1a-plan (length defs) 0))
+  (set stage-start (timing/start timings))
   # AI-authored (S4): select the specialized leaves after the S1 plan, so a
   # definition that already has a descriptor (an executor or an S1 shape) is
   # never given a second, ambiguous one. Their bodies follow the linked
@@ -548,6 +556,8 @@
              (string (if prev-deferred2 (prev-deferred2 linked) "")
                      (s4c-deferred s4c-kernels linked)))))
     nil)
+  (timing/finish timings stage-start "executor-leaf-plan" (if s4-plan (length defs) 0))
+  (set stage-start (timing/start timings))
   # AI-authored (general native tier, Step 1; tools/native-gen*.ben): the
   # light-frame tier, selected after every other plan so it never competes
   # for a definition that already has a descriptor. No profile counts.
@@ -571,6 +581,8 @@
               wpo-profile-file defs name-ids))
           (emit-scalar cout defs light-taken loop-executor/primitive-constant?)))
       []))
+  (timing/finish timings stage-start "executor-scalar-plan-emit" (length scalar-ids))
+  (set stage-start (timing/start timings))
   (def light-roots @{})
   (each id executors (put light-roots id true))
   # AI-authored (records step 9): the record binding table (static site
@@ -604,6 +616,8 @@
           (put merged pc true)
           (array/push continuation-lines (string "native-continuation " id " " pc " static"))))
       (put cont-by-key ckey merged)))
+  (timing/finish timings stage-start "executor-light-plan" (length defs))
+  (set stage-start (timing/start timings))
   # AI-authored (records step 8): record field access lowering is on for
   # programs that reference record types (tools/loop-executor-record.ben);
   # the light tier's tail record constructor too (native-gen-alloc.ben).
@@ -619,6 +633,8 @@
   (buffer/push-string cout (native-gen/emit-section light-plan defs loop-executor/primitive-constant?))
   (setdyn :native-records records-before)
   (setdyn :native-record-sst record-sst-before)
+  (timing/finish timings stage-start "executor-light-emit" (length (light-plan :ids)))
+  (set stage-start (timing/start timings))
   (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
                                        array-region-module))
   # AI-authored Phase 5A: light descriptors are defined above the callers.
@@ -643,6 +659,8 @@
             body (body :code-id)
             (get executor-keys id) id
             (get s1a-shape id) id)))))
+  (timing/finish timings stage-start "executor-call-plan" (length defs))
+  (set stage-start (timing/start timings))
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
@@ -688,6 +706,8 @@
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
                             (if s1a-plan (get (s1a-plan :sites) id) nil)))))))))))
+  (timing/finish timings stage-start "executor-emit" (- (length executors) (length light-set)))
+  (set stage-start (timing/start timings))
   (if (empty? scalar-ids) nil (array/concat executors scalar-ids))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
@@ -755,6 +775,7 @@
       (when (get captured-plans id)
         (buffer/push-string cout (string "case " id ": a=nx_" id "_commits; b=nx_" id "_guards[0]; c=nx_" id "_guards[1]; d=nx_" id "_guards[2]; e=nx_" id "_guards[3]; break;\n"))))
     (buffer/push-string cout "} Bender *t=bender_tuple_begin(5); t[0]=bender_wrap_number(a); t[1]=bender_wrap_number(b); t[2]=bender_wrap_number(c); t[3]=bender_wrap_number(d); t[4]=bender_wrap_number(e); return bender_wrap_tuple(bender_tuple_end(t)); }\n"))
+  (timing/finish timings stage-start "executor-registry" (length executors))
   executors)
 
 (defn emit-work-profile
