@@ -14,7 +14,19 @@
   `Run inference, set res/rts/nnp/pts/tshapes/taccs/topened, and print the
   table-flat/table-open, ret and ptypes lines.`
   []
-  (set res (infer/analyze defs call-map profile-index core-call-map))
+  (def incremental
+    (when (= "1" (os/getenv "BENDER_WPO_INCREMENTAL"))
+      (def start (get-in (require "./wpo/incremental-summary") ['start :value]))
+      (start {:name-ids name-ids :profile profile-index :int-policy int-policy})))
+  (set res (infer/analyze defs call-map profile-index core-call-map (get incremental :wrap)))
+  (when incremental
+    ((incremental :save))
+    (def counts (incremental :counts))
+    (eprint "wpo-incremental-summary hits=" (counts :hits)
+            " misses=" (counts :misses)
+            " declined=" (counts :declined)
+            " avoided-insns=" (counts :avoided-insns)
+            " scanned-insns=" (counts :scanned-insns)))
   (set rts (res :rts))
   (set nnp (res :nnp))
   (set pts (res :pts))

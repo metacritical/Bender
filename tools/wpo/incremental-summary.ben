@@ -1,0 +1,278 @@
+# AI-authored persistent summaries of the side-effect-free inference scan.
+(import ./cache)
+(import ../bytecode-compat :as bc)
+
+(def- namespace "inference-summary")
+(def- max-key-bytes (* 256 1024))
+(def- max-batch-bytes (* 2 1024 1024))
+(def- max-batch-entries 4096)
+
+# These opcodes cannot create tracked table shapes or write to inference
+# state outside the frame. Calls are checked separately; unknown opcodes,
+# nested closures, upvalues, spread and self-loop parameter joins stay cold.
+(def- local-ops
+  (let [ops '[ldi ldc ldn ldt ldf len lazyp movn movf
+              add sub mul div divf mod rem addim subim mulim divim
+              band bor bxor sl sr sru slim srim sruim bandim borim bxorim
+              eq eqim lt ltim gt gtim lte gte neq neqim ltu gtu cmp
+              get in inim push push2 push3 mkarr mktup mkbtp
+              jmp jmpif jmpno jmpni jmpnn ret retn]]
+    (zipcoll ops (array/new-filled (length ops) true))))
+(def- call-ops '{call true tcall true call1 true calli true callk true})
+(def- branch-ops '{jmp true jmpif true jmpno true jmpni true jmpnn true})
+(def- push-ops '{push true push2 true push3 true})
+
+(def- result-types
+  [:unknown :any :nil :bool :long :double :number :i32 :i16 :i8
+   :u64 :u32 :u16 :u8 :float :array :tuple :pointer :string :keyword
+   :symbol :table :struct :buffer :fiber :function :cfunction :abstract])
+(def- result-tags (zipcoll result-types (range (length result-types))))
+(def- key-length-pattern '(repeat 8 (range "09" "af")))
+
+(defn- need [test]
+  (unless test (error :uncacheable-inference-summary)))
+
+(defn- encode [value]
+  # Only bounded plain data goes in. No registry, reference sharing, eval,
+  # unmarshal or parse of cache contents. The byte key preserves type tags,
+  # signed zero and binary strings.
+  (string (marshal value @{} @"" true)))
+
+(defn- read-batch [key]
+  # One checked read per source, queried by exact function/input keys.
+  # Each record is eight hex length bytes, the key, and one return-type tag.
+  # A malformed record rejects the whole batch.
+  (try
+    (do
+      (def bytes (cache/read-entry namespace key))
+      (when (string? bytes)
+        (need (<= (length bytes) max-batch-bytes))
+        (def entries @{})
+        (var pos 0)
+        (while (< pos (length bytes))
+          (need (and (< (length entries) max-batch-entries)
+                     (peg/match key-length-pattern bytes pos)))
+          (def len (scan-number (string "0x" (string/slice bytes pos (+ pos 8)))))
+          (+= pos 8)
+          (need (and (<= 1 len max-key-bytes) (< (+ pos len) (length bytes))))
+          (def entry (string/slice bytes pos (+ pos len)))
+          (+= pos len)
+          (def result (get result-types (bytes pos)))
+          (need (and result (not (has-key? entries entry))))
+          (put entries entry result)
+          (++ pos))
+        entries))
+    ([_] nil)))
+
+(defn- write-batch [key entries]
+  (def bytes @"")
+  (each entry (sort (keys entries))
+    (buffer/push-string bytes (string/format "%08x" (length entry)) entry)
+    (buffer/push-byte bytes (result-tags (entries entry))))
+  (try (cache/write-entry namespace key (string bytes)) ([_] nil)))
+
+(defn- remember [batch key value]
+  (def used (batch :used))
+  (def size (+ (batch :used-bytes) 9 (length key)))
+  (when (and (not (has-key? used key)) (< (length used) max-batch-entries)
+             (<= size max-batch-bytes))
+    (put batch :used-bytes size)
+    (put used key value)
+    true))
+
+(defn- plain-atom? [value]
+  (cond
+    (bytes? value) (and (not (buffer? value)) (<= (length value) 4096))
+    (number? value) (= value value)
+    (boolean? value) true
+    (nil? value) true
+    false))
+
+(defn- profile-data [value fuel depth]
+  (need (and (pos? (fuel 0)) (< depth 16)))
+  (put fuel 0 (- (fuel 0) (if (bytes? value) (+ 1 (length value)) 1)))
+  (cond
+    (plain-atom? value) value
+    (indexed? value)
+    (do
+      (need (<= (length value) (fuel 0)))
+      [:sequence (map |(profile-data $ fuel (+ depth 1)) value)])
+    (dictionary? value)
+    (do
+      (need (and (nil? (getproto value)) (<= (length value) (fuel 0))
+                 (all keyword? (keys value))))
+      [:mapping (map |[$ (profile-data (value $) fuel (+ depth 1))]
+                     (sort (keys value)))])
+    (error :uncacheable-inference-context)))
+
+(defn- direct-load [code pc ins]
+  # With no branches, accept only a constant load immediately preceding
+  # the call's argument pushes. A fused call consumes no explicit pushes.
+  (def op (ins 0))
+  (def slot (ins (if (= op 'tcall) 1 2)))
+  (var prev (- pc 1))
+  (when (or (= op 'call) (= op 'tcall))
+    (while (and (>= prev 0) (push-ops ((code prev) 0))) (-- prev)))
+  (need (>= prev 0))
+  (def load (code prev))
+  (need (and (= 'ldc (load 0)) (= slot (load 1))))
+  (load 2))
+
+(defn- describe-body [d allow-calls]
+  (def arity (d :arity))
+  (def code (d :bytecode))
+  (def words (d :bytecode-words))
+  (def constants (d :constants))
+  (need (and (nat? arity) (<= arity 64)
+             (= arity (d :min-arity) (d :max-arity))
+             (false? (d :vararg)) (false? (d :structarg)) (nil? (d :namedargs))
+             (indexed? (d :defs)) (empty? (d :defs))
+             (indexed? (d :environments)) (empty? (d :environments))
+             (indexed? words) (indexed? code) (<= 1 (length code) 4096)
+             (= (length words) (length code))
+             (indexed? constants) (<= (length constants) 256)))
+  (def calls @[])
+  (def callee-constants @{})
+  (var branches false)
+  (eachp [pc ins] code
+    (def raw-op (ins 0))
+    (def op (bc/canonical-op raw-op))
+    (def word (words pc))
+    (need (and (number? word) (= word (math/trunc word)) (<= 0 word 4294967295)
+               (< (mod word 256) 128))) # no breakpoints
+    (if (call-ops op)
+      (do
+        (need (and allow-calls (< (length calls) 16)))
+        (def ci (direct-load code pc ins))
+        (need (function? (get constants ci)))
+        (put callee-constants ci true)
+        (array/push calls [pc ci]))
+      (need (local-ops op)))
+    (when (branch-ops op)
+      (set branches true)
+      (def offset (ins (if (= 'jmp op) 1 2)))
+      # Matches infer's self-tail parameter-join detection. Even with
+      # explicit parameter hints this conservatively takes the cold path.
+      (need (or (> offset 0) (> (+ pc offset) 1)))))
+  (need (or (not branches) (empty? calls)))
+  (def bodies @[])
+  (eachp [idx constant] constants
+    (if (callee-constants idx)
+      (array/push bodies [:callee ((describe-body (disasm constant) false) :key)])
+      (do
+        (need (plain-atom? constant))
+        (array/push bodies [:atom constant]))))
+  (def key (encode [arity (d :flags) (d :slotcount) (d :name) (d :source)
+                    (d :environments) words code bodies]))
+  (need (<= (length key) max-key-bytes))
+  {:key key :calls calls :constants bodies})
+
+(defn- prepare [input context settings]
+  (def {:defs defs :call-map call-map :coremap coremap :pfixed pfixed} input)
+  (def {:name-ids name-ids :profile profile} context)
+  (def bodies @{})
+  (defn body [id]
+    (if (has-key? bodies id)
+      (get bodies id)
+      (do
+        (def result
+          (try
+            (do
+              (def info (defs id))
+              (def name (info :name))
+              (need (and (string? name) (= [id] (tuple/slice (get name-ids name [])))))
+              (def d (info :d))
+              (need (and (d :name) (string? (info :source)) (empty? (get coremap id []))))
+              (def result (describe-body d true))
+              (def rows (get profile name))
+              (def hint (get info :hint))
+              (def identity (encode [(info :source) name (get (get d :sourcemap) 0)
+                                     (profile-data [(get hint :params) (get hint :returns) rows]
+                                                   @[32768] 0)]))
+              (merge result {:identity identity :source (info :source)}))
+            ([_] false)))
+        (put bodies id result)
+        result)))
+  (fn [id]
+    (try
+      (do
+        (def result (body id))
+        (def cmap (get call-map id []))
+        (need (and result (pos? (get-in defs [id :d :arity]))
+                   (= (length (result :calls)) (length cmap))))
+        (def dependencies @[])
+        (each [pc ci] (result :calls)
+          (def tid (get cmap pc))
+          (need (and (nat? tid) (not= id tid)))
+          (def callee (body tid))
+          # A matching imported constant is a verified leaf. Fixed (or no)
+          # parameters mean skipping this site cannot leave binds unapplied.
+          (need (and callee (empty? (callee :calls)) (empty? (get call-map tid []))
+                     (or (get pfixed tid) (zero? (get-in defs [tid :d :arity])))
+                     (= ((get (result :constants) ci) 1) (callee :key))))
+          (array/push dependencies [pc tid (callee :identity) (callee :key)]))
+        {:identity (encode [1 (result :key) (result :identity)])
+         :batch-key (encode [:batch-v1 (result :source) settings])
+         :dependencies dependencies})
+      ([_] false))))
+
+(defn start [context]
+  (def counts @{:hits 0 :misses 0 :declined 0 :avoided-insns 0 :scanned-insns 0})
+  (def batches @{})
+  (def settings [(context :int-policy)
+                 (map os/getenv ["BENDER_CODEGEN_LEGACY" "BENDER_CODEGEN_COALESCE"
+                                 "BENDER_CODEGEN_SUPEROPS" "BENDER_CODEGEN_TYPED_NUM"])])
+  (def profile? (not (nil? (context :profile))))
+  {:counts counts
+   :save
+   (fn []
+     (eachp [key batch] batches
+       (when (batch :changed) (write-batch key (batch :used)))))
+   :wrap
+   (fn [input]
+     (def {:pts pts :rts rts :pint-hinted pint-hinted :scan scan
+           :tshapes tshapes :taccs taccs :topened topened} input)
+     (def describe (prepare input context settings))
+     (def descriptions @{})
+     (fn [id]
+       (def desc (if (has-key? descriptions id)
+                   (descriptions id)
+                   (do (def value (describe id)) (put descriptions id value) value)))
+       (def scansize (length (or (get-in input [:defs id :d :bytecode]) [])))
+       (def key
+         (when desc
+           (def key (encode [(desc :identity) profile?
+                             (if (get pint-hinted id) true false) (pts id)
+                             (map (fn [[pc tid identity code]] [pc identity code (rts tid)])
+                                  (desc :dependencies))]))
+           (when (<= (length key) max-key-bytes) key)))
+       (def batch
+         (when key
+           (def batch-key (desc :batch-key))
+           (or (get batches batch-key)
+               (do
+                 (def batch @{:persisted (read-batch batch-key) :used @{} :used-bytes 0})
+                 (put batches batch-key batch)
+                 batch))))
+       # Consult only the snapshot present before analysis. Publishing the
+       # used subset afterward preserves selective reuse without turning
+       # writes from this invocation into hits.
+       (def candidate (get (get batch :persisted) key))
+       (if candidate
+         (do
+           (update counts :hits inc)
+           (update counts :avoided-insns + scansize)
+           (remember batch key candidate)
+           (put tshapes id @{})
+           (put taccs id @{})
+           (put topened id @{})
+           candidate)
+         (do
+           (update counts (if key :misses :declined) inc)
+           (update counts :scanned-insns + scansize)
+           (def value (scan id))
+           (when (and key (get result-tags value)
+                      (empty? (tshapes id)) (empty? (taccs id)) (empty? (topened id))
+                      (remember batch key value))
+             (put batch :changed true))
+           value))))})

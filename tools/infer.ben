@@ -318,12 +318,13 @@
         (index-of (string name)
                   (map string/trim (string/split "," spec))))))
 
-(defn analyze [defs call-map &opt profile coremap]
+(defn analyze [defs call-map &opt profile coremap incremental]
   # defs: array of @{:d disasm :hint ...}; call-map: id -> {pc -> tid};
   # profile: @{name -> [{:params [...] :mins [...] :maxs [...] :calls n}]}
   # from a PGO dump; coremap: id -> {pc -> core cfunction name} for
   # pure-call shaping (may be nil). Rows may carry :from (:home/:worker
-  # for Phase C provenance; absent means :home).
+  # for Phase C provenance; absent means :home). An opt-in incremental
+  # wrapper can reuse verified scans while keeping this fixed-point order.
   # returns @{:pts pts :rts rts :nnp nnp :rounds rounds :pprov pprov}; nnp maps
   # id -> array of bool (PGO-unanimous observed min >= 0 per param).
   # pprov maps id -> per-slot provenance: nil (no rows / silent),
@@ -872,12 +873,17 @@
     (put taccs id tacc-f)
     (put topened id opened)
     rtype)
+  (def scan (if incremental
+              (incremental {:defs defs :call-map call-map :coremap coremap
+                            :pts pts :rts rts :pfixed pfixed :pint-hinted pint-hinted
+                            :scan scan-def :tshapes tshapes :taccs taccs :topened topened})
+              scan-def))
   (var rounds 0)
   (while (and (get box :changed) (< rounds 8))
     (++ rounds)
     (put box :changed false)
     (each id (range n)
-      (def cand (scan-def id))
+      (def cand (scan id))
       (if (get rfixed id)
         nil
         (do (def nt (type-join (rts id) cand))
