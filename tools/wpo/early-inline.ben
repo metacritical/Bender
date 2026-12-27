@@ -1,0 +1,152 @@
+# AI-authored shadow inlining for verified pre-slot semantic SSA.
+(import ./early-verify :as verifier)
+
+(def- max-leaf-values 32)
+(def- max-graph-values 1024)
+(def- max-batch-values 32768)
+(def- max-added-values 1024)
+
+(def- arithmetic {:add true :sub true :mul true :div true})
+(def- primitive-heads [+ - * /])
+(def- forwards {:param true :read true :bind true :move true :return true})
+
+(defn- require! [condition reason]
+  (unless condition (error reason)))
+
+(defn- number-at? [facts path id]
+  (= :number (get-in facts [[path id] :type])))
+
+(defn- numeric-row? [facts path row]
+  (def op (row :op))
+  (and (not (row :inline-path)) (not (row :call-site))
+       (cond
+         (= :const op)
+         (or (and (number? (row :literal)) (number-at? facts path (row :id)))
+             (has-value? primitive-heads (row :literal)))
+         (arithmetic op)
+         (all |(number-at? facts path $) (row :args))
+         (forwards op)
+         (and (number-at? facts path (row :id))
+              (or (= :param op) (= 1 (length (row :args))))))))
+
+(defn- leaf-arity [graph solution]
+  (def path (graph :path))
+  (def rows (graph :values))
+  (def blocks (graph :blocks))
+  (def effects ((solution :effects) path))
+  (when (and (<= 1 (length rows) max-leaf-values)
+             (= 1 (length blocks)) (empty? (get-in blocks [0 :succ]))
+             (= :return ((last rows) :op))
+             (indexed? effects) (empty? effects)
+             (all |(numeric-row? (solution :facts) path $) rows))
+    (count |(= :param ($ :op)) rows)))
+
+(defn- plan [batch solution]
+  # The solution is from Phase 12 for this exact, unchanged input batch.
+  (require! (and (indexed? batch) (solution :ok)) :inference-input)
+  (def leaves @{})
+  (var size 0)
+  (each graph batch
+    (unless (graph :refusal)
+      (+= size (length (graph :values)))
+      (when-let [arity (leaf-arity graph solution)]
+        (put leaves (graph :path) [graph arity]))))
+  (def sites @{})
+  (each graph batch
+    (unless (graph :refusal)
+      (def path (graph :path))
+      (def rows (graph :values))
+      (each row rows
+        (when (= :call (row :op))
+          (def key [path (row :id)])
+          (when-let [target ((solution :targets) key)
+                     [callee arity] (leaves target)]
+            (def args (row :args))
+            (def growth (length (callee :values)))
+            (when (and (not= path target)
+                       (= (+ 1 arity) (length args))
+                       (<= (+ (length rows) growth) max-graph-values)
+                       (<= (+ size growth) max-batch-values)
+                       (all |(number-at? (solution :facts) path $) (slice args 1)))
+              (put sites key callee)))))))
+  [sites size])
+
+(defn candidates
+  `Return sorted eligible [caller-path call-id] keys from a current Phase 12
+  solution. Only bounded straight-line fixed-arity numeric leaves qualify.
+  The caller chooses which sites to rewrite.`
+  [batch solution]
+  (try (sort (keys (first (plan batch solution))))
+    ([_] [])))
+
+(defn- copy-body! [rows callee call key ids]
+  (def origins (callee :values))
+  (def locals (array/new (length origins)))
+  (each row origins
+    (def op (row :op))
+    (def args (if (= :param op)
+                [(ids ((call :args) (+ 1 (row :index))))]
+                (tuple #@(map locals (row :args)))))
+    # Local declarations and reads are immutable forwarding operations.
+    # Substituting moves keeps their anchors without importing lexical names
+    # or binding IDs. The new facts are inferred from the caller operands.
+    (def cloned {:id (length rows) :block (call :block) :args args
+                 :op (if (forwards op) :move op)
+                 :type (if (= :const op) (row :type) :any)
+                 :pc (row :pc) :line (row :line) :column (row :column)
+                 :inline-path (callee :path) :inline-id (row :id) :call-site key})
+    (array/push locals (cloned :id))
+    (array/push rows (if (= :const op) (assoc cloned :literal (row :literal)) cloned)))
+  (last locals))
+
+(defn- rewrite-graph [graph sites selected]
+  (def path (graph :path))
+  (def original (graph :values))
+  (def ids (array/new (length original)))
+  (var size 0)
+  # Assign IDs first: phi operands may refer to a later row on an incoming edge.
+  (each row original
+    (def key [path (row :id)])
+    (when (selected key) (+= size (length ((sites key) :values))))
+    (array/push ids size)
+    (++ size))
+  (if (= size (length original))
+    graph
+    (do
+      (require! (<= size max-graph-values) :growth-budget)
+      (def rows (array/new size))
+      (each row original
+        (def id (row :id))
+        (def key [path id])
+        (def rewritten
+          (if (selected key)
+            # The original call anchor becomes a move from the copied return.
+            (assoc row :op :move :args [(copy-body! rows (sites key) row key ids)] :call-site key)
+            (assoc row :args (tuple #@(map ids (row :args))))))
+        (array/push rows (assoc rewritten :id (ids id))))
+      (def graph-copy (assoc graph :values (tuple #@rows)))
+      (def result (verifier/verify graph-copy))
+      (require! (result :ok) (result :reason))
+      graph-copy)))
+
+(defn rewrite
+  `Copy selected calls from a current Phase 12 solution. selected is a
+  dictionary of candidate keys to true. Refuse invalid selections or growth
+  beyond the hard limits without publishing a partial batch. Inlined rows
+  retain callee coordinates identified by :inline-path and :inline-id;
+  :call-site identifies the original caller row and its surviving anchor.`
+  [batch solution selected]
+  (try
+    (do
+      (def [sites size] (plan batch solution))
+      (require! (and (dictionary? selected) (nil? (getproto selected))) :invalid-selection)
+      (var added 0)
+      (eachp [key chosen] selected
+        (def callee (sites key))
+        (require! (and (= true chosen) callee) :invalid-selection)
+        (+= added (length (callee :values)))
+        (require! (and (<= added max-added-values) (<= (+ size added) max-batch-values))
+                  :growth-budget))
+      {:ok true :count (length selected)
+       :batch (map |(if ($ :refusal) $ (rewrite-graph $ sites selected)) batch)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :inline-input)})))
