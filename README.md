@@ -165,6 +165,29 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### Pre-WPO baseline · 27–28 December 2026
+
+This AI-run snapshot covers 33 workloads on an Apple M2 Pro using
+`db4b19936`, before the new whole-program optimization passes. Each ratio
+is the geometric mean of Bender Native elapsed time divided by C elapsed
+time across the indicated rows. Lower is better.
+
+| Workloads | Rows | Timing boundary | Bender Native / C |
+|---|---:|---|---:|
+| Warm microbenchmarks | 8 | In process | 1.31× |
+| Extended workloads | 11 | Whole process | 3.74× |
+| Startup, primes and Fibonacci | 5 | Whole process | 2.35× |
+| Benchmarks Game | 9 | Whole process | 2.39× |
+
+**All 45 timed Game blocks were load-flagged.** Treat those results as
+preliminary. These ratios describe the baseline only; measuring WPO gains
+requires matched runs with the passes disabled and enabled. See the
+[per-workload tables](docs/benchmarks.md#pre-wpo-baseline),
+[accepted samples](bench/results/baseline-db4b19936/samples.csv) and
+[benchmark guide](https://selfdotsend.com/Bender/g-benchmarks.html).
+
+### Earlier CPU measurements
+
 Selected rows from the **18 December 2026** [CPU refresh](bench/results/cpu-refresh-ccdb102e0/README.md)
 on an Apple M2 Pro. Values are medians in **milliseconds**, lower is better.
 The two Bender source modes use the same build and differ only in the loop

@@ -12,6 +12,83 @@ for three blocks. `make bench ARGS="--deep"` runs the full catalog with five
 blocks. Add `--list` to inspect coverage or `--wpo` to request experimental
 native optimizations for Bender.
 
+## Pre-WPO baseline
+
+On 27–28 December 2026, the AI-run baseline measured `db4b19936` on an
+Apple M2 Pro running macOS ARM64. Bender Native used ahead-of-time
+compilation with runtime JIT and automatic PGO disabled. These 33 completed
+workloads exclude the Stalin suite. They establish a reference before the
+new WPO passes; they do not measure the effect of enabling them.
+
+Numbers are **median milliseconds across five runs**, rounded for display.
+Lower is better. A dash means no accepted timing. The
+[sample file](../bench/results/baseline-db4b19936/samples.csv) includes
+all 587 accepted workload/mode combinations across the broader panel.
+The tables focus on the eight daily development modes. Ratios use the
+geometric mean of per-workload Bender Native / C medians at full precision.
+Library choices and implementations differ across languages.
+
+### Warm microbenchmarks
+
+**Bender Native / C: 1.31×** across eight rows. Each process reports its
+best in-process repetition. Launch and offline compilation are excluded.
+
+| Workload | Bender Native | C | Rust | Julia | Go | SBCL | Zig | LuaJIT |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Fibonacci | 0.032 | 0.01843 | 0.01783 | 0.02425 | 0.02175 | 0.039 | 0.01853 | 0.041 |
+| Parse integers | 0.066 | 0.05787 | 0.03132 | 0.04308 | 0.04942 | 0.086 | 0.05608 | 0.059 |
+| Mandelbrot | 0.047 | 0.03815 | 0.03829 | 0.03996 | 0.04208 | 0.047 | 0.03791 | 0.071 |
+| Quicksort | 0.356 | 0.242 | 0.2491 | 0.2549 | 0.2679 | 0.318 | 0.2449 | 0.34 |
+| Pi sum | 4.369 | 4.478 | 4.459 | 4.282 | 4.354 | 4.282 | 4.275 | 4.338 |
+| Matrix statistics | 3.861 | 2.152 | 2.629 | 3.18 | 4.278 | 139.7 | 1.908 | 4.592 |
+| Matrix multiply | 90.4 | 40.88 | 41.82 | 39.81 | 44.65 | 5931 | 41.9 | 44.4 |
+| Print to file | 5.037 | 8.051 | 2.704 | 5.589 | 7.35 | 6.188 | 8.052 | 4.977 |
+
+### Extended and startup workloads
+
+These whole-process timings include startup and exclude offline builds.
+**Bender Native / C: 3.74×** for the first eleven rows and **2.35×** for
+the five startup, primes and Fibonacci rows. The suffixes on primes and
+Fibonacci identify the requested worker counts.
+
+| Workload | Bender Native | C | Rust | Julia | Go | SBCL | Zig | LuaJIT |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Binary trees | 734.5 | 237.5 | 312.7 | 583.1 | 301.1 | 396.2 | 301.9 | 532.4 |
+| Merkle trees | 938.7 | 323.7 | 324.3 | 681.9 | 482.3 | 226.4 | 297.5 | 2267 |
+| N-body | 1238 | 335.9 | 249.7 | 1090 | 543.2 | 477.1 | 200.8 | 661.1 |
+| Spectral norm | 360.5 | 288 | 285.4 | 866.8 | 293.5 | — | 286.7 | 349.2 |
+| Fannkuch redux | 620 | 174 | 151.5 | 799.3 | 47.89 | — | 202.7 | 286.1 |
+| Nsieve | 580.4 | 243 | 259 | 757.8 | 259.4 | 904 | 249.5 | 1052 |
+| LRU | 4449 | 336.5 | 545.1 | 1121 | — | 1058 | 200.3 | 8632 |
+| Coroutine prime sieve | 189.1 | 15.07 | 219.4 | 31,250 | 127.3 | 40.27 | 16.78 | 63.61 |
+| JSON serialization | 772.4 | 211 | 108.2 | 1131 | 101.9 | 325.9 | 200.6 | 487.8 |
+| SHA-256 | 1258 | 199.7 | 211.2 | 873.1 | 200.4 | 410.6 | 186.4 | 279.9 |
+| OpenSimplex | 334 | 225.9 | 212 | 925.7 | 199.5 | 450 | 210.2 | 288.5 |
+| Hello | 13.53 | 3.175 | 3.752 | 90.87 | 6.941 | — | — | — |
+| Primes-1 | 151.2 | 79.7 | 87.12 | 310.7 | 69.07 | — | — | — |
+| Primes-12 | 33.45 | 14.6 | 16.11 | 388.1 | 15.23 | — | — | — |
+| Fibonacci-1 | 104.9 | 60.59 | 59.53 | 315.8 | 69.02 | — | — | — |
+| Fibonacci-12 | 25.5 | 11.49 | 10.38 | 375.8 | 16.5 | — | — | — |
+
+### Benchmarks Game
+
+**All 45 original timed blocks were load-flagged.** The preliminary
+Bender Native / C ratio was **2.39×**. Each median uses the original five
+whole-process attempts with verified output. Retries and warm-ups are
+excluded. Small differences such as reverse complement are inconclusive.
+
+| Workload | Bender Native | C | Rust | Julia | Go | SBCL | Zig | LuaJIT |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FASTA | 947.4 | 130.3 | 133.5 | 1313 | — | 132.3 | — | — |
+| Binary trees | 734.7 | 243.4 | 294.3 | 514.8 | — | 129.7 | — | 781.6 |
+| Mandelbrot | 296.7 | 189.1 | 185.7 | 675.7 | — | 237.6 | — | 460.4 |
+| Reverse complement | 186.1 | 188.6 | 21.36 | 297.7 | — | 79.08 | — | — |
+| K-nucleotide | 1604 | 239 | 242.9 | 1344 | — | 2033 | — | — |
+| Regex redux | 1114 | 1378 | 297.6 | 680.7 | — | 625.4 | — | — |
+| N-body | 823.6 | 236.3 | 238.6 | 1054 | — | 293.4 | — | 463.5 |
+| Spectral norm | 1334 | 1110 | 1117 | 1800 | — | 1531 | — | 1226 |
+| Fannkuch | 619.3 | 189.1 | 188.3 | 767 | — | 239.4 | — | 341.3 |
+
 ## Per-program JIT, AOT, and language results
 
 The complete per-program milliseconds are here, not only the suite totals:
