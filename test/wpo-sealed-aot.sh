@@ -39,6 +39,21 @@ refuse --native --no-auto-pgo --ldflags -lm
 refuse --native --no-auto-pgo --dce
 BENDER_WPO_INCREMENTAL=1 refuse --native --no-auto-pgo
 BENDER_AOT_PARTITIONS=2 refuse --native --no-auto-pgo
+# Simulate an editor replacing the input immediately after verification.
+# The analyzer and image generator must still use the admitted bytes.
+cp -R tools "$root/tools"
+ln -s "$PWD/build" "$root/build"
+ln -s "$PWD/src" "$root/src"
+{
+    printf '%s\n' '(spit (os/getenv "SEALED_EDIT") "(print 12345)\n")'
+    cat tools/callgraph.ben
+} > "$root/tools/callgraph.ben"
+SEALED_EDIT="$src" BENDER_TOOLS="$root/tools" ./build/bender --aot "$src" \
+    --native --no-auto-pgo --closed-world -o "$root/snapshot" \
+    >"$root/log" 2>&1 || { cat "$root/log"; exit 1; }
+grep -Fxq '(print 12345)' "$src"
+"$root/snapshot" > "$root/snapshot.out"
+cmp "$root/vm" "$root/snapshot.out"
 printf '(spit "%s/evaluated" "side effect")\n' "$root" > "$root/side.ben"
 printf '(import ./side)\n(print 1)\n' > "$src"
 refuse --native --no-auto-pgo

@@ -176,7 +176,8 @@
 (defn analyze-unit [f]
   (when (get analyzed-files f) (break))
   (put analyzed-files f true)
-  (def text (or (dyn :wpo-sealed-source) (slurp f)))
+  # An `or` macro here consumes a gensym before user code is compiled.
+  (def text (if (dyn :wpo-sealed-source) (dyn :wpo-sealed-source) (slurp f)))
   (def forms (parse-all text))
   (put unit-raw-forms f forms)
   (def env (make-env))
