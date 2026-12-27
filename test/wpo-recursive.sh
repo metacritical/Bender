@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-unset BENDER_WPO_RECURSIVE BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION
+unset BENDER_WPO_RECURSIVE BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_CODEGEN_LEGACY
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_QUANTUM_REFILL=0
 export BENDER_NATIVE_RECURSIVE=0 BENDER_NATIVE_PRIVATE_CALLS=0 BENDER_WPO_UNBOXED=0
 export WPO_RECURSIVE_POLL_TEST=1
@@ -195,16 +195,16 @@ WPO_RECURSIVE_POLL_TEST= "$root/seams" "$root/recursive.ben"
 if [ "${1:-}" = --seams-only ]; then exit 0; fi
 
 compile() {
-    mode=$1
-    shift
-    BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$root/recursive.ben" \
+    mode=$1 source=$2
+    shift 2
+    BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$source" \
         --native --native-telemetry --no-auto-pgo --no-jit -o "$root/$mode" "$@" \
         >"$root/$mode.log" 2>&1 || { cat "$root/$mode.log" >&2; exit 1; }
 }
 
-compile default -c
-BENDER_WPO_RECURSIVE=0 compile off
-BENDER_WPO_RECURSIVE=1 compile on
+compile default "$root/recursive.ben" -c
+BENDER_WPO_RECURSIVE=0 compile off "$root/recursive.ben"
+BENDER_WPO_RECURSIVE=1 compile on "$root/recursive.ben"
 for name in native.c native-executors.txt native-continuations.txt; do
     cmp "$root/default-native/$name" "$root/off-native/$name"
 done
@@ -250,4 +250,20 @@ for name in FIB TAK OVERFLOW DEEP; do
     grep -Fx "[$name] 0 0 0 0" "$root/no-cont.out"
 done
 grep '^\[' "$root/on.out"
+
+# The pre-existing private caller/leaf ABI and the recursive executor are
+# independent producers. Build and run one real image containing both.
+./build/bender test/native-private-call-emit.ben \
+    "$root/legacy.c" "$root/legacy.ben" "$root/legacy.h"
+cat "$root/recursive.ben" "$root/legacy.ben" >"$root/both.ben"
+printf '\n(private-source-caller)\n' >>"$root/both.ben"
+BENDER_WPO_RECURSIVE=1 BENDER_NATIVE_PRIVATE_CALLS=1 compile both "$root/both.ben"
+grep -q '_private_spec = .*BENDER_NATIVE_PRIVATE_CALLER' "$root/both-native/native.c"
+grep -q '_private_spec = .*BENDER_NATIVE_PRIVATE_LEAF' "$root/both-native/native.c"
+grep -q 'WPO recursive numeric self-call' "$root/both-native/native.c"
+(
+    unset WPO_RECURSIVE_FIB WPO_RECURSIVE_TAK WPO_RECURSIVE_OVERFLOW WPO_RECURSIVE_DEEP
+    BENDER_NATIVE_PRIVATE_CALLS=1 "$root/both"
+) >"$root/both.out" 2>"$root/both.err"
+cmp "$root/vm.out" "$root/both.out"
 echo 'WPO recursive native calls, disabled emission identity and VM/fallback parity passed'

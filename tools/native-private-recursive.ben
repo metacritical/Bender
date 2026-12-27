@@ -1,5 +1,9 @@
 # AI-authored C emitter for the checked numeric self-call subset. The caller
 # verifies the certificate independently before passing it here.
+# The runtime admits only an idle GC gate. Until a stop, there is no stack
+# growth, allocation, callback or collection, so PUSH/CALL/RET keep that gate
+# false. Every physical frame and pending argument is restored before the VM
+# observes an exit.
 (def- arithmetic {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
 (def- comparison {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"
                   'ltim "isless" 'gtim "isgreater"})
@@ -28,6 +32,7 @@
     (when state
       (out "    case " pc ":")
       (eachp [i kind] (state 0)
+        # Only virtual frames need the interpreter's fresh-frame nil fill.
         (if (= kind :unset)
           (out "        if (k) s[" i "] = bender_wrap_nil();")
           (out "        s[" i "] = " (box kind i) ";")))
