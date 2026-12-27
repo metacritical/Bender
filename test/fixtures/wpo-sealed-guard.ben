@@ -1,0 +1,9 @@
+# AI-authored. The optional bonus makes the existing scalar-strip verifier
+# decline (the same slot is truth-tested and used as a number on one arm).
+(defn sealed-sum [n bonus]
+  (var acc 0)
+  (for i 0 n
+    (+= acc (if bonus (+ i bonus) i)))
+  acc)
+
+(print (sealed-sum 1000 0.5))

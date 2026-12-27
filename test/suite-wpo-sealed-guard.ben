@@ -1,0 +1,88 @@
+# AI-authored: local proof acceptance, safety at public and mid-function
+# entries, and runtime guard counts with actual portable C execution.
+(import ../tools/loop-executor :as nx)
+(import ../tools/native-sealed-guard :as guard)
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def fixture (first (parse-all (slurp "test/fixtures/wpo-sealed-guard.ben"))))
+(def vm (eval fixture (make-env)))
+(def d (disasm vm))
+(def proof (guard/proof d))
+(assert (= 2 (proof :pc)) "prove the hot original loop-header PC")
+(assert (= 3 (proof :slot)) "prove the local induction variable")
+
+(def seal {:ok true :definition-ids {1 true}})
+(def off (nx/emit 1 d))
+(def on (with-dyns [:wpo-seal seal] (nx/emit 1 d)))
+(def line (string "NX_NUM(" (proof :slot) "," (proof :pc) ");"))
+(assert (string/find line off) "baseline emits the guarded header comparison")
+(assert (nil? (string/find line on)) "sealed executor omits that exact guard")
+(assert (string/find "NX_NUM(0,2);" on) "preserve the external limit's numerical guard")
+(assert (string/find "sealed guard proof:" on) "sealed executor emits the resume check")
+(each rejected [nil true {:ok false :definition-ids {1 true}} {:ok true :definition-ids {2 true}}
+                {:ok true :definition-ids [false true]}]
+  (assert (= off (with-dyns [:wpo-seal rejected] (nx/emit 1 d))) "unselected executor is unchanged"))
+
+(defn changed-word [pc ins]
+  (def asm-source (merge @{} d {:bytecode (array #@(d :bytecode))}))
+  (put (asm-source :bytecode) pc ins)
+  (disasm (asm asm-source)))
+
+(def breakpoint-words (array #@(d :bytecode-words)))
+(put breakpoint-words 2 (bor (breakpoint-words 2) 0x80))
+(each bad [(changed-word 1 '(ldi 3 -1))
+           (changed-word 0 '(jmp 2))
+           (changed-word 2 '(lt 4 0 3))
+           (changed-word 6 '(call1 6 5 1))
+           (changed-word 9 '(movn 3 5))
+           (changed-word 11 '(addim 3 3 -1))
+           (changed-word 12 '(jmp -8))
+           (merge @{} d {:flags (bor (d :flags) 0x20000)})
+           (merge @{} d {:bytecode-words breakpoint-words})
+           (merge @{} d {:bytecode (array/concat @['(noop)] (slice (d :bytecode) 1))})
+           (disasm (fn [n cb] (for i 0 n (cb i))))]
+  (assert (nil? (guard/proof bad)) "reject unsafe, effectful or drifted bytecode"))
+
+(when (index-of (os/which) [:macos :linux])
+  (def scratch (fresh-root "wpo-sealed-guard"))
+  (array/push scratch-roots scratch)
+  (def build (string/slice (dyn :executable) 0 (+ 1 (last (string/find-all "/" (dyn :executable))))))
+  (defn probe [name source]
+    (def dir (string scratch "/" name))
+    (os/mkdir dir)
+    (def module (string dir "/probe." (if (= :macos (os/which)) "dylib" "so")))
+    (def nxnum "#define NX_NUM(S,K) do {")
+    (def count-expr (string " guard_hits += ((K) == " (proof :pc) " && (S) == " (proof :slot) ");"))
+    (spit (string dir "/guard-executor.c")
+          (string/replace nxnum (string nxnum count-expr) source))
+    (def shared (if (= :macos (os/which)) ["-dynamiclib" "-undefined" "dynamic_lookup"] ["-shared"]))
+    (assert (= 0 (os/execute [(os/getenv "CC" "cc") "-O2" "-ffp-contract=off" "-fPIC" #@shared
+                             (string "-I" build) "-Isrc/include" (string "-I" dir)
+                             (string "-DGUARD_SLOT=" (proof :slot)) (string "-DGUARD_PC=" (proof :pc))
+                             "test/wpo-sealed-guard-probe.c" "-o" module] :p))
+            "compile portable C and test probe")
+    (native module))
+
+  (def inputs [[1000 0.5] [1000 nil] [0 0.5] [1000.5 0.5] [-1 0.5]
+               [math/nan 0.5] [:invalid :invalid] [10 :invalid]])
+  (defn outcome [f args]
+    (try [:ok (f #@args)] ([err] [:error err])))
+  (def expected (map |(outcome vm $) inputs))
+  (assert (= [:ok 500000] (expected 0)) "VM oracle for the hot fixture")
+  (each [name source expected-count] [["baseline" off 1001] ["sealed" on 0]]
+    (def module (probe name source))
+    (def run-native (get-in module ['run-native :value]))
+    (def take-guards (get-in module ['take-guards :value]))
+    (def bad-resume (get-in module ['bad-resume :value]))
+    (defn f [n bonus] (run-native vm n bonus false))
+    (assert (= 500000 (f 1000 0.5)) "native hot fixture result")
+    (assert (= expected-count (take-guards)) (string name " dynamic guard count"))
+    (assert (= 500000 (run-native vm 1000 0.5 true)) "native interrupt and original-PC resume")
+    (assert (= expected-count (take-guards)) (string name " dynamic guard count after resume"))
+    (assert (deep= expected (map |(outcome f $) inputs)) "public inputs match the VM")
+    (assert (bad-resume vm :invalid) "nonnumeric resumed induction slot exits at original PC")
+    (when (= name "sealed")
+      (assert (bad-resume vm -1) "resume must re-establish the nonnegative invariant"))))
+
+(end-suite)
