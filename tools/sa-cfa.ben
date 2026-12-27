@@ -326,11 +326,15 @@
           (when dest (sa-topify sa-top (sa-key id dest)))
           # sound phase-1 rule: an unknown callee may be any def, so every
           # def's params are TOP (design 4.3); arg slots escape (overapprox)
-          (each did (range (length defs))
-            (let [arity (or (((defs did) :d) :arity) 0) i @[0]]
-              (while (< (i 0) arity)
-                (sa-topify sa-top (sa-key did (i 0)))
-                (put i 0 (+ (i 0) 1)))))
+          # AI-authored: defs are fixed during S1 and TOP is monotone.
+          # Preserve the first sweep's exact position and every site's escapes.
+          (unless (sa-box :parameter-sweeps)
+            (each did (range (length defs))
+              (let [arity (or (((defs did) :d) :arity) 0) i @[0]]
+                (while (< (i 0) arity)
+                  (sa-topify sa-top (sa-key did (i 0)))
+                  (put i 0 (+ (i 0) 1)))))
+            (put sa-box :parameter-sweeps (+ 1 (get sa-box :parameter-sweeps 0))))
           (when (indexed? args)
             (each a args (when (number? a) (sa-topify sa-top (sa-key id a))))))
         (when (= op 'tcall)

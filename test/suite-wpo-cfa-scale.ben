@@ -1,0 +1,19 @@
+# AI-authored: unknown calls share one global sweep but retain local effects.
+(import ./helper :prefix "" :exit true)
+(import ../tools/callgraph-state :as state)
+(def cfa (require "../tools/sa-cfa" :fresh true))
+(start-suite)
+(def box (get-in cfa ['sa-box :value]))
+(def tops (get-in cfa ['sa-top :value]))
+(array/push state/defs {:d {:arity 0 :bytecode '[(res 0 1 2) (call1 3 0 4) (call1 5 0 6)]}})
+(for i 0 128
+  (array/push state/defs {:d {:arity 2 :bytecode '[(call1 2 0 1)]}}))
+((get-in cfa ['sa-run :value]))
+(assert (> (box :rounds) 1) "multiple iterations")
+(assert (= 1 (box :parameter-sweeps)) "one sweep across all sites and rounds")
+(each slot [3 4 5 6]
+  (assert (tops (string "0:" slot)) "every unknown site retains destination and argument effects"))
+(for i 1 129
+  (assert (and (tops (string i ":0")) (tops (string i ":1")) (tops (string i ":2")))
+          "all parameters and subsequent indirect results remain TOP"))
+(end-suite)
