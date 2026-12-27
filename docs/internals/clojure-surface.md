@@ -1,5 +1,8 @@
 # Clojure-ward surface: status of each convergence item
 
+Planned: [logical namespaces with `ns` and `:require`](clojure-surface-gap-spec.md#27-logical-namespaces--planned).
+Current releases use [module imports](../module-namespaces.md).
+
 Already present (verified live, no work needed): threading macros
 (`->`, `->>`, `as->`), true tail calls (`JOP_TAILCALL` — 10M-deep
 recursion returns exactly, constant stack; no `recur` needed),

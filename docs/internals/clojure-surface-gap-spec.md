@@ -203,15 +203,49 @@ hierarchy** (`isa?`, `derive`, `prefer-method` are all absent). Protocols that
 rely on Java-style interface inheritance cannot be emulated faithfully. Scope this
 as "single-level tagging", not Clojure protocols.
 
-### 2.7 Testing and namespaces — optional
+### 2.7 Logical namespaces — planned
 
-`deftest`, `is`, `are`, `testing`, `run-tests`, `use-fixtures`;
-`ns`, `in-ns`, `refer`, `alias`.
+AI-authored proposal added at the user's request after the original audit.
+The examples below are proposed syntax. For current behavior see
+[Modules, namespaces, and calls](../module-namespaces.md).
 
-Bender has its own test conventions and `import`/`use` already shadow some of these
-names. **Recommendation: skip `ns`/`in-ns`/`refer`/`alias` entirely** — they
-conflict with Bender's module system and buy nothing. Testing macros are worth it
-only if the intent is to run real Clojure test suites.
+```clojure
+;; Library file
+(ns myapp.math)
+(defn square [x] (* x x))
+```
+
+```clojure
+;; Consumer file
+(ns myapp.main
+  (:require [myapp.math :as math]
+            [bender.math.linalg :as la]))
+(math/square 5)
+```
+
+- [ ] Support an optional leading `ns` declaration and `:require` clauses
+  through the existing module loader and environment machinery. Preserve
+  `import`, `use`, `require`, slash-qualified symbols and files without `ns`.
+- [ ] Define a project mapping from logical names to loader targets before
+  loading dependencies. Allow `myapp.math` to live in `lib/arithmetic.ben`.
+  Keep exact registered library names and literal file paths working without
+  implicit dot-to-directory rewriting.
+- [ ] Keep aliases local to the importing module. Test private bindings,
+  alias collisions, duplicate declarations, missing modules, cycles and
+  mismatches between declared and requested names. Verify that importing
+  the same file by name and path runs initialization once under normal caching.
+- [ ] Check VM and AOT parity across `.ben`, `.clj` and `.cljc`. Document
+  migration from path imports. Expose resolved dependency edges and stable
+  logical names for WPO and PGO; retain source and dependency validation for
+  profile and cache reuse.
+
+Defer runtime namespace switching (`in-ns`), standalone `refer` and `alias`,
+and auto-resolving keywords to separate compatibility decisions.
+
+### 2.8 Testing — optional
+
+Consider `deftest`, `is`, `are`, `testing`, `run-tests` and `use-fixtures`
+as needed for running Clojure test suites.
 
 ---
 
@@ -355,8 +389,9 @@ metadata model.
    `binding`/`with-redefs`/`letfn` after their semantics are settled.
 5. **§2.5 laziness** — decide promote-vs-example before writing code.
 6. **§2.6 protocols** — scope to single-level tagging or decline.
-7. **§2.7 test/namespaces** — decline `ns` family; testing macros only on demand.
-8. **Documentation pass** — §3 trap list into `docs/internals/clojure-surface.md`.
+7. **§2.7 logical namespaces** — implement `ns` and `:require` over Bender modules.
+8. **§2.8 testing** — testing macros only on demand.
+9. **Documentation pass** — §3 trap list into `docs/internals/clojure-surface.md`.
 
 ---
 
