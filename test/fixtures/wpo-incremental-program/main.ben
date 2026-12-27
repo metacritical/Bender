@@ -1,0 +1,13 @@
+# AI-authored fixture for the fresh-process incremental native regression.
+(import ./left)
+(import ./right)
+
+# The tuple is scalar-replaced in the native lane and boxed under force-deopt.
+(defn wpo-cycle-pair [x y]
+  (def pair [x y])
+  (- (pair 0) (pair 1)))
+
+(def [_ limit caption] (dyn :args))
+(def n (scan-number limit))
+(printf "%s: %d %d %d" caption (left/wpo-cycle-left n) (right/wpo-cycle-right n)
+        (wpo-cycle-pair n 2))

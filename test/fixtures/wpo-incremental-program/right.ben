@@ -1,0 +1,7 @@
+(import ./shared)
+
+(defn wpo-cycle-right [n]
+  (var total 0)
+  (for i 0 n
+    (+= total (shared/shared-value i)))
+  total)
