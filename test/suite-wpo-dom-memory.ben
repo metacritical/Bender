@@ -1,0 +1,45 @@
+# AI-authored: indexed dominator storage and fixed-point regression.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-tvec-cfg :as cfg)
+(start-suite)
+
+(defn fixture []
+  # A diamond, a loop, and two unreachable PCs (one feeding the loop).
+  # Reachable PCs 7, 8, 15, 16, 31 and 32 straddle packed byte boundaries.
+  (map (fn [pc]
+         {:successors (case pc
+                        7 [8 16]
+                        31 [16 32]
+                        32 []
+                        33 [16]
+                        34 [34]
+                        [(+ pc 1)])
+          :defs (if (or (= pc 7) (= pc 15)) [1] [])
+          :may-defs (if (= pc 31) [1] [])})
+       (range 35)))
+
+(def rows (fixture))
+(def work @{})
+(def actual (with-dyns [:native-strip-cfg-work work] (cfg/facts rows 2 1)))
+(def reach-order [0 1 2 3 4 5 6 7 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+                  8 9 10 11 12 13 14 15])
+(assert (deep= (array #@reach-order) (actual :reachable)) "reachability keeps DFS order")
+(def expected-dominators
+  (map (fn [pc]
+         (cond
+           (< pc 16) (range (+ pc 1))
+           (< pc 33) (array #@(range 8) #@(range 16 (+ pc 1)))
+           (array #@reach-order)))
+       (range 35)))
+(assert (deep= expected-dominators (actual :dominators)) "exact ordered dominator lists")
+(assert (deep= @[7 15 31 33] ((actual :predecessors) 16)) "join retains the unreachable predecessor")
+(assert (deep= @[0] ((actual :assigned) 16)) "loop may-def removes definite assignment")
+(assert (deep= @[7 15 31] (get-in actual [:reaching 16 1])) "reaching definitions keep predecessor order")
+(assert (deep= actual (cfg/facts rows 2 1)) "instrumentation does not change the result")
+
+# At 3ae15906d this fixture allocated 34 indexes of 35 bytes each (1190 bytes).
+# With the same 2144 probes, rounding 35 bits up to 5 bytes uses 170 bytes.
+(assert (= 2144 (work :dom-probes)) "same number of direct membership probes as the byte index")
+(assert (= 170 (work :dom-index-bytes)) "sevenfold reduction in index payload")
+
+(end-suite)
