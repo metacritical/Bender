@@ -573,7 +573,7 @@ AI-authored task split. Shadow mode only: no code generation decisions.
 - [x] Capture resolved bindings, captures, source locations and provenance during the original compilation without replaying macro expansion. Build per-function SSA before slot assignment, allowing `Any` and unreachable `Bottom`.
 - [x] Verify dominance, joins, def-use links and mapping to final PCs. Compare shadow facts with bytecode SSA; require unchanged output and macro side effects.
 
-### Phase 12 — unified interprocedural type and escape inference (active)
+### Phase 12 — unified interprocedural type and escape inference (complete for shadow subset)
 
 AI-authored implementation tasks, still shadow-only:
 
@@ -598,13 +598,32 @@ AI-authored implementation tasks, still shadow-only:
   it does not persist Phase 12 facts in the Phase 9 cache. Recursive
   escape propagation uses supplied edges in tests; automatic target
   resolution currently handles direct lexical closures and immutable aliases.
-- [ ] Review worker commits independently, install the new modules and
+- [x] Review worker commits independently, install the new modules and
   rerun integrated correctness, golden, GC and native checks.
+  Integrated `72de31b21` passed 314 test files, 48 examples and 542
+  byte-identical golden cases against `f2ac61d1e`, installed AOT, native
+  parity, sealed builds, incremental partitions and upstream compatibility.
+  The legacy call, inference and worklist suites passed 90 assertions.
 
-- [ ] Refine local facts across call boundaries with bounded dependency-driven worklists. Track unions, ranges, constants, shapes, callable targets, aliases, effects and escape separately from machine representation.
-- [ ] Test convergence on recursion, invalidation on incremental edits, and preservation of known types across escapes. Check materialization for callbacks, global stores, shared closures and fiber suspension.
+- [x] Refine local facts across call boundaries with bounded dependency-driven worklists. Track unions, ranges, constants, shapes, callable targets, aliases, effects and escape separately from machine representation.
+- [x] Test convergence on recursion, invalidation on incremental edits, and preservation of known types across escapes. Check materialization for callbacks, global stores, shared closures and fiber suspension.
 
-### Phase 13 — SSA optimization passes and specialization (planned)
+### Phase 13 — SSA optimization passes and specialization (active)
+
+AI-authored task split. Transform copies of verified SSA; keep the reference
+bytecode executable. No production substitution before lowering qualification.
+
+- [ ] A: inline selected direct lexical calls to bounded pure leaves, with
+  distinct call-site contexts, provenance and refusal of dynamic targets.
+- [ ] B: propagate proven constants and remove dead pure values while
+  retaining effects, captures, exceptional paths and source anchors.
+- [ ] C: capture and scalar-replace a bounded local immutable pair read;
+  preserve evaluation, identity and recovery metadata. Refuse opaque uses.
+- [ ] Coordinator: rank proven candidates under a hard budget, bind counts
+  to current inputs, reverify and reinfer between passes, and compare shadow
+  execution with the VM. Report work, graph growth and storage limits.
+- [ ] Independently review worker changes and run integrated regression,
+  installed AOT, golden, GC, fallback and compatibility checks.
 
 - [ ] Combine closure resolution, bounded polyvariant specialization, inlining, scalar replacement, constant propagation and dead code elimination. Revisit affected facts and measure work, code size and memory.
 - [ ] Require static proof or dominating guards. Test generic dispatch, misleading profiles, budget exhaustion, identity, mutation order and recovery of eliminated aggregates. Reuse Phase 8 ranking and Phase 9 dependency checks.
