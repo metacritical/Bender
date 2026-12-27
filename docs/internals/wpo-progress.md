@@ -254,6 +254,18 @@ cannot establish a WPO regression or identify the bottleneck.
       The scheduler prioritizes ready tasks by cost with input-order ties.
       Each batch waits for its slowest process; optional memory limits use
       task estimates. End-to-end AOT qualification is still pending.
+    - [x] I: `wpo/p85-objects` in `../bender-wpo-p85-objects`, `e8a03c61e`
+      → `7ffd61267`, clean, 49 independent assertions. `make test-wpo-aot-jobs`
+      passed on macOS with the integrated driver. `BENDER_AOT_JOBS=2` opts
+      into launcher and native object compilation followed by ordered linking.
+      Default builds remain serial. No end-to-end speedup claimed.
+    - [x] J feasibility: `wpo/p85-partition` in `../bender-wpo-p85-partition`,
+      `e8a03c61e` → `554b09db8`. `make test-wpo-compile-partition` passed.
+      The AI-authored analyzer found 108 recognized cross-bucket references
+      in a hypothetical four-way Trinexraft split. No split is emitted.
+    - [ ] Define emitter ownership of shared descriptors, TLS counters,
+      cross-unit declarations, preprocessing state and registration order
+      before allowing more than two simultaneous translation units.
 - [ ] **Gate Phase 9.** Document before/after clean-build times and work
   counts, verify generated-code identity for behavior-preserving changes,
   run differential and full correctness tests, and record remaining costs.

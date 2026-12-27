@@ -683,6 +683,8 @@ install_data(
   'tools/aot-wpo-feedback.ben',
   'tools/aot-compile-driver.ben',
   'tools/aot-compile-planner.ben',
+  'tools/aot-compile-objects.ben',
+  'tools/aot-compile-partition.ben',
   'tools/native-captured-state-leaf.ben',
   'tools/native-captured-state-production.ben',
   'tools/native-private-call.ben',

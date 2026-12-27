@@ -5,13 +5,14 @@
     (os/rm (string dir "/" name)))
   (os/rmdir dir))
 
+(def- driver-file (dyn :current-file))
 (defn configure [requested]
   (def jobs (scan-number requested))
   (unless (and (nat? jobs) (<= 1 jobs 64))
     (error "BENDER_AOT_JOBS must be an integer from 1 to 64"))
   (when (> jobs 1)
-    (def objects (require "./aot-compile-objects"))
-    (def scheduler (require "./aot-compile-planner"))
+    (def objects (with-dyns [:current-file driver-file] (require "./aot-compile-objects")))
+    (def scheduler (with-dyns [:current-file driver-file] (require "./aot-compile-planner")))
     (fn [argv]
       (def target (last argv))
       (def dir (string target ".jobs-" (os/getpid)))

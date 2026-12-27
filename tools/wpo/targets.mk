@@ -18,6 +18,10 @@ test-wpo-compare:
 test-wpo-stages: $(BENDER_TARGET)
 	BENDER="$(CURDIR)/build/bender" sh test/wpo-stages.sh
 
+.PHONY: test-wpo-compile-partition
+test-wpo-compile-partition: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' sh test/wpo-compile-partition.sh
+
 .PHONY: test-wpo-aot-jobs
 test-wpo-aot-jobs: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' sh test/wpo-aot-jobs.sh
