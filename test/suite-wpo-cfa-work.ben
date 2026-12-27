@@ -1,0 +1,86 @@
+# AI-authored bounded S1 workload: backward return flow forces repeated rounds.
+(import ./helper :prefix "" :exit true)
+(import ../tools/callgraph-state :as state)
+(def cfa (require "../tools/sa-cfa" :fresh true))
+(start-suite)
+
+(defn add-def [arity code &opt calls constants metadata]
+  (def id (length state/defs))
+  (array/push state/defs {:source "fixture"
+                         :d (merge {:arity arity :bytecode code :constants constants}
+                                   (or metadata {}))})
+  (when calls (put state/call-map id calls)))
+
+(add-def 0 '[(pusha 6) (call 3 5) (res 0 10 11) (push2 9 8) (call 4 0)]
+         {1 17})
+(for id 1 16
+  (def code @['(push2 1 2)])
+  (for _ 0 24 (array/push code '(ldi 7 0)))
+  (array/push code '(call 3 5) '(ret 3))
+  (add-def 0 code @{25 (+ id 1)}))
+(add-def 0 '[(lds 8) (ret 8)])
+(add-def 2 '[(ret 0)])
+
+(def terminal-value (fn [] nil))
+(put state/unit-function-bindings "fixture" @{terminal-value "terminal"})
+(put state/name-ids "terminal" @[16])
+(add-def 0 '[(call 6 5) (movn 7 6) (call1 8 7 9) (ldc 10 1)
+             (callk 11 10 0) (calli 12 10 0) (res 15 16 17) (clo 14 0)
+             (call1 20 21 11) (calli 22 23 1) (tcall 7)]
+         {0 1 4 17 5 17} [terminal-value 42] {:defs [{}]})
+(put state/core-call-map 18 {8 "array/new"})
+(put state/extern-call-map 18 {9 "length"})
+(add-def 0 '[(ldu 0 0 6) (call1 1 0 2) (ldu 3 0 15) (call1 4 3 5) (call1 6 0 2)]
+         {4 17} nil {:environments [-1] :symbolmap [[:upvalue 0 6 "value"] [:upvalue 0 15 "top"]]})
+
+(for _ 0 48
+  (def code @['(lds 8) '(push 8) '(mkarr 9) '(jmp 1) '(push2 8 9)])
+  (for _ 0 24 (array/push code '(ldi 7 0)))
+  (array/push code '(call 3 5) '(call1 4 5 8) '(pusha 9) '(call 6 5) '(ret 6))
+  (add-def 0 code {29 17 30 17 32 17}))
+
+(defn cfa-value [name] (get-in cfa [name :value]))
+((cfa-value 'sa-run))
+
+(def box (cfa-value 'sa-box))
+# Instrumented 60de274af, through sa-run: 34253 key constructions, 3078
+# writer scans, 2771 pending-arg scans and 1666 spread parameter visits.
+(assert (= 17 (box :rounds)) "return flow follows the same def and round order")
+(assert (= 35037 (box :steps)) "same number of instruction visits")
+(assert (not (box :incomplete)) "converges")
+(assert (= 347 (box :key-builds)) "one format per used def and slot")
+(assert (= 171 (box :writer-scans)) "one lookback per call, including the singleton pass")
+(assert (= 163 (box :pending-scans)) "one argument lookback per ordinary call or allocation")
+(assert (= 1 (box :parameter-sweeps)) "one global parameter sweep")
+(assert (= 2 (box :spread-parameters)) "only the pre-sweep spread visits individual parameters")
+
+(def tops (cfa-value 'sa-top))
+(each key ["0:4" "0:8" "0:9" "17:0" "17:1" "19:4" "19:5"]
+  (assert (tops key) "global parameters and each unknown call's local effects survive"))
+(def arg-objects (get (cfa-value 'sa-sets) "17:0"))
+(def arg-sites (get (cfa-value 'sa-sites) "17:1"))
+(assert (and (= 49 (length arg-objects)) (arg-objects "def:16") (arg-objects "def:67"))
+        "computed and slot arguments still add objects to a TOP parameter")
+(assert (and (= 48 (length arg-sites)) (arg-sites "site:20:2") (arg-sites "site:67:2"))
+        "slot arguments still forward allocation sites to a TOP parameter")
+(assert (get-in (cfa-value 'sa-elem) ["site:20:2" "def:20"])
+        "cached allocation arguments still populate element flow")
+(assert (get-in (cfa-value 'sa-sites) ["18:20" "site:core:18:8"])
+        "core constructors retain allocation effects")
+(assert (get-in (cfa-value 'sa-retsets) [18 "def:16"]) "tail return follows live target flow")
+(def singletons (cfa-value 'sa-singletons))
+(assert (= 16 ((singletons 18) 2)) "move writer reads the later round's objects")
+(assert (= 16 ((singletons 19) 1)) "upvalue writer reads the later round's cell objects")
+(assert (nil? ((singletons 19) 3)) "upvalue writer also reads live cell TOP")
+(assert (nil? ((singletons 19) 4)) "walk overlay still adds another target")
+
+(def diagnostics @"")
+(with-dyns [:out diagnostics] ((cfa-value 'sa-report) "2"))
+(assert (= (string "sa-gained 18 2 def:16\nsa-gained 18 10 def:16\nsa-gained 19 1 def:16\n"
+                   "sa-cfa sites=171 singleton=168 multi=1 top=2 empty=0 gained=3 "
+                   "walk-unsound=0 rounds=17 incomplete=false steps=35037\n")
+           (string diagnostics))
+        "call diagnostics retain contents and order")
+(assert (= 171 (box :writer-scans)) "reporting reuses the same immutable lookback results")
+
+(end-suite)
