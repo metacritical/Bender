@@ -170,7 +170,9 @@ cannot establish a WPO regression or identify the bottleneck.
 - [ ] **Reduce repeated work.** Rank stages by measured cost. Investigate
   repeated graph scans, inference iterations, serialization and allocation.
   Fix the highest-cost confirmed issue and add a work-count regression test.
-  - [ ] D: `wpo/p85-affine`, base `47b97ccb2`. Replace per-definition
+  - [x] D: `wpo/p85-affine`, base `47b97ccb2`, tip `7a39c15d3` in
+    `../bender-wpo-p85-affine`, clean, merged at `c9b398548` after 44 assertions.
+    The AI-authored span index replaced per-definition
     full-text searches in the affine pass. AI-run serial cold builds at this
     base on macOS arm64, single observations in `../wpo-runs/47b97ccb2-*`:
 
@@ -182,6 +184,13 @@ cannot establish a WPO regression or identify the bottleneck.
 
     The transform stage includes scan, clip and affine passes. This table
     does not isolate an individual pass or establish Trinexraft's bottleneck.
+    At `c9b398548` the respective transforms took 0.011, 0.017 and 0.122 s;
+    the largest build took 21.935 s. `diff -qr` found identical `app-native`
+    trees for all three pairs. These single runs overlapped a Trinexraft build.
+  - [ ] E: `4348619c3` removes repeated all-parameter updates for unknown
+    calls during S1. The AI-authored regression passed 134 assertions.
+    Treat concurrent Trinexraft probes as diagnostic only: the initial process
+    can load later tools lazily from the changing integration checkout.
 - [ ] **Evaluate multicore builds.** Compare one job with bounded parallel
   jobs for independent work in expensive stages. Preserve macro ordering,
   deterministic output, error reporting and a serial path. Record peak
