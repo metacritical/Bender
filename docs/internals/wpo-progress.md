@@ -70,13 +70,13 @@ Rerun from the checkout root on a native-executor host with the usual build depe
 - [x] Coordinator: merged reviewed branches and composed per-unit reports including variadic packing callbacks. All 395 assertions across ten WPO suites passed. The FASTA and nbody-tvec diagnostic still leaves all explicit child call sites unresolved (including callable containers); both roots refuse captured frames. Measure progress against this in Phase 3. No code generation changes.
 - [x] `b022907c5` passed installation, native parity, 542 golden cases against `736fba3ce`, 143 upstream assertions and `make -j6 -k test` (276 test files and 48 examples including the serial gate).
 
-## Phase 3 — constructor and binding provenance (active)
+## Phase 3 — constructor and binding provenance (complete)
 
 - [x] A: `wpo/p3-bindings` in `../bender-wpo-p3-bindings`, `25e2ef131` → `2611e1491`, clean and merged after 74/74 binding assertions (default, legacy codegen and GC verification) and loader compile-GC checks. The coordinator ran 24/24 cross-check assertions using this compiler. FASTA and nbody-tvec yielded 69 and 81 declarations respectively and 76/76 combined capture reads matched by owner path, name and slot. These are diagnostic agreements only.
 - [x] B: `wpo/p3-provenance` in `../bender-wpo-p3-provenance`, `25e2ef131` → `5cb9b75a4`, clean and merged. 29/29 provenance assertions passed. Intraprocedural candidate kinds only; unknown and conflicting evidence stays absent.
 - [x] C: `wpo/p3-captures` in `../bender-wpo-p3-captures`, `25e2ef131` → `3a0d56a6d`, clean and fast-forwarded. `test/suite-wpo-captures.ben` passed 42/42 before and after integration. `captures/index-unit` tracks environment forwarding and possible `setu` across siblings. Its flag excludes owner-local writes and cannot prove immutability.
 - [x] D: `wpo/p3-cross` in `../bender-wpo-p3-cross`, `c845351bc` → `60e1fa54f`, clean and merged after 20/20 tests. Local analysis sees only the store in `make-vec`. Cross-call analysis reports 33 candidate accesses in `advance`, 9 in `offset-momentum`, 15 in `energy`. These candidates do not authorize check removal. The combined 15 WPO suites passed 587 assertions.
-- [ ] Coordinator: combine diagnostics, verify early facts against final code where possible, test real units and record coverage gaps. Keep uncertain facts out of native proofs. Review scoped branches, run integrated tests and close the provenance gate before loop optimizations.
+- [x] Coordinator: integrated `98ab739af` passed build, installed AOT, parity, comparison tests, upstream compatibility, 542 golden cases against `25e2ef131`, 281 test files and 48 examples. Captured parents remain excluded from ordinary SSA; candidates remain diagnostic.
   - [x] Intermediate integration `177455f8c` (A–C only): `make -j3 all`, 564 assertions across 14 WPO suites and `make test-loader-compile-gc` passed. Legacy-codegen bindings passed 74/74 and GC/heap-verified origins passed 24/24. Two fresh processes produced byte-identical reports for both Phase 0 fixtures. The binding worker also reported a successful full suite on an earlier build; the final Phase 3 suite remains required.
 
 ## Pending, in order
@@ -94,6 +94,13 @@ User requirement: when profile collection and reuse are enabled, persist observa
 - Phases 2–7: separate observed facts from verified facts. Share the existing profile validation path where possible. Profile data may rank candidates; it cannot authorize removing guards, changing effects or skipping fallback.
 - Phase 8 gate: commit a reproducible build/run/rebuild test with a constrained budget and two competing sites. Show that training A changes the next build's actual specialization selection, then training B redirects the following build. Record profile provenance, accepted/rejected evidence and decisions. Require identical program results under reversed inputs and forced fallback.
 - Phase 9 gate: repeat across fresh compiler processes and warm caches. Include profile changes in plan cache invalidation. Test changed code at the same name/line, stale dependencies, ambiguous identities, malformed data, missing profiles and disabled reuse. No incompatible evidence may influence selection; retain deterministic static compilation without a usable profile and explicit errors for malformed user-specified profiles.
+
+## Phase 4 — guard hoisting and nested-loop scalarization (active)
+
+- [ ] A: opt-in `BENDER_WPO_TVEC_BOUNDS=1` hoist proven typed-vector bounds to strip entry, retaining exact index semantics, conversion checks and recovery. Test generated C, negative ranges and fallback.
+- [ ] B: opt-in `BENDER_WPO_NEST=1` retain invariant numeric values in scalar locals across nested iterations. Reject unsafe aliasing, writes and effects. Test generated C and differential execution.
+- [ ] C: independent end-to-end native qualification for both switches, including disabled identity, mutation order and guard failures.
+- [ ] Coordinator: review each scoped change and tests, integrate manifests, verify actual native execution separately and together, run golden and full correctness gates.
 
 ### Implementation order
 
