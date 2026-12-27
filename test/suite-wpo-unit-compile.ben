@@ -73,6 +73,12 @@
                            "fixtures/scoped.ben" [] '[answer]) registry))
 (assert (= [42] (scoped)) "scoped locals and function literals compile normally")
 
+(def local-image
+  (compile-image "(defn advance [x] (def start x) (var i start) (while (< i 4) (++ i)) i)"
+                 "fixtures/locals.ben" [] '[advance]))
+(def [advance] ((unmarshal local-image registry)))
+(assert (= [4 6] [(advance 2) (advance 6)]) "local def, var and increment compile")
+
 (def error-image (compile-image "(error :deferred)" "fixtures/error.ben" [] []))
 (assert-error-value "source errors occur on invocation" :deferred ((unmarshal error-image registry)))
 
@@ -96,7 +102,11 @@
    ["(do (upscope (def hidden 2)))" [] [] :unsupported-form]
    ["(import ./not-present)" [] [] :unsupported-form]
    ["(def offset (when-let [x 2] x))" [] '[offset] :unsupported-form]
-   ["(defn offset [] (as-macro (fn [] (error :ran))))" [] '[offset] :unsupported-form]
+    ["(defn offset [] (as-macro (fn [] (error :ran))))" [] '[offset] :unsupported-form]
+    ["(defn offset [] (var [i] [1]) i)" [] '[offset] :unsupported-form]
+    ["(defn offset [] (def i 1 2) i)" [] '[offset] :unsupported-form]
+    ["(defn offset [] (var i (eval-string \"1\")) i)" [] '[offset] :unsupported-form]
+    ["(do (var i 1) (++ i))" [] [] :unsupported-form]
    ["(break :not-a-tuple)" [] [] :unsupported-form]
    ["(def offset unit-host-ambient)" [] '[offset] :compile-error]
    ["(def offset missing)" [] '[offset] :compile-error]

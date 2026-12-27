@@ -2,7 +2,7 @@
 # direct top-level definitions are its frame locals, shared with its closures.
 
 (def- specials '[break def do fn if quasiquote quote recur set splice unquote upscope var while])
-(def- trusted-macros '[and cond defn let or unless when])
+(def- trusted-macros '[++ and cond defn let or unless when])
 (def- module-forms '[as-macro compile defglobal dobytes dofile eval eval-string
                      import import* require run-context use varglobal])
 
@@ -77,9 +77,12 @@
                (let [binding-pairs (partition 2 bindings)
                      names (map first binding-pairs)]
                  (and (all local-name? names) (distinct-names? names)
-                      (all |(supported-expression? (get $ 1) in-function) binding-pairs)))
+                       (all |(supported-expression? (get $ 1) in-function) binding-pairs)))
                (all |(supported-expression? $ in-function) (tuple/slice args 1))))
-        (or (has-value? '[def defn quasiquote unquote upscope var] head)
+        (has-value? '[def var] head)
+        (and in-function (= 2 (length args)) (local-name? (args 0))
+             (supported-expression? (args 1) in-function))
+        (or (has-value? '[defn quasiquote unquote upscope] head)
             (has-value? module-forms head)
             (and (get core-macros head) (not (has-value? trusted-macros head)))
             (and (not in-function) (has-value? '[break recur] head))) false
@@ -127,9 +130,10 @@
 
   The unit subset has direct, single-name def/var forms and plain defn with
   fixed, symbol-only parameters and an optional docstring. Nested bindings
-  use simple fn/let; other macros, dynamic module/eval forms, and upscope
-  are outside this subset. Units resolve against the standard core and their
-  explicit imports; forward references and re-exports are unsupported.``
+  use simple fn/let or single-name def/var within functions. Unvetted macros,
+  dynamic module/eval forms, and upscope are outside this subset.
+  Units resolve against the standard core and their explicit imports;
+  forward references and re-exports are unsupported.``
   [source-text source-path imports exports]
   (try
     (do
