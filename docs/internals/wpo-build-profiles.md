@@ -1,0 +1,431 @@
+# Bender build profiles, execution tiers and compiler bootstrap
+
+AI-authored engineering guide under user direction. Implementation reference:
+`wpo/integration` at `cb7a6ec52`. The user accepted the three-profile CLI
+and the direction for consolidation. The **eventual defaults** below are
+design recommendations. Check the implementation table when debugging a
+build. This document belongs to the internal archive.
+
+Three choices answer different questions:
+
+1. **Run or build?** Run source now, or produce an executable for later.
+2. **Which application profile?** Choose how much work the compiler does
+   before the application starts.
+3. **Which compiler?** Stage 1 and Stage 2 can each build all three profiles.
+   Stage 2 specializes part of the compiler's own analysis.
+
+## Everyday commands
+
+Examples assume `bender` is on `PATH`. From a checkout substitute
+`./build/bender` or `./build/bender-stage2`. Use `bender --help` for the
+general interface and `bender build --help` for the profile interface.
+
+```sh
+bender                               # interactive REPL
+bender app.ben                       # compile to bytecode and run now
+bender --no-jit app.ben              # run source through the interpreter
+bender build app.ben --dev           # package a VM image
+bender build app.ben                 # default release build
+bender build app.ben --release       # same profile, explicitly selected
+bender build app.ben --production    # request the extra WPO passes
+bender build app.ben -o app-local    # choose the executable's path
+./app-local                          # run the resulting application
+```
+
+`build` accepts one `.ben` file. The default output is beside the input
+with `.ben` removed. Run a build in a writable directory and choose `-o`
+if the default name is already in use. The compiler also writes generated
+C and, on the native path, a `<output>-native` directory. Build profiles
+do not start the application. Compilation can execute macros, so treat
+source and compiler tools as trusted inputs.
+
+Profile flags can precede or follow the source. Multiple profile selections,
+unknown options, duplicate `-o`, missing values and a direct attempt to
+overwrite the source are errors. A regular file named `build` in the current
+directory takes precedence for compatibility with scripts. The usual
+`build/` directory does not interfere.
+
+## Implemented profile defaults
+
+| Decision | `--dev` | `--release` or omitted | `--production` |
+|---|---|---|---|
+| Package executable bytecode and VM | Yes | Yes | Yes |
+| Native application executors | No | Where eligible | Where eligible |
+| Automatic runtime JIT | Supported hosts | Supported hosts | Supported hosts |
+| Seven additional WPO passes | Off | Opt in with `--wpo` | Requested |
+| Scalar selection budget with WPO | Inapplicable | 64 | 256 |
+| Compatible observations for ranking | Off | With WPO | With WPO |
+| Automatic training or application replay during build | Off | Off | Off |
+| Incremental native reuse | Inapplicable | Opt in | Opt in |
+| Experimental early semantic SSA as universal lowering path | No | No | No |
+
+The native backend already analyzes the program and emits eligible
+executors. `--no-wpo` disables the seven additional passes. A production
+build does not guarantee that a particular function specializes. The host
+runtime, target architecture, proof obligations and budgets all matter.
+
+### Overrides and useful combinations
+
+| Command | Effect |
+|---|---|
+| `bender build app.ben --dev --no-jit` | VM image with interpreter-only execution |
+| `bender build app.ben --no-jit` | Keep AOT code and VM fallback; omit runtime code generation |
+| `bender build app.ben --no-native` | Package bytecode; allow the JIT |
+| `bender build app.ben --no-native --no-jit` | Disable both native application tiers |
+| `bender build app.ben --wpo` | Request extra passes with the release budget |
+| `bender build app.ben --production --no-wpo` | Use standard native compilation |
+| `bender build app.ben --production --no-pgo` | Keep WPO and its budget; ignore cached observations |
+| `bender build app.ben --no-incremental` | Override an inherited incremental-cache request |
+
+`--no-native` also disables implicit production WPO. Explicit `--wpo`
+conflicts with `--dev`, `--no-native` and `--no-wpo`. For source execution
+place `--no-jit` before the script. For a built application place it after
+`build` so the image itself omits runtime code generation.
+
+## Execution architecture today
+
+```text
+                         Bender CLI
+                             |
+             +---------------+----------------+
+             |                                |
+        Run source                       Build executable
+             |                                |
+             |                    +-----------+-----------+
+             |                    |           |           |
+             |                   Dev       Release    Production
+             |                    |           |           |
+             |                    |           |     Extra WPO passes
+             |                    |           +-----+-----+
+             |                    |                 |
+             |                    |        Native C + host compiler
+             |                    |                 |
+             |                    +--------+--------+
+             |                             |
+             |                   Launch packaged image
+             |                             |
+             +--------------+--------------+
+                            |
+                   VM with executable bytecode
+                            |
+          Verified AOT entry and guards satisfied?
+                  /                         \
+                yes                          no
+                 |                            |
+           Native executor             VM dispatch
+                 |                            |
+            guard failure              Eligible hot code
+                 |                     and JIT available?
+                 v                       /          \
+          Recover VM state             yes           no
+          at the required PC            |             |
+                 |                  JIT code      Interpreter
+                 +---------> resume via VM <----------+
+```
+
+The diagram describes dispatch choices, not a required sequence through
+every tier. The interpreter can run a whole program. Automatic JIT is
+available on supported desktop builds and compiles eligible hot bytecode,
+including some code created after startup. Native AOT takes precedence.
+The optional loop JIT benchmark mode has separate build/runtime controls;
+ordinary automatic JIT does not imply that every loop is compiled.
+
+`BENDER_JIT=off` is a soft runtime switch. `--no-jit` is the hard opt-out
+for source execution or image construction. An interpreter-only build
+still links native runtime primitives. See [JIT backends](../jit.md) for
+target support, executable-memory policy and experimental tiers.
+
+All code in one compiler or application instance shares its VM, heap,
+garbage collector and fiber machinery. Guards must preserve the observable
+order of writes, errors, allocation identity and suspension. A failed
+entry guard can restart at entry. After visible work, recovery needs the
+correct bytecode PC and live state. Never replay completed writes.
+Keep eager collection semantics, strict numeric behavior and bounds safety
+in every profile.
+
+## How the CLI maps to the compiler
+
+1. `cli-main` in [boot.ben](../../src/boot/boot.ben) dispatches `build`
+   and locates the installed tools or the checkout's `tools/` directory.
+2. [build-profile.ben](../../tools/wpo/build-profile.ben) validates the
+   profile, selects environment settings and returns AOT arguments plus
+   the permission to use ranking observations.
+3. `aot-compile` uses the existing image builder. All three profiles pass
+   `--no-auto-pgo` to suppress legacy automatic workload replay. The
+   separate ranking permission allows compatible observations without
+   authorizing application execution.
+4. Native builds run [callgraph.ben](../../tools/callgraph.ben), then
+   [mkimage.ben](../../tools/mkimage.ben). The host C compiler links
+   the launcher, runtime and generated native code. A VM image skips
+   native executor generation.
+
+### WPO controls for compiler engineers
+
+The profile supplies `1` for each enabled pass unless an individual
+environment override is present. For example, use
+`BENDER_WPO_STATE=0 bender build app.ben --production` to isolate a
+captured-state regression. With WPO off the profile sets all seven to `0`.
+
+| Environment variable | Eligible optimization |
+|---|---|
+| `BENDER_WPO_TVEC_BOUNDS` | Hoist proven typed-vector bounds checks to strip entry |
+| `BENDER_WPO_NEST` | Cache invariant numeric reads in a read-only loop nest |
+| `BENDER_WPO_DIRECT` | Guard direct calls to selected fixed-arity closures |
+| `BENDER_WPO_STATE` | Specialize captured numeric state with immediate write-through |
+| `BENDER_WPO_UNBOXED` | Share guarded unboxed numeric leaf helpers |
+| `BENDER_WPO_RECURSIVE` | Specialize eligible self-calls on AArch64 |
+| `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
+
+`BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
+limits. The internal `BENDER_WPO_PGO` switch also enables the budget
+planner. It remains on with `--no-pgo` when WPO is active; the planner
+gets an empty observation set. Counts rank candidates. They cannot
+establish type, alias, escape, call-target or bounds proofs.
+
+### Legacy AOT and explicit profiling
+
+Keep `--aot` for existing scripts and advanced controls. It has a separate
+grammar. **`build --release` and `--aot --native --release` differ.**
+The former is the standard build profile; the latter requires compatible,
+verified, replayable PGO evidence and strips automatic profiling and
+native telemetry from the final image.
+
+```sh
+bender --aot app.ben -o app-vm
+bender --aot app.ben --native --no-auto-pgo -o app
+bender --aot app.ben --native -c -o app
+bender --aot app.ben --native -S
+```
+
+`-c` emits C without linking; `-S` prints generated C. `-E` explicitly
+builds and runs. `--jit=auto` selects the runtime default; the legacy
+interface also accepts target-specific JIT selections. Use `--include`,
+`--externs`, `-x` and `--ldflags` for extra compilation inputs. Keep
+`--closed-world` explicit: its restricted standalone-module contract
+cannot be inferred from the production profile.
+
+The following advanced commands can execute an application or replay
+recorded inputs. Use only with a trusted, repeatable workload in a safe
+environment. Replaying database writes or external requests can duplicate
+side effects.
+
+```sh
+bender --aot app.ben --native --pgo "workload.ben" -o app
+bender --aot app.ben --native --pgo-auto -o app
+bender --aot app.ben --native --release -o app
+```
+
+`--pgo` supplies application arguments; `--pgo-stdin FILE` can provide
+input. `--pgo-auto` merges and checks previously collected workloads.
+Ordinary source runs do not request development profiling. A diagnostic
+profile is distinct from evidence accepted for replay. Reject stale or
+incompatible evidence. The proposed `bender profile …` shorthand is
+still a design idea.
+
+### Incremental and parallel builds
+
+```sh
+BENDER_WPO_INCREMENTAL=1 bender build app.ben
+BENDER_AOT_PARTITIONS=4 BENDER_AOT_JOBS=4 bender build app.ben
+BENDER_WPO_TIMINGS="$PWD/stages.tsv" bender build app.ben --production
+```
+
+Use a trusted private cache. Only reuse artifacts whose inputs, options,
+dependencies and toolchain identities still match. Native object and link
+reuse have narrower host support than source analysis. Independent C
+translation units retain shared runtime state and descriptor identity.
+See [parallel compilation](wpo-parallelization.md) for scheduling and
+verification. Job counts and partition counts control different work.
+
+## Recommended architecture and eventual defaults
+
+**Target design, subject to qualification.** Keep profiles as policy over
+one compiler pipeline. Avoid maintaining three optimizers. Keep individual
+switches for diagnosis, comparison and rollback.
+
+```text
+  Source + imports + explicit build profile
+                    |
+         Parse and expand macros once
+                    |
+          +---------+-------------------+
+          |                             |
+  Executable bytecode           Early semantic SSA
+  and recovery state           Any -> inferred facts
+          |                             |
+          |                  Whole-program analysis
+          |                  effects, escapes, aliases
+          |                             |
+          |    compatible profiles ---> Rank proven candidates
+          |                             |
+          |                 Shared specialization plans
+          |                   /         |          \
+          |             VM lowering   Native C    Live JIT
+          |                   \         |          /
+          +------------> Shared guards and recovery
+                                      |
+                              VM, fibers and GC
+```
+
+Dynamic source does not require static annotations. For `(fn [x] (* x x))`,
+the parameter can begin as `Any`. Proven numeric callers can refine its
+semantic fact to `Number`. A backend can select guarded `double` arithmetic
+and preserve the generic version. Semantic type, representation and proof
+provenance remain separate. Current early SSA capture, lowering and static
+or live consumers cover bounded subsets. General cloning, explicit
+representation-specific SSA throughout the compiler and language-neutral
+frontends remain future work.
+
+| Eventual policy | Development | Release (default) | Production |
+|---|---|---|---|
+| Bytecode, VM fallback, GC and strict semantics | Always | Always | Always |
+| Automatic JIT on supported hosts | On | On | On |
+| Native AOT | Optional | On | On |
+| Whole-program analysis and typed SSA | Limited | On | On |
+| Type inference | Basic | Full | Full |
+| Constant folding | On | On | On |
+| Dead-code elimination | Basic | On | On |
+| Specialization and inlining | Limited | Bounded | Larger budgets |
+| Escape analysis and scalar replacement | Off | On | On |
+| Numeric unboxing | Limited | On | On |
+| Proven bounds-check elimination | Off | On | On |
+| Incremental reuse and parallel compilation | Where applicable | On | On |
+| Compatible profile reuse | Off | On | On |
+| Profile-guided specialization budget | None | Moderate | Large |
+| Debug information | Full | Standard | Configurable |
+
+Promote a pass only after differential testing, exact recovery checks,
+GC and fiber verification, reproducible runtime gains and acceptable
+build latency, memory and binary size. Preserve explicit opt-outs.
+Never silently enable fast math, unchecked access, closed-world assumptions
+or training runs. Keep profile diagnostics opt-in. Defer automatic
+parallelism and cache reuse on unsupported hosts.
+
+## Compiler self-specialization
+
+```text
+ C sources ----> host C compiler ----> bootstrap interpreter
+                                               |
+ boot.ben + core library ----------------------+
+                                               v
+                                 serialized core in bender.c
+                                               |
+                                      compile and link
+                                               v
+                                   build/bender (Stage 1)
+                                               |
+                             tools/native-tvec-cfg.ben
+                                  /                     \
+                   isolate intersect-indexed      analyze original module
+                   restore bytecode via unit      emit native.c + descriptor
+                              |                            |
+                           kernel.a                     kernel.c
+                              +-------------+--------------+
+                                            |
+                              link shell and one VM/runtime
+                                            v
+                                build/bender-stage2 (Stage 2)
+```
+
+The parser, bytecode compiler, early SSA capture, VM and GC are in C.
+The driver and much of the optimizer, including call graph construction,
+inference, SSA passes and native C emission, are written in Bender.
+The bootstrap interpreter embeds the core environment. Stage 1 builds
+without a preinstalled Bender or Stage 2.
+
+Stage 2 currently bundles one dominator-set intersection helper. The
+static archive contains its initializer image and factory. The linked
+executor comes from the native code generator. At startup the host
+checks ABI, fixed arity, captures and bytecode identity before attaching
+the descriptor. When the tools load, the live function must independently
+match. Refusal leaves VM execution available. The remaining tool sources
+are still needed. A future Stage 3 could rebuild the compiler with Stage 2
+and compare normalized outputs for convergence.
+
+```sh
+make all
+make wpo-stage2
+make test-wpo-stage2
+mkdir -p build/stage2-analysis
+BENDER_STAGE2_TRACE=1 BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=1 \
+  build/bender-stage2 tools/callgraph.ben test/fixtures/wpo-stage2.ben \
+  --emit-native-lib build/stage2-analysis
+```
+
+`restored` and `live` report attachments. `entries` and `ops` demonstrate
+execution. `BENDER_STAGE2_DISABLE=1` disables compiler attachment without
+changing application WPO policy. The initial macOS ARM64 fixture recorded
+2,772 entries and 21,096 operations. An earlier local build measured
+2,747,896 bytes for Stage 1 and 5,649,208 for Stage 2. The runtime objects
+differ; the size delta cannot be attributed solely to the helper. Measure
+again after rebuilding. Counters do not demonstrate a speedup.
+
+### Compilation units and libraries
+
+An explicit manifest names units, source paths, ordered exports and
+`[unit export local-alias]` imports. A selected `:entry [unit export]`
+receives arguments without the executable name. Omitting it produces a
+factory without `main`. A VM-owned instance initializes reachable
+dependencies once in import order and remembers initialization failures.
+
+```sh
+build/bender tools/wpo/unit-build.ben test/fixtures/wpo-units/manifest.ben build/demo.c
+build/bender tools/wpo/unit-static.ben test/fixtures/wpo-units/library.ben demo build/demo.a build
+build/bender tools/wpo/unit-library.ben test/fixtures/wpo-units/manifest.ben demo build/demo-api build
+```
+
+The shared-library command needs a new output directory. Its generated
+C/C++ header uses boxed Bender values, versioned handles and an exact
+build-config check. The host supplies the VM, closes handles before teardown
+and keeps loaded code available for its lifetime. Stage 2 uses the static
+archive path. See the [integration ledger](wpo-progress.md) for supported
+forms, platform limits and qualification evidence.
+
+## Reproduction and measurement
+
+From the checkout root on a supported native-executor host with the C
+toolchain and Python 3.9+, run:
+
+```sh
+make test-build-profiles
+make test-wpo-units test-wpo-static test-wpo-shared
+make test-wpo-stage2
+make test-full-bench test-ruby-native-panel
+build/bender test/suite-bender-doc.ben
+```
+
+The library checks also need C++11, an archiver and symbol inspection
+tools. The build profile tests exercise real executables and compare
+generated bounds guards with WPO enabled and disabled.
+
+| Measurement | Command |
+|---|---|
+| Daily inventory, no execution | `make bench ARGS="--list"` |
+| Daily comparison | `make bench` |
+| Daily experimental passes | `make bench ARGS="--wpo"` |
+| Repeat only Bender Native | `make bench ARGS="--wpo --arms bender-aot-native"` |
+| Full inventory | `make bench ARGS="--deep --list"` |
+| Full default or experimental run | `make bench ARGS="--deep"` or `make bench ARGS="--deep --wpo"` |
+| Compiler bootstrap and compile-time comparison | `python3 -B bench/wpo_stage2.py --out FRESH_DIR` |
+
+Daily runs request three blocks across eight warm workloads for Bender
+Native, C, Rust, Julia, Go, SBCL, Zig and LuaJIT. Deep runs request five
+blocks across the 80-case, 25-mode catalog. Keep unavailable cells visible
+and unscored. Natalie and ClojureNative share the ordinary language tables.
+Use `--blocks 1` for a quick check only. Use five accepted samples for the
+paired WPO comparison and review flagged blocks before reporting results.
+
+The benchmark runner's `--wpo` requests the seven passes and verifies a
+bounds fixture. It deliberately excludes cached ranking and training.
+`bender build --production` also enables the budget planner and permits
+compatible ranking evidence. Record which path was measured. Compare
+default and WPO-enabled builds of the same revision to isolate pass effects.
+The pinned `db4b19936` versus `24d35b3f5` comparison measures changes
+between compiler revisions under their default settings.
+
+Run timing panels serially on an idle machine. Report application runtime
+separately from analysis time, end-to-end compilation, bootstrap overhead,
+peak RSS and compiler binary size. See the [runner guide](../../bench/README.md)
+and [early SSA contract](wpo-early-capture.md). The [original proposal](wpo-plan.md),
+[progressive SSA recommendation](wpo-progressive-typed-ssa.md) and
+[deferred expansions](wpo-future-expansions.md) remain separate archives.
