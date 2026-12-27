@@ -1,0 +1,170 @@
+# AI-authored Phase 7B. An entry-only descriptor: the existing runtime exact
+# descriptor check precedes this body, and every refusal leaves PC zero and
+# the original frame untouched. Successful paths hand the numeric result to
+# the ordinary VM return machinery. No VM aggregate or temporary object exists.
+(import ./native-aggregate-proof :as proof)
+(import ./native-gen :as gen)
+
+(def- preamble `
+#include <bender-native-frame.h>
+#include <bender-native-helper.h>
+#include <float.h>
+#include <fenv.h>
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
+#error WPO scalar replacement requires strict floating-point semantics
+#endif
+#pragma STDC FP_CONTRACT OFF
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize ("fp-contract=off")
+#endif
+
+/* Original pushes have enough capacity and the allocation-free body cannot
+ * collect. Refuse if any removed checkpoint could collect even accounting
+ * for the original small births and a possible sync of the young cursors.
+ * Each birth fits a slab page including separate array storage. Cursor
+ * sync can charge at most one existing page per class; growing live block
+ * counts can only raise the full/global thresholds. */
+static int nx_wpo_scalar_gc_room(const NfCtx *cx, size_t allocations) {
+    const NfGcView *g = &cx->gc;
+    const BenderFiber *f = cx->f;
+    if (!g->next_collection || f->proc || f->heap_strict) return 0;
+    size_t pages = sizeof(f->young_top) / sizeof(f->young_top[0]);
+    size_t margin = (pages + allocations) * BENDER_NA_PAGE_SIZE;
+    size_t major = *g->gc_interval + *g->gc_major_live_blocks * BENDER_FULL_SCALE;
+    size_t scoped = *g->gc_minor_threshold + BENDER_FIBER_MINOR_EXTRA(f);
+    size_t global_limit = (SIZE_MAX - *g->gc_minor_threshold) / BENDER_FIBER_MINOR_SCALE;
+    if (global_limit < margin || *g->block_count > global_limit - margin) return 0;
+    size_t global = *g->gc_minor_threshold + *g->block_count * BENDER_FIBER_MINOR_SCALE;
+    return major > margin && *g->next_collection < major - margin &&
+           scoped > margin && f->gc_nursery_bytes < scoped - margin &&
+           global > margin && *g->gc_young_bytes < global - margin;
+}
+
+/* The type check on NaN-boxed values may itself use FP classification.
+ * Refuse signaling NaNs before classification; the VM owns FP effects
+ * from hashing such tuple fields. Bound arithmetic inputs without an
+ * FP comparison that could run before fallback. */
+static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
+#ifdef BENDER_NANBOX_64
+    uint64_t magnitude = bender_u64(value) & UINT64_C(0x7fffffffffffffff);
+    if (magnitude > UINT64_C(0x7ff0000000000000) &&
+        magnitude < UINT64_C(0x7ff8000000000000)) return 0;
+#endif
+    if (!bender_checktype(value, BENDER_NUMBER)) return 0;
+    if (!bounded) return 1;
+    double number = bender_unwrap_number(value);
+    uint64_t bits;
+    if (sizeof(number) != sizeof(bits)) return 0;
+    memcpy(&bits, &number, sizeof(bits));
+    return (bits & UINT64_C(0x7fffffffffffffff)) <= UINT64_C(0x43f0000000000000);
+}
+`)
+
+(defn- vname [pc]
+  (if (< pc 0) (string "a" (- -1 pc)) (string "v" pc)))
+
+(defn- emit-body [out tag d plan]
+  (def lowered (plan :lowered))
+  (def reads @{})
+  (put reads (plan :result) true)
+  (each row lowered
+    (when (get proof/arithmetic (row :op))
+      (put reads (row :lhs) true)
+      (when (not (nil? (row :rhs))) (put reads (row :rhs) true))))
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "  NfCtx ctx;")
+  (out "  if (*pc != d->bytecode ||")
+  (out "      !bender_native_strip_call_ok(f, " (string (plan :stack)) ", 0) ||")
+  (out "      !bender_native_frame_enter(&ctx, f, BENDER_NATIVE_FRAME_GC_VERSION, (uint32_t)sizeof(ctx)) ||")
+  (out "      !*ctx.okp || *ctx.profilep ||")
+  (out "      (int64_t) f->stacktop + " (string (plan :stack)) " >= INT32_MAX ||")
+  (out "      (int64_t) f->stacktop + " (string (plan :stack)) " > f->capacity ||")
+  (out "      !nx_wpo_scalar_gc_room(&ctx, " (string (length (plan :allocations))) ")) goto refuse;")
+  (when (plan :arithmetic)
+    (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
+    (out "      FLT_EVAL_METHOD != 0 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 ||")
+    (out "      fegetround() != FE_TONEAREST) goto refuse;"))
+  (out "  Bender *s = f->data + f->frame;")
+  (each arg (range (d :arity))
+    (out "  if (!nx_wpo_scalar_numeric(s[" (string arg) "], "
+         (if (plan :arithmetic) "1" "0") ")) goto refuse;")
+    (when (get reads (- -1 arg))
+      (out "  Bender " (vname (- -1 arg)) " = s[" (string arg) "];")))
+  (when (> (plan :polls) 0)
+    # The verified reads are the only original polls. Consume exactly their
+    # budget when all pass, or let the VM interrupt in its original frame.
+    (out "  if (!bender_native_poll_room(" (string (plan :polls)) ")) goto refuse;")
+    (out "  bender_native_poll_consume(" (string (plan :polls)) ");"))
+  (each [pc op] (plan :allocations)
+    (out "  /* WPO scalar eliminated allocation at PC " (string pc) ": " (string op) ". */"))
+  (each row lowered
+    (def {:pc k :op op :arg arg :lhs lhs :rhs rhs :imm imm} row)
+    (def v (vname k))
+    (if-let [sym (get proof/arithmetic op)]
+      (do
+        (def x (string "bender_unwrap_number(" (vname lhs) ")"))
+        (def y (if (nil? rhs) (string imm ".0")
+                 (string "bender_unwrap_number(" (vname rhs) ")")))
+        (out "  volatile double r" (string k) " = " x " " sym " " y ";")
+        (when (get reads k)
+          (out "  Bender " v " = bender_wrap_number(r" (string k) ");")))
+      (when (get reads k)
+        (out "  Bender " v " = "
+             (if (= op 'ldi) (string "bender_wrap_integer(" arg ")")
+               (string "d->constants[" arg "]"))
+             ";"))))
+  (out "  s[" (string (plan :return-slot)) "] = " (vname (plan :result)) ";")
+  (out "  bender_native_set_pc(f, d->bytecode + " (string (plan :last-commit)) ");")
+  (out "  *pc = d->bytecode + " (string (plan :ret-pc)) ";")
+  (out "  " tag "_entries++; " tag "_ops += " (string (plan :ret-pc)) ";")
+  (out "  return BENDER_NATIVE_VM;")
+  (out "refuse:")
+  (out "  " tag "_entries++; " tag "_fallbacks++; " tag "_vmexits++;")
+  (out "  return BENDER_NATIVE_VM;")
+  (out "}"))
+
+(defn- emit-one [out id d plan]
+  (def tag (string "nx_" id))
+  (out (string "/* AI-authored: WPO scalar executor " id ". */"))
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {")
+  (each x (get d :constants []) (out "  {BENDER_NUMBER, " (string/format "%#.17g" x) "},"))
+  (out "  {BENDER_NIL, 0}};")
+  (out "static const uint64_t " tag "_mask[] = {1};")
+  (emit-body out tag d plan)
+  (out "static const BenderNativeCode " tag "_code = {" tag ", " tag "_words, "
+       tag "_constants, " tag "_mask, "
+       (string/join (map string [(length (d :bytecode-words)) (d :slotcount) (d :arity)
+                                  (d :min-arity) (d :max-arity) (d :flags) (length (get d :constants []))]) ", ")
+       ", 1, 0, NULL, BENDER_NATIVE_DEFER_PC};"))
+
+# Run after earlier descriptor producers and before light selection. Equivalent
+# definitions share one registration. Claim all equivalent eligible ids so the
+# light tier does not publish a second descriptor for the same exact words.
+(defn emit [cout defs taken primitive?]
+  (def keys-taken @{})
+  (each id (keys taken)
+    (def d ((defs id) :d))
+    (when (d :bytecode-words) (put keys-taken (gen/key-of primitive? d) true)))
+  (def ids @[])
+  (def chosen @{})
+  (defn out [& xs] (buffer/push-string cout #@xs "\n"))
+  (each id (range (length defs))
+    (def info (defs id))
+    (unless (or (get taken id) (info :name-duplicate))
+      (def d (info :d))
+      (when-let [plan (proof/verify d)]
+        (def key (gen/key-of primitive? d))
+        (unless (get keys-taken key)
+          (put taken id true)
+          (unless (get chosen key)
+            (when (empty? ids) (out preamble))
+            (put chosen key id)
+            (array/push ids id)
+            (emit-one out id d plan)
+            (print "native-executor " id " " (d :name) " scalar"))))))
+  (unless (empty? ids) (out gen/postamble))
+  ids)

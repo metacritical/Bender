@@ -560,6 +560,12 @@
     (def lnm (string (or (((get defs id) :d) :name) "")))
     (when (get ffi-alias-names lnm) (put light-taken id true))
     (when (get native-direct-names lnm) (put light-taken id true)))
+  # AI-authored Phase 7B: reserve proven entry-only scalar descriptors.
+  (def scalar-ids
+    (if (if full-tier (= "1" (os/getenv "BENDER_WPO_SCALAR")) false)
+      ((((array-region-module "native-aggregate-scalar.ben") 'emit) :value)
+        cout defs light-taken loop-executor/primitive-constant?)
+      []))
   (def light-roots @{})
   (each id executors (put light-roots id true))
   # AI-authored (records step 9): the record binding table (static site
@@ -677,6 +683,7 @@
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
                             (if s1a-plan (get (s1a-plan :sites) id) nil)))))))))))
+  (if (empty? scalar-ids) nil (array/concat executors scalar-ids))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors
