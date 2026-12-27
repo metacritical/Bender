@@ -13,7 +13,8 @@
 enum {
     SSA_MAX_FUNCTIONS = 1024,
     SSA_MAX_FUNCTION_VALUES = 1024,
-    SSA_MAX_COMPILE_VALUES = 32768
+    SSA_MAX_COMPILE_VALUES = 32768,
+    SSA_MAX_CALL_ARGUMENTS = 64
 };
 
 typedef enum {
@@ -24,7 +25,7 @@ typedef enum {
 typedef enum {
     SSA_PARAM, SSA_CONST, SSA_CAPTURE, SSA_ADD, SSA_SUB, SSA_MUL,
     SSA_DIV, SSA_LT, SSA_EQ, SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN,
-    SSA_BIND, SSA_READ, SSA_CLOSURE
+    SSA_BIND, SSA_READ, SSA_CLOSURE, SSA_CALL
 } SsaOp;
 
 typedef struct {
@@ -36,7 +37,13 @@ typedef struct {
     BenderSourceMapping source;
     int32_t pc;
     int32_t block;
-    int32_t args[2]; /* One-based internal value handles; 0 denotes no operand. */
+    union {
+        int32_t args[2];
+        struct {
+            int32_t start;
+            int32_t count;
+        } call;
+    } operands;
     int32_t preds[2];
     int32_t binding;
     int32_t related_function; /* Capture owner or child closure. */
@@ -50,6 +57,9 @@ typedef struct {
 struct BenderSsaFunction {
     SsaValue *values;
     SsaBlock *blocks;
+    /* One-based value handles. Call operands are stored in contiguous slices,
+     * bounded by the value and per-call argument budgets. */
+    int32_t *call_operands;
     const char *refusal;
     BenderTuple path;
     int32_t current_block;
@@ -77,6 +87,7 @@ BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c) {
     for (int32_t i = 0; i < bender_v_count(c->ssa_functions); i++) {
         bender_v_free(c->ssa_functions[i].values);
         bender_v_free(c->ssa_functions[i].blocks);
+        bender_v_free(c->ssa_functions[i].call_operands);
     }
     bender_v_free(c->ssa_functions);
     bender_v_free(c->ssa_defs);
@@ -177,7 +188,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
     }
     return ssa_emit(c, (SsaValue){
         .op = param >= 0 ? SSA_PARAM : SSA_BIND, .type = ssa_type(fn, initializer),
-        .args = {initializer}, .param = param, .binding = *binding, .name = sym
+        .operands.args = {initializer}, .param = param, .binding = *binding, .name = sym
     });
 }
 
@@ -196,7 +207,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
     }
     return ssa_emit(c, (SsaValue){
         .op = capture ? SSA_CAPTURE : SSA_READ, .type = ssa_type(fn, declaration),
-        .args = {declaration}, .related_function = owner,
+        .operands.args = {declaration}, .related_function = owner,
         .binding = pair->ssa_binding, .name = pair->sym
     });
 }
@@ -220,7 +231,36 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     SsaType type = SSA_ANY;
     if (op == SSA_LT || op == SSA_EQ) type = SSA_BOOLEAN;
     else if (ssa_type(fn, lhs) == SSA_NUMBER && ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
-    return ssa_emit(c, (SsaValue){.op = op, .type = type, .args = {lhs, rhs}});
+    return ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    BenderSsaFunction *fn = ssa_current(c);
+    if (!fn || fn->refusal || !callee.ssa_value) return 0;
+    if (callee.flags & BENDER_SLOT_CONSTANT) {
+        if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+        BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+        if (def->min_arity != def->max_arity ||
+                (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
+                               BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
+    }
+    int32_t count = bender_v_count(args);
+    if (count > SSA_MAX_CALL_ARGUMENTS) {
+        benderc_ssa_refuse(c, "call-operand-budget");
+        return 0;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        if (!args[i].ssa_value) return 0;
+    }
+    int32_t handle = ssa_emit(c, (SsaValue){
+        .op = SSA_CALL, .type = SSA_ANY,
+        .operands.call = {bender_v_count(fn->call_operands), count + 1}
+    });
+    if (handle) {
+        bender_v_push(fn->call_operands, callee.ssa_value);
+        for (int32_t i = 0; i < count; i++) bender_v_push(fn->call_operands, args[i].ssa_value);
+    }
+    return handle;
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child) {
@@ -240,7 +280,7 @@ BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value) {
     }
     BenderSourceMapping previous = c->current_mapping;
     c->current_mapping = fn->values[value - 1].source;
-    ssa_emit(c, (SsaValue){.op = SSA_RETURN, .type = SSA_BOTTOM, .args = {value}});
+    ssa_emit(c, (SsaValue){.op = SSA_RETURN, .type = SSA_BOTTOM, .operands.args = {value}});
     c->current_mapping = previous;
 }
 
@@ -262,9 +302,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_branch(BenderCompiler *c, int32_t value, uin
      * Normalize it to equality, and wire truthy/falsy successors in order. */
     if (false_jump == JOP_JUMP_IF_NIL || false_jump == JOP_JUMP_IF_NOT_NIL) {
         int32_t nil = benderc_ssa_constant(c, bender_wrap_nil(), NULL);
-        value = ssa_emit(c, (SsaValue){.op = SSA_EQ, .type = SSA_BOOLEAN, .args = {value, nil}});
+        value = ssa_emit(c, (SsaValue){.op = SSA_EQ, .type = SSA_BOOLEAN, .operands.args = {value, nil}});
     }
-    if (!ssa_emit(c, (SsaValue){.op = SSA_BRANCH, .type = SSA_BOTTOM, .args = {value}})) return -1;
+    if (!ssa_emit(c, (SsaValue){.op = SSA_BRANCH, .type = SSA_BOTTOM, .operands.args = {value}})) return -1;
     int32_t left = ssa_block(fn);
     int32_t right = ssa_block(fn);
     int invert = false_jump == JOP_JUMP_IF || false_jump == JOP_JUMP_IF_NIL;
@@ -297,7 +337,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, int32_t left_block, 
     SsaType left_type = ssa_type(fn, left);
     return ssa_emit(c, (SsaValue){
         .op = SSA_PHI, .type = left_type == ssa_type(fn, right) ? left_type : SSA_ANY,
-        .args = {left, right}, .preds = {left_block, right_block}
+        .operands.args = {left, right}, .preds = {left_block, right_block}
     });
 }
 
@@ -341,13 +381,14 @@ static Bender ssa_block_record(const SsaBlock *block, int32_t id) {
     return bender_wrap_struct(bender_struct_end(record));
 }
 
-static Bender ssa_value_record(BenderCompiler *c, const SsaValue *value, int32_t id) {
+static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, int32_t id) {
+    const SsaValue *value = fn->values + id;
     static const char *const types[] = {
         "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple"
     };
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "lt", "eq",
-        "phi", "branch", "jump", "return", "bind", "read", "closure"
+        "phi", "branch", "jump", "return", "bind", "read", "closure", "call"
     };
     int fields = 8 + (value->op == SSA_PHI) + (value->op == SSA_PARAM) + (value->op == SSA_CLOSURE) +
                  (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
@@ -357,7 +398,13 @@ static Bender ssa_value_record(BenderCompiler *c, const SsaValue *value, int32_t
     ssa_put_integer(record, "block", value->block);
     ssa_put(record, "op", bender_ckeywordv(ops[value->op]));
     ssa_put(record, "type", bender_ckeywordv(types[value->type]));
-    ssa_put(record, "args", ssa_indices(value->args, !!value->args[0] + !!value->args[1], -1));
+    if (value->op == SSA_CALL) {
+        ssa_put(record, "args", ssa_indices(fn->call_operands + value->operands.call.start,
+                                           value->operands.call.count, -1));
+    } else {
+        const int32_t *args = value->operands.args;
+        ssa_put(record, "args", ssa_indices(args, !!args[0] + !!args[1], -1));
+    }
     ssa_put_integer(record, "pc", value->pc);
     ssa_put_integer(record, "line", value->source.line);
     ssa_put_integer(record, "column", value->source.column);
@@ -396,7 +443,7 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
         for (int32_t i = 0; i < blocks; i++) block_items[i] = ssa_block_record(fn->blocks + i, i);
         ssa_put(record, "blocks", bender_wrap_tuple(bender_tuple_end(block_items)));
         Bender *value_items = bender_tuple_begin(values);
-        for (int32_t i = 0; i < values; i++) value_items[i] = ssa_value_record(c, fn->values + i, i);
+        for (int32_t i = 0; i < values; i++) value_items[i] = ssa_value_record(c, fn, i);
         ssa_put(record, "values", bender_wrap_tuple(bender_tuple_end(value_items)));
     }
     return bender_wrap_struct(bender_struct_end(record));
