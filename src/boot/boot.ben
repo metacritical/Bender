@@ -6360,11 +6360,20 @@
       (set found d)))
   found)
 
+# AI-authored outer stage totals include any nested callgraph measurements.
+(defn- aot-timing [path stage start]
+  (when path
+    (spit path (string stage "\t" (- (os/clock :monotonic) start) "\t1\n") :ab)))
+
 (defn- aot-run-tool [tooldir name toolargs]
   (def toolpath (string tooldir "/" name))
   (def env (make-env))
   (put env *args* (tuple toolpath #@toolargs))
-  (dofile toolpath :exit true :env env))
+  (def timing (os/getenv "BENDER_WPO_TIMINGS"))
+  (def start (if timing (os/clock :monotonic)))
+  (def result (dofile toolpath :exit true :env env))
+  (aot-timing timing name start)
+  result)
 
 # Auto-PGO cache: standard location shared with AOT binaries (which
 # compute the same key/dir in C, see mkimage.ben). Profiles land
@@ -7008,7 +7017,10 @@
 
 (defn- aot-run-cc [parts]
   # :p so a bare "cc"/"$CC" resolves via PATH (absolute paths pass through).
+  (def timing (os/getenv "BENDER_WPO_TIMINGS"))
+  (def start (if timing (os/clock :monotonic)))
   (def code (os/execute parts :p))
+  (aot-timing timing "cc-link" start)
   (when (not= code 0)
     (eprint "bender --aot: cc failed with exit " code)
     (os/exit 1))

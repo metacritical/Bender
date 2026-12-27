@@ -1,0 +1,49 @@
+"""AI-authored isolated native build measurement. One fresh process per run."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import resource
+import subprocess
+import sys
+import time
+
+
+def measure(compiler, source, output):
+    output = output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    stages = output / "stages.tsv"
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("BENDER_", "JANET_"))}
+    env.update(BENDER_WPO_TIMINGS=str(stages), BENDER_NO_PROFILE="1",
+               XDG_CACHE_HOME=str(output / "cache"))
+    command = [str(compiler.resolve()), "--aot", str(source.resolve()), "--native",
+               "--no-auto-pgo", "-o", str(output / "app")]
+    report = dict(command=command, host=platform.platform(), cc=env.get("CC", "cc"),
+                  source_directory=str(source.resolve().parent))
+    with (output / "build.log").open("wb") as log:
+        start = time.monotonic()
+        proc = subprocess.Popen(command, cwd=source.resolve().parent, env=env,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        _, status, usage = os.wait4(proc.pid, 0)
+        proc.returncode = os.waitstatus_to_exitcode(status)
+        report.update(wall_seconds=time.monotonic() - start, exit=proc.returncode,
+                      user_seconds=usage.ru_utime, system_seconds=usage.ru_stime,
+                      peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024))
+    (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report))
+    if proc.returncode:
+        raise SystemExit(f"build failed: see {output / 'build.log'}")
+    if not stages.is_file():
+        raise SystemExit("missing stage measurements; rebuild the instrumented compiler")
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--compiler", type=Path, default=Path("build/bender"))
+    args = parser.parse_args()
+    measure(args.compiler, args.source, args.out)

@@ -133,10 +133,19 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 ## Phase 8.5 — compiler profiling and scalability (active)
 
-Work in order: A instruments the callgraph driver, B builds the scaling
+Parallel preparation: A instruments the callgraph driver, B builds the scaling
 fixture, C evaluates independent native C compilation jobs. The coordinator
 owns the end-to-end driver, Trinexraft reproduction and integration. Use
 the measurements to assign the targeted optimization before closing this phase.
+
+On macOS or Linux with Python 3.10+, a native host compiler and `make all`,
+run `make test-wpo-compile`, then `python3 -B bench/wpo_compile.py /absolute/main.ben --out ../wpo-runs/compile-baseline`.
+Use a fresh output directory. The driver clears Bender overrides, isolates
+the cache and disables auto-PGO. `summary.json` records elapsed time, CPU
+and peak RSS from `wait4` (not simultaneous process-tree memory).
+`stages.tsv` contains elapsed seconds and work units; `callgraph.ben`
+includes its nested stages, and `cc-link` includes C compilation and linking.
+`build.log` retains compiler output. The driver does not run the application.
 
 AI-authored plan requested by the user. Trinexraft's `./run.sh build`
 with `BENDER_NO_PROFILE=1` and compiler `60c75ee09` took 1,585.70 s wall,
