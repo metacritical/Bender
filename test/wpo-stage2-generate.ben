@@ -1,0 +1,135 @@
+# AI-authored Stage 2 generator test; requires an executor-enabled libbender.a.
+# Run from the repository root:
+# build/bender test/wpo-stage2-generate.ben "$PWD/build"
+
+(def host `
+#include "unit-runtime.h"
+#include <assert.h>
+#include <string.h>
+
+BenderUnits *bender_optimizer_new(BenderTable *);
+const BenderNativeCode *bender_optimizer_code(void);
+uint64_t bender_optimizer_entries(void);
+uint64_t bender_optimizer_ops(void);
+BenderBuildConfig bender_optimizer_config(void);
+
+int main(void) {
+    bender_init();
+    size_t mark = bender_gcshadow_mark();
+    BenderTable *env = bender_core_env(NULL);
+    bender_gcshadow_push(bender_wrap_table(env));
+    int registry_count = bender_native_registry_count();
+
+    BenderBuildConfig config = bender_optimizer_config(), host = bender_config_current();
+    assert(config.major == host.major && config.minor == host.minor &&
+           config.patch == host.patch && config.bits == host.bits);
+    BenderUnits *units = bender_optimizer_new(env);
+    assert(units);
+    Bender restored;
+    assert(!bender_units_call(units, 0, 0, 0, NULL, &restored));
+    assert(bender_checktype(restored, BENDER_FUNCTION));
+    bender_gcshadow_push(restored);
+    BenderFunction *kernel = bender_unwrap_function(restored);
+    const BenderNativeCode *code = bender_optimizer_code();
+    assert(kernel->def->environments_length == 0);
+    assert(kernel->def->bytecode_length == code->length);
+    assert(!memcmp(kernel->def->bytecode, code->words, (size_t)code->length * sizeof(uint32_t)));
+    assert(bender_native_register(kernel, code));
+
+    Bender indices[] = {
+        bender_wrap_integer(7), bender_wrap_integer(1), bender_wrap_integer(5),
+        bender_wrap_integer(1), bender_wrap_integer(0)
+    };
+    Bender args[3];
+    args[0] = bender_wrap_array(bender_array_n(indices, 5));
+    bender_gcshadow_push(args[0]);
+    BenderBuffer *members = bender_buffer(1);
+    bender_buffer_push_u8(members, (1u << 7) | (1u << 1));
+    args[1] = bender_wrap_buffer(members);
+    bender_gcshadow_push(args[1]);
+    BenderTable *work = bender_table(1);
+    args[2] = bender_wrap_table(work);
+    bender_gcshadow_push(args[2]);
+
+    assert(bender_optimizer_entries() == 0 && bender_optimizer_ops() == 0);
+    Bender result;
+    assert(bender_pcall(kernel, 3, args, &result, NULL) == BENDER_SIGNAL_OK);
+    assert(bender_checktype(result, BENDER_ARRAY));
+    BenderArray *array = bender_unwrap_array(result);
+    assert(array->count == 3);
+    assert(bender_equals(array->data[0], indices[0]));
+    assert(bender_equals(array->data[1], indices[1]));
+    assert(bender_equals(array->data[2], indices[3]));
+    assert(bender_equals(bender_table_get(work, bender_ckeywordv("dom-probes")), bender_wrap_integer(5)));
+    assert(bender_optimizer_entries() > 0 && bender_optimizer_ops() > 0);
+    assert(bender_native_registry_count() == registry_count);
+    bender_units_free(units);
+    bender_gcshadow_pop_to(mark);
+    bender_deinit();
+    return 0;
+}
+`)
+
+(def include-dir (os/realpath (or (get (dyn :args) 1) "build")))
+(def stage1 (os/realpath (dyn :executable)))
+(def root
+  (with [output (file/temp)]
+    (def template (string (or (os/getenv "TMPDIR") "/tmp") "/bender ; stage2.XXXXXXXX"))
+    (os/execute ["/usr/bin/mktemp" "-d" template] :x {:out output})
+    (file/seek output :set)
+    (string/trimr (string (file/read output :all)) "\n")))
+
+(defn- invoke-generator [args]
+  (def log (string root "/generator.log"))
+  (def code
+    (with [output (file/open log :w)]
+      (os/execute [stage1 "tools/wpo/stage2-generate.ben" #@args]
+                  :e {"PATH" "/usr/bin:/bin" "BENDER_NATIVE_EXECUTORS" "0"
+                      "BENDER_AOT_PARTITIONS" "2" :out output :err output})))
+  [code (string (slurp log))])
+
+(defn- rejects [args message]
+  (def [code output] (invoke-generator args))
+  (assert (and (not= code 0) (string/find message output)) output))
+
+(defer
+  (os/execute ["/bin/rm" "-rf" root] :x)
+  (def directory (string root "/output"))
+  (def invalid-include (string root "/invalid include"))
+  (each path [directory invalid-include] (assert (os/mkdir path)))
+  (rejects [] "usage:")
+  (rejects ["." include-dir] "existing absolute directory")
+  (rejects [(string root "/absent") include-dir] "existing absolute directory")
+  (rejects [directory "build"] "must be absolute and contain bender.h")
+  (rejects [directory root] "must be absolute and contain bender.h")
+  (spit (string invalid-include "/bender.h") "#error intentional archive compile failure\n")
+  (rejects [directory invalid-include] "optimizer archive build failed: compile")
+  (assert (empty? (os/dir directory)) "archive failure leaked output")
+  (def sentinel (string directory "/.sentinel"))
+  (spit sentinel "keep")
+  (rejects [directory include-dir] "output directory must be empty")
+  (assert (= "keep" (string (slurp sentinel))))
+  (os/rm sentinel)
+
+  (def [code output] (invoke-generator [directory include-dir]))
+  (assert (zero? code) output)
+  (assert (= ["kernel.a" "kernel.c" "native.c"] (tuple #@(sort (os/dir directory)))))
+  (rejects [directory include-dir] "output directory must be empty")
+  (def host-source (string root "/host.c"))
+  (def executable (string root "/host"))
+  (spit host-source host)
+  (def platform-libraries
+    (case (os/which)
+      :macos ["-framework" "Metal" "-framework" "Foundation"
+              "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"
+              "-framework" "IOSurface"]
+      :linux ["-lrt"]
+      []))
+  (os/execute ["/usr/bin/cc" "-std=c99" "-O2" "-DBENDER_NATIVE_TELEMETRY=0"
+               "-I" include-dir "-I" "src/include" "-I" "tools/wpo"
+               host-source "tools/wpo/unit-runtime.c" (string directory "/kernel.c")
+               (string directory "/kernel.a") (string include-dir "/libbender.a")
+               "-lm" "-lpthread" "-ldl" #@platform-libraries "-o" executable] :x)
+  (os/execute [executable] :ex {"BENDER_HEAP_VERIFY" "1" "BENDER_GC_VERIFY" "1"}))
+
+(print "wpo-stage2-generate: ok")
