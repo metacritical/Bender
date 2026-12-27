@@ -647,6 +647,8 @@ install_data(
   'tools/wpo/early-optimize.ben',
   'tools/wpo/early-pair.ben',
   'tools/wpo/early-lower.ben',
+  'tools/wpo/early-admit.ben',
+  'tools/wpo/early-bytecode.ben',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )

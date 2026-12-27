@@ -15,6 +15,7 @@ WPO_TOOLS+=tools/wpo/early-budget.ben
 WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-fold.ben tools/wpo/early-optimize.ben
 WPO_TOOLS+=tools/wpo/early-pair.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben
+WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 
 .PHONY: test-wpo-sealed-aot
 test-wpo-sealed-aot: $(NATIVE_TEST_RUNTIME)
