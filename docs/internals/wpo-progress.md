@@ -524,7 +524,7 @@ use the seal. Keep the default build and all unrelated guards unchanged.
 14. SSA-to-bytecode lowering.
 15. Direct SSA-to-portable-C lowering.
 16. Shared SSA infrastructure for JIT and AOT.
-    - **Phase 16.5 (proposed):** evaluate native specialization of Bender's own optimizer before opening Phases 17–22.
+    - **Phase 16.8:** evaluate native specialization of Bender's own optimizer after compilation units and library support.
 
 For each phase expand its task tree before implementation. Apply sections 14–16 throughout. Require positive optimization evidence, fallback and differential tests, disabled-mode identity and full integration tests. Record refusal or blockers explicitly; a diagnostic alone cannot qualify an optimization.
 
@@ -779,11 +779,27 @@ AI-authored task split for opt-in standalone leaves:
   Production defaults remain unchanged. The available integration history
   contains the 16.5 proposal; no 16.6–16.8 text was located for review.
 
-### Phase 16.5 — native specialization of the optimizer (proposed)
+### Phase 16.5 — compilation units, explicit entry points and module initialisation (active)
 
-AI-authored proposal under user direction. After Phase 16, decide whether to
-develop this before starting Phase 17. Record the decision and evidence here.
-This review does not block Phase 16 integration or its final benchmark.
+User-supplied numbering supersedes the earlier bootstrap proposal's number.
+AI-authored task split, separate from the pinned `24d35b3f5` benchmark:
+
+- [ ] A: compile each unit into a marshalled initializer without running
+  its top-level code. Resolve explicitly declared imports and exports.
+- [ ] B: provide per-runtime initialization state, dependency ordering,
+  cycle and failure handling, GC roots and explicit entry invocation.
+- [ ] Coordinator: validate the unit graph, emit portable C descriptors
+  and an optional launcher, integrate tooling, test linked execution and
+  confirm existing script and AOT defaults remain unchanged.
+
+### Phase 16.6 — relocatable objects, symbol visibility and static libraries (planned)
+
+### Phase 16.7 — shared libraries, C ABI and header generation (planned)
+
+### Phase 16.8 — native compiler self-specialisation using these capabilities (planned)
+
+AI-authored bootstrap proposal under user direction. Preserve Stage 1 as
+the reference and qualify Stage 2 before changing defaults.
 
 The bootstrap interpreter runs `src/boot/boot.ben` to embed a serialized core
 environment in `build/c/bender.c`. Compiling that C embeds the bytecode.
