@@ -1,5 +1,5 @@
 # AI-authored, user-directed bounded ORIGINAL-PC private call C emitter.
-# Parent lazy-loads only for BENDER_NATIVE_PRIVATE_CALLS=1. No extra IR.
+# Parent lazy-loads for BENDER_NATIVE_PRIVATE_CALLS=1 or BENDER_WPO_RECURSIVE=1.
 # plan(d) is diagnostic; emit(id,d,p) independently verifies its certificate.
 (import ./bytecode-private-call-verify :as verifier)
 
@@ -179,3 +179,19 @@
        (string (boundary :result-slot)) "};")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
   (string b))
+
+(defn recursive-plan [d] (verifier/analyze-recursive d))
+
+(def- emitter-source (dyn :current-file))
+(var- recursive-emitter nil)
+(defn recursive-emit [id d p]
+  (require! (p :ok) :unplanned-recursive-call)
+  (def checked (verifier/verify-recursive d (p :contract)))
+  (require! (checked :ok) (checked :reason))
+  (if (nil? recursive-emitter)
+    (do
+      (def slashes (string/find-all "/" emitter-source))
+      (def end (if (empty? slashes) 0 (+ 1 (last slashes))))
+      (def path (string (string/slice emitter-source 0 end) "native-private-recursive.ben"))
+      (set recursive-emitter (get-in (require path) ['emit :value]))))
+  (recursive-emitter id (checked :contract)))

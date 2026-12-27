@@ -1,0 +1,191 @@
+# AI-authored C emitter for the checked numeric self-call subset. The caller
+# verifies the certificate independently before passing it here.
+# The runtime admits only an idle GC gate. Until a stop, there is no stack
+# growth, allocation, callback or collection, so PUSH/CALL/RET keep that gate
+# false. Every physical frame and pending argument is restored before the VM
+# observes an exit.
+(def- arithmetic {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
+(def- comparison {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"
+                  'ltim "isless" 'gtim "isgreater"})
+(def- immediate {'addim true 'subim true 'mulim true 'ltim true 'gtim true})
+
+(defn- slot [i] (string "v[" i "]"))
+(defn- double-literal [integer] (string integer ".0"))
+(defn- second-operand [op operand]
+  (if (immediate op) (double-literal operand) (slot operand)))
+
+(defn- box [kind i]
+  (case kind
+    :number (string "bender_wrap_number(" (slot i) ")")
+    :bool (string "(" (slot i) " ? bender_wrap_true() : bender_wrap_false())")
+    :self "bender_wrap_function(c->self)"
+    "bender_wrap_nil()"))
+
+(defn- emit-materializers [out tag c stride]
+  (out "static void " tag "_recursive_save(NrgCtx *c, int k, int pc, const double *v) {")
+  (out "    Bender *s = c->f->data + nrg_index(c,k," stride ");")
+  (out "    BenderStackFrame *frame = NRG_FRAME(s);")
+  (out "    if (k) *frame = (BenderStackFrame){.func = c->self, .prevframe = nrg_index(c,k-1," stride ")};")
+  (out "    frame->pc = c->base + pc;")
+  (out "    switch (pc) {")
+  (eachp [pc state] (c :states)
+    (when state
+      (out "    case " pc ":")
+      (eachp [i kind] (state 0)
+        # Only virtual frames need the interpreter's fresh-frame nil fill.
+        (if (= kind :unset)
+          (out "        if (k) s[" i "] = bender_wrap_nil();")
+          (out "        s[" i "] = " (box kind i) ";")))
+      (out "        break;")))
+  (out "    }\n}")
+  (out "static void " tag "_recursive_stop(NrgCtx *c, int k, int pc, const double *v, BenderNativeStep step) {")
+  (out "    " tag "_recursive_save(c,k,pc,v);")
+  (out "    nrg_top(c,k," stride ");")
+  # When recovering a virtual top frame, initialize its unused next header as
+  # funcframe would. Ancestor saves must leave the live child header alone.
+  (out "    if (k) for (int i = c->f->stackstart - BENDER_FRAME_SIZE; i < c->f->stackstart; ++i)")
+  (out "        c->f->data[i] = bender_wrap_nil();")
+  (out "    c->step = step; c->exit_pc = c->base + pc;")
+  (out "    NX_REC_COUNT(vmexits);")
+  (out "}"))
+
+(defn- stop [out tag pc]
+  (out "    " tag "_recursive_stop(c,k," pc ",v,BENDER_NATIVE_VM);")
+  (out "    return 0;"))
+
+(defn- emit-call [out tag pc row site]
+  (def args (site :arguments))
+  (def pushed (not= pc (site :push-pc)))
+  (out "    if (k >= c->kcall) {")
+  (stop out tag (site :push-pc))
+  (out "    }")
+  (when pushed (out "    NX_REC_RETIRE(" (site :push-pc) ");"))
+  (out "    if (bender_native_poll(1)) {")
+  (out "        " tag "_recursive_stop(c,k," pc ",v,BENDER_NATIVE_INTERRUPT);")
+  # CALL_1 polls before its implicit push. Ordinary CALL already has its
+  # boxed arguments pending when its poll trips.
+  (when pushed
+    (each arg args
+      (out "        c->f->data[c->f->stacktop++] = bender_wrap_number(" (slot arg) ");")))
+  (out "        return 0;")
+  (out "    }")
+  (out "    NX_REC_RETIRE(" pc ");")
+  (out "    if (!" tag "_recursive_level(c,k+1,&" (slot ((row :args) 0))
+       "," (string/join (map slot args) ",") ")) {")
+  (out "        " tag "_recursive_save(c,k," pc ",v);")
+  (out "        return 0;")
+  (out "    }")
+  (out "    NX_REC_COUNT(edges);"))
+
+(defn- emit-word [out tag c pc row]
+  (def kind (row :kind))
+  (def op (row :op))
+  (def [a b x] (row :args))
+  (def successors (row :successors))
+  (defn retire [] (out "    NX_REC_RETIRE(" pc ");"))
+  (case kind
+    :call (emit-call out tag pc row ((c :calls) pc))
+    :push nil # Its call owns the capacity check, retirement, and recovery.
+    :return
+    (do (out "    if (!k) {") (stop out tag pc) (out "    }")
+        (retire) (out "    *result = " (slot a) "; return 1;"))
+    :jump
+    (if ((c :boundaries) pc)
+      (stop out tag pc)
+      (do (retire) (out "    goto L" ((successors 0) :pc) ";")))
+    :branch
+    (do
+      (retire)
+      (out "    if (" (if (= op 'jmpno) "!" "") (slot a) ") goto L" ((successors 1) :pc) ";"))
+    (do
+      (case kind
+        :number (out "    " (slot a) " = " (double-literal b) ";")
+        :bool (out "    " (slot a) " = " (if (= op 'ldt) 1 0) ";")
+        :move (out "    " (slot a) " = " (slot b) ";")
+        :move-far (out "    " (slot b) " = " (slot a) ";")
+        :compare (out "    " (slot a) " = " (comparison op) "(" (slot b) ", " (second-operand op x) ");")
+        :arith (out "    " (slot a) " = " (slot b) " " (arithmetic op) " " (second-operand op x) ";")
+        :self nil) # Only the slot kind matters: the value is c->self.
+      (retire)
+      (when (= kind :arith)
+        # A real nonfinite result has already committed; publish it and let
+        # the VM resume at the successor, so this word never runs twice.
+        (out "    if (!isfinite(" (slot a) ")) {")
+        (stop out tag (+ pc 1))
+        (out "    }")))))
+
+(defn- emit-core [out tag c slots arity stride]
+  (emit-materializers out tag c stride)
+  (def params (string/join (seq [i :range [0 arity]] (string "double a" i)) ","))
+  (out "static NX_REC_STRICT_FP int " tag "_recursive_level(NrgCtx *c,int k,double *result," params ") {")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
+  (out "    double v[" slots "] = {" (string/join (seq [i :range [0 arity]] (string "a" i)) ",") "};")
+  (def labels @{})
+  (eachp [pc row] (c :rows)
+    (when (and ((c :states) pc) (not ((c :boundaries) pc)) (get {:jump true :branch true} (row :kind)))
+      (put labels ((last (row :successors)) :pc) true)))
+  (eachp [pc row] (c :rows)
+    (when ((c :states) pc)
+      (when (labels pc) (out "L" pc ":;"))
+      (emit-word out tag c pc row)))
+  (out "}")
+  (out "static NX_REC_STRICT_FP BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
+  (out "    if (*pc != d->bytecode || f->stackstart - f->frame != " stride " ||")
+  (out "        f->capacity < f->stackstart || d->environments_length) return BENDER_NATIVE_VM;")
+  (out "    NrgCtx c = {.f = f, .base = d->bytecode, .root = f->frame};")
+  (out "    if (!bender_native_rec_admit(f,&c.view)) return BENDER_NATIVE_VM;")
+  (out "    Bender *s = f->data + f->frame;")
+  (out "    c.self = NRG_FRAME(s)->func;")
+  (for i 0 arity
+    (out "    if (!bender_checktype(s[" i "],BENDER_NUMBER)) { NX_REC_COUNT(fallbacks); return BENDER_NATIVE_VM; }")
+    (out "    double a" i " = bender_unwrap_number(s[" i "]);")
+    (out "    if (!isfinite(a" i ")) { NX_REC_COUNT(fallbacks); return BENDER_NATIVE_VM; }"))
+  (out "    nrg_limits(&c,f," stride "," arity ");")
+  (out "    NX_REC_COUNT(entries);")
+  (out "    double result;")
+  (out "    (void)" tag "_recursive_level(&c,0,&result,"
+       (string/join (seq [i :range [0 arity]] (string "a" i)) ",") ");")
+  (out "    *pc = c.exit_pc; return c.step;\n}"))
+
+(defn emit [id c]
+  (def signature (c :identity))
+  (def words (signature :words))
+  (def arity (signature :arity))
+  (def slots (signature :slotcount))
+  (def tag (string "nx_" id))
+  (def stride (string "(" slots " + BENDER_FRAME_SIZE)"))
+  (def buf @"")
+  (defn out [& line] (each x line (buffer/push-string buf (string x))) (buffer/push-string buf "\n"))
+  (out "/* WPO recursive numeric self-call */")
+  (out "#include <bender-native-rec.h>\n#include <float.h>\n#include <math.h>")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && "
+       "!defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && FLT_EVAL_METHOD == 0 && "
+       "FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 && "
+       "!defined(__FAST_MATH__) && (!defined(__FINITE_MATH_ONLY__) || !__FINITE_MATH_ONLY__)")
+  (out "#if defined(__clang__)\n#pragma STDC FP_CONTRACT OFF\n#define NX_REC_STRICT_FP\n#else")
+  (out "#define NX_REC_STRICT_FP __attribute__((optimize(\"trapping-math\", \"signaling-nans\", \"fp-contract=off\")))\n#endif")
+  (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_retired[" (length words) "];")
+  (out "static BENDER_THREAD_LOCAL uint8_t " tag "_retired_overflow[" (length words) "];")
+  (out "#define NX_REC_PC(pc) do { if (" tag "_retired[pc] == UINT64_MAX) " tag
+       "_retired_overflow[pc] = 1; else " tag "_retired[pc]++; } while (0)")
+  (out "#else\n#define NX_REC_PC(pc) ((void)0)\n#endif")
+  (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
+  (out "#if BENDER_NATIVE_TELEMETRY\n#define NX_REC_COUNT(metric) (" tag "_##metric++)")
+  (out "#else\n#define NX_REC_COUNT(metric) ((void)0)\n#endif")
+  (out "#define NX_REC_RETIRE(pc) do { NX_REC_COUNT(ops); NX_REC_PC(pc); } while (0)")
+  (emit-core out tag c slots arity stride)
+  (out "#undef NX_REC_RETIRE\n#undef NX_REC_COUNT\n#undef NX_REC_PC\n#undef NX_REC_STRICT_FP\n#else")
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"
+       " (void)f; (void)d; (void)pc; return BENDER_NATIVE_VM; }")
+  (out "#endif")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string words) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {{BENDER_NIL,0}};")
+  (out "static const uint64_t " tag "_mask[] = {1};")
+  (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants," tag "_mask,"
+       (string/join (map string [(length words) slots arity arity arity (signature :flags)]) ",")
+       ",0,1,0,NULL,BENDER_NATIVE_LIGHT_FRAME};")
+  (string buf))

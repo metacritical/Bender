@@ -1,0 +1,116 @@
+# AI-authored original-PC proof for a bounded, allocation-free self-call chain.
+# With backedges cut at their original PCs, the verified graph is forward.
+# Joins must agree on every slot so a stopped chain is exactly materializable.
+(import ./bytecode-types :as types)
+
+(def- extra {46 ['lds :self :wide] 49 ['push :push :wide]
+            50 ['push2 :push :near-far] 51 ['push3 :push :near]
+            53 ['call :call :near-far] 84 ['call1 :call :near]})
+(def- scalar-ops {'add true 'sub true 'mul true 'addim true 'subim true 'mulim true
+                 'lt true 'gt true 'lte true 'gte true 'ltim true 'gtim true
+                 'jmp true 'jmpif true 'jmpno true 'ldi true 'ldt true 'ldf true
+                 'movn true 'movf true 'ret true})
+
+(defn- decode [d pc]
+  (def word ((d :bytecode-words) pc))
+  (def opcode (mod word 256))
+  (types/require! (< opcode 128) :breakpoint)
+  (types/require! (not= opcode 54) :recursive-tail-call)
+  (if-let [[op kind format] (extra opcode)]
+    (do
+      (def wide (div word 256))
+      (def far (div word 65536))
+      (def near (mod wide 256))
+      (def args (case format :wide [wide] :near-far [near far]
+                      [near (mod far 256) (div word 16777216)]))
+      (def ins ((d :bytecode) pc))
+      (types/require! (indexed? ins) :symbolic-instruction)
+      (types/require! (deep= (tuple op #@args) (tuple #@ins)) :raw-symbolic-mismatch)
+      (each slot args
+        (types/require! (types/natural? slot (- (d :slotcount) 1)) :slot-bound))
+      (when (= kind :self) (types/require! (= pc 0) :recursive-self-load))
+      (types/require! (< (+ pc 1) (length (d :bytecode-words))) :successor-bound)
+      {:op op :kind kind :args args :successors [{:pc (+ pc 1) :poll false}]})
+    (do
+      (def row (types/decode d pc))
+      (types/require! (get scalar-ops (row :op)) :recursive-scalar-op)
+      row)))
+
+(defn- with-slot [before slot kind]
+  (def updated (array #@before))
+  (put updated slot kind)
+  (tuple #@updated))
+
+(defn- require-kinds [before slots kind reason]
+  (each slot slots (types/require! (= (before slot) kind) reason)))
+
+(defn contract [d]
+  (def signature (types/identity d))
+  (def arity (signature :arity))
+  (def slots (signature :slotcount))
+  (def n (length (signature :words)))
+  (types/require! (<= 1 arity 3) :recursive-arity)
+  (types/require! (<= slots 16) :recursive-slot-budget)
+  (types/require! (= 0 (length (signature :constants))) :recursive-constants)
+  (types/require! (>= n 2) :recursive-body)
+  (def rows (map (fn [pc] (decode d pc)) (range n)))
+  (types/require! (= 'lds ((rows 0) :op)) :recursive-self-entry)
+  (def states (array/new-filled n nil))
+  (put states 0 [(tuple #@(seq [slot :range [0 slots]] (if (< slot arity) :number :unset))) false])
+  (def calls @{})
+  (def boundaries @{})
+  (var returns 0)
+  (eachp [pc row] rows
+    (when-let [[before pending] (states pc)]
+      (def kind (row :kind))
+      (def args (row :args))
+      (def op (row :op))
+      (def edges (row :successors))
+      (var after before)
+      (var pushed false)
+      (types/require! (or (not pending) (= op 'call)) :recursive-pending-arguments)
+      (case kind
+        :self (set after (with-slot before (args 0) :self))
+        :push
+        (do
+          (types/require! (= 'call ((rows (+ pc 1)) :op)) :recursive-push-call-pair)
+          (types/require! (= (length args) arity) :recursive-call-arity)
+          (require-kinds before args :number :recursive-argument-type)
+          (set pushed [pc args]))
+        :call
+        (do
+          (require-kinds before [(args 1)] :self :recursive-call-target)
+          (def arguments
+            (if (= op 'call1)
+              (do (types/require! (= arity 1) :recursive-call-arity) [(args 2)])
+              (do (types/require! pending :recursive-push-call-pair) (pending 1))))
+          (require-kinds before arguments :number :recursive-argument-type)
+          (put calls pc {:arguments arguments :push-pc (if pending (pending 0) pc)})
+          (set after (with-slot before (args 0) :number)))
+        :return
+        (do (require-kinds before (row :uses) :number :recursive-return-type) (++ returns))
+        :jump
+        (when ((edges 0) :poll) (put boundaries pc true))
+        :branch
+        (do (require-kinds before (row :uses) :bool :recursive-branch-type)
+            (types/require! (not ((edges 1) :poll)) :recursive-conditional-backedge))
+        (do
+          (case kind
+            :arith (require-kinds before (row :uses) :number :recursive-numeric-operand)
+            :compare (require-kinds before (row :uses) :number :recursive-numeric-operand)
+            :move (types/require! (not= :unset (before ((row :uses) 0))) :recursive-unset-move)
+            :move-far (types/require! (not= :unset (before ((row :uses) 0))) :recursive-unset-move))
+          (set after ((types/transfer d row before) :after))))
+      (unless (boundaries pc)
+        (each edge edges
+          (def target (edge :pc))
+          (def state [after pushed])
+          (types/require! (> target pc) :recursive-forward-flow)
+          (when (states target)
+            (types/require! (deep= (states target) state) :recursive-ambiguous-join))
+          (put states target state)))))
+  (types/require! (> (length calls) 0) :recursive-no-self-call)
+  (types/require! (> returns 0) :recursive-no-return)
+  {:schema :private-recursive-v1 :identity signature :rows (tuple #@rows)
+   :states (tuple #@states) :calls (table/to-struct calls)
+   :boundaries (table/to-struct boundaries)})
