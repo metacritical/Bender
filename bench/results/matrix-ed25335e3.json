@@ -1,0 +1,222 @@
+{
+  "kind": "matrix_multiply_phase_profile",
+  "version": 1,
+  "shape": [
+    1000,
+    1000
+  ],
+  "samples": 5,
+  "warmups": 1,
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "bender": {
+    "automatic_thread_cap": 8,
+    "phases": {
+      "matrix_generation": {
+        "status": "measured",
+        "seconds": [
+          0.46427600004244596,
+          0.4592429999029264,
+          0.46356699999887496,
+          0.45969700010027736,
+          0.45695299992803484
+        ],
+        "detail": "Uniform RNG fill of both allocated inputs, including writes and first-touch costs."
+      },
+      "allocation": {
+        "status": "measured",
+        "seconds": [
+          0.0015429999912157655,
+          0.001221999991685152,
+          0.0012169999536126852,
+          0.0012249998981133103,
+          0.001181999919936061
+        ],
+        "detail": "Three tensor allocations and initialization."
+      },
+      "data_conversion": {
+        "status": "absent",
+        "detail": "Contiguous CPU f64 tensors need no casting, packing or transfer."
+      },
+      "result_observation": {
+        "status": "measured",
+        "seconds": [
+          9.00006853044033e-06,
+          6.9999368861317635e-06,
+          1.2999982573091984e-05,
+          9.999959729611874e-06,
+          1.100008375942707e-05
+        ],
+        "detail": "Read C[0,0] (and assert nonnegative in C)."
+      },
+      "library_dispatch": {
+        "status": "measured",
+        "seconds": [
+          1.3999990187585354e-05,
+          9.999959729611874e-06,
+          1.1999974958598614e-05,
+          9.999959729611874e-06,
+          1.100008375942707e-05
+        ],
+        "detail": "Matmul API entry, validation, option and argument handling, and result return, excluding output allocation and the GEMM invocation."
+      },
+      "multiplication": {
+        "status": "measured",
+        "seconds": [
+          1.3068760000169277,
+          1.3004010000731796,
+          1.2953310000011697,
+          1.295676999958232,
+          1.290220999973826
+        ],
+        "detail": "Linked la-gemm-raw call, including cache blocking, task setup and worker synchronization when used."
+      },
+      "other_driver_work": {
+        "status": "measured",
+        "seconds": [
+          2.4999957531690598e-05,
+          1.200009137392044e-05,
+          1.500011421740055e-05,
+          1.00000761449337e-05,
+          1.100008375942707e-05
+        ],
+        "detail": "RNG API setup and returns, plus driver and clock-probe overhead."
+      },
+      "deallocation": {
+        "status": "outside_timing",
+        "detail": "Bender explicitly collects between samples."
+      }
+    },
+    "load1": 3.7763671875,
+    "version": "1.0.0-ed25335e3",
+    "binary_sha256": "12eea79330bb4760387ff271f34f3702e4066a73cd8b9b5154fd1029c0dff32a",
+    "BENDER_NUM_THREADS": null,
+    "BENDER_NATIVE_EXECUTORS": null
+  },
+  "c": {
+    "blas": "OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP neoversen1 MAX_THREADS=56",
+    "threads": 1,
+    "phases": {
+      "matrix_generation": {
+        "status": "measured",
+        "seconds": [
+          0.002113000024110079,
+          0.0018779999809339643,
+          0.0018769999733194709,
+          0.001896000001579523,
+          0.0018449999624863267
+        ],
+        "detail": "Uniform RNG fill of both allocated inputs, including writes and first-touch costs."
+      },
+      "allocation": {
+        "status": "measured",
+        "seconds": [
+          1.2999982573091984e-05,
+          1.00000761449337e-06,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "detail": "Three malloc calls; no explicit initialization."
+      },
+      "data_conversion": {
+        "status": "absent",
+        "detail": "Native column-major f64 buffers go directly to CBLAS; internal packing is opaque."
+      },
+      "result_observation": {
+        "status": "measured",
+        "seconds": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "detail": "Read C[0,0] (and assert nonnegative in C)."
+      },
+      "library_dispatch": {
+        "status": "included",
+        "in": "multiplication",
+        "detail": "The direct CBLAS call exposes no boundary for dispatch inside OpenBLAS."
+      },
+      "multiplication": {
+        "status": "measured",
+        "seconds": [
+          0.03898499999195337,
+          0.03867699997499585,
+          0.03837199998088181,
+          0.03838099993299693,
+          0.0384980000089854
+        ],
+        "detail": "Complete CBLAS DGEMM call, including internal dispatch and any packing."
+      },
+      "other_driver_work": {
+        "status": "measured",
+        "seconds": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "detail": "Work between malloc, RNG and DGEMM calls, including clock probes."
+      },
+      "deallocation": {
+        "status": "measured",
+        "seconds": [
+          2.00001522898674e-06,
+          0.0,
+          1.00000761449337e-06,
+          1.00000761449337e-06,
+          1.00000761449337e-06
+        ],
+        "detail": "Input frees and separately timed result free; the final result free follows untimed capture."
+      }
+    },
+    "load1": 4.7998046875,
+    "binary_sha256": "8b2ab43365b46995e79729367d2f4c93c988a029621cd36478918bcd58678823",
+    "build_command": [
+      "cc",
+      "-std=c99",
+      "-O2",
+      "-I/opt/homebrew/Cellar/openblas/0.3.34/include",
+      "-I$WORK",
+      "-I$ROOT/bench/micro/upstream/c",
+      "$ROOT/bench/profile-matrix/profile.c",
+      "-L/opt/homebrew/Cellar/openblas/0.3.34/lib",
+      "-Wl,-rpath,/opt/homebrew/Cellar/openblas/0.3.34/lib",
+      "-lopenblas",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "$WORK/profile-c"
+    ],
+    "dsfmt_archive_sha256": "39682961ecfba621a98dbb6610b6ae2b7d6add450d4f08d8d4edd0e10abd8174"
+  },
+  "source_sha256": {
+    "src/linalg/tensor.ben": "32ce571c291a4a4c989157b1db5d603be2f9fee03902d01fed712e08527093e0",
+    "src/linalg/gemm.ben": "2b0b3cd1b8cead25b6f447d7435a00e65c06d850f61b762af0207c5dbd78c3bc",
+    "bench/micro/upstream/bender/perf.ben": "d48faf9a9654a64e6f603f90330a0d69eae468c86c522949c0f6639a58d911dc",
+    "bench/micro/upstream/c/perf.c": "e8ef68f255cd0e0fd0032af293f93cbbba8b28349ddc9b14bb389febc4b765b8",
+    "bench/micro/upstream/c/randmtzig.c": "1c2c2d56781833f7ada71d811557b64e5993edc6b9f9ef95bee80a6ac2d632ba"
+  },
+  "verification": {
+    "absolute_tolerance": 1e-12,
+    "relative_tolerance": 1e-12,
+    "bender_inputs_replayed_by_c": {
+      "a_row_major_f64le_sha256": "d44bf56a89189ada867e7f72ca7e0b3cdfc8d4c11c619db049c5d58ce146a15c",
+      "b_row_major_f64le_sha256": "23055d323e1e22adabc329b14384052280b3619920c7b65a481d634d420e835b",
+      "inputs_bit_identical": true,
+      "cells_compared": 1000000,
+      "max_absolute_error": 1.0231815394945443e-12,
+      "max_relative_error_at_nonzero_cells": 4.044389576396761e-15
+    },
+    "c_inputs_replayed_by_bender": {
+      "a_row_major_f64le_sha256": "4f18058cb46de871e72a1339a39a01c31004080c642d4a41b73362e230dbc039",
+      "b_row_major_f64le_sha256": "f9ebde830f8229b2ed31d7f1d1ec16acf6280c073db4fa8278f4ada2cdcdb261",
+      "inputs_bit_identical": true,
+      "cells_compared": 1000000,
+      "max_absolute_error": 9.947598300641403e-13,
+      "max_relative_error_at_nonzero_cells": 4.146171541395184e-15
+    }
+  }
+}

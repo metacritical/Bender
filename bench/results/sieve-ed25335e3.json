@@ -1,0 +1,746 @@
+{
+  "schema": 1,
+  "engine": "aot",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "bender": "bender",
+  "bender_version": "1.0.0-ed25335e3",
+  "bender_sha256": "12eea79330bb4760387ff271f34f3702e4066a73cd8b9b5154fd1029c0dff32a",
+  "source_sha256": "3956ad91af9cd21887922b50d562c123b8bc91b755f82231483254121694bb6c",
+  "canonical_fixture_sha256": "ef101c12c0fff5e255acb42972905bc328f8faa18521f017e5602213be742552",
+  "blocks": 5,
+  "cases": [
+    {
+      "n": 100,
+      "expected": {
+        "primes": 100,
+        "last_prime": 541,
+        "prime_checksum": 2362262,
+        "candidates": 540,
+        "modulo_tests": 5745,
+        "stages": 101,
+        "trial_checksum": 12288613
+      },
+      "work": {
+        "fiber": {
+          "candidates": 540,
+          "modulo_tests": 5745,
+          "pulls": 5845,
+          "deliveries": 5845,
+          "stages": 101,
+          "trial_checksum": 12288613,
+          "fiber_transfers": 11690
+        },
+        "closure": {
+          "candidates": 540,
+          "modulo_tests": 5745,
+          "pulls": 5845,
+          "deliveries": 5845,
+          "stages": 101,
+          "trial_checksum": 12288613,
+          "fiber_transfers": 0
+        },
+        "flat": {
+          "candidates": 540,
+          "modulo_tests": 5745,
+          "pulls": 0,
+          "deliveries": 0,
+          "stages": 101,
+          "trial_checksum": 12288613,
+          "fiber_transfers": 0
+        },
+        "fiber-prebuilt": {
+          "candidates": 540,
+          "modulo_tests": 5745,
+          "pulls": 5845,
+          "deliveries": 5845,
+          "stages": 101,
+          "trial_checksum": 12288613,
+          "fiber_transfers": 11690
+        },
+        "closure-prebuilt": {
+          "candidates": 540,
+          "modulo_tests": 5745,
+          "pulls": 5845,
+          "deliveries": 5845,
+          "stages": 101,
+          "trial_checksum": 12288613,
+          "fiber_transfers": 0
+        }
+      },
+      "samples": [
+        {
+          "block": 0,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.001102,
+          "process_seconds": 0.009894958
+        },
+        {
+          "block": 0,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000248,
+          "process_seconds": 0.008127334
+        },
+        {
+          "block": 0,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 2.1e-05,
+          "process_seconds": 0.007603916
+        },
+        {
+          "block": 0,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000873,
+          "process_seconds": 0.008666625
+        },
+        {
+          "block": 0,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.00024,
+          "process_seconds": 0.00808125
+        },
+        {
+          "block": 1,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000248,
+          "process_seconds": 0.007804041
+        },
+        {
+          "block": 1,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 2e-05,
+          "process_seconds": 0.007661959
+        },
+        {
+          "block": 1,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000891,
+          "process_seconds": 0.008393625
+        },
+        {
+          "block": 1,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000234,
+          "process_seconds": 0.00821725
+        },
+        {
+          "block": 1,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.00085,
+          "process_seconds": 0.008249625
+        },
+        {
+          "block": 2,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 2.1e-05,
+          "process_seconds": 0.007424791
+        },
+        {
+          "block": 2,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000868,
+          "process_seconds": 0.008463083
+        },
+        {
+          "block": 2,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000235,
+          "process_seconds": 0.007632042
+        },
+        {
+          "block": 2,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000861,
+          "process_seconds": 0.008325042
+        },
+        {
+          "block": 2,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000249,
+          "process_seconds": 0.007732709
+        },
+        {
+          "block": 3,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000838,
+          "process_seconds": 0.008461583
+        },
+        {
+          "block": 3,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000234,
+          "process_seconds": 0.007831875
+        },
+        {
+          "block": 3,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000881,
+          "process_seconds": 0.008469875
+        },
+        {
+          "block": 3,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000248,
+          "process_seconds": 0.007674042
+        },
+        {
+          "block": 3,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 2.1e-05,
+          "process_seconds": 0.007577
+        },
+        {
+          "block": 4,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000241,
+          "process_seconds": 0.008574334
+        },
+        {
+          "block": 4,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000865,
+          "process_seconds": 0.008630709
+        },
+        {
+          "block": 4,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000249,
+          "process_seconds": 0.007733042
+        },
+        {
+          "block": 4,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 2e-05,
+          "process_seconds": 0.0075375
+        },
+        {
+          "block": 4,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000864,
+          "process_seconds": 0.008506625
+        }
+      ],
+      "median_kernel_seconds": {
+        "fiber": 0.000865,
+        "closure": 0.000248,
+        "flat": 2.1e-05,
+        "fiber-prebuilt": 0.000868,
+        "closure-prebuilt": 0.000235
+      }
+    },
+    {
+      "n": 500,
+      "expected": {
+        "primes": 500,
+        "last_prime": 3571,
+        "prime_checksum": 4173278,
+        "candidates": 3570,
+        "modulo_tests": 131546,
+        "stages": 501,
+        "trial_checksum": 12601231
+      },
+      "work": {
+        "fiber": {
+          "candidates": 3570,
+          "modulo_tests": 131546,
+          "pulls": 132046,
+          "deliveries": 132046,
+          "stages": 501,
+          "trial_checksum": 12601231,
+          "fiber_transfers": 264092
+        },
+        "closure": {
+          "candidates": 3570,
+          "modulo_tests": 131546,
+          "pulls": 132046,
+          "deliveries": 132046,
+          "stages": 501,
+          "trial_checksum": 12601231,
+          "fiber_transfers": 0
+        },
+        "flat": {
+          "candidates": 3570,
+          "modulo_tests": 131546,
+          "pulls": 0,
+          "deliveries": 0,
+          "stages": 501,
+          "trial_checksum": 12601231,
+          "fiber_transfers": 0
+        },
+        "fiber-prebuilt": {
+          "candidates": 3570,
+          "modulo_tests": 131546,
+          "pulls": 132046,
+          "deliveries": 132046,
+          "stages": 501,
+          "trial_checksum": 12601231,
+          "fiber_transfers": 264092
+        },
+        "closure-prebuilt": {
+          "candidates": 3570,
+          "modulo_tests": 131546,
+          "pulls": 132046,
+          "deliveries": 132046,
+          "stages": 501,
+          "trial_checksum": 12601231,
+          "fiber_transfers": 0
+        }
+      },
+      "samples": [
+        {
+          "block": 0,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016468,
+          "process_seconds": 0.024690958
+        },
+        {
+          "block": 0,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005033,
+          "process_seconds": 0.012593042
+        },
+        {
+          "block": 0,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000284,
+          "process_seconds": 0.007723042
+        },
+        {
+          "block": 0,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.015953,
+          "process_seconds": 0.024138167
+        },
+        {
+          "block": 0,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005045,
+          "process_seconds": 0.012730916
+        },
+        {
+          "block": 1,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005033,
+          "process_seconds": 0.012663625
+        },
+        {
+          "block": 1,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000283,
+          "process_seconds": 0.007808958
+        },
+        {
+          "block": 1,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016415,
+          "process_seconds": 0.024582875
+        },
+        {
+          "block": 1,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.004999,
+          "process_seconds": 0.013045292
+        },
+        {
+          "block": 1,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016775,
+          "process_seconds": 0.024949291
+        },
+        {
+          "block": 2,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000284,
+          "process_seconds": 0.007835125
+        },
+        {
+          "block": 2,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016124,
+          "process_seconds": 0.024326792
+        },
+        {
+          "block": 2,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005033,
+          "process_seconds": 0.012805208
+        },
+        {
+          "block": 2,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016319,
+          "process_seconds": 0.02429025
+        },
+        {
+          "block": 2,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005091,
+          "process_seconds": 0.012782833
+        },
+        {
+          "block": 3,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016079,
+          "process_seconds": 0.024387541
+        },
+        {
+          "block": 3,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005045,
+          "process_seconds": 0.0127855
+        },
+        {
+          "block": 3,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016419,
+          "process_seconds": 0.024521625
+        },
+        {
+          "block": 3,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.005097,
+          "process_seconds": 0.012807167
+        },
+        {
+          "block": 3,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000284,
+          "process_seconds": 0.007961625
+        },
+        {
+          "block": 4,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.004965,
+          "process_seconds": 0.012552375
+        },
+        {
+          "block": 4,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016644,
+          "process_seconds": 0.024749625
+        },
+        {
+          "block": 4,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.00504,
+          "process_seconds": 0.012459459
+        },
+        {
+          "block": 4,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.000283,
+          "process_seconds": 0.007614375
+        },
+        {
+          "block": 4,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.016527,
+          "process_seconds": 0.024771875
+        }
+      ],
+      "median_kernel_seconds": {
+        "fiber": 0.016468,
+        "closure": 0.00504,
+        "flat": 0.000284,
+        "fiber-prebuilt": 0.016124,
+        "closure-prebuilt": 0.005033
+      }
+    },
+    {
+      "n": 1500,
+      "expected": {
+        "primes": 1500,
+        "last_prime": 12553,
+        "prime_checksum": 12055354,
+        "candidates": 12552,
+        "modulo_tests": 1152910,
+        "stages": 1501,
+        "trial_checksum": 13373163
+      },
+      "work": {
+        "fiber": {
+          "candidates": 12552,
+          "modulo_tests": 1152910,
+          "pulls": 1154410,
+          "deliveries": 1154410,
+          "stages": 1501,
+          "trial_checksum": 13373163,
+          "fiber_transfers": 2308820
+        },
+        "closure": {
+          "candidates": 12552,
+          "modulo_tests": 1152910,
+          "pulls": 1154410,
+          "deliveries": 1154410,
+          "stages": 1501,
+          "trial_checksum": 13373163,
+          "fiber_transfers": 0
+        },
+        "flat": {
+          "candidates": 12552,
+          "modulo_tests": 1152910,
+          "pulls": 0,
+          "deliveries": 0,
+          "stages": 1501,
+          "trial_checksum": 13373163,
+          "fiber_transfers": 0
+        },
+        "fiber-prebuilt": {
+          "candidates": 12552,
+          "modulo_tests": 1152910,
+          "pulls": 1154410,
+          "deliveries": 1154410,
+          "stages": 1501,
+          "trial_checksum": 13373163,
+          "fiber_transfers": 2308820
+        },
+        "closure-prebuilt": {
+          "candidates": 12552,
+          "modulo_tests": 1152910,
+          "pulls": 1154410,
+          "deliveries": 1154410,
+          "stages": 1501,
+          "trial_checksum": 13373163,
+          "fiber_transfers": 0
+        }
+      },
+      "samples": [
+        {
+          "block": 0,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.159878,
+          "process_seconds": 0.170967209
+        },
+        {
+          "block": 0,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043397,
+          "process_seconds": 0.052151625
+        },
+        {
+          "block": 0,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.00225,
+          "process_seconds": 0.010239125
+        },
+        {
+          "block": 0,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.155736,
+          "process_seconds": 0.1655545
+        },
+        {
+          "block": 0,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043614,
+          "process_seconds": 0.052566375
+        },
+        {
+          "block": 1,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043806,
+          "process_seconds": 0.051523583
+        },
+        {
+          "block": 1,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.002263,
+          "process_seconds": 0.009942
+        },
+        {
+          "block": 1,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.163358,
+          "process_seconds": 0.174409541
+        },
+        {
+          "block": 1,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043448,
+          "process_seconds": 0.052506208
+        },
+        {
+          "block": 1,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.158421,
+          "process_seconds": 0.168644542
+        },
+        {
+          "block": 2,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.002239,
+          "process_seconds": 0.01086675
+        },
+        {
+          "block": 2,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.172082,
+          "process_seconds": 0.18275375
+        },
+        {
+          "block": 2,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043609,
+          "process_seconds": 0.053308875
+        },
+        {
+          "block": 2,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.168221,
+          "process_seconds": 0.178953417
+        },
+        {
+          "block": 2,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043522,
+          "process_seconds": 0.052277583
+        },
+        {
+          "block": 3,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.159537,
+          "process_seconds": 0.1705165
+        },
+        {
+          "block": 3,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043079,
+          "process_seconds": 0.052079375
+        },
+        {
+          "block": 3,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.163356,
+          "process_seconds": 0.173778917
+        },
+        {
+          "block": 3,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043713,
+          "process_seconds": 0.052852792
+        },
+        {
+          "block": 3,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.002236,
+          "process_seconds": 0.010215667
+        },
+        {
+          "block": 4,
+          "arm": "closure-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.044181,
+          "process_seconds": 0.053129625
+        },
+        {
+          "block": 4,
+          "arm": "fiber",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.159674,
+          "process_seconds": 0.170611875
+        },
+        {
+          "block": 4,
+          "arm": "closure",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.043385,
+          "process_seconds": 0.05199975
+        },
+        {
+          "block": 4,
+          "arm": "flat",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.002236,
+          "process_seconds": 0.010248333
+        },
+        {
+          "block": 4,
+          "arm": "fiber-prebuilt",
+          "load1": 5.13916015625,
+          "kernel_seconds": 0.16312,
+          "process_seconds": 0.174113292
+        }
+      ],
+      "median_kernel_seconds": {
+        "fiber": 0.159878,
+        "closure": 0.043522,
+        "flat": 0.002239,
+        "fiber-prebuilt": 0.16312,
+        "closure-prebuilt": 0.043609
+      }
+    }
+  ],
+  "aot_sha256": {
+    "audit": "a7bdb72ef913aa65851364bd5feae34ee937de310945226ecd63f254544ed14d",
+    "timed": "e23f71adba42dee498ffe3b3e0bb75c37d6ae3c5eb59b134edc63b3a028a33c6"
+  }
+}

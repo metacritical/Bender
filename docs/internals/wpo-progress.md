@@ -53,6 +53,10 @@ edges among eligible light-frame definitions. Components of 2–128
 definitions can seed the existing guarded frame emitter. Each call
 checks the live descriptor and passes the actual closure. This path
 keeps tagged slots; it does not provide an unboxed recursive ABI.
+At `808124235` component selection requires `BENDER_WPO_MUTUAL=1` as
+well as the recursive pass, following the [timed regression](../benchmarks.md#stage-1-mutual-recursion).
+The two-peer fixture recorded 205 and 197 internal calls with the probe
+enabled, and zero with forced fallback or continuations disabled.
 
 On macOS ARM64 with Clang, Python 3, SBCL, Chez and the original
 public-domain Gabriel `takr.sc` in the Stalin benchmark checkout, run:

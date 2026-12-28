@@ -274,6 +274,11 @@
         ["cpu-refresh-milliseconds.csv" "bench/results/cpu-refresh-ccdb102e0/milliseconds.csv"]
        ["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
        ["stage1-work-ec487bdaf.json" "bench/results/stage1-work-ec487bdaf.json"]
+       ["lru-ed25335e3.json" "bench/results/lru-ed25335e3.json"]
+       ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
+       ["matrix-ed25335e3.json" "bench/results/matrix-ed25335e3.json"]
+       ["mutual-time-808124235.json" "bench/results/mutual-time-808124235.json"]
+       ["mutual-trace-808124235.json" "bench/results/mutual-trace-808124235.json"]
        ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]]
   (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
           (string "unchanged download: " out-name)))
@@ -283,6 +288,10 @@
 (each marker ["id=\"stage-1-recursion\"" "526.59" "103.24" "21.73"
               "href=\"stage1-recursion-02bae21bb.json\""
               "href=\"stage1-work-ec487bdaf.json\"" "15,804"
+              "href=\"mutual-time-808124235.json\"" "2,398.51"
+              "href=\"mutual-trace-808124235.json\"" "BENDER_WPO_MUTUAL"
+              "href=\"lru-ed25335e3.json\"" "href=\"sieve-ed25335e3.json\""
+              "href=\"matrix-ed25335e3.json\""
               "href=\"g-architecture.html#calls-and-recovery\""]
   (assert (contains? benchmark-hub marker) (string "recursion comparison: " marker)))
 (def architecture (string (slurp (string core-dir "/g-architecture.html"))))

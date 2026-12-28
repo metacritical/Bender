@@ -1,0 +1,542 @@
+{
+  "scope": "opt-in diagnostic; no canonical scores",
+  "build": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "bender_path": "bender",
+    "bender_version": "1.0.0-ed25335e3",
+    "bender_sha256": "12eea79330bb4760387ff271f34f3702e4066a73cd8b9b5154fd1029c0dff32a",
+    "bender_mode": "native",
+    "cc": "/usr/bin/cc",
+    "cc_version": "Apple clang version 21.0.0 (clang-2100.5.3.3)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "cc_flags": [
+      "-std=c99",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror"
+    ],
+    "source_sha256": {
+      "bender-live-stock.ben": "196db963ca66fd172020dd2afb5b6b6b6d3b6f6203fb914825def429de08afb8",
+      "bender-live-trace.ben": "75a6dfbeb3abf2478cf22250e6f7a44a99f94a1dafd8d841b688e13737e3f5ec",
+      "bender-replay-trace.ben": "af417df2af380fb2c5beb1c6fc9c94109131d39bbb00481e1f62ee8a0b7bced3",
+      "bender-dense-trace.ben": "d38de4d9471de94f711805f16f80cc7205f13f39fc58d4eac5fa79b3829b4574",
+      "bender-reuse-trace.ben": "0c6fb19c96f719a3193280624166965d2f9038b10a97504861ce80b791f37e7e",
+      "bender-dense-reuse-trace.ben": "b6eaac5954729dc66417caef662849a3fd33258c4c0d87fa6536d2477a747986",
+      "bender-records-trace.ben": "191c675187b4a232ae6c20a7936889c71960f449926a2a72b22c9181c32da5d4",
+      "c-live-stock.c": "bd2f1ca0c396a7aee26732164b2bfd07c0179debba4488c4a8d02d6e352320e5",
+      "c-live-trace.c": "f930afd38f2e39fcff300fa56be5d8933fc052ba281e9eed03d077720099a51d",
+      "c-replay-trace.c": "4199f528f5c2b153a3d0a07278deff3d303e4521baf53f55d5dd355c7d9b6da5",
+      "c-dense-trace.c": "cb3b6777c7ce670b78b74bbb19fb76a1e94aab5ce84f27eb488d4ef231f4a12e",
+      "c-reuse-trace.c": "c6e463876ab3de5d45d154b912a8344a2547c60f9a04c9a75462765ff0e6dfa2",
+      "c-dense-reuse-trace.c": "4a995195c8abfbcbb46f96ced7f072344e6471c1a182f1c94338f4ae75cb680e",
+      "bender-live-timed.ben": "dc8d5c88adbe540a84933a8fc8d5f76d7f15bf0cf9c6b7cbbacad0a8baf4b8b8",
+      "bender-replay-timed.ben": "5c0b2bc8b5e16ff5f27a7a497b403fd071c6d8f65c505cf0f59b8dc3a2680c19",
+      "bender-dense-timed.ben": "c158ed7250609ce6a2bb2aad9f3fd58454f30f878245d6041b24f3f99d83742b",
+      "bender-reuse-timed.ben": "e5244708229907d6c3a55ab743535c8a90c3c2ff7da94e9079dddb812be0130b",
+      "bender-dense-reuse-timed.ben": "fb13912e4828c9dd341d5e1aed1d62aa59c02c84ef4da5a01409cd10a505ae9e",
+      "bender-records-timed.ben": "016f0fbf898c12d39ddcc6f0457dd99e59e8a74f45d1b3fc7d6f27d1c2abe468",
+      "c-live-timed.c": "034ac23f05d1e8f0adc63d5400e01dc24b16a58cd5690558d71130a94643b040",
+      "c-replay-timed.c": "05fef4963c32a6d9b1d421157ae4261b603959c7db62976e430b7bd3e2a2555e",
+      "c-dense-timed.c": "4687037b1b82a4f95a3b3d3e6295a401e13dd08ebd244af3097b9c93c54d42eb",
+      "c-reuse-timed.c": "2ca555475b6e5ab80eb4f317192f45d1caefd7214fdeb3d30986045dff794434",
+      "c-dense-reuse-timed.c": "ccac2a2efa72f27f736b72d0f0a868e851dbae4e679898ae3c84d3be1da633df"
+    }
+  },
+  "binary_sha256": {
+    "Bender/live": "b8b8ddf57f369e92ff3f192564615556c655e7623efb0f18c1a991b9b66b730e",
+    "Bender/replay": "bcb4b8665432d9537452b4a6a08d3b59a0b6a701a6003f609c4a17a98ee39748",
+    "Bender/dense": "638ec0b4eea79fb1e5e3fb555f5c3e62beb48aca0e815690f860ef254bbc595d",
+    "Bender/reuse": "77bc2c3a094609b1bfb3f7ad79a5111167f0698114c90e4ddc510b9aaec75060",
+    "Bender/dense-reuse": "6b8c14b44486ffb7d5d2b2b73d44e4aa800bcecf73f25c101d4710566bbafb25",
+    "Bender/records": "0e9ad51426108a800dbf56732913111dd57b5efce23907cc626ca41a87ffe0f4",
+    "C/live": "4fa2342b351a1eaa065e1c9dd0a8c26c3272c03a40efc51126bafff213e79d7a",
+    "C/replay": "3025fb2a160d63b27c0fe55c08a61472e8bfabdbe98b0d2ae3e561fd6307e704",
+    "C/dense": "3584fe991c8fd44afcef51c51aef35aa0972e85b318849722c34653cf12016bd",
+    "C/reuse": "5d731013e03495181a7aa90eba501bfd862a4045cdb091098511949faac04a28",
+    "C/dense-reuse": "6c38167c7486c3ffee37d74047f67afa1f958377f11037c530af1a80a967d78e"
+  },
+  "load1": [
+    {
+      "Bender/records": 4.1845703125,
+      "C/dense-reuse": 4.1845703125,
+      "Bender/dense-reuse": 4.1845703125,
+      "C/reuse": 4.1845703125,
+      "Bender/reuse": 4.1845703125,
+      "C/dense": 4.1845703125,
+      "Bender/dense": 4.1845703125,
+      "C/replay": 4.1845703125,
+      "Bender/replay": 4.1845703125,
+      "C/live": 4.1845703125,
+      "Bender/live": 4.1845703125
+    },
+    {
+      "Bender/live": 4.1845703125,
+      "C/live": 4.1845703125,
+      "Bender/replay": 4.1845703125,
+      "C/replay": 4.1845703125,
+      "Bender/dense": 4.1845703125,
+      "C/dense": 4.1845703125,
+      "Bender/reuse": 4.1845703125,
+      "C/reuse": 4.1845703125,
+      "Bender/dense-reuse": 4.1845703125,
+      "C/dense-reuse": 4.1845703125,
+      "Bender/records": 4.1845703125
+    },
+    {
+      "Bender/records": 4.1845703125,
+      "C/dense-reuse": 4.1845703125,
+      "Bender/dense-reuse": 4.1845703125,
+      "C/reuse": 4.1845703125,
+      "Bender/reuse": 4.1845703125,
+      "C/dense": 4.1845703125,
+      "Bender/dense": 4.1845703125,
+      "C/replay": 4.1845703125,
+      "Bender/replay": 4.1845703125,
+      "C/live": 4.1845703125,
+      "Bender/live": 4.1845703125
+    },
+    {
+      "Bender/live": 4.1845703125,
+      "C/live": 4.1845703125,
+      "Bender/replay": 4.1845703125,
+      "C/replay": 4.1845703125,
+      "Bender/dense": 4.1845703125,
+      "C/dense": 4.1845703125,
+      "Bender/reuse": 4.1845703125,
+      "C/reuse": 4.1845703125,
+      "Bender/dense-reuse": 4.1845703125,
+      "C/dense-reuse": 4.1845703125,
+      "Bender/records": 4.1845703125
+    },
+    {
+      "Bender/records": 4.1845703125,
+      "C/dense-reuse": 4.1845703125,
+      "Bender/dense-reuse": 4.1845703125,
+      "C/reuse": 4.1845703125,
+      "Bender/reuse": 4.1845703125,
+      "C/dense": 4.1845703125,
+      "Bender/dense": 4.1845703125,
+      "C/replay": 4.1845703125,
+      "Bender/replay": 4.1845703125,
+      "C/live": 4.1845703125,
+      "Bender/live": 4.1845703125
+    },
+    {
+      "Bender/live": 4.1845703125,
+      "C/live": 4.1845703125,
+      "Bender/replay": 4.1845703125,
+      "C/replay": 4.1845703125,
+      "Bender/dense": 4.1845703125,
+      "C/dense": 4.1845703125,
+      "Bender/reuse": 4.1845703125,
+      "C/reuse": 4.1845703125,
+      "Bender/dense-reuse": 4.1845703125,
+      "C/dense-reuse": 4.1845703125,
+      "Bender/records": 4.1845703125
+    }
+  ],
+  "size": 1000,
+  "iterations": 200000,
+  "excluded_warmup_blocks": 1,
+  "trace_sha256": {
+    "1/0": "52f96c26a39ed25108a6db43d6e11c6051eba8a498a5baab1891adfa7ac7c262",
+    "1/32": "bd19e8d86ff351e1fb84a3e1c01d1a18e3730a015801df71f62cc2117e7c947f",
+    "2/128": "18c9954e9b27ccd0585fb0eb9cffde4bf3ebb7ed0ac94c5f084b0a2d6611610d",
+    "7/257": "901bcc15711bb3b742483f834c7aca7554f5556056408fe5df32b562e8161933",
+    "77/1024": "d27eb329d8c2bf336f228c679eb211b1dabd59f7885e0ab3d947b4aba19ed16c"
+  },
+  "receipt_sha256": "c8d82453364fff52d00c964a9bce7cf8db2d46430bd3c132fc415c88eb59924e",
+  "logical_counts": {
+    "put_hits": 19635,
+    "put_misses": 180365,
+    "get_hits": 19681,
+    "get_misses": 180319,
+    "evictions": 179365
+  },
+  "samples": [
+    {
+      "order": [
+        "Bender/records",
+        "C/dense-reuse",
+        "Bender/dense-reuse",
+        "C/reuse",
+        "Bender/reuse",
+        "C/dense",
+        "Bender/dense",
+        "C/replay",
+        "Bender/replay",
+        "C/live",
+        "Bender/live"
+      ],
+      "seconds": {
+        "Bender/records": {
+          "key_generation_s": 0.0350730000063777,
+          "cache_loop_s": 0.08950799994636327
+        },
+        "C/dense-reuse": {
+          "key_generation_s": 0.0003570000408217311,
+          "cache_loop_s": 0.0007820000173524022
+        },
+        "Bender/dense-reuse": {
+          "key_generation_s": 0.004477999988012016,
+          "cache_loop_s": 0.056862000026740134
+        },
+        "C/reuse": {
+          "key_generation_s": 0.0003469999646767974,
+          "cache_loop_s": 0.002756000030785799
+        },
+        "Bender/reuse": {
+          "key_generation_s": 0.004421999910846353,
+          "cache_loop_s": 0.07116900000255555
+        },
+        "C/dense": {
+          "key_generation_s": 0.0003440000582486391,
+          "cache_loop_s": 0.003600000054575503
+        },
+        "Bender/dense": {
+          "key_generation_s": 0.004468000028282404,
+          "cache_loop_s": 0.06005999993067235
+        },
+        "C/replay": {
+          "key_generation_s": 0.00034300005063414574,
+          "cache_loop_s": 0.005728999967686832
+        },
+        "Bender/replay": {
+          "key_generation_s": 0.004427999956533313,
+          "cache_loop_s": 0.07404300000052899
+        },
+        "C/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.006336999940685928
+        },
+        "Bender/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.08660599996801466
+        }
+      }
+    },
+    {
+      "order": [
+        "Bender/live",
+        "C/live",
+        "Bender/replay",
+        "C/replay",
+        "Bender/dense",
+        "C/dense",
+        "Bender/reuse",
+        "C/reuse",
+        "Bender/dense-reuse",
+        "C/dense-reuse",
+        "Bender/records"
+      ],
+      "seconds": {
+        "Bender/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.08711800002492964
+        },
+        "C/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.00648800004273653
+        },
+        "Bender/replay": {
+          "key_generation_s": 0.0045270000118762255,
+          "cache_loop_s": 0.07499899994581938
+        },
+        "C/replay": {
+          "key_generation_s": 0.0003630000865086913,
+          "cache_loop_s": 0.005718000000342727
+        },
+        "Bender/dense": {
+          "key_generation_s": 0.0045529999770224094,
+          "cache_loop_s": 0.060429000062868
+        },
+        "C/dense": {
+          "key_generation_s": 0.0003440000582486391,
+          "cache_loop_s": 0.0035559999523684382
+        },
+        "Bender/reuse": {
+          "key_generation_s": 0.004526000004261732,
+          "cache_loop_s": 0.07105600007344037
+        },
+        "C/reuse": {
+          "key_generation_s": 0.0003469999646767974,
+          "cache_loop_s": 0.002746000071056187
+        },
+        "Bender/dense-reuse": {
+          "key_generation_s": 0.004424000042490661,
+          "cache_loop_s": 0.05697299994062632
+        },
+        "C/dense-reuse": {
+          "key_generation_s": 0.0003560000332072377,
+          "cache_loop_s": 0.0007239999249577522
+        },
+        "Bender/records": {
+          "key_generation_s": 0.03477500006556511,
+          "cache_loop_s": 0.08890400000382215
+        }
+      }
+    },
+    {
+      "order": [
+        "Bender/records",
+        "C/dense-reuse",
+        "Bender/dense-reuse",
+        "C/reuse",
+        "Bender/reuse",
+        "C/dense",
+        "Bender/dense",
+        "C/replay",
+        "Bender/replay",
+        "C/live",
+        "Bender/live"
+      ],
+      "seconds": {
+        "Bender/records": {
+          "key_generation_s": 0.034804999944753945,
+          "cache_loop_s": 0.08975200005806983
+        },
+        "C/dense-reuse": {
+          "key_generation_s": 0.0003559999167919159,
+          "cache_loop_s": 0.0007390000391751528
+        },
+        "Bender/dense-reuse": {
+          "key_generation_s": 0.004482000018469989,
+          "cache_loop_s": 0.05705699999816716
+        },
+        "C/reuse": {
+          "key_generation_s": 0.00035200000274926424,
+          "cache_loop_s": 0.002705999999307096
+        },
+        "Bender/reuse": {
+          "key_generation_s": 0.004485999932512641,
+          "cache_loop_s": 0.07262400002218783
+        },
+        "C/dense": {
+          "key_generation_s": 0.0003470000810921192,
+          "cache_loop_s": 0.0036899999249726534
+        },
+        "Bender/dense": {
+          "key_generation_s": 0.004452000022865832,
+          "cache_loop_s": 0.059917000005953014
+        },
+        "C/replay": {
+          "key_generation_s": 0.00035099999513477087,
+          "cache_loop_s": 0.005773999961093068
+        },
+        "Bender/replay": {
+          "key_generation_s": 0.004398999968543649,
+          "cache_loop_s": 0.07414699997752905
+        },
+        "C/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.006554999970830977
+        },
+        "Bender/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.08703399996738881
+        }
+      }
+    },
+    {
+      "order": [
+        "Bender/live",
+        "C/live",
+        "Bender/replay",
+        "C/replay",
+        "Bender/dense",
+        "C/dense",
+        "Bender/reuse",
+        "C/reuse",
+        "Bender/dense-reuse",
+        "C/dense-reuse",
+        "Bender/records"
+      ],
+      "seconds": {
+        "Bender/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.0866609999211505
+        },
+        "C/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.006494999979622662
+        },
+        "Bender/replay": {
+          "key_generation_s": 0.004441000055521727,
+          "cache_loop_s": 0.07874000002630055
+        },
+        "C/replay": {
+          "key_generation_s": 0.0004130000015720725,
+          "cache_loop_s": 0.0060900000389665365
+        },
+        "Bender/dense": {
+          "key_generation_s": 0.0044450000859797,
+          "cache_loop_s": 0.060332999913953245
+        },
+        "C/dense": {
+          "key_generation_s": 0.0003570000408217311,
+          "cache_loop_s": 0.0035279999719932675
+        },
+        "Bender/reuse": {
+          "key_generation_s": 0.004493999993428588,
+          "cache_loop_s": 0.07116499997209758
+        },
+        "C/reuse": {
+          "key_generation_s": 0.000371999922208488,
+          "cache_loop_s": 0.0027520000003278255
+        },
+        "Bender/dense-reuse": {
+          "key_generation_s": 0.004447999992407858,
+          "cache_loop_s": 0.056862000026740134
+        },
+        "C/dense-reuse": {
+          "key_generation_s": 0.000354000017978251,
+          "cache_loop_s": 0.0007190000033006072
+        },
+        "Bender/records": {
+          "key_generation_s": 0.03480300004594028,
+          "cache_loop_s": 0.08932599995750934
+        }
+      }
+    },
+    {
+      "order": [
+        "Bender/records",
+        "C/dense-reuse",
+        "Bender/dense-reuse",
+        "C/reuse",
+        "Bender/reuse",
+        "C/dense",
+        "Bender/dense",
+        "C/replay",
+        "Bender/replay",
+        "C/live",
+        "Bender/live"
+      ],
+      "seconds": {
+        "Bender/records": {
+          "key_generation_s": 0.035066000069491565,
+          "cache_loop_s": 0.08896399999503046
+        },
+        "C/dense-reuse": {
+          "key_generation_s": 0.0003480000887066126,
+          "cache_loop_s": 0.0007229999173432589
+        },
+        "Bender/dense-reuse": {
+          "key_generation_s": 0.004431999986991286,
+          "cache_loop_s": 0.05681799992453307
+        },
+        "C/reuse": {
+          "key_generation_s": 0.0003439999418333173,
+          "cache_loop_s": 0.002730000065639615
+        },
+        "Bender/reuse": {
+          "key_generation_s": 0.0044800000032410026,
+          "cache_loop_s": 0.07147399999666959
+        },
+        "C/dense": {
+          "key_generation_s": 0.00035099999513477087,
+          "cache_loop_s": 0.0034549999982118607
+        },
+        "Bender/dense": {
+          "key_generation_s": 0.00451300002168864,
+          "cache_loop_s": 0.059607999981381
+        },
+        "C/replay": {
+          "key_generation_s": 0.00036800000816583633,
+          "cache_loop_s": 0.0058250000001862645
+        },
+        "Bender/replay": {
+          "key_generation_s": 0.004450000007636845,
+          "cache_loop_s": 0.07377899996936321
+        },
+        "C/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.006578000029549003
+        },
+        "Bender/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.08839199994690716
+        }
+      }
+    },
+    {
+      "order": [
+        "Bender/live",
+        "C/live",
+        "Bender/replay",
+        "C/replay",
+        "Bender/dense",
+        "C/dense",
+        "Bender/reuse",
+        "C/reuse",
+        "Bender/dense-reuse",
+        "C/dense-reuse",
+        "Bender/records"
+      ],
+      "seconds": {
+        "Bender/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.08706399996299297
+        },
+        "C/live": {
+          "key_generation_s": 0.0,
+          "cache_loop_s": 0.0064409999176859856
+        },
+        "Bender/replay": {
+          "key_generation_s": 0.004414000082761049,
+          "cache_loop_s": 0.0771669999230653
+        },
+        "C/replay": {
+          "key_generation_s": 0.0003480000887066126,
+          "cache_loop_s": 0.005771999945864081
+        },
+        "Bender/dense": {
+          "key_generation_s": 0.004450000007636845,
+          "cache_loop_s": 0.05938999995123595
+        },
+        "C/dense": {
+          "key_generation_s": 0.0003659999929368496,
+          "cache_loop_s": 0.0034600000362843275
+        },
+        "Bender/reuse": {
+          "key_generation_s": 0.004392000031657517,
+          "cache_loop_s": 0.07025599991902709
+        },
+        "C/reuse": {
+          "key_generation_s": 0.00036700000055134296,
+          "cache_loop_s": 0.0027130000526085496
+        },
+        "Bender/dense-reuse": {
+          "key_generation_s": 0.004473999957554042,
+          "cache_loop_s": 0.0569649999961257
+        },
+        "C/dense-reuse": {
+          "key_generation_s": 0.00037400005385279655,
+          "cache_loop_s": 0.0007439999608322978
+        },
+        "Bender/records": {
+          "key_generation_s": 0.03446599992457777,
+          "cache_loop_s": 0.08906100003514439
+        }
+      }
+    }
+  ],
+  "paired_cache_loop_ratios": {
+    "Bender": {
+      "replay/live": 0.8579152966362069,
+      "dense/replay": 0.806828559646851,
+      "reuse/replay": 0.9543053421798111,
+      "dense-reuse/dense": 0.9495102756343687,
+      "dense-reuse/reuse": 0.7989939168684211,
+      "records/replay": 1.1956099234405024
+    },
+    "C": {
+      "replay/live": 0.8908308278607782,
+      "dense/replay": 0.6106706853688391,
+      "reuse/replay": 0.469348636350595,
+      "dense-reuse/dense": 0.20653005194872415,
+      "dense-reuse/reuse": 0.26896598230735363
+    }
+  }
+}

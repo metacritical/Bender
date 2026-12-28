@@ -160,7 +160,7 @@ from `_nf_1` to `_nf_38`, `_nf_12`, `_nf_18` and `_nf_2`. These calls
 correspond to descriptor guards at original PCs 5, 9, 13 and 16 in
 `takr/on/app-native/native.c`. The register operands at the comparison
 do not imply that the entire call chain uses an unboxed ABI. Inspect with
-`otool -tvV -p _nf_1 build/component-trace/takr/on/app` after the
+`otool -tvV -p _nf_1 build/component-trace/takr/mutual/app` after the
 documented evidence run with that output directory.
 
 ### Rerun the interleaved comparison

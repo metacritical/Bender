@@ -33,7 +33,53 @@ make -s bench-profile-matrix > matrix.json
   the DGEMM time. Each backend also replays the other's inputs outside
   the timed region and compares every output element.
 
+### Diagnostic results on Apple ARM64
+
+AI-run at `ed25335e3`. These controlled runs use different timing windows
+from the historical language panel. They cannot replace its scored rows.
+
+* [LRU, six blocks](../bench/results/lru-ed25335e3.json): at capacity
+  1,000 and 200,000 iterations, the median live cache loop took 87.05 ms
+  in native Bender and 6.49 ms in C. The median paired Bender ratio was
+  0.858 for replay versus live generation, 0.807 for dense versus hashed
+  replay, 0.954 for node reuse versus fresh nodes and 1.196 for records
+  versus arrays. Replay includes key loads; these effects overlap.
+* [Sieve, five blocks](../bench/results/sieve-ed25335e3.json): all five
+  Bender variants performed 1,152,910 modulo tests at 1,500 primes.
+  The growing fiber chain took 159.88 ms versus 43.52 ms for closures
+  and 2.24 ms for a flat loop. Prebuilt chains took 163.12 and 43.61 ms.
+  Moving construction outside the timer left a large gap. The fiber
+  path executed 1,154,410 resume/yield pairs. The comparison includes
+  differences in stage representation and invocation.
+* [Matrix, five samples](../bench/results/matrix-ed25335e3.json): at
+  1,000 × 1,000, median Bender generation, allocation, dispatch and
+  multiplication took 459.70, 1.22, 0.011 and 1,295.68 ms. C generation
+  and DGEMM took 1.88 and 38.50 ms. C allocation was below timer
+  resolution at the median. Bender ran instrumented VM wrappers with
+  automatic CPU selection (cap eight); OpenBLAS used one thread.
+  Inputs replayed bit-for-bit and all one million cells matched within
+  tolerance in each direction. This measures those configurations,
+  including different RNGs and kernels. It cannot explain the historical
+  2.19× ratio by itself.
+
 ## Stage 1 mutual recursion
+
+**`808124235` · macOS ARM64 · whole-process medians in milliseconds.**
+The AI-run comparison rotated seven launch orders after warmup and
+checked all 1,000 output lines from every process.
+
+| Native off | Ordinary WPO | Experimental mutual | Mutual with `-mno-outline` | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,499.02 | 1,493.00 | 2,398.51 | 1,459.75 | 61.78 | 218.31 | 229.68 |
+
+The experimental path was 61% slower than ordinary WPO despite far fewer
+VM dispatches. Clang's `-mno-outline` reduced the cost with byte-identical
+executor C. Ordinary WPO leaves component selection off. To experiment,
+set `BENDER_WPO_MUTUAL=1` alongside `--wpo`. The compiler does not add
+`-mno-outline` to normal builds.
+
+[Download timings](../bench/results/mutual-time-808124235.json) ·
+[Download work profiles](../bench/results/mutual-trace-808124235.json)
 
 On macOS ARM64 at `ec487bdaf`, the AI-run Gabriel Takr check returned
 `7` on all 1,000 iterations in both modes. With all seven WPO passes,
@@ -53,7 +99,11 @@ public-domain `takr.sc` in the Stalin checkout. Use a fresh directory:
 
 ```sh
 make test-wpo-evidence ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/takr.sc --out build/component-trace"
+make bench-wpo-mutual ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/takr.sc --out build/component-time"
 ```
+
+The second command also requires `cc`, SBCL and Chez Scheme. Run it
+alone. The extra outlining control requires ARM64 Clang.
 
 ## Stage 1 recursion
 

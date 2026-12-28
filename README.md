@@ -194,6 +194,13 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### Stage 1 mutual recursion
+
+On the [Takr comparison](docs/benchmarks.md#stage-1-mutual-recursion),
+ordinary WPO took 1,493 ms and experimental guarded mutual calls took
+2,399 ms despite reducing interpreted dispatches. The experimental path
+requires `BENDER_WPO_MUTUAL=1` alongside `--wpo`.
+
 ### Stage 1 recursion · 28 December 2026
 
 At `02bae21bb`, whole-program optimization (WPO) brought three recursive
