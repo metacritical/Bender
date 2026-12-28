@@ -1,22 +1,41 @@
 # Stage 1 capability review
 
 This AI-authored review follows the user's two capability lists. It
-describes the Stage 1 paths through `6e99a7deb`. The historical assessment
+tracks Stage 1 implementation separately from the historical assessment. The assessment
 and recommendations remain unchanged. **Implemented** refers to the
 stated Bender scope. **Partial** means some programs use the mechanism,
 with the remaining boundary shown. **Open** indicates a missing general
 facility even where a local counterpart exists. No rating implies parity
 with SBCL or a measured speedup.
 
+## Acceptance criteria for the shared pipeline
+
+The user set this implementation order. Each stage should feed the next
+through shared analyses, with benchmark workloads used for qualification:
+
+1. Capture semantic SSA, including loops and backedges, at original compilation.
+2. Solve whole-program types, effects, escapes and aliases to a fixed point.
+3. Choose storage across joins and calls, with explicit conversions and ABI constraints.
+4. Inline CFGs with effect checks and recovery information.
+5. Use interprocedural lifetimes for stack placement and allocation elimination.
+6. Lower to machine IR with CFG liveness, register assignment and spilling.
+7. Share typed lowering and recovery across ARM64, x86-64 and portable C.
+
+Before promoting a capability, identify the general pass and its supported
+program structures, show production integration, verify correctness and
+fallback, demonstrate actual execution, and measure representative workloads.
+Record planning, emitted code, execution counts and elapsed time separately.
+An isolated test or benchmark improvement cannot establish completeness.
+
 ## Compiler capabilities
 
 | Capability | Status | Execution evidence and boundary |
 |---|---|---|
-| Type inference | Partial | Slot SSA propagates numeric ranges and types. Unknown calls can still yield `any`. |
-| Flow-sensitive refinement | Partial | Nested tests and implied immediate comparisons affect emitted branches. Equality guards narrow argument types. Backedges preserve entry constraints only. |
+| Type inference | Partial | Fresh semantic batches propagate arguments and results through verified recursive call edges. Unknown calls and externally visible entries can still yield `any`. |
+| Flow-sensitive refinement | Partial | Slot SSA intersects incoming path facts, refines finite ranges and preserves unchanged versions through backedges. Redefinitions invalidate dependent tests. Native coverage varies by consumer. |
 | Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Dynamic operations can still require VM slots. |
 | Specialized arrays | Implemented | Typed vectors have specialized access and guarded bounds paths. Ordinary mutable arrays retain tagged elements. |
-| Representation selection | Partial | Conversion costs guide numeric joins in acyclic SSA. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
+| Representation selection | Partial | Per-function minimum cuts price conversions on individual phi edges including latches. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
 | Native calling conventions | Partial | Numeric helpers can return predicates. Opt-in ARM64 raw recursion passes doubles between guarded peers. Other light frames remain tagged. |
 | Inlining | Partial | Early SSA can inline a verified branching child at a forwarding tail call. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
@@ -39,7 +58,7 @@ with SBCL or a measured speedup.
 | Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks alongside unresolved alternatives. |
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
-| Universal typed SSA lowering | Open | Early semantic lowering handles verified acyclic bodies; arbitrary effects and control flow still require bytecode. |
+| Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. General effectful control flow and native recovery remain incomplete. |
 | Whole-program representation selection | Open | Local conversion costs and bounded call sequences do not solve global storage choices. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 

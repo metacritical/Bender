@@ -63,7 +63,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
                  (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
             :plan)
-      (def with-reference (get-in plan [:guards :inline-tail :original-function]))
+      (def with-reference (or (get-in plan [:guards :inline-tail :original-function])
+                              (get-in plan [:guards :loop :original-function])))
       (when with-reference (need (function? reference) :reference))
       (def link-flags
         (case (os/which)

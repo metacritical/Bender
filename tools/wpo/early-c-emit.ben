@@ -1,4 +1,5 @@
-# AI-authored portable C99 lowering for guarded, acyclic early SSA leaves.
+# AI-authored portable C99 lowering for guarded early SSA leaves.
+(import ./early-copies :as copies)
 (import ./early-verify :as verifier)
 (import ./early-representation :as representation)
 
@@ -23,18 +24,21 @@
     (struct? x) (nil? (struct/getproto x))
     (table? x) (nil? (table/getproto x))))
 
-(defn- topological-order [blocks]
+(defn- topological-order [blocks polls]
   (def incoming (array/new-filled (length blocks) 0))
   (each block blocks
     (need (and (plain? block) (all block-fields (keys block))) :block-metadata)
-    (each succ (block :succ) (put incoming succ (inc (incoming succ)))))
+    (each succ (block :succ)
+      (unless (and polls (polls [(block :id) succ]))
+        (put incoming succ (inc (incoming succ))))))
   (need (zero? (incoming 0)) :cycle)
   (def order @[0])
   (for cursor 0 (length blocks)
     (need (< cursor (length order)) :cycle)
     (each succ ((blocks (order cursor)) :succ)
-      (put incoming succ (dec (incoming succ)))
-      (when (zero? (incoming succ)) (array/push order succ))))
+      (unless (and polls (polls [(order cursor) succ]))
+        (put incoming succ (dec (incoming succ)))
+        (when (zero? (incoming succ)) (array/push order succ)))))
   order)
 
 (defn- layout [blocks rows uses arity]
@@ -73,25 +77,37 @@
     (need (and (not (empty? body)) (control ((last body) :op))) :implicit-transfer))
   [bodies params edges])
 
-(defn- scalar-values [rows order bodies required]
+(defn- scalar-values [rows required]
   # Forward proof, independent of inferred types. A mixed scalar is a
   # number or Boolean, never the nil sentinel used for live entry misses.
   (def proven (array/new-filled (length rows) nil))
-  (each block order
-    (each row (bodies block)
-      (def {:id id :op op :args args} row)
-      (put proven id
-        (cond
-          (and required (= :param op) (required id)) :number
-          (comparison op) :boolean
-           (or (arithmetic op) (bitwise op)) :number
-          (= :const op) (cond (boolean? (row :literal)) :boolean
-                              (number? (row :literal)) :number)
-          (forwards op) (proven (args 0))
-          (= :phi op)
-          (when (and (not (empty? args)) (all |(proven $) args))
-            (def first-kind (proven (args 0)))
-            (if (all |(= first-kind (proven $)) args) first-kind :mixed))))))
+  (each row rows
+    (def {:id id :op op} row)
+    (put proven id
+      (cond
+        (and required (= :param op) (required id)) :number
+        (comparison op) :boolean
+        (or (arithmetic op) (bitwise op)) :number
+        (= :const op) (cond (boolean? (row :literal)) :boolean
+                            (number? (row :literal)) :number))))
+  # Solve forward aliases and phis together. A pending backedge has not
+  # contributed a value yet. A nil proof, in contrast, is an unknown box.
+  (def joins (filter (fn [row] (or (forwards (row :op)) (= :phi (row :op)))) rows))
+  (each row joins (put proven (row :id) :pending))
+  (var changed true)
+  (while changed
+    (set changed false)
+    (each row joins
+      (var kind :pending)
+      (each input (row :args)
+        (def k (proven input))
+        (unless (= k :pending)
+          (set kind (cond (or (nil? k) (nil? kind)) nil
+                          (= kind :pending) k (= kind k) k :mixed))))
+      (unless (= kind (proven (row :id)))
+        (put proven (row :id) kind)
+        (set changed true))))
+  (need (not (has-value? proven :pending)) :unseeded-cycle)
   proven)
 
 (defn- numeric-requirements [rows scalars]
@@ -198,16 +214,19 @@ static double ssa_double_bits(uint64_t bits) {
 
 ``)
 
-(def read-double-bits ``
+(def- nan-bits ``
+#define SSA_IS_NAN_BITS(bits) \
+    (((bits) & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000))
+``)
+
+(def read-double-bits (string ``
 static uint64_t ssa_number_bits(double value) {
     uint64_t bits;
     memcpy(&bits, &value, sizeof bits);
     return bits;
 }
 
-#define SSA_IS_NAN_BITS(bits) \
-    (((bits) & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000))
-``)
+`` nan-bits))
 
 (def- status-neutral-entry ``
 static int ssa_is_number(Bender value) {
@@ -250,7 +269,7 @@ static int ssa_is_nan(double value) {
 #endif
 ``)
 
-(defn- emit-c [rows blocks order bodies params edges required refs scalars inline-tail]
+(defn- emit-c [rows blocks order bodies params edges required refs scalars inline-tail polls]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (defn line [& pieces] (out "    " #@pieces))
@@ -259,11 +278,32 @@ static int ssa_is_nan(double value) {
     (need (= :number (scalars id)) :non-numeric)
     (if (= :boxed ((refs id) 0)) (string "bender_unwrap_number(" (expr id) ")") (expr id)))
   (defn transfer [indent from to]
-    # A DAG cannot use any target phi as an incoming source on this edge.
-    (each [phi input] (get edges [from to] [])
-      (line indent (expr phi) " = "
-            (case ((refs phi) 0) :boxed (boxed (refs input)) :number (numeric input)
-                  (expr input)) ";"))
+    (def assignments (get edges [from to] []))
+    (if polls
+      (do
+        (when (polls [from to])
+          (line indent "if (*polls >= 65536 || !bender_native_poll_room(++*polls)) return 0;"))
+        (def moves (map (fn [[dst src]] [dst (refs dst) (refs src)]) assignments))
+        (var saved nil)
+        (line indent "{")
+        (each [id dst src] (copies/schedule moves :scratch)
+          (if (= dst :scratch)
+            (do
+              (set saved [(src 0) (string "saved_" id)])
+              (line indent "    " (case (src 0) :number "double " :boolean "int " "Bender ")
+                    (saved 1) " = " (src 1) ";"))
+            (let [input (if (= src :scratch) saved src)]
+              (line indent "    " (dst 1) " = "
+                    (case (dst 0)
+                      :boxed (boxed input)
+                      :number (if (= :boxed (input 0))
+                                (string "bender_unwrap_number(" (input 1) ")") (input 1))
+                      (input 1)) ";"))))
+        (line indent "}"))
+      (each [phi input] assignments
+        (line indent (expr phi) " = "
+              (case ((refs phi) 0) :boxed (boxed (refs input)) :number (numeric input)
+                    (expr input)) ";")))
     (line indent "goto block_" to ";"))
   (def referenced @{})
   (each row rows
@@ -273,16 +313,18 @@ static int ssa_is_nan(double value) {
   (def with-int32 (some |(bitwise ($ :op)) rows))
   (def with-nan-miss (some |(comparison-nan-miss ($ :op)) rows))
    (def strict-guards (or with-int32 with-nan-miss))
-   (def neutral-entry (and (or inline-tail strict-guards) (some |(required $) params)))
+   (def neutral-entry (and (or polls inline-tail strict-guards) (some |(required $) params)))
    (out header)
    (when (or with-nan-literal strict-guards neutral-entry) (out "#include <string.h>"))
    (when with-nan-literal (out double-bits))
-   (when (or strict-guards neutral-entry) (out read-double-bits))
+   (when (or strict-guards neutral-entry) (out (if strict-guards read-double-bits nan-bits)))
    (when neutral-entry (out status-neutral-entry))
   (when with-int32 (out int32-guard))
   (when with-nan-miss (out nan-guard))
-   (out (if inline-tail "static int ssa_flattened_leaf" "BENDER_EXPORT int bender_ssa_leaf")
-        "(int32_t argc, const Bender *argv, Bender *out) {")
+   (out (cond polls "static int ssa_loop_body" inline-tail "static int ssa_flattened_leaf"
+              "BENDER_EXPORT int bender_ssa_leaf")
+        "(int32_t argc, const Bender *argv, Bender *out" (if polls ", int32_t *polls" "") ") {")
+  (when polls (out strict-pragma))
   (when (or strict-guards (some |(arithmetic ($ :op)) rows))
     (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
     (line "typedef double ssa_binary64;")
@@ -391,24 +433,32 @@ static int ssa_is_nan(double value) {
    Unknown operations, implicit transfers and allocations are refused.
    inline-tail emits a private body with a status-neutral entry guard. Its
    caller must add the exported definition and guard the original tail call.`
-   [graph arity &opt inline-tail]
+   [graph arity &opt inline-tail polls]
   (try
     (do
       (need (plain? graph) :graph-shape)
       (when-let [reason (graph :refusal)] (error reason))
-      (need (all graph-fields (keys graph)) :graph-metadata)
+      (need (all (if polls (assoc graph-fields :loops true) graph-fields) (keys graph)) :graph-metadata)
       (need (and (int? arity) (<= 0 arity 256)) :arity)
       (def {:blocks blocks :values rows} graph)
       (need (and (indexed? blocks) (<= 1 (length blocks) 64)
                  (indexed? rows) (<= 1 (length rows) 256)) :graph-budget)
       (def checked (verifier/verify graph))
       (need (checked :ok) (checked :reason))
-      (def order (topological-order blocks))
+      (def order (topological-order blocks polls))
       (def [bodies params edges] (layout blocks rows (checked :uses) arity))
-      (def required (numeric-requirements rows (scalar-values rows order bodies nil)))
-      (def scalars (scalar-values rows order bodies required))
-      (def [choices decisions] (representation/select rows order bodies scalars))
+      (def required (numeric-requirements rows (scalar-values rows nil)))
+      (def scalars (scalar-values rows required))
+      (def [choices decisions]
+        (if polls
+          (do
+            (each row rows
+              (when (= :return (row :op)) (need (scalars (first (row :args))) :non-scalar)))
+            (def plan (representation/solve graph scalars))
+            (need (plan :ok) (plan :reason))
+            [(plan :choices) (plan :representations)])
+          (representation/select rows order bodies scalars)))
       (def refs (plan-values rows order bodies scalars choices))
       {:ok true :representations decisions
-        :c (emit-c rows blocks order bodies params edges required refs scalars inline-tail)})
+        :c (emit-c rows blocks order bodies params edges required refs scalars inline-tail polls)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :c-emission-input)})))

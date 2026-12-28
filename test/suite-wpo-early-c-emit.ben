@@ -2,6 +2,7 @@
 # `./build/bender test/suite-wpo-early-c-emit.ben` (uses CC, default cc).
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-c-emit :as c)
+(import ../tools/wpo/early-loop-entry :as loop-entry)
 (import ../tools/wpo/early-optimize :as optimizer)
 (start-suite)
 
@@ -92,6 +93,25 @@
    :blocks [{:id 0 :succ [0]}]
    :values [{:id 0 :block 0 :op :jump :args [] :type :bottom :pc 0 :line -1 :column -1}]})
 (assert (= {:ok false :reason :cycle} (c/emit cyclic 0)) "cycles are refused")
+(def loop-env (make-env))
+(put loop-env :wpo-ssa @[])
+(def loop-fn ((compile '(fn [n] (var i 0) (var x 1) (var y 2)
+                          (while (< i n)
+                            (def tmp x) (set x y) (set y tmp)
+                            (set i (+ i 1)))
+                          x) loop-env "loop-c.ben")))
+(def loop-graph ((loop-env :wpo-ssa) 1))
+(def loop-info (first (loop-graph :loops)))
+(def loop-edge [(loop-info :latch) (loop-info :header)])
+(def loop-code (c/emit loop-graph 1 nil {loop-edge 1}))
+(assert (loop-code :ok) (string/format "%q" (loop-code :reason)))
+(assert (string/find "saved_" (loop-code :c)) "cyclic assignment requires a scratch value")
+(assert (string/find "bender_native_poll_room" (loop-code :c)))
+(assert (= :cycle ((c/emit loop-graph 1 nil {}) :reason)) "uncovered cycles must fail")
+(def loop-path (string root "/loop.c"))
+(spit loop-path (loop-entry/guard (loop-code :c) (disasm loop-fn)))
+(assert (= 0 (os/execute [#@cflags "-fno-fast-math" "-ffp-contract=off"
+                         "-fsyntax-only" loop-path] :p)) "generated guarded loop compiles")
 (assert (= :parameter-slot ((c/emit subtraction 3) :reason)) "arity must match the graph")
 (assert (string/find "bender_wrap_boolean(0)" (compile-c "false" (optimized (capture '(fn [] false))) 0))
         "box proven false only at return")

@@ -88,7 +88,7 @@
       (inliner/flatten-tail caller child call closures))
     ([reason] {:ok false :reason (if (keyword? reason) reason :inline-admission)})))
 
-(defn- c-definition [name reference]
+(defn c-definition [name reference]
   (string
     "static const uint32_t " name "_words[] = {"
     (string/join (map |(string/format "UINT32_C(0x%08x)" $) (reference :bytecode-words)) ", ")

@@ -6,6 +6,7 @@
 (import ./early-c-emit :as emitter)
 (import ./early-verify :as verifier)
 (import ./early-inline-tail :as inline-tail)
+(import ./early-loop-entry :as loop-entry)
 (import ../bytecode-types :as types)
 
 (def- forwards {:bind true :read true :move true :phi true})
@@ -94,12 +95,20 @@
          (checked (admission/check-guarded original reference))
          (checked (admission/check-guarded leaf reference)))))
   (def arity (reference :arity))
-  (def emitted (checked (emitter/emit leaf arity)))
+  (def polls (proof :polls))
+  (when (and (leaf :loops) (or (not allow-tail) (not polls) (empty? polls)))
+    (error :loop-proof))
+  (def emitted (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
-  {:ok true :reference thunk :c (emitted :c) :fallback-pc 0
+  (def checks (guards (leaf :values) arity))
+  {:ok true :reference thunk :c (if polls (loop-entry/guard (emitted :c) reference) (emitted :c)) :fallback-pc 0
    :representations (emitted :representations)
-   :allocations-eliminated eliminated :guards (guards (leaf :values) arity)
-   :effects (effects original eliminated)
+   :allocations-eliminated eliminated
+   :guards (if polls (assoc checks :loop {:original-function true :polls polls}) checks)
+   :effects (if polls
+              {:native (assoc types/pure-effects :may-poll true :may-suspend false)
+               :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
+              (effects original eliminated))
    :materialization {:mode :restart :arguments :original-boxed :pc 0}
    :recovery (optimized :recovery)})
 
