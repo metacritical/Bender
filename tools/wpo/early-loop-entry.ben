@@ -1,10 +1,11 @@
 # AI-authored deferred polling for effect-free, verified scalar CFGs.
 (import ./early-inline-tail :as identity-guard)
 
-(defn guard [code reference]
+(defn guard [code reference &opt child]
   (unless (empty? (reference :constants)) (error :loop-constants))
   (string code "\n#include <string.h>\n#include <fenv.h>\n"
     (identity-guard/c-definition "loop" reference)
+    (if child (identity-guard/c-definition "child" child) "")
     ``
 BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
 #if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))
@@ -12,16 +13,26 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     if (argc < 1 || !argv || !out || !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
     BenderFunction *fn = bender_unwrap_function(argv[0]);
     if ((fn->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_loop_ok(fn->def)) return 0;
+``
+    (if child
+      ``
+    if (!(bender_native_s1a & 1) || !(bender_native_s1b & 1) ||
+        !fn->def->defs || !ssa_child_ok(fn->def->defs[0]) || !bender_native_poll_room(1)) return 0;
+`` "")
+    ``
     BenderFiber *f = bender_current_fiber();
     if (!f || bender_native_force_deopt || bender_native_registry_count()
         || !bender_native_s4_enter_ok(f, 0) || bender_native_gc_due()) return 0;
-    int32_t room = fn->def->slotcount + 2 * BENDER_FRAME_SIZE;
+`` (string "    int32_t room = fn->def->slotcount + 2 * BENDER_FRAME_SIZE + "
+           (if child (+ (child :arity) (child :slotcount)) 0) ";\n")
+    ``
     if (f->maxstack - f->stackstart < room || f->capacity - f->stackstart < room) return 0;
     /* No allocation, callbacks or external stores inside this body. Until
        success, a VM restart must see the initial FP flags and poll budget. */
     fenv_t saved;
     if (fegetenv(&saved)) return 0;
-    int32_t polls = 0;
+`` (string "    int32_t polls = " (if child 1 0) ";\n")
+    ``
     Bender result;
     if (!ssa_loop_body(argc - 1, argv + 1, &result, &polls)
         || (polls && !bender_native_poll_room(polls))) {

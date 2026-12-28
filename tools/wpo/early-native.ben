@@ -66,10 +66,15 @@
   (def flat (checked (inline-tail/check batch reference)))
   (def graph (flat :graph))
   (def arity (reference :arity))
-  (def emitted (checked (emitter/emit graph arity true)))
-  {:ok true :reference thunk :c (inline-tail/guard (emitted :c) reference) :fallback-pc 0
+  (def polls (flat :polls))
+  (def emitted (checked (emitter/emit graph arity true polls)))
+  (def entry (if polls (loop-entry/guard (emitted :c) reference ((reference :defs) 0))
+                       (inline-tail/guard (emitted :c) reference)))
+  (def contract {:polls 1 :original-function true})
+  {:ok true :reference thunk :c entry :fallback-pc 0
    :representations (emitted :representations) :allocations-eliminated 1
-   :guards (assoc (guards (graph :values) arity) :inline-tail {:polls 1 :original-function true})
+   :guards (assoc (guards (graph :values) arity) :inline-tail
+                  (if polls (assoc contract :backedges polls) contract))
    :effects {:native (assoc types/pure-effects :may-poll true :may-suspend false)
              :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
    :materialization {:mode :restart :arguments :original-boxed :pc 0}

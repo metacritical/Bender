@@ -93,9 +93,20 @@
 (assert (string/find "bender_native_poll_consume(1)" (inlined :c)))
 (assert (string/find "!ssa_callee_ok(def->defs[0])" (inlined :c)))
 (assert (plan/compatible? inlined inline-source [] []))
+(def arithmetic-tail (plan/build "(fn [p x y] ((fn [a b c] (if a (+ b c) b)) p x y))" [] []))
+(assert (arithmetic-tail :ok))
+(assert (= {} (get-in arithmetic-tail [:guards :inline-tail :backedges])))
+(assert (string/find "fesetenv" (arithmetic-tail :c)) "an arithmetic miss restores FP flags")
+(def loop-tail (plan/build
+  "(fn [n] ((fn [k] (var i 0) (var s 0) (while (< i k) (set s (+ s i)) (set i (+ i 1))) s) n))"
+  [] []))
+(assert (loop-tail :ok) (loop-tail :reason))
+(assert (= 1 (get-in loop-tail [:guards :inline-tail :polls])))
+(assert (= 1 (length (get-in loop-tail [:guards :inline-tail :backedges]))))
+(assert (string/find "int32_t polls = 1;" (loop-tail :c)))
+(assert (= 1 (loop-tail :allocations-eliminated)))
 (each text
   ["(fn [p x y] ((fn [a] (if a x y)) p))"
-   "(fn [p x y] ((fn [a b c] (if a (+ b c) b)) p x y))"
    "(fn [p x y] (+ 1 ((fn [a b c] (if a b c)) p x y)))"
    "(fn [p x y] ((fn [a &opt b] (if a b 3)) p x y))"
    "(fn [p x y] ((fn [a b c] (if a b c)) (p) x y))"

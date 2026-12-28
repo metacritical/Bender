@@ -123,5 +123,20 @@
 (debug/profile-stop)
 (assert (= (+ 2 (sum-stats :misses)) ((stats sum-tier) :misses)) "profile observes the reference loop")
 ((sum-tier :invalidate))
+(def tail-source
+  "(fn [n] ((fn [k] (var i 0) (var s 0) (while (< i k) (set s (+ s i)) (set i (+ i 1))) s) n))")
+(def tail-dir (string root "/tail-loop"))
+(assert (os/mkdir tail-dir))
+(os/chmod tail-dir 8r700)
+(def tail-tier (tier/open-tier tail-source [] [] 0 tail-dir headers))
+(each n [-1 0 1 2 17 173]
+  (assert (= (sum-ref n) ((tail-tier :invoke) [n]))))
+(def tail-stats (stats tail-tier))
+(assert (= 6 (+ (tail-stats :native) (tail-stats :misses))))
+(when-let [expected (os/getenv "WPO_TIER_EXPECT_LOOP")]
+  (assert (= (if (= "1" expected) 6 0) (tail-stats :native)) (string/format "%q" tail-stats)))
+(assert (= (sum-ref 65536) ((tail-tier :invoke) [65536])))
+(assert (= (inc (tail-stats :misses)) ((stats tail-tier) :misses)) "the call also consumes poll room")
+((tail-tier :invalidate))
 (each t [first-tier edited scalar inlined] ((t :invalidate)))
 (print "SSA tier: VM, JIT, warm reuse, stale rejection, GC and suspended fallback passed")
