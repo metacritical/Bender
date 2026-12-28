@@ -136,6 +136,79 @@ can inspect and run later, even when the model, prompt or generator changes.
    repair. Require review for contract changes. Stop on ambiguity, repeated
    failure or budget exhaustion; report the unresolved case.
 
+### Spec permutation and state machines: lessons from Blood
+
+**Research only, implementation on hold.** The user defines
+`bender.spec.tester` as a **Spec permutator for generating property tests**.
+`bender.clj.spec` describes and deconstructs values. The tester should
+turn those descriptions into inspectable inputs, action sequences and
+replayable fixtures, even without calling a candidate. The model or human
+provides the invariant; a generator cannot infer intent from types alone.
+
+Blood is an early pre-alpha project. These are documentation findings,
+not benchmark results or an independent validation of its implementation.
+Sources: [overview](https://blood-lang.org/), [verification library](https://github.com/anomalyco/blood/blob/f70847d24961669e389bbf5514b877be0e0b9d71/pkg/verify/README.md),
+[testing guide](https://github.com/anomalyco/blood/blob/f70847d24961669e389bbf5514b877be0e0b9d71/docs/guide/testing.md)
+and [effects guide](https://github.com/anomalyco/blood/blob/f70847d24961669e389bbf5514b877be0e0b9d71/docs/guide/effects.md).
+
+**Generation modes to distinguish:**
+
+| Mode | Coverage claim |
+|---|---|
+| Cartesian product | Each argument combination in the declared finite domains |
+| Permutation | Each distinct ordering of selected events, respecting required precedence |
+| Stateful sequence | Enabled actions may repeat; state determines the next choices |
+| Schedule exploration | Interleavings preserve each participant's local program order |
+| Sampling | Only the observed inputs, interactions and schedules |
+
+Today the tester enumerates small products and samples larger ones. Its
+boundary pass pairs corresponding edge indices, so two large integer
+domains can miss mixed extremes such as `(min, max)`. Prioritize these
+cross-argument interactions and report pair coverage separately from full
+coverage. Include optional fields, tagged alternatives, nested collections
+and recursive grammars under explicit size and depth budgets.
+
+**Proposed first model:** represent a state machine as ordinary Bender data
+and pure functions, with an initial state, available actions, a transition
+function, named invariants and intentional terminal states. Keep the model
+independent of the implementation. For a one-seat booking system, split
+each customer's `check` and `commit` into separate steps. Each customer
+must check before committing. Of the six interleavings of two such pairs,
+`check A → check B → commit A → commit B` can double-book the seat when
+both commits trust stale checks. Recheck availability atomically at commit.
+Require the checker to catch the broken version, reach a successful booking
+and a refusal in the corrected version, and replay the trace against the
+real implementation from a fresh reset.
+
+**Suggested order within phase 3:**
+
+1. Use one replay format across value tests, differential tests and state
+   machines. Record actual choices as well as seeds. Detect stale replays.
+   Shrink only while preserving the same named property and failure class.
+2. Explore finite models breadth first, checking initial and successor
+   states. Store predecessor edges for shortest unit-cost safety traces.
+   Deduplicate only states with identical future behavior; include relevant
+   history in state. Distinguish intended completion from deadlock.
+3. Separately check the implementation against the model, including errors,
+   outputs, rejected actions and state after refusal. Inject controlled
+   clocks, storage, randomness and scheduler choices. Record coverage of
+   required states and transitions. Deliberately break a rule to test the
+   test suite. An empty property set or all-rejected campaign is inconclusive.
+4. Return structured verdicts: **exhausted** (specified finite model and
+   property only), **bounded**, **sampled**, **violated** or **unknown**.
+   Include state/edge counts, limits, stop reason and a replayable witness.
+   A complete model search alone cannot prove the implementation correct.
+5. Later evaluate progress properties with explicit fairness assumptions
+   and prefix-plus-cycle witnesses, linearizability of concurrent histories,
+   and generated state diagrams with failing paths highlighted. Never label
+   unvisited states unreachable after an incomplete search.
+
+Other candidates: use restricted refinements for compile-time literal
+checks and runtime guards on external input; derive generators and docs
+from the same schema; rerun affected tests using dependency information.
+Keep Bender's GC and dynamic defaults. Assess these ideas independently
+of Blood's ownership model or syntax.
+
 ## Workstream B: proof-driven compilation
 
 ```text
