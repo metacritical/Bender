@@ -218,7 +218,8 @@
 (def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
 (assert (> (length core-rows) 900) "core search index is populated")
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
-(each [module alias member] [["bender.clj.spec.alpha" "s" "conform"]]
+(each [module alias member] [["bender.clj.spec" "s" "conform"]
+                            ["bender.reader" "reader" "read-all"]]
   (def name (string module "/" member))
   (def escaped-name (string/slice (search/json-string name) 1 -2))
   (def index-row (find |(= escaped-name ($ 0)) core-rows))

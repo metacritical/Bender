@@ -127,7 +127,7 @@ From the checkout, run `build/bender examples/quickstart/lazy-pipeline.ben`.
 See [the core compatibility rules](docs/clj-core.md) and
 [qualified and unqualified imports](docs/module-namespaces.md).
 For validation and parsing token sequences,
-see [`bender.clj.spec.alpha`](docs/clj-spec.md).
+see [`bender.clj.spec` and the experimental `bender.reader`](docs/clj-spec.md).
 
 ### Send a message between fibers
 

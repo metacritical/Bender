@@ -5,7 +5,7 @@
 # Bender adaptations: cat returns a struct; regex repetition returns a
 # bracket tuple. A nil struct value is absent, not a storable field.
 
-(import ./regex :as regex)
+(import ./spec/regex :as regex)
 (def- registry-table @{})
 (def- absent @[])
 (def- missing @[])
@@ -62,7 +62,7 @@
 
 (def invalid
   "The sentinel returned by conform when a value does not match a spec."
-  :bender.clj.spec.alpha/invalid)
+  :bender.clj.spec/invalid)
 
 (defn invalid? "True if x is the invalid result sentinel." [x] (= x invalid))
 

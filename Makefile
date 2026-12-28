@@ -37,7 +37,7 @@ BENDER_LIBRARY_IMPORT_LIB=build/libbender.lib
 BENDER_LIBRARY=build/libbender.so
 BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
-BENDER_CLJ_LIB=core base transducers sequences collections functions reuse syntax
+BENDER_CLJ_LIB=core base transducers sequences collections functions reuse syntax spec
 # Tool files `bender --aot` needs at run time (see aot-tools-dir in
 # src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
 # ./native-pure-leaf, and both import ./aot-same-file-macros-gate (which loads ./aot-same-file-macros) (callgraph-executors also loads ./native-inline.ben by
@@ -282,7 +282,9 @@ endif
 MINGW_COMPILER=
 ifeq ($(findstring MINGW,$(UNAME)), MINGW)
 	MINGW_COMPILER=gcc
-	CLIBS:=-lws2_32 -lpsapi -lwsock32
+	# proc.c uses POSIX locks and worker threads. Keep the bootstrap and
+	# installed CLI independent of a separately distributed pthread DLL.
+	CLIBS:=-lws2_32 -lpsapi -lwsock32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 	LDFLAGS:=-Wl,--out-implib,$(BENDER_IMPORT_LIB)
 	LIBBENDER_LDFLAGS:=-Wl,--out-implib,$(BENDER_LIBRARY_IMPORT_LIB)
 	BENDER_TARGET:=$(BENDER_TARGET).exe
@@ -2706,8 +2708,8 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj' '$(DESTDIR)$(BENDER_PATH)/bender/math'
 	cp $(addprefix lib/bender/clj/,$(addsuffix .ben,$(BENDER_CLJ_LIB))) '$(DESTDIR)$(BENDER_PATH)/bender/clj/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
-	cp lib/bender/clj/spec/alpha.ben lib/bender/clj/spec/regex.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/'
-	cp lib/bender/ml.ben lib/bender/ui.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
+	cp lib/bender/clj/spec/regex.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/'
+	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
 	if test $(UNAME) = Darwin ; then \
@@ -2763,9 +2765,9 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
 	-rm -f $(foreach file,$(BENDER_CLJ_LIB),'$(DESTDIR)$(BENDER_PATH)/bender/clj/$(file).ben')
-	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/alpha.ben' '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
-	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben' '$(DESTDIR)$(BENDER_PATH)/bender/reader.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/math'

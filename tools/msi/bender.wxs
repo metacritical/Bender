@@ -89,6 +89,11 @@
                     <Directory Id="DocsDir" Name="docs"/>
 		    <Directory Id="LibraryDir" Name="Library">
 		        <Directory Id="LibBinDir" Name="bin"/>
+                        <Directory Id="BenderModulesDir" Name="bender">
+                            <Directory Id="CljModulesDir" Name="clj">
+                                <Directory Id="SpecModulesDir" Name="spec"/>
+                            </Directory>
+                        </Directory>
 		    </Directory>
                 </Directory>
             </Directory>
@@ -150,6 +155,15 @@
                 <RemoveFolder Id="RemoveLibraryDir" On="uninstall" />
             </Component>
 
+            <Component Directory="BenderModulesDir">
+                <File Source="lib\bender\reader.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="CljModulesDir">
+                <File Source="lib\bender\clj\spec.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="SpecModulesDir">
+                <File Source="lib\bender\clj\spec\regex.ben" KeyPath="yes"/>
+            </Component>
             <Component Id="DocsComponent" Directory="DocsDir">
                 <File Source="dist\doc.html" Name="docs.html" KeyPath="yes">
                     <Shortcut Id="BenderDocsShortcut"
