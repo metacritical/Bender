@@ -1,6 +1,7 @@
 # AI-authored original-word proof checks for Stage 1 numeric helpers.
 (import ./helper :prefix "" :exit true)
 (import ../tools/native-unboxed-leaf :as leaf)
+(import ../tools/native-unboxed-chain :as chain)
 (start-suite)
 
 (defn check [code] (leaf/verify (disasm (asm {:arity 2 :bytecode code}))))
@@ -19,4 +20,29 @@
     [(lt 2 0 1) (jmpno 2 2) (movn 2 0) (jmpif 2 2) (ret 0) (ret 1)]
     [(lt 2 0 1) (jmpno 2 2) (put 0 1 1) (ret 1)]]
   (assert (nil? (check code)) (string/format "refuse %q" code)))
+
+(defn chain-plan [code sites]
+  (chain/plan (disasm (asm {:arity 2 :bytecode code :constants [:overwritten]})) sites))
+
+# A pushed argument retains its original raw value even after the source
+# slot has been overwritten, and copies may create a second live raw slot.
+(def plan (get (chain-plan '[(call1 2 0 1) (movn 3 2) (push 2) (ldc 2 0)
+                            (push 1) (call 3 0) (ret 3)]
+                          {0 {:argc 1} 5 {:argc 2 :fn "leaf" :code "descriptor"}}) 0))
+(assert plan)
+(def source @"")
+(chain/emit (fn [& xs] (buffer/push-string source #@xs "\n")) plan 2)
+(assert (string/find "leaf(nxur_, bender_unwrap_number(nxuc_arg4_0_))" source))
+(assert (string/find "s[3] = bender_wrap_number(nxur_);" source))
+(assert (string/find "f->data[f->stacktop++] = bender_wrap_number(nxur_);" source))
+(assert (string/find "NX_BOUNDARY(5);" source))
+
+(each code
+  '[[(call1 2 0 1) (ldc 2 0) (call1 2 0 2) (ret 2)]
+    [(call1 2 0 1) (jmp 1) (call1 2 0 2) (ret 2)]
+    [(call1 2 0 1) (put 0 2 1) (call1 2 0 2) (ret 2)]
+    [(call1 2 0 1) (push 1) (call1 2 0 2) (ret 2)]
+    [(call1 2 0 1) (movn 0 2) (call1 2 0 2) (ret 2)]]
+  (assert (empty? (chain-plan code {0 {:argc 1} 2 {:argc 1}}))
+          (string/format "refuse call chain %q" code)))
 (end-suite)
