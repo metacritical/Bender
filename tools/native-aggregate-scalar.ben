@@ -1,7 +1,7 @@
 # AI-authored Phase 7B. An entry-only descriptor: the existing runtime exact
 # descriptor check precedes this body, and every refusal leaves PC zero and
-# the original frame untouched. Successful paths hand the numeric result to
-# the ordinary VM return machinery. No VM aggregate or temporary object exists.
+# the original frame untouched. Dynamic reads use fixed-size C backing storage
+# with no GC header; the ordinary VM return machinery sees only the result.
 (import ./native-aggregate-proof :as proof)
 (import ./native-gen :as gen)
 
@@ -16,7 +16,7 @@
 #pragma STDC FP_CONTRACT OFF
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC push_options
-#pragma GCC optimize ("fp-contract=off")
+#pragma GCC optimize ("fp-contract=off", "rounding-math", "trapping-math")
 #endif
 
 /* Original pushes have enough capacity and the allocation-free body cannot
@@ -46,18 +46,28 @@ static int nx_wpo_scalar_gc_room(const NfCtx *cx, size_t allocations) {
  * from hashing such tuple fields. Bound arithmetic inputs without an
  * FP comparison that could run before fallback. */
 static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
-#ifdef BENDER_NANBOX_64
     uint64_t magnitude = bender_u64(value) & UINT64_C(0x7fffffffffffffff);
     if (magnitude > UINT64_C(0x7ff0000000000000) &&
         magnitude < UINT64_C(0x7ff8000000000000)) return 0;
+    return bender_checktype(value, BENDER_NUMBER) &&
+           (!bounded || magnitude <= UINT64_C(0x43f0000000000000));
+}
+
+/* Match only the four admitted indices (including either sign of zero).
+ * Use bits so a failed preflight cannot cause a floating-point exception,
+ * even on a signaling NaN or a boxed non-number. */
+static inline int nx_wpo_scalar_index(Bender value) {
+#ifndef BENDER_NANBOX_64
+    if (!bender_checktype(value, BENDER_NUMBER)) return -1;
 #endif
-    if (!bender_checktype(value, BENDER_NUMBER)) return 0;
-    if (!bounded) return 1;
-    double number = bender_unwrap_number(value);
-    uint64_t bits;
-    if (sizeof(number) != sizeof(bits)) return 0;
-    memcpy(&bits, &number, sizeof(bits));
-    return (bits & UINT64_C(0x7fffffffffffffff)) <= UINT64_C(0x43f0000000000000);
+    switch (bender_u64(value)) {
+        case 0:
+        case UINT64_C(0x8000000000000000): return 0;
+        case UINT64_C(0x3ff0000000000000): return 1;
+        case UINT64_C(0x4000000000000000): return 2;
+        case UINT64_C(0x4008000000000000): return 3;
+        default: return -1;
+    }
 }
 `)
 
@@ -66,13 +76,26 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
 
 (defn- emit-body [out tag d plan]
   (def lowered (plan :lowered))
+  (def index-guards (plan :index-guards))
   (def reads @{})
+  (def storage @{})
   (put reads (plan :result) true)
-  (each row lowered
-    (when (get proof/arithmetic (row :op))
-      (put reads (row :lhs) true)
-      (when (not (nil? (row :rhs))) (put reads (row :rhs) true))))
+  # Walk back through reaching values. Dead indexed reads still have entry
+  # guards (in/call can raise), but their C backing need not be materialized.
+  (each row (reverse lowered)
+    (cond
+      (get proof/arithmetic (row :op))
+      (do (put reads (row :lhs) true)
+          (when (not (nil? (row :rhs))) (put reads (row :rhs) true)))
+      (and (= :stack-read (row :op)) (get reads (row :pc)))
+      (put storage (row :object) true)
+      (get storage (row :pc))
+      (each field (row :fields) (put reads field true))))
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (when (plan :arithmetic)
+    (out "#if defined(__clang__)")
+    (out "#pragma STDC FENV_ACCESS ON")
+    (out "#endif"))
   (out "  NfCtx ctx;")
   (out "  if (*pc != d->bytecode ||")
   (out "      !bender_native_strip_call_ok(f, " (string (plan :stack)) ", 0) ||")
@@ -81,16 +104,20 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
   (out "      (int64_t) f->stacktop + " (string (plan :stack)) " >= INT32_MAX ||")
   (out "      (int64_t) f->stacktop + " (string (plan :stack)) " > f->capacity ||")
   (out "      !nx_wpo_scalar_gc_room(&ctx, " (string (length (plan :allocations))) ")) goto refuse;")
+  (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
+  (out "      DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024) goto refuse;")
   (when (plan :arithmetic)
-    (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
-    (out "      FLT_EVAL_METHOD != 0 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 ||")
-    (out "      fegetround() != FE_TONEAREST) goto refuse;"))
+    (out "  if (FLT_EVAL_METHOD != 0 || fegetround() != FE_TONEAREST) goto refuse;"))
   (out "  Bender *s = f->data + f->frame;")
   (each arg (range (d :arity))
-    (out "  if (!nx_wpo_scalar_numeric(s[" (string arg) "], "
-         (if (plan :arithmetic) "1" "0") ")) goto refuse;")
+    (unless (plan :boxed)
+      (out "  if (!nx_wpo_scalar_numeric(s[" (string arg) "], "
+           (if (plan :arithmetic) "1" "0") ")) goto refuse;"))
     (when (get reads (- -1 arg))
       (out "  Bender " (vname (- -1 arg)) " = s[" (string arg) "];")))
+  (each {:pc pc :input input :size size} index-guards
+    (out "  int i" (string pc) " = nx_wpo_scalar_index(s[" (string (- -1 input)) "]);")
+    (out "  if ((unsigned)i" (string pc) " >= " (string size) ") goto refuse;"))
   (when (> (plan :polls) 0)
     # The verified reads are the only original polls. Consume exactly their
     # budget when all pass, or let the VM interrupt in its original frame.
@@ -101,19 +128,28 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
   (each row lowered
     (def {:pc k :op op :arg arg :lhs lhs :rhs rhs :imm imm} row)
     (def v (vname k))
-    (if-let [sym (get proof/arithmetic op)]
-      (do
+    (def sym (get proof/arithmetic op))
+    (cond
+      sym (do
         (def x (string "bender_unwrap_number(" (vname lhs) ")"))
         (def y (if (nil? rhs) (string imm ".0")
-                 (string "bender_unwrap_number(" (vname rhs) ")")))
+                  (string "bender_unwrap_number(" (vname rhs) ")")))
         (out "  volatile double r" (string k) " = " x " " sym " " y ";")
         (when (get reads k)
           (out "  Bender " v " = bender_wrap_number(r" (string k) ");")))
-      (when (get reads k)
-        (out "  Bender " v " = "
-             (if (= op 'ldi) (string "bender_wrap_integer(" arg ")")
-               (string "d->constants[" arg "]"))
-             ";"))))
+      (get storage k)
+      # Boxed fields are borrowed from the rooted frame, or are immediates.
+      # No poll trip, GC, or user code can run before the selected value is
+      # installed in the real VM return slot.
+      (out "  Bender fields" (string k) "[] = {"
+           (string/join (map vname (row :fields)) ", ") "};")
+      (get reads k)
+      (out "  Bender " v " = "
+           (case op
+             :stack-read (string "fields" (row :object) "[i" k "]")
+             'ldi (string "bender_wrap_integer(" arg ")")
+             'ldc (string "d->constants[" arg "]"))
+           ";")))
   (out "  s[" (string (plan :return-slot)) "] = " (vname (plan :result)) ";")
   (out "  bender_native_set_pc(f, d->bytecode + " (string (plan :last-commit)) ");")
   (out "  *pc = d->bytecode + " (string (plan :ret-pc)) ";")

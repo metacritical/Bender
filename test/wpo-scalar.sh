@@ -1,6 +1,6 @@
 #!/bin/sh
-# AI-authored Phase 7B gate. Run from a built checkout with a native C
-# compiler and Python 3: make -j4 all && sh test/wpo-scalar.sh
+# AI-authored Stage 1 allocation gate. Prerequisites: a host supported by
+# native executors, its native C compiler, and Python 3. Run make test-wpo-scalar.
 set -eu
 
 root=$(mktemp -d "${BENDER_AOT_TEST_ROOT:-$PWD/build}/wpo-scalar.XXXXXXXX")
@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 
 fixture=test/suite-wpo-scalar.ben
-unset BENDER_WPO_SCALAR BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION
+unset BENDER_WPO_SCALAR BENDER_WPO_PGO BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_QUANTUM_REFILL=0
 export BENDER_TOOLS="$PWD/tools" BENDER_NATIVE_EXECUTORS=1
 export BENDER_NATIVE_S1A=0 BENDER_NATIVE_S4=0 BENDER_NATIVE_CONT_STATIC=0
@@ -85,11 +85,11 @@ cmp "$root/unset/image.c.registry.sorted" "$root/off/image.c.registry.sorted"
 
 native="$root/on/image-native/native.c"
 # Check each complete emitted body, including entry and return contracts.
-for name in tuple array copy size; do
+for name in tuple array copy size dynamic dynamic-in dynamic-call; do
     id=$(awk -v name="wpo-scalar-$name" '$2 == name {print $1}' "$root/on/image-native/native-executors.txt")
     [ -n "$id" ]
     sed -n "/^static BenderNativeStep nx_$id(/,/^}/p" "$native" >"$root/$name.c"
-    grep -q 'WPO scalar eliminated allocation at PC 1:' "$root/$name.c"
+    grep -q 'WPO scalar eliminated allocation at PC ' "$root/$name.c"
     grep -q 'if (\*pc != d->bytecode ||' "$root/$name.c"
     grep -q "nx_${id}_ops +=" "$root/$name.c"
     if grep -Eq 'bender_(array|tuple|fiber_push|native_young)|nf_gate' "$root/$name.c"; then
@@ -100,7 +100,28 @@ done
 grep -q 'bender_native_poll_consume(2)' "$root/tuple.c"
 grep -q 'bender_native_poll_consume(1)' "$root/array.c"
 grep -q 'bender_wrap_integer(2)' "$root/size.c"
-[ "$(grep -c 'WPO scalar eliminated allocation' "$native")" -eq 4 ]
+grep -q 'bender_native_poll_consume(1)' "$root/dynamic-call.c"
+for name in dynamic dynamic-in dynamic-call; do
+    grep -Eq 'Bender fields[0-9]+\[\] = \{' "$root/$name.c"
+    grep -Eq 'fields[0-9]+\[i[0-9]+\]' "$root/$name.c"
+    grep -q 'nx_wpo_scalar_gc_room' "$root/$name.c"
+done
+[ "$(grep -c 'Bender fields' "$root/dynamic-call.c")" -eq 2 ]
+if grep -q 'nx_wpo_scalar_numeric' "$root/dynamic.c"; then
+    echo 'WPO scalar: the boxed dynamic array executor still guards its payload tags' >&2
+    exit 1
+fi
+[ "$(grep -c 'WPO scalar eliminated allocation' "$native")" -eq 8 ]
+
+# Call the same production-generated descriptors with controlled VM state.
+dynamic_id=$(awk '$2 == "wpo-scalar-dynamic" {print $1}' "$root/on/image-native/native-executors.txt")
+in_id=$(awk '$2 == "wpo-scalar-dynamic-in" {print $1}' "$root/on/image-native/native-executors.txt")
+call_id=$(awk '$2 == "wpo-scalar-dynamic-call" {print $1}' "$root/on/image-native/native-executors.txt")
+"${CC:-cc}" -std=c99 -O2 -ffp-contract=off -fno-fast-math -UNDEBUG \
+    -Ibuild -Isrc/include -Isrc/conf -iquote src/core -I"$root/on/image-native" \
+    -DDYNAMIC_CODE="nx_${dynamic_id}_code" -DIN_CODE="nx_${in_id}_code" -DCALL_CODE="nx_${call_id}_code" \
+    test/wpo-scalar-guards.c build/libbender.a ${WPO_SCALAR_CLIBS:--lm -ldl -lpthread} -o "$root/guards"
+"$root/guards"
 
 run() {
     mode=$1 label=$2 case_name=$3
@@ -116,13 +137,14 @@ run() {
     diff -u "$root/vm.$case_name.err" "$root/$label.$case_name.err"
 }
 
-for case_name in local escaping refuse gc polls; do
+for case_name in local dynamic escaping refuse gc polls; do
     run vm vm "$case_name"
     run off off "$case_name"
     run on on "$case_name"
     run on forced "$case_name" BENDER_NATIVE_FORCE_DEOPT=1
 done
 run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run on verified dynamic BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 
 python3 - "$root" <<'PY'
 import json
@@ -131,12 +153,22 @@ import sys
 
 root = pathlib.Path(sys.argv[1])
 
+for body in ("dynamic-in.c", "dynamic-call.c"):
+    source = (root / body).read_text()
+    last_index_guard = source.rindex("nx_wpo_scalar_index(")
+    assert last_index_guard < source.index("volatile double"), body
+    if "bender_native_poll_consume(" in source:
+        assert last_index_guard < source.index("bender_native_poll_consume("), body
+
 def report(mode, case):
     return json.loads((root / f"{mode}.{case}.json").read_text())
 
 def scalar_ops(data):
     return {row["name"]: row["ops"] for row in data["top_native_ops"]
-            if row["name"] in {"wpo-scalar-tuple", "wpo-scalar-array", "wpo-scalar-copy", "wpo-scalar-size"}}
+            if row["name"] in {
+                "wpo-scalar-tuple", "wpo-scalar-array", "wpo-scalar-copy", "wpo-scalar-size",
+                "wpo-scalar-dynamic", "wpo-scalar-dynamic-in", "wpo-scalar-dynamic-call",
+            }}
 
 on = report("on", "local")
 off = report("off", "local")
@@ -145,17 +177,34 @@ ops = scalar_ops(on)
 assert ops == {"wpo-scalar-tuple": 1200, "wpo-scalar-array": 1446, "wpo-scalar-copy": 16,
                "wpo-scalar-size": 96}, ops
 for mode in ("off", "forced"):
-    for case in ("local", "escaping", "refuse", "gc", "polls"):
+    for case in ("local", "dynamic", "escaping", "refuse", "gc", "polls"):
         assert not scalar_ops(report(mode, case)), (mode, case)
 assert not scalar_ops(report("on", "escaping"))
 assert not scalar_ops(report("on", "refuse"))
 assert scalar_ops(report("on", "polls")).get("wpo-scalar-tuple", 0)
+assert scalar_ops(report("on", "polls")).get("wpo-scalar-dynamic-call", 0)
 assert forced["deterministic"]["native_boundary_exits"] >= 517
 for baseline in (off, forced):
     eliminated = baseline["advisory_gc"]["allocations"] - on["advisory_gc"]["allocations"]
     assert eliminated == 517, eliminated
     assert baseline["advisory_gc"]["requested_bytes"] > on["advisory_gc"]["requested_bytes"]
 assert report("off", "escaping")["advisory_gc"]["allocations"] == report("on", "escaping")["advisory_gc"]["allocations"]
+assert report("off", "refuse")["advisory_gc"]["allocations"] == report("on", "refuse")["advisory_gc"]["allocations"]
 print(f"WPO scalar: {on['advisory_gc']['allocations']} allocations vs "
       f"{off['advisory_gc']['allocations']} disabled and {forced['advisory_gc']['allocations']} forced")
+
+dynamic = report("on", "dynamic")["advisory_gc"]
+ops = scalar_ops(report("on", "dynamic"))
+assert ops == {"wpo-scalar-dynamic": 520, "wpo-scalar-dynamic-in": 512,
+               "wpo-scalar-dynamic-call": 896}, ops
+for mode in ("off", "forced"):
+    baseline = report(mode, "dynamic")["advisory_gc"]
+    # 128 calls per shape, including one which allocates two arrays,
+    # plus two individual boxed-payload reads.
+    assert baseline["allocations"] - dynamic["allocations"] == 514, (mode, baseline, dynamic)
+    assert baseline["requested_bytes"] > dynamic["requested_bytes"]
+for mode in ("on", "off", "forced", "verified"):
+    assert report(mode, "gc")["advisory_gc"]["major_cycles"] > 0
+print(f"WPO dynamic reads: {dynamic['allocations']} allocations; "
+      "514 eliminated against both disabled and forced fallback")
 PY
