@@ -747,7 +747,9 @@ EXAMPLE_SCRIPTS=$(wildcard examples/*.ben)
 # the parallel group. Override with TEST_SERIAL_SUITES=.
 # suite-pid-directory spawns 100000 procs and asserts the lane registries are
 # back to baseline; it failed (0 vs 1) when run beside other CPU-heavy jobs.
-TEST_SERIAL_SUITES ?= suite-pid-directory.ben
+# The scoped GC test compares per-minor timings at two process counts.
+# Concurrent compiler jobs can distort just one side of its 1.4x bound.
+TEST_SERIAL_SUITES ?= suite-pid-directory.ben suite-gc-profile-scoped.ben
 TEST_SERIAL_SCRIPTS=$(addprefix test/,$(TEST_SERIAL_SUITES))
 TEST_PARALLEL_SCRIPTS=$(filter-out $(TEST_SERIAL_SCRIPTS),$(TEST_SCRIPTS))
 TEST_LOG_DIR=build/test-logs
