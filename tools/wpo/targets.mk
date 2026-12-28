@@ -47,6 +47,7 @@ WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-inline-tail.ben tools/wpo/
 WPO_TOOLS+=tools/wpo/early-pair.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben tools/wpo/early-copies.ben
 WPO_TOOLS+=tools/wpo/early-loop-entry.ben
+WPO_TOOLS+=tools/wpo/early-global-storage.ben tools/wpo/early-global-storage-proof.ben tools/wpo/early-global-storage-cut.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben

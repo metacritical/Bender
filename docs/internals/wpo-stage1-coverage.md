@@ -59,7 +59,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. General effectful control flow and native recovery remain incomplete. |
-| Whole-program representation selection | Open | Local conversion costs and bounded call sequences do not solve global storage choices. |
+| Whole-program representation selection | Open | The optimizer plans storage across closed calls and recursive components in one compilation batch. Cross-unit placement and executable adoption of the planned calling conventions remain unverified. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 ## Verification
