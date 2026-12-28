@@ -100,6 +100,12 @@ static void check_fp_refusal(BenderTable *env, const char *name, const Bender *a
 }
 
 int main(void) {
+    assert(nx_wpo_scalar_numeric(bender_wrap_number(0x1p-1074), 1));
+    assert(!nx_wpo_scalar_numeric(bender_wrap_nil(), 0));
+    assert(!nx_wpo_scalar_numeric(bender_wrap_boolean(1), 1));
+    assert(nx_wpo_scalar_index(bender_wrap_number(-0.0)) == 0);
+    assert(nx_wpo_scalar_index(bender_wrap_number(3)) == 3);
+    assert(nx_wpo_scalar_index(bender_wrap_number(0.5)) == -1);
     bender_native_work_counters(1);
     assert(!bender_init());
     bender_native_registry_add(&DYNAMIC_CODE);

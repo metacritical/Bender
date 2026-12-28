@@ -46,11 +46,20 @@ static int nx_wpo_scalar_gc_room(const NfCtx *cx, size_t allocations) {
  * from hashing such tuple fields. Bound arithmetic inputs without an
  * FP comparison that could run before fallback. */
 static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
+#ifndef BENDER_NANBOX_64
+    if (!bender_checktype(value, BENDER_NUMBER)) return 0;
+#ifdef BENDER_NANBOX_32
+    value.tagged.type -= BENDER_DOUBLE_OFFSET;
+#endif
+#endif
     uint64_t magnitude = bender_u64(value) & UINT64_C(0x7fffffffffffffff);
     if (magnitude > UINT64_C(0x7ff0000000000000) &&
         magnitude < UINT64_C(0x7ff8000000000000)) return 0;
-    return bender_checktype(value, BENDER_NUMBER) &&
-           (!bounded || magnitude <= UINT64_C(0x43f0000000000000));
+#ifdef BENDER_NANBOX_64
+    if (magnitude > UINT64_C(0x7ff0000000000000) &&
+        ((magnitude >> 47) & 15u) != BENDER_NUMBER) return 0;
+#endif
+    return !bounded || magnitude <= UINT64_C(0x43f0000000000000);
 }
 
 /* Match only the four admitted indices (including either sign of zero).
@@ -59,6 +68,9 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
 static inline int nx_wpo_scalar_index(Bender value) {
 #ifndef BENDER_NANBOX_64
     if (!bender_checktype(value, BENDER_NUMBER)) return -1;
+#ifdef BENDER_NANBOX_32
+    value.tagged.type -= BENDER_DOUBLE_OFFSET;
+#endif
 #endif
     switch (bender_u64(value)) {
         case 0:
@@ -79,6 +91,11 @@ static inline int nx_wpo_scalar_index(Bender value) {
   (def index-guards (plan :index-guards))
   (def reads @{})
   (def storage @{})
+  (def doubles @{})
+  (defn numeric [id]
+    (or (doubles id) (string "bender_unwrap_number(" (vname id) ")")))
+  (defn boxed [id]
+    (if (doubles id) (string "bender_wrap_number(" (doubles id) ")") (vname id)))
   (put reads (plan :result) true)
   # Walk back through reaching values. Dead indexed reads still have entry
   # guards (in/call can raise), but their C backing need not be materialized.
@@ -95,6 +112,10 @@ static inline int nx_wpo_scalar_index(Bender value) {
   (when (plan :arithmetic)
     (out "#if defined(__clang__)")
     (out "#pragma STDC FENV_ACCESS ON")
+    (out "#pragma STDC FP_CONTRACT OFF")
+    (out "  typedef double nx_scalar_f64;")
+    (out "#else")
+    (out "  typedef volatile double nx_scalar_f64;")
     (out "#endif"))
   (out "  NfCtx ctx;")
   (out "  if (*pc != d->bytecode ||")
@@ -131,18 +152,18 @@ static inline int nx_wpo_scalar_index(Bender value) {
     (def sym (get proof/arithmetic op))
     (cond
       sym (do
-        (def x (string "bender_unwrap_number(" (vname lhs) ")"))
-        (def y (if (nil? rhs) (string imm ".0")
-                  (string "bender_unwrap_number(" (vname rhs) ")")))
-        (out "  volatile double r" (string k) " = " x " " sym " " y ";")
-        (when (get reads k)
-          (out "  Bender " v " = bender_wrap_number(r" (string k) ");")))
+        (def x (numeric lhs))
+        (def y (if (nil? rhs) (string imm ".0") (numeric rhs)))
+        (def name (string "r" k))
+        # Dead arithmetic must still raise the VM's FP exceptions.
+        (out "  " (if (reads k) "nx_scalar_f64 " "volatile double ") name " = " x " " sym " " y ";")
+        (if (reads k) (put doubles k name) (out "  (void)" name ";")))
       (get storage k)
       # Boxed fields are borrowed from the rooted frame, or are immediates.
       # No poll trip, GC, or user code can run before the selected value is
       # installed in the real VM return slot.
       (out "  Bender fields" (string k) "[] = {"
-           (string/join (map vname (row :fields)) ", ") "};")
+           (string/join (map boxed (row :fields)) ", ") "};")
       (get reads k)
       (out "  Bender " v " = "
            (case op
@@ -150,7 +171,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
              'ldi (string "bender_wrap_integer(" arg ")")
              'ldc (string "d->constants[" arg "]"))
            ";")))
-  (out "  s[" (string (plan :return-slot)) "] = " (vname (plan :result)) ";")
+  (out "  s[" (string (plan :return-slot)) "] = " (boxed (plan :result)) ";")
   (out "  bender_native_set_pc(f, d->bytecode + " (string (plan :last-commit)) ");")
   (out "  *pc = d->bytecode + " (string (plan :ret-pc)) ";")
   (out "  " tag "_entries++; " tag "_ops += " (string (plan :ret-pc)) ";")

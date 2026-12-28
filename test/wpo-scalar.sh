@@ -99,6 +99,8 @@ for name in tuple array copy size dynamic dynamic-in dynamic-call; do
 done
 grep -q 'bender_native_poll_consume(2)' "$root/tuple.c"
 grep -q 'bender_native_poll_consume(1)' "$root/array.c"
+[ "$(grep -c 'nx_scalar_f64 r' "$root/array.c")" -eq 2 ]
+[ "$(grep -c 'bender_wrap_number(' "$root/array.c")" -eq 1 ]
 grep -q 'bender_wrap_integer(2)' "$root/size.c"
 grep -q 'bender_native_poll_consume(1)' "$root/dynamic-call.c"
 for name in dynamic dynamic-in dynamic-call; do
@@ -156,7 +158,7 @@ root = pathlib.Path(sys.argv[1])
 for body in ("dynamic-in.c", "dynamic-call.c"):
     source = (root / body).read_text()
     last_index_guard = source.rindex("nx_wpo_scalar_index(")
-    assert last_index_guard < source.index("volatile double"), body
+    assert last_index_guard < source.index("nx_scalar_f64 r"), body
     if "bender_native_poll_consume(" in source:
         assert last_index_guard < source.index("bender_native_poll_consume("), body
 
