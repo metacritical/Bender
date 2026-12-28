@@ -85,4 +85,11 @@
 (assert (= :other (guarded-loop :other)))
 (assert (deep= [nil @[]] (collect (disasm guarded-loop)))
         "a numeric entry guard survives a backedge")
+(def local-loop (asm '{:arity 1 :bytecode
+  [(movn 1 0) (eqim 2 1 2) (jmpno 2 6) (ldi 3 0) (add 3 3 1)
+   (ltim 2 3 7) (jmpif 2 -2) (ret 3) (addim 3 1 1) (ret 3)]}))
+(assert (= 8 (local-loop 2)))
+(assert (= 5 (local-loop 4)))
+(assert (deep= @[8] (map |($ :pc) ((collect (disasm local-loop)) 1)))
+        "a guarded local survives a loop only on its matching path")
 (end-suite)

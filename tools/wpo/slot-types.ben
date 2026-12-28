@@ -73,23 +73,47 @@
       (def value (records version))
       (def pc (value :pc))
       (def op (when (= :def (value :kind)) ((rows pc) :op)))
-      (if (or (and truth (= op 'eqim)) (and (not truth) (= op 'neqim)))
-        (let [id ((first (uses pc)) :value)]
-          (if (= :entry ((records id) :kind))
-            (assoc next-path [:numeric id] true)
-            next-path))
+      (if (or (= op 'ltim) (= op 'gtim)
+              (and truth (= op 'eqim)) (and (not truth) (= op 'neqim)))
+        (let [id ((first (uses pc)) :value)
+              limit (((rows pc) :args) 2)]
+          (if (ordered-test (rows pc))
+            (assoc next-path [(if (= truth (= op 'ltim)) :upper :lower) id] limit)
+            (assoc next-path [:numeric id] limit)))
         next-path))))
 
 (defn- at-use [types path id]
   (def fact (types id))
-  (if (and (= :any (fact :type)) (path [:numeric id])) number fact))
+  (def equal (path [:numeric id]))
+  (def interval (fact :range))
+  (cond
+    (= :bottom (fact :type)) fact
+    (number? equal) (integer-range equal)
+    # Only finite ranges exclude NaN on a failed ordered comparison.
+    # Endpoints are inclusive: fractional operands may approach the limit.
+    interval
+    (let [[a b] interval
+          lo (max a (or (path [:lower id]) a))
+          hi (min b (or (path [:upper id]) b))]
+      (if (and (<= lo hi) (or (> lo a) (< hi b)))
+        {:type :number :range [lo hi]} fact))
+    fact))
 
-(defn- invariants [path records]
-  (def stable @{})
-  (eachp [token constraint] path
+# A version has a fresh dynamic instance exactly at its defining PC.
+# Kill on every incoming edge, including irreducible loops. A predicate's
+# recorded truth cannot imply anything about a newly defined operand.
+(defn- before-write [path pc records uses]
+  (var stable nil)
+  (each token (keys path)
     (def id (if (number? token) token (token 1)))
-    (when (= :entry ((records id) :kind)) (put stable token constraint)))
-  (table/to-struct stable))
+    (def record (records id))
+    (when (or (= pc (record :pc))
+              (and (number? token) (= :def (record :kind))
+                   (some (fn [operand-row] (= pc ((records (operand-row :value)) :pc)))
+                         (uses (record :pc)))))
+      (unless stable (set stable (table #@(kvs path))))
+      (put stable token nil)))
+  (if stable (table/to-struct stable) path))
 
 (defn operand [solved pc id]
   (at-use (solved :types) ((solved :paths) pc) id))
@@ -143,14 +167,18 @@
       (array/push queue pc)))
   (defn activate [pred pc test]
     (unless (incoming pc) (put incoming pc @{}))
+    # Phi inputs see predecessor versions, before parallel assignment.
+    (def old ((incoming pc) pred))
+    (def edge (if old (common-tests old test) test))
+    (def live (if (writers pc) (before-write edge pc records (flow :uses)) edge))
     (if-not (executable pc)
-      (put tests pc test)
-      (let [shared (common-tests (tests pc) test)]
+      (put tests pc live)
+      (let [shared (common-tests (tests pc) live)]
         (unless (= shared (tests pc))
           (put tests pc shared)
           (enqueue pc))))
-    (unless ((incoming pc) pred)
-      (put (incoming pc) pred true)
+    (unless (= old edge)
+      (put (incoming pc) pred edge)
       (put executable pc true)
       (enqueue pc)))
   (activate :entry 0 {})
@@ -186,15 +214,12 @@
         (when (neg? fuel) (error :slot-type-budget))
         (var joined facts/bottom)
         (each input (value :inputs)
-          (when ((incoming pc) (input :pred))
-            (set joined (facts/join joined (types (input :value))))))
+          (when-let [edge ((incoming pc) (input :pred))]
+            (set joined (facts/join joined (at-use types edge (input :value))))))
         (update-fact value joined)))
     (def row (rows pc))
     (def args (map |(at-use types (tests pc) ($ :value)) reads))
-    # A loop-carried predicate may refer to an older dynamic instance of
-    # a local definition. Entry values have one instance per invocation.
-    (def implied (when (and (ordered-test row) (= :number ((first args) :type))
-                            (= :entry ((records ((first reads) :value)) :kind)))
+    (def implied (when (and (ordered-test row) (= :number ((first args) :type)))
                    (implication row ((first reads) :value) (tests pc) records rows (flow :uses))))
     (each id ids
       (def value (records id))
@@ -209,10 +234,8 @@
       (def truth (= (= target (+ pc 1)) (= op 'jmpno)))
       (def path (tests pc))
       (unless (and branch (= (path version) (not truth)))
-        # A local definition can execute again on the next iteration.
-        # Only entry versions have one instance for the entire invocation.
         (def edge-path (if branch (constrain path version truth records rows (flow :uses)) path))
-        (activate pc target (if (<= target pc) (invariants edge-path records) edge-path)))))
+        (activate pc target edge-path))))
   # Preserve actual edges: a dead arm may target a block still reached
   # from another predecessor. The block bitmap alone cannot answer that.
   (def edges
