@@ -7,6 +7,7 @@
 (defn line [& pieces] (buffer/push-string out (string #@pieces "\n")))
 (line "#define NX_WPO_UNBOXED_NOINLINE __attribute__((noinline))")
 (line (product :c))
+(line leaf/finite-guard)
 (each [name f] [["native_product" (fn [x y] (* x y))]
                 ["native_subtract" (fn [x y] (- (* x y) 1))]]
   (def d (disasm f))

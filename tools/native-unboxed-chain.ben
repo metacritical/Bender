@@ -173,7 +173,7 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
          "bender_native_poll_room(1) && nx_wpo_unboxed_ok(f, " (slot (args 1)) ", &"
          (site :code) ", " (string (site :argc)) "))")
     (out "      " (result pc) " = " (site :fn) "(" (string/join doubles ", ") ");")
-    (out "    if (!isfinite(" (result pc) ")) {")
+    (out "    if (!nx_wpo_finite(" (result pc) ")) {")
     (refuse out pc raw pending)
     (out "    }")
     # No effects or polls inside the verified leaf. A refusal leaves the

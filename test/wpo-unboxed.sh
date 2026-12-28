@@ -81,6 +81,9 @@ c="$gen/native.c"
 grep -qF "$name(nxls_d3_, nxls_d1_)" "$c" || fail "strip did not feed a result into the next call"
 grep -qF 'bender_native_inline_ok(f, callee, code, argc) && !bender_native_gc_due()' "$c"
 grep -qF 'bender_native_view_room(&nxls_view_, nxls_done_ + 1)' "$c"
+grep -qF 'nx_wpo_finite(nxls_ur_)' "$c" || fail "strip result guard missing"
+grep -qF 'nx_wpo_finite(nxur_)' "$c" || fail "boxed result guard missing"
+grep -qF 'nx_wpo_finite(nxuc_r' "$c" || fail "chain result guard missing"
 
 chain_name() {
     id=$(awk -v name="wpo-chain-$1" '$2 == name {print $1}' "$gen/native-executors.txt")

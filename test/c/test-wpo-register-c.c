@@ -25,6 +25,10 @@ int main(void) {
     assert(status() == before);
     assert(result.u64 == UINT64_C(0x0008000000000000));
     result.number = native_product(x, y);
+    volatile double returned = result.number;
+    assert(nx_wpo_finite(returned));
+    assert(!nx_wpo_finite(INFINITY) && !nx_wpo_finite(-INFINITY));
+    assert(!nx_wpo_finite(NAN));
     assert(status() == before);
     assert(result.u64 == UINT64_C(0x0008000000000000));
     x = 1 + 0x1p-27;

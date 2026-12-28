@@ -85,6 +85,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
   (unless (empty? sites)
     (defn line [& xs] (buffer/push-string out #@xs "\n"))
     (line prelude)
+    (line leaf/finite-guard)
     (var chains? false)
     (each id (sort (keys sites))
       (def per (sites id))
@@ -113,7 +114,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
              " && bender_native_poll_room(1)"
              " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
         (out "    double nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
-        (out "    if (isfinite(nxur_)) {")
+        (out "    if (nx_wpo_finite(nxur_)) {")
         (out "      bender_native_poll_consume(1);")
         (unless (site :chain)
           (out "      s[" (string dst) "] = bender_wrap_number(nxur_);"))

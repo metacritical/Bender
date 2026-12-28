@@ -68,14 +68,22 @@
 
 (defn- slot-name [slot] (string "v" slot))
 
+(def finite-guard ```
+/* Both producer and consumer must avoid FP comparisons on exact subnormals:
+ * even a successful check can set MXCSR.DE or trap on x86. */
+static inline int nx_wpo_finite(double x) {
+#ifdef BENDER_NANBOX_64
+  Bender bits;
+  bits.number = x;
+  return (bits.u64 & UINT64_C(0x7fffffffffffffff)) < UINT64_C(0x7ff0000000000000);
+#else
+  return isfinite(x);
+#endif
+}
+```)
+
 (defn- guard-finite [out slot]
-  # FP comparisons on a subnormal can set MXCSR.DE or trap on x86.
-  (out "#ifdef BENDER_NANBOX_64")
-  (out "  { Bender bits; bits.number = " (slot-name slot) ";")
-  (out "    if ((bits.u64 & UINT64_C(0x7ff0000000000000)) == UINT64_C(0x7ff0000000000000)) return NAN; }")
-  (out "#else")
-  (out "  if (!isfinite(" (slot-name slot) ")) return NAN;")
-  (out "#endif"))
+  (out "  if (!nx_wpo_finite(" (slot-name slot) ")) return NAN;"))
 
 (defn emit [out name d rows]
   (def argc (d :arity))

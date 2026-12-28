@@ -60,7 +60,9 @@ It supports native compilation and WPO. [Stage 2](docs/compiler.md#how-bender-co
 is an experimental compiler built separately with `make wpo-stage2`.
 The [Stage 1 optimization guide](docs/compiler.md#what-stage-1-can-specialize)
 shows where `--wpo` can specialize numeric branches, closure calls and
-temporary collections.
+temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
+to see which operands or joins still require generic VM operations. A
+guarded native path can still specialize those operations at runtime.
 
 ```sh
 make
