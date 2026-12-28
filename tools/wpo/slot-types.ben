@@ -67,6 +67,9 @@
   (def pending (array/new-filled (length rows) false))
   (def executable (array/new-filled (length rows) false))
   (def incoming (array/new-filled (length rows) nil))
+  # One dominating truth test per PC. Key by SSA version, never by frame
+  # slot. A join retains the test only if all executable paths agree.
+  (def tests (array/new-filled (length rows) nil))
   (def queue @[])
   (each value records
     (if (= :entry (value :kind))
@@ -79,13 +82,18 @@
     (when (and (executable pc) (not (pending pc)))
       (put pending pc true)
       (array/push queue pc)))
-  (defn activate [pred pc]
+  (defn activate [pred pc test]
     (unless (incoming pc) (put incoming pc @{}))
+    (if-not (executable pc)
+      (put tests pc test)
+      (when (and (tests pc) (not (deep= test (tests pc))))
+        (put tests pc nil)
+        (enqueue pc)))
     (unless ((incoming pc) pred)
       (put (incoming pc) pred true)
       (put executable pc true)
       (enqueue pc)))
-  (activate :entry 0)
+  (activate :entry 0 nil)
   (var cursor 0)
   (var fuel 1048576)
   (var visits (graph :slotcount))
@@ -128,7 +136,19 @@
         :def (update-fact value (result d (rows pc) args))
         :may-def (update-fact value facts/top)
         nil))
-    (each target (successors (rows pc) args) (activate pc target)))
+    (def row (rows pc))
+    (def op (row :op))
+    (def branch (and (= 2 (length (row :successors))) (or (= op 'jmpno) (= op 'jmpif))))
+    (def version (when branch ((first reads) :value)))
+    (each target (successors row args)
+      (def test (if branch
+                  [version (= (= target (+ pc 1)) (= op 'jmpno))]
+                  (tests pc)))
+      (unless (and branch (tests pc) (= version ((tests pc) 0))
+                   (not= (test 1) ((tests pc) 1)))
+        # A definition can execute again on the next iteration. Drop
+        # all dynamic truth constraints before crossing a backedge.
+        (activate pc target (if (> target pc) test nil)))))
   # Preserve actual edges: a dead arm may target a block still reached
   # from another predecessor. The block bitmap alone cannot answer that.
   (def edges

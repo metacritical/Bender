@@ -45,5 +45,7 @@ int main(void) {
     assert(native_subtract(x, y) == 0.0);
     volatile double selected = 42;
     assert(native_selected(selected) == 43);
+    assert(native_repeated(-selected) == -42);
+    assert(native_repeated(selected) == 7);
     puts("SSA and native C: exact subnormal, FP status and separate rounding passed");
 }
