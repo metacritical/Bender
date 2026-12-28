@@ -1,0 +1,11 @@
+# AI-authored descending loop with signed immediate arithmetic under pressure.
+(def words @[])
+(for s 0 21 (array/push words (tuple 'ldi s (if (= s 0) 100 s))))
+(array/push words '(gtim 21 0 -1) '(jmpno 21 23) '(subim 0 0 1))
+(for s 1 20 (array/push words (tuple 'subim s s -1)))
+(array/push words '(mulim 20 20 -1) '(jmp -23))
+(for s 1 21 (array/push words (tuple 'add 0 0 s)))
+(array/push words '(ret 0))
+(def run (asm {:arity 0 :bytecode words}))
+(repeat 20 (assert (= 2088 (run))))
+(print (run))

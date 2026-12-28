@@ -82,7 +82,7 @@ static void check_fill(const AJCountedPlan *p, int array, int32_t remaining,
 
 /* All 21 accumulators cross the latch. Two additional stack-resident
  * inputs feed a subtraction; a side exit must preserve the previous tail. */
-static void spilled_loop(void) {
+static void spilled_loop(int descending) {
     enum { N = 28, HEAD = 60, SIDE, DIFF, TAIL, WIDTH };
     uint32_t w[N + 1], code[AJ_COUNTED_CODE];
     w[0] = ABC(JOP_LESS_THAN_IMMEDIATE, HEAD, 0, 4);
@@ -95,6 +95,13 @@ static void spilled_loop(void) {
     w[26] = JMP(3);
     w[27] = AE(JOP_MOVE_NEAR, TAIL, 20);
     w[N] = JMP(-N);
+    if (descending) {
+        w[0] = ABC(JOP_GREATER_THAN_IMMEDIATE, HEAD, 0, 254);
+        w[2] = ABC(JOP_SUBTRACT_IMMEDIATE, 0, 0, 1);
+        w[18] = ABC(JOP_SUBTRACT_IMMEDIATE, 16, 16, 128);
+        w[19] = ABC(JOP_MULTIPLY_IMMEDIATE, 17, 17, 255);
+        w[21] = ABC(JOP_MULTIPLY_IMMEDIATE, 19, 19, 128);
+    }
     AJCountedPlan plan = {.distance = N, .slots = WIDTH};
     int words = aj_scalar_encode(&plan, w, code);
     assert(words > 0 && words <= AJ_COUNTED_CODE);
@@ -117,10 +124,16 @@ static void spilled_loop(void) {
         BenderNativePollView view = {&suspend, &enabled, &remaining};
         unsigned done = 0, pc = N, batch = 1 + (k / 9) % 8;
         while (done < batch) {
-            int enter = ref[0].number < 4;
+            int enter = descending ? ref[0].number > -2 : ref[0].number < 4;
             ref[HEAD] = bender_wrap_boolean(enter);
             if (!enter) { pc = 1; break; }
-            for (unsigned s = 0; s <= 20; ++s) ref[s].number += 1;
+            for (unsigned s = 0; s <= 20; ++s) {
+                if (descending && s == 0) ref[s].number -= 1;
+                else if (descending && s == 16) ref[s].number -= -128;
+                else if (descending && s == 17) ref[s].number *= -1;
+                else if (descending && s == 19) ref[s].number *= -128;
+                else ref[s].number += 1;
+            }
             ref[DIFF].number = ref[58].number - ref[59].number;
             int escape = ref[20].number > 2;
             ref[SIDE] = bender_wrap_boolean(escape);
@@ -140,7 +153,8 @@ static void spilled_loop(void) {
 }
 
 int main(void) {
-    spilled_loop();
+    spilled_loop(0);
+    spilled_loop(1);
     uint32_t code[AJ_COUNTED_CODE];
     AJCountedPlan p = {.distance = 9, .slots = SLOTS};
     int words = aj_scalar_encode(&p, scalar, code);

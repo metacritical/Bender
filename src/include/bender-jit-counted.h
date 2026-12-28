@@ -262,7 +262,8 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
 static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender *frame) {
     if (n < 5 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
     AJLoopKind kind = AJ_LOOP_REDUCTION;
-    if ((w[0] & 255u) == JOP_LESS_THAN_IMMEDIATE) kind = AJ_LOOP_SCALAR;
+    if ((w[0] & 255u) == JOP_LESS_THAN_IMMEDIATE ||
+        (w[0] & 255u) == JOP_GREATER_THAN_IMMEDIATE) kind = AJ_LOOP_SCALAR;
     else if (n == 5 && (w[3] & 255u) == JOP_PUT) kind = AJ_LOOP_FILL;
     uint32_t hash = aj_counted_hash(w, n, slots);
     const AJCountedPlan *p = NULL;

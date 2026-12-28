@@ -95,6 +95,8 @@ static unsigned aj_scalar_assign(AJScalarProof *p, uint32_t **out, uint32_t word
             case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: math = AJ_SUB; break;
             case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: math = AJ_MUL; break;
             case JOP_ADD_IMMEDIATE: math = AJ_ADD; immediate = 1; break;
+            case JOP_SUBTRACT_IMMEDIATE: math = AJ_SUB; immediate = 1; break;
+            case JOP_MULTIPLY_IMMEDIATE: math = AJ_MUL; immediate = 1; break;
             default: return 0;
         }
         unsigned l = aj_scalar_read(p, left, slots);
@@ -151,7 +153,8 @@ static void aj_scalar_write_exit(uint32_t **out, const AJCountedProof *p, AJScal
 
 static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *code) {
     unsigned n = plan->distance, slots = plan->slots;
-    if ((w[0] & 255u) != JOP_LESS_THAN_IMMEDIATE ||
+    if (((w[0] & 255u) != JOP_LESS_THAN_IMMEDIATE &&
+         (w[0] & 255u) != JOP_GREATER_THAN_IMMEDIATE) ||
         w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
     uint32_t body[5 * AJ_OPS], *p = body;
     AJScalarProof proof = {0};

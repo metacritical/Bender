@@ -36,7 +36,8 @@ static void aj_loop_rank(AJCountedProof *p, const uint32_t *w, unsigned n) {
         if (op == JOP_LESS_THAN_IMMEDIATE || op == JOP_GREATER_THAN_IMMEDIATE ||
             op == JOP_LESS_THAN) continue;
         if (op != JOP_LOAD_INTEGER && op != JOP_MOVE_NEAR &&
-            op != JOP_ADD_IMMEDIATE && c < AJ_COUNTED_SLOTS) {
+            op != JOP_ADD_IMMEDIATE && op != JOP_SUBTRACT_IMMEDIATE &&
+            op != JOP_MULTIPLY_IMMEDIATE && c < AJ_COUNTED_SLOTS) {
             live |= (UINT64_C(1) << c) & ~defined;
             ++reads[c];
         }
