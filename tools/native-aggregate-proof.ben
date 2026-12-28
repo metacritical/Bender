@@ -1,7 +1,7 @@
 # AI-authored. Replay reaching values and the argument stack from original
-# words. Only copies, length, indexed reads and in-bounds writes to fresh
-# arrays may use a virtual aggregate. Dynamic indices must reach from entry
-# arguments so all guards can run before any observable effects.
+# words. Across forward branches, each path has its own reaching values and
+# field state. Dynamic indices must reach from entry arguments so all guards
+# can run before any observable effects.
 (import ./native-tvec-decode :as decode)
 (import ./wpo/cfg)
 (import ./wpo/ssa)
@@ -13,9 +13,13 @@
 
 (def- allocation-ops '{mkarr true mktup true mkbtp true})
 (def- push-ops '{push true push2 true push3 true})
-(def- read-ops '{get true in true geti true inim true calli true call1 true callk true})
-(def- call-reads '{calli true call1 true callk true})
+(def- read-ops '{get true in true geti true inim true call true calli true call1 true callk true})
+(def- call-reads '{call true calli true call1 true callk true})
 (def- write-ops '{put true puti true})
+(def- branches '{jmpif true jmpno true jmpni true jmpnn true})
+# Bound both compilation work and emitted C when a suffix is shared by
+# multiple paths. Original code size is separately bounded by shape?.
+(def- replay-limit 192)
 # NEEDSENV, VARARG, STRUCTARG, NAMEDARGS, and the runtime FFI alias bit.
 (def- excluded-flags 0x0D030000)
 (def input-limit 18446744073709551616)
@@ -45,9 +49,11 @@
   # guards, a known nonnumeric literal cannot feed an unboxed operation.
   {:pc pc :exponent exponent :literal literal :inputs (or inputs 0) :non-numeric non-numeric})
 
-(defn- access-index [row fields slots constants guards]
-  (def {:op op :args args :uses uses :pc pc} row)
-  (def from-slot (when (get '{get true in true call1 true put true} op)
+(defn- access-index [row id fields slots pending constants guards]
+  (def {:op op :args args :uses uses} row)
+  (def from-slot (cond
+                   (= op 'call) (first pending)
+                   (get '{get true in true call1 true put true} op)
                    (scalar (get slots (uses 1)))))
   (def index (if from-slot (from-slot :literal)
                (if (= op 'callk) (constants (args 2)) (args 2))))
@@ -56,7 +62,7 @@
   (if (nil? index)
     (do
       (decode/check (and from-slot (< (from-slot :pc) 0)) :unproven-dynamic-index)
-      (array/push guards {:pc pc :input (from-slot :pc) :size size})
+      (array/push guards {:pc id :input (from-slot :pc) :size size})
       (from-slot :pc))
     (do
       (decode/check (decode/nat? index (- size 1)) :unproven-index)
@@ -68,137 +74,196 @@
   (value nil (max (lhs :exponent) (rhs :exponent)) nil
          (bor (lhs :inputs) (rhs :inputs)) (or (lhs :non-numeric) (rhs :non-numeric))))
 
+(defn- fork-slots [slots]
+  # Copy each virtual object's field state once. Every alias in the fork
+  # must still see that fork's writes, and no alias may affect its sibling.
+  (def copies @{})
+  (def fork @{})
+  (eachp [slot src] slots
+    (if-let [src-fields (src :fields)]
+      (let [id (src :pc)]
+        (unless (copies id)
+          (put copies id (assoc src :fields (array/slice src-fields))))
+        (put fork slot (copies id)))
+      (put fork slot src)))
+  fork)
+
 (defn- scan [d]
   (def rows (map (fn [pc] (decode/decode d pc)) (range (length (d :bytecode-words)))))
   (def constants (get d :constants []))
   (decode/check (and (<= (length constants) 48) (every? (map small-number? constants)))
                 :unsupported-constant-pool)
-  (def slots @{})
+  (def control-flow (some |(or (= 'jmp ($ :op)) (branches ($ :op))) rows))
+  (each row rows
+    (each succ (row :successors)
+      (decode/check (> succ (row :pc)) :backedge)))
+  (def entry @{})
   (def lowered @[])
   (def allocations @[])
+  (def origins @{})
   (def index-guards @[])
   (def used-allocations @{})
   (def length-reads @{})
-  (var pending @[])
   (var max-push 0)
-  (var polls 0)
-  (var last-commit nil)
-  (var result nil)
+  (var max-polls 0)
+  (var max-allocations 0)
+  (var visited 0)
+  (var exit nil)
   (var has-arithmetic false)
   (var has-write false)
   (var write-inputs 0)
+  (var numeric-inputs 0)
+  (var bounded-inputs 0)
   (each slot (range (d :arity))
-    (put slots slot (value (- -1 slot) 64 nil (blshift 1 slot))))
-  (each row rows
-    (def {:op op :pc pc :args args :defs defs :uses uses} row)
-    (decode/check (= (= pc (- (length rows) 1)) (= op 'ret)) :nonterminal-return)
-    (def dst (first defs))
-    (cond
-      (= op 'noop) nil
-      (= op 'ret)
-      (do (decode/check (empty? pending) :pending-return-arguments)
-          (set result (scalar (get slots (uses 0)))))
-      (get push-ops op)
-      (do (each slot uses (array/push pending (scalar (get slots slot))))
-          (set max-push (max max-push (length pending)))
-          (decode/check (<= max-push 4) :aggregate-too-large))
-      (get allocation-ops op)
-      (do (decode/check (not (empty? pending)) :empty-aggregate)
-          # All copies of this reaching allocation share one field state.
-          # The lowered constructor separately snapshots the original push values.
-          (put slots dst {:pc pc :kind op :fields pending})
-          (array/push lowered {:pc pc :op op :fields (map (fn [v] (v :pc)) pending)})
-          (set pending @[])
-          (array/push allocations [pc op]))
-      (= op 'len)
-      (do
-        (def object (get slots (uses 0)))
-        (decode/check (and object (object :fields)) :unproven-length)
-        (def size (length (object :fields)))
-        (put length-reads (object :pc) true)
-        (put used-allocations (object :pc) true)
-        (put slots dst (value pc 3 size))
-        (array/push lowered {:pc pc :op 'ldi :arg size})
-        (set last-commit pc))
-      (get read-ops op)
-      (do (def object (get slots (uses 0)))
-          (decode/check (and object (object :fields)) :unproven-read-receiver)
-          (when (get call-reads op)
-            (decode/check (empty? pending) :pending-call-arguments))
-          (def fields (object :fields))
-          (def index (access-index row fields slots constants index-guards))
-          (def field (if (< index 0) (reduce combine-values (first fields) fields) (fields index)))
-          (if (and (>= index 0) (not (nil? (field :pc))))
-            (put slots dst field)
-            (do
-              (array/push lowered {:pc pc :op :stack-read :object (object :pc) :index index})
-              (put slots dst (value pc (field :exponent) nil (field :inputs) (field :non-numeric)))))
-          (put used-allocations (object :pc) true)
-          (when (get call-reads op) (++ polls))
-          (set last-commit pc))
-      (get write-ops op)
-      (do (def object (get slots (uses 0)))
-          (decode/check (and object (= 'mkarr (object :kind))) :unproven-write-receiver)
-          (def fields (object :fields))
-          (def index (access-index row fields slots constants index-guards))
-          (def stored (scalar (get slots (last uses))))
-          (array/push lowered {:pc pc :op :stack-write :object (object :pc)
-                               :index index :value (stored :pc)})
-          (if (< index 0)
-            (eachp [i field] fields (put fields i (combine-values field stored)))
-            (put fields index stored))
-          (put used-allocations (object :pc) true)
-          (set write-inputs (bor write-inputs (stored :inputs)))
-          (set has-write true)
-          (set last-commit pc))
-      (get '{movn true movf true} op)
-      (do (def src (get slots (uses 0)))
-          (decode/check src :uninitialized-move)
-          (put slots dst src))
-      (get '{ldi true ldc true} op)
-      (do (def literal (if (= op 'ldi) (args 1) (constants (args 1))))
-          (decode/check (small-number? literal) :unsupported-numeric-constant)
-          (put slots dst (value pc 64 literal))
-          (array/push lowered {:pc pc :op op :arg (args 1)}))
-      (get '{ldn true ldt true ldf true} op)
-      (do (put slots dst (value pc 0 nil 0 true))
-          (array/push lowered {:pc pc :op op}))
-      (get arithmetic op)
-      (do (def lhs (scalar (get slots (uses 0))))
-          (def rhs (if (= 2 (length uses)) (scalar (get slots (uses 1)))))
-          (decode/check (not (or (lhs :non-numeric) (get rhs :non-numeric))) :non-numeric-arithmetic)
-          (def right-bound (if rhs (rhs :exponent) 7))
-          (def sym (arithmetic op))
-          # No NaN can arise: inputs are bounded and each result remains
-          # finite. Round to binary64 at every step, as the VM's boxes do.
-          (def exp (if (= sym "*") (+ (lhs :exponent) right-bound)
-                      (+ 1 (max (lhs :exponent) right-bound))))
-          (decode/check (<= exp 1020) :unbounded-arithmetic)
-          (put slots dst (value pc exp))
-          (array/push lowered {:pc pc :op op :lhs (lhs :pc) :rhs (if rhs (rhs :pc))
-                               :imm (if (nil? rhs) (args 2))})
-          (set has-arithmetic true))
-      (error :unsupported-scalar-op)))
+    (put entry slot (value (- -1 slot) 64 nil (blshift 1 slot))))
+  (defn replay [start slots args-in polls-in commit-in steps-in births-in]
+    (var cursor start)
+    (var pending args-in)
+    (var polls polls-in)
+    (var last-commit commit-in)
+    (var steps steps-in)
+    (var births births-in)
+    (while true
+      (def row (rows cursor))
+      (def {:op op :pc pc :args args :defs defs :uses uses :successors successors} row)
+      # A shared suffix gets fresh value and guard ids on each path. These
+      # ids are C temporary names; descriptor metadata still uses original PCs.
+      (def id visited)
+      (++ visited)
+      (decode/check (<= visited replay-limit) :replay-budget)
+      (def dst (first defs))
+      (cond
+        (= op 'noop) nil
+        (= op 'jmp) nil
+        (branches op)
+        (do (def test (scalar (get slots (uses 0))))
+            (def fork (fork-slots slots))
+            (def fork-args (array/slice pending))
+            (array/push lowered {:pc id :op op :test (test :pc)})
+            (replay (successors 1) slots pending polls last-commit (+ steps 1) births)
+            (array/push lowered {:op :else})
+            (replay (successors 0) fork fork-args polls last-commit (+ steps 1) births)
+            (array/push lowered {:op :end})
+            (break))
+        (or (= op 'ret) (= op 'retn))
+        (do (decode/check (empty? pending) :pending-return-arguments)
+            (def result (when (= op 'ret) (scalar (get slots (uses 0)))))
+            (set exit {:op :return :result (get result :pc) :return-slot (first args)
+                       :ret-pc pc :last-commit last-commit :steps steps})
+            (when control-flow (array/push lowered exit))
+            (set max-polls (max max-polls polls))
+            (set max-allocations (max max-allocations births))
+            (break))
+        (push-ops op)
+        (do (each slot uses (array/push pending (scalar (get slots slot))))
+            (set max-push (max max-push (length pending)))
+            (decode/check (<= max-push 4) :aggregate-too-large))
+        (allocation-ops op)
+        (do (decode/check (not (empty? pending)) :empty-aggregate)
+            # Tuple hashing of arbitrary fields can run user code. Under
+            # these guards only numbers, booleans and nil reach the hash.
+            (unless (= op 'mkarr)
+              (each field pending (set numeric-inputs (bor numeric-inputs (field :inputs)))))
+            (put slots dst {:pc id :origin pc :kind op :fields pending})
+            (array/push lowered {:pc id :op op :fields (map |($ :pc) pending)})
+            (set pending @[])
+            (unless (origins pc)
+              (put origins pc true)
+              (array/push allocations [pc op]))
+            (++ births))
+        (= op 'len)
+        (do (def object (get slots (uses 0)))
+            (decode/check (and object (object :fields)) :unproven-length)
+            (def size (length (object :fields)))
+            (put length-reads (object :origin) true)
+            (put used-allocations (object :origin) true)
+            (put slots dst (value id 3 size))
+            (array/push lowered {:pc id :op 'ldi :arg size})
+            (set last-commit pc))
+        (read-ops op)
+        (do (def object (get slots (uses 0)))
+            (decode/check (and object (object :fields)) :unproven-read-receiver)
+            (when (call-reads op)
+              (decode/check (= (length pending) (if (= op 'call) 1 0)) :pending-call-arguments)
+              (++ polls)
+              (when control-flow (array/push lowered {:op :poll})))
+            (def fields (object :fields))
+            (def index (access-index row id fields slots pending constants index-guards))
+            (when (= op 'call) (set pending @[]))
+            (def field (if (< index 0) (reduce combine-values (first fields) fields) (fields index)))
+            (if (and (>= index 0) (not (nil? (field :pc))))
+              (put slots dst field)
+              (do
+                (array/push lowered {:pc id :op :stack-read :object (object :pc) :index index})
+                (put slots dst (value id (field :exponent) nil (field :inputs) (field :non-numeric)))))
+            (put used-allocations (object :origin) true)
+            (set last-commit pc))
+        (write-ops op)
+        (do (def object (get slots (uses 0)))
+            (decode/check (and object (= 'mkarr (object :kind))) :unproven-write-receiver)
+            (def fields (object :fields))
+            (def index (access-index row id fields slots pending constants index-guards))
+            (def stored (scalar (get slots (last uses))))
+            (array/push lowered {:pc id :op :stack-write :object (object :pc)
+                                 :index index :value (stored :pc)})
+            (if (< index 0)
+              (eachp [i field] fields (put fields i (combine-values field stored)))
+              (put fields index stored))
+            (put used-allocations (object :origin) true)
+            (set write-inputs (bor write-inputs (stored :inputs)))
+            (set has-write true)
+            (set last-commit pc))
+        (get '{movn true movf true} op)
+        (do (def src (get slots (uses 0)))
+            (decode/check src :uninitialized-move)
+            (put slots dst src))
+        (get '{ldi true ldc true} op)
+        (do (def literal (if (= op 'ldi) (args 1) (constants (args 1))))
+            (decode/check (small-number? literal) :unsupported-numeric-constant)
+            (put slots dst (value id 64 literal))
+            (array/push lowered {:pc id :op op :arg (args 1)}))
+        (get '{ldn true ldt true ldf true} op)
+        (do (put slots dst (value id 0 nil 0 true))
+            (array/push lowered {:pc id :op op}))
+        (get arithmetic op)
+        (do (def lhs (scalar (get slots (uses 0))))
+            (def rhs (if (= 2 (length uses)) (scalar (get slots (uses 1)))))
+            (decode/check (not (or (lhs :non-numeric) (get rhs :non-numeric))) :non-numeric-arithmetic)
+            (set bounded-inputs (bor bounded-inputs (lhs :inputs) (get rhs :inputs 0)))
+            (def right-bound (if rhs (rhs :exponent) 7))
+            (def sym (arithmetic op))
+            # No NaN can arise: inputs are bounded and each result remains
+            # finite. Round to binary64 at every step, as the VM's boxes do.
+            (def exp (if (= sym "*") (+ (lhs :exponent) right-bound)
+                        (+ 1 (max (lhs :exponent) right-bound))))
+            (decode/check (<= exp 1020) :unbounded-arithmetic)
+            (put slots dst (value id exp))
+            (array/push lowered {:pc id :op op :lhs (lhs :pc) :rhs (if rhs (rhs :pc))
+                                 :imm (if (nil? rhs) (args 2))})
+            (set has-arithmetic true))
+        (error :unsupported-scalar-op))
+      (set cursor (first successors))
+      (++ steps)))
+  (replay 0 entry @[] 0 nil 0 0)
   (decode/check (and (not (empty? allocations))
                      (= (length used-allocations) (length allocations))) :unused-allocation)
   # Keep the independent length cross-check for the legacy read-only path.
   # General SSA treats writes as exposure. Here the original-word replay
   # proves all writes are in-bounds, hence they cannot change the extent.
-  (unless (or has-write (empty? length-reads))
+  (unless (or control-flow has-write (empty? length-reads))
     (def graph (cfg/build d))
     (def visibility (escape/analyze d graph (ssa/analyze graph)))
     (each pc (keys length-reads)
       (decode/check (= :local (visibility pc)) :observable-length)))
-  {:result (result :pc) :return-slot (((last rows) :args) 0)
-   :ret-pc (- (length rows) 1) :last-commit last-commit
-   :polls polls :allocations allocations :stack max-push
-   :index-guards index-guards :write-inputs write-inputs
-   # Array copies and lookups can carry boxed payloads. Guard any inputs
-   # that can reach a store separately to preserve write-barrier behavior.
-   # Tuple hashing and arithmetic retain the all-numeric entry requirement.
-   :boxed (and (or has-write (not (empty? index-guards))) (not has-arithmetic)
-               (every? (map (fn [[_ op]] (= op 'mkarr)) allocations)))
-   :arithmetic has-arithmetic :lowered lowered})
+  (merge (if control-flow {} exit)
+    {:control-flow control-flow :polls max-polls :allocations allocations
+     :max-allocations max-allocations :stack max-push :index-guards index-guards
+     :write-inputs write-inputs :numeric-inputs numeric-inputs :bounded-inputs bounded-inputs
+     # Preserve the straight-line entry guard policy. Branched bodies only
+     # guard arguments that can feed a hash, a write, arithmetic or an index.
+     :boxed (and (or has-write (not (empty? index-guards))) (not has-arithmetic)
+                 (every? (map (fn [[_ op]] (= op 'mkarr)) allocations)))
+     :arithmetic has-arithmetic :lowered lowered}))
 
 (defn verify [d]
   (when (shape? d)

@@ -251,6 +251,12 @@ test-wpo-scalar: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar.sh
 
+.PHONY: test-wpo-scalar-cfg
+test-wpo-scalar-cfg: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	BENDER_CODEGEN_SUPEROPS=1 CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar-cfg.sh
+	BENDER_CODEGEN_SUPEROPS=0 CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar-cfg.sh
+
 .PHONY: test-wpo-feedback
 test-wpo-feedback: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

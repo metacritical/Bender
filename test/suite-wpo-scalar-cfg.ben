@@ -1,0 +1,43 @@
+# AI-authored verifier regression for forward-control-flow scalar replacement.
+(import ../tools/native-aggregate-proof :as proof)
+(import ./fixtures/wpo-scalar-cfg :prefix "")
+
+(each f [wpo-cfg-join wpo-cfg-pick wpo-cfg-polls wpo-cfg-one]
+  (assert ((proof/verify (disasm f)) :control-flow)))
+(each f [wpo-cfg-escape wpo-cfg-opaque
+         (fn [x loop?] (def a @[x]) (while loop? (get a 0)) (get a 0))
+         (fn [x flag] (def a @[x]) (when flag (put a 1 x)) (length a))]
+  (assert (nil? (proof/verify (disasm f)))))
+(def pick (proof/verify (disasm wpo-cfg-pick)))
+(assert (= 2 (length (pick :allocations)) (length (pick :index-guards))))
+(assert (= 1 (pick :max-allocations)))
+(def polls (proof/verify (disasm wpo-cfg-polls)))
+(assert (= 2 (polls :polls)))
+(assert (= 2 (polls :bounded-inputs) (polls :numeric-inputs)))
+
+# The generic CALL consumes one pushed key, and the push snapshots its
+# reaching value before the branch and before the slot is overwritten.
+(def f (asm '{:arity 3 :slotcount 5 :bytecode
+              [(push2 0 1) (mkarr 3) (push 2) (ldi 2 9)
+               (jmpnn 2 2) (noop) (call 4 3) (ret 4)]}))
+(def plan (proof/verify (disasm f)))
+(assert (plan :control-flow))
+(assert (= 1 (plan :polls)))
+(assert (deep= @[-3 -3] (map |($ :input) (plan :index-guards))))
+(assert (= 8 (f 7 8 1)))
+(def words ((disasm f) :bytecode-words))
+(def bad (disasm f))
+(put (bad :bytecode-words) 5 (+ (words 5) 128))
+(assert (nil? (proof/verify bad)))
+
+# Forward-only diamonds also refuse if their expanded paths exceed the
+# compile-time work cap, even though the original bytecode fits.
+(def diamonds (asm {:arity 2 :slotcount 4 :bytecode
+                    (tuple '(push 0) '(mkarr 2)
+                           #@(mapcat (fn [_] '[(jmpno 1 2) (noop)]) (range 8))
+                           '(len 3 2) '(ret 3))}))
+(assert (nil? (proof/verify (disasm diamonds))))
+
+(fast-cases)
+(refusal-cases)
+(gc-cases)

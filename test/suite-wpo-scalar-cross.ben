@@ -55,8 +55,10 @@
 (assert (= 17 (snapshot 17 29 -0.0)))
 (assert (nil? (proof/verify (disasm (fn [x i] (get @[x] (+ i 1)))))))
 (assert (nil? (proof/verify (disasm (fn [x i] (def a @[x]) (def b @[i]) (get a (get b i)))))))
-(assert (nil? (proof/verify (disasm (fn [x i]
-  (def a @[x]) (if i (get a 0) (get a i)))))))
+(def branch-plan (proof/verify (disasm (fn [x i]
+  (def a @[x]) (if i (get a 0) (get a i))))))
+(assert (branch-plan :control-flow))
+(assert (= 1 (length (branch-plan :index-guards))))
 (assert (proof/verify (disasm (fn [x y] (length [x y])))))
 (assert (proof/verify (disasm (fn [x] (+ (length @[x]) 1)))))
 (assert (proof/verify (disasm (asm '{:arity 1 :bytecode [(push 0) (mkbtp 1) (len 2 1) (ret 2)]}))))
