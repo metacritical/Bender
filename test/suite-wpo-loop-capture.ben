@@ -1,0 +1,168 @@
+# AI-authored regression for original-compile while CFGs and lexical versions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-lower :as lower)
+(import ../tools/wpo/early-c-emit :as c-emit)
+(import ../tools/wpo/early-inference :as inference)
+(start-suite)
+
+(defn capture [form &opt mode]
+  (def env (make-env))
+  (when mode (put env mode true))
+  (def plain ((compile form env "loop-capture.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "loop-capture.ben")))
+  (def plain-disasm (disasm plain))
+  (def shadow-disasm (disasm shadow))
+  (assert (deep= (plain-disasm :bytecode-words) (shadow-disasm :bytecode-words))
+          "capture leaves authoritative bytecode words unchanged")
+  (assert (deep= (plain-disasm :sourcemap) (shadow-disasm :sourcemap))
+          "capture leaves bytecode source mappings unchanged")
+  [shadow (find |(= [0] ($ :path)) sink)])
+
+(defn check-graph [graph]
+  (def checked (verifier/verify graph))
+  (assert (checked :ok) (string "loop must satisfy the semantic verifier: " (describe checked)))
+  checked)
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(def counted
+  '(fn [n]
+     (var i 0) (var sum 0) (var step 1)
+     (while (< i n)
+       (set sum (+ sum i))
+       (set i (+ i step)))
+     sum))
+
+(each mode [nil :no-coalesce-codegen :no-superop-codegen :legacy-codegen]
+  (def [run graph] (capture counted mode))
+  (def checked (check-graph graph))
+  (assert (= [0 0 10] [(run -3) (run 0) (run 5)]) "zero-trip and repeated iteration results")
+  (assert (= 1 (length (graph :loops))) "the source while contributes one loop")
+  (def [{:preheader preheader :header header :body body :latch latch :exit exit}] (graph :loops))
+  (def blocks (graph :blocks))
+  (assert (= [[header] [body exit] [header] []]
+             [((blocks preheader) :succ) ((blocks header) :succ)
+              ((blocks latch) :succ) ((blocks exit) :succ)])
+          "preheader, test, latch and exit follow the original while")
+  (assert (= body latch) "a straight-line body is also the latch")
+  (def [i initial-sum step] (rows graph :bind))
+  (def [i-phi sum-phi] (rows graph :phi))
+  (def [sum-next i-next] (rows graph :move))
+  (assert (= 2 (length (rows graph :phi))) "the unchanged local does not carry a phi")
+  (each [phi initial back-value] [[i-phi i i-next] [sum-phi initial-sum sum-next]]
+    (assert (= [header :any [preheader latch] [(initial :id) (back-value :id)] (initial :binding)]
+               [(phi :block) (phi :type) (phi :preds) (phi :args) (phi :binding)])
+            "header phi combines the initial and newly assigned versions")
+    (assert (find |(and (= ($ :value) (phi :id)) (= ($ :pred) latch))
+                  ((checked :uses) (back-value :id)))
+            "verifier links the forward reference on the latch edge"))
+  (def last-read (last (rows graph :read)))
+  (assert (= [exit [(sum-phi :id)]] [(last-read :block) (last-read :args)])
+          "the exit reads the version selected by the header")
+  (def step-read (find |(= (step :binding) ($ :binding)) (rows graph :read)))
+  (assert (= [(step :id)] (step-read :args)) "the invariant read links directly to its initializer")
+  (assert (not ((admit/check graph (disasm run)) :ok)) "boxed VM admission still refuses the loop")
+  (assert (not ((lower/lower graph (disasm run)) :ok)) "acyclic VM lowering still refuses the loop")
+  (assert (not ((c-emit/emit graph 1) :ok)) "acyclic C lowering still refuses the loop"))
+
+(def [nested nested-graph]
+  (capture '(fn [n]
+              (var i 0) (var total 0)
+              (while (< i n)
+                (var j 0)
+                (while (< j 2)
+                  (if (= j 0) (set total (+ total i)))
+                  (set j (+ j 1)))
+                (set i (+ i 1)))
+              total)))
+(check-graph nested-graph)
+(assert ((inference/analyze [nested-graph]) :ok) "the existing inference worklist handles captured loops")
+(assert (= [0 0 6] [(nested -2) (nested 1) (nested 4)])
+        "nested loops preserve a conditional assignment and the no-write arm")
+(def [outer inner] (nested-graph :loops))
+(assert (= [(outer :body) (outer :latch)] [(inner :preheader) (inner :exit)])
+        "the inner loop splits the outer body from its latch")
+(def total (find |(= 'total ($ :name)) (rows nested-graph :bind)))
+(def total-phis (filter |(= (total :binding) ($ :binding)) (rows nested-graph :phi)))
+(assert (= [(outer :header) (inner :header)] (tuple #@(map |($ :block) (take 2 total-phis))))
+        "both headers carry the same lexical declaration")
+(assert (= 3 (length total-phis)) "the conditional assignment merges current versions")
+
+(def [shadowed shadowed-graph]
+  (capture '(fn [n]
+              (var i 0) (var sum 0)
+              (while (< i n)
+                (do (var i 10) (set i (+ i 1)) (set sum (+ sum i)))
+                (set i (+ i 1)))
+              sum)))
+(check-graph shadowed-graph)
+(assert (= 33 (shadowed 3)) "a same-name inner var does not change the induction variable")
+(def [outer-i inner-i] (filter |(= 'i ($ :name)) (rows shadowed-graph :bind)))
+(def [inner-write outer-write] (filter |(= 'i ($ :name)) (rows shadowed-graph :move)))
+(assert (and (not= (outer-i :binding) (inner-i :binding))
+             (= (outer-i :binding) (outer-write :binding))
+             (= (inner-i :binding) (inner-write :binding)))
+        "uses and writes retain declaration identity across a shadowing scope")
+
+(def [nil-loop nil-graph] (capture ~(fn [x] (var a x) (while (,not= nil a) (set a nil)))))
+(check-graph nil-graph)
+(def [nil-test] (nil-graph :loops))
+(assert (= [(nil-test :exit) (nil-test :body)]
+           (get-in nil-graph [:blocks (nil-test :header) :succ]))
+        "the normalized nil equality branches to the exit when true")
+(assert (and (nil? (nil-loop :one-trip)) (nil? (nil-loop nil))) "while is nil-valued")
+
+(defn check-refusal [form reason &opt mode]
+  (def [run graph] (capture form mode))
+  (assert (= reason (graph :refusal))
+          (string "expected " reason ", got " (describe graph)))
+  (assert (and (nil? (graph :blocks)) (nil? (graph :values)) (nil? (graph :loops)))
+          "unsupported loops publish no partial graph")
+  run)
+
+((check-refusal '(fn [] (while false (error "unreachable"))) :special-form))
+((check-refusal '(fn [x] (while x (break))) :special-form) true)
+((check-refusal '(fn [n] (var i 0) (while (do (set i (+ i 1)) (< i n))) i)
+                :loop-condition :legacy-codegen) 3)
+(assert (= 4 ((check-refusal '(fn [n] (var i 0) (while (< i n) (set i (+ i (set i 2)))) i)
+                             :deferred-mutable-operand) 1))
+        "a later argument can mutate an earlier argument's raw register")
+((check-refusal '(fn [n]
+                   (var i 0)
+                   (def bump (fn [] (set i 1)))
+                   (while (< i n) (bump) (set i n))
+                   i)
+                :mutable-capture) 2)
+((check-refusal '(fn [x] (var i 0) (while (< i x) (def f (fn [] 1)) (set i (f))) i) :loop) 1)
+(def long-body (tuple 'while 'flag #@(range 1100)))
+(assert (nil? ((check-refusal (tuple 'fn '[flag] long-body) :value-budget) false))
+        "exhausting the capture budget inside a loop leaves ordinary compilation intact")
+
+(def macro-env (make-env))
+(def hits @[])
+(def sink @[])
+(put macro-env :loop-hits hits)
+(eval '(defmacro loop-inc [x]
+         (array/push (dyn :loop-hits) x)
+         ~(set ,x (+ ,x 1)))
+       macro-env)
+(eval '(defmacro loop-test [i n]
+         (array/push (dyn :loop-hits) :condition)
+         ~(< ,i ,n))
+       macro-env)
+(put macro-env :wpo-ssa sink)
+(def interval (gcinterval))
+(gcsetinterval 1)
+(def expand-once
+  ((compile '(fn [n] (var i 0) (while (loop-test i n) (loop-inc i)) i) macro-env "loop-macro.ben")))
+(gcsetinterval interval)
+(assert (deep= @[:condition 'i] hits) "the condition and body macros expand exactly once")
+(assert (= 7 (expand-once 7)) "the expansion updates the ordinary loop")
+(check-graph (find |(= [0] ($ :path)) sink))
+
+(end-suite)

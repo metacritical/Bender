@@ -5,68 +5,11 @@
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"
+#include "compile_ssa_internal.h"
 #include "gc.h"
 #include "util.h"
 #include "vector.h"
 #endif
-
-enum {
-    SSA_MAX_FUNCTIONS = 1024,
-    SSA_MAX_FUNCTION_VALUES = 1024,
-    SSA_MAX_COMPILE_VALUES = 32768,
-    SSA_MAX_CALL_ARGUMENTS = 64
-};
-
-typedef enum {
-    SSA_ANY, SSA_BOTTOM, SSA_NUMBER, SSA_BOOLEAN, SSA_NIL,
-    SSA_STRING, SSA_KEYWORD, SSA_FUNCTION, SSA_TUPLE
-} SsaType;
-
-typedef enum {
-    SSA_PARAM, SSA_CONST, SSA_CAPTURE, SSA_ADD, SSA_SUB, SSA_MUL,
-    SSA_DIV, SSA_BAND, SSA_BOR, SSA_BXOR,
-    SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
-    SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
-    SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET
-} SsaOp;
-
-typedef struct {
-    int32_t succ[2];
-    int count;
-} SsaBlock;
-
-typedef struct {
-    BenderSourceMapping source;
-    int32_t pc;
-    int32_t block;
-    union {
-        int32_t args[2];
-        struct {
-            int32_t start;
-            int32_t count;
-        } call;
-    } operands;
-    int32_t preds[2];
-    int32_t binding;
-    int32_t related_function; /* Capture owner or child closure. */
-    int32_t index; /* Parameter position or pair field. */
-    const uint8_t *name;
-    Bender literal;
-    SsaType type;
-    SsaOp op;
-} SsaValue;
-
-struct BenderSsaFunction {
-    SsaValue *values;
-    SsaBlock *blocks;
-    /* One-based value handles. Call operands are stored in contiguous slices,
-     * bounded by the value and per-call argument budgets. */
-    int32_t *call_operands;
-    const char *refusal;
-    BenderTuple path;
-    int32_t current_block;
-    int32_t bytecode_start;
-};
 
 BENDERC_PRIVATE void benderc_ssa_init(BenderCompiler *c) {
     c->ssa_sink = NULL;
@@ -89,6 +32,8 @@ BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c) {
     for (int32_t i = 0; i < bender_v_count(c->ssa_functions); i++) {
         bender_v_free(c->ssa_functions[i].values);
         bender_v_free(c->ssa_functions[i].blocks);
+        bender_v_free(c->ssa_functions[i].locals);
+        bender_v_free(c->ssa_functions[i].loops);
         bender_v_free(c->ssa_functions[i].call_operands);
     }
     bender_v_free(c->ssa_functions);
@@ -99,13 +44,23 @@ BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c) {
 
 BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c) {
     BenderScope *scope = c->scope;
-    /* A non-function while body that creates closures is discarded and
-     * lowered again as a synthetic function. Skip that first pass. */
-    if ((scope->flags & (BENDER_SCOPE_UNUSED | BENDER_SCOPE_WHILE)) ||
+    if ((scope->flags & BENDER_SCOPE_UNUSED) ||
             (scope->parent && scope->parent->ssa_function < 0)) return;
     if (!(scope->flags & BENDER_SCOPE_FUNCTION)) {
         scope->ssa_function = scope->parent->ssa_function;
+        scope->ssa_locals_start = bender_v_count(c->ssa_functions[scope->ssa_function].locals);
         return;
+    }
+    /* Functions created anywhere in an ordinary while are discarded with its
+     * first bytecode lowering. Only the ordinary compiler's finalized IIFE
+     * and children are eligible for publication. */
+    for (BenderScope *parent = scope->parent; parent && !(parent->flags & BENDER_SCOPE_FUNCTION);
+            parent = parent->parent) {
+        if (parent->flags & BENDER_SCOPE_WHILE) {
+            BenderSsaFunction *fn = c->ssa_functions + parent->ssa_function;
+            if (!fn->refusal) fn->refusal = "loop";
+            return;
+        }
     }
     if (bender_v_count(c->ssa_functions) == SSA_MAX_FUNCTIONS) {
         c->ssa_function_limit = 1;
@@ -122,25 +77,41 @@ BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c) {
 
 BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     int32_t index = c->scope->ssa_function;
-    if (index >= 0) c->ssa_defs[index] = def;
+    if (index < 0) return;
+    c->ssa_defs[index] = def;
+    BenderSsaFunction *fn = c->ssa_functions + index;
+    if (fn->refusal) return;
+    if (bender_v_count(fn->loops)) benderc_ssa_prune_loop_phis(fn);
+    else if (fn->has_mutable) fn->refusal = "special-form";
 }
 
-static BenderSsaFunction *ssa_current(BenderCompiler *c) {
+BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c) {
     int32_t index = c->scope->ssa_function;
     return index < 0 ? NULL : c->ssa_functions + index;
 }
 
+BENDERC_PRIVATE void benderc_ssa_leave(BenderCompiler *c) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (fn && fn->locals) bender_v__cnt(fn->locals) = c->scope->ssa_locals_start;
+}
+
 BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason) {
-    BenderSsaFunction *fn = ssa_current(c);
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (fn && !fn->refusal) fn->refusal = reason;
 }
 
-static SsaType ssa_type(const BenderSsaFunction *fn, int32_t handle) {
+BENDERC_PRIVATE void benderc_ssa_mutable_capture(BenderCompiler *c, int32_t owner) {
+    if (owner < 0) return;
+    BenderSsaFunction *fn = c->ssa_functions + owner;
+    if (!fn->refusal) fn->refusal = "mutable-capture";
+}
+
+BENDERC_PRIVATE SsaType benderc_ssa_type(const BenderSsaFunction *fn, int32_t handle) {
     return handle > 0 ? fn->values[handle - 1].type : SSA_ANY;
 }
 
-static int32_t ssa_emit(BenderCompiler *c, SsaValue value) {
-    BenderSsaFunction *fn = ssa_current(c);
+BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
     if (bender_v_count(fn->values) == SSA_MAX_FUNCTION_VALUES ||
             c->ssa_value_count == SSA_MAX_COMPILE_VALUES) {
@@ -171,12 +142,12 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
         case BENDER_TUPLE: type = SSA_TUPLE; break;
         default: benderc_ssa_refuse(c, "constant-kind"); return 0;
     }
-    return ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
+    return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
                                        int32_t initializer, int32_t *binding) {
-    BenderSsaFunction *fn = ssa_current(c);
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn) return 0;
     if (c->ssa_next_binding == INT32_MAX) {
         benderc_ssa_refuse(c, "binding-budget");
@@ -188,39 +159,106 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
         benderc_ssa_refuse(c, "binding-initializer");
         return 0;
     }
-    return ssa_emit(c, (SsaValue){
-        .op = param >= 0 ? SSA_PARAM : SSA_BIND, .type = ssa_type(fn, initializer),
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = param >= 0 ? SSA_PARAM : SSA_BIND, .type = benderc_ssa_type(fn, initializer),
         .operands.args = {initializer}, .index = param, .binding = *binding, .name = sym
     });
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable) {
-    BenderSsaFunction *fn = ssa_current(c);
+static SsaLocal *ssa_local(BenderSsaFunction *fn, int32_t binding) {
+    int32_t low = 0, high = bender_v_count(fn->locals);
+    while (low < high) {
+        int32_t mid = low + (high - low) / 2;
+        SsaLocal *local = fn->locals + mid;
+        if (local->binding == binding) return local;
+        if (local->binding < binding) low = mid + 1;
+        else high = mid;
+    }
+    return NULL;
+}
+
+BENDERC_PRIVATE void benderc_ssa_local(BenderCompiler *c, int32_t declaration) {
+    if (!declaration) return;
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    SsaLocal local = {fn->values[declaration - 1].binding, declaration};
+    bender_v_push(fn->locals, local);
+    fn->has_mutable = 1;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_write_target(BenderCompiler *c, const SymPair *pair, int32_t owner) {
+    if (owner != c->scope->ssa_function ||
+            (pair->slot.flags & (BENDER_SLOT_MUTABLE | BENDER_SLOT_REF)) != BENDER_SLOT_MUTABLE)
+        return 0;
+    return pair->slot.ssa_value;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration, int32_t value) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
-    if (mutable || owner < 0 || pair->ssa_binding == 0) {
+    const SsaValue *decl = declaration ? fn->values + declaration - 1 : NULL;
+    SsaLocal *local = decl ? ssa_local(fn, decl->binding) : NULL;
+    if (!local || !value) {
         benderc_ssa_refuse(c, "lexical-binding");
         return 0;
     }
+    int32_t version = benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_MOVE, .type = benderc_ssa_type(fn, value), .operands.args = {value},
+        .binding = decl->binding, .name = decl->name
+    });
+    if (version) local->version = version;
+    return version;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return 0;
     int capture = owner != c->scope->ssa_function;
+    if (owner < 0 || !pair->ssa_binding || (mutable && capture)) {
+        benderc_ssa_refuse(c, "lexical-binding");
+        return 0;
+    }
     int32_t declaration = capture ? 0 : pair->slot.ssa_value;
+    if (mutable) {
+        SsaLocal *local = ssa_local(fn, pair->ssa_binding);
+        declaration = local ? local->version : 0;
+    }
     if (!capture && !declaration) {
         benderc_ssa_refuse(c, "lexical-binding");
         return 0;
     }
-    return ssa_emit(c, (SsaValue){
-        .op = capture ? SSA_CAPTURE : SSA_READ, .type = ssa_type(fn, declaration),
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = capture ? SSA_CAPTURE : SSA_READ, .type = benderc_ssa_type(fn, declaration),
         .operands.args = {declaration}, .related_function = owner,
         .binding = pair->ssa_binding, .name = pair->sym
     });
 }
 
+BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) {
+    if (!(slot.flags & BENDER_SLOT_MUTABLE) || !slot.ssa_value) return;
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return;
+    const SsaValue *value = fn->values + slot.ssa_value - 1;
+    /* Call and pair operands retain raw registers until every operand has
+     * compiled. A later operand can change a mutable register, unlike an
+     * eager SSA read. Refuse ambiguous cases instead of changing evaluation. */
+    if (value->op != SSA_READ && value->op != SSA_MOVE) {
+        benderc_ssa_refuse(c, "deferred-mutable-operand");
+        return;
+    }
+    SsaLocal *local = ssa_local(fn, value->binding);
+    int32_t version = value->op == SSA_READ ? value->operands.args[0] : slot.ssa_value;
+    if (local && local->version != version) benderc_ssa_refuse(c, "deferred-mutable-operand");
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *args) {
+    benderc_ssa_check_slot(c, args[0]);
+    benderc_ssa_check_slot(c, args[1]);
     if (!args[0].ssa_value || !args[1].ssa_value ||
             ((args[0].flags | args[1].flags) & BENDER_SLOT_SPLICED)) {
         benderc_ssa_refuse(c, "constructor");
         return 0;
     }
-    return ssa_emit(c, (SsaValue){
+    return benderc_ssa_emit(c, (SsaValue){
         .op = SSA_PAIR, .type = SSA_TUPLE, .operands.args = {args[0].ssa_value, args[1].ssa_value}
     });
 }
@@ -234,7 +272,7 @@ static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, cons
     for (int32_t handle = args[0].ssa_value; handle > 0;) {
         const SsaValue *value = fn->values + handle - 1;
         if (value->op == SSA_PAIR)
-            return ssa_emit(c, (SsaValue){
+            return benderc_ssa_emit(c, (SsaValue){
                 .op = SSA_PAIR_GET, .type = SSA_ANY, .operands.args = {args[0].ssa_value},
                 .index = (int32_t)index
             });
@@ -245,7 +283,7 @@ static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, cons
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args) {
-    BenderSsaFunction *fn = ssa_current(c);
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal || bender_v_count(args) != 2) return 0;
     SsaOp op;
     switch (tag) {
@@ -270,12 +308,12 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     if (!lhs || !rhs) return 0;
     SsaType type = SSA_ANY;
     if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
-    else if (ssa_type(fn, lhs) == SSA_NUMBER && ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
-    return ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
+    else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
+    return benderc_ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
-    BenderSsaFunction *fn = ssa_current(c);
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal || !callee.ssa_value) return 0;
     if (callee.flags & BENDER_SLOT_CONSTANT) {
         if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
@@ -292,7 +330,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
     for (int32_t i = 0; i < count; i++) {
         if (!args[i].ssa_value) return 0;
     }
-    int32_t handle = ssa_emit(c, (SsaValue){
+    int32_t handle = benderc_ssa_emit(c, (SsaValue){
         .op = SSA_CALL, .type = SSA_ANY,
         .operands.call = {bender_v_count(fn->call_operands), count + 1}
     });
@@ -308,11 +346,11 @@ BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child) {
         benderc_ssa_refuse(c, "closure-identity");
         return 0;
     }
-    return ssa_emit(c, (SsaValue){.op = SSA_CLOSURE, .type = SSA_FUNCTION, .related_function = child});
+    return benderc_ssa_emit(c, (SsaValue){.op = SSA_CLOSURE, .type = SSA_FUNCTION, .related_function = child});
 }
 
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value) {
-    BenderSsaFunction *fn = ssa_current(c);
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
     if (!value) {
         benderc_ssa_refuse(c, "return-value");
@@ -320,65 +358,8 @@ BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value) {
     }
     BenderSourceMapping previous = c->current_mapping;
     c->current_mapping = fn->values[value - 1].source;
-    ssa_emit(c, (SsaValue){.op = SSA_RETURN, .type = SSA_BOTTOM, .operands.args = {value}});
+    benderc_ssa_emit(c, (SsaValue){.op = SSA_RETURN, .type = SSA_BOTTOM, .operands.args = {value}});
     c->current_mapping = previous;
-}
-
-static int32_t ssa_block(BenderSsaFunction *fn) {
-    int32_t id = bender_v_count(fn->blocks);
-    SsaBlock block = {0};
-    bender_v_push(fn->blocks, block);
-    return id;
-}
-
-BENDERC_PRIVATE int32_t benderc_ssa_branch(BenderCompiler *c, int32_t value, uint8_t false_jump) {
-    BenderSsaFunction *fn = ssa_current(c);
-    if (!fn || fn->refusal) return -1;
-    if (!value) {
-        benderc_ssa_refuse(c, "condition-value");
-        return -1;
-    }
-    /* The bytecode condition classifier may lower a nil test directly.
-     * Normalize it to equality, and wire truthy/falsy successors in order. */
-    if (false_jump == JOP_JUMP_IF_NIL || false_jump == JOP_JUMP_IF_NOT_NIL) {
-        int32_t nil = benderc_ssa_constant(c, bender_wrap_nil(), NULL);
-        value = ssa_emit(c, (SsaValue){.op = SSA_EQ, .type = SSA_BOOLEAN, .operands.args = {value, nil}});
-    }
-    if (!ssa_emit(c, (SsaValue){.op = SSA_BRANCH, .type = SSA_BOTTOM, .operands.args = {value}})) return -1;
-    int32_t left = ssa_block(fn);
-    int32_t right = ssa_block(fn);
-    int invert = false_jump == JOP_JUMP_IF || false_jump == JOP_JUMP_IF_NIL;
-    fn->blocks[fn->current_block] = (SsaBlock){{invert ? right : left, invert ? left : right}, 2};
-    fn->current_block = left;
-    return right;
-}
-
-BENDERC_PRIVATE int32_t benderc_ssa_else(BenderCompiler *c, int32_t right_block) {
-    if (right_block < 0 || !ssa_emit(c, (SsaValue){.op = SSA_JUMP, .type = SSA_BOTTOM})) return -1;
-    BenderSsaFunction *fn = ssa_current(c);
-    int32_t left_end = fn->current_block;
-    fn->current_block = right_block;
-    return left_end;
-}
-
-BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, int32_t left_block, int32_t left, int32_t right) {
-    BenderSsaFunction *fn = ssa_current(c);
-    if (!fn || fn->refusal) return 0;
-    if (left_block < 0 || !left || !right) {
-        benderc_ssa_refuse(c, "join-value");
-        return 0;
-    }
-    if (!ssa_emit(c, (SsaValue){.op = SSA_JUMP, .type = SSA_BOTTOM})) return 0;
-    int32_t right_block = fn->current_block;
-    int32_t join = ssa_block(fn);
-    fn->blocks[left_block] = (SsaBlock){{join}, 1};
-    fn->blocks[right_block] = (SsaBlock){{join}, 1};
-    fn->current_block = join;
-    SsaType left_type = ssa_type(fn, left);
-    return ssa_emit(c, (SsaValue){
-        .op = SSA_PHI, .type = left_type == ssa_type(fn, right) ? left_type : SSA_ANY,
-        .operands.args = {left, right}, .preds = {left_block, right_block}
-    });
 }
 
 /* Publication only: match recorded identities against optimized children.
@@ -429,7 +410,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
-        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get"
+        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
@@ -461,6 +442,21 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     return bender_wrap_struct(bender_struct_end(record));
 }
 
+static Bender ssa_loop_records(const BenderSsaFunction *fn, int32_t count) {
+    Bender *items = bender_tuple_begin(count);
+    for (int32_t i = 0; i < count; i++) {
+        const SsaLoop *loop = fn->loops + i;
+        BenderKV *record = bender_struct_begin(5);
+        ssa_put_integer(record, "preheader", loop->preheader);
+        ssa_put_integer(record, "header", loop->header);
+        ssa_put_integer(record, "body", loop->body);
+        ssa_put_integer(record, "latch", loop->latch);
+        ssa_put_integer(record, "exit", loop->exit);
+        items[i] = bender_wrap_struct(bender_struct_end(record));
+    }
+    return bender_wrap_tuple(bender_tuple_end(items));
+}
+
 static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
     const char *refusal = fn->refusal;
     if (!refusal) {
@@ -473,7 +469,10 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
             }
         }
     }
-    BenderKV *record = bender_struct_begin((refusal ? 2 : 3) + !!c->source);
+    int32_t loops = bender_v_count(fn->loops);
+    /* Distinguish loop captures from the acyclic schema consumers qualify.
+     * The graph verifier may still inspect their ordinary SSA edges and uses. */
+    BenderKV *record = bender_struct_begin((refusal ? 2 : 3 + !!loops) + !!c->source);
     ssa_put(record, "path", bender_wrap_tuple(fn->path));
     if (c->source) ssa_put(record, "source", bender_wrap_string(c->source));
     if (refusal) {
@@ -487,6 +486,7 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
         Bender *value_items = bender_tuple_begin(values);
         for (int32_t i = 0; i < values; i++) value_items[i] = ssa_value_record(c, fn, i);
         ssa_put(record, "values", bender_wrap_tuple(bender_tuple_end(value_items)));
+        if (loops) ssa_put(record, "loops", ssa_loop_records(fn, loops));
     }
     return bender_wrap_struct(bender_struct_end(record));
 }
