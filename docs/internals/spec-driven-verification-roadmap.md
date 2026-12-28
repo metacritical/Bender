@@ -1,0 +1,256 @@
+# Bender roadmap: executable contracts, generated tests and verified native code
+
+**Status: planning only. Implementation is on hold at the user's request.**
+This file records the user's vision and an AI-authored proposal for carrying
+it out. It does not authorize implementation, experiments, delegation,
+publication or changes to compiler defaults. Wait for explicit approval.
+
+## Resume here after a context reset
+
+- Repository: `metacritical/Bender`, primary checkout `janet`, branch `master`.
+  This is a language project, independent of TrineXraft.
+- Baseline inspected: `fc0be3d0f`. Recheck HEAD, branch, status, repository
+  instructions and later changes before relying on this snapshot.
+- Decision pending: when authorized, start with a small function contract
+  and reusable fixtures (phases 2–3). Reader parity can progress independently.
+  No milestone below has been accepted as complete by this plan.
+- Keep this file as the tracking record. For each approved change, update
+  the checklist and log the commit, precise scope, verification evidence,
+  remaining limitations and next decision. Never infer permission from an
+  unchecked box or a prior session's suggested next step.
+- These numbers are local to this roadmap. They do not renumber or
+  supersede [WPO work](wpo-progress.md) or the separate
+  [certified optimization roadmap](certified-optimization-execution-roadmap.md).
+
+## Vision and hypothesis
+
+**Lisp readability, C/Rust-class performance, Lean-inspired verifiability
+without requiring users to write mathematical proofs, and the memory safety
+of a garbage-collected runtime.** These are design goals. Performance and
+assurance claims must be scoped to measured workloads and checked properties.
+
+People and AI coding agents should express intent as ordinary functions,
+examples and contracts. The compiler should infer types, generate proof
+obligations, seek evidence, check it and choose safe representations. A value
+that ordinarily lives on the GC heap may become an unboxed register, a
+stack-local value or a native record when the compiler can establish that
+the change preserves observable behavior. Native code can still use the GC.
+The generic runtime remains available wherever the evidence runs out.
+
+One contract should serve the tester, type checker, optimizer, documentation,
+diagnostics, editor tooling and proof system. Training a model or trusting
+the judgment of the code generator must never be required for correctness.
+
+## Existing foundations
+
+- [Spec and the reader](../clj-spec.md): `bender.clj.spec` supports
+  `conform`, `unform`, diagnostics and structural grammars. The former
+  `.alpha` import was renamed. `bender.reader` is experimental. Its Bender
+  code assembles nested forms and deconstructs simple `defn`, `defmacro`
+  and `fn` forms. It still uses native atom and string decoding. The C
+  reader remains authoritative for the compiler, bootstrap and REPL.
+- [Tester](../../lib/bender/spec/tester.ben): `bender.spec.tester` has
+  `integers`, `examples`, `generate` and `check`. Fixed argument tuples and
+  simple `s/cat` contracts support finite enumeration, seeded sampling,
+  return specs, properties and first-failure reports. This is a starting
+  point for persistent fixtures and automatic verification.
+- [Architecture](../architecture.md), [compiler](../compiler.md) and
+  [design principles](../design-principles.md): existing semantic SSA work,
+  native executors, guarded specialization and VM fallback provide building
+  blocks. Their individual checks do not establish full program correctness.
+- Historical anchors: `2552d8381` (reader, Spec rename and MinGW fixes),
+  `90ee259f6` (tester). Focused checks passed on macOS, Docker Linux ARM64
+  and x86-64, and MinGW x64 under Wine. Native MSVC and broader Windows CI
+  had unresolved failures at that point. Requalify each candidate separately.
+
+## Proposed user experience
+
+**Illustrative syntax only.** `s/fdef`, `:ensures`, `t/verify` and the
+`bender verify` command below are proposals. The current tester uses
+`t/check` explicitly. No final API has been chosen.
+
+```clojure
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+
+(defn square [x] (* x x))
+
+(s/fdef square
+  :args (s/cat :x (t/integers -1000 1000))
+  :ret int?
+  :ensures (fn [[x] result] (= result (* x x))))
+
+(t/verify square)
+```
+
+The interval has 2,001 inputs. Full enumeration requires a budget of at
+least 2,001 calls and successful completion of every case. The postcondition
+illustrates syntax; an independent reference and properties such as symmetry
+help avoid repeating a bug in the implementation and its oracle.
+
+```text
+bender verify physics.ben                   # illustrative report
+distance
+  Argument types     guarded: two finite doubles
+  Allocation         proven: no escaping allocation on this path
+  VM agreement       tested: 10,000 cases, seed 42
+  Floating-point     unknown: equivalence outside the guarded domain
+  Execution          native on guard success; VM otherwise
+```
+
+Each claim should link to its assumptions, evidence, source location and
+failure reason. Give a plain-language explanation first. Offer structured
+output and stable exit codes for automation. Keep counterexamples replayable.
+
+## Workstream A: testing software written by people and models
+
+The primary use case is an agent generating, running and preserving tests
+for software it writes. Useful output includes fixtures that another tool
+can inspect and run later, even when the model, prompt or generator changes.
+
+1. Capture intended behavior independently of the candidate: argument and
+   return specs, preconditions, postconditions, examples, invariants, allowed
+   effects and an optional trusted implementation.
+2. Compile the contract into a bounded test plan. Calculate the finite
+   domain size where possible. Enumerate small Cartesian products, including
+   empty and singleton domains. For larger domains combine boundaries,
+   representative examples, interactions and seeded sampling. Report actual
+   coverage, skipped cases, duplicates, budgets and reasons for stopping.
+3. Cover overflow boundaries, signed zero, NaNs and infinities where legal,
+   empty and nested collections, Unicode, nil, false, aliasing and malformed
+   structures. Generate invalid inputs separately with explicit expected
+   rejection behavior. Do not send them to unchecked entry points.
+4. Persist versioned fixtures with a stable ID, exact input values and types,
+   contract and source identities, generator version, seed, trial index,
+   oracle or expected result, environment and execution mode. Preserve exact
+   numeric bits and collection kinds. Exclude secrets and nonportable handles.
+5. Run the same fixtures through the interpreter, bytecode, AOT and relevant
+   native backends. Compare values, errors and observable effects. Apply
+   explicit time, memory and case budgets. Isolate untrusted code; the current
+   in-process tester is for trusted, terminating functions.
+6. Shrink failures while preserving the relevant precondition and failure
+   class. Retain the original and minimized cases, provide a replay command,
+   and promote reviewed failures to permanent regressions.
+7. Let the model revise the candidate, rerun the failing fixture and then
+   the full contract suite. Freeze the oracle and regression set during
+   repair. Require review for contract changes. Stop on ambiguity, repeated
+   failure or budget exhaustion; report the unresolved case.
+
+## Workstream B: proof-driven compilation
+
+```text
+source → reader grammar → ordinary forms → language contracts
+       → macro expansion and semantic analysis → typed IR
+       → proof obligations → candidate proofs → independent checker
+       → representation and execution choice → verified lowering or fallback
+```
+
+Keep reader syntax separate from executable semantics. Quoted data must
+remain data. Validate macro inputs and expanded forms at their appropriate
+stages. Preserve source spans through expansion. Arbitrary Bender predicates
+may be executable yet unsuitable for static reasoning. Define a restricted,
+pure, terminating subset for proofs; retain other predicates as tests or
+runtime checks. Do not silently trust annotations, model output or profiles.
+
+| Established fact | Candidate optimization | Additional conditions |
+|---|---|---|
+| Concrete numeric type | Unboxed arithmetic | Preserve coercion and exceptional behavior |
+| Bounded arithmetic | Remove overflow checks | Prove intermediate ranges and target widths |
+| Index within bounds | Remove bounds checks | Length remains valid across mutation and calls |
+| Object does not escape | Stack allocation or scalar replacement | Preserve identity, captures, GC roots and fiber lifetime |
+| Exclusive ownership | In-place update | No observable aliases or conflicting effects |
+| Allocation unobservable | Eliminate allocation | Preserve finalizers, weak references and failure semantics |
+| Fixed layout | Native record | Guard layout identity, invalidation and field access |
+| Pure computation | Constant folding or reuse | Preserve termination, exceptions and numeric semantics |
+| Independent iterations | Parallel execution or SIMD | Prove dependence, ordering, alignment and tail safety |
+| Suitable numeric kernel | GPU execution, including Metal where available | Check precision, synchronization, transfers and device fallback |
+
+For example, `(sqrt (+ (* x x) (* y y)))` could lower to a native double
+kernel after checking numeric and floating-point assumptions. Preserve the
+specified rounding, overflow, NaN and signed-zero behavior. Do not substitute
+a different formula or enable fast math merely because it benchmarks well.
+
+### Evidence and trust rules
+
+- **Proven:** a checker accepted a derivation for a named property, domain,
+  semantics and target under explicit assumptions. Record what must be trusted.
+- **Tested:** recorded executions passed. Distinguish sampled cases from
+  exhaustive finite-domain checks. Neither establishes a broader theorem.
+- **Guarded:** a runtime check establishes a fact for this execution; its
+  failure takes a safe path before unsafe operations or duplicated effects.
+- **Unknown or refuted:** return the missing obligation or counterexample.
+  Keep the general implementation. In explicitly requested strict verification
+  mode, fail the verification request if a required property remains unknown.
+
+Keep the proof checker small and independently testable. Bind evidence to
+source, IR, compiler/checker versions, target ABI, runtime and assumptions.
+Reject malformed, stale, incomplete or mismatched evidence. Recheck after
+rewrites. Respect safepoints, write barriers, exceptions, callbacks, fibers,
+concurrency and foreign calls. A proof about source arithmetic alone cannot
+justify unchecked machine code. Lean-inspired assurance is an aspiration;
+document the trusted computing base and unsupported properties at every step.
+
+## Milestone tracker
+
+All items are proposed. Check a box only after scoped review and recorded
+evidence. Existing partial capabilities are listed above.
+
+- [ ] **1. Spec-driven reader and structural grammar.** Complete dispatch,
+  conditionals, incremental input, locations, diagnostics and `parser/*`
+  compatibility. Compare valid and malformed programs, bootstrap, REPL,
+  AOT, time and memory against C. Retain a bootstrap fallback.
+- [ ] **2. Function contracts.** Design `s/fdef`, argument/return contracts,
+  preconditions, postconditions and effect declarations. Start with pure,
+  fixed-arity functions. Verify contracts can be inspected without invoking
+  the target; define behavior for unsupported and contradictory contracts.
+- [ ] **3. Fixture generation and shrinking.** Extend the tester with
+  export/import, deterministic replay, negative cases, shrinking and
+  machine-readable reports. Demonstrate a seeded bug, minimized fixture and
+  corrected implementation across VM and AOT, including budget exhaustion.
+- [ ] **4. Type and range inference.** Track facts through control flow,
+  joins, loops and calls. Show conservative widening, precise diagnostics,
+  and safe handling of overflow and dynamic inputs.
+- [ ] **5. Proof obligations and independent checking.** Define a small
+  initial proof language. Check one useful optimization end to end. Reject
+  deliberately corrupted proofs, false assumptions and stale evidence.
+- [ ] **6. Escape, ownership and lifetime analysis.** Establish when values
+  can leave the managed heap. Test aliasing, closures, yields, callbacks,
+  exceptions, GC stress and invalidation.
+- [ ] **7. Verified native representation selection.** Select unboxed,
+  stack, native-record or managed representations. Demonstrate safe fallback,
+  VM agreement, allocation counts and reproducible performance evidence.
+- [ ] **8. SIMD and GPU kernels.** Prove independence and numerical contracts
+  for selected loops. Measure kernel and end-to-end costs separately,
+  including transfer, synchronization, startup and fallback.
+- [ ] **9. Verification certificates.** Emit independently replayable
+  certificates and human/agent reports. Check source and target provenance,
+  reproducibility, tamper rejection and correct invalidation.
+- [ ] **10. Self-hosted verified compiler components.** Move qualified
+  reader and compiler pieces into Bender incrementally. Compare bootstrap,
+  self-compiled and native stages. Preserve a reproducible recovery path
+  and identify every remaining trusted native component.
+
+## Acceptance and measurement
+
+- First proposed demonstration, **only after approval**: specify one pure
+  function over a finite range, generate fixtures, catch an intentionally
+  incorrect candidate, replay the smallest failure and check the corrected
+  version. Show separately which facts are tested, proven or guarded.
+- Run focused suites and the ordinary regression suite. Include adversarial
+  proof tests, sanitizer checks, GC/fiber stress, cross-platform builds and
+  differential tests where relevant. Validate native Windows separately
+  from Wine. Exercise a representative unchanged application before rollout.
+- Compare against equivalent C and Rust implementations with the same
+  algorithm, inputs, precision and correctness requirements. Record compiler
+  flags, hardware, revisions, sample distributions, startup, warm execution,
+  compile time, peak memory, allocations, GC pauses and fallback rates.
+  Publish regressions and uncertainty alongside gains. No speed claim
+  follows from a successful build or a single microbenchmark.
+- Require independent review before enabling a new optimization by default.
+  A performance win cannot override a failed safety or correctness check.
+
+## Decision and evidence log
+
+| Baseline or commit | Decision / evidence | Next action |
+|---|---|---|
+| `fc0be3d0f` | User requested a durable plan only. Existing capabilities recorded; no new implementation authorized. | Hold until the user explicitly starts a milestone. |
