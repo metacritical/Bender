@@ -921,8 +921,8 @@ static inline int nx_checkint(Bender x) {
     (if (= "1" (os/getenv "BENDER_WPO_STATE"))
       (if main false
         (if defer-pc false
-          (if (some |(= 'setu ($ 0)) (d :bytecode)) false
-            (some |(= 'ldu ($ 0)) (d :bytecode)))))))
+          (if (some (fn [row] (= 'setu (row 0))) (d :bytecode)) false
+            (some (fn [row] (= 'ldu (row 0))) (d :bytecode)))))))
   (describe "static const BenderNativeCode " tag "_code = {" entry "," tag "_words," tag "_constants,"
        (if (empty? mask) "NULL," (string tag "_mask,"))
        (string/join (map string [(length (d :bytecode)) (d :slotcount) (d :arity)
