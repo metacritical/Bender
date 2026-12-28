@@ -77,7 +77,10 @@ Each cycle starts at `alpha`, then advances through `beta`, `rc` and stable
 on successive qualifying pushes. A feature or breaking change restarts alpha.
 The preview suffix counts first-parent commits since stable, including
 version commits. Preview releases are marked as prereleases on GitHub.
-The compiler, Meson, packages and Pages use the same candidate commit.
+The compiler, Meson, packages and release documentation use the same
+candidate commit. A separate [documentation workflow](building.md#documentation-site)
+can publish the tested site from upstream `master` before a compiler release.
+It cannot stamp versions, push commits, create tags or publish packages.
 Branch protection or a newer master commit can block publication.
 
 With Python 3 and Git, run `make test-version-policy` for the isolated

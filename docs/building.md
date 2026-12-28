@@ -143,6 +143,10 @@ Use language tags for code fences (`bender`, `c`, `sh`, etc.). Use `console`
 for a transcript with `$` and Bender REPL prompts, and `text` for raw logs
 or diagrams that should not be tokenized. Source and result panes, the API
 reference, and the printable cheat sheet share the same syntax palette.
-GitHub Pages publishes the generated `build/site` from the `master` workflow.
+The [Documentation workflow](../.github/workflows/docs.yml) builds Stage 1
+and runs the documentation suite on pushes to upstream `master`. It deploys
+`build/site` only if the tested commit is still current. The site can reflect
+changes newer than the latest compiler release. Source links point to the
+commit used for the build.
 The deployed site uses existing benchmark reports and the checked-in PDF:
 publishing the docs does not rerun benchmarks or rebuild the PDF.
