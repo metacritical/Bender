@@ -56,6 +56,7 @@ WPO_TOOLS+=tools/wpo/slot-types.ben
 WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
+WPO_TOOLS+=tools/wpo/early-machine-region.ben
 WPO_TOOLS+=tools/wpo/early-lifetime.ben tools/wpo/early-lifetime-cfg.ben
 WPO_TOOLS+=tools/wpo/recursive-components.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben

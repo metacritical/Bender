@@ -1,6 +1,7 @@
 # AI-authored regressions for whole-batch representation cuts and admission.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
 (start-suite)
 
 (defn capture [form]
@@ -47,6 +48,19 @@
                      (get-in mutual-plan [:choices [path phi]]))))
 (assert (= [:return] (tuple #@(map |($ :where) (mutual-plan :conversions)))))
 (assert (= mutual-plan (planned (reverse mutual-batch))))
+(def group (region/lower mutual-batch [0]))
+(assert (group :ok) (group :reason))
+(assert (= 2 (length (group :functions))))
+(each [path target] [[[0] [1]] [[1] [0]]]
+  (def cfg (get-in group [:functions path :cfg]))
+  (def callee (get-in group [:functions target :cfg :abi]))
+  (def invoke (find |(= :call ($ :op)) (mapcat |($ :instructions) (cfg :blocks))))
+  (assert (= target (invoke :target)))
+  (assert (= [:number :result] (callee :result) (invoke :abi-result)))
+  (assert (= (tuple [:boxed :callee] #@(callee :args))
+             (tuple #@(map (fn [[v loc]] [(v :storage) loc]) (invoke :fixed-uses))))))
+(assert (= :region-open ((region/lower mutual-batch []) :reason)))
+(assert (= :region-metadata ((region/lower mutual-batch [0] {[1] {:calls {}}}) :reason)))
 
 (def [mixed mixed-batch]
   (capture '(do (def left (fn [f g done v] (if done v (g f g true v))))
@@ -54,6 +68,9 @@
                 (left left right false 23))))
 (def mixed-analysis (global/analyze mixed-batch))
 (def mixed-plan (mixed-analysis :storage))
+(def mixed-region (region/lower mixed-batch [0]))
+(assert (mixed-region :ok) (mixed-region :reason))
+(assert (= [:boxed :result] (get-in mixed-region [:functions [1] :cfg :abi :result])))
 (assert (= 23 (mixed)))
 (each path [[0] [1]]
   (assert (= :number (get-in mixed-analysis [:solution :summaries path :result :type])))
@@ -87,6 +104,14 @@
                        [[0] child-return 0] exit [[0] rec :result] loopback
                        [[] call :result] receive [[] root-return 0] external}})
   (def plan (planned self-batch opts))
+  (def lowered (region/lower self-batch [0] {} opts))
+  (assert (lowered :ok) (lowered :reason))
+  (def code (mapcat |($ :instructions) (get-in lowered [:functions [0] :cfg :blocks])))
+  (def transfers (array/concat (array/slice code) (mapcat |(get $ :moves []) code)))
+  (each kind [:box-number :unbox-number]
+    (assert (= (length (filter |(and (= [0] ($ :path)) (= kind ($ :op))) (plan :conversions)))
+               (length (filter |(= kind ($ :op)) transfers)))
+            "the call, result, return and phi transfers realize the selected cut"))
   (defn transfer [src dst weight]
     (* weight (cond (= src dst) 0 src box unbox)))
   (var minimum math/inf)

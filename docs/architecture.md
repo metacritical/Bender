@@ -79,9 +79,12 @@ reference function starts at PC zero with the original arguments.
 The [interprocedural solver](../tools/wpo/early-inter-flow.ben) revisits
 known calls and recursive groups after rewrites. The
 [batch storage planner](../tools/wpo/early-global-storage.ben) prices
-conversions across calls and joins, keeping open interfaces boxed. The
-standalone emitter uses local storage decisions; applying batch signatures
-to native calls remains future work.
+conversions across calls and joins, keeping open interfaces boxed.
+[Machine CFG lowering](../tools/wpo/early-machine-region.ben) uses one
+fresh plan for a closed group of functions. Each call carries its boxed
+function and the argument and result locations selected for its callee.
+These locations remain symbolic. The standalone C emitter still uses
+local storage decisions.
 
 Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
 to see whether a particular input uses the verified lowering or the

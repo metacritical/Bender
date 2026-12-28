@@ -675,6 +675,7 @@ install_data(
   'tools/wpo/early-machine-contract.ben',
   'tools/wpo/early-machine-live.ben',
   'tools/wpo/physical-cfg.ben',
+  'tools/wpo/early-machine-region.ben',
   'tools/wpo/early-lifetime.ben',
   'tools/wpo/early-lifetime-cfg.ben',
   'tools/wpo/recursive-components.ben',
