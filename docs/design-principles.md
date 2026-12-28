@@ -6,6 +6,12 @@ it is the reference for what we build and why. Update it when a decision changes
 
 ## 1. Vision and positioning
 
+> “Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”
+
+These goals guide Bender’s design. The [benchmarks](benchmarks.md) report
+performance on specific workloads, and the [architecture guide](architecture.md)
+describes what the compiler verifies today.
+
 - **What Bender is for.** Bender is a **general-purpose language for machine-learning research that
   can also write its own ML kernels**: one language from research to production. Today's usual path
   is research in Python, production rewritten in C++. Bender should make that rewrite unnecessary.
