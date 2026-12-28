@@ -135,7 +135,7 @@ for source in "$chain_c" "$arith_c"; do
     ' "$source" || fail "raw values were published on the success path: $source"
 done
 grep -qF 'goto leaf_' "$c" || fail "missing native predicate branch"
-cases='success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt'
+cases='mask success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt'
 for case_name in $cases; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \
         2>"$root/$case_name.vm.err" </dev/null
@@ -180,6 +180,7 @@ fi
 # A cold entry can cross the GC threshold before its first numeric call.
 # Keep the raw handoff counts exact below.
 grep -Eq '^wpo-unboxed boxed=(29|30) strip=0$' "$root/boxed.branch.err"
+grep -Eq '^wpo-unboxed boxed=(23|24) strip=0$' "$root/boxed.mask.err"
 grep -Eq '^wpo-unboxed boxed=(125|126) strip=0$' "$root/boxed.success.err"
 grep -Eq '^wpo-unboxed boxed=[12] strip=0$' "$root/boxed.resume.err"
 grep -qx 'wpo-unboxed linked=40 recovered=0' "$root/boxed.success.err"

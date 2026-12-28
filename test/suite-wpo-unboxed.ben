@@ -253,7 +253,22 @@
   (assert (all |(= -80 $) seen))
   (printf "arithmetic interrupt %d" (length seen)))
 
+(defn check-mask []
+  (defn wpo-mask-leaf [x y]
+    (if (>= x y) (bxor (band x 255) (bor y 128)) (band y 255)))
+  (defn wpo-mask-loop [x y]
+    (var result 0)
+    (var i 0)
+    (while (< i 12)
+      (set result (wpo-mask-leaf x y))
+      (++ i))
+    result)
+  (assert (= 127 (wpo-mask-loop 511 0)))
+  (assert (= 255 (wpo-mask-loop -2 -1)))
+  (observe-error "mask-range" (fn [] (wpo-mask-loop 2147483648 0))))
+
 (case (get (dyn :args) 1)
+  "mask" (check-mask)
   "branch" (check-branch)
   "success" (successes)
   "refuse" (refusals)
@@ -266,7 +281,7 @@
   "arithmetic" (check-arithmetic-chain)
   "arithmetic-recovery" (check-arithmetic-recovery)
   "arithmetic-interrupt" (check-arithmetic-interrupt)
-  (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
+  (do (check-mask) (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
       (check-chain) (check-chain-recovery) (check-chain-interrupt)
       (check-arithmetic-chain) (check-arithmetic-recovery) (check-arithmetic-interrupt)))
 (print "WPO unboxed assertions passed")
