@@ -1629,7 +1629,9 @@ test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg
 .PHONY: test-force
 test-force:
 
-$(TEST_LOG_DIR)/test/%.log: test/% $(BENDER_TARGET) test-force
+# AI-authored: AOT suites link the runtime even when the CLI is already
+# built. Sibling prerequisites of test-parallel-group can run concurrently.
+$(TEST_LOG_DIR)/test/%.log: test/% $(BENDER_TARGET) test-force | $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@sh test/run-logged.sh test/$* $@ $(RUN) ./$(BENDER_TARGET) test/$*
 
 $(TEST_LOG_DIR)/examples/%.log: examples/% $(BENDER_TARGET) test-force
