@@ -12,7 +12,7 @@ some ports have different numeric, library, or scheduling semantics.
 
 The [full 80-case runner and inventory](../bench/README.md) cover the standard
 CPU suites and the Stalin old and FDLCC benchmarks. `make bench` runs eight
-warm workloads across Bender Native, C, Rust, Julia, Go, SBCL, Zig and LuaJIT
+warm workloads across Bender Native, C, Rust, Julia, Go, SBCL, Chez Scheme, Zig and LuaJIT
 for three blocks. `make bench ARGS="--deep"` runs the full catalog with five
 blocks. Add `--list` to inspect coverage or `--wpo` to request experimental
 native optimizations for Bender.

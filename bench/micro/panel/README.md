@@ -4,7 +4,7 @@ AI-authored tooling (agent-implemented, at the user's direction) that builds and
 JuliaLang micro-benchmarks (`recursion_fibonacci`, `parse_integers`, `userfunc_mandelbrot`,
 `recursion_quicksort`, `iteration_pi_sum`, `matrix_statistics`, `matrix_multiply`, `print_to_file`)
 across many languages and Bender, and prints the comparison. The benchmark sources live in
-`bench/micro/upstream/<lang>/` (official JuliaLang ports, except Bender, Haxe and Zig; see below).
+`bench/micro/upstream/<lang>/` (official JuliaLang ports and AI-authored additions; see below).
 
 ## Run it
 
@@ -13,7 +13,7 @@ across many languages and Bender, and prints the comparison. The benchmark sourc
     bench/micro/bench-all --smoke         # one run per language, no warm-start spin (a build/run check, NOT a measurement)
     make bench-all ARGS="--langs c,julia,bender --blocks 3"     # same thing through make (bench-all-smoke too)
 
-(`make bench` is the older Bender concurrency/cross-runtime benchmark and is unchanged.)
+[`make bench`](../../README.md) runs the daily cross-language preset, including the eight warm rows.
 
 Options: `--blocks N`, `--langs a,b,c`, `--all-langs` (also run Fortran), `--suites eight-row,extended,ruby-native` (default: all three), `--include-mt`, `--build-hl` (extended: builds HashLink `hl` from source for the HL/JIT arm),
 `--out DIR` (scratch/build/results dir, default `$TMPDIR/bender-micro-panel`), `--no-build-bender`.
@@ -24,7 +24,7 @@ After a run finishes, `make clean-benchmark-builds BENCHMARK_OUT=DIR`
 removes generated C sources, C-built executables, and objects from that
 panel directory. The receipt, tables, logs and PGO profiles remain.
 
-Default languages: julia, c, rust, zig, go, swift, sbcl, javascript, luajit, python, java, haxe (HL/C),
+Default languages: julia, c, rust, zig, go, swift, sbcl, chez, javascript, luajit, python, java, haxe (HL/C),
 bender. **Fortran is vendored and builds, but is excluded from the default set** (user decision);
 run it with `--langs fortran,...` or `--all-langs`. The eight-row `lua` port is LuaJIT FFI code (the `luajit` arm); plain `lua`
 (the installed Lua, 5.5.1) exists only in the extended suite and is skipped by the eight-row suite. Missing toolchains are skipped and reported in
@@ -84,7 +84,7 @@ sources. Use the companion's publication gate for a new comparison report.
     may still use the per-core AMX matrix unit, which is not a thread; that is the library's single-core speed, not a leak.
   - Go: `GOMAXPROCS=1` (GC workers are then serialised too). Node and Java: no parallel streams or workers in the ports;
     Java also runs `-XX:+UseSerialGC`; JIT/helper threads of V8 and HotSpot are runtime internals, left alone.
-  - SBCL, Haxe/C, Lua, plain Bender VM: single-threaded runtimes. Extended suite: forced single-thread settings per entry in
+  - SBCL, Chez, Haxe/C, Lua, plain Bender VM: the ports run serially. Extended suite: forced single-thread settings per entry in
     `extended/manifest.json`; upstream multi-threaded entries (SBCL spectral-norm/fannkuch) are skipped without `--include-mt`.
 - Warm start: a 400 ms busy spin (`spin.c`, compiled by the runner) precedes every process so every
   language starts from the same CPU clock state.
@@ -178,9 +178,8 @@ algebra) because jblas ships no arm64 native library. The Java arm therefore doe
 ## AI-authored translations
 
 `upstream/haxe` (HashLink HL/C) and `upstream/zig` are AI-authored translations of the official C
-port, not official JuliaLang ports; `upstream/bender/perf.ben` is the Bender port. Their deviations
-(for example xorshift RNG instead of dSFMT, scalar matrix loops) are documented in their own READMEs.
-All other `upstream/<lang>` directories are the official JuliaLang ports.
+port. Bender, SBCL, and [Chez](../upstream/chez/README.md) are also AI-authored additions.
+The Chez port times scalar matrix kernels and uses Chez's own RNG stream.
 
 ## Adding a language
 

@@ -16,7 +16,7 @@ from full_catalog import ROOT, SUITES, ARM_LABELS
 from measure import SINGLE_THREAD_ENV
 from bench_workers import ordered
 
-DAILY = ('bender-aot-native', 'c', 'rust', 'julia', 'go', 'sbcl', 'zig', 'luajit')
+DAILY = ('bender-aot-native', 'c', 'rust', 'julia', 'go', 'sbcl', 'chez', 'zig', 'luajit')
 PASSES = ('TVEC_BOUNDS', 'NEST', 'DIRECT', 'STATE', 'UNBOXED', 'RECURSIVE', 'SCALAR')
 
 

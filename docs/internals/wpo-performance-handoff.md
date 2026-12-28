@@ -142,11 +142,11 @@ Game blocks across the suite were load-flagged.
 
 Intermediate goals: match SBCL on numeric and allocation-heavy programs
 and Chez on recursive and functional programs. Keep C targets above.
-The current daily preset includes SBCL. Chez lacks warm ports. Add
-oracle-checked Chez warm ports and missing SBCL/Chez counterparts, then
-update `DAILY`, inventory tests and documentation. Until then select
-`--arms bender-aot-native,c,rust,julia,go,sbcl,chez,zig,luajit` explicitly.
-For immediate shared coverage use `--suites game,stalin`.
+The daily preset includes both SBCL and Chez on all eight warm rows.
+The [AI-authored Chez warm port](../../bench/micro/upstream/chez/README.md)
+has output checks and a panel smoke test. Its timings still need isolated
+qualification; the table above retains its historical suite coverage.
+See `--deep --list` for missing SBCL and Chez counterparts in other suites.
 
 ### P0: compare machine code before changing the compiler
 

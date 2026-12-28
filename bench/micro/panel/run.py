@@ -38,7 +38,7 @@ def prepare(ctx, wanted, results):
                     results['peer_micro_builds'][l] = build
             else:
                 cmd, env = langs.BUILDERS[l](ctx)
-                version = langs.version(l, ctx.repo)
+                version = langs.version(l, ctx.repo, cmd)
             ready[l] = (cmd, env)
             results['status'][l] = 'built'
             results['versions'][l] = version

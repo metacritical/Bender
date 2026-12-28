@@ -14,10 +14,12 @@ make bench ARGS="--deep --jobs 1 --out build/full-comparison"
 ```
 
 The AI-authored daily preset runs eight warm microbenchmarks with Bender
-Native, C, Rust, Julia, Go, SBCL, Zig and LuaJIT. `--deep` selects all 80
+Native, C, Rust, Julia, Go, SBCL, Chez Scheme, Zig and LuaJIT. `--deep` selects all 80
 workloads, 25 modes, five blocks and the Apple matrix companion. Explicit
 arms, suites and block counts override either preset. Use `--blocks 1` for
 a quick check. Use five blocks for `wpo_compare.py`.
+See the [Chez warm port](micro/upstream/chez/README.md) for its toolchain,
+output checks and `make test-chez-warm` smoke test.
 
 `--wpo` is a runner option. It requests bounds hoisting, nested-loop
 scalarization, direct calls, captured state, unboxed helpers, recursion and

@@ -9,6 +9,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
+from micro.panel import chez
 from . import takr
 
 
@@ -132,7 +133,7 @@ def prepare(case, arm, source, dest, env, builds):
         staged = dest / ('app.ss' if arm == 'chez' else 'app.sc')
         staged.write_text(select_dialect(original.read_text(encoding='utf-8'), dialect), encoding='utf-8')
         if arm == 'chez':
-            return [tool('chez', os.environ.get('CHEZ_BIN')), '--script', staged]
+            return [chez.executable(), '--script', staged]
         stalin = tool('stalin', os.environ.get('STALIN_BIN'))
         # Keep architecture/compiler selection with the installed toolchain;
         # the upstream 0.11 wrapper hard-codes obsolete target architectures.

@@ -409,7 +409,7 @@ generated bounds guards with WPO enabled and disabled.
 | Compiler bootstrap and compile-time comparison | `python3 -B bench/wpo_stage2.py --out FRESH_DIR` |
 
 Daily runs request three blocks across eight warm workloads for Bender
-Native, C, Rust, Julia, Go, SBCL, Zig and LuaJIT. Deep runs request five
+Native, C, Rust, Julia, Go, SBCL, Chez Scheme, Zig and LuaJIT. Deep runs request five
 blocks across the 80-case, 25-mode catalog. Keep unavailable cells visible
 and unscored. Natalie and ClojureNative share the ordinary language tables.
 Use `--blocks 1` for a quick check only. Use five accepted samples for the

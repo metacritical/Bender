@@ -59,7 +59,7 @@ class FullBench(unittest.TestCase):
             self.assertEqual(receipt, json.loads((root / 'out/results.json').read_text()))
 
     def test_daily_deep_and_wpo(self):
-        for flags, modes, cases, blocks in [([], 8, 8, 3), (['--deep'], 25, 80, 5)]:
+        for flags, modes, cases, blocks in [([], 9, 8, 3), (['--deep'], 25, 80, 5)]:
             with (tempfile.TemporaryDirectory() as tmp, patch.object(bench_all, 'run', return_value=0) as run,
                   patch('sys.argv', ['bench', '--out', tmp + '/result', '--wpo', *flags])):
                 self.assertEqual(bench_all.main(), 0)
@@ -68,11 +68,38 @@ class FullBench(unittest.TestCase):
                 self.assertEqual((len(opts.arms), len(entries), opts.blocks), (modes, modes * cases, blocks))
                 if not flags:
                     self.assertTrue(all(e['port'] for e in entries))
+                    self.assertEqual(opts.arms, ['bender-aot-native', 'c', 'rust', 'julia', 'go',
+                                                 'sbcl', 'chez', 'zig', 'luajit'])
         with patch.dict('os.environ', {'BENDER_WPO_PGO': '1', 'BENDER_WPO_DIRECT': '1'}):
             self.assertNotIn('BENDER_WPO_DIRECT', bench_all.compiler_env(False))
             env = bench_all.compiler_env(True)
             self.assertNotIn('BENDER_WPO_PGO', env)
             self.assertEqual(sum(k.startswith('BENDER_WPO_') for k in env), 7)
+
+    def test_chez_lookup_and_version_use_the_selected_executable(self):
+        langs = catalog.langs
+        ctx = langs.Ctx(catalog.ROOT, '/unused', lambda _msg: None)
+        paths = {'chezscheme': '/tools/chezscheme', 'custom-chez': '/tools/custom-chez',
+                 '/tools/custom-chez': '/tools/custom-chez'}
+        with (patch.dict('os.environ', {}, clear=True),
+              patch('shutil.which', side_effect=paths.get) as which,
+              tempfile.TemporaryDirectory() as tmp):
+            cmd, _ = langs.b_chez(ctx)
+            self.assertEqual(cmd[0], '/tools/chezscheme')
+            self.assertEqual([call.args[0] for call in which.call_args_list], ['chez', 'chezscheme'])
+            with patch.dict('os.environ', {'CHEZ_BIN': 'custom-chez'}):
+                cmd, _ = langs.b_chez(ctx)
+                self.assertEqual(cmd[0], '/tools/custom-chez')
+                root = Path(tmp)
+                (root / 'tak.sc').write_text('(display 7)\n')
+                self.assertEqual(suite.prepare('tak', 'chez', root, root, {}, []),
+                                 [cmd[0], '--script', root / 'app.ss'])
+            with patch('subprocess.run', return_value=SimpleNamespace(stdout='10.4.1\n', stderr='')) as run:
+                self.assertEqual(langs.version('chez', ctx.repo, cmd), '10.4.1')
+                run.assert_called_once_with([cmd[0], '--version'], capture_output=True, text=True)
+            with patch.dict('os.environ', {'CHEZ_BIN': 'missing-chez'}):
+                with self.assertRaisesRegex(langs.Skip, 'missing-chez unavailable'):
+                    langs.b_chez(ctx)
 
     def test_one_extended_table_preserves_suite_keys(self):
         arms = ['c', 'natalie', 'clojurenative']

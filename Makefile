@@ -769,13 +769,16 @@ valgrind: $(BENDER_TARGET)
 
 # Complete standard cross-language suites and detailed Markdown/CSV receipts.
 # `make bench ARGS="--list"` inventories ports without running workloads.
-.PHONY: bench bench-concurrency test-full-bench
+.PHONY: bench bench-concurrency test-full-bench test-chez-warm
 bench:
 	$(PYTHON) -B bench/bench_all.py $(ARGS)
 
 test-parallel-group: test-full-bench
 test-full-bench:
 	$(PYTHON) -B bench/test_full_bench.py
+
+test-chez-warm:
+	$(PYTHON) -B bench/test_chez_warm.py
 
 # Standalone concurrency comparison.
 BENCH_N ?= 1000000
