@@ -124,6 +124,31 @@ make bench-wpo-mutual ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/
 The second command also requires `cc`, SBCL and Chez Scheme. Run it
 alone. The extra outlining control requires ARM64 Clang.
 
+## Stage 1 FASTA qualification
+
+At `75c3bee90`, the AI-run macOS ARM64 comparison used the unchanged
+FASTA source at N=700,000. All 12 balanced blocks verified output against
+the pinned digest. Timings include process startup and output to a file;
+the build, warm-up and digest check are excluded.
+
+| Native off | WPO at `ba0a36129` | WPO at `75c3bee90` |
+|---:|---:|---:|
+| 911.69 ms | 1,083.18 ms | 834.15 ms |
+
+The revised WPO path won every block. Median paired elapsed time fell
+8.3% versus native off and 23.1% versus previous WPO. A separate N=1,000
+profile recorded 16,000 chained calls, zero continuation refusals and
+8,604 executor exits, down from 24,604 exits with previous WPO. The
+runtime now admits checked capture reads and numeric updates across
+native calls. The numeric executor uses exact integer remainder when
+possible and preserves negative zero. These are qualification results;
+the canonical Game scores stay unchanged.
+
+[Download timings and counters](../bench/results/stage1-state-75c3bee90.json).
+Reproduce with Python 3 and native builds of both revisions. In the
+candidate checkout, run `make bench-wpo-state ARGS="--reference ../bender-wpo --compare-codegen --out build/state-time"`
+with `ba0a36129` built in `../bender-wpo` and a fresh output directory.
+
 ## Stage 1 N-body qualification
 
 At `591194daf`, Stage 1 moved repeated numeric tag checks to the entry

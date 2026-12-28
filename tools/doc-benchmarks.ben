@@ -26,6 +26,7 @@
   [["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
    ["stage1-work-ec487bdaf.json" "bench/results/stage1-work-ec487bdaf.json"]
    ["stage1-nest-591194daf.json" "bench/results/stage1-nest-591194daf.json"]
+   ["stage1-state-75c3bee90.json" "bench/results/stage1-state-75c3bee90.json"]
    ["lru-ed25335e3.json" "bench/results/lru-ed25335e3.json"]
    ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
    ["matrix-ed25335e3.json" "bench/results/matrix-ed25335e3.json"]

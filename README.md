@@ -327,6 +327,11 @@ to **`13.136B`** instructions (`11.69×` C). Do not mix this 3-arm screen
 with the 18 December multi-language panel above.
 [Full report, retired-instruction table, and rerun commands](bench/results/native-hotpaths-67ab761df/README.md).
 
+**Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
+(N=700,000), WPO reduced paired elapsed time by 8.3% versus native
+without WPO and 23.1% versus the previous WPO build. See the
+[12-block comparison](docs/benchmarks.md#stage-1-fasta-qualification).
+
 **Stage 1 N-body:** In an AI-run ARM64 qualification at `591194daf`
 (500,000 steps, 12 blocks), native WPO reduced paired elapsed time by
 10.1%. Medians were 83.25 ms off, 74.74 ms on and 25.13 ms for C.

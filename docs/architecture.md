@@ -142,7 +142,7 @@ candidate independently. This table describes examples of admitted work.
 | `TVEC_BOUNDS` | Repeated bounds checks in a typed-vector loop | Guard the vector and the accessed range |
 | `NEST` | Repeated loads and numeric element checks in selected nested loops | Prove value stability for reuse, or tag stability for checked prefixes |
 | `DIRECT` | Generic dispatch for known calls | Check the live closure and call shape |
-| `STATE` | Repeated access to captured numeric state | Publish completed changes before an exit |
+| `STATE` | Numeric capture updates and native calls to closures with checked capture reads | Install the live closure before collection, validate its environment after collection and publish each completed update |
 | `UNBOXED` | Boxing across calls and intervening arithmetic | Keep recovery values and check every call |
 | `RECURSIVE` | VM dispatch in supported self-recursion; mutual groups require `MUTUAL=1` too | Preserve live closures, return continuations and polling |
 | `SCALAR` | Construction of small local arrays or tuples | Preserve local writes and exclude observable identity and escape |

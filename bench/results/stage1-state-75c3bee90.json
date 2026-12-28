@@ -1,0 +1,124 @@
+{
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "source": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+  "size": 700000,
+  "stdout_sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+  "builds": {
+    "off": {
+      "revision": "75c3bee900e88c6b33e12b507d43bc6694e589c0",
+      "compiler": "cdf1931b10e6cb479325a489080bdd61312d3b1b84bdee40c37a3eaea1b98b13",
+      "runtime": "7e35b8c9ac6f90ef8dbcbcb20b2849febc8613ec022c7d2b9f7ca444ac8f41cd",
+      "executor": "bf525cdf473fcf20ffeb0f3c583b58c3906cc64cc4143f65464f28693180b4bd",
+      "work": {
+        "interpreted_dispatches": 221784,
+        "interpreted_calls": 16185,
+        "chained_calls": 0,
+        "native_ops": 470343,
+        "native_entries": 16604,
+        "vm_exits": 16604,
+        "native_boundary_exits": 8005,
+        "continuation_refusals": 8000
+      }
+    },
+    "previous": {
+      "revision": "ba0a3612937205b7b017be2c201d68ed0d77e7e9",
+      "compiler": "21d43d35a64194d6fc3fce867cc86a13fd850d0a7f72269f6975130566054578",
+      "runtime": "810d9465bf1b929360b049565c43d589d91e9d74304528794b7e7694fe864b47",
+      "executor": "c047d3a5187dd0d4be28320feaf30ca9af818f5edc3462d42ae5d6db2565f8db",
+      "work": {
+        "interpreted_dispatches": 101799,
+        "interpreted_calls": 16186,
+        "chained_calls": 0,
+        "native_ops": 590343,
+        "native_entries": 32604,
+        "vm_exits": 24604,
+        "native_boundary_exits": 16005,
+        "continuation_refusals": 16000
+      }
+    },
+    "current": {
+      "revision": "75c3bee900e88c6b33e12b507d43bc6694e589c0",
+      "compiler": "cdf1931b10e6cb479325a489080bdd61312d3b1b84bdee40c37a3eaea1b98b13",
+      "runtime": "7e35b8c9ac6f90ef8dbcbcb20b2849febc8613ec022c7d2b9f7ca444ac8f41cd",
+      "executor": "8161b98b3ca4fe3e9facb9d76b1f325f776bfcfb67986d45c645a325e27f7a88",
+      "work": {
+        "interpreted_dispatches": 85799,
+        "interpreted_calls": 186,
+        "chained_calls": 16000,
+        "native_ops": 590343,
+        "native_entries": 24604,
+        "vm_exits": 8604,
+        "native_boundary_exits": 16005,
+        "continuation_refusals": 0
+      }
+    }
+  },
+  "blocks_ms": [
+    {
+      "off": 927.974666,
+      "previous": 1093.721209,
+      "current": 842.34375
+    },
+    {
+      "off": 913.422292,
+      "current": 847.561,
+      "previous": 1088.688125
+    },
+    {
+      "current": 840.456666,
+      "off": 914.091291,
+      "previous": 1091.853459
+    },
+    {
+      "current": 831.769208,
+      "previous": 1084.250167,
+      "off": 922.193458
+    },
+    {
+      "previous": 1090.019459,
+      "current": 836.527208,
+      "off": 910.22
+    },
+    {
+      "previous": 1078.672042,
+      "off": 907.392083,
+      "current": 848.265458
+    },
+    {
+      "off": 906.616792,
+      "previous": 1082.101916,
+      "current": 837.436042
+    },
+    {
+      "off": 898.87325,
+      "current": 824.810833,
+      "previous": 1090.295292
+    },
+    {
+      "current": 829.11725,
+      "off": 904.98675,
+      "previous": 1077.532167
+    },
+    {
+      "current": 831.459375,
+      "previous": 1080.701791,
+      "off": 915.958917
+    },
+    {
+      "previous": 1079.363,
+      "current": 829.7995,
+      "off": 905.758042
+    },
+    {
+      "previous": 1080.217125,
+      "off": 913.159084,
+      "current": 827.583917
+    }
+  ],
+  "same_executor_c": false,
+  "median_ms": {
+    "off": 911.6895420000001,
+    "previous": 1083.1760414999999,
+    "current": 834.1482080000001
+  }
+}
