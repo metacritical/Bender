@@ -4,10 +4,9 @@
 (import ./early-admit :as admission)
 (import ./early-c-pair :as pair)
 (import ./early-c-emit :as emitter)
+(import ./early-verify :as verifier)
 (import ../bytecode-types :as types)
 
-(def- numeric-operators {:add true :sub true :mul true :div true :lt true :eq true})
-(def- arithmetic {:add true :sub true :mul true :div true})
 (def- forwards {:bind true :read true :move true :phi true})
 
 (defn- checked [result]
@@ -19,7 +18,7 @@
   (def required (array/new-filled (length rows) false))
   (def work @[])
   (each row rows
-    (when (or (numeric-operators (row :op)) (= :return (row :op)))
+    (when (or (verifier/binary? (row :op)) (= :return (row :op)))
       (array/concat work (row :args))))
   (while (not (empty? work))
     (def id (array/pop work))
@@ -29,20 +28,25 @@
         (array/concat work ((rows id) :args)))))
   (def numbers @[])
   (def misses @[])
+  (def extra-misses @[])
   (each row rows
     (def op (row :op))
     (when (and (= :param op) (required (row :id)))
       (array/push numbers (row :index)))
-    (when (arithmetic op)
+    (when (verifier/arithmetic op)
       (def checks
         (case op
           :add [:dual-nan :nanbox32-nan-result]
           :mul [:dual-nan :nanbox32-nan-result]
           :div [:zero-divisor :nanbox32-nan-result]
           [:nanbox32-nan-result]))
-      (array/push misses {:value (row :id) :checks checks})))
-  {:arity arity :number-arguments (tuple #@numbers) :arithmetic (tuple #@misses)
-   :requires-output true :requires-argv (pos? arity)})
+      (array/push misses {:value (row :id) :checks checks}))
+    (def extra (cond (verifier/bitwise op) [:int32-operands]
+                     (emitter/comparison-nan-miss op) [:nan-operands]))
+    (when extra (array/push extra-misses {:value (row :id) :checks extra})))
+  (def contract {:arity arity :number-arguments (tuple #@numbers) :arithmetic (tuple #@misses)
+                 :requires-output true :requires-argv (pos? arity)})
+  (if (empty? extra-misses) contract (assoc contract :scalar (tuple #@extra-misses))))
 
 (defn- effects [original eliminated]
   (def native-effects (assoc types/pure-effects :may-suspend false :may-poll false))
@@ -51,7 +55,7 @@
   (def fallback
     (cond
       (pos? eliminated) (assoc native-effects :may-allocate true :may-gc true)
-      (some |(numeric-operators ($ :op)) (original :values))
+      (some |(verifier/binary? ($ :op)) (original :values))
       (assoc types/cold-effects :may-suspend true :may-poll true)
       native-effects))
   {:native native-effects :fallback fallback})

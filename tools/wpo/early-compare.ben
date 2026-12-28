@@ -2,8 +2,7 @@
 # code generation. A source anchor alone is not a recovery PC.
 (import ./cfg)
 (import ./ssa)
-
-(def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
+(import ./early-admit :as admission)
 
 (defn- need [ok reason]
   (unless ok (error reason)))
@@ -30,7 +29,7 @@
     # Still check its opcode, reachability and incoming slot version below.
     (def pc (if (and (= op :return) (= anchor (length (flow :rows))))
               (dec anchor) anchor))
-    (def opcode (get binary op))
+    (def opcode (admission/binary op))
     (cond
       (= op :param)
       (do

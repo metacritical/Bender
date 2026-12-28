@@ -4,6 +4,7 @@
 #include <math.h>
 #include <fenv.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef int Leaf(int32_t, const Bender *, Bender *);
 extern Leaf leaf_sub, leaf_join, leaf_pair;
@@ -12,7 +13,9 @@ extern const char source_predicate[];
 extern Leaf leaf_mixed;
 extern Leaf leaf_narrow, leaf_compute, leaf_nested;
 extern Leaf leaf_split;
+extern Leaf leaf_bitwise;
 extern const char source_split[];
+extern const char source_bitwise[];
 extern const char source_narrow[], source_compute[], source_nested[];
 extern const char source_mixed[];
 extern const char source_sub[], source_join[], source_pair[];
@@ -39,6 +42,63 @@ static void compare(Bender fn, Leaf *leaf, int argc, Bender *args) {
         assert(signbit(bender_unwrap_number(vm)) == signbit(bender_unwrap_number(out)));
 }
 
+static void compare_status(Bender fn, Leaf *leaf, int argc, Bender *args) {
+    assert(feclearexcept(FE_ALL_EXCEPT) == 0);
+    Bender out;
+    assert(leaf(argc, args, &out));
+    int status = fetestexcept(FE_ALL_EXCEPT);
+    assert(feclearexcept(FE_ALL_EXCEPT) == 0);
+    Bender expected = run_vm(fn, argc, args);
+    assert(fetestexcept(FE_ALL_EXCEPT) == status);
+    assert(bender_equals(expected, out));
+    if (bender_checktype(expected, BENDER_NUMBER))
+        assert(signbit(bender_unwrap_number(expected)) == signbit(bender_unwrap_number(out)));
+}
+
+static void status_preserving_miss(Leaf *leaf, int argc, Bender *args) {
+    Bender out = bender_wrap_integer(99);
+    assert(feclearexcept(FE_ALL_EXCEPT) == 0);
+    assert(feraiseexcept(FE_DIVBYZERO) == 0);
+    int status = fetestexcept(FE_ALL_EXCEPT);
+    assert(!leaf(argc, args, &out));
+    assert(fetestexcept(FE_ALL_EXCEPT) == status);
+    assert(bender_equals(out, bender_wrap_integer(99)));
+    assert(feclearexcept(FE_ALL_EXCEPT) == 0);
+}
+
+static void test_scalars(Bender predicate, Bender bitwise) {
+    const double cases[][2] = {
+        {-0.0, 0.0}, {-1.0, 1.0}, {-2147483648.0, 2147483647.0},
+        {2147483647.0, 2147483647.0}, {0x55555555, 0x33333333}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Bender args[] = {bender_wrap_true(), bender_wrap_number(cases[i][0]),
+                        bender_wrap_number(cases[i][1])};
+        compare_status(bitwise, leaf_bitwise, 3, args);
+        compare_status(predicate, leaf_predicate, 2, args + 1);
+        args[0] = bender_wrap_false();
+        compare_status(bitwise, leaf_bitwise, 3, args);
+    }
+    uint64_t signaling_bits = UINT64_C(0x7ff0000000000001);
+    double signaling;
+    memcpy(&signaling, &signaling_bits, sizeof signaling);
+    const double invalid[] = {NAN, signaling, INFINITY, -INFINITY,
+                              0.5, -0x1p-1022, -2147483649.0, 2147483648.0};
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+        Bender value = bender_wrap_number(invalid[i]);
+        Bender args[] = {bender_wrap_true(), value, bender_wrap_integer(7)};
+        status_preserving_miss(leaf_bitwise, 3, args);
+        if (i < 2) status_preserving_miss(leaf_predicate, 2, args + 1);
+        else compare_status(predicate, leaf_predicate, 2, args + 1);
+        args[1] = args[2];
+        args[2] = value;
+        status_preserving_miss(leaf_bitwise, 3, args);
+        if (i < 2) status_preserving_miss(leaf_predicate, 2, args + 1);
+        args[0] = bender_wrap_false();
+        compare_status(bitwise, leaf_bitwise, 3, args);
+    }
+}
+
 int main(void) {
     bender_init();
     BenderTable *env = bender_core_env(NULL);
@@ -52,6 +112,7 @@ int main(void) {
     Bender split = evaluate(env, source_split);
     Bender join = evaluate(env, source_join);
     Bender pair = evaluate(env, source_pair);
+    Bender bitwise = evaluate(env, source_bitwise);
     int original = fegetround();
     assert(original != -1);
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
@@ -61,6 +122,7 @@ int main(void) {
         compare(compute, leaf_compute, 3, in);
         in[0] = bender_wrap_boolean(0);
         compare(compute, leaf_compute, 3, in);
+        test_scalars(predicate, bitwise);
     }
     assert(fesetround(original) == 0);
     Bender args[] = {bender_wrap_number(-0.0), bender_wrap_number(0), bender_wrap_number(7)};
@@ -118,7 +180,7 @@ int main(void) {
     out = run_vm(sub, 2, args);
     assert(bender_equals(out, args[1]));
     assert(bender_equals(bender_table_get(receiver, calls), bender_wrap_integer(1)));
-    puts("SSA C: 430 native results matched VM; entry fallback dispatched once");
+    puts("SSA C: native results and scalar FP status matched VM; entry fallback dispatched once");
     bender_deinit();
     return 0;
 }

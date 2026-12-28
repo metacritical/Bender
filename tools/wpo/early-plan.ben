@@ -3,14 +3,16 @@
 
 (def- source-name "<early-plan>")
 (def- compiler
-  [:early-plan-v5 bender/version bender/build bender/config-bits
+  [:early-plan-v6 bender/version bender/build bender/config-bits
    (os/which) (os/arch) (os/compiler) source-name])
 
 # These standard bindings cover the admitted leaf language. Isolate the
 # compiler from ambient imports, redefinitions, and compile-time macros.
 # Standard let only rewrites lexical bindings and does not create gensyms.
 (def- standard-let (get-in root-env ['let :value]))
-(def- standard-operators {'+ + '- - '* * '/ / '< < '= = 'get get})
+(def- standard-operators
+  {'+ + '- - '* * '/ / '< < '= = '> > '<= <= '>= >= 'not= not=
+   'band band 'bor bor 'bxor bxor 'get get})
 
 (defn- fresh-env []
   (def base @{})

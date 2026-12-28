@@ -43,4 +43,40 @@
 (assert (deep= @[7] seen) "callback mutates exactly once")
 (assert (= :error ((bc/compile-form '(fn [] nonexistent-phase14-name) "bad.ben" :ssa) :mode))
         "compile failure preserved")
+
+(each [operator opcode inputs]
+  [['> 'gt [[-0.0 0.0] [math/inf 1] [math/nan 7] [:z :a]]]
+   ['<= 'lte [[-0.0 0.0] [math/-inf 1] [math/nan 7] [:z :a]]]
+   ['>= 'gte [[-0.0 0.0] [math/inf 1] [7 math/nan] [:z :a]]]
+   ['not= 'neq [[-0.0 0.0] [math/inf 1] [math/nan math/nan] [@[1] @[1]]]]
+   ['band 'band [[-2147483648 -1] [-0.0 0.0] [0x55555555 0x33333333]]]
+   ['bor 'bor [[-2147483648 2147483647] [-0.0 0.0] [0x55555555 0x33333333]]]
+   ['bxor 'bxor [[-1 2147483647] [-0.0 0.0] [0x55555555 0x33333333]]]]
+  (def selection (bc/compile-form ~(fn [x y] (,operator x y)) "scalar.ben" :ssa))
+  (assert (= :ssa (selection :mode)) (string/format "%q lowers: %q" opcode (selection :reason)))
+  (def lowered (bc/instantiate selection))
+  (def reference ((selection :reference)))
+  (assert (some |(= opcode ($ 0)) ((disasm lowered) :bytecode))
+          "the selected replacement executes the generic VM opcode")
+  (each input inputs
+    (def expected (apply reference input))
+    (def actual (apply lowered input))
+    (assert (= actual expected))
+    (when (number? expected)
+      (assert (= (string (buffer/push-float64 @"" :le expected))
+                 (string (buffer/push-float64 @"" :le actual)))))))
+
+(def bit-selection (bc/compile-form '(fn [x y] (band x y)) "scalar.ben" :ssa))
+(def bit-method (bc/instantiate bit-selection))
+(def bit-calls @[])
+(def bit-receiver @{:r& (fn [receiver value]
+                          (array/push bit-calls value)
+                          (yield receiver)
+                          :resumed)})
+(def bit-task (fiber/new (fn [] (bit-method 3 bit-receiver))))
+(assert (= bit-receiver (resume bit-task)))
+(assert (= :resumed (resume bit-task)))
+(assert (deep= @[3] bit-calls) "reverse overload dispatch executes once")
+(each invalid [0.5 2147483648 math/inf math/nan]
+  (assert-error "invalid rhs retains the generic VM range failure" (bit-method 1 invalid)))
 (end-suite)

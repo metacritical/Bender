@@ -3,7 +3,9 @@
 (import ./early-representation :as representation)
 
 (def- arithmetic {:add "+" :sub "-" :mul "*" :div "/"})
-(def- comparison {:lt "<" :eq "=="})
+(def- comparison {:lt "<" :eq "==" :gt ">" :lte "<=" :gte ">=" :neq "!="})
+(def- bitwise {:band "&" :bor "|" :bxor "^"})
+(def comparison-nan-miss {:gt true :lte true :gte true :neq true})
 (def- forwards {:bind true :read true :move true})
 (def- control {:branch true :jump true :return true})
 (def- graph-fields {:path true :source true :blocks true :values true})
@@ -63,7 +65,7 @@
       :return (need (= 1 (length args)) :return-value)
       (cond
         (forwards op) (need (= 1 (length args)) :external-read)
-        (or (control op) (arithmetic op) (comparison op)) nil
+        (or (control op) (verifier/binary? op)) nil
         (error :unsupported-value)))
     (array/push (bodies block) row))
   (need (all identity params) :parameter-slot)
@@ -82,7 +84,7 @@
         (cond
           (and required (= :param op) (required id)) :number
           (comparison op) :boolean
-          (arithmetic op) :number
+           (or (arithmetic op) (bitwise op)) :number
           (= :const op) (cond (boolean? (row :literal)) :boolean
                               (number? (row :literal)) :number)
           (forwards op) (proven (args 0))
@@ -113,7 +115,7 @@
   (each row rows
     (def op (row :op))
     (when (= :return op) (require-scalar ((row :args) 0)))
-    (when (or (arithmetic op) (comparison op))
+    (when (verifier/binary? op)
       (each id (row :args) (require-number id))))
   (while (not (empty? pending))
     (def row (rows (array/pop pending)))
@@ -121,7 +123,7 @@
     (cond
       (or (= :phi op) (forwards op)) (each id (row :args) (require-number id))
       (= :const op) (need (number? (row :literal)) :non-numeric)
-      (not (or (= :param op) (arithmetic op))) (error :non-numeric)))
+      (not (or (= :param op) (arithmetic op) (bitwise op))) (error :non-numeric)))
   numeric)
 
 (defn- variable [id] (string/format "v%d" id))
@@ -166,7 +168,7 @@
           (= :const op)
           (unless (function? (row :literal))
             [(if (number? (row :literal)) :number :boxed) (constant (row :literal))])
-          (arithmetic op) [:number (variable id)]
+           (or (arithmetic op) (bitwise op)) [:number (variable id)]
           (= :phi op) [(get choices id :boxed) (variable id)]))))
   refs)
 
@@ -188,14 +190,64 @@
 ``)
 
 (def- double-bits ``
-#include <string.h>
-
 static double ssa_double_bits(uint64_t bits) {
     double value;
     memcpy(&value, &bits, sizeof value);
     return value;
 }
 
+``)
+
+(def- read-double-bits ``
+static uint64_t ssa_number_bits(double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+#define SSA_IS_NAN_BITS(bits) \
+    (((bits) & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000))
+``)
+
+(def- status-neutral-entry ``
+static int ssa_is_number(Bender value) {
+#ifdef BENDER_NANBOX_64
+    /* Mirror bender_nanbox_isnumber without comparing a signaling NaN. */
+    uint64_t bits = bender_u64(value);
+    return !SSA_IS_NAN_BITS(bits) || ((bits >> 47) & 0xf) == BENDER_NUMBER;
+#else
+    return bender_checktype(value, BENDER_NUMBER);
+#endif
+}
+``)
+
+(def- int32-guard ``
+/* A rejected input must not execute a floating comparison or conversion:
+ * leave NaN and fractional-operand status flags to the original VM. */
+static int ssa_fits_int32(double value) {
+    uint64_t bits = ssa_number_bits(value);
+    uint64_t magnitude = bits & UINT64_C(0x7fffffffffffffff);
+    unsigned biased_exponent = (unsigned)(magnitude >> 52);
+    if (!magnitude) return 1;
+    if (biased_exponent < 1023 || biased_exponent > 1023 + 31) return 0;
+    unsigned exponent = biased_exponent - 1023;
+    /* At exponent 31, only exactly -2^31 fits. */
+    if (exponent == 31) return bits == UINT64_C(0xc1e0000000000000);
+    return !(magnitude & ((UINT64_C(1) << (52 - exponent)) - 1));
+}
+``)
+
+(def- nan-guard ``
+static int ssa_is_nan(double value) {
+    return SSA_IS_NAN_BITS(ssa_number_bits(value));
+}
+``)
+
+(def- strict-pragma ``
+#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))
+#pragma STDC FENV_ACCESS ON
+#pragma STDC FP_CONTRACT OFF
+#endif
 ``)
 
 (defn- emit-c [rows blocks order bodies params edges required refs scalars]
@@ -217,11 +269,19 @@ static double ssa_double_bits(uint64_t bits) {
   (each row rows
     (unless (forwards (row :op))
       (each arg (row :args) (put referenced (expr arg) true))))
+  (def with-nan-literal (some |(string/has-prefix? "ssa_double_bits(" $) (keys referenced)))
+  (def with-int32 (some |(bitwise ($ :op)) rows))
+  (def with-nan-miss (some |(comparison-nan-miss ($ :op)) rows))
+  (def strict-guards (or with-int32 with-nan-miss))
   (out header)
-  (when (some |(string/has-prefix? "ssa_double_bits(" $) (keys referenced))
-    (out double-bits))
+  (when (or with-nan-literal strict-guards) (out "#include <string.h>"))
+  (when with-nan-literal (out double-bits))
+  (when strict-guards (out read-double-bits))
+  (when (and strict-guards (some |(required $) params)) (out status-neutral-entry))
+  (when with-int32 (out int32-guard))
+  (when with-nan-miss (out nan-guard))
   (out "BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {")
-  (when (some |(arithmetic ($ :op)) rows)
+  (when (or strict-guards (some |(arithmetic ($ :op)) rows))
     (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
     (line "typedef double ssa_binary64;")
     (out "#else")
@@ -232,10 +292,12 @@ static double ssa_double_bits(uint64_t bits) {
   (when (empty? params) (line "(void)argv;"))
   (eachp [index id] params
     (when (required id)
-      (line "if (!bender_checktype(argv[" index "], BENDER_NUMBER)) return 0;")))
+      (if strict-guards
+        (line "if (!ssa_is_number(argv[" index "])) return 0;")
+        (line "if (!bender_checktype(argv[" index "], BENDER_NUMBER)) return 0;"))))
   (each row rows
     (def {:id id :op op} row)
-    (when (or (arithmetic op) (comparison op) (= :phi op))
+    (when (or (verifier/binary? op) (= :phi op))
       (line (case ((refs id) 0) :number "double " :boolean "int " "Bender ") (expr id) ";")))
   (each block order
     (unless (zero? block) (out "block_" block ":"))
@@ -257,10 +319,7 @@ static double ssa_double_bits(uint64_t bits) {
           (when (= :div op) (line "    if (right == 0.0) return 0;"))
           (line "    double rounded;")
           (line "    {")
-          (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
-          (out "#pragma STDC FENV_ACCESS ON")
-          (out "#pragma STDC FP_CONTRACT OFF")
-          (out "#endif")
+           (out strict-pragma)
           (line "        ssa_binary64 result = left " (arithmetic op) " right;")
           (line "        rounded = result;")
           (line "    }")
@@ -279,9 +338,23 @@ static double ssa_double_bits(uint64_t bits) {
           (line "    " (expr id) " = bender_unwrap_number(bender_wrap_number_safe(rounded));")
           (out "#endif")
           (line "}"))
-        (comparison op)
-        (line (expr id) " = " (numeric (args 0))
-              " " (comparison op) " " (numeric (args 1)) ";")
+         (or (bitwise op) (comparison-nan-miss op))
+         (do
+           (line "{")
+           (out strict-pragma)
+           (line "    double left = " (numeric (args 0)) ", right = " (numeric (args 1)) ";")
+           (if (bitwise op)
+             (line "    if (!ssa_fits_int32(left) || !ssa_fits_int32(right)) return 0;")
+             # Delegate NaN status to the precise original comparison opcode.
+             (line "    if (ssa_is_nan(left) || ssa_is_nan(right)) return 0;"))
+           (line "    ssa_binary64 x = left, y = right;")
+           (if (bitwise op)
+             (line "    " (expr id) " = (int32_t)x " (bitwise op) " (int32_t)y;")
+             (line "    " (expr id) " = x " (comparison op) " y;"))
+           (line "}"))
+         (comparison op)
+         (line (expr id) " = " (numeric (args 0))
+               " " (comparison op) " " (numeric (args 1)) ";")
         (= :branch op)
         (do
           (def condition (refs (args 0)))
@@ -298,7 +371,7 @@ static double ssa_double_bits(uint64_t bits) {
         (do
           (line "*out = " (boxed (refs (args 0))) ";")
           (line "return 1;")))
-      (when (and (or (arithmetic op) (comparison op) (= :phi op))
+      (when (and (or (verifier/binary? op) (= :phi op))
                  (not (referenced (expr id))))
         (line "(void)" (expr id) ";"))))
   (out "}")
@@ -311,6 +384,8 @@ static double ssa_double_bits(uint64_t bits) {
   ordinary Bender truthiness. Return 0 with no output store on any miss.
   Portable C ambiguity (division by zero and dual-NaN add/multiply) also
   falls back, as do arithmetic NaNs on 32-bit NaN-boxing builds.
+  The extended comparisons defer NaN operands to the VM; bitwise operations
+  require two exact int32 operands and defer type/range failures to the VM.
   Unknown operations, implicit transfers and allocations are refused.`
   [graph arity]
   (try

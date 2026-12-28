@@ -11,11 +11,16 @@
   {:any true :bottom true :number true :boolean true :nil true :string true
    :keyword true :function true :tuple true})
 
+(def arithmetic {:add true :sub true :mul true :div true})
+(def comparison {:lt true :eq true :gt true :lte true :gte true :neq true})
+(def bitwise {:band true :bor true :bxor true})
+
+(defn binary? [op] (or (arithmetic op) (comparison op) (bitwise op)))
+
 # [minimum maximum] SSA operand counts. Calls put the callee first; reads may
 # refer to a local definition or record an external read with no local operand.
 (def- arities
   {:param [0 0] :const [0 0] :capture [0 0]
-   :add [2 2] :sub [2 2] :mul [2 2] :div [2 2] :lt [2 2] :eq [2 2]
    :pair [2 2] :pair-get [1 1]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
@@ -141,7 +146,7 @@
     (require! (natural? block (- n 1)) :value-block)
     (require! (not (closed block)) :value-after-terminator)
     (def op (field value :op))
-    (def arity (and (keyword? op) (arities op)))
+    (def arity (and (keyword? op) (if (binary? op) [2 2] (arities op))))
     (require! arity :unknown-op)
     (def kind (field value :type))
     (require! (and (keyword? kind) (types kind)) :unknown-type)
@@ -198,12 +203,13 @@
     (do
       (def literal (field value :literal))
       (when (not (nil? literal)) (require! (type-fits? (type literal) kind) :semantic-type)))
-    (or (= op :add) (= op :sub) (= op :mul) (= op :div))
+    (or (arithmetic op) (bitwise op))
     # A non-numeric operand can dispatch to a method with an unknown result.
+    # A numeric bitwise operation can still throw if an operand is not int32.
     (require! (or (= kind :any)
                   (and (= kind :number) (= :number (arg-types 0) (arg-types 1))))
               :semantic-type)
-    (or (= op :lt) (= op :eq)) (require! (type-fits? :boolean kind) :semantic-type)
+    (comparison op) (require! (type-fits? :boolean kind) :semantic-type)
     (= op :pair) (require! (= :tuple kind) :semantic-type)
     (= op :pair-get) (require! (= :any kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)

@@ -24,8 +24,10 @@ typedef enum {
 
 typedef enum {
     SSA_PARAM, SSA_CONST, SSA_CAPTURE, SSA_ADD, SSA_SUB, SSA_MUL,
-    SSA_DIV, SSA_LT, SSA_EQ, SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN,
-    SSA_BIND, SSA_READ, SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET
+    SSA_DIV, SSA_BAND, SSA_BOR, SSA_BXOR,
+    SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
+    SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
+    SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET
 } SsaOp;
 
 typedef struct {
@@ -251,8 +253,15 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
         case BENDER_FUN_SUBTRACT: op = SSA_SUB; break;
         case BENDER_FUN_MULTIPLY: op = SSA_MUL; break;
         case BENDER_FUN_DIVIDE: op = SSA_DIV; break;
+        case BENDER_FUN_BAND: op = SSA_BAND; break;
+        case BENDER_FUN_BOR: op = SSA_BOR; break;
+        case BENDER_FUN_BXOR: op = SSA_BXOR; break;
         case BENDER_FUN_LT: op = SSA_LT; break;
         case BENDER_FUN_EQ: op = SSA_EQ; break;
+        case BENDER_FUN_GT: op = SSA_GT; break;
+        case BENDER_FUN_LTE: op = SSA_LTE; break;
+        case BENDER_FUN_GTE: op = SSA_GTE; break;
+        case BENDER_FUN_NEQ: op = SSA_NEQ; break;
         case BENDER_FUN_GET: case BENDER_FUN_IN: return ssa_pair_get(c, fn, args);
         default: return 0;
     }
@@ -260,7 +269,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     int32_t rhs = args[1].ssa_value;
     if (!lhs || !rhs) return 0;
     SsaType type = SSA_ANY;
-    if (op == SSA_LT || op == SSA_EQ) type = SSA_BOOLEAN;
+    if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
     else if (ssa_type(fn, lhs) == SSA_NUMBER && ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
     return ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
 }
@@ -418,7 +427,8 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple"
     };
     static const char *const ops[] = {
-        "param", "const", "capture", "add", "sub", "mul", "div", "lt", "eq",
+        "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
+        "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
