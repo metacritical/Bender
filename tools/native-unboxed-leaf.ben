@@ -34,9 +34,11 @@
   (def graph (cfg/build d))
   (decode/check (all identity (graph :reachable)) :unreachable-leaf-op)
   (def flow (ssa/analyze graph))
-  (def kinds ((typing/infer d graph flow argc) :types))
+  (def solved (typing/infer d graph flow argc))
+  (def kinds (solved :types))
   (def verified @[])
-  (eachp [pc row] rows
+  (each row (filter |((solved :executable) ($ :pc)) rows)
+    (def pc (row :pc))
     (def op (row :op))
     (def reads ((flow :uses) pc))
     (decode/check (deep= (map |($ :slot) reads) (row :uses)) :leaf-uses)
@@ -47,7 +49,9 @@
       (when (and copy (= kind :boolean)) (set predicate true))
       (decode/check (= kind (if (or (branches op) (and copy predicate)) :boolean :number))
                     :leaf-operand))
-    (array/push verified (assoc row :predicate predicate)))
+    (def edges ((solved :edges) pc))
+    (when (branches op) (decode/check (not (empty? edges)) :unresolved-branch))
+    (array/push verified (assoc row :predicate predicate :edges edges)))
   verified)
 
 (defn verify [d]
@@ -94,7 +98,7 @@ static inline int nx_wpo_finite(double x) {
   (def targets @{})
   (each row rows
     (when (or (= 'jmp (row :op)) (branches (row :op)))
-      (put targets (last (row :successors)) true)))
+      (put targets (last (row :edges)) true)))
   (out "/* AI-authored: shared checked numeric leaf. */")
   (out "NX_WPO_UNBOXED_NOINLINE static double " name "(" (string/join params ", ") ") {")
   (when (some |(or (binary ($ :op)) (immediate ($ :op))) rows)
@@ -120,6 +124,8 @@ static inline int nx_wpo_finite(double x) {
       (row :predicate)
       (out "  pred" (string dst) " = "
            (case op 'ldt "1" 'ldf "0" (string "pred" lhs)) ";")
+      (and (branches op) (= 1 (length (row :edges))))
+      (out "  goto leaf_" (string (first (row :edges))) "; /* proven branch */")
       (branches op)
       (out "  if (" (if (= op 'jmpno) "!" "") "pred" (string lhs)
            ") goto leaf_" (string (last (row :successors))) ";")

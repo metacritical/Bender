@@ -36,4 +36,39 @@
 (assert code)
 (assert (some |(and (= 'movn ($ :op)) ($ :predicate)) code))
 (assert (some |(and (= 'ldf ($ :op)) ($ :predicate)) code))
+(defn solve [f]
+  (def body (disasm f))
+  (def graph (cfg/build body))
+  (typing/infer body graph (ssa/analyze graph)))
+
+# A signed immediate determines the only feasible predecessor of the join.
+(def selected (asm '{:arity 1 :bytecode
+  [(ldi 1 3) (addim 1 1 -5) (ltim 2 1 0) (jmpno 2 3)
+   (movn 3 0) (jmp 2) (ldf 3) (addim 3 3 1) (ret 3)]}))
+(assert (= 43 (selected 42)))
+(assert (deep= [true true true true true true false true true]
+               ((solve selected) :executable)))
+(assert (leaf/verify (disasm selected)) "infeasible Boolean cannot poison a numeric join")
+(def selected-rows (leaf/verify (disasm selected)))
+(assert (not (some |(= 6 ($ :pc)) selected-rows)) "infeasible original PC omitted")
+(assert (deep= [4] (get-in selected-rows [3 :edges])))
+# A branch can have just one feasible edge even if both destinations
+# are executable: the join also has an incoming edge from the live arm.
+(def shared (asm '{:arity 1 :bytecode
+  [(ldt 1) (jmpno 1 2) (addim 0 0 1) (ret 0)]}))
+(assert (= 10 (shared 9)))
+(assert (all identity ((solve shared) :executable)))
+(assert (deep= [2] (get-in (solve shared) [:edges 1])))
+(def flipped (asm '{:arity 0 :bytecode
+  [(ldi 0 0) (jmpif 0 3) (ldf 1) (ret 1) (ldt 1) (ret 1)]}))
+(assert (flipped))
+(assert (deep= [true true false false true true] ((solve flipped) :executable))
+        "zero is truthy")
+# The initial visit takes only the loop body. A widening backedge must
+# schedule the exit even if the comparison was initially constant.
+(def bounded (asm '{:arity 0 :bytecode
+  [(ldi 0 0) (ltim 1 0 3) (jmpno 1 3) (addim 0 0 1) (jmp -3) (ret 0)]}))
+(assert (= 3 (bounded)))
+(assert (all identity ((solve bounded) :executable)))
+(assert (all identity ((solve either) :executable)) "unknown arguments retain both arms")
 (end-suite)

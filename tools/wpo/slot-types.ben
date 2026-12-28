@@ -8,23 +8,48 @@
                     neq true neqim true gte true lte true})
 (def- number {:type :number})
 (def- boolean {:type :boolean})
+(def- ranges '{add :add addd :add addim :add sub :sub subd :sub subim :sub
+               mul :mul muld :mul mulim :mul lt :lt ltim :lt gt :gt gtim :gt
+               eq :eq eqim :eq})
+
+(defn- integer-range [n]
+  # The compact domain deliberately forgets the sign of zero. Never use
+  # an interval singleton as a replacement literal or a bitwise proof.
+  {:type :number :range [n n]})
+
+(defn- binary-result [row args]
+  (def op (row :op))
+  (cond
+    (some |(= :bottom ($ :type)) args) facts/bottom
+    (not (all |(= :number ($ :type)) args)) (if (comparisons op) boolean facts/top)
+    (ranges op)
+    (let [a (args 0)
+          b (if (= 1 (length args)) (integer-range ((row :args) 2)) (args 1))
+          kind (ranges op)]
+      (if (= kind :gt) (facts/transfer {:op :lt} [b a])
+          (facts/transfer {:op kind} [a b])))
+    (comparisons op) boolean
+    number))
 
 (defn- result [d row args]
   (def op (row :op))
   (cond
     (or (= op 'movf) (= op 'movn)) (first args)
     (= op 'ldn) {:type :nil}
-    (or (= op 'ldt) (= op 'ldf)) boolean
-    (= op 'ldi) number
+    (or (= op 'ldt) (= op 'ldf)) {:type :boolean :constant true :literal (= op 'ldt)}
+    (= op 'ldi) (integer-range ((row :args) 1))
     (= op 'ldc) (if (number? ((d :constants) ((row :args) 1))) number facts/top)
     (or (= op 'clo) (= op 'lds)) {:type :function}
-    (comparisons op) boolean
-    (arithmetic op)
-    (cond
-      (some |(= :bottom ($ :type)) args) facts/bottom
-      (all |(= :number ($ :type)) args) number
-      facts/top)
+    (or (comparisons op) (arithmetic op)) (binary-result row args)
     facts/top))
+
+(defn- successors [row args]
+  (def edges (row :successors))
+  (def op (row :op))
+  # Original-PC CFG orders fallthrough before the taken edge.
+  (if (and (= 2 (length edges)) (or (= op 'jmpno) (= op 'jmpif)))
+    (map |(edges (if (= op 'jmpno) $ (- 1 $))) (facts/branch-edges (args 0)))
+    edges))
 
 (defn infer
   `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
@@ -39,41 +64,77 @@
   (def records (flow :values))
   (def types (array/new-filled (length records) facts/bottom))
   (def writers (array/new-filled (length rows) nil))
-  (def pending (array/new-filled (length records) true))
+  (def pending (array/new-filled (length rows) false))
+  (def executable (array/new-filled (length rows) false))
+  (def incoming (array/new-filled (length rows) nil))
   (def queue @[])
   (each value records
-    (array/push queue (value :id))
-    (when (= :def (value :kind))
-      (def pc (value :pc))
-      (unless (writers pc) (put writers pc @[]))
-      (array/push (writers pc) (value :id))))
-  (defn enqueue [id]
-    (unless (pending id)
-      (put pending id true)
-      (array/push queue id)))
+    (if (= :entry (value :kind))
+      (put types (value :id) (if (< (value :slot) guarded) number facts/top))
+      (do
+        (def pc (value :pc))
+        (unless (writers pc) (put writers pc @[]))
+        (array/push (writers pc) (value :id)))))
+  (defn enqueue [pc]
+    (when (and (executable pc) (not (pending pc)))
+      (put pending pc true)
+      (array/push queue pc)))
+  (defn activate [pred pc]
+    (unless (incoming pc) (put incoming pc @{}))
+    (unless ((incoming pc) pred)
+      (put (incoming pc) pred true)
+      (put executable pc true)
+      (enqueue pc)))
+  (activate :entry 0)
   (var cursor 0)
   (var fuel 1048576)
-  (while (< cursor (length queue))
-    (def id (queue cursor))
-    (++ cursor)
-    (put pending id false)
-    (def value (records id))
-    (def pc (value :pc))
-    (def reads (if pc ((flow :uses) pc) []))
-    (-= fuel (+ 1 (length reads) (length (get value :inputs [])) (length (value :users))))
-    (when (neg? fuel) (error :slot-type-budget))
-    (def inferred
-      (case (value :kind)
-        :entry (if (< (value :slot) guarded) number facts/top)
-        :phi (reduce facts/join facts/bottom (map |(types ($ :value)) (value :inputs)))
-        :def (result d (rows pc) (map |(types ($ :value)) reads))
-        facts/top))
+  (var visits (graph :slotcount))
+  (defn update-fact [value inferred]
+    (++ visits)
+    (def id (value :id))
     (def joined (facts/join (types id) inferred))
     (unless (deep= joined (types id))
       (put types id joined)
+      (-= fuel (length (value :users)))
       (each user (value :users)
         (case (user :kind)
-          :use (each writer (or (writers (user :pc)) []) (enqueue writer))
-          :phi (enqueue (user :value))
+          :use (enqueue (user :pc))
+          :phi (enqueue ((records (user :value)) :pc))
           nil))))
-  {:types (tuple #@types) :visits cursor :guarded guarded})
+  (while (< cursor (length queue))
+    (def pc (queue cursor))
+    (++ cursor)
+    (put pending pc false)
+    (def ids (or (writers pc) []))
+    (def reads ((flow :uses) pc))
+    (-= fuel (+ 1 (length reads) (length ids)))
+    (when (neg? fuel) (error :slot-type-budget))
+    # A newly executable edge can widen a phi even if its source value
+    # hasn't changed. Resolve phis before reading this instruction's uses.
+    (each id ids
+      (def value (records id))
+      (when (= :phi (value :kind))
+        (-= fuel (length (value :inputs)))
+        (when (neg? fuel) (error :slot-type-budget))
+        (var joined facts/bottom)
+        (each input (value :inputs)
+          (when ((incoming pc) (input :pred))
+            (set joined (facts/join joined (types (input :value))))))
+        (update-fact value joined)))
+    (def args (map |(types ($ :value)) reads))
+    (each id ids
+      (def value (records id))
+      (case (value :kind)
+        :def (update-fact value (result d (rows pc) args))
+        :may-def (update-fact value facts/top)
+        nil))
+    (each target (successors (rows pc) args) (activate pc target)))
+  # Preserve actual edges: a dead arm may target a block still reached
+  # from another predecessor. The block bitmap alone cannot answer that.
+  (def edges
+    (map (fn [row]
+           (tuple #@(filter |(and (incoming $) ((incoming $) (row :pc)))
+                            (row :successors))))
+         rows))
+  {:types (tuple #@types) :visits visits :guarded guarded
+   :executable (tuple #@executable) :edges (tuple #@edges)})

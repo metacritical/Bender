@@ -64,7 +64,8 @@
     (try (do
            (def graph (cfg/build d))
            (def flow (ssa/analyze graph))
-           [graph flow ((typing/infer d graph flow) :types)])
+           (def solved (typing/infer d graph flow))
+           [(assoc graph :reachable (solved :executable)) flow (solved :types)])
       ([why] {:refused why})))
   (if (indexed? proof)
     (do

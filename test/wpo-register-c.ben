@@ -8,7 +8,12 @@
 (line "#define NX_WPO_UNBOXED_NOINLINE __attribute__((noinline))")
 (line (product :c))
 (line leaf/finite-guard)
+(def selected (asm '{:arity 1 :bytecode
+  [(ldi 1 3) (addim 1 1 -5) (ltim 2 1 0) (jmpno 2 3)
+   (movn 3 0) (jmp 2) (ldf 3) (addim 3 3 1) (ret 3)]}))
+(assert (= 43 (selected 42)))
 (each [name f] [["native_product" (fn [x y] (* x y))]
+                ["native_selected" selected]
                 ["native_subtract" (fn [x y] (- (* x y) 1))]]
   (def d (disasm f))
   (def rows (leaf/verify d))

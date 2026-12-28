@@ -52,6 +52,11 @@
 (def dead-d (disasm (asm {:arity 1 :slotcount 1 :bytecode '[(jmp 2) (addim 0 0 1) (ret 0)]})))
 (assert (= 'addim (get-in dead-d [:bytecode 1 0])) "dead original op survives")
 (assert (deep= [nil @[]] (collect dead-d)))
+(def infeasible (asm '{:arity 1 :bytecode
+  [(ldi 1 4) (mulim 1 1 -3) (gtim 2 1 0) (jmpno 2 2) (addim 0 0 1) (ret 0)]}))
+(assert (= :opaque (infeasible :opaque)))
+(assert (deep= [nil @[]] (collect (disasm infeasible)))
+        "a proven dead generic dispatch must not trigger a note")
 (defn captured [x] [((fn [] x)) (+ x 1)])
 (assert (deep= [:captured-frame @[]] (collect (disasm captured))))
 (def untrusted (merge inc-d {:bytecode (array/slice (inc-d :bytecode))}))
