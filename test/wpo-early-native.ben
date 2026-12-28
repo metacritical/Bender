@@ -11,6 +11,7 @@
 
 (each [name source eliminated]
   [["sub" "(fn [x y] (- x y))" 0]
+   ["loop" "(fn [n x] (var i 0) (var s 0) (while (< i n) (set s (+ s (/ x 3))) (set i (+ i 1))) s)" 0]
    ["predicate" "(fn [x y] (if (> x y) (>= x y) (if (<= x y) (not= x y) false)))" 0]
    ["mixed" "(fn [flag x y] (if flag (+ x y) (< x y)))" 0]
    ["join" "(fn [flag x y] (if flag x y))" 0]

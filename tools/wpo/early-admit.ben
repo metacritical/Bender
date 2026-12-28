@@ -1,5 +1,6 @@
 # AI-authored admission for replacing a compiler-captured leaf.
 (import ./early-verify :as verifier)
+(import ./early-loop-proof :as loop-proof)
 (import ./cfg)
 (import ../bytecode-types :as types)
 
@@ -28,14 +29,15 @@
 (defn- need [condition reason]
   (unless condition (error reason)))
 
-(defn- plain? [x]
-  (or (struct? x) (and (table? x) (nil? (table/getproto x)))))
+(defn- plain? [x &opt cyclic]
+  (cond (struct? x) (or (not cyclic) (nil? (struct/getproto x)))
+        (table? x) (nil? (table/getproto x))))
 
 (defn- coordinate? [n]
   (or (= n -1) (types/natural? n 2147483647)))
 
-(defn- check-reference [graph reference guarded]
-  (need (plain? reference) :reference-shape)
+(defn- check-reference [graph reference guarded cyclic]
+  (need (plain? reference cyclic) :reference-shape)
   (need (all reference-fields (keys reference)) :reference-metadata)
   (types/identity reference)
   # The tag could change how an otherwise matching body is compiled as a callee.
@@ -58,8 +60,9 @@
     (need (or (scaffold op) (vm-control op) (generic-opcodes op)
               (and guarded (immediate op))) :unsupported-opcode)
     (when (= op 'retn) (need (= 4 (row :word)) :raw-symbolic-mismatch))
-    (each successor (row :successors)
-      (need (> successor pc) :poll))
+    (unless cyclic
+      (each successor (row :successors)
+        (need (> successor pc) :poll)))
     (when (index-of op ['jmpif 'jmpno])
       (need (= 2 (length (row :successors))) :branch-target)))
   flow)
@@ -79,27 +82,32 @@
 (defn- source-site? [row line column]
   (and (= (row :line) line) (= (row :column) column)))
 
-(defn- check-layout [graph checked reference]
+(defn- check-layout [graph checked reference cyclic]
   (def blocks (graph :blocks))
   (def rows (graph :values))
   (def arity (reference :arity))
   (def last-pc (length (reference :bytecode)))
-  (need (and (not (empty? (graph :path))) (all graph-fields (keys graph))) :graph-metadata)
+  (need (and (not (empty? (graph :path)))
+             (all |(or (graph-fields $) (and cyclic (= :loops $))) (keys graph))) :graph-metadata)
   (def grouped (array/new (length blocks)))
   (each block blocks
-    (need (and (plain? block) (all block-fields (keys block))) :block-metadata)
-    # In compiler captures, every successor is allocated after its predecessor.
-    (each succ (block :succ) (need (> succ (block :id)) :cycle))
+    (need (and (plain? block cyclic) (all block-fields (keys block))) :block-metadata)
+    # The existing acyclic matcher requires successor IDs in emission order.
+    (unless cyclic
+      (each succ (block :succ) (need (> succ (block :id)) :cycle)))
     (array/push grouped @[]))
   (def declarations @{})
   (var param-count 0)
   (eachp [id row] rows
     (def op (row :op))
     (def args (row :args))
-    (def allowed (get extra-fields op {}))
+    (def allowed (if cyclic
+                   (case op :move {:name true :binding true} :phi {:preds true :binding true}
+                     (get extra-fields op {}))
+                   (get extra-fields op {})))
     (when (index-of op [:capture :closure]) (error :capture))
-    (need (or (extra-fields op) (terminal op) (binary op)) :unsupported-value)
-    (need (and (plain? row) (all |(or (row-fields $) (allowed $)) (keys row))) :row-metadata)
+    (need (or (extra-fields op) (terminal op) (binary op) (and cyclic (= :move op))) :unsupported-value)
+    (need (and (plain? row cyclic) (all |(or (row-fields $) (allowed $)) (keys row))) :row-metadata)
     (need (<= (row :pc) last-pc) :anchor)
     (case op
       :param
@@ -109,10 +117,22 @@
           (++ param-count))
       :bind (check-binding row declarations)
       :read
-      (do (need (= 1 (length args)) :external-read)
-          (def binding (row :binding))
+      (do
+        (need (= 1 (length args)) :external-read)
+        (def binding (row :binding))
+        (if cyclic
+          (need (and (declarations binding) (= binding ((rows (args 0)) :binding))
+                     (= (row :name) ((rows (declarations binding)) :name))) :binding)
           (need (and (not (nil? binding)) (= (args 0) (declarations binding))
-                     (= (row :name) ((rows (args 0)) :name))) :binding))
+                     (= (row :name) ((rows (args 0)) :name))) :binding)))
+      :move
+      (let [declaration (declarations (row :binding))]
+        (need (and declaration (= :bind ((rows declaration) :op))
+                   (= (row :name) ((rows declaration) :name))) :binding))
+      :phi
+      (when (and cyclic (not (nil? (row :binding))))
+        (def binding (row :binding))
+        (need (and (declarations binding) (all |(= binding ((rows $) :binding)) args)) :binding))
       :const
       (let [literal (row :literal)]
         (if (function? literal)
@@ -324,15 +344,26 @@
                  (indexed? definitions) (<= 1 (length definitions) 256)) :graph-budget)
       (def checked (verifier/verify graph))
       (need (checked :ok) (checked :reason))
-      (def flow (check-reference graph reference guarded))
-      (def grouped (check-layout graph checked reference))
-      (match-paths graph reference grouped flow))
+      (def cyclic (and guarded (loop-proof/cyclic? blocks)))
+      (when cyclic (need (plain? graph true) :graph-shape))
+      (def flow (check-reference graph reference guarded cyclic))
+      (def grouped (check-layout graph checked reference cyclic))
+      (if cyclic
+        (loop-proof/match-cfg graph reference grouped flow
+          {:binary binary :immediate immediate :scaffold scaffold
+           :literal-token literal-token :check-source check-source})
+        (match-paths graph reference grouped flow)))
     ([reason] {:ok false :reason (if (keyword? reason) reason :admission-input)})))
 
 (defn check [graph reference] (qualify graph reference false))
 
 (defn check-guarded
   `Only for numeric C entry with the original bytecode as fallback. An
-  immediate must match its exact captured operand on every incoming path.`
+   immediate must match its exact captured operand on every incoming path.
+   Pair the graph and disassembly from the same compile. On success :pcs
+   maps matched SSA row IDs to sorted tuples of original VM PCs. Cyclic
+   success also returns :polls, an immutable map of SSA [from to] edges to
+   original VM transfer PCs. The consumer must preserve those polls and
+   independently prove its guards, representation and recovery protocol.`
   [graph reference]
   (qualify graph reference true))

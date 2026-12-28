@@ -64,8 +64,11 @@ BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const 
         subopts.hint = dest;
         BenderSlot ret = benderc_value(subopts, argv[1]);
         benderc_copy(opts.compiler, dest, ret);
+        if (opts.compiler->ssa_sink)
+            ret.ssa_value = benderc_ssa_write(opts.compiler, dest.ssa_value, ret.ssa_value);
         return ret;
     } else if (bender_checktype(argv[0], BENDER_TUPLE)) {
+        if (opts.compiler->ssa_sink) benderc_ssa_refuse(opts.compiler, "special-form");
         /* Set a field (setf behavior) - (set (tab :key) 2) */
         const Bender *tup = bender_unwrap_tuple(argv[0]);
         /* Tuple must have 2 elements */
@@ -213,8 +216,10 @@ SlotHeadPair *dohead_destructure(BenderCompiler *c, SlotHeadPair *into, BenderFo
 /* Def or var a symbol in a local scope */
 static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, BenderSlot ret, uint32_t def_flags) {
     int32_t ssa_value = 0, ssa_binding = 0;
-    if (c->ssa_sink && !(flags & BENDER_SLOT_MUTABLE))
+    if (c->ssa_sink) {
         ssa_value = benderc_ssa_name(c, head, -1, ret.ssa_value, &ssa_binding);
+        if (flags & BENDER_SLOT_MUTABLE) benderc_ssa_local(c, ssa_value);
+    }
     int isUnnamedRegister = !(ret.flags & BENDER_SLOT_NAMED) &&
                             ret.index > 0 &&
                             ret.envindex >= 0;
@@ -393,6 +398,10 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     BenderTable *attr_table = handleattr(c, "var", argn, argv);
     if (c->result.status == BENDER_COMPILE_ERROR) {
         return benderc_cslot(bender_wrap_nil());
+    }
+    if (c->ssa_sink) {
+        if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "special-form");
+        else if (!bender_checktype(argv[0], BENDER_SYMBOL)) benderc_ssa_refuse(c, "destructuring");
     }
     check_metadata_lint(c, attr_table);
     SlotHeadPair *into = NULL;

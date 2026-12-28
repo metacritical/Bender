@@ -59,21 +59,39 @@ BENDERC_PRIVATE void benderc_wpo_record(BenderCompiler *c, SymPair *pair, Bender
 BENDERC_PRIVATE void benderc_ssa_init(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_leave(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def);
 BENDERC_PRIVATE void benderc_ssa_publish(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason);
+BENDERC_PRIVATE void benderc_ssa_mutable_capture(BenderCompiler *c, int32_t owner);
 BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name);
 BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
                                        int32_t initializer, int32_t *binding);
 BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable);
+BENDERC_PRIVATE void benderc_ssa_local(BenderCompiler *c, int32_t declaration);
+BENDERC_PRIVATE int32_t benderc_ssa_write_target(BenderCompiler *c, const SymPair *pair, int32_t owner);
+BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration, int32_t value);
+BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot);
 BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child);
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value);
-BENDERC_PRIVATE int32_t benderc_ssa_branch(BenderCompiler *c, int32_t value, uint8_t false_jump);
-BENDERC_PRIVATE int32_t benderc_ssa_else(BenderCompiler *c, int32_t right_block);
-BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, int32_t left_block, int32_t left, int32_t right);
+typedef struct {
+    int32_t *versions;
+    int32_t locals, left_end, right;
+} BenderSsaIf;
+
+typedef struct {
+    int32_t preheader, header, first_phi, locals, index;
+} BenderSsaWhile;
+
+BENDERC_PRIVATE void benderc_ssa_if(BenderCompiler *c, BenderSsaIf *flow, int32_t value, uint8_t false_jump);
+BENDERC_PRIVATE void benderc_ssa_else(BenderCompiler *c, BenderSsaIf *flow);
+BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, BenderSsaIf *flow, int32_t left, int32_t right);
+BENDERC_PRIVATE BenderSsaWhile benderc_ssa_while(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow, int32_t value, uint8_t false_jump);
+BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhile *flow);
 
 /* Special forms, referenced by the table in specials_table.c. */
 BENDERC_PRIVATE BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv);

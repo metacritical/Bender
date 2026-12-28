@@ -335,6 +335,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/gc_young_alloc.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
+					src/core/compile_ssa_internal.h \
 					src/core/bytecode_internal.h \
 					src/core/bytecode_capture_model.h \
 					src/core/emit.h \
@@ -390,6 +391,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/compile_funcdef.c \
 				   src/core/compile_numeric.c \
 				   src/core/compile_ssa.c \
+				   src/core/compile_ssa_flow.c \
 				   src/core/compile_selftail.c \
 				   src/core/compile_value.c \
 				   src/core/corelib.c \

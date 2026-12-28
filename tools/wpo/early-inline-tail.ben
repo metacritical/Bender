@@ -70,7 +70,8 @@
 (defn check
   `Pair caller and child SSA with the reference definitions from the same
   compile. Only a standalone, argument-forwarding tail call of its own fresh
-  closure is eligible. The child has no effects or FP work before a miss.`
+  closure is eligible. Arithmetic and loops require deferred polls and
+  transactional FP recovery at the flattened entry.`
   [batch reference]
   (try
     (do
@@ -80,15 +81,31 @@
       (def child (batch 2))
       (def callee ((reference :defs) 0))
       (need (and (> (length (child :blocks)) 1)
-                 (empty? (callee :constants))
-                 (not (some |(verifier/binary? ($ :op)) (child :values)))) :inline-leaf)
+                 (empty? (callee :constants))) :inline-leaf)
       (def verified (admission/check-guarded child callee))
       (need (verified :ok) (verified :reason))
       (def [call closures] (caller-shape caller reference callee))
-      (inliner/flatten-tail caller child call closures))
+      (def flat (inliner/flatten-tail caller child call closures))
+      (need (flat :ok) (flat :reason))
+      (if (or (verified :polls) (some |(verifier/binary? ($ :op)) (child :values)))
+        (do
+          (def blocks @{})
+          (each row ((flat :graph) :values)
+            (when-let [id (row :inline-id)]
+              (def original ((child :values) id))
+              (def source (original :block))
+              (need (= (row :block) (get blocks source (row :block))) :inline-split)
+              (put blocks source (row :block))))
+          (def polls @{})
+          (eachp [edge pc] (get verified :polls {})
+            (def mapped (tuple #@(map blocks edge)))
+            (need (all identity mapped) :inline-poll)
+            (put polls mapped pc))
+          (assoc flat :polls (table/to-struct polls)))
+        flat))
     ([reason] {:ok false :reason (if (keyword? reason) reason :inline-admission)})))
 
-(defn- c-definition [name reference]
+(defn c-definition [name reference]
   (string
     "static const uint32_t " name "_words[] = {"
     (string/join (map |(string/format "UINT32_C(0x%08x)" $) (reference :bytecode-words)) ", ")

@@ -1,0 +1,210 @@
+# AI-authored pairing of semantic blocks with original VM instruction spans.
+(import ../bytecode-types :as types)
+
+(def need types/require!)
+
+(defn cyclic? [blocks &opt omitted]
+  (default omitted {})
+  (def incoming (array/new-filled (length blocks) 0))
+  (each block blocks
+    (each succ (block :succ)
+      (unless (omitted [(block :id) succ])
+        (put incoming succ (inc (incoming succ))))))
+  (def ready @[])
+  (eachp [id degree] incoming
+    (when (zero? degree) (array/push ready id)))
+  (var cursor 0)
+  (while (< cursor (length ready))
+    (def block (ready cursor))
+    (each succ ((blocks block) :succ)
+      (unless (omitted [block succ])
+        (put incoming succ (dec (incoming succ)))
+        (when (zero? (incoming succ)) (array/push ready succ))))
+    (++ cursor))
+  (not= cursor (length blocks)))
+
+(defn phi-input [phi pred]
+  (def index (index-of pred (phi :preds)))
+  (need index :phi-edge)
+  ((phi :args) index))
+
+(defn- reaches? [blocks start target avoid]
+  (def seen @{})
+  (def work @[start])
+  (while (and (not (seen target)) (not (empty? work)))
+    (def id (array/pop work))
+    (unless (or (seen id) (avoid id))
+      (put seen id true)
+      (array/concat work ((blocks id) :succ))))
+  (seen target))
+
+(defn- check-loops [graph polls grouped]
+  # Optional source-loop records must agree with the proof; they never
+  # supply a block entry, a phi input, a branch direction, or a poll.
+  (when (has-key? graph :loops)
+    (def records (graph :loops))
+    (def blocks (graph :blocks))
+    (def seen @{})
+    (need (and (indexed? records) (= (length records) (length polls))) :loop-metadata)
+    (each record records
+      (need (or (and (struct? record) (nil? (struct/getproto record)))
+                (and (table? record) (nil? (table/getproto record)))) :loop-metadata)
+      (need (and (= 5 (length record))
+                 (all |(types/natural? (record $) (dec (length blocks)))
+                      [:preheader :header :body :latch :exit])) :loop-metadata)
+      (def {:preheader pre :header header :body body :latch latch :exit exit} record)
+      (def edge [latch header])
+      (def arms ((blocks header) :succ))
+      (def incoming (filter |(index-of header ($ :succ)) blocks))
+      (need (and (polls edge) (not (seen edge)) (not= pre latch)
+                 (= 2 (length incoming))
+                 (= [header] (tuple #@((blocks pre) :succ)))
+                 (= [header] (tuple #@((blocks latch) :succ)))
+                 (not (polls [pre header]))
+                 (= 2 (length arms)) (index-of body arms) (index-of exit arms)
+                 (not= body exit) (not= body header) (not= exit header)
+                 (not= latch exit) (not= pre body) (not= pre exit)
+                 (= :jump ((last (grouped pre)) :op))
+                 (= :jump ((last (grouped latch)) :op))
+                 (not (reaches? blocks 0 body (struct header true)))
+                 (reaches? blocks body latch (struct header true exit true))
+                 (not (reaches? blocks exit latch (struct header true))))
+            :loop-metadata)
+      (put seen edge true))))
+
+(defn plan [graph reference grouped flow rules]
+  (def blocks (graph :blocks))
+  (def definitions (graph :values))
+  (def code (flow :rows))
+  (def end (length code))
+  (def {:binary binary :immediate immediate :scaffold scaffold :check-source check-source} rules)
+  (def seen-pcs (array/new-filled end nil))
+  (def matches (map (fn [_] @[]) definitions))
+  (def polls @{})
+  (def entries (array/new-filled (length blocks) nil))
+  (def nodes @{})
+  (def work @[])
+  (var fuel 4096)
+  (def branch-bias (if (>= (reference :flags) 0x60000000) 1 0))
+  (defn enqueue [block pc split]
+    (need (< -1 pc end) :block-entry)
+    (def node [block pc split])
+    (when-let [entry (entries block)]
+      (need (and (= split (entry 2)) (or split (= pc (entry 1)))) :block-entry))
+    (put entries block node)
+    (unless (nodes node)
+      (put nodes node :pending)
+      (array/push work node))
+    node)
+  (defn transfer [from to pc &opt origin split]
+    (need (not= to 0) :cycle)
+    (when (and origin (<= pc origin))
+      (def edge [from to])
+      (need (= origin (get polls edge origin)) :poll)
+      (put polls edge origin))
+    (enqueue to pc (or split false)))
+  (defn claim [pc row actions]
+    # Each physical instruction belongs to exactly one paired CFG span.
+    # Split semantic returns may claim distinct VM instructions.
+    (need (not (seen-pcs pc)) :ambiguous-pc)
+    (put seen-pcs pc true)
+    (when row (array/push (matches (row :id)) pc))
+    (array/push actions [(code pc) row]))
+  (defn skip [start limit actions]
+    (var pc start)
+    (while (and (< pc limit) (scaffold ((code pc) :op)))
+      (claim pc nil actions)
+      (++ pc))
+    pc)
+  (def entry (enqueue 0 0 false))
+  (var head 0)
+  (while (< head (length work))
+    (def node (work head))
+    (def [block start split] node)
+    (++ head)
+    (def actions @[])
+    (var outgoing [])
+    (var pc start)
+    (var previous 0)
+    (def succ ((blocks block) :succ))
+    (def body (grouped block))
+    (each row body
+      (-- fuel)
+      (need (>= fuel 0) :path-budget)
+      (def {:op op :pc anchor} row)
+      (need (<= previous anchor) :anchor)
+      (set previous anchor)
+      (when split (need (index-of op [:phi :jump :return]) :split-return))
+      (cond
+        (= :phi op) (need (if split (> anchor pc) (= anchor pc)) :anchor)
+        (binary op)
+        (do
+          (set pc (skip pc anchor actions))
+          (need (= anchor pc) :anchor)
+          (set pc (skip pc end actions))
+          (def mnemonic (get (code pc) :op))
+          (need (or (= mnemonic (binary op)) (= op (immediate mnemonic))) :opcode)
+          (check-source reference row pc)
+          (claim pc row actions)
+          (++ pc))
+        (= :branch op)
+        (do
+          (set pc (skip pc end actions))
+          (def ins (code pc))
+          (def mnemonic (get ins :op))
+          (need (index-of mnemonic ['jmpif 'jmpno]) :opcode)
+          (need (= anchor (+ pc branch-bias)) :anchor)
+          (check-source reference row pc)
+          (claim pc row actions)
+          (def [fall taken] (ins :successors))
+          (def [truthy falsy] succ)
+          (def [left right] (if (= 'jmpno mnemonic) [truthy falsy] [falsy truthy]))
+          (set outgoing [(transfer block left fall pc) (transfer block right taken pc)]))
+        (= :jump op)
+        (do
+          (def target (succ 0))
+          (def target-anchor ((first (grouped target)) :pc))
+          (cond
+            split
+            (do
+              (need (= anchor ((first body) :pc)) :anchor)
+              (set outgoing [(transfer block target pc nil true)]))
+            (do
+              (need (<= pc anchor) :anchor)
+              (set pc (skip pc anchor actions))
+              (def ins (code pc))
+              (def mnemonic (get ins :op))
+              (cond
+                # A tail branch may return in each arm; its semantic phis
+                # still execute at a virtual join for that one VM ret.
+                (and (< pc anchor) (index-of mnemonic ['ret 'retn]))
+                (do
+                  (need (= anchor (inc pc)) :anchor)
+                  (def phi (first (grouped target)))
+                  (need (= :phi (phi :op)) :split-return)
+                  (check-source reference (definitions (phi-input phi block)) pc)
+                  (set outgoing [(transfer block target pc nil true)]))
+                (not= pc anchor) (error :anchor)
+                # An elided jump can land on the next block's real jump.
+                # The shared anchor belongs to that next block.
+                (and (= 'jmp mnemonic) (or (not= anchor target-anchor) (= block target)))
+                (do
+                  (check-source reference row pc)
+                  (claim pc row actions)
+                  (set outgoing [(transfer block target ((ins :successors) 0) pc)]))
+                (set outgoing [(transfer block target pc)])))))
+        (= :return op)
+        (do
+          (unless split (set pc (skip pc end actions)))
+          (need (index-of (get (code pc) :op) ['ret 'retn]) :opcode)
+          (need (= anchor (if split end (inc pc))) :anchor)
+          (unless split (check-source reference row pc))
+          (claim pc row actions))))
+    (put nodes node {:actions actions :outgoing outgoing}))
+  (need (all identity seen-pcs) :unmatched-bytecode)
+  (need (and (not (empty? polls)) (not (cyclic? blocks polls))) :poll)
+  (check-loops graph polls grouped)
+  (def pcs @{})
+  (eachp [id sites] matches
+    (unless (empty? sites) (put pcs id (tuple #@(sort sites)))))
+  {:entry entry :nodes nodes :pcs (table/to-struct pcs) :polls (table/to-struct polls)})

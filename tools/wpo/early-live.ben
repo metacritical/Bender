@@ -54,7 +54,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
   `Build and load a trusted immutable plan with the system C compiler.
    The caller supplies a fresh, empty, owner-only absolute build directory and
    the absolute directory of the running VM's build headers. Returns an opaque
-   per-VM handle on success. Inlined tail plans also require the instantiated
+   per-VM handle on success. Loop and inlined tail plans require the instantiated
    original function whose identity the emitted guard checks on every call.
    Code is compiled anew for every installation.`
   [plan build-directory include-directory &opt reference]
@@ -63,7 +63,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
                  (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
             :plan)
-      (def with-reference (get-in plan [:guards :inline-tail :original-function]))
+      (def with-reference (or (get-in plan [:guards :inline-tail :original-function])
+                              (get-in plan [:guards :loop :original-function])))
       (when with-reference (need (function? reference) :reference))
       (def link-flags
         (case (os/which)

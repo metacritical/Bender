@@ -11,7 +11,7 @@
 (def- primitive-heads [+ - * / < = > <= >= not=])
 (def- forwards {:read true :bind true :move true})
 (def- terminators {:branch true :jump true :return true})
-(def- graph-fields {:path true :source true :blocks true :values true})
+(def- graph-fields {:path true :source true :blocks true :values true :loops true})
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
@@ -61,7 +61,8 @@
   (def blocks (graph :blocks))
   (when (and (<= 1 (length rows) max-leaf-values) (<= 1 (length blocks) (length rows))
              (modeled? graph)
-             (all (fn [block] (all |(> $ (block :id)) (block :succ))) blocks))
+             (or (and (not (empty? (get graph :loops []))) (= :return ((last rows) :op)))
+                 (all (fn [block] (all |(> $ (block :id)) (block :succ))) blocks)))
     (def checked (verifier/verify graph))
     (when (checked :ok)
       (def ends (array/new-filled (length blocks) false))
@@ -124,7 +125,7 @@
 
 (defn candidates
   `Return sorted eligible [caller-path call-id] keys from a current Phase 12
-  solution. Only bounded acyclic fixed-arity scalar leaves qualify.
+  solution. Only bounded fixed-arity scalar leaves qualify.
   The caller chooses which sites to rewrite.`
   [batch solution]
   (try (sort (keys (first (plan batch solution))))
@@ -191,6 +192,24 @@
   (array/push rows {:id (length rows) :block block :op :jump :type :bottom :args []
                     :pc (anchor :pc) :line (anchor :line) :column (anchor :column)}))
 
+# Preserve the original edge endpoints when a call splits a block. Branch
+# destinations name the entry fragment, outgoing jumps the last fragment.
+(defn- remap-loops [graph choices starts ends transfers]
+  (def loops @[])
+  (each info (get graph :loops [])
+    (def header (info :header))
+    (require! (= (starts header) (ends header)) :split-loop-test)
+    (array/push loops {:preheader (ends (info :preheader)) :header (starts header)
+                       :body (starts (info :body)) :latch (ends (info :latch))
+                       :exit (starts (info :exit))}))
+  (each id (sort (keys choices))
+    (each info (get ((choices id) :callee) :loops [])
+      (def base ((transfers id) 1))
+      (array/push loops {:preheader (+ base (info :preheader)) :header (+ base (info :header))
+                         :body (+ base (info :body)) :latch (+ base (info :latch))
+                         :exit (+ base (info :exit))})))
+  (tuple #@(sort loops (fn [a b] (< (a :header) (b :header))))))
+
 (defn- rewrite-graph [graph sites selected]
   (def path (graph :path))
   (def original (graph :values))
@@ -233,7 +252,9 @@
                 (assoc copy :preds (tuple #@(map ends (row :preds))))
                 copy))))
         (array/push rows (assoc rewritten :id (ids id))))
-      (def graph-copy (assoc graph :blocks (tuple #@blocks) :values (tuple #@rows)))
+      (def loops (remap-loops graph choices starts ends transfers))
+      (def updated (assoc graph :blocks (tuple #@blocks) :values (tuple #@rows)))
+      (def graph-copy (if (empty? loops) updated (assoc updated :loops loops)))
       (def result (verifier/verify graph-copy))
       (require! (result :ok) (result :reason))
       graph-copy)))
@@ -269,7 +290,7 @@
   (try
     (do
       (def body (leaf callee))
-      (require! (and body (empty? (body :numbers)) (modeled? caller)) :inline-leaf)
+      (require! (and body (modeled? caller)) :inline-leaf)
       (def site [(caller :path) call-id])
       (def expanded (rewrite-graph caller {site body} {site true}))
       (def ids @{})

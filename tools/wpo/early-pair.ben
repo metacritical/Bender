@@ -1,6 +1,7 @@
 # AI-authored local scalar replacement for pre-slot semantic SSA.
 (import ./early-facts :as semantic)
 (import ./early-verify :as verifier)
+(import ./early-lifetime :as lifetime)
 
 (def- forwards {:bind true :read true :move true})
 
@@ -54,7 +55,7 @@
     (when (and (= cursor (length aliases)) (not (empty? projections)))
       {:aliases aliases :projections projections :pair pair})))
 
-(defn- rewrite-graph [graph solution recovery]
+(defn- rewrite-graph [graph solution recovery report]
   (def checked (verifier/verify graph))
   (need (checked :ok) (checked :reason))
   (def path (graph :path))
@@ -63,7 +64,8 @@
   (def replacements @{})
   (def plans @[])
   (each row rows
-    (when (= :pair (row :op))
+    (when (and (= :pair (row :op))
+               ((lifetime/pair-decision report path (row :id)) :ok))
       (when-let [plan (plan-pair rows (checked :uses) solution path row)]
         (each id (plan :aliases) (put deleted id true))
         (each projection (plan :projections)
@@ -115,10 +117,15 @@
       (need (and (dictionary? (solution :facts)) (dictionary? (solution :values))
                  (indexed? batch) (<= 1 (length batch) 1024)) :pair-input)
       (def recovery @[])
+      # Recompute aliases and recovery crossings on exactly the folded CFG.
+      # A budget refusal keeps the original allocations and their identities.
+      (def report
+        (when (some |(some (fn [row] (= :pair (row :op))) (get $ :values [])) batch)
+          (lifetime/analyze batch)))
       (def rewritten
-        (if (unmodeled-entry? batch solution)
+        (if (or (not report) (not (report :ok)) (unmodeled-entry? batch solution))
           batch
-          (map |(if ($ :refusal) $ (rewrite-graph $ solution recovery)) batch)))
+          (map |(if ($ :refusal) $ (rewrite-graph $ solution recovery report)) batch)))
       {:ok true :batch (tuple #@rewritten) :count (length recovery)
        :recovery (tuple #@recovery)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :pair-input)})))

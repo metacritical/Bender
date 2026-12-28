@@ -331,6 +331,11 @@ to **`13.136B`** instructions (`11.69×` C). Do not mix this 3-arm screen
 with the 18 December multi-language panel above.
 [Full report, retired-instruction table, and rerun commands](bench/results/native-hotpaths-67ab761df/README.md).
 
+**Stage 1 semantic SSA:** The opt-in standalone tier now executes verified
+scalar loops. In an AI-run ARM64 qualification, reduction and midpoint
+integration ran 1.73× and 4.46× faster than the JIT-disabled VM.
+[Scope and measurements](docs/benchmarks.md#stage-1-semantic-ssa-loops).
+
 **Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
 (N=700,000), WPO reduced paired elapsed time by 8.3% versus native
 without WPO and 23.1% versus the previous WPO build. See the

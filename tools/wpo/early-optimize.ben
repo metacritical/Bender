@@ -1,5 +1,6 @@
 # AI-authored shadow pipeline. Only the caller owns the executable thunk.
-(import ./early-inference :as inference)
+(import ./early-inter-flow :as inference)
+(import ./early-global-storage :as storage)
 (import ./early-inline :as inline)
 (import ./early-fold :as fold)
 (import ./early-pair :as pair)
@@ -27,8 +28,10 @@
       # Recovery operand IDs must survive every subsequent pass.
       (def reduced (checked (pair/rewrite (folded :batch) (folded :solution))))
       (def changed (pos? (reduced :count)))
-      (def final (if changed (checked (inference/analyze (reduced :batch))) (folded :solution)))
-      {:ok true :batch (reduced :batch) :solution final :sites sites :ranking ranking
+      (def analysis (if changed (storage/analyze (reduced :batch)) folded))
+      (def final (checked (analysis :solution)))
+      {:ok true :batch (reduced :batch) :solution final :storage (analysis :storage)
+       :sites sites :ranking ranking
        :pairs (reduced :count) :recovery (reduced :recovery)
        :inlined (expanded :count) :folded (folded :folded) :removed (folded :removed)
        :sizes [(size batch) (size (expanded :batch)) (size (folded :batch)) (size (reduced :batch))]

@@ -41,14 +41,23 @@ WPO_TOOLS+=tools/wpo/early-verify.ben tools/wpo/early-shadow.ben
 WPO_TOOLS+=tools/wpo/early-worklist.ben
 WPO_TOOLS+=tools/wpo/early-facts.ben
 WPO_TOOLS+=tools/wpo/early-escape.ben tools/wpo/early-inference.ben
+WPO_TOOLS+=tools/wpo/early-inter-flow.ben tools/wpo/early-inter-index.ben tools/wpo/early-inter-worklist.ben
 WPO_TOOLS+=tools/wpo/early-budget.ben
 WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-inline-tail.ben tools/wpo/early-fold.ben tools/wpo/early-optimize.ben
 WPO_TOOLS+=tools/wpo/early-pair.ben
-WPO_TOOLS+=tools/wpo/early-lower.ben
+WPO_TOOLS+=tools/wpo/early-lower.ben tools/wpo/early-copies.ben
+WPO_TOOLS+=tools/wpo/early-loop-entry.ben
+WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
+WPO_TOOLS+=tools/wpo/early-global-storage.ben tools/wpo/early-global-storage-proof.ben tools/wpo/early-global-storage-cut.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
-WPO_TOOLS+=tools/wpo/early-representation.ben
+WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
 WPO_TOOLS+=tools/wpo/slot-types.ben
+WPO_TOOLS+=tools/wpo/physical-scan.ben
+WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
+WPO_TOOLS+=tools/wpo/physical-cfg.ben
+WPO_TOOLS+=tools/wpo/early-machine-region.ben
+WPO_TOOLS+=tools/wpo/early-lifetime.ben tools/wpo/early-lifetime-cfg.ben
 WPO_TOOLS+=tools/wpo/recursive-components.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
 WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben
@@ -125,6 +134,13 @@ test-wpo-units: $(NATIVE_TEST_RUNTIME)
 	diff -u test/fixtures/wpo-units/expected.txt build/wpo-units/actual.txt
 	! ./build/wpo-units/app >build/wpo-units/bad-arity.txt 2>&1
 
+.PHONY: bench-wpo-semantic-loops
+bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/ssa-loops.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
+	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
+
 .PHONY: test-wpo-early-live test-wpo-early-tier
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) test/wpo-early-live.ben "$(CURDIR)/build" </dev/null
@@ -138,6 +154,12 @@ test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
 	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(BENDER_TARGET) test/wpo-early-tier.ben
 
 .PHONY: test-wpo-early-native
+.PHONY: test-wpo-loop-polls
+test-wpo-loop-polls: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) test/wpo-early-native.ben
+	$(HOSTCC) $(BUILD_CFLAGS) -std=c99 -fno-fast-math -ffp-contract=off -UNDEBUG $(LDFLAGS) \
+		-iquote src/core -iquote build test/c/test-wpo-loop-polls.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-loop-polls
+	./build/test-wpo-loop-polls
 .PHONY: test-wpo-register-c
 test-wpo-register-c: $(BENDER_TARGET)
 	$(BENDER_TARGET) test/wpo-register-c.ben

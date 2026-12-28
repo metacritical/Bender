@@ -252,6 +252,10 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
     BenderCompiler *c = opts.compiler;
     int specialized = 0;
     int32_t ssa_value = 0;
+    if (c->ssa_sink) {
+        benderc_ssa_check_slot(c, fun);
+        for (int32_t i = 0; i < bender_v_count(slots); i++) benderc_ssa_check_slot(c, slots[i]);
+    }
     /* AI-authored opt-in syntax: only a literal keyword with exactly one
      * argument becomes a field read. Dynamic and multi-arg calls keep
      * method dispatch; ordinary environments keep all existing semantics. */

@@ -1189,6 +1189,73 @@ slots through guarded loads. The registry rejects combining this contract
 with upvalue stores or light frames. The numeric prefix shares the VM's
 exact remainder rule for integers with magnitude below 2^53.
 
+## AI-authored shared Stage 1 SSA pipeline
+
+The original compilation now records supported `while` graphs. Header
+phis carry mutable lexical values. The compiler discards redundant phis
+and refuses ambiguous deferred reads, captured mutation and unsupported
+control transfers. The slot solver applies incoming constraints before
+phi assignment and invalidates them at each new dynamic definition.
+
+The early optimizer solves arguments and results over verified calls,
+checks visibility and unknown effects, and repeats inference after rewrites.
+It prices conversions across closed calls and recursive components within
+one batch. This is a plan: executable cross-function ABI selection remains
+open. The guarded C emitter consumes per-function cuts after independently
+checking scalar operands. Both the C and boxed lowerers schedule parallel
+copies on the selected edge, including swaps.
+
+Only the opt-in standalone tier admits native semantic loops. The
+coordinator bypasses the adapter under time slicing, including after warm-up.
+The proof
+matches the original VM instructions, predecessor-specific operands and
+backedge polls. The live guard checks the original function, bytecode,
+frame headroom and runtime state. A private scalar body can defer at most
+65,536 successful polls before returning to the VM. A miss restores FP
+state, leaves the output and poll budget untouched and reuses the boxed
+arguments at PC zero. This requires an effect-free body. Calls, constant
+pools and unproved effects stay out. Standard application compilation
+continues to use its existing executor selection.
+
+Run separately on macOS arm64 with Clang, native executors, interpreter
+interrupts and a fresh build directory:
+
+```
+make -j4 NATIVE_EXECUTORS=1 all
+WPO_TIER_EXPECT_LOOP=1 WPO_TIER_EXPECT_INLINE=1 make NATIVE_EXECUTORS=1 test-wpo-early-tier
+make NATIVE_EXECUTORS=1 test-wpo-loop-polls
+make NATIVE_EXECUTORS=1 test-wpo-early-native
+make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+The benchmark alternates order across twelve blocks after one warm-up per
+arm. Both arms run through the same coordinator with the JIT disabled.
+Each timed arm performs 64 calls with inputs 20,000 down to 19,937. It
+checks the hexadecimal binary64 checksum and requires every optimized
+call to hit native code. The benchmark disables time slicing in both arms.
+These are controlled kernel timings; they do not
+change canonical benchmark scores.
+
+### AI-authored aggregate lifetimes and machine CFGs
+
+`early-pair` checks fresh `early-lifetime` results before replacing an
+immutable pair. A call between construction and projection can require
+materialization for recovery. A call confined to a disjoint branch leaves
+the projection eligible. The analysis tracks containment, capture, escape
+and loop-carried aliases across a batch. It does not allocate stack objects.
+
+`physical-cfg/plan` runs `early-machine/lower`, solves backward liveness
+on the CFG including synthetic phi edges, and allocates inclusive interval
+hulls for ARM64 or SysV x86-64. Boxed roots require distinct scanned frame
+slots while live together. Other values live across calls spill. The plan
+includes scalar reloads and stores, simultaneous ABI moves and phi copies.
+Native backends still need to resolve those moves, publish roots and emit
+machine instructions. Existing direct JIT paths retain their own allocators.
+
+After `make all`, run `build/bender test/suite-wpo-lifetime.ben`,
+`build/bender test/suite-wpo-machine-cfg.ben` and
+`build/bender test/suite-wpo-physical-scan.ben` from the checkout root.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the

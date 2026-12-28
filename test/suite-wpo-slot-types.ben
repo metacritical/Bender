@@ -106,4 +106,35 @@
   [(ltim 1 0 1) (jmpno 1 5) (ltim 2 0 0) (jmpif 2 2) (ldf 0) (ret 0) (ret 0)]}))
 (assert (deep= [4 5] ((guarded-edges uncertain) 3)) "a tighter bound remains uncertain")
 (assert (nil? (leaf/verify (disasm uncertain))))
+# AI-authored: the true edge caps the increment's input, while the
+# backedge must forget the previous iteration's comparison result.
+(defn return-fact [f pc]
+  (def body (disasm f))
+  (def graph (cfg/build body))
+  (def flow (ssa/analyze graph))
+  (typing/operand (typing/infer body graph flow) pc (get-in flow [:uses pc 0 :value])))
+(assert (deep= [3 4] ((return-fact bounded 5) :range)))
+(def down (asm '{:arity 0 :bytecode
+  [(ldi 0 5) (gtim 1 0 -2) (jmpno 1 3) (subim 0 0 1) (jmp -3) (ret 0)]}))
+(assert (= -2 (down)))
+(assert (deep= [-3 -2] ((return-fact down 5) :range)))
+# Two distinct predecessors prove different bounds on the same slot.
+(def carried (asm '{:arity 1 :bytecode
+  [(eqim 1 0 0) (jmpno 1 6) (addim 0 0 1) (ltim 1 0 5)
+   (jmpif 1 -2) (ret 0) (noop) (ret 0)]}))
+(assert (= 5 (carried -0.0)))
+(assert (= :other (carried :other)))
+(assert (deep= [5 6] ((return-fact carried 5) :range))
+        "phi uses the edge proof before replacing the tested version")
+(def changing (asm '{:arity 1 :bytecode
+  [(ldi 1 0) (eqim 2 1 0) (jmpno 2 3) (movn 1 0) (jmp -3) (ret 1)]}))
+(assert (= :other (changing :other)))
+(assert (= :any ((return-fact changing 5) :type)))
+(assert (all identity ((solve changing) :executable)))
+(def local-guard (asm '{:arity 1 :bytecode
+  [(movn 1 0) (ltim 2 1 3) (jmpno 2 5) (ltim 3 1 5)
+   (jmpif 3 2) (ldf 1) (ret 1) (ret 0)]}))
+(assert (deep= [6] ((guarded-edges local-guard) 4)))
+(assert (leaf/verify (disasm local-guard)))
+(assert (deep= [5 6] (get-in (solve local-guard) [:edges 4])))
 (end-suite)

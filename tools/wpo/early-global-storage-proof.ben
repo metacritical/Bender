@@ -1,0 +1,189 @@
+# AI-authored independent numeric admission for whole-batch storage.
+(import ./early-verify :as verifier)
+
+(def- forwards {:bind true :move true :read true})
+
+(defn forward? [row]
+  (and (forwards (row :op)) (not (empty? (row :args)))))
+
+(defn- numeric-literal? [value]
+  # An abstract type name can coincide with a VM primitive's name.
+  (and (not (abstract? value)) (number? value)))
+
+(defn- append! [lists node item]
+  (unless (lists node) (put lists node @[]))
+  (array/push (lists node) item))
+
+(defn boundaries
+  `Find boxed interfaces and lexical materialization points in a fresh report.`
+  [paths functions solution spend]
+  (def constructors @{})
+  (def called @{})
+  (def bindings @{})
+  (def boxed-bindings @{})
+  (def entries @{})
+  (var untracked-capture false)
+  (each target (values (solution :targets))
+    (spend 1)
+    (put called target true))
+  (each path paths
+    (each row ((functions path) :rows)
+      (spend 1)
+      (def op (row :op))
+      (def node [path (row :id)])
+      (cond
+        (= op :closure)
+        (let [child (row :child-path)]
+          (if (and (tuple? child) (functions child))
+            (put constructors child node)
+            (set untracked-capture true)))
+        (and (or (= op :param) (= op :bind)) (row :binding))
+        (put bindings [path (row :binding)] node))))
+  (each path paths
+    (def ctor (constructors path))
+    # The semantic open-entry table widens parameters. Zero-argument
+    # functions also need an explicit closure-visibility and caller check.
+    (def open? (not (and (not ((solution :open-entries) path))
+                         (called path) ctor
+                         (= :local (get-in solution [:values ctor :escape])))))
+    (def opaque? (has-value? (get-in solution [:effects path]) :unknown))
+    (put entries path {:open? open? :opaque? opaque?})
+    (each row ((functions path) :rows)
+      (spend 1)
+      (when (= :capture (row :op))
+        (def owner (row :owner-path))
+        (def declaration
+          (when (and (tuple? owner) (< (length owner) (length path))
+                     (= owner (tuple/slice path 0 (length owner))))
+            (bindings [owner (row :binding)])))
+        (if declaration
+          (put boxed-bindings declaration true)
+          (set untracked-capture true)))))
+  (when untracked-capture
+    # An unavailable lexical body need not enumerate what it captures.
+    (each path paths
+      (each row ((functions path) :rows)
+        (spend 1)
+        (when (or (= :bind (row :op)) (= :param (row :op)))
+          (put boxed-bindings [path (row :id)] true)))))
+  {:entries entries :boxed-bindings boxed-bindings})
+
+(defn- equations [paths functions targets entries spend]
+  (def specs @{})
+  (def arguments @{})
+  (each path paths
+    (each row ((functions path) :rows)
+      (spend 1)
+      (when-let [target (targets [path (row :id)])]
+        (eachp [i param] ((functions target) :params)
+          (spend 1)
+          (append! arguments [target param] [path ((row :args) (+ i 1))])))))
+  (each path paths
+    (def {:open? open? :opaque? opaque?} (entries path))
+    (def info (functions path))
+    (def returns @[])
+    (each row (info :rows)
+      (def {:id id :op op :args args} row)
+      (spend (+ 1 (length args)))
+      (def node [path id])
+      (cond
+        (and (= op :const) (numeric-literal? (row :literal)))
+        (put specs node [:literal []])
+        (or (forward? row) (= op :phi))
+        (put specs node [:merge (map |[path $] args)])
+        (or (verifier/arithmetic op) (verifier/bitwise op))
+        (put specs node [:all (map |[path $] args)])
+        (and (= op :param) (not open?) (not opaque?) (arguments node))
+        (put specs node [:merge (arguments node)])
+        (and (= op :call) (targets node))
+        (put specs node [:merge [[(targets node) :result]]])
+        (= op :return)
+        # A nil return deliberately refers to a missing numeric equation.
+        (array/push returns [path (get args 0)])))
+    (when (and (not opaque?) (not (empty? returns)))
+      (put specs [path :result] [:merge returns])))
+  specs)
+
+(defn prove
+  `Prove numeric values on every incoming edge. Target/visibility facts are
+   freshly verified by inter-flow; its value types and executable edges are
+   not inputs to these equations.`
+  [paths functions targets entries spend]
+  (def specs (equations paths functions targets entries spend))
+  (def users @{})
+  (def valid @{})
+  (def rejected @[])
+  (defn reject [node]
+    (when (valid node)
+      (put valid node nil)
+      (array/push rejected node)))
+  (defn propagate-rejection []
+    (while (not (empty? rejected))
+      (def dependents (get users (array/pop rejected) []))
+      (spend (+ 1 (length dependents)))
+      (each user dependents (reject user))))
+  (eachp [node [_ inputs]] specs
+    (spend (+ 1 (length inputs)))
+    (put valid node true)
+    (each input inputs
+      (if (specs input)
+        (append! users input node)
+        (reject node))))
+  (propagate-rejection)
+
+  # Cycles are obligations, not evidence. A merge needs at least one
+  # grounded input to seed its cycle, but every input must ultimately pass.
+  # Arithmetic requires grounded operands even to seed another obligation.
+  (def grounded @{})
+  (def pending @[])
+  (def counts @{})
+  (defn ground [node]
+    (put grounded node true)
+    (array/push pending node))
+  (eachp [node [kind inputs]] specs
+    (spend 1)
+    (when (valid node)
+      (if (= kind :literal)
+        (ground node)
+        (put counts node (if (= kind :all) (length inputs) 1)))))
+  (while (not (empty? pending))
+    (def dependents (get users (array/pop pending) []))
+    (spend (+ 1 (length dependents)))
+    (each user dependents
+      (when (and (valid user) (not (grounded user)))
+        (def left (dec (counts user)))
+        (put counts user left)
+        (when (zero? left) (ground user)))))
+  (each node (keys specs)
+    (spend 1)
+    (unless (grounded node) (reject node)))
+  (propagate-rejection)
+  valid)
+
+(def- hash-safe-literals
+  {:nil true :boolean true :number true :string true :keyword true
+   :symbol true :function true :cfunction true :tuple true})
+
+(defn audit-effects
+  `Reject private-interface planning if an allegedly nonopaque frame relies
+   on unaudited primitive dispatch. A type label can make escape analysis
+   treat a binary op or pair hash as harmless; it cannot establish that
+   there are no hidden callers.`
+  [paths functions entries numbers spend]
+  (each path paths
+    (unless (get-in entries [path :opaque?])
+      (def rows ((functions path) :rows))
+      (defn hash-safe? [id]
+        (def row (rows id))
+        (def op (row :op))
+        (def literal (row :literal))
+        (or (numbers [path id]) (verifier/comparison op) (= op :pair) (= op :closure)
+            (and (= op :const) (not (abstract? literal))
+                 (hash-safe-literals (type literal)))))
+      (each row rows
+        (def op (row :op))
+        (def args (row :args))
+        (spend (+ 1 (length args)))
+        (when (or (and (verifier/binary? op) (not (all |(numbers [path $]) args)))
+                  (and (= op :pair) (not (all hash-safe? args))))
+          (error :global-storage-unproved-effects))))))

@@ -27,6 +27,7 @@
    ["stage1-work-ec487bdaf.json" "bench/results/stage1-work-ec487bdaf.json"]
    ["stage1-nest-591194daf.json" "bench/results/stage1-nest-591194daf.json"]
    ["stage1-state-75c3bee90.json" "bench/results/stage1-state-75c3bee90.json"]
+   ["stage1-semantic-loops-5ab1ce4c5.csv" "bench/results/stage1-semantic-loops-5ab1ce4c5.csv"]
    ["lru-ed25335e3.json" "bench/results/lru-ed25335e3.json"]
    ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
    ["matrix-ed25335e3.json" "bench/results/matrix-ed25335e3.json"]

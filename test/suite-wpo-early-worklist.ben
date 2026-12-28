@@ -88,7 +88,7 @@
 (assert (= :other (inferred-call `(do (def f (fn [x] (if (= x nil) :nil :other))) (f false))`))
         "the normalized nil test distinguishes false from nil")
 
-# Compiler capture currently refuses loops. Exercise verified loop edges
+# Exercise verified loop edges independently of compiler capture
 # directly, using inputs available before either incoming edge is visited.
 (defn branch-loop [succ]
   {:path []

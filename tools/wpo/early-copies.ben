@@ -1,0 +1,36 @@
+# AI-authored parallel-copy scheduling for SSA destruction. Locations are
+# opaque physical names, not SSA ids. Keep origin metadata on every move.
+(defn schedule
+  `Serialize [origin destination source] moves on one selected CFG edge.
+  scratch is a reserved location distinct from all inputs and destinations.
+  A cycle saves one old destination before any dependent move overwrites it.`
+  [moves scratch]
+  (def pending @[])
+  (def destinations @{})
+  (def readers @{})
+  (def output @[])
+  (each [origin dst src] moves
+    (when (or (nil? dst) (nil? src) (= scratch dst) (= scratch src) (destinations dst))
+      (error :copy-location))
+    (put destinations dst true)
+    (unless (= dst src)
+      (array/push pending [origin dst src])
+      (put readers src (inc (get readers src 0)))))
+  (while (not (empty? pending))
+    (def ready (find-index (fn [move] (zero? (get readers (move 1) 0))) pending))
+    (if ready
+      (let [move (pending ready) src (move 2)]
+        (array/push output move)
+        (array/remove pending ready)
+        (put readers src (dec (readers src))))
+      (do
+        # All remaining destinations are read, so they form disjoint
+        # cycles. Breaking one makes its first destination available.
+        (def [origin dst] (first pending))
+        (array/push output [origin scratch dst])
+        (eachp [index move] pending
+          (when (= dst (move 2))
+            (put pending index [(move 0) (move 1) scratch])))
+        (put readers scratch (readers dst))
+        (put readers dst 0))))
+  output)

@@ -1,0 +1,130 @@
+# AI-authored whole-batch graph for the existing directed representation cut.
+(import ./early-representation-cut :as cut)
+(import ./early-global-storage-proof :as proof)
+(import ./early-verify :as verifier)
+
+(defn- origin [parents node spend]
+  (var root node)
+  (while (parents root)
+    (spend 1)
+    (def parent (parents root))
+    (put parents root (or (parents parent) parent))
+    (set root (parents root)))
+  root)
+
+(defn select
+  [paths functions targets boundaries numbers options spend]
+  (def {:entries entries :boxed-bindings boxed-bindings} boundaries)
+  (def endpoints @{})
+  (def parents @{})
+  (def number-ops @{})
+  (defn endpoint [node]
+    (get endpoints (origin parents node spend) :boxed))
+  (each path paths
+    (def {:open? open? :opaque? opaque?} (entries path))
+    (def private-abi? (not (or open? opaque?)))
+    (def result [path :result])
+    (when (and private-abi? (numbers result)) (put endpoints result result))
+    (each row ((functions path) :rows)
+      (spend 1)
+      (def {:id id :op op :args args} row)
+      (def node [path id])
+      (unless opaque?
+        (cond
+          (and (proof/forward? row) (not (boxed-bindings node)))
+          (put parents node [path (args 0)])
+          (and (or (verifier/arithmetic op) (verifier/comparison op))
+               (all |(numbers [path $]) args))
+          (do
+            (put number-ops node true)
+            (when (verifier/arithmetic op) (put endpoints node :number)))
+          (and (numbers node)
+               (or (= op :phi) (= op :call)
+                   (and (= op :param) private-abi? (not (boxed-bindings node)))))
+          (put endpoints node node)
+          (and (= op :const) (numbers node))
+          (put endpoints node :number)))))
+
+  (def network @{})
+  (def transfers @[])
+  (var capacity 0)
+  (defn link [site from to details]
+    (unless (= from to)
+      (def weight (get (options :weights) site 1))
+      (def box (* weight (options :box-cost)))
+      (def unbox (* weight (options :unbox-cost)))
+      # Bound both directions, including fixed-boundary costs, so residual
+      # and total-cost arithmetic stays exact in Bender's binary64 integers.
+      (+= capacity (+ box unbox))
+      (when (> capacity 9007199254740991) (error :global-storage-cost-budget))
+      (array/push transfers [site from to box unbox details])
+      (when (or (tuple? from) (tuple? to))
+        (cut/connect network from to unbox box))))
+  (each path paths
+    (each row ((functions path) :rows)
+      (def {:id id :op op :args args :block block} row)
+      (spend (+ 1 (length args)))
+      (def node [path id])
+      (def target (targets node))
+      (cond
+        (parents node) nil
+        (= :phi op)
+        (eachp [i input] args
+          (link [path id i] (endpoint [path input]) (endpoint node)
+                {:where :phi-edge :pred ((row :preds) i) :block block :input input}))
+        (= :call op)
+        (do
+          (eachp [i input] args
+            (def parameter (when (and target (pos? i))
+                             (((functions target) :params) (dec i))))
+            (link [path id i] (endpoint [path input])
+                  (if (nil? parameter) :boxed (endpoint [target parameter]))
+                  {:where :call-operand :target target :parameter parameter :input input}))
+          (when target
+            (link [path id :result] (endpoint [target :result]) (endpoint node)
+                  {:where :call-result :target target})))
+        (= :return op)
+        (when-not (empty? args)
+          (link [path id 0] (endpoint [path (args 0)]) (endpoint [path :result])
+                {:where :return :input (args 0)}))
+        (and (= :branch op) (numbers [path (args 0)])) nil
+        (do
+          (def to (if (number-ops node) :number :boxed))
+          (def where (if (boxed-bindings node) :capture-binding :operand))
+          (eachp [i input] args
+            (link [path id i] (endpoint [path input]) to {:where where :input input}))))))
+
+  (def boxed (cut/boxed-side network spend))
+  (defn storage [node]
+    (if (tuple? node) (if (boxed node) :boxed :number) node))
+  (def choices @{})
+  (def slots @{})
+  (def signatures @{})
+  (each path paths
+    (def {:rows rows :params params} (functions path))
+    (spend (+ 1 (length rows) (length params)))
+    (put slots path (tuple #@(map |(storage (endpoint [path ($ :id)])) rows)))
+    (put signatures path
+      (assoc (entries path)
+             :args (tuple #@(map |(storage (endpoint [path $])) params))
+             :result (storage (endpoint [path :result])))))
+  (eachp [node destination] endpoints
+    (spend 1)
+    (when (tuple? destination) (put choices node (storage destination))))
+  (def conversions @[])
+  (var total 0)
+  (each [[path id index] from to box unbox details] transfers
+    (spend 1)
+    (def src (storage from))
+    (def dst (storage to))
+    (unless (= src dst)
+      (def boxing (= dst :boxed))
+      (def cost (if boxing box unbox))
+      (+= total cost)
+      (array/push conversions
+        (assoc details :path path :value id :index index :from src :to dst
+                       :op (if boxing :box-number :unbox-number) :cost cost))))
+  {:ok true :cost total :conversions (tuple #@conversions)
+   :storage (table/to-struct slots) :choices (table/to-struct choices)
+   :signatures (table/to-struct signatures)
+   :numeric-ops (table/to-struct number-ops)})

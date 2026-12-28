@@ -1,0 +1,111 @@
+# AI-authored linear scan for scalar machine CFGs. Use only caller-saved
+# registers. Reserve ABI operands, platform registers and reload scratch.
+(def- targets
+  {:arm64 {:gp [:x9 :x10 :x11 :x12 :x13 :x14 :x15]
+           :fp [:d16 :d17 :d18 :d19 :d20 :d21 :d22 :d23 :d24 :d25 :d26 :d27 :d28]
+           :scratch {:gp [:x6 :x7 :x8] :fp [:d29 :d30 :d31]}
+           :entry-mod 0}
+   :sysv-x64 {:gp [:r8 :r9 :r10 :r11]
+              :fp [:xmm1 :xmm2 :xmm3 :xmm4 :xmm5 :xmm6 :xmm7 :xmm9 :xmm10 :xmm11 :xmm12]
+              :scratch {:gp [:rax :rcx :rdx] :fp [:xmm13 :xmm14 :xmm15]}
+              :entry-mod 8}})
+
+(defn- need [value reason] (unless value (error reason)))
+(defn- natural? [x] (and (int? x) (<= 0 x 2147483647)))
+
+(defn- earlier [a b]
+  (if (= (a :start) (b :start)) (< (a :id) (b :id)) (< (a :start) (b :start))))
+
+(defn- scan [intervals target budget]
+  (def abi (targets target))
+  (need abi :unknown-abi)
+  (need (and (indexed? intervals) (<= (length intervals) 32768)) :interval-budget)
+  (def seen @{})
+  (def available @{})
+  (def active @{:gp @[] :fp @[]})
+  (def homes @{})
+  (def frame-ends @{})
+  (var spills 0)
+  (each class [:gp :fp]
+    (def pool (abi class))
+    (def count-regs (get budget class (length pool)))
+    (need (and (natural? count-regs) (<= count-regs (length pool))) :register-budget)
+    (put available class (array #@(reverse (slice pool 0 count-regs)))))
+  (each interval intervals
+    (def {:id id :start start :end end :class class} interval)
+    (need (and (struct? interval) (nil? (struct/getproto interval))
+               (natural? id) (not (seen id)) (active class)
+               (natural? start) (natural? end) (<= start end)) :invalid-interval)
+    (put seen id true))
+  (defn spill [value]
+    (put homes (value :id) {:kind :stack :offset (* 8 spills) :class (value :class)})
+    (++ spills))
+  (each current (sort (array #@intervals) earlier)
+    (def {:class class :id id :start start :end end} current)
+    (def live (active class))
+    (def free (available class))
+    # Inclusive intervals: a dying input at 2*k can share its home with
+    # the result defined at 2*k+1 but not with another input at 2*k.
+    (while (and (not (empty? live)) (< ((first live) :end) start))
+      (array/push free ((homes ((first live) :id)) :reg))
+      (array/remove live 0))
+    (cond
+      (current :root)
+      (do
+        # The runtime cannot trace an arbitrary native stack slot.
+        (need (and (= class :gp) (natural? (current :frame-slot))) :unassigned-root)
+        (need (< (get frame-ends (current :frame-slot) -1) start) :overlapping-roots)
+        (put frame-ends (current :frame-slot) end)
+        (put homes id {:kind :frame :slot (current :frame-slot) :class :gp}))
+      (current :cross-call) (spill current)
+      (do
+        (when (and (empty? free) (not (empty? live)) (> ((last live) :end) end))
+          (def victim (array/pop live))
+          (array/push free ((homes (victim :id)) :reg))
+          # Rewrite the whole interval before lowering any instructions.
+          (spill victim))
+        (if (empty? free)
+          (spill current)
+          (do
+            (put homes id {:kind :register :reg (array/pop free) :class class})
+            (array/push live current)
+            (sort live (fn [a b] (< (a :end) (b :end)))))))))
+  (def bytes (* spills 8))
+  (def pad (% (+ 16 (abi :entry-mod) (- (% bytes 16))) 16))
+  {:ok true :target target :homes (table/to-struct homes) :spills spills
+   :stack-bytes (+ bytes pad) :scratch (abi :scratch)})
+
+(defn allocate
+  `Allocate inclusive interval hulls with unique integer IDs and :gp or :fp
+  classes. Cross-call values require memory; traced roots require a caller-
+  assigned VM frame slot. Stack size includes call alignment on entry before
+  any other adjustment. Reserve all scratch registers throughout the region.
+  The caller must marshal ABI arguments and results separately.`
+  [intervals target &opt budget]
+  (try (scan intervals target (or budget {}))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :scan-input)})))
+
+(defn rewrite
+  `Legalize one ordinary zero-, one- or two-input scalar instruction.
+  Reload spilled inputs in operand order and store the result afterwards.
+  Calls, phi transfers, fixed operands and VM recovery use separate moves.`
+  [allocation inputs result]
+  (try
+    (do
+      (need (and (allocation :ok) (indexed? inputs) (<= (length inputs) 2)) :operand-shape)
+      (def loads @[])
+      (def stores @[])
+      (def registers @[])
+      (defn materialize [id index]
+        (def home ((allocation :homes) id))
+        (need home :unknown-value)
+        (if (= :register (home :kind))
+          (home :reg)
+          (let [reg (get-in allocation [:scratch (home :class) index])]
+            (array/push (if (= index 2) stores loads) {:id id :home home :reg reg})
+            reg)))
+      (eachp [index id] inputs (array/push registers (materialize id index)))
+      (def destination (when (not (nil? result)) (materialize result 2)))
+      {:ok true :loads (tuple #@loads) :inputs (tuple #@registers)
+       :output destination :stores (tuple #@stores)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :rewrite-input)})))

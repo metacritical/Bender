@@ -1,0 +1,67 @@
+# AI-authored lowering of closed call regions from one fresh storage cut.
+(import ./early-global-storage :as global)
+(import ./early-machine :as machine)
+
+(defn- checked [answer]
+  (unless (answer :ok) (error (answer :reason)))
+  answer)
+
+(defn- signature [selection path]
+  (def spec (get-in selection [:signatures path]))
+  (when (or (not spec) (spec :open?) (spec :opaque?)) (error :region-open))
+  (def args (spec :args))
+  {:abi :private-ssa
+   :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
+   :result [(spec :result) :result]})
+
+(defn- build [batch root metadata costs]
+  (def selection (checked (global/solve batch costs)))
+  (def graphs @{})
+  (each graph batch (put graphs (graph :path) graph))
+  (def unboxes @{})
+  (each conversion (selection :conversions)
+    (when (= :unbox-number (conversion :op))
+      (def path (conversion :path))
+      (unless (unboxes path) (put unboxes path @{}))
+      (put (unboxes path) [(conversion :value) (conversion :index)] true)))
+  (def pending @[root])
+  (def region @{})
+  (while (not (empty? pending))
+    (def path (array/pop pending))
+    (unless (region path)
+      (def entry (signature selection path))
+      (def graph (graphs path))
+      (def calls @{})
+      (def numeric @{})
+      (each row (graph :values)
+        (def id (row :id))
+        (when (get-in selection [:numeric-ops [path id]]) (put numeric id true))
+        (when (= :call (row :op))
+          (def target (get-in selection [:targets [path id]]))
+          (unless target (error :region-unknown-call))
+          (def callee (signature selection target))
+          # The live function travels separately from the ordinary arguments.
+          # It is still needed for runtime identity checks and VM fallback.
+          (put calls id (assoc callee :target target :clobbers [:volatile]
+                               :args (tuple [:boxed :callee] #@(callee :args))))
+          (array/push pending target)))
+      (def info (get metadata path {}))
+      (unless (and (dictionary? info) (nil? (getproto info))
+                   (all {:polls true :poll-abi true :recovery true} (keys info)))
+        (error :region-metadata))
+      (def options (merge @{:entry entry :calls calls :numeric-ops numeric
+                            :unboxes (get unboxes path {})} info))
+      (put region path
+           (checked (machine/lower graph (get-in selection [:storage path]) options)))))
+  {:ok true :selection selection :functions (table/to-struct region)})
+
+(defn lower
+  `Produce machine CFGs for a closed entry and all transitive known callees,
+   including recursive groups. Compute signatures, targets and conversions
+   together from a fresh batch. Metadata by path may supply independent poll
+   and recovery contracts only. ABI locations are symbolic; :volatile denotes
+   all caller-saved registers. Any unsupported member refuses the whole region.
+   This plan does not authorize executing a private ABI from a boxed entry.`
+  [batch root &opt metadata costs]
+  (try (build batch root (or metadata {}) costs)
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
