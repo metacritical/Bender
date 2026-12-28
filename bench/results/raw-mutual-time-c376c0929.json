@@ -1,0 +1,435 @@
+{
+  "revision": "c376c0929490d42890db4b4ecfac3edc5bfbce12",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "passes": [
+    "TVEC_BOUNDS",
+    "NEST",
+    "DIRECT",
+    "STATE",
+    "UNBOXED",
+    "RECURSIVE",
+    "SCALAR"
+  ],
+  "cc": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "stage1_sha256": "4f95b5616d0a0b2f11a7c4cf2260aefdf6b2fc2af1ceaef88d7e4053dc3e3ea9",
+  "source_sha256": {
+    "takr.ben": "5ea3807ea6929cfa93a941d62235b41173067634e5b7977c2b3befc275ab994c",
+    "takr.c": "55855456bed68e4e2b812960a54006e7da4220ce8ee098ebfc70d66e672d048e",
+    "takr.lisp": "f1208e5134f3f4c1d1fa1a1c935606df923fa32cf3735454737beafe4f0f1b87",
+    "takr.ss": "a018221edcd01d36eb291ec3e84d19d29a6a2d8753a317fd9274abcfa64f1b15",
+    "takr.sc": "868d70606774b0c8bde811af85bc61c8e657ffc725ee78cd3015a4773a8d57ca"
+  },
+  "binary_sha256": {
+    "off": "43f990cbe40bd51353c7d7af5d00ee1d036fc3e292127a09f5f7a437022963fb",
+    "on": "c9cb8905e8d468cde2657b8523ffbd6a5ce3f1383ac1e5e831b25fe2b2002b74",
+    "mutual": "d8ed60b65f243cefdd8f4ae028df03edada9f5c0cee8aa37f0f6079e944c16af",
+    "mutual-no-outline": "dba4c68b46ef90055e6138c81c5473269d64965a947fb6f1f609888b7ad86daf",
+    "raw-mutual": "0efc4cc3bf71bca366e9da7b2037f14d1caeba438f23c7cdfd66f52e71098c97",
+    "c": "9947fcbce588c0349edc9a3aa57c9ae45b3ba68ba9748ee01cf3411bcd4c03b9",
+    "sbcl": "d075125686e98c1b105292eb186658840508de03314a512e1ab36ec3c46ec6b9",
+    "chez": "ee782c8aa6cccc5144f21c145384abd2e99bc5f387af714943955f82766a0851"
+  },
+  "executor_sha256": {
+    "off": "773c8172a9f6ae6e8d70dcdb80574328d725184fc5e51fcd383ab760d6e04407",
+    "on": "773c8172a9f6ae6e8d70dcdb80574328d725184fc5e51fcd383ab760d6e04407",
+    "mutual": "01b5b62efbcdf45dd90882c118191e975ceedf4cc7263343662b744d086cf51c",
+    "mutual-no-outline": "01b5b62efbcdf45dd90882c118191e975ceedf4cc7263343662b744d086cf51c",
+    "raw-mutual": "2501e0f3beaf63c27156785d25481ed4eb6de65017cf03180869099c8e423fa1"
+  },
+  "samples": [
+    {
+      "block": 0,
+      "arm": "off",
+      "ms": 1492.199459,
+      "load1": 2.22509765625
+    },
+    {
+      "block": 0,
+      "arm": "on",
+      "ms": 1482.149666,
+      "load1": 2.22509765625
+    },
+    {
+      "block": 0,
+      "arm": "mutual",
+      "ms": 2433.458334,
+      "load1": 2.22509765625
+    },
+    {
+      "block": 0,
+      "arm": "mutual-no-outline",
+      "ms": 1435.68625,
+      "load1": 2.126953125
+    },
+    {
+      "block": 0,
+      "arm": "raw-mutual",
+      "ms": 559.794125,
+      "load1": 2.126953125
+    },
+    {
+      "block": 0,
+      "arm": "c",
+      "ms": 60.449584,
+      "load1": 2.126953125
+    },
+    {
+      "block": 0,
+      "arm": "sbcl",
+      "ms": 211.59,
+      "load1": 2.126953125
+    },
+    {
+      "block": 0,
+      "arm": "chez",
+      "ms": 225.053459,
+      "load1": 2.126953125
+    },
+    {
+      "block": 1,
+      "arm": "on",
+      "ms": 1473.274,
+      "load1": 2.126953125
+    },
+    {
+      "block": 1,
+      "arm": "mutual",
+      "ms": 2419.101083,
+      "load1": 2.11669921875
+    },
+    {
+      "block": 1,
+      "arm": "mutual-no-outline",
+      "ms": 1439.228875,
+      "load1": 2.11669921875
+    },
+    {
+      "block": 1,
+      "arm": "raw-mutual",
+      "ms": 562.218917,
+      "load1": 2.11669921875
+    },
+    {
+      "block": 1,
+      "arm": "c",
+      "ms": 61.318375,
+      "load1": 2.02685546875
+    },
+    {
+      "block": 1,
+      "arm": "sbcl",
+      "ms": 213.009875,
+      "load1": 2.02685546875
+    },
+    {
+      "block": 1,
+      "arm": "chez",
+      "ms": 224.652541,
+      "load1": 2.02685546875
+    },
+    {
+      "block": 1,
+      "arm": "off",
+      "ms": 1473.531209,
+      "load1": 2.02685546875
+    },
+    {
+      "block": 2,
+      "arm": "mutual",
+      "ms": 2357.978125,
+      "load1": 2.02685546875
+    },
+    {
+      "block": 2,
+      "arm": "mutual-no-outline",
+      "ms": 1434.991458,
+      "load1": 2.02685546875
+    },
+    {
+      "block": 2,
+      "arm": "raw-mutual",
+      "ms": 559.782667,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 2,
+      "arm": "c",
+      "ms": 60.314875,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 2,
+      "arm": "sbcl",
+      "ms": 211.706083,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 2,
+      "arm": "chez",
+      "ms": 228.948666,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 2,
+      "arm": "off",
+      "ms": 1475.894625,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 2,
+      "arm": "on",
+      "ms": 1524.662541,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 3,
+      "arm": "mutual-no-outline",
+      "ms": 1445.439792,
+      "load1": 2.0244140625
+    },
+    {
+      "block": 3,
+      "arm": "raw-mutual",
+      "ms": 560.028625,
+      "load1": 2.02197265625
+    },
+    {
+      "block": 3,
+      "arm": "c",
+      "ms": 61.520625,
+      "load1": 2.02197265625
+    },
+    {
+      "block": 3,
+      "arm": "sbcl",
+      "ms": 212.894084,
+      "load1": 2.02197265625
+    },
+    {
+      "block": 3,
+      "arm": "chez",
+      "ms": 226.245166,
+      "load1": 2.02197265625
+    },
+    {
+      "block": 3,
+      "arm": "off",
+      "ms": 1484.088042,
+      "load1": 2.02197265625
+    },
+    {
+      "block": 3,
+      "arm": "on",
+      "ms": 1482.096208,
+      "load1": 2.02197265625
+    },
+    {
+      "block": 3,
+      "arm": "mutual",
+      "ms": 2359.141084,
+      "load1": 1.93994140625
+    },
+    {
+      "block": 4,
+      "arm": "raw-mutual",
+      "ms": 559.875625,
+      "load1": 1.93994140625
+    },
+    {
+      "block": 4,
+      "arm": "c",
+      "ms": 60.439625,
+      "load1": 1.93994140625
+    },
+    {
+      "block": 4,
+      "arm": "sbcl",
+      "ms": 210.972667,
+      "load1": 1.93994140625
+    },
+    {
+      "block": 4,
+      "arm": "chez",
+      "ms": 225.115292,
+      "load1": 1.93994140625
+    },
+    {
+      "block": 4,
+      "arm": "off",
+      "ms": 1476.982667,
+      "load1": 1.93994140625
+    },
+    {
+      "block": 4,
+      "arm": "on",
+      "ms": 1528.897208,
+      "load1": 1.9443359375
+    },
+    {
+      "block": 4,
+      "arm": "mutual",
+      "ms": 2385.821541,
+      "load1": 1.9443359375
+    },
+    {
+      "block": 4,
+      "arm": "mutual-no-outline",
+      "ms": 1442.040625,
+      "load1": 1.9443359375
+    },
+    {
+      "block": 5,
+      "arm": "c",
+      "ms": 60.541625,
+      "load1": 1.86865234375
+    },
+    {
+      "block": 5,
+      "arm": "sbcl",
+      "ms": 212.295667,
+      "load1": 1.86865234375
+    },
+    {
+      "block": 5,
+      "arm": "chez",
+      "ms": 223.5935,
+      "load1": 1.86865234375
+    },
+    {
+      "block": 5,
+      "arm": "off",
+      "ms": 1485.8995,
+      "load1": 1.86865234375
+    },
+    {
+      "block": 5,
+      "arm": "on",
+      "ms": 1479.438958,
+      "load1": 1.86865234375
+    },
+    {
+      "block": 5,
+      "arm": "mutual",
+      "ms": 2431.540042,
+      "load1": 1.86865234375
+    },
+    {
+      "block": 5,
+      "arm": "mutual-no-outline",
+      "ms": 1487.041125,
+      "load1": 1.87890625
+    },
+    {
+      "block": 5,
+      "arm": "raw-mutual",
+      "ms": 580.467458,
+      "load1": 1.87890625
+    },
+    {
+      "block": 6,
+      "arm": "sbcl",
+      "ms": 221.961791,
+      "load1": 1.87890625
+    },
+    {
+      "block": 6,
+      "arm": "chez",
+      "ms": 229.132167,
+      "load1": 1.87890625
+    },
+    {
+      "block": 6,
+      "arm": "off",
+      "ms": 1482.434375,
+      "load1": 1.87890625
+    },
+    {
+      "block": 6,
+      "arm": "on",
+      "ms": 1476.006042,
+      "load1": 1.80810546875
+    },
+    {
+      "block": 6,
+      "arm": "mutual",
+      "ms": 2415.132542,
+      "load1": 1.80810546875
+    },
+    {
+      "block": 6,
+      "arm": "mutual-no-outline",
+      "ms": 1441.487625,
+      "load1": 1.80810546875
+    },
+    {
+      "block": 6,
+      "arm": "raw-mutual",
+      "ms": 567.573541,
+      "load1": 1.7431640625
+    },
+    {
+      "block": 6,
+      "arm": "c",
+      "ms": 61.474167,
+      "load1": 1.7431640625
+    },
+    {
+      "block": 7,
+      "arm": "chez",
+      "ms": 227.009625,
+      "load1": 1.7431640625
+    },
+    {
+      "block": 7,
+      "arm": "off",
+      "ms": 1485.142833,
+      "load1": 1.7431640625
+    },
+    {
+      "block": 7,
+      "arm": "on",
+      "ms": 1532.914416,
+      "load1": 1.7431640625
+    },
+    {
+      "block": 7,
+      "arm": "mutual",
+      "ms": 2379.342375,
+      "load1": 1.7431640625
+    },
+    {
+      "block": 7,
+      "arm": "mutual-no-outline",
+      "ms": 1441.425375,
+      "load1": 1.84375
+    },
+    {
+      "block": 7,
+      "arm": "raw-mutual",
+      "ms": 558.379709,
+      "load1": 1.84375
+    },
+    {
+      "block": 7,
+      "arm": "c",
+      "ms": 61.46875,
+      "load1": 1.84375
+    },
+    {
+      "block": 7,
+      "arm": "sbcl",
+      "ms": 213.805708,
+      "load1": 1.84375
+    }
+  ],
+  "median_ms": {
+    "off": 1483.2612085,
+    "on": 1482.122937,
+    "mutual": 2400.4770415,
+    "mutual-no-outline": 1441.4565,
+    "raw-mutual": 559.952125,
+    "c": 60.93000000000001,
+    "sbcl": 212.5948755,
+    "chez": 225.680229
+  }
+}

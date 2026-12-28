@@ -200,10 +200,11 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ### Stage 1 mutual recursion
 
-On the [Takr comparison](docs/benchmarks.md#stage-1-mutual-recursion),
-ordinary WPO took 1,493 ms and experimental guarded mutual calls took
-2,399 ms despite reducing interpreted dispatches. The experimental path
-requires `BENDER_WPO_MUTUAL=1` alongside `--wpo`.
+In the AI-run ARM64 [Takr comparison](docs/benchmarks.md#stage-1-mutual-recursion)
+at `c376c0929`, ordinary WPO took 1,482 ms. Guarded raw-double calls
+took **560 ms**, versus 2,400 ms for tagged light frames and 61 ms for C.
+Both experiments remain opt-in with `--wpo`: `BENDER_WPO_RAW_MUTUAL=1`
+for raw doubles or `BENDER_WPO_MUTUAL=1` for tagged slots.
 
 ### Stage 1 recursion · 28 December 2026
 

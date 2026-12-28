@@ -17,8 +17,8 @@ with SBCL or a measured speedup.
 | Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Dynamic operations can still require VM slots. |
 | Specialized arrays | Implemented | Typed vectors have specialized access and guarded bounds paths. Ordinary mutable arrays retain tagged elements. |
 | Representation selection | Partial | Conversion costs guide numeric joins in acyclic SSA. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
-| Native calling conventions | Partial | Checked double helpers and light frames coexist. Light-frame arguments and slots are tagged. |
-| Inlining | Partial | Guarded leaf and early SSA inlining have size and effect limits. |
+| Native calling conventions | Partial | Numeric helpers can return predicates. Opt-in ARM64 raw recursion passes doubles between guarded peers. Other light frames remain tagged. |
+| Inlining | Partial | Early SSA can inline a verified branching child at a forwarding tail call. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Unknown effects limit propagation. |
 | Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. Selected ARM64 loops have stable spill locations. Portable C uses the host allocator. |
@@ -37,7 +37,7 @@ with SBCL or a measured speedup.
 | Unboxed numeric specialization | Partial | Numeric and checked int32 operations execute in native leaves. General loops still rely on other executors. |
 | Scalar replacement | Partial | Local array writes preserve order and aliases through bounded forward joins. Loops, growth and heap-reference writes fall back. |
 | Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks alongside unresolved alternatives. |
-| Recursive specialization | Partial | Resumable self calls and guarded light-frame components execute. Cross-function unboxed recursion remains open. |
+| Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Early semantic lowering handles verified acyclic bodies; arbitrary effects and control flow still require bytecode. |
 | Whole-program representation selection | Open | Local conversion costs and bounded call sequences do not solve global storage choices. |

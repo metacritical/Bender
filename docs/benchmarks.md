@@ -64,6 +64,25 @@ from the historical language panel. They cannot replace its scored rows.
 
 ## Stage 1 mutual recursion
 
+**`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
+The AI-run Takr comparison used one warm-up and eight rotating blocks.
+Every process returned all 1,000 expected results. Builds were untimed.
+
+| Native off | Ordinary WPO | Raw doubles | Tagged | Tagged with `-mno-outline` | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,483.26 | 1,482.12 | 559.95 | 2,400.48 | 1,441.46 | 60.93 | 212.59 | 225.68 |
+
+`BENDER_WPO_RAW_MUTUAL=1` with `--wpo` was **2.65× faster** than
+ordinary WPO on this workload and took 9.19× C time. The raw path remains
+experimental. ARM64 disassembly of the first helper showed three direct
+calls and a direct tail branch. A separate instrumented run attached 100
+executors and recorded 38,004 interpreted dispatches, 413,427,786 native
+operations and 7,046 VM exits. The tagged implementation counts different
+operations, so compare elapsed times across those implementations.
+
+[Download raw-call timings](../bench/results/raw-mutual-time-c376c0929.json) ·
+[Download work profiles](../bench/results/raw-mutual-work-c376c0929.json)
+
 **`808124235` · macOS ARM64 · whole-process medians in milliseconds.**
 The AI-run comparison rotated seven launch orders after warmup and
 checked all 1,000 output lines from every process.

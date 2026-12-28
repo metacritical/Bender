@@ -115,6 +115,19 @@ the actual closure, so the callee keeps its own environment. The
 [Takr profile](benchmarks.md#stage-1-mutual-recursion) measures execution
 of this tagged calling convention.
 
+On ARM64, `BENDER_WPO_RAW_MUTUAL=1` with `--wpo` enables an experimental
+[raw calling convention](../tools/native-mutual-recursive-emit.ben)
+for verified recursive peers. It passes one to three numeric arguments and
+a double result, checks the live closure, and limits each native descent
+to 128 transfers. A nested tail call can replace its virtual frame after
+the original poll. On interruption, the executor reconstructs the frame
+chain, tail flags and pending arguments. The root tail call stays in the VM.
+
+The optional early SSA tier can also inline a capture-free branching
+child in a function that only forwards arguments to it. The live guard
+checks both definitions. Success consumes one poll; a miss restarts the
+caller at PC zero. This path excludes arithmetic and nested calls.
+
 ## What each WPO pass needs
 
 The switches below use the `BENDER_WPO_` prefix. Each pass can decline a

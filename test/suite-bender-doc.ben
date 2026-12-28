@@ -280,6 +280,8 @@
        ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
        ["matrix-ed25335e3.json" "bench/results/matrix-ed25335e3.json"]
        ["mutual-time-808124235.json" "bench/results/mutual-time-808124235.json"]
+       ["raw-mutual-time-c376c0929.json" "bench/results/raw-mutual-time-c376c0929.json"]
+       ["raw-mutual-work-c376c0929.json" "bench/results/raw-mutual-work-c376c0929.json"]
        ["mutual-trace-808124235.json" "bench/results/mutual-trace-808124235.json"]
        ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]]
   (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
@@ -292,6 +294,8 @@
               "href=\"stage1-work-ec487bdaf.json\"" "15,804"
               "href=\"stage1-nest-591194daf.json\"" "180,000"
               "href=\"mutual-time-808124235.json\"" "2,398.51"
+              "href=\"raw-mutual-time-c376c0929.json\"" "559.95"
+              "href=\"raw-mutual-work-c376c0929.json\"" "7,046"
               "href=\"mutual-trace-808124235.json\"" "BENDER_WPO_MUTUAL"
               "href=\"lru-ed25335e3.json\"" "href=\"sieve-ed25335e3.json\""
               "href=\"matrix-ed25335e3.json\""

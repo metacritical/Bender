@@ -1153,6 +1153,20 @@ records the timing and alias checks. ARM64 `otool -tvV` showed one
 `fsqrt` and one `fdiv` in `_nxls_nx_3_2` in both timed binaries.
 These bounded paths leave general representation and call lowering open.
 
+## AI-authored branching inlining and raw peer calls through c376c0929
+
+The early SSA inliner remaps caller and callee phi edges. Its executable
+subset checks both definitions and accepts one local forwarding tail call
+to a branching child. `WPO_TIER_EXPECT_INLINE=1 make -j4 NATIVE_EXECUTORS=1
+test-wpo-early-tier` required two native hits and passed on macOS ARM64.
+
+`make NATIVE_EXECUTORS=1 test-wpo-recursive` passed separately, including
+interrupts before and after replacing a virtual tail frame, collection
+with reconstructed frames, peer rebinding, and forced fallback. The
+[Takr comparison](../benchmarks.md#stage-1-mutual-recursion) records timing
+and work separately. The experimental raw path still needs qualification
+on other recursive workloads before ordinary WPO enables it.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the
