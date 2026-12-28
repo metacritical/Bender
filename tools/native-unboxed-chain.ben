@@ -114,6 +114,9 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
   (cond
     (pushes op)
     (do
+      # Match the ordinary executor: pushes count attempts, but are
+      # outside its optional per-PC retirement census.
+      (out "    NX_TICK();")
       # Real pushes can grow the stack or run a collector. Neither can see
       # delayed slot stores, so refuse before this push if either is possible.
       (out "    if (!(" (room (+ (length pending) (length (row :uses))))
@@ -145,7 +148,8 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
       (do
         (out "    " (slot dst) " = " (slot src) ";")
         (put raw dst nil))))
-  (out "    NX_TICK(); NX_RETIRE(" (string pc) ");"))
+  (unless (pushes op)
+    (out "    NX_TICK(); NX_RETIRE(" (string pc) ");")))
 
 (defn emit [write chain dst]
   (defn out [& xs] (write "  " #@xs))
