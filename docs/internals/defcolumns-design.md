@@ -189,7 +189,7 @@ A pool is a column set whose `:link` columns point into the same set; background
 
 ## 9. Implementation plan (staged commits)
 
-All new files are at most 500 lines. `boot.ben` (8,545 lines) is oversized and must not grow beyond a one-line import hook; the code lives in a library module, `lib/bender/columns.ben`, split into `lib/bender/columns/*.ben` if it passes 500 lines. It is wired into the existing install lists (`Makefile` near the `lib/bender/thread.ben` install line, `meson.build`, amalgamation). Default-on: the module is imported by name (`(import bender/columns :as columns)`) and `defcolumns` is also exported to the prelude once stage 3 lands. No env flags.
+All new files are at most 500 lines. `boot.ben` (8,545 lines) is oversized and must not grow beyond a one-line import hook; the code lives in a library module, `lib/bender/columns.ben`, split into `lib/bender/columns/*.ben` if it passes 500 lines. It is wired into the existing install lists (`Makefile`, `meson.build`, amalgamation). Default-on: the module is imported by name (`(import bender/columns :as columns)`) and `defcolumns` is also exported to the prelude once stage 3 lands. No env flags.
 
 | Stage | Content | Gate |
 |---|---|---|

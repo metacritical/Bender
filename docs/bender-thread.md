@@ -29,5 +29,7 @@ With no steps, all four macros return the original value.
 These macros expand to ordinary bindings, tests and calls. They do not add
 a runtime pipeline object or require a JIT.
 
-**Migration:** Use `(import bender.thread :as thread)` to keep existing
-`thread/` call sites. The older `bender/thread` path still loads the same file.
+**Migration:** The separate `bender.thread` library was removed. Delete
+its import and drop the alias from these four macros. For example,
+`(thread/some-> x inc)` becomes `(some-> x inc)`. Keep `thread/new`
+and `thread/join` qualified when working with OS threads.

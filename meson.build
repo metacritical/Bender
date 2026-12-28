@@ -614,7 +614,6 @@ if get_option('shared')
 endif
 
 # Installation
-install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data(
   'lib/bender/clj/core.ben', 'lib/bender/clj/base.ben',
   'lib/bender/clj/transducers.ben', 'lib/bender/clj/sequences.ben',

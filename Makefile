@@ -2698,7 +2698,6 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender'
-	cp lib/bender/thread.ben '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj' '$(DESTDIR)$(BENDER_PATH)/bender/math'
 	cp $(addprefix lib/bender/clj/,$(addsuffix .ben,$(BENDER_CLJ_LIB))) '$(DESTDIR)$(BENDER_PATH)/bender/clj/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
@@ -2758,7 +2757,6 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
-	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	-rm -f $(foreach file,$(BENDER_CLJ_LIB),'$(DESTDIR)$(BENDER_PATH)/bender/clj/$(file).ben')
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/alpha.ben' '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'

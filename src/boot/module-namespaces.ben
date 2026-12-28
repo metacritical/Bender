@@ -11,8 +11,7 @@
    "bender.clj.spec.alpha" "bender/clj/spec/alpha"
    "bender.math.linalg" "bender/math/linalg"
    "bender.ml" "bender/ml"
-   "bender.ui" "bender/ui"
-   "bender.thread" "bender/thread"})
+   "bender.ui" "bender/ui"})
 
 # Filled once by the prelude, after the ordinary source loader has compiled
 # the portable library. Keep these separate from the per-loader file cache.
