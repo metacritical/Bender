@@ -58,7 +58,8 @@ static unsigned aj_scalar_test(AJScalarProof *p, uint32_t **out, const uint32_t 
     unsigned l = aj_scalar_read(p, left, slots);
     if (!l) return 0;
     aj_scalar_int(out, 24, (right >= 128 ? 65280u : 0u) | right);
-    *(*out)++ = 0x1e602000u | (24u << 16) | ((l - 1) << 5); /* fcmp Dl,d24 */
+    l = aj_loop_source(out, l, AJ_LOOP_LEFT);
+    *(*out)++ = 0x1e602000u | (24u << 16) | (l << 5); /* fcmp Dl,d24 */
     /* Both operands are finite. ARM conditions LT/GE and GT/LE invert. */
     unsigned cc = op == JOP_LESS_THAN_IMMEDIATE ? 11u : 12u;
     uint64_t bit = UINT64_C(1) << dst;
@@ -75,16 +76,17 @@ static unsigned aj_scalar_assign(AJScalarProof *p, uint32_t **out, uint32_t word
     unsigned op = word & 255u, dst = (word >> 8) & 255u;
     unsigned left = (word >> 16) & 255u, right = word >> 24;
     if (dst >= slots) return 0;
-    unsigned d = aj_counted_home(&p->homes, dst);
-    if (!d) return 0;
+    unsigned home = aj_counted_home(&p->homes, dst);
+    unsigned d = aj_loop_dest(home);
     unsigned bound = 15;
     if (op == JOP_LOAD_INTEGER) {
-        aj_scalar_int(out, d - 1, word >> 16);
+        aj_scalar_int(out, d, word >> 16);
     } else if (op == JOP_MOVE_NEAR) {
         unsigned l = aj_scalar_read(p, word >> 16, slots);
         if (!l) return 0;
         bound = p->exp[left];
-        *(*out)++ = 0x1e604000u | ((l - 1) << 5) | (d - 1); /* fmov Ddst,Dl */
+        l = aj_loop_source(out, l, AJ_LOOP_LEFT);
+        *(*out)++ = 0x1e604000u | (l << 5) | d; /* fmov Ddst,Dl */
     } else {
         unsigned math;
         int immediate = 0;
@@ -104,8 +106,11 @@ static unsigned aj_scalar_assign(AJScalarProof *p, uint32_t **out, uint32_t word
         /* The shared immediate emitter uses D16, which can hold a live
          * loop slot here. Materialize the immediate in our spare D24. */
         if (immediate) aj_scalar_int(out, 24, (right >= 128 ? 65280u : 0u) | right);
-        aj_math(out, math, d - 1, l - 1, immediate ? 24 : r - 1, 0);
+        l = aj_loop_source(out, l, AJ_LOOP_LEFT);
+        r = immediate ? 24 : aj_loop_source(out, r, AJ_LOOP_RIGHT);
+        aj_math(out, math, d, l, r, 0);
     }
+    aj_loop_save(out, home);
     uint64_t bit = UINT64_C(1) << dst;
     p->homes.dirty |= bit;
     p->boolean &= ~bit;
@@ -128,13 +133,14 @@ static void aj_scalar_store(uint32_t **out, const AJCountedProof *p,
             if (truth & bit) *(*out)++ = 0xb24001adu;        /* orr x13,x13,#1 */
             *(*out)++ = 0xf900000du | (s << 10);            /* str x13,[x0,#s*8] */
         } else {
-            aj_counted_slot(out, s, p->home[s] - 1, 1);
+            aj_counted_slot(out, s, aj_loop_source(out, p->home[s], AJ_LOOP_LEFT), 1);
         }
     }
 }
 
 static void aj_scalar_write_exit(uint32_t **out, const AJCountedProof *p, AJScalarExit exit) {
     aj_scalar_store(out, p, exit.dirty, exit.boolean, exit.truth);
+    aj_loop_stack(out, p, 1);
     /* Return completed iterations in bits 8+ and the original PC offset
      * in bits 0..7. A partial iteration is represented by its frame/PC. */
     *(*out)++ = 0x4b010040u;                               /* sub w0,w2,w1 */
@@ -147,8 +153,9 @@ static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *co
     unsigned n = plan->distance, slots = plan->slots;
     if ((w[0] & 255u) != JOP_LESS_THAN_IMMEDIATE ||
         w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
-    uint32_t body[4 * AJ_OPS], *p = body;
+    uint32_t body[5 * AJ_OPS], *p = body;
     AJScalarProof proof = {0};
+    aj_loop_rank(&proof.homes, w, n);
     for (unsigned pc = 0; pc < n;) {
         unsigned op = w[pc] & 255u;
         if (op == JOP_LESS_THAN_IMMEDIATE || op == JOP_GREATER_THAN_IMMEDIATE) {
@@ -166,21 +173,19 @@ static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *co
     aj_counted_poll_view(&out);
     *out++ = 0x2a0103e2u;                                  /* mov w2,w1 */
     *out++ = 0xd2f07c0eu;                                  /* movz x14,#0x83e0,lsl #48 */
-    for (uint64_t bits = homes->loaded; bits; bits &= bits - 1) {
-        unsigned s = (unsigned)__builtin_ctzll(bits);
-        aj_counted_slot(&out, s, homes->home[s] - 1, 0);
-    }
+    aj_loop_inputs(&out, homes);
     uint32_t *start = out;
     memcpy(out, body, (size_t)(p - body) * sizeof(*p));
     out += p - body;
     *out++ = 0x71000421u;                                  /* subs w1,w1,#1 */
     uint32_t *finished = out++;
-    uint32_t *guards[AJ_COUNTED_REGS];
+    uint32_t *guards[AJ_OPS];
     unsigned guard_count = 0;
     for (uint64_t bits = homes->loaded & homes->dirty; bits; bits &= bits - 1) {
         unsigned s = (unsigned)__builtin_ctzll(bits);
         if (proof.exp[s] <= AJ_SCALAR_EXP) continue;
-        *out++ = 0x9e66000du | ((homes->home[s] - 1) << 5);  /* fmov x13,Ds */
+        unsigned reg = aj_loop_source(&out, homes->home[s], AJ_LOOP_LEFT);
+        *out++ = 0x9e66000du | (reg << 5);  /* fmov x13,Ds */
         *out++ = 0xeb0d05dfu;                              /* cmp x14,x13,lsl #1 */
         guards[guard_count++] = out++;
     }

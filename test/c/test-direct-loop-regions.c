@@ -80,7 +80,67 @@ static void check_fill(const AJCountedPlan *p, int array, int32_t remaining,
     }
 }
 
+/* All 21 accumulators cross the latch. Two additional stack-resident
+ * inputs feed a subtraction; a side exit must preserve the previous tail. */
+static void spilled_loop(void) {
+    enum { N = 28, HEAD = 60, SIDE, DIFF, TAIL, WIDTH };
+    uint32_t w[N + 1], code[AJ_COUNTED_CODE];
+    w[0] = ABC(JOP_LESS_THAN_IMMEDIATE, HEAD, 0, 4);
+    w[1] = AE(JOP_JUMP_IF_NOT, HEAD, N);
+    for (unsigned s = 0; s <= 20; ++s)
+        w[s + 2] = ABC(JOP_ADD_IMMEDIATE, s, s, 1);
+    w[23] = ABC(JOP_SUBTRACT, DIFF, 58, 59);
+    w[24] = ABC(JOP_GREATER_THAN_IMMEDIATE, SIDE, 20, 2);
+    w[25] = AE(JOP_JUMP_IF_NOT, SIDE, 2);
+    w[26] = JMP(3);
+    w[27] = AE(JOP_MOVE_NEAR, TAIL, 20);
+    w[N] = JMP(-N);
+    AJCountedPlan plan = {.distance = N, .slots = WIDTH};
+    int words = aj_scalar_encode(&plan, w, code);
+    assert(words > 0 && words <= AJ_COUNTED_CODE);
+    assert(plan.inputs == (((UINT64_C(1) << 21) - 1) | (UINT64_C(3) << 58)));
+    plan.run = (AJCountedBody)aj_seal(code, (size_t)words * sizeof(*code));
+    assert(plan.run);
+    for (unsigned k = 0; k < 1024; ++k) {
+        Bender frame[WIDTH], ref[WIDTH];
+        for (unsigned s = 0; s < WIDTH; ++s)
+            frame[s] = s <= 20 ? bender_wrap_number((int)s - 19) : bender_wrap_nil();
+        frame[0] = bender_wrap_number((int)(k % 7) - 2);
+        frame[20] = bender_wrap_number((int)((k / 7) % 9) - 4);
+        frame[58] = bender_wrap_number(k);
+        frame[59] = bender_wrap_number(512);
+        if (k % 11 == 0) frame[18] = bender_wrap_number(0x1p32);
+        assert(aj_scalar_guard(&plan, frame));
+        memcpy(ref, frame, sizeof frame);
+        int32_t enabled = 1, remaining = 1 + k % 6, credit = remaining;
+        BenderAtomicInt suspend = k % 13 == 0;
+        BenderNativePollView view = {&suspend, &enabled, &remaining};
+        unsigned done = 0, pc = N, batch = 1 + (k / 9) % 8;
+        while (done < batch) {
+            int enter = ref[0].number < 4;
+            ref[HEAD] = bender_wrap_boolean(enter);
+            if (!enter) { pc = 1; break; }
+            for (unsigned s = 0; s <= 20; ++s) ref[s].number += 1;
+            ref[DIFF].number = ref[58].number - ref[59].number;
+            int escape = ref[20].number > 2;
+            ref[SIDE] = bender_wrap_boolean(escape);
+            if (escape) { pc = 25; break; }
+            ref[TAIL] = ref[20];
+            ++done;
+            if (done == batch || ref[18].number > 0x1p32 || suspend || credit <= 1) break;
+            --credit;
+        }
+        unsigned result = plan.run(frame, batch, &view, NULL, 0);
+        assert(result == ((done << 8) | pc));
+        assert(remaining == credit);
+        assert(!memcmp(frame, ref, sizeof frame));
+    }
+    munmap((void *)plan.run, (size_t)sysconf(_SC_PAGESIZE));
+    puts("1024 spilled scalar-loop exits: exact frame, PC, poll and carried bounds");
+}
+
 int main(void) {
+    spilled_loop();
     uint32_t code[AJ_COUNTED_CODE];
     AJCountedPlan p = {.distance = 9, .slots = SLOTS};
     int words = aj_scalar_encode(&p, scalar, code);

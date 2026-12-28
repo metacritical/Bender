@@ -130,8 +130,11 @@ gives each assignment a new lifetime. Reads precede writes at the same
 instruction, so a register can be reused after its last read. Final dirty
 values remain live until the frame is updated. Under pressure, immutable
 inputs can be reloaded from the frame and intermediate doubles can spill
-to aligned stack storage. Counted and branching loops have separate exit
-and register rules. See [JIT backends](jit.md#automatic-leaf-tier).
+to aligned stack storage. In the opt-in ARM64 counted and scalar loops,
+each numeric slot keeps a stable location across the backedge. Sixteen
+registers hold the most useful values, with excess slots on the native
+stack. An early branch can still recover a value last written in the
+previous iteration. See [JIT backends](jit.md#automatic-leaf-tier).
 
 Portable C leaves register assignment to the host compiler. On supported
 Clang builds, strict floating-point scopes allow scalar locals while

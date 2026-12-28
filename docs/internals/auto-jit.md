@@ -169,7 +169,7 @@ EAX and XMM8 for constants or alias protection, and XMM14/XMM15 for reloads.
 Both pools contain only caller-saved registers. No managed pointer lives
 in the spill area. The same rules cover arithmetic prefixes entered after
 a VM backedge poll. These regions end before control transfers; counted
-and branching loops retain their separate register and exit protocols.
+and branching loops use the separate allocation rules below.
 The portable C backend still uses the host compiler's register allocator.
 
 On macOS with Clang, run `make test-jit-scan-arm64` or
@@ -295,6 +295,22 @@ the original final or interrupting latch. The VM executes that latch and
 owns suspension, debugger and AOT behavior. With full profiling active
 the VM runs the original loop, so its existing per-PC edge evidence remains
 available for ranking future coverage work.
+
+The AI-authored `bender-jit-loop-homes.h` allocates numeric slots across
+the backedge and scalar side exits. Each dirty slot is observable on the
+latch exit, so it keeps one location for the batch. The allocator prioritizes
+values read before their first write and carried into the next iteration,
+then frequent reads. D0–D7 and D16–D23 hold sixteen slots. Other values
+use an aligned native stack area. D24 holds constants, D29 holds spilled
+results, and D30/D31 reload operands. All exits restore SP. A first-iteration
+side exit skips untouched slots; later exits also publish values inherited
+from the previous iteration. No spill stores a managed pointer.
+
+`make test-direct-jit` checks 1,024 combinations of spill pressure, exit PC,
+interrupt, quantum and magnitude bounds, plus a wide counted reduction.
+From a fresh macOS ARM64 checkout, run
+`make -j4 DIRECT_JIT_LOOPS=1 test-direct-jit-regions` for the VM comparison
+and entry counters on a loop with 21 carried numbers.
 
 In the AI-run eight-pair M2 Pro screen, the unchanged `pisum` kernel
 executed 4,999,245 of 5,000,000 inner iterations natively in its first call

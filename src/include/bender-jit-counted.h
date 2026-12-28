@@ -7,7 +7,10 @@
 
 enum {
     AJ_COUNTED_SLOTS = 64, AJ_COUNTED_REGS = 16, AJ_COUNTED_BATCH = 128,
-    AJ_COUNTED_SITES = 16, AJ_COUNTED_CODE = 4 * AJ_OPS + 8 * AJ_COUNTED_REGS + 72
+    /* Per input: two loads/stores. Per op: up to five body words, four
+     * latch guard words and four stores per exit (at most three exits).
+     * Reserve 80 more for poll, branches, stack adjustments and returns. */
+    AJ_COUNTED_SITES = 16, AJ_COUNTED_CODE = 2 * AJ_COUNTED_SLOTS + 21 * AJ_OPS + 80
 };
 typedef unsigned (*AJCountedBody)(Bender *, unsigned, const BenderNativePollView *, void *, unsigned);
 typedef enum { AJ_LOOP_REDUCTION, AJ_LOOP_SCALAR, AJ_LOOP_FILL } AJLoopKind;
@@ -24,7 +27,7 @@ typedef struct {
 typedef struct {
     /* 0 marks an unread/unwritten slot. D0..7 and D16..23 are volatile. */
     unsigned home[AJ_COUNTED_SLOTS];
-    unsigned regs;
+    unsigned regs, spills;
     uint64_t dirty, loaded;
     /* Positive integer bounds; hi == 0 for zero or a fractional result.
      * Only an integer with lo >= 1 can be a divisor. */
@@ -38,13 +41,7 @@ static uint64_t aj_counted_entries, aj_counted_iterations;
 static uint64_t aj_scalar_entries, aj_scalar_iterations;
 static uint64_t aj_fill_entries, aj_fill_iterations;
 
-static unsigned aj_counted_home(AJCountedProof *proof, unsigned slot) {
-    if (!proof->home[slot] && proof->regs < AJ_COUNTED_REGS) {
-        unsigned r = proof->regs++;
-        proof->home[slot] = 1 + (r < 8 ? r : r + 8);
-    }
-    return proof->home[slot];
-}
+#include <bender-jit-loop-homes.h>
 
 static int aj_counted_read(AJCountedProof *proof, const AJCountedPlan *plan, unsigned slot) {
     if (slot >= plan->slots || slot == plan->condition) return 0;
@@ -100,8 +97,9 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
         w[n - 1] != (JOP_ADD_IMMEDIATE | (counter << 8) | (counter << 16) | (1u << 24)) ||
         w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
 
-    uint32_t body[3 * AJ_OPS], *p = body;
+    uint32_t body[4 * AJ_OPS], *p = body;
     AJCountedProof proof = {0};
+    aj_loop_rank(&proof, w, n);
     proof.lo[counter] = proof.lo[bound] = 1;
     proof.hi[counter] = proof.hi[bound] = UINT64_C(1) << 20;
     plan->sum = AJ_COUNTED_SLOTS;
@@ -112,19 +110,19 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
         if (dst >= plan->slots || dst == bound || dst == cond ||
             (dst == counter && pc != n - 1) || dst == plan->sum) return 0;
 
-        unsigned d = aj_counted_home(&proof, dst);
-        if (!d) return 0;
+        unsigned home = aj_counted_home(&proof, dst);
+        unsigned d = aj_loop_dest(home);
         uint64_t low = 0, high = 0;
         if (op == JOP_LOAD_INTEGER) {
             unsigned value = word >> 16;
             if (value > 32767) return 0;
             low = high = value;
             *p++ = 0x52800009u | (value << 5);              /* mov w9, #value */
-            *p++ = 0x1e620120u | (d - 1);                  /* scvtf Ddst, w9 */
+            *p++ = 0x1e620120u | d;                        /* scvtf Ddst, w9 */
         } else if (pc == n - 1) {
             unsigned l = aj_counted_read(&proof, plan, counter);
             if (!l) return 0;
-            aj_math(&p, AJ_ADD, d - 1, l - 1, 24, 0);
+            aj_math(&p, AJ_ADD, d, aj_loop_source(&p, l, AJ_LOOP_LEFT), 24, 0);
         } else {
             const uint64_t exact = UINT64_C(1) << 52;
             unsigned numeric_add = op == JOP_ADD || op == JOP_ADD_NUM;
@@ -153,8 +151,11 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
             } else {
                 return 0;
             }
-            *p++ = ins | ((r - 1) << 16) | ((l - 1) << 5) | (d - 1);
+            l = aj_loop_source(&p, l, AJ_LOOP_LEFT);
+            r = aj_loop_source(&p, r, AJ_LOOP_RIGHT);
+            *p++ = ins | (r << 16) | (l << 5) | d;
         }
+        aj_loop_save(&p, home);
         proof.lo[dst] = low;
         proof.hi[dst] = high;
         proof.dirty |= UINT64_C(1) << dst;
@@ -167,9 +168,7 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
     uint32_t *out = code;
     aj_counted_poll_view(&out);
     *out++ = 0x1e6e1018u;                                  /* fmov d24,#1.0; outside the slot homes */
-    for (unsigned s = 0; s < plan->slots; ++s) {
-        if (proof.loaded & (UINT64_C(1) << s)) aj_counted_slot(&out, s, proof.home[s] - 1, 0);
-    }
+    aj_loop_inputs(&out, &proof);
     uint32_t *start = out;
     memcpy(out, body, (size_t)(p - body) * sizeof(*p));
     out += p - body;
@@ -178,8 +177,10 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
     aj_counted_poll(&out, start);
     aj_counted_patch(finished, out, 0x54000000u);            /* b.eq */
     for (unsigned s = 0; s < plan->slots; ++s) {
-        if (proof.dirty & (UINT64_C(1) << s)) aj_counted_slot(&out, s, proof.home[s] - 1, 1);
+        if (proof.dirty & (UINT64_C(1) << s))
+            aj_counted_slot(&out, s, aj_loop_source(&out, proof.home[s], AJ_LOOP_LEFT), 1);
     }
+    aj_loop_stack(&out, &proof, 1);
     *out++ = 0x2a0103e0u;                                  /* mov w0,w1 */
     *out++ = 0xd65f03c0u;                                  /* ret */
     return (int)(out - code);

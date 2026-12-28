@@ -305,7 +305,7 @@ endif
 ######################
 
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-loop.h src/include/bender-jit-counted.h src/include/bender-jit-scalar-loop.h src/include/bender-jit-fill-loop.h src/include/bender-jit-indexed.h src/include/bender-jit-c-leaf.h
-BENDER_JIT_HEADERS+=src/include/bender-jit-scan.h
+BENDER_JIT_HEADERS+=src/include/bender-jit-scan.h src/include/bender-jit-loop-homes.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h src/include/bender-native-gc-gate.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
@@ -646,6 +646,9 @@ build/bender-jit-direct.h: src/include/bender-jit-direct.h
 	cp $< $@
 
 build/bender-jit-scan.h: src/include/bender-jit-scan.h
+	cp $< $@
+
+build/bender-jit-loop-homes.h: src/include/bender-jit-loop-homes.h
 	cp $< $@
 
 build/bender-jit-loop.h: src/include/bender-jit-loop.h

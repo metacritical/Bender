@@ -1,0 +1,11 @@
+# AI-authored: 21 independent loop-carried doubles, all observed at exit.
+(def words @[])
+(for s 0 21 (array/push words (tuple 'ldi s s)))
+(array/push words '(ltim 21 0 100) '(jmpno 21 23))
+(for s 0 21 (array/push words (tuple 'addim s s 1)))
+(array/push words '(jmp -23))
+(for s 1 21 (array/push words (tuple 'add 0 0 s)))
+(array/push words '(ret 0))
+(def run (asm {:arity 0 :bytecode words}))
+(repeat 20 (assert (= 2310 (run))))
+(print (run))
