@@ -96,7 +96,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/aot-compile-partition.ben \
 	tools/native-known-lexical.ben \
 	tools/callgraph-timing.ben \
-	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben \
+	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben tools/native-unboxed-chain.ben \
 	tools/native-aggregate-proof.ben tools/native-aggregate-scalar.ben \
 	tools/native-private-recursive.ben tools/bytecode-private-recursive-verify.ben \
 	tools/native-captured-state-wpo.ben \

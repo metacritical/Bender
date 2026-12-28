@@ -1,0 +1,181 @@
+# AI-authored Stage 1 representation selection for straight-line calls.
+# The normal labels stay boxed and independently enterable. Only a successful
+# numeric call enters this side path, with its result in a C double.
+(import ./native-tvec-decode :as decode)
+
+(def- pushes '{push true push2 true push3 true})
+(def- prep '{ldc true ldu true movn true movf true push true push2 true push3 true})
+
+(defn- word [d pc]
+  (when (and (d :bytecode-words) (get (d :bytecode) pc))
+    (try (decode/decode d pc) ([_] nil))))
+
+(defn- next-call [d sites start raw]
+  (def args @[])
+  (def rows @[])
+  (def live (merge raw))
+  (var step nil)
+  # Bound both compile-time work and side-path duplication. An edge is only
+  # interesting when an argument actually uses a previous raw result.
+  (for pc start (+ start 5)
+    (def row (word d pc))
+    (unless row (break))
+    (def op (row :op))
+    (def src (first (row :uses)))
+    (def dst (first (row :defs)))
+    (cond
+      (get sites pc)
+      (do
+        (when (= op 'call1)
+          (unless (empty? args) (break))
+          (array/push args (get live ((row :args) 2))))
+        (when (and (nil? (get live ((row :args) 1)))
+                   (= (length args) ((sites pc) :argc))
+                   (some identity args))
+          (set step (assoc row :prep rows :site (sites pc))))
+        (break))
+      (not (prep op)) (break)
+      (pushes op) (each slot (row :uses) (array/push args (get live slot)))
+      true (put live dst (if src (get live src) nil)))
+    (array/push rows row))
+  (when step [step live]))
+
+(defn- result [pc] (string "nxuc_r" pc "_"))
+(defn- slot [n] (string "s[" n "]"))
+
+(defn plan [d sites]
+  (def chains @{})
+  (def taken @{})
+  # Record-sensitive executors have a separate saved-PC/GC protocol for
+  # argument pushes. Keep their original call sites.
+  (unless (some |(= 'put ($ 0)) (d :bytecode))
+    (each pc (sort (keys sites))
+      (unless (taken pc)
+        (when-let [head (word d pc)]
+          (def tail @[])
+          (var raw (table (first (head :defs)) "nxur_"))
+          (var start (+ pc 1))
+          (repeat 3
+            (def planned (next-call d sites start raw))
+            (unless planned (break))
+            (def [step live] planned)
+            (def at (step :pc))
+            (set raw live)
+            (put raw (first (step :defs)) (result at))
+            (array/push tail step)
+            (put taken at true)
+            (set start (+ at 1)))
+          (unless (empty? tail)
+            (put chains pc {:tail tail :next start}))))))
+  chains)
+
+(def prelude ```
+/* No environment normalization while slots or argument pushes are pending.
+ * An environment on this frame would also observe its unmaterialized slots. */
+static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
+                               int index, int slot, Bender *value) {
+  BenderFunction *fn = ((BenderStackFrame *)(f->data + f->frame - BENDER_FRAME_SIZE))->func;
+  if (!fn || fn->def != d || index >= d->environments_length) return 0;
+  BenderFuncEnv *env = fn->envs[index];
+  if (!env || slot >= env->length || env->offset < 0) return 0;
+  if (env->offset > 0) {
+    if (env->as.fiber == f && env->offset == f->frame) return 0;
+    *value = env->as.fiber->data[env->offset + slot];
+  } else {
+    *value = env->as.values[slot];
+  }
+  return 1;
+}
+```)
+
+(defn- boxed [operand]
+  (if (operand :raw) (string "bender_wrap_number(" (operand :name) ")") (operand :name)))
+
+(defn- materialize [out indent raw]
+  (each n (sort (keys raw))
+    (out indent (slot n) " = bender_wrap_number(" (raw n) ");")))
+
+(defn- refuse [out pc raw pending]
+  # `pending` contains only already-retired pushes. Restore their snapshots,
+  # not the current contents of the source slots, then replay exactly pc.
+  (materialize out "      " raw)
+  (each arg pending (out "      f->data[f->stacktop++] = " (boxed arg) ";"))
+  (out "      NX_WPO_UNBOXED_CHAIN_HIT(1);")
+  (out "      NX_BOUNDARY(" (string pc) ");"))
+
+(defn- room [n]
+  (string "f->capacity - f->stackstart >= " n " && f->maxstack - f->stackstart >= " n))
+
+(defn- emit-prep [out row raw pending]
+  (def pc (row :pc))
+  (def op (row :op))
+  (def dst (first (row :defs)))
+  (def src (first (row :uses)))
+  (cond
+    (pushes op)
+    (do
+      # Real pushes can grow the stack or run a collector. Neither can see
+      # delayed slot stores, so refuse before this push if either is possible.
+      (out "    if (!(" (room (+ (length pending) (length (row :uses))))
+           ") || bender_native_gc_due()) {")
+      (refuse out pc raw pending)
+      (out "    }")
+      (eachp [i n] (row :uses)
+        (if-let [unboxed (get raw n)]
+          (array/push pending {:raw true :name unboxed})
+          (do
+            (def name (string "nxuc_arg" pc "_" i "_"))
+            (out "    Bender " name " = " (slot n) ";")
+            (array/push pending {:name name})))))
+    (= op 'ldu)
+    (do
+      (def args (row :args))
+      (out "    if (!nx_wpo_chain_upvalue(f, d, " (string (args 1)) ", " (string (args 2))
+           ", &" (slot dst) ")) {")
+      (refuse out pc raw pending)
+      (out "    }")
+      (put raw dst nil))
+    (= op 'ldc)
+    (do
+      (out "    " (slot dst) " = d->constants[" (string ((row :args) 1)) "];")
+      (put raw dst nil))
+    true
+    (if-let [name (get raw src)]
+      (put raw dst name)
+      (do
+        (out "    " (slot dst) " = " (slot src) ";")
+        (put raw dst nil))))
+  (out "    NX_TICK(); NX_RETIRE(" (string pc) ");"))
+
+(defn emit [write chain dst]
+  (defn out [& xs] (write "  " #@xs))
+  (def raw (table dst "nxur_"))
+  (out "    /* WPO raw numeric call chain: no boxed publication on the hot edge. */")
+  (each step (chain :tail)
+    (def pc (step :pc))
+    (def args (step :args))
+    (def site (step :site))
+    (def pending @[])
+    (each row (step :prep) (emit-prep out row raw pending))
+    (def fused (= 'call1 (step :op)))
+    (def argv (if fused [{:raw true :name (raw (args 2))}] pending))
+    (def checks (map |(string "bender_checktype(" ($ :name) ", BENDER_NUMBER)")
+                     (filter |(not ($ :raw)) argv)))
+    (def doubles (map |(if ($ :raw) ($ :name) (string "bender_unwrap_number(" ($ :name) ")")) argv))
+    (out "    double " (result pc) " = NAN;")
+    (out "    NX_TICK();")
+    (out "    if (" (if fused (string (room 1) " && ") "")
+         (if (empty? checks) "" (string (string/join checks " && ") " && "))
+         "bender_native_poll_room(1) && nx_wpo_unboxed_ok(f, " (slot (args 1)) ", &"
+         (site :code) ", " (string (site :argc)) "))")
+    (out "      " (result pc) " = " (site :fn) "(" (string/join doubles ", ") ");")
+    (out "    if (!isfinite(" (result pc) ")) {")
+    (refuse out pc raw pending)
+    (out "    }")
+    # No effects or polls inside the verified leaf. A refusal leaves the
+    # original call poll for the VM; a hit charges it once here.
+    (out "    bender_native_poll_consume(1);")
+    (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_HIT(0); NX_WPO_UNBOXED_CHAIN_HIT(0);")
+    (put raw (first (step :defs)) (result pc)))
+  (materialize out "    " raw)
+  (out "    goto L" (string (chain :next)) ";"))

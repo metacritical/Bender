@@ -2,6 +2,7 @@
 # the existing executor/shape descriptor for the live identity proof and
 # intern the C body by that descriptor, across all eligible caller PCs.
 (import ./native-unboxed-leaf :as leaf)
+(import ./native-unboxed-chain :as chain)
 
 (defn- cname [rep] (string "nx_wpo_unboxed_" rep))
 (defn- descriptor [rep] (string "nx_" rep "_code"))
@@ -21,13 +22,19 @@
 #endif
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_wpo_unboxed_hits[2];
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_unboxed_chain_hits[2];
 #define NX_WPO_UNBOXED_HIT(K) (++nx_wpo_unboxed_hits[K])
+#define NX_WPO_UNBOXED_CHAIN_HIT(K) (++nx_wpo_unboxed_chain_hits[K])
 static void __attribute__((destructor)) nx_wpo_unboxed_report(void) {
   fprintf(stderr, "wpo-unboxed boxed=%" PRIu64 " strip=%" PRIu64 "\n",
           nx_wpo_unboxed_hits[0], nx_wpo_unboxed_hits[1]);
+  if (nx_wpo_unboxed_chain_hits[0] || nx_wpo_unboxed_chain_hits[1])
+    fprintf(stderr, "wpo-unboxed linked=%" PRIu64 " recovered=%" PRIu64 "\n",
+            nx_wpo_unboxed_chain_hits[0], nx_wpo_unboxed_chain_hits[1]);
 }
 #else
 #define NX_WPO_UNBOXED_HIT(K) ((void)0)
+#define NX_WPO_UNBOXED_CHAIN_HIT(K) ((void)0)
 #endif
 
 /* No frame growth, tracing, profiling, breakpoints or due GC. Because the
@@ -78,6 +85,13 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
   (unless (empty? sites)
     (defn line [& xs] (buffer/push-string out #@xs "\n"))
     (line prelude)
+    (var chains? false)
+    (each id (sort (keys sites))
+      (def per (sites id))
+      (eachp [pc plan] (chain/plan ((defs id) :d) per)
+        (put per pc (assoc (per pc) :chain plan))
+        (set chains? true)))
+    (when chains? (line chain/prelude))
     (each rep (sort (keys used))
       (def body (bodies rep))
       (line "static const BenderNativeCode " (descriptor rep) ";")
@@ -101,11 +115,14 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (out "    double nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
         (out "    if (isfinite(nxur_)) {")
         (out "      bender_native_poll_consume(1);")
-        (out "      s[" (string dst) "] = bender_wrap_number(nxur_);")
+        (unless (site :chain)
+          (out "      s[" (string dst) "] = bender_wrap_number(nxur_);"))
         (out "      f->stacktop = f->stackstart;")
         (out "      NX_RETIRE(" (string pc) ");")
         (out "      NX_WPO_UNBOXED_HIT(0);")
-        (out "      goto L" (string (+ pc 1)) ";")
+        (if (site :chain)
+          (chain/emit out (site :chain) dst)
+          (out "      goto L" (string (+ pc 1)) ";"))
         (out "    }")
         (out "  }")
         # In particular, a due GC check belongs in the real callee frame

@@ -132,6 +132,65 @@
   (assert (= 5 (call-choice 2 3 1)))
   (print "branch results match"))
 
+(defn make-chain []
+  (def wpo-chain-add (fn wpo-chain-add [x y] (+ x y)))
+  (var wpo-chain-mul (fn wpo-chain-mul [x y] (* x y)))
+  (var wpo-chain-finish (fn wpo-chain-finish [x] (- x 1)))
+  (defn wpo-chain-caller [x y n]
+    (var r 0)
+    (var i 0)
+    (while (< i n)
+      (set r (wpo-chain-add x y))
+      (set r (wpo-chain-mul r y))
+      (set r (wpo-chain-finish r))
+      (++ i))
+    r)
+  [wpo-chain-caller (fn [f] (set wpo-chain-mul f)) (fn [f] (set wpo-chain-finish f))
+   wpo-chain-mul wpo-chain-finish])
+
+(defn check-chain []
+  (def [run] (make-chain))
+  (assert (= 14 (run 2 3 10)))
+  (print "plain and fused chain results match"))
+
+(defn check-chain-recovery []
+  (def [run replace-middle replace-finish middle finish] (make-chain))
+  (def calls @[])
+  # The second call resumes with both original arguments on the fiber stack.
+  (replace-middle (fn [x y] (gccollect) (array/push calls [x y]) (+ x y)))
+  (assert (= 7 (run 2 3 2)))
+  (assert (deep= calls @[[5 3] [5 3]]))
+  (replace-middle middle)
+  # Refusal at the fused call must resume with its argument stack empty.
+  (replace-finish (fn wpo-chain-error [x] (error x)))
+  (observe-error "fused recovery" (fn [] (run 2 3 1)))
+  (replace-finish finish)
+  # A breakpoint introduced into a later callee must still be observed.
+  (debug/fbreak middle 0)
+  (def breakpoint (fiber/new (fn [] (run 2 3 1)) :d))
+  (resume breakpoint)
+  (assert (= :debug (fiber/status breakpoint)))
+  (assert (= 0 (get-in (debug/stack breakpoint) [0 :pc])))
+  (debug/unfbreak middle 0)
+  (assert (= 14 (resume breakpoint)))
+  (print "rebound calls and breakpoint match"))
+
+(defn check-chain-interrupt []
+  (def [run _ replace] (make-chain))
+  (def seen @[])
+  (def done (ev/chan))
+  (defn expiries [] (get-in (proc/lanes-stats) [:lanes 0 :quantum-expiries]))
+  (ev/timeslice true)
+  (def before (expiries))
+  (ev/go (fn [] (ev/give done (run 2 3 400))))
+  (ev/go (fn [] (replace (fn [x] (array/push seen x) (+ x 1)))))
+  (assert (= 16 (ev/take done)))
+  (assert (> (expiries) before))
+  (ev/timeslice false)
+  (assert (< 0 (length seen) 400))
+  (assert (all |(= 15 $) seen))
+  (printf "chain interrupt %d" (length seen)))
+
 (case (get (dyn :args) 1)
   "branch" (check-branch)
   "success" (successes)
@@ -139,5 +198,9 @@
   "resume" (check-resume)
   "gc" (check-gc)
   "interrupt" (check-interrupt)
-  (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)))
+  "chain" (check-chain)
+  "chain-recovery" (check-chain-recovery)
+  "chain-interrupt" (check-chain-interrupt)
+  (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
+      (check-chain) (check-chain-recovery) (check-chain-interrupt)))
 (print "WPO unboxed assertions passed")
