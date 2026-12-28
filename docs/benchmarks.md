@@ -105,6 +105,25 @@ make bench-wpo-mutual ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/
 The second command also requires `cc`, SBCL and Chez Scheme. Run it
 alone. The extra outlining control requires ARM64 Clang.
 
+## Stage 1 N-body qualification
+
+At `591194daf`, Stage 1 moved repeated numeric tag checks to the entry
+of the nested pair loop. A separate instrumented run counted 180,000
+reads using that proof in 1,000 steps. The native alias regression checked
+3,600 exact state vectors, covering all 877 identity partitions and 23
+repeats across two source variants and two execution modes.
+
+The AI-run macOS ARM64 timing used the unchanged Game source at 500,000
+steps, with one warm-up per arm and 12 balanced blocks of fresh processes.
+Native medians were **83.25 ms off** and **74.74 ms on** with the seven
+WPO passes. The median paired ratio was 0.899. Strict C took **25.13 ms**,
+so WPO still took 2.97× C time. All outputs matched. This isolated
+qualification leaves the canonical Game scores unchanged.
+
+[Download all 12 blocks](../bench/results/stage1-nest-591194daf.json).
+Reproduce on ARM64 with native executors, Clang and Python 3, using a new
+directory: `make bench-wpo-nest ARGS="--out build/nest-timing"`.
+
 ## Stage 1 recursion
 
 **28 December 2026 · `02bae21bb` · Apple M2 Pro, macOS ARM64.**

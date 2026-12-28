@@ -275,6 +275,7 @@
         ["cpu-refresh-milliseconds.csv" "bench/results/cpu-refresh-ccdb102e0/milliseconds.csv"]
        ["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
        ["stage1-work-ec487bdaf.json" "bench/results/stage1-work-ec487bdaf.json"]
+       ["stage1-nest-591194daf.json" "bench/results/stage1-nest-591194daf.json"]
        ["lru-ed25335e3.json" "bench/results/lru-ed25335e3.json"]
        ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
        ["matrix-ed25335e3.json" "bench/results/matrix-ed25335e3.json"]
@@ -289,6 +290,7 @@
 (each marker ["id=\"stage-1-recursion\"" "526.59" "103.24" "21.73"
               "href=\"stage1-recursion-02bae21bb.json\""
               "href=\"stage1-work-ec487bdaf.json\"" "15,804"
+              "href=\"stage1-nest-591194daf.json\"" "180,000"
               "href=\"mutual-time-808124235.json\"" "2,398.51"
               "href=\"mutual-trace-808124235.json\"" "BENDER_WPO_MUTUAL"
               "href=\"lru-ed25335e3.json\"" "href=\"sieve-ed25335e3.json\""

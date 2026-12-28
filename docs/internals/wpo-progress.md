@@ -1136,6 +1136,23 @@ After `make all`, run `python3 -B bench/wpo_stage2.py --out FRESH_DIR`
 on an idle machine. The default fixture checks overhead on a small input;
 use `--source PATH` for a larger deterministic application.
 
+## AI-authored Stage 1 extensions through 591194daf
+
+`make test-wpo-unboxed` recorded 80 predicate transfers in loop strips,
+80 through boxed callers with strips disabled and zero under forced
+fallback. Numeric chains ending in a predicate linked 30 calls and
+recovered 15 nonfinite cases. `make test-native-kernel-executor` verified
+plain and PGO attachment with a nested lexical kernel. The earlier image
+prelude had shifted captured slots and caused three registration refusals.
+
+`build/bender test/suite-wpo-nest.ben` passed 51 assertions, including
+48 reads with entry-proven tags. `make test-callgraph-golden
+CALLGRAPH_GOLDEN_BASE=1ec6ada4d` matched 542 cases. The
+[N-body qualification](../benchmarks.md#stage-1-n-body-qualification)
+records the timing and alias checks. ARM64 `otool -tvV` showed one
+`fsqrt` and one `fdiv` in `_nxls_nx_3_2` in both timed binaries.
+These bounded paths leave general representation and call lowering open.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the

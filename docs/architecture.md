@@ -90,6 +90,15 @@ refuses. The executor restores completed results to the frame and publishes
 pending arguments as they were when pushed, even if their source slots
 have since changed. It resumes at the first unexecuted PC. This preserves
 earlier effects and lets the VM perform the outstanding call poll once.
+When every return is Boolean, the last helper can return a predicate
+directly to a loop. The integer `-1` requests recovery. A predicate ends
+the numeric chain so that `false` can never become numeric zero.
+
+In selected nested loops, Stage 1 checks the numeric tags of up to 16
+elements per fixed receiver at entry. It still loads each value at the
+original read, so writes through an alias remain visible. Short or mixed
+inputs enter the checked loop. Leaving the loop for the VM discards the
+proof, including when another fiber can run.
 
 Self-recursion has a different constraint. An entry-only executor can start
 at PC zero, while a resumable executor can continue after a nested call.
@@ -114,7 +123,7 @@ candidate independently. This table describes examples of admitted work.
 | Suffix | Work the executor can avoid | Boundary |
 |---|---|---|
 | `TVEC_BOUNDS` | Repeated bounds checks in a typed-vector loop | Guard the vector and the accessed range |
-| `NEST` | Repeated loads in selected nested loops | Prove that intervening operations preserve the values |
+| `NEST` | Repeated loads and numeric element checks in selected nested loops | Prove value stability for reuse, or tag stability for checked prefixes |
 | `DIRECT` | Generic dispatch for known calls | Check the live closure and call shape |
 | `STATE` | Repeated access to captured numeric state | Publish completed changes before an exit |
 | `UNBOXED` | Boxing across calls and intervening arithmetic | Keep recovery values and check every call |

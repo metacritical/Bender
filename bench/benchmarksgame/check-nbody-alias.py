@@ -83,6 +83,8 @@ def verify(result, cases, expected, label):
 
 
 def check(bender, native, work, env):
+    if os.environ.get("NBODY_WPO_NEST") == "1":
+        env["BENDER_WPO_NEST"] = "1"
     route = os.environ.get("NBODY_ROUTE_PROBE", "0")
     if route not in ("0", "1") or (route == "1" and not native):
         raise ValueError("NBODY_ROUTE_PROBE must be 0 or 1 and requires --native when set")

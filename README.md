@@ -312,6 +312,12 @@ to **`13.136B`** instructions (`11.69×` C). Do not mix this 3-arm screen
 with the 18 December multi-language panel above.
 [Full report, retired-instruction table, and rerun commands](bench/results/native-hotpaths-67ab761df/README.md).
 
+**Stage 1 N-body:** In an AI-run ARM64 qualification at `591194daf`
+(500,000 steps, 12 blocks), native WPO reduced paired elapsed time by
+10.1%. Medians were 83.25 ms off, 74.74 ms on and 25.13 ms for C.
+[Qualification data](bench/results/stage1-nest-591194daf.json) are separate
+from the canonical Game scores.
+
 **First call versus warm:** In a separate matched fresh-process test,
 pi-sum first/warm calls were loop JIT **5.391/5.332 ms**, native AOT
 **4.522/4.606 ms**, and Julia **8.439/4.583 ms**; scalar Mandelbrot was
