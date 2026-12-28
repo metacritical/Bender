@@ -1,0 +1,97 @@
+# AI-authored sparse SSA lifetime queries on a verified semantic CFG.
+(import ./early-verify :as verifier)
+
+(defn- topology [blocks incoming spend]
+  (def colors @{})
+  (def postorder @[])
+  (def feedback @{})
+  (def work @[[:enter 0]])
+  (while (not (empty? work))
+    (spend 1)
+    (def [event block target] (array/pop work))
+    (case event
+      :enter
+      (do
+        (put colors block :active)
+        (array/push work [:leave block])
+        (each succ (reverse ((blocks block) :succ))
+          (array/push work [:edge block succ])))
+      :edge
+      (case (colors target)
+        :active (put feedback [block target] true)
+        nil (array/push work [:enter target])
+        nil)
+      :leave
+      (do (put colors block :done) (array/push postorder block))))
+
+  # DFS feedback edges cut every cycle, including irreducible ones. A
+  # reverse-graph traversal in decreasing finish order finds their SCCs.
+  (def components @{})
+  (def cyclic @{})
+  (each root (reverse postorder)
+    (unless (components root)
+      (put components root root)
+      (array/push work root)
+      (while (not (empty? work))
+        (def block (array/pop work))
+        (def preds (incoming block))
+        (spend (+ 1 (length preds)))
+        (when (or (not= root block) (feedback [block block]))
+          (put cyclic root true))
+        (each pred preds
+          (unless (components pred)
+            (put components pred root)
+            (array/push work pred))))))
+  {:feedback feedback :cyclic cyclic :components components})
+
+(defn prepare [graph spend]
+  (def blocks (graph :blocks))
+  (def rows (graph :values))
+  (spend (+ (length blocks) (length rows)))
+  (def incoming (map (fn [_] @[]) blocks))
+  (each block blocks
+    (spend (length (block :succ)))
+    (each to (block :succ) (array/push (incoming to) (block :id))))
+  (def before @{})
+  (def tail @{})
+  (each row rows
+    (def {:block block :id id :op op} row)
+    (put before id (tail block))
+    # Any of these may require GC roots or a VM state at a side exit. Call
+    # arguments and constructor inputs are handled separately at their use.
+    (when (or (has-value? [:call :closure :capture :pair] op) (verifier/bitwise op))
+      (put tail block id)))
+  (merge (topology blocks incoming spend) {:incoming incoming :before before :tail tail}))
+
+(defn in-loop? [cfg block]
+  (true? ((cfg :cyclic) ((cfg :components) block))))
+
+(defn crossings
+  `Find feedback and recovery crossings for one SSA value. An ordinary use
+   is [block row-id]; a phi operand is [predecessor nil successor]. This is
+   semantic liveness, not physical VM slot liveness.`
+  [cfg definition uses spend]
+  (def {:id def-id :block def-block} definition)
+  (def {:incoming incoming :tail tail :before before :feedback feedback} cfg)
+  (def work @[])
+  (def seen @{})
+  (var carried false)
+  (var recovery false)
+  (defn reach [block boundary]
+    (when (and boundary (or (not= block def-block) (> boundary def-id)))
+      (set recovery true))
+    (unless (or (= block def-block) (seen block))
+      (put seen block true)
+      (array/push work block)))
+  (each [block id to] uses
+    (spend 1)
+    (when (and to (feedback [block to])) (set carried true))
+    (reach block (if id (before id) (tail block))))
+  (while (and (not (empty? work)) (not (and carried recovery)))
+    (def block (array/pop work))
+    (def preds (incoming block))
+    (spend (+ 1 (length preds)))
+    (each pred preds
+      (when (feedback [pred block]) (set carried true))
+      (reach pred (tail pred))))
+  {:carried? carried :recovery? (or recovery carried)})
