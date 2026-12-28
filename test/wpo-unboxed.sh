@@ -123,7 +123,19 @@ grep -Eq "= $arith_middle\\(nxuc_m[0-9]+_, " "$arith_c" || fail "plain call did 
 grep -Eq '= NXUC_MUL\(nxuc_r[0-9]+_, -2\.0\)' "$arith_c" || fail "immediate multiply did not consume a raw call result"
 grep -Eq "= $arith_finish\\(nxuc_m[0-9]+_\\)" "$arith_c" || fail "fused call did not consume raw arithmetic"
 grep -F 'nx_wpo_chain_fp_ok() && bender_native_poll_room(1)' "$c" >/dev/null || fail "chain FP guard missing"
-for source in "$chain_c" "$arith_c"; do
+wide_head=$(chain_name wpo-wide-head)
+wide_side=$(chain_name wpo-wide-side)
+wide_combine=$(chain_name wpo-wide-combine)
+wide_c="$root/wide.c"
+chain_source "$wide_head" >"$wide_c"
+grep -Eq "= $wide_side\\(bender_unwrap_number\\(s\\[[0-9]+\\]\\)\\)" "$wide_c" ||
+    fail "independent fused call did not use a guarded boxed source"
+grep -Eq '= NXUC_ADD\(nxur_, nxuc_r[0-9]+_' "$wide_c" || fail "raw call results did not meet"
+grep -Eq "= $wide_combine\\(nxuc_m[0-9]+_, nxuc_in[0-9]+_1_, nxur_\\)" "$wide_c" ||
+    fail "call did not consume raw arithmetic, a checked input, and the original result"
+grep -Eq '= NXUC_SUB\(nxuc_r[0-9]+_, nxuc_in[0-9]+_1_\)' "$wide_c" ||
+    fail "trailing arithmetic did not consume a raw call result"
+for source in "$chain_c" "$arith_c" "$wide_c"; do
     awk '
         /WPO raw numeric call chain/ { seen=1 }
         seen && /^      if .* \{$/ { recovery=1 }
@@ -135,7 +147,7 @@ for source in "$chain_c" "$arith_c"; do
     ' "$source" || fail "raw values were published on the success path: $source"
 done
 grep -qF 'goto leaf_' "$c" || fail "missing native predicate branch"
-cases='mask success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt'
+cases='mask success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt wide-chain wide-recovery'
 for case_name in $cases; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \
         2>"$root/$case_name.vm.err" </dev/null
@@ -168,6 +180,7 @@ run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run on verified branch BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run boxed verified chain-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run boxed verified arithmetic-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run boxed verified wide-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 if [ -n "$fp_object" ]; then
     # All operands in the interrupt case are exact normals. The live flush
     # control alone must make the arithmetic chain decline.
@@ -195,7 +208,11 @@ case "$(uname -m)" in
         # opcodes and links both subsequent calls.
         grep -Eq '^wpo-unboxed linked=(24|26) recovered=0$' "$root/boxed.arithmetic.err"
         grep -Eq '^wpo-unboxed arithmetic=(48|52)$' "$root/boxed.arithmetic.err"
-        for name in arithmetic-recovery arithmetic-interrupt; do
+        # At least 19 hot normal iterations carry both later calls and all
+        # three arithmetic instructions. Exceptional suffixes recover.
+        grep -Eq '^wpo-unboxed linked=(3[8-9]|4[0-8]) recovered=[1-9][0-9]*$' "$root/boxed.wide-chain.err"
+        grep -Eq '^wpo-unboxed arithmetic=(5[7-9]|6[0-9]|70)$' "$root/boxed.wide-chain.err"
+        for name in arithmetic-recovery arithmetic-interrupt wide-recovery; do
             grep -Eq '^wpo-unboxed linked=[1-9][0-9]* recovered=[1-9][0-9]*$' "$root/boxed.$name.err"
             grep -Eq '^wpo-unboxed arithmetic=[1-9][0-9]*$' "$root/boxed.$name.err"
         done

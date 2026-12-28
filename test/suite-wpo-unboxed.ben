@@ -253,6 +253,46 @@
   (assert (all |(= -80 $) seen))
   (printf "arithmetic interrupt %d" (length seen)))
 
+(defn make-wide-chain []
+  (def wpo-wide-head (fn wpo-wide-head [x] (* x 2)))
+  (var wpo-wide-side (fn wpo-wide-side [y] (- y 3)))
+  (var wpo-wide-combine (fn wpo-wide-combine [x y z] (+ x (* y z))))
+  (defn wpo-wide-caller [x y factor offset n]
+    (var r 0)
+    (var i 0)
+    (while (< i n)
+      (var raw (wpo-wide-head x))
+      (def snapshot raw)
+      (def side (wpo-wide-side y))
+      (set raw (+ raw side))
+      (def scaled (* raw factor))
+      (set r (- (wpo-wide-combine scaled factor snapshot) offset))
+      (++ i))
+    r)
+  [wpo-wide-caller (fn [f] (set wpo-wide-side f))
+   (fn [f] (set wpo-wide-combine f)) wpo-wide-side])
+
+(defn check-wide-chain []
+  (def [run] (make-wide-chain))
+  (gccollect)
+  (assert (= 18 (run 1.5 7 2 2 20)))
+  (assert (= math/inf (run 4e307 3 1 -1.6e308 2)))
+  (assert (= (- math/inf) (run 1.5 7 2 math/inf 2)))
+  (print "independent call and trailing arithmetic match"))
+
+(defn check-wide-recovery []
+  (def [run replace-side replace-combine side] (make-wide-chain))
+  (def effects @[])
+  (def offset @{:r- (fn [_ lhs] (gccollect) (array/push effects lhs) (- lhs 2))})
+  (assert (= 18 (run 1.5 7 2 offset 2)))
+  (replace-side (fn [y] (gccollect) (array/push effects y) (- y 1)))
+  (assert (= 22 (run 1.5 7 2 2 2)))
+  (replace-side side)
+  (replace-combine (fn [x y z] (gccollect) (array/push effects [x y z]) (+ x y z)))
+  (assert (= 17 (run 1.5 7 2 2 2)))
+  (assert (deep= effects @[20 20 7 7 [14 2 3] [14 2 3]]))
+  (print "independent call and trailing arithmetic refusals match"))
+
 (defn check-mask []
   (defn wpo-mask-leaf [x y]
     (if (>= x y) (bxor (band x 255) (bor y 128)) (band y 255)))
@@ -281,7 +321,10 @@
   "arithmetic" (check-arithmetic-chain)
   "arithmetic-recovery" (check-arithmetic-recovery)
   "arithmetic-interrupt" (check-arithmetic-interrupt)
+  "wide-chain" (check-wide-chain)
+  "wide-recovery" (check-wide-recovery)
   (do (check-mask) (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
       (check-chain) (check-chain-recovery) (check-chain-interrupt)
-      (check-arithmetic-chain) (check-arithmetic-recovery) (check-arithmetic-interrupt)))
+      (check-arithmetic-chain) (check-arithmetic-recovery) (check-arithmetic-interrupt)
+      (check-wide-chain) (check-wide-recovery)))
 (print "WPO unboxed assertions passed")

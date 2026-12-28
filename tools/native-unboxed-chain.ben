@@ -4,7 +4,7 @@
 
 (def- pushes '{push true push2 true push3 true})
 (def- copies '{movn true movf true})
-(def- loads '{ldc true ldi true ldu true})
+(def- loads '{ldc true ldi true ldu true ldn true ldt true ldf true})
 (def- calls '{call true call1 true})
 (def- arithmetic
   '{add "NXUC_ADD" addim "NXUC_ADD" addd "NXUC_ADD"
@@ -17,39 +17,58 @@
   (when (and (d :bytecode-words) (get (d :bytecode) pc))
     (try (decode/decode d pc) ([_] nil))))
 
-(defn- next-call [d sites start raw]
+(defn- plan-chain [d sites head]
   (def args @[])
   (def rows @[])
-  (def live (merge raw))
-  (var step nil)
-  # A raw value from independent arithmetic is not enough to justify a
-  # linked call. Bound both the search and the generated side path.
-  (for pc start (+ start 12)
+  (def live (table (first (head :defs)) :linked))
+  (var pc (+ (head :pc) 1))
+  (var limit (+ pc 12))
+  (var call-count 0)
+  (var useful 0)
+  # Keep only a prefix that uses the head result (or a value derived
+  # from it). An independent call may supply another raw operand, but
+  # doesn't by itself justify extending this chain.
+  (while (< pc limit)
     (def row (word d pc))
     (unless row (break))
     (def op (row :op))
     (def src (first (row :uses)))
     (def dst (first (row :defs)))
     (cond
-      (get sites pc)
+      (calls op)
       (do
+        (def site (get sites pc))
+        (when (or (nil? site) (= call-count 3) (get live ((row :args) 1))) (break))
         (when (= op 'call1)
           (unless (empty? args) (break))
           (array/push args (get live ((row :args) 2))))
-        (when (and (calls op)
-                   (nil? (get live ((row :args) 1)))
-                   (= (length args) ((sites pc) :argc))
-                   (some linked? args))
-          (set step (assoc row :prep rows :site (sites pc))))
-        (break))
+        (unless (= (length args) (site :argc)) (break))
+        (def linked (some linked? args))
+        (put live dst (if linked :linked :number))
+        (array/clear args)
+        (array/push rows (assoc row :site site))
+        (when linked (set useful (length rows)))
+        (++ call-count)
+        (set limit (+ pc 13)))
       (pushes op) (each slot (row :uses) (array/push args (get live slot)))
       (arithmetic op)
-      (put live dst (if (some |(linked? (get live $)) (row :uses)) :linked :number))
+      (do
+        (def linked (some |(linked? (get live $)) (row :uses)))
+        (put live dst (if linked :linked :number))
+        # Exiting successfully with pending pushes would change the
+        # boxed label's argument stack. Only end after they are consumed.
+        (when (and linked (empty? args)) (set useful (+ (length rows) 1))))
+      (= op 'ldi) (put live dst :number)
       (loads op) (put live dst nil)
       (copies op) (put live dst (get live src))
+      (= op 'noop) nil
       true (break))
-    (array/push rows row))
-  (when step [step live]))
+    (unless (calls op) (array/push rows row))
+    (++ pc))
+  (when (pos? useful)
+    (def prefix (array/slice rows 0 useful))
+    {:rows prefix :next (+ 1 ((last prefix) :pc))
+     :arithmetic (some |(arithmetic ($ :op)) prefix)}))
 
 (defn- result [pc] (string "nxuc_r" pc "_"))
 (defn- slot [n] (string "s[" n "]"))
@@ -63,25 +82,11 @@
     (each pc (sort (keys sites))
       (unless (taken pc)
         (when-let [head (word d pc)
-                   _ (calls (head :op))]
-          (def tail @[])
-          (var raw (table (first (head :defs)) :linked))
-          (var start (+ pc 1))
-          (repeat 3
-            (def planned (next-call d sites start raw))
-            (unless planned (break))
-            (def [step live] planned)
-            (def at (step :pc))
-            (set raw live)
-            (put raw (first (step :defs)) :linked)
-            (array/push tail step)
-            (put taken at true)
-            (set start (+ at 1)))
-          (unless (empty? tail)
-            (put chains pc {:tail tail :next start
-                            :arithmetic (some (fn [step]
-                                                (some |(arithmetic ($ :op)) (step :prep)))
-                                              tail)}))))))
+                   _ (calls (head :op))
+                   chain (plan-chain d sites head)]
+          (each row (chain :rows)
+            (when (row :site) (put taken (row :pc) true)))
+          (put chains pc chain)))))
   chains)
 
 (def prelude ```
@@ -180,9 +185,12 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
 (defn- boxed [operand]
   (if (operand :raw) (string "bender_wrap_number(" (operand :name) ")") (operand :name)))
 
+(defn- raw-value [name] {:raw true :dirty true :name name})
+
 (defn- materialize [out indent raw]
   (each n (sort (keys raw))
-    (out indent (slot n) " = bender_wrap_number(" (raw n) ");")))
+    (when ((raw n) :dirty)
+      (out indent (slot n) " = " (boxed (raw n)) ";"))))
 
 (defn- recover [out pc raw pending]
   # `pending` contains only retired pushes. Restore their snapshots, not the
@@ -202,12 +210,14 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
   (def fp-op (arithmetic op))
   (def names @[])
   (def checks @[])
+  (def inputs @{})
   (out "    NX_TICK();")
   (eachp [i n] (row :uses)
-    (if-let [name (get raw n)]
-      (array/push names name)
+    (if-let [value (or (get raw n) (get inputs n))]
+      (array/push names (value :name))
       (do
         (def input (string "nxuc_in" pc "_" i "_"))
+        (put inputs n {:raw true :name input})
         (array/push names input)
         (array/push checks (string "!nx_wpo_chain_number(" (slot n) ", &" input ")"))
         (out "    double " input ";"))))
@@ -218,10 +228,13 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
     (out "    if (" (string/join checks " || ") ") {")
     (recover out pc raw pending)
     (out "    }"))
+  # A checked source already has an exact boxed home. Reuse its double
+  # until that slot is overwritten, without writing it back on an exit.
+  (eachp [n value] inputs (put raw n value))
   (def name (string "nxuc_m" pc "_"))
   (out "    double " name " = " fp-op "(" (string/join names ", ") ");")
   (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_ARITH_HIT();")
-  (put raw dst name)
+  (put raw dst (raw-value name))
   (out "    if (!nx_wpo_chain_finite(" name ")) {")
   # Finite operands can overflow. Publish the result and continue at
   # the successor without repeating the operation.
@@ -247,7 +260,7 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
       (out "    }")
       (eachp [i n] (row :uses)
         (if-let [unboxed (get raw n)]
-          (array/push pending {:raw true :name unboxed})
+          (array/push pending unboxed)
           (do
             (def name (string "nxuc_arg" pc "_" i "_"))
             (out "    Bender " name " = " (slot n) ";")
@@ -261,51 +274,62 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
       (recover out pc raw pending)
       (out "    }")
       (put raw dst nil))
-    (or (= op 'ldc) (= op 'ldi))
+    (= op 'ldi)
+    (put raw dst (raw-value (string ((row :args) 1) ".0")))
+    (loads op)
     (do
-      (def literal (string ((row :args) 1)))
-      (out "    " (slot dst) " = " (if (= op 'ldc) (string "d->constants[" literal "]")
-                                      (string "bender_wrap_integer(" literal ")")) ";")
+      (out "    " (slot dst) " = "
+           (case op
+             'ldc (string "d->constants[" ((row :args) 1) "]")
+             'ldn "bender_wrap_nil()"
+             'ldt "bender_wrap_true()"
+             'ldf "bender_wrap_false()")
+           ";")
       (put raw dst nil))
-    true
-    (if-let [name (get raw src)]
-      (put raw dst name)
+    (copies op)
+    (if-let [value (get raw src)]
+      (put raw dst (if (= dst src) value (assoc value :dirty true)))
       (do
         (out "    " (slot dst) " = " (slot src) ";")
         (put raw dst nil))))
-  (unless (or (pushes op) (arithmetic op))
+  (unless (or (pushes op) (arithmetic op) (= op 'noop))
     (out "    NX_TICK(); NX_RETIRE(" (string pc) ");")))
+
+(defn- emit-call [out step raw pending]
+  (def pc (step :pc))
+  (def args (step :args))
+  (def site (step :site))
+  (def fused (= 'call1 (step :op)))
+  (def argv (if fused [(or (get raw (args 2)) {:name (slot (args 2))})] pending))
+  (def checks (map |(string "bender_checktype(" ($ :name) ", BENDER_NUMBER)")
+                   (filter |(not ($ :raw)) argv)))
+  (def doubles (map |(if ($ :raw) ($ :name) (string "bender_unwrap_number(" ($ :name) ")")) argv))
+  (out "    double " (result pc) " = NAN;")
+  (out "    NX_TICK();")
+  (out "    if (" (if fused (string (room 1) " && ") "")
+       (if (empty? checks) "" (string (string/join checks " && ") " && "))
+       "bender_native_poll_room(1) && nx_wpo_unboxed_ok(f, " (slot (args 1)) ", &"
+       (site :code) ", " (string (site :argc)) "))")
+  (out "      " (result pc) " = " (site :fn) "(" (string/join doubles ", ") ");")
+  (out "    if (!nx_wpo_finite(" (result pc) ")) {")
+  (recover out pc raw pending)
+  (out "    }")
+  # No effects or polls inside the verified leaf. A refusal leaves the
+  # original call poll for the VM; a hit charges it once here.
+  (out "    bender_native_poll_consume(1);")
+  (out "    bender_native_set_pc_inline(f, d->bytecode + " (string pc) ");")
+  (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_HIT(0); NX_WPO_UNBOXED_CHAIN_HIT(0);")
+  (array/clear pending)
+  (put raw (first (step :defs)) (raw-value (result pc))))
 
 (defn emit [write chain dst]
   (defn out [& xs] (write "  " #@xs))
-  (def raw (table dst "nxur_"))
+  (def raw (table dst (raw-value "nxur_")))
+  (def pending @[])
   (out "    /* WPO raw numeric call chain: no boxed publication on the hot edge. */")
-  (each step (chain :tail)
-    (def pc (step :pc))
-    (def args (step :args))
-    (def site (step :site))
-    (def pending @[])
-    (each row (step :prep) (emit-prep out row raw pending))
-    (def fused (= 'call1 (step :op)))
-    (def argv (if fused [{:raw true :name (raw (args 2))}] pending))
-    (def checks (map |(string "bender_checktype(" ($ :name) ", BENDER_NUMBER)")
-                     (filter |(not ($ :raw)) argv)))
-    (def doubles (map |(if ($ :raw) ($ :name) (string "bender_unwrap_number(" ($ :name) ")")) argv))
-    (out "    double " (result pc) " = NAN;")
-    (out "    NX_TICK();")
-    (out "    if (" (if fused (string (room 1) " && ") "")
-         (if (empty? checks) "" (string (string/join checks " && ") " && "))
-         "bender_native_poll_room(1) && nx_wpo_unboxed_ok(f, " (slot (args 1)) ", &"
-         (site :code) ", " (string (site :argc)) "))")
-    (out "      " (result pc) " = " (site :fn) "(" (string/join doubles ", ") ");")
-    (out "    if (!nx_wpo_finite(" (result pc) ")) {")
-    (recover out pc raw pending)
-    (out "    }")
-    # No effects or polls inside the verified leaf. A refusal leaves the
-    # original call poll for the VM; a hit charges it once here.
-    (out "    bender_native_poll_consume(1);")
-    (out "    bender_native_set_pc_inline(f, d->bytecode + " (string pc) ");")
-    (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_HIT(0); NX_WPO_UNBOXED_CHAIN_HIT(0);")
-    (put raw (first (step :defs)) (result pc)))
+  (each row (chain :rows)
+    (if (row :site)
+      (emit-call out row raw pending)
+      (emit-prep out row raw pending)))
   (materialize out "    " raw)
   (out "    goto L" (string (chain :next)) ";"))
