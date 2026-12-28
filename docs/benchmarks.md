@@ -5,6 +5,28 @@ describe revision `02bae21bb`. They predate the [unified core environment](archi
 Use them as a historical baseline. They do not measure the startup cost
 or execution speed of the new core bindings.
 
+## Stage 1 mutual recursion
+
+On macOS ARM64 at `ec487bdaf`, the AI-run Gabriel Takr check returned
+`7` on all 1,000 iterations in both modes. With all seven WPO passes,
+Stage 1 attached 100 guarded light-frame executors. The VM dispatched
+15,804 instructions, compared with 413,466,304 with WPO disabled.
+Light frames keep tagged slots and check the current closure at each call.
+The profile recorded 3,000 native entries, 3,000 exits and zero counted
+native operations. Light-frame bodies do not increment that operation
+counter. Dispatch counts alone cannot establish elapsed-time savings.
+
+The same run found identical N-body executor C in both modes. FASTA
+reduced interpreted dispatches from 221,784 to 101,799 while VM exits
+rose from 16,604 to 24,604. [Download the four workload profiles](../bench/results/stage1-work-ec487bdaf.json).
+
+Reproduce with Python 3, a native-executor build and Gabriel's original
+public-domain `takr.sc` in the Stalin checkout. Use a fresh directory:
+
+```sh
+make test-wpo-evidence ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/takr.sc --out build/component-trace"
+```
+
 ## Stage 1 recursion
 
 **28 December 2026 · `02bae21bb` · Apple M2 Pro, macOS ARM64.**

@@ -97,8 +97,12 @@ For eligible definitions with multiple self-call sites, Stage 1 prefers
 the resumable path within the first 64 accepted recursive candidates.
 Definitions sharing a verified descriptor reuse that decision across
 the cutoff. The [Tak and Fibonacci measurements](benchmarks.md#stage-1-recursion)
-show the effect. Mutually recursive closures such as Takr still require
-separate environment and target proofs.
+show the effect. For mutually recursive groups of 2–128 candidates,
+the [component selector](../tools/wpo/recursive-components.ben) can
+select light frames. Each edge checks the live descriptor and passes
+the actual closure, so the callee keeps its own environment. The
+[Takr profile](benchmarks.md#stage-1-mutual-recursion) measures execution
+of this tagged calling convention.
 
 ## What each WPO pass needs
 
@@ -112,7 +116,7 @@ candidate independently. This table describes examples of admitted work.
 | `DIRECT` | Generic dispatch for known calls | Check the live closure and call shape |
 | `STATE` | Repeated access to captured numeric state | Publish completed changes before an exit |
 | `UNBOXED` | Boxing across calls and intervening arithmetic | Keep recovery values and check every call |
-| `RECURSIVE` | VM dispatch in supported self-recursion | Preserve return continuations and polling |
+| `RECURSIVE` | VM dispatch in supported self and mutual recursion | Preserve live closures, return continuations and polling |
 | `SCALAR` | Construction of small local arrays or tuples | Preserve local writes and exclude observable identity and escape |
 
 For `(get @[x y] i)`, a checked entry argument can select a field from

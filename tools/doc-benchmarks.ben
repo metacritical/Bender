@@ -24,6 +24,7 @@
 
 (def- data-files
   [["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
+   ["stage1-work-ec487bdaf.json" "bench/results/stage1-work-ec487bdaf.json"]
    ["loop-cpu-milliseconds.csv" "bench/results/hot-loop-ef017bec6/milliseconds.csv"]
    ["language-panel-milliseconds.csv" "bench/results/languages-4863bde4a/milliseconds.csv"]
    ["dec06-language-panel.json" "bench/micro/results/2026-12-06/results.json"]

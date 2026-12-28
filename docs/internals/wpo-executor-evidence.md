@@ -146,8 +146,22 @@ The instrumented Tak fixture went from 167,877,048 interpreted dispatches
 and 23,223,002 VM exits to 11,033 and 1,002 respectively, matching the
 WPO-off control. Ordinary recursive descriptors are outside the frame
 executor counters, so a zero `native_ops` count here does not imply that
-Tak ran in the interpreter. Takr still has 100 rejected captured environments
-and 413,466,304 interpreted dispatches. It is a separate unresolved case.
+Tak ran in the interpreter. In that earlier run Takr had 100 rejected
+captured environments and 413,466,304 interpreted dispatches.
+
+At `ec487bdaf`, the separate guarded component path attached 100 light
+frames for Takr and reduced interpreted dispatches to 15,804. The
+self-call planner still refuses these closures. See the [four matched
+work profiles](../../bench/results/stage1-work-ec487bdaf.json).
+
+The AI-run ARM64 disassembly of the telemetry image confirmed a floating
+comparison (`fcmp d1, d0`) and four direct branch-and-link instructions
+from `_nf_1` to `_nf_38`, `_nf_12`, `_nf_18` and `_nf_2`. These calls
+correspond to descriptor guards at original PCs 5, 9, 13 and 16 in
+`takr/on/app-native/native.c`. The register operands at the comparison
+do not imply that the entire call chain uses an unboxed ABI. Inspect with
+`otool -tvV -p _nf_1 build/component-trace/takr/on/app` after the
+documented evidence run with that output directory.
 
 ### Rerun the interleaved comparison
 

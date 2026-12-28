@@ -347,6 +347,11 @@ that needs attention, and the cost on the VM path. For example, for
 `(defn increase [x] (+ x 5))`, `slot 0=any (unguarded argument 1)`
 means that the VM must allow generic addition. A native executor may
 still guard the argument and use unboxed arithmetic for numeric calls.
+When entry names are available, the note names each uncertain argument
+and explains which native instruction needs a guard. For example,
+`(+ left right)` with two unknown parameters reports both `left` and
+`right`, generic operator dispatch, boxed VM slots and the missing proof
+for binary64 addition. Bitwise notes explain the signed 32-bit requirement.
 
 ### Compiling generated C in parallel
 
