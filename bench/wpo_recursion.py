@@ -11,6 +11,7 @@ import subprocess
 import time
 
 from bench_all import ROOT, PASSES
+from micro.panel import chez
 from stalin import suite
 import ruby_native
 
@@ -85,7 +86,7 @@ def main():
                    "--script", ports / "tak.lisp"]
     scheme = out / "tak/app.ss"
     scheme.write_text(suite.select_dialect(args.tak_source.read_text(), "Chez"))
-    tak["chez"] = [suite.tool("chez", os.environ.get("CHEZ_BIN")), "--script", scheme]
+    tak["chez"] = [chez.executable(), "--script", scheme]
     report = {"arch": platform.machine(), "stage1": digest(ROOT / "build/bender"),
               "compiler_version": subprocess.check_output([ROOT / "build/bender", "--version"],
                                                          text=True).strip(),
