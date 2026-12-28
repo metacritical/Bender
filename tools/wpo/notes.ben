@@ -49,7 +49,9 @@
                (has-value? (fact :types) :number)
                (has-value? (fact :types) :boolean))
       (def pc (phi :pc))
-      (def inputs (phi :inputs))
+      (def inputs (filter |(or (= :entry ($ :pred))
+                               (has-value? ((graph :edges) ($ :pred)) pc))
+                          (phi :inputs)))
       (visit {:kind :mixed-scalar-join :pc pc :op (get-in graph [:rows pc :op])
               :slot (phi :slot) :fact fact
               :incoming (map |{:pred ($ :pred) :fact (types ($ :value))}
@@ -65,7 +67,8 @@
            (def graph (cfg/build d))
            (def flow (ssa/analyze graph))
            (def solved (typing/infer d graph flow))
-           [(assoc graph :reachable (solved :executable)) flow (solved :types)])
+           [(assoc graph :reachable (solved :executable) :edges (solved :edges))
+            flow (solved :types)])
       ([why] {:refused why})))
   (if (indexed? proof)
     (do

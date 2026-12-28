@@ -129,7 +129,7 @@ test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-register-c
 test-wpo-register-c: $(BENDER_TARGET)
 	$(BENDER_TARGET) test/wpo-register-c.ben
-	$(HOSTCC) $(REGISTER_ARCH) -std=c99 -O2 -ffp-contract=on -fno-fast-math -Isrc/include -Isrc/conf \
+	$(HOSTCC) $(REGISTER_ARCH) -std=c99 -O2 -Werror=unused-but-set-variable -ffp-contract=on -fno-fast-math -Isrc/include -Isrc/conf \
 		-Ibuild -Wl,-dead_strip test/c/test-wpo-register-c.c src/core/wrap.c -o build/test-wpo-register-c
 	./build/test-wpo-register-c
 

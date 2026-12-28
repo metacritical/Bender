@@ -48,6 +48,12 @@
 (assert (deep= [:boolean :number] (get-in join [:fact :types])))
 (assert (deep= @[:number :boolean] (map |(get-in $ [:fact :type]) (join :incoming))))
 (assert (all |(< ($ :pred) (join :pc)) (join :incoming)))
+(def partial (asm '{:arity 1 :bytecode
+  [(ldt 1) (jmpno 1 6) (jmpno 0 3) (ldi 2 9) (jmp 4)
+   (ldf 2) (jmp 2) (ldi 2 8) (ret 2)]}))
+(def partial-note (first ((collect (disasm partial)) 1)))
+(assert (= 2 (partial-note :incoming-count)))
+(assert (deep= @[4 6] (map |($ :pred) (partial-note :incoming))))
 
 (def dead-d (disasm (asm {:arity 1 :slotcount 1 :bytecode '[(jmp 2) (addim 0 0 1) (ret 0)]})))
 (assert (= 'addim (get-in dead-d [:bytecode 1 0])) "dead original op survives")

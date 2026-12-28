@@ -125,7 +125,7 @@ static inline int nx_wpo_finite(double x) {
       (out "  pred" (string dst) " = "
            (case op 'ldt "1" 'ldf "0" (string "pred" lhs)) ";")
       (and (branches op) (= 1 (length (row :edges))))
-      (out "  goto leaf_" (string (first (row :edges))) "; /* proven branch */")
+      (out "  (void)pred" (string lhs) "; goto leaf_" (string (first (row :edges))) "; /* proven branch */")
       (branches op)
       (out "  if (" (if (= op 'jmpno) "!" "") "pred" (string lhs)
            ") goto leaf_" (string (last (row :successors))) ";")
