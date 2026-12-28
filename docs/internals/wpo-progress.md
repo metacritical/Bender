@@ -5,6 +5,41 @@ the 28 December 2026 response verbatim, including historical local links.
 Use the [site edition](../benchmark-performance.md) for portable data links.
 Keep follow-up measurements and implementation changes separate from this archive.
 
+### Stage 1: typed control flow, calls and escape analysis
+
+AI-authored changes following the user's Stage 1 direction, based on
+`4b301eb5b`. [Public guide](../compiler.md#what-stage-1-can-specialize).
+
+| Area | Implemented | Remaining boundary |
+|---|---|---|
+| Whole-program analysis | Original-PC CFG and slot SSA, lexical targets, effects, bounded summaries | Dynamic calls retain conservative summaries |
+| Progressive typing | Executable edges in early SSA, reopening opaque entries, fixed points on compiled slot SSA loops | General early loop capture and replacement of arbitrary bodies remain open |
+| SBCL-style storage selection | Minimum conversion cut across numeric joins in guarded standalone C; static/live key v4 | Costs are static; general interprocedural storage selection remains open |
+| Chez-style calls | Guarded `call1`, `calli`, `callk` for unary lexical targets; verified resumable self-recursion | Arbitrary mutually recursive closures still require runtime dispatch |
+| Stalin-style escape analysis | Bounded lexical summaries propagate read extents and returned aliases. Local length folding requires independent stack and visibility proofs | Cross-call summaries are diagnostic; no general interprocedural allocation removal |
+| Portable C | Verified numeric helper branches, predicate moves and joins, strict fallback | Guarded leaf helpers reject cycles, mutation, suspension and unresolved effects |
+| Parallel native compilation | Existing independent C partitions and host jobs | The analysis itself is not fully parallel |
+
+The standalone emitter checks signed immediate operands against decoded
+original words and keeps the boxed reassembler's admission unchanged.
+`slot-types.ben` uses unguarded entry facts for reports; only checked
+numeric helper calls can seed numeric entry slots. A join cannot turn
+an unknown incoming value into a proven predicate.
+
+On macOS arm64, the AI-run scalar fixture recorded 12,045 managed
+allocations with replacement versus 12,562 disabled or forced to the VM.
+Of the 517 eliminated allocations, 32 were the new length case. This
+fixture and the 422 VM/C comparisons establish coverage, not throughput.
+Reproduce on a native-executor host with Python 3 and a C compiler:
+
+```sh
+make -j4 all
+make test-wpo-early-native test-wpo-early-live test-wpo-early-tier
+make test-wpo-direct test-wpo-closure-parity test-wpo-recursive
+make test-wpo-unboxed test-wpo-unboxed-parity test-wpo-scalar test-wpo-aggregate-parity
+make test
+```
+
 ### Follow-up: Stage 1 selection and mixed scalar joins
 
 The [recursive selection experiment](wpo-executor-evidence.md) recovered
@@ -13,7 +48,7 @@ SSA change propagates scalar representations through verified acyclic
 definitions, moves and joins. Numbers and Booleans stay in their own
 representations on homogeneous paths. A mixed join boxes its incoming
 values; it cannot authorize unboxed numeric use. Values that could return
-nil still require fallback. Static and live plans now use identity v3.
+nil still require fallback. This change introduced plan identity v3.
 This standalone lowering does not account for the recursion measurements.
 
 ### Earlier follow-up: Boolean representation in standalone SSA

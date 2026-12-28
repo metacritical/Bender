@@ -302,6 +302,31 @@ function that reads a temporary tuple. Eliminating that tuple still requires
 proof that the program cannot observe its allocation or identity. If a
 callback could retain it, Bender must preserve the object.
 
+### What Stage 1 can specialize
+
+`bender build app.ben --wpo` enables the experimental passes in the
+ordinary Stage 1 compiler. The following examples describe eligibility;
+the compiler can still decline a site.
+
+* **Numeric helpers.** A guarded call can keep numbers in doubles and
+  comparisons in C integers through forward branches. For example,
+  `(fn [x y] (if (< x y) x y))` can return a double on either path.
+  The planner checks the bytecode, argument types and every incoming
+  value at a join. Loop backedges still require a polling executor.
+* **Closures.** Selected unary calls can enter a native frame after
+  checking the actual closure against the expected definition. Two
+  closures created from the same code still use their own captures.
+* **Temporary collections.** In a verified numeric leaf, `(length @[x y])`
+  can become `2` when the constructor stack proves the size and the array
+  stays local. The caller still evaluates `x` and `y`. Uncertain aliases,
+  writes or pending GC can prevent removal.
+
+To inspect a trusted input from a checkout, run
+`build/bender tools/wpo/driver.ben app.ben`. The report counts typed
+values in final bytecode SSA, including loop joins. It can follow a fresh
+aggregate through some fixed-arity lexical calls. The counts describe
+static analysis; use a telemetry build to measure actual execution.
+
 ### Compiling generated C in parallel
 
 By default the compiler emits a launcher and one `native.c`. For a larger
@@ -396,6 +421,22 @@ The two branches can also have different representations. In
 double and the comparison result is a Boolean. Each branch converts its
 result to a Bender value at the join. The compiler still guards `x` and
 `y` as numbers and uses ordinary Bender truthiness for `flag`.
+
+For numeric joins the standalone planner compares the cost of keeping a
+boxed argument against converting it to a double. It counts conversions
+at incoming edges, arithmetic uses and returns. Adjacent joins may choose
+different storage. To inspect the choices:
+
+```sh
+build/bender -e '(import ./tools/wpo/early-plan :as p)
+  (def plan (p/build "(fn [f g x y] (let [a (if f x y) b (if g a (+ x y))] (* b b)))" [] []))
+  (pp (plan :representations))'
+```
+
+Here the first join keeps the boxed argument and the second uses a double.
+The two cost fields describe uniform storage for the connected group;
+`:storage` gives the individual choice. One conversion between the joins
+is cheaper than either uniform choice.
 
 ## How Bender compiles part of its own optimizer
 

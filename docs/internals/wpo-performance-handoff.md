@@ -232,15 +232,19 @@ and its reproducible `make test-wpo-evidence` check.
 Phases 11–13 cover a bounded shadow subset; 14–16 support opt-in leaves.
 The emitter proves Booleans from constants, guarded comparisons,
 forwards and all-Boolean phi inputs, keeps them as C integers through
-branches and homogeneous joins. Plan identity v3 also supports mixed
+branches and homogeneous joins. Plan identity v4 incorporates numeric
+join storage choices and retains v3 support for mixed
 number/Boolean results by boxing on incoming edges. False is a
-success; nil is a live miss. It passed all 21 early SSA suites, 410 VM/C
+success; nil is a live miss. The v3 revision passed all 21 early SSA suites, 410 VM/C
 comparisons, live and tier checks, and 409 doc assertions. General loop
 lowering, cross-function representation selection, universal typed SSA
 lowering and general allocation elimination remain open. This standalone
 path is separate from normal native builds. Verify actual integration into
 hot workloads before promising an effect. AOT C partition concurrency,
 independent benchmark workers and intra-program WPO analysis are distinct.
+See the [Stage 1 ledger](wpo-progress.md#stage-1-typed-control-flow-calls-and-escape-analysis)
+for the subsequent 422-case differential, production slot typing, unary
+calls and the limits of interprocedural escape evidence.
 
 ## Target files and exhaustive inventory
 
