@@ -15,6 +15,10 @@ is eager and `clj/map` is lazy. This choice happens during name resolution.
 It is independent of Stage 2 native executor selection. See the
 [compiler guide](compiler.md) for the build sequence.
 
+The compiler and REPL still read source through `src/core/parse.c`.
+The [experimental Bender reader](clj-spec.md) is a separate, opt-in
+library for comparing Spec grammars with native parsing.
+
 ## Follow a function through the system
 
 Consider `(defn increase [x] (+ x 5))`. The compiler knows the literal is a

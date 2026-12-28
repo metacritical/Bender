@@ -1,6 +1,6 @@
-# AI-authored regressions for bender.clj.spec.alpha; included in make test.
+# AI-authored regressions for bender.clj.spec; included in make test.
 (import ./helper :prefix "" :exit true)
-(import ../lib/bender/clj/spec/alpha :as s :exit true)
+(import ../lib/bender/clj/spec :as s :exit true)
 (import ../lib/bender/clj/core :as clj :exit true)
 (start-suite)
 

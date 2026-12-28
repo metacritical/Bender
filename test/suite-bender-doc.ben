@@ -218,7 +218,9 @@
 (def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
 (assert (> (length core-rows) 900) "core search index is populated")
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
-(each [module alias member] [["bender.clj.spec.alpha" "s" "conform"]]
+(each [module alias member] [["bender.clj.spec" "s" "conform"]
+                            ["bender.reader" "reader" "read-all"]
+                            ["bender.spec.tester" "t" "check"]]
   (def name (string module "/" member))
   (def escaped-name (string/slice (search/json-string name) 1 -2))
   (def index-row (find |(= escaped-name ($ 0)) core-rows))
@@ -233,6 +235,8 @@
         "UI placeholder is explicitly empty")
 (assert (not (find |(string/has-prefix? "bender.ui/" ($ 0)) core-rows)) "no invented UI API")
 (assert (not (os/stat (string proj "/m-bender.clj.core.html"))) "user project docs stay isolated")
+(assert (contains? (string (slurp (string core-dir "/m-bender.clj.spec.alpha.html")))
+                   "url=m-bender.clj.spec.html") "old Spec links reach the renamed API")
 (each [old target member] [["bender.clj.core" "core" "transduce"]
                            ["bender.thread" "core" "some->"]
                            ["bender.math.linalg" "linalg" "linalg/matmul"]

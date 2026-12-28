@@ -1,0 +1,32 @@
+# AI-authored differential tests for the experimental Spec reader.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/reader :as r :exit true)
+(start-suite)
+(each source ["" "nil false true 0 -2 3.5 :λ hello"
+              "(foo [1 2] {:k (bar nil)})" "[] () {} @[] @{} @(a b)"
+              "; comment\r42 # comment\n (a) (b)"
+              "'(x y) ~[a ,b #@xs] |(+ $ 1) @a"
+              "#_ (error 1) #_ #_ 2 3 4"
+              "[:bender.clj.spec/invalid nil false]"
+              "\"a\\\"b;()\" \"λ\" @\"data\""
+              "``a ` [;]`` 1" "@`abc`" "  ```\n  hello\n  ```"
+              "(defn square \"Doc\" [x] (* x x))"]
+  (assert (deep= (parse-all source) (r/read-all source)) source))
+(defn one [text] (first (r/read-all text)))
+(assert (= :brackets (tuple/type (one "[a]"))))
+(assert (= :parens (tuple/type (one "(a)"))))
+(each path ["src/boot/boot.ben" "src/clj/core.ben" "lib/bender/reader.ben"
+            "lib/bender/clj/spec.ben" "lib/bender/clj/spec/regex.ben"]
+  (def text (string (slurp path)))
+  (assert (deep= (parse-all text) (r/read-all text)) path))
+(assert (deep= (r/deconstruct (one "(defn square \"Doc\" [x] (* x x))"))
+               '{:op defn :name square :doc "Doc" :params [x] :body [(* x x)]}))
+(assert (deep= (r/deconstruct (one "(fn [] nil false)"))
+               '{:op fn :params [] :body [nil false]}))
+(assert (= 'defmacro ((r/deconstruct (one "(defmacro m [x] x)")) :op)))
+(each text ["(]" "{:a}" "}" "((x)" "'" "#_" "\"abc" "#?(:bender 1)" "(`abc"]
+  (assert (try (do (r/read-all text) false)
+               ([e] (string/has-prefix? "reader byte " e))) text))
+(each text ["(defn bad (x) x)" "(fn [1] 0)" "[fn [] 1]" "(defn bad [])" "'(fn [] 1)"]
+  (assert (try (do (r/deconstruct (one text)) false) ([_] true)) text))
+(end-suite)

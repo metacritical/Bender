@@ -1,0 +1,138 @@
+# AI-authored experimental reader. No evaluation or compiler hooks.
+(import ./clj/spec :as s)
+
+# A child is boxed with its byte offset so nil and s/invalid remain data.
+(def- delimiters {"(" ")" "[" "]" "{" "}" "@(" ")" "@[" "]" "@{" "}"})
+(def- prefixes {"'" 'quote "~" 'quasiquote "," 'unquote "|" 'short-fn
+                "@" 'deref "#@" 'splice})
+(def- grammars
+  (tabseq [[op close] :pairs delimiters]
+    op (s/cat :open string?
+              :items (if (= close "}")
+                       (s/* (s/cat :key tuple? :value tuple?))
+                       (s/* tuple?))
+              :close (fn [x] (= x close)))))
+
+(defn- fail [offset msg] (error (string "reader byte " offset ": " msg)))
+
+(defn- assemble [op tokens offset]
+  (def grammar (grammars op))
+  (def result (s/conform grammar tokens))
+  (when (s/invalid? result)
+    (fail offset (string "expected " (delimiters op) " after complete entries; "
+                         (s/explain grammar tokens))))
+  (def items (result :items))
+  (if (= "}" (delimiters op))
+    (do
+      (def entries @[])
+      (each pair items
+        (array/push entries (in (pair :key) 1) (in (pair :value) 1)))
+      (if (= op "{") (struct (splice entries)) (table (splice entries))))
+    (do
+      (def elems (map |(in $ 1) items))
+      (case op
+        "(" (tuple (splice elems))
+        "[" (tuple/brackets (splice elems))
+        elems))))
+
+(defn- space? [b] (or (= b 0) (= b 32) (and (>= b 9) (<= b 13))))
+(defn- boundary? [b]
+  (or (space? b) (string/find (string/from-bytes b) "()[]{}'~,|@#;\"`")))
+
+(defn- quoted-literal [source start]
+  # Delegate escape processing to the native lexer.
+  (def p (parser/new))
+  (var i start)
+  (while (and (< i (length source)) (not (parser/has-more p)))
+    (parser/byte p (source i))
+    (++ i)
+    (when (= :error (parser/status p)) (fail start (parser/error p))))
+  (unless (parser/has-more p) (parser/eof p))
+  (when (= :error (parser/status p)) (fail start (parser/error p)))
+  [i (parser/produce p)])
+
+(defn read-all
+  "Read source text into an array of unevaluated forms. Experimental; offsets are zero-based bytes."
+  [source]
+  (def n (length source))
+  (def out @[])
+  (def stack @[])
+  (defn emit [pos value]
+    (var v value)
+    (var start pos)
+    (var discarded false)
+    (while (not (empty? stack))
+      (def [op offset children] (array/peek stack))
+      (when children
+        (array/push children [start v])
+        (break nil))
+      (array/pop stack)
+      (when (= op "#_") (set discarded true) (break))
+      (set v (tuple (prefixes op) v))
+      (set start offset))
+    (when (and (empty? stack) (not discarded)) (array/push out v)))
+  (var i 0)
+  (while (< i n)
+    (def start i)
+    (def b (source i))
+    (++ i)
+    (unless (space? b)
+      (def c (string/slice source start i))
+      (def next-byte (get source i))
+      (def op (if (or (and (= c "@") (get delimiters (string/slice source i (min n (+ i 1)))))
+                      (and (= c "#") (or (= next-byte 64) (= next-byte 95))))
+                (do (++ i) (string/slice source start i)) c))
+      (cond
+        (and (= op "#") (= next-byte 63)) (fail start "reader conditionals require parse-all")
+        (or (= op "#") (= op ";"))
+        (while (and (< i n) (not= (source i) 10) (not= (source i) 13)) (++ i))
+        (or (= b 96) (and (= op "@") (= next-byte 96)))
+        (do
+          (def fence (if (= b 96) start i))
+          (while (= 96 (get source i)) (++ i))
+          (def end (string/find (string/slice source fence i) source i))
+          (unless end (fail start "incomplete long string"))
+          (set i (+ end (- i fence)))
+          # The native long-string decoder uses the opening byte column
+          # to strip indentation. Preserve it without parsing earlier forms.
+          (def raw (string/slice source start i))
+          (var line start)
+          (when (string/find "\n" raw)
+            (while (and (> line 0) (not= 10 (source (- line 1))) (not= 13 (source (- line 1))))
+              (-- line)))
+          (emit start (parse (string (string/repeat " " (- start line)) raw))))
+        (or (= b 34) (and (= op "@") (= next-byte 34)))
+        (do (def [end v] (quoted-literal source start)) (set i end) (emit start v))
+        (get delimiters op) (array/push stack [op start @[op]])
+        (or (get prefixes op) (= op "#_")) (array/push stack [op start nil])
+        (string/find op ")]}")
+        (do
+          (def frame (array/pop stack))
+          (unless (and frame (frame 2)) (fail start "unexpected closing delimiter"))
+          (def [open offset tokens] frame)
+          (array/push tokens op)
+          (emit offset (assemble open tokens start)))
+        (do
+          (while (and (< i n) (not (boundary? (source i)))) (++ i))
+          (emit start (try (parse (string/slice source start i))
+                        ([e] (fail start e))))))))
+  (unless (empty? stack) (fail ((array/peek stack) 1) "incomplete form"))
+  out)
+
+(defn- params? [xs]
+  (and (tuple? xs) (= :brackets (tuple/type xs)) (every? (map symbol? xs))))
+(def- form? (fn [_] true))
+(def- definition (s/cat :name symbol? :doc (s/? string?) :params params? :body (s/+ form?)))
+(def- expression (s/cat :params params? :body (s/+ form?)))
+(def- rules {'defn definition 'defmacro definition 'fn expression})
+
+(defn deconstruct
+  "Parse a simple defn, defmacro or anonymous fn into labeled fields without expanding its body."
+  [form]
+  (unless (and (tuple? form) (= :parens (tuple/type form)) (get rules (get form 0)))
+    (error "expected a defn, defmacro or fn list"))
+  (def grammar (rules (form 0)))
+  (def args (tuple/slice form 1))
+  (def fields (s/conform grammar args))
+  (when (s/invalid? fields) (error (s/explain grammar args)))
+  (assoc fields :op (form 0)))

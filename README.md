@@ -127,7 +127,21 @@ From the checkout, run `build/bender examples/quickstart/lazy-pipeline.ben`.
 See [the core compatibility rules](docs/clj-core.md) and
 [qualified and unqualified imports](docs/module-namespaces.md).
 For validation and parsing token sequences,
-see [`bender.clj.spec.alpha`](docs/clj-spec.md).
+see [`bender.clj.spec` and the experimental `bender.reader`](docs/clj-spec.md).
+
+### Check a function over a range
+
+```clojure
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(def inputs (s/tuple (t/integers -10 10)))
+(def report (t/check inc inputs :ret int?
+               :property (fn [[x] y] (= (- y x) 1))))
+(assert (report :pass?))
+```
+
+This checks all 21 inputs. See [generated functional tests](docs/clj-spec.md#generated-functional-tests)
+for larger ranges, seeds and replaying failures.
 
 ### Send a message between fibers
 
