@@ -24,6 +24,43 @@ their original measurement conditions.
 
 ## WPO comparison
 
+### Serial follow-up: recursive regressions
+
+On 28 December 2026 the AI-run serial comparison used one compiler
+(`8ee304cd7`, Apple M2 Pro) with five samples per configuration, first
+with the seven experimental passes disabled and then enabled. Both arms
+accepted the same 41 of 80 rows. Elapsed time fell on 31 and rose on 10.
+The geometric mean of enabled / disabled median times **increased 7.77%**.
+
+| Suite | Matched | Elapsed time change |
+|---|---:|---:|
+| Warm microbenchmarks | 8 | +7.70% |
+| Extended | 11 | −2.02% |
+| Benchmarks Game | 9 | +1.19% |
+| Startup, primes and Fibonacci | 5 | +35.22% |
+| Stalin | 8 | +14.52% |
+
+| Workload | Native WPO off (ms) | Native WPO on (ms) |
+|---|---:|---:|
+| Warm Fibonacci | 0.033 | 0.089 |
+| Fibonacci, one worker | 105.85 | 283.50 |
+| Fibonacci, twelve workers | 22.85 | 46.30 |
+| Tak | 534.82 | 1623.10 |
+| FASTA | 951.65 | 1111.51 |
+
+The four recursive rows selected a different recursive executor. Isolating
+that switch requires a separate test. Serial scheduling still encountered
+load: 45/45 original Game blocks were flagged with WPO off and 15/45 with
+it on. The arms ran in fixed order; small differences are inconclusive.
+Neither experiment establishes an overall speedup. These runs measured
+only Bender Native, so no same-run C, SBCL or Chez ratios are available.
+
+[WPO off](../bench/results/wpo-serial-8ee304cd7/off.csv) ·
+[WPO on](../bench/results/wpo-serial-8ee304cd7/on.csv) ·
+[Per-workload changes](../bench/results/wpo-serial-8ee304cd7/comparison.csv)
+
+### Earlier four-worker comparison
+
 On 28 December 2026 the AI-run comparison used four workers on an Apple
 M2 Pro, five samples per cell and the same Bender Native binary in both
 runs. The runner started at `5d46eba68`; the existing compiler reported

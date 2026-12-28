@@ -167,6 +167,11 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ### WPO comparison · 28 December 2026
 
+The serial follow-up on `8ee304cd7` found **7.77% higher geometric-mean
+elapsed time** with the experimental passes enabled across 41 matched
+workloads. Tak and Fibonacci regressed substantially. System load and
+fixed run order limit interpretation. [Serial results and samples](docs/benchmarks.md#wpo-comparison).
+
 With four workers, Bender Native recorded lower median times on 35 of 41
 matched workloads with `--wpo`, higher times on five and one tie.
 **The WPO-off run faced much heavier system load.** The measured difference

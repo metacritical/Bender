@@ -53,11 +53,12 @@ out of scope. Do not change workloads or weaken correctness checks to win.
   units, static/shared libraries, Stage 2, parity, full test suite and docs
   generation passed. The intentional GC barrier mutant was caught. The
   separate push succeeded. This cannot qualify later changes.
-- `native-wpo-8ee304cd7/`: PID 76551 began the serial five-block OFF run
-  and will run ON, then `wpo_compare.py`. Check `status.txt`, `off.log`,
-  `on.log`, both result directories and `comparison.csv`. This pinned
-  checkout predates `--jobs` and runs serially. It may overlap master tests.
-  Check load before using any result. Do not change its checkout or binary.
+- `native-wpo-8ee304cd7/`: both serial five-block arms completed successfully.
+  Comparison returned 1: 17 of 41 matches require review. Geometric-mean
+  elapsed time increased 7.77%. See `bench/results/wpo-serial-8ee304cd7/`.
+  Isolate `BENDER_WPO_RECURSIVE` first: Tak and three Fibonacci rows
+  regressed by 103–203%. Verify the replacement against the default native
+  recursion executor. Game had 45/45 and 15/45 flagged blocks.
 - `qualification-18a504548.log`: older detached job ended. Inspect
   `stage2-18a504548/measurements.json` and test evidence separately.
   Stage 2 specializes the compiler's `intersect-indexed` helper. Native
