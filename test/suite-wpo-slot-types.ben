@@ -28,7 +28,9 @@
 
 (defn either [flag] (if flag 42 false))
 (def d (disasm either))
-(assert (nil? (leaf/verify d)) "no raw double result for a Boolean path")
+(assert (leaf/verify d) "a guarded numeric argument cannot take the false arm")
+(assert (nil? (leaf/verify (disasm (fn [x] (if (< x 0) 42 false)))))
+        "a reachable Boolean return still prevents raw double lowering")
 (defn combined [x y]
   (def z (if (< x y) (< x 0) false))
   (if z (* x x) y))

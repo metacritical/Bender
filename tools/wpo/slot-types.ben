@@ -64,6 +64,36 @@
 (defn- ordered-test [row]
   (or (= 'ltim (row :op)) (= 'gtim (row :op))))
 
+# EQIM and NEQIM explicitly check BENDER_NUMBER before comparing. The
+# equality arm proves a type, never the bits of the value (notably -0).
+(defn- constrain [path version truth records rows uses]
+  (if (>= (length path) 16) path
+    (do
+      (def next-path (assoc path version truth))
+      (def value (records version))
+      (def pc (value :pc))
+      (def op (when (= :def (value :kind)) ((rows pc) :op)))
+      (if (or (and truth (= op 'eqim)) (and (not truth) (= op 'neqim)))
+        (let [id ((first (uses pc)) :value)]
+          (if (= :entry ((records id) :kind))
+            (assoc next-path [:numeric id] true)
+            next-path))
+        next-path))))
+
+(defn- at-use [types path id]
+  (def fact (types id))
+  (if (and (= :any (fact :type)) (path [:numeric id])) number fact))
+
+(defn- invariants [path records]
+  (def stable @{})
+  (eachp [token constraint] path
+    (def id (if (number? token) token (token 1)))
+    (when (= :entry ((records id) :kind)) (put stable token constraint)))
+  (table/to-struct stable))
+
+(defn operand [solved pc id]
+  (at-use (solved :types) ((solved :paths) pc) id))
+
 # Strict comparisons against signed immediates. Never infer the opposite
 # ordering from a failed test (unordered operands can fail both tests).
 # Keep the comparison itself for FP effects; only prune its branch.
@@ -71,8 +101,8 @@
   (def limit ((row :args) 2))
   (var implied nil)
   (eachp [id truth] tests
-    (def value (records id))
-    (when (= :def (value :kind))
+    (def value (when (number? id) (records id)))
+    (when (and value (= :def (value :kind)))
       (def prior (rows (value :pc)))
       (when (and (= (row :op) (prior :op))
                  (= source ((first (uses (value :pc))) :value)))
@@ -160,7 +190,7 @@
             (set joined (facts/join joined (types (input :value))))))
         (update-fact value joined)))
     (def row (rows pc))
-    (def args (map |(types ($ :value)) reads))
+    (def args (map |(at-use types (tests pc) ($ :value)) reads))
     # A loop-carried predicate may refer to an older dynamic instance of
     # a local definition. Entry values have one instance per invocation.
     (def implied (when (and (ordered-test row) (= :number ((first args) :type))
@@ -179,12 +209,10 @@
       (def truth (= (= target (+ pc 1)) (= op 'jmpno)))
       (def path (tests pc))
       (unless (and branch (= (path version) (not truth)))
-        # A definition can execute again on the next iteration. Drop
-        # all dynamic truth constraints before crossing a backedge.
-        (activate pc target
-          (cond (<= target pc) {}
-                (and branch (< (length path) 16)) (assoc path version truth)
-                path)))))
+        # A local definition can execute again on the next iteration.
+        # Only entry versions have one instance for the entire invocation.
+        (def edge-path (if branch (constrain path version truth records rows (flow :uses)) path))
+        (activate pc target (if (<= target pc) (invariants edge-path records) edge-path)))))
   # Preserve actual edges: a dead arm may target a block still reached
   # from another predecessor. The block bitmap alone cannot answer that.
   (def edges
@@ -193,4 +221,4 @@
                             (row :successors))))
          rows))
   {:types (tuple #@types) :visits visits :guarded guarded
-   :executable (tuple #@executable) :edges (tuple #@edges)})
+   :executable (tuple #@executable) :edges (tuple #@edges) :paths (tuple #@tests)})

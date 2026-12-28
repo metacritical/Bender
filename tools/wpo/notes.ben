@@ -40,7 +40,7 @@
   {:slot (read :slot) :fact (types id)
    :origin (origin-kind d rows value) :origin-pc (value :pc)})
 
-(defn- scan-numeric [d graph flow types visit]
+(defn- scan-numeric [d graph flow solved visit]
   (def rows (graph :rows))
   (def reachable (graph :reachable))
   (def uses (flow :uses))
@@ -50,6 +50,7 @@
     (def op (row :op))
     (when (and (reachable pc) (or (arithmetic op) (ordering op) (bitwise op)))
       (def reads (uses pc))
+      (defn types [id] (typing/operand solved pc id))
       (unless (all |(= :number ((types ($ :value)) :type)) reads)
         (def operands (map |(describe-operand d rows records types $) reads))
         (when (= 1 (length reads))
@@ -85,13 +86,13 @@
            (def flow (ssa/analyze graph))
            (def solved (typing/infer d graph flow))
            [(assoc graph :reachable (solved :executable) :edges (solved :edges))
-            flow (solved :types)])
+            flow solved])
       ([why] {:refused why})))
   (if (indexed? proof)
     (do
-      (def [graph flow types] proof)
-      (scan-numeric d graph flow types visit)
-      (scan-joins graph flow types visit)
+      (def [graph flow solved] proof)
+      (scan-numeric d graph flow solved visit)
+      (scan-joins graph flow (solved :types) visit)
       nil)
     (proof :refused)))
 

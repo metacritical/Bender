@@ -68,4 +68,21 @@
 (def untrusted (merge inc-d {:bytecode (array/slice (inc-d :bytecode))}))
 (put (untrusted :bytecode) inc-pc '(subim 1 0 5))
 (assert (deep= [:raw-symbolic-mismatch @[]] (collect untrusted)))
+(each [op jump] '[[eqim jmpno] [neqim jmpif]]
+  (def guarded (asm {:arity 1 :bytecode
+    [[op 1 0 0] [jump 1 3] '(addim 2 0 1) '(ret 2) '(addim 2 0 2) '(ret 2)]}))
+  (assert (= 1 (guarded -0.0)))
+  (assert (= 5 (guarded 3)))
+  (assert (deep= @[4] (map |($ :pc) ((collect (disasm guarded)) 1)))
+          "only the unmatched arm retains generic dispatch"))
+(def joined-guard (asm '{:arity 1 :bytecode
+  [(eqim 1 0 2) (jmpno 1 2) (noop) (addim 2 0 1) (ret 2)]}))
+(assert (deep= @[3] (map |($ :pc) ((collect (disasm joined-guard)) 1))))
+(def guarded-loop (asm '{:arity 1 :bytecode
+  [(eqim 1 0 2) (jmpno 1 7) (ldi 2 0) (add 2 2 0) (ltim 3 2 7)
+   (jmpif 3 -2) (ret 2) (noop) (ret 0)]}))
+(assert (= 8 (guarded-loop 2)))
+(assert (= :other (guarded-loop :other)))
+(assert (deep= [nil @[]] (collect (disasm guarded-loop)))
+        "a numeric entry guard survives a backedge")
 (end-suite)
