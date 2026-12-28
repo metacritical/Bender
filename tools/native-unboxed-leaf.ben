@@ -1,7 +1,8 @@
 # AI-authored Phase 6A. A deliberately small original-word verifier for
 # non-allocating numeric leaves. Each live input is a binary64 value or
 # a proven predicate; there is no VM instruction left that can call out, poll,
-# inspect the frame, or raise an error. NAN signals refusal to the caller:
+# inspect the frame, or raise an error. NAN (numeric) or -1 (Boolean)
+# signals refusal to the caller:
 # it replays the original Bender call rather than boxing that sentinel.
 (import ./native-tvec-decode :as decode)
 (import ./wpo/cfg)
@@ -22,7 +23,7 @@
 (defn- finite? [x]
   (and (number? x) (< (math/abs x) math/inf)))
 
-(defn- verify-flow [d rows argc]
+(defn- verify-flow [d rows argc allow-boolean]
   # Independently validate effects, reachable edges and the original
   # words before using semantic facts. Only the actual call guards permit
   # numeric entry slots. Keep all backedges with the polling executor.
@@ -44,6 +45,7 @@
   # predecessors set it unconditionally (including both signs of zero).
   # The payload remains unavailable to arithmetic and numeric returns.
   (def shadows @{})
+  (var result-kind nil)
   (each row (filter |((solved :executable) ($ :pc)) rows)
     (def pc (row :pc))
     (def op (row :op))
@@ -56,6 +58,11 @@
       (def fact (kinds (read :value)))
       (def kind (fact :type))
       (cond
+        (= op 'ret)
+        (do
+          (decode/check (or (= kind :number) (and allow-boolean (= kind :boolean))) :leaf-result)
+          (decode/check (or (nil? result-kind) (= kind result-kind)) :mixed-result)
+          (set result-kind kind))
         (and (or copy (branches op))
              (or (= kind :boolean)
                  (and (= kind :union) (deep= [:boolean :number] (fact :types)))))
@@ -68,10 +75,11 @@
     (when (branches op) (decode/check (not (empty? edges)) :unresolved-branch))
     (when numeric-test (decode/check (= 1 (length edges)) :numeric-truth))
     (array/push verified (assoc row :predicate predicate :edges edges :numeric-test numeric-test)))
-  (map |(if (and (not ($ :predicate)) (shadows (first ($ :defs))))
-          (assoc $ :shadow true) $) verified))
+  (decode/check result-kind :missing-result)
+  (map |(assoc $ :result-kind result-kind
+                 :shadow (and (not ($ :predicate)) (shadows (first ($ :defs))))) verified))
 
-(defn verify [d]
+(defn verify [d &opt allow-boolean]
   (def words (d :bytecode-words))
   (def argc (d :arity))
   (def constants (get d :constants []))
@@ -84,7 +92,7 @@
     (try
       (do
         (def rows (map |(decode/decode d $) (range (length words))))
-        (verify-flow d rows argc))
+        (verify-flow d rows argc allow-boolean))
       ([_] nil))))
 
 (defn- slot-name [slot] (string "v" slot))
@@ -103,10 +111,13 @@ static inline int nx_wpo_finite(double x) {
 }
 ```)
 
-(defn- guard-finite [out slot]
-  (out "  if (!nx_wpo_finite(" (slot-name slot) ")) return NAN;"))
-
 (defn emit [out name d rows]
+  # A Boolean has two successful results. The third integer value signals
+  # refusal without converting NaN to an integer or boxing a sentinel.
+  (def boolean-result (= :boolean ((first rows) :result-kind)))
+  (def refusal (if boolean-result "-1" "NAN"))
+  (defn guard-finite [slot]
+    (out "  if (!nx_wpo_finite(" (slot-name slot) ")) return " refusal ";"))
   (def argc (d :arity))
   (def params (map |(string "double " (slot-name $)) (range argc)))
   (def numeric (filter |(not ($ :predicate)) rows))
@@ -124,7 +135,8 @@ static inline int nx_wpo_finite(double x) {
     (out scalar/read-double-bits)
     (out scalar/int32-guard)
     (out "#endif"))
-  (out "NX_WPO_UNBOXED_NOINLINE static double " name "(" (string/join params ", ") ") {")
+  (out "NX_WPO_UNBOXED_NOINLINE static " (if boolean-result "int " "double ")
+       name "(" (string/join params ", ") ") {")
   (when (some |(or (binary ($ :op)) (immediate ($ :op))) rows)
     (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
     (out "  typedef double nx_binary64;")
@@ -133,7 +145,7 @@ static inline int nx_wpo_finite(double x) {
     (out "#endif"))
   (each v temps (out "  double " (slot-name v) ";"))
   (each v tests (out "  int pred" (string v) (if (< v argc) " = 1;" ";")))
-  (each v (range argc) (guard-finite out v))
+  (each v (range argc) (guard-finite v))
   (each row rows
     (def op (row :op))
     (def args (row :args))
@@ -150,7 +162,7 @@ static inline int nx_wpo_finite(double x) {
         (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
         (out "#pragma STDC FENV_ACCESS ON")
         (out "#endif")
-        (out "    if (!ssa_fits_int32(" (slot-name lhs) ") || !ssa_fits_int32(" rhs ")) return NAN;")
+        (out "    if (!ssa_fits_int32(" (slot-name lhs) ") || !ssa_fits_int32(" rhs ")) return " refusal ";")
         (out "    " (slot-name dst) " = (int32_t)" (slot-name lhs) " " (bitwise op) " (int32_t)" rhs ";")
         (out "  }"))
       (predicates op)
@@ -172,7 +184,7 @@ static inline int nx_wpo_finite(double x) {
         (out "  {")
         (when (= sym "/")
           (out "    nx_binary64 divisor = " rhs ";")
-          (out "    if (divisor == 0.0) return NAN;"))
+          (out "    if (divisor == 0.0) return " refusal ";"))
         # One binary64 rounding at each original opcode, even with excess
         # precision or a compiler option that would otherwise contract.
         (out "    {")
@@ -184,9 +196,9 @@ static inline int nx_wpo_finite(double x) {
              (if (= sym "/") "divisor" rhs) ";")
         (out "      " (slot-name dst) " = rounded;")
         (out "    }")
-        (guard-finite out dst)
+        (guard-finite dst)
         (out "  }"))
-      (= op 'ret) (out "  return " (slot-name lhs) ";")
+      (= op 'ret) (out "  return " (if boolean-result (string "pred" lhs) (slot-name lhs)) ";")
       (= op 'ldi) (out "  " (slot-name dst) " = " (string (args 1)) ".0;")
       (= op 'ldc) (out "  " (slot-name dst) " = " (string/format "%#.17g" ((d :constants) (args 1))) ";")
       (= op 'noop) nil

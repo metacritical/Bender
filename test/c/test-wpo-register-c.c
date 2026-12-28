@@ -55,5 +55,10 @@ int main(void) {
     assert(native_mixed_entry(0, 3) == 3);
     assert(native_mixed_entry(0, -1) == 7);
     assert(native_numeric_test(-0.0, 9) == 9);
+    assert(native_predicate(1, 2) == 1);
+    assert(native_predicate(4, 2) == 0);
+    assert(native_predicate(1, -0.0) == -1);
+    assert(native_predicate(NAN, 2) == -1);
+    assert(native_predicate(DBL_MAX, 0.5) == -1);
     puts("SSA and native C: exact subnormal, FP status and separate rounding passed");
 }

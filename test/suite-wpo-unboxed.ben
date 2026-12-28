@@ -321,7 +321,37 @@
   (assert (= 9 (wpo-mixed-loop -0.0 9)))
   (assert (= 4 (wpo-mixed-loop 4 3))))
 
+(defn check-predicate []
+  (defn wpo-ordered [x y] (< (band x 255) y))
+  (defn wpo-count-below [limit]
+    (var count 0)
+    (var i 0)
+    (while (< i 40)
+      (when (wpo-ordered i limit) (++ count))
+      (++ i))
+    count)
+  (assert (= 13 (wpo-count-below 13)))
+  (assert (= 0 (wpo-count-below -0.0)))
+  (assert (= 40 (wpo-count-below math/inf)))
+  (assert (= 0 (wpo-count-below math/nan))))
+
+(defn check-predicate-chain []
+  (defn wpo-shift-input [x] (+ (band x 127) 3))
+  (defn wpo-test-input [x y] (< (band x 63) y))
+  (defn wpo-run-test [x y]
+    (var i 0)
+    (var answer nil)
+    (while (< i 15)
+      (set answer (wpo-test-input (wpo-shift-input x) y))
+      (++ i))
+    answer)
+  (assert (= true (wpo-run-test 1 5)))
+  (assert (= false (wpo-run-test 2 5)))
+  (assert (= true (wpo-run-test 7 math/inf))))
+
 (case (get (dyn :args) 1)
+  "predicate" (check-predicate)
+  "predicate-chain" (check-predicate-chain)
   "mixed-truth" (check-mixed-truth)
   "mask" (check-mask)
   "branch" (check-branch)
@@ -338,7 +368,7 @@
   "arithmetic-interrupt" (check-arithmetic-interrupt)
   "wide-chain" (check-wide-chain)
   "wide-recovery" (check-wide-recovery)
-  (do (check-mixed-truth) (check-mask) (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
+  (do (check-predicate) (check-predicate-chain) (check-mixed-truth) (check-mask) (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
       (check-chain) (check-chain-recovery) (check-chain-interrupt)
       (check-arithmetic-chain) (check-arithmetic-recovery) (check-arithmetic-interrupt)
       (check-wide-chain) (check-wide-recovery)))

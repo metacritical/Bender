@@ -77,14 +77,14 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (when (and rep (or (= 'call op) (= 'call1 op)))
           (when (nil? (get bodies rep))
             (def target ((defs rep) :d))
-            (def rows (leaf/verify target))
+            (def rows (leaf/verify target true))
             (put bodies rep (if rows {:d target :rows rows} false)))
           (when-let [body (get bodies rep)]
             (def argc ((body :d) :arity))
             (when (or (= 'call op) (= argc 1))
               (def per (get sites id @{}))
               (put per pc {:fn (cname rep) :code (descriptor rep) :argc argc
-                           :d (body :d)})
+                           :result-kind ((first (body :rows)) :result-kind) :d (body :d)})
               (put used rep true)
               (put sites id per)))))))
   (unless (empty? sites)
@@ -113,6 +113,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
       (when-let [site (get sites pc)]
         (def argc (site :argc))
         (def linked (site :chain))
+        (def predicate (= :boolean (site :result-kind)))
         (def args (map |(string "(" argv ")[" $ "]") (range argc)))
         (def checked (map |(string "bender_checktype(" $ ", BENDER_NUMBER)") args))
         (def doubles (map |(string "bender_unwrap_number(" $ ")") args))
@@ -123,11 +124,11 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
               (if (and linked (linked :arithmetic)) " && nx_wpo_chain_fp_ok()" "")
              " && bender_native_poll_room(1)"
              " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
-        (out "    double nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
-        (out "    if (nx_wpo_finite(nxur_)) {")
+        (out "    " (if predicate "int" "double") " nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
+        (out "    if (" (if predicate "nxur_ >= 0" "nx_wpo_finite(nxur_)") ") {")
         (out "      bender_native_poll_consume(1);")
         (unless linked
-          (out "      s[" (string dst) "] = bender_wrap_number(nxur_);"))
+          (out "      s[" (string dst) "] = " (if predicate "bender_wrap_boolean" "bender_wrap_number") "(nxur_);"))
         (out "      f->stacktop = f->stackstart;")
         (out "      NX_RETIRE(" (string pc) ");")
         (out "      NX_WPO_UNBOXED_HIT(0);")

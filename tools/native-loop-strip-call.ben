@@ -416,7 +416,7 @@
       (do (check (= (length ptypes) (info :argc)) :callee-arity)
           (put s :hr (+ (length ptypes) 16 ((info :d) :slotcount)))
           (put s :maxp 1)
-          :num)
+          (if (= :boolean (info :result-kind)) :bool :num))
       (do (check (= (length ptypes) (info :argc)) :callee-arity)
           (put s :hr (+ 8 (length ptypes)))
           (put s :maxp 1)

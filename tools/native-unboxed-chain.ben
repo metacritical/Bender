@@ -48,6 +48,9 @@
         (array/clear args)
         (array/push rows (assoc row :site site))
         (when linked (set useful (length rows)))
+        # A predicate can consume doubles, but cannot become a double
+        # operand. Publish its Boolean value at the following VM label.
+        (when (= :boolean (site :result-kind)) (break))
         (++ call-count)
         (set limit (+ pc 13)))
       (pushes op) (each slot (row :uses) (array/push args (get live slot)))
@@ -80,7 +83,7 @@
   # argument pushes. Keep their original call sites.
   (unless (some |(= 'put ($ 0)) (d :bytecode))
     (each pc (sort (keys sites))
-      (unless (taken pc)
+      (unless (or (taken pc) (= :boolean ((sites pc) :result-kind)))
         (when-let [head (word d pc)
                    _ (calls (head :op))
                    chain (plan-chain d sites head)]
@@ -299,19 +302,22 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
   (def pc (step :pc))
   (def args (step :args))
   (def site (step :site))
+  (def predicate (= :boolean (site :result-kind)))
   (def fused (= 'call1 (step :op)))
   (def argv (if fused [(or (get raw (args 2)) {:name (slot (args 2))})] pending))
   (def checks (map |(string "bender_checktype(" ($ :name) ", BENDER_NUMBER)")
                    (filter |(not ($ :raw)) argv)))
   (def doubles (map |(if ($ :raw) ($ :name) (string "bender_unwrap_number(" ($ :name) ")")) argv))
-  (out "    double " (result pc) " = NAN;")
+  (out "    " (if predicate "int " "double ") (result pc) (if predicate " = -1;" " = NAN;"))
   (out "    NX_TICK();")
   (out "    if (" (if fused (string (room 1) " && ") "")
        (if (empty? checks) "" (string (string/join checks " && ") " && "))
        "bender_native_poll_room(1) && nx_wpo_unboxed_ok(f, " (slot (args 1)) ", &"
        (site :code) ", " (string (site :argc)) "))")
   (out "      " (result pc) " = " (site :fn) "(" (string/join doubles ", ") ");")
-  (out "    if (!nx_wpo_finite(" (result pc) ")) {")
+  (if predicate
+    (out "    if (" (result pc) " < 0) {")
+    (out "    if (!nx_wpo_finite(" (result pc) ")) {"))
   (recover out pc raw pending)
   (out "    }")
   # No effects or polls inside the verified leaf. A refusal leaves the
@@ -320,7 +326,12 @@ static inline int nx_wpo_chain_number(Bender box, double *value) {
   (out "    bender_native_set_pc_inline(f, d->bytecode + " (string pc) ");")
   (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_HIT(0); NX_WPO_UNBOXED_CHAIN_HIT(0);")
   (array/clear pending)
-  (put raw (first (step :defs)) (raw-value (result pc))))
+  (def dst (first (step :defs)))
+  (if predicate
+    (do
+      (put raw dst nil)
+      (out "    " (slot dst) " = bender_wrap_boolean(" (result pc) ");"))
+    (put raw dst (raw-value (result pc)))))
 
 (defn emit [write chain dst]
   (defn out [& xs] (write "  " #@xs))

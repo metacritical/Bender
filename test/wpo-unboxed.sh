@@ -147,7 +147,7 @@ for source in "$chain_c" "$arith_c" "$wide_c"; do
     ' "$source" || fail "raw values were published on the success path: $source"
 done
 grep -qF 'goto leaf_' "$c" || fail "missing native predicate branch"
-cases='mask mixed-truth success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt wide-chain wide-recovery'
+cases='mask mixed-truth predicate predicate-chain success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt wide-chain wide-recovery'
 for case_name in $cases; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \
         2>"$root/$case_name.vm.err" </dev/null
@@ -179,6 +179,12 @@ done
 run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run on verified branch BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run on verified mixed-truth BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run on verified predicate BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+grep -Eq '^wpo-unboxed boxed=(79|80) strip=0$' "$root/boxed.predicate.err"
+grep -Eq '^wpo-unboxed boxed=[0-9]+ strip=[1-9][0-9]*$' "$root/native.predicate.err"
+grep -qF 'int nxls_ur_ = nx_wpo_unboxed_' "$c"
+grep -Eq '^wpo-unboxed linked=(29|30) recovered=15$' "$root/boxed.predicate-chain.err"
+run boxed verified predicate-chain BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 grep -Eq '^wpo-unboxed boxed=(33|34) strip=0$' "$root/boxed.mixed-truth.err"
 run boxed verified chain-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run boxed verified arithmetic-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1

@@ -25,6 +25,14 @@
 (defn chain-plan [code sites]
   (chain/plan (disasm (asm {:arity 2 :bytecode code :constants [:overwritten]})) sites))
 
+# A predicate can consume a double, but a subsequent add cannot consume a
+# Boolean as a number, even when false and zero share the machine value 0.
+(def predicate-tail '[(call1 2 0 1) (call1 2 0 2) (addim 2 2 1) (ret 2)])
+(assert (= 2 (get-in (chain-plan predicate-tail
+                       {0 {:argc 1} 1 {:argc 1 :result-kind :boolean}})
+                     [0 :next])))
+(assert (empty? (chain-plan predicate-tail {0 {:argc 1 :result-kind :boolean}})))
+
 # A pushed argument retains its original raw value even after the source
 # slot has been overwritten, and copies may create a second live raw slot.
 (def plan (get (chain-plan '[(call1 2 0 1) (movn 3 2) (push 2) (ldc 2 0)
