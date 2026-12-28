@@ -327,6 +327,13 @@ values in final bytecode SSA, including loop joins. It can follow a fresh
 aggregate through some fixed-arity lexical calls. The counts describe
 static analysis; use a telemetry build to measure actual execution.
 
+Set `BENDER_WPO_NOTES=1` when running `build/bender build app.ben --wpo` to
+see missed optimization notes from the Stage 1 inputs, including imports.
+The notes identify the original bytecode instruction, the operand or join
+that needs attention, and the cost on the VM path. See
+[Reading missed optimization notes](internals/wpo-diagnostics.md#missed-optimization-notes)
+for proof limits and examples.
+
 ### Compiling generated C in parallel
 
 By default the compiler emits a launcher and one `native.c`. For a larger

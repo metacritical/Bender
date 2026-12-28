@@ -12,6 +12,61 @@ thunk. Compile-time macros can execute. This is a diagnostic entry point, separa
 from the AOT loader's handling of imports and same-file macros. It neither writes
 a profile nor changes the interpreter, JIT or native emission.
 
+## Missed optimization notes
+
+The AI-authored Stage 1 application build report is opt-in:
+
+```sh
+BENDER_WPO_NOTES=1 ./build/bender build app.ben --wpo
+```
+
+The native AOT callgraph prints notes to stderr after native selection and
+emission. It analyzes the registered definitions from that build, including
+statically analyzed imports, without recompiling the input. To run the same
+analysis without building an application:
+
+```sh
+BENDER_WPO_NOTES=1 ./build/bender tools/callgraph.ben app.ben
+```
+
+Each `wpo-note` names the source, function, and definition ID within this
+callgraph run. `pc` is the zero-based word offset in that definition's
+original VM bytecode. `line` and `column`, when present, come from its
+compiler source map; expanded code or a control-flow join can share a
+location with other instructions. Definition IDs and PCs are local to this
+build. The first 200 notes and refusals are shown, followed by an omitted
+count if the report exceeds that limit.
+
+* `kind=numeric-operands`: For `(defn increase [x] (+ x 5))`, the note shows
+  `op=addim` and `slot 0=any (unguarded argument 1), immediate 5=number`.
+  The original instruction retains numeric checks and can use generic operator
+  dispatch for non-numbers. Ordered comparisons instead retain generic value
+  comparison. Register operands and the result use boxed VM slots. Follow an
+  unknown operand to the reported argument, join, or producer PC. If it is
+  supposed to be numeric, look for the caller or branch supplying generic
+  values. If the argument is numeric by convention, the note may still
+  appear; a guarded executor can establish that type at runtime.
+* `kind=mixed-scalar-join`: If an `if` supplies `9` on one branch and `false`
+  on another, the result slot joins `boolean|number`. The note lists the
+  incoming predecessor PCs and their facts. The original VM carries a boxed
+  value; if the caller can handle the cases separately, keep the numeric and
+  Boolean paths separate until a generic result is needed.
+
+`proof=unguarded-slot-ssa` means the analysis checks the original words and
+their symbolic instructions and follows reaching slot definitions over
+structurally reachable control flow. `any` means this pass has no narrower
+proof. It does not assume parameter types from declarations, caller
+observations, or profiles. A numeric alias such as `addd` still checks its
+operands in the VM. These notes describe original bytecode behavior: a native
+executor may still specialize a guarded path, and a boxed VM value does not
+imply a heap allocation. A known Number does not prove finite values, range,
+or native eligibility. If a frame is unsupported, for example because a
+nested function captures its slots, `wpo-note-unavailable` gives the reason
+without claiming a missed site. The report covers arithmetic, ordering, and
+number/Boolean joins; missing notes do not establish that code was optimized.
+
+## Standalone function summaries
+
 `path=root/0` identifies the first surviving child definition of the thunk.
 Child indices refer to the compiled tree; a source edit can change their meaning.
 `words` counts bytecode words, `reachable` counts reachable original PCs,
@@ -98,7 +153,10 @@ before removing an allocation.
 ## Checks
 
 Run `make test` for ordinary suites. On a native-executor host with a C compiler,
+`make test-wpo-notes` checks the opt-in report on a Stage 1 application build
+with an import, including identical native artifacts with and without notes.
 `make test-wpo-parity` compares the two Phase 0 programs across VM, native and
 forced fallback. `make test-install-aot` exercises the installed tools in a
-temporary prefix and compares an installed report with the checkout driver.
+temporary prefix, checks the installed notes, and compares an installed
+standalone report with the checkout driver.
 `python3 test/meson-aot-manifest.py` checks Make and Meson tool lists.

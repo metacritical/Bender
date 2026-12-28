@@ -17,6 +17,9 @@ printf '%s\n' '(defn square [x] (* x x)) (error (square 7))' > "$root/wpo.ben"
 grep -q '^path=root/0 .* reads=[1-9]' "$root/wpo.out"
 ./build/bender tools/wpo/driver.ben "$root/wpo.ben" > "$root/wpo.repo"
 cmp "$root/wpo.repo" "$root/wpo.out"
+BENDER_WPO_NOTES=1 "$prefix/bin/bender" "$tools/callgraph.ben" "$root/wpo.ben" \
+    > "$root/notes.stdout" 2> "$root/notes.stderr"
+grep -q '^wpo-note .*function="square" .*pc=0 .*kind=numeric-operands ' "$root/notes.stderr"
 # Every relative module a tool imports (including ./wpo/cfg) -- including the
 # tools/callgraph-*.ben phase modules callgraph.ben imports -- and the
 # template callgraph slurps from its own directory, must be installed with it.

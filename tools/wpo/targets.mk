@@ -1,6 +1,11 @@
 # AI-authored WPO tools preserve relative imports under tools/wpo.
 WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
 WPO_TOOLS+=tools/wpo/build-profile.ben
+WPO_TOOLS+=tools/wpo/notes.ben
+
+.PHONY: test-wpo-notes
+test-wpo-notes: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/wpo-notes.py
 
 .PHONY: test-build-profiles
 test-build-profiles: $(NATIVE_TEST_RUNTIME)

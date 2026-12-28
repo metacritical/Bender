@@ -1,0 +1,144 @@
+# AI-authored missed optimization notes over the original Stage 1 bytecode.
+# Analysis here describes the unguarded VM path; emitters never consume it.
+(import ./cfg)
+(import ./ssa)
+(import ./slot-types :as typing)
+
+# The d-suffixed arithmetic aliases still check types and dispatch in the VM.
+# Ordered comparisons have a different fallback (bender_compare).
+(def- arithmetic
+  '{add true addim true addd true sub true subim true subd true
+    mul true mulim true muld true div true divim true divd true})
+(def- ordering '{lt true ltim true gt true gtim true lte true gte true})
+
+(defn- origin-kind [d rows value]
+  (def pc (value :pc))
+  (case (value :kind)
+    :entry (if (< (value :slot) (d :arity)) :argument :entry-slot)
+    :phi :join
+    :may-def :conditional-write
+    :def ((rows pc) :op)))
+
+(defn- describe-operand [d rows records types read]
+  (def id (read :value))
+  (def value (records id))
+  {:slot (read :slot) :fact (types id)
+   :origin (origin-kind d rows value) :origin-pc (value :pc)})
+
+(defn- scan-numeric [d graph flow types visit]
+  (def rows (graph :rows))
+  (def reachable (graph :reachable))
+  (def uses (flow :uses))
+  (def records (flow :values))
+  (eachp [pc row] rows
+    (def op (row :op))
+    (when (and (reachable pc) (or (arithmetic op) (ordering op)))
+      (def reads (uses pc))
+      (unless (all |(= :number ((types ($ :value)) :type)) reads)
+        (def operands (map |(describe-operand d rows records types $) reads))
+        (when (= 1 (length reads))
+          (array/push operands {:immediate ((row :args) 2) :fact {:type :number}}))
+        (visit {:kind :numeric-operands :pc pc :op op
+                :operation (if (arithmetic op) :arithmetic :ordering)
+                :operands operands})))))
+
+(defn- scan-joins [graph flow types visit]
+  (each phi (flow :phis)
+    (def fact (types (phi :id)))
+    (when (and (= :union (fact :type))
+               (has-value? (fact :types) :number)
+               (has-value? (fact :types) :boolean))
+      (def pc (phi :pc))
+      (def inputs (phi :inputs))
+      (visit {:kind :mixed-scalar-join :pc pc :op (get-in graph [:rows pc :op])
+              :slot (phi :slot) :fact fact
+              :incoming (map |{:pred ($ :pred) :fact (types ($ :value))}
+                             (slice inputs 0 (min 4 (length inputs))))
+              :incoming-count (length inputs)}))))
+
+(defn scan
+  `Visit notes for one final disassembly. Return a refusal reason if validated
+  CFG, SSA or unguarded slot typing is unavailable. A refusal emits no sites.`
+  [d visit]
+  (def proof
+    (try (do
+           (def graph (cfg/build d))
+           (def flow (ssa/analyze graph))
+           [graph flow ((typing/infer d graph flow) :types)])
+      ([why] {:refused why})))
+  (if (indexed? proof)
+    (do
+      (def [graph flow types] proof)
+      (scan-numeric d graph flow types visit)
+      (scan-joins graph flow types visit)
+      nil)
+    (proof :refused)))
+
+(defn- type-text [fact]
+  (case (fact :type)
+    :union (string/join (map string (fact :types)) "|")
+    :any "any"
+    :bottom "unresolved"
+    (string (fact :type))))
+
+(defn- operand-text [operand]
+  (def ty (type-text (operand :fact)))
+  (def slot (operand :slot))
+  (def origin (operand :origin))
+  (def pc (operand :origin-pc))
+  (cond
+    (has-key? operand :immediate) (string "immediate " (operand :immediate) "=" ty)
+    (= origin :argument) (string "slot " slot "=" ty " (unguarded argument " (+ slot 1) ")")
+    pc (string "slot " slot "=" ty " (" origin " at pc " pc ")")
+    (string "slot " slot "=" ty " (" origin ")")))
+
+(defn- detail [note]
+  (if (= :numeric-operands (note :kind))
+    (string " cannot prove both operands numeric: "
+            (string/join (map operand-text (note :operands)) ", ")
+            "; consequence: original VM keeps numeric type checks and "
+            (if (= :arithmetic (note :operation)) "generic operator dispatch" "generic value comparison")
+            " for non-numbers; register operands and result use boxed VM slots."
+            " If this is a numeric path, keep the values feeding these operands numeric.")
+    (string " slot " (note :slot) " joins " (type-text (note :fact)) " ("
+            (string/join (map |(string "from " ($ :pred) ": " (type-text ($ :fact)))
+                              (note :incoming)) ", ")
+            (if (> (note :incoming-count) (length (note :incoming))) ", ..." "")
+            "); consequence: one unboxed double or Boolean cannot represent all inputs;"
+            " the original VM carries a boxed value."
+            " If callers allow it, keep the numeric and Boolean paths separate.")))
+
+(defn- definition-text [id info]
+  (string/format "source=%q function=%q definition=%d"
+                 (or (get-in info [:d :source]) (info :source)) (info :name) id))
+
+(defn- location-text [d pc]
+  (def [line column] (or (get-in d [:sourcemap pc]) []))
+  (if (and (nat? line) (pos? line) (nat? column))
+    (string " line=" line " column=" column)
+    ""))
+
+(defn report
+  `Report from the Stage 1 definition registry, in discovery order, without
+  compiling or executing the input again. Output is capped per callgraph run.`
+  [defs out]
+  (var printed 0)
+  (var omitted 0)
+  (defn publish [message]
+    (if (< printed 200)
+      (do (++ printed) (out (message)))
+      (++ omitted)))
+  (eachp [id info] defs
+    (def d (info :d))
+    (def refused
+      (scan d (fn [note]
+                (publish (fn []
+                           (def pc (note :pc))
+                           (string "wpo-note " (definition-text id info)
+                                   " pc=" pc (location-text d pc)
+                                   " op=" (note :op) " kind=" (note :kind)
+                                   " proof=unguarded-slot-ssa:" (detail note)))))))
+    (when refused
+      (publish |(string "wpo-note-unavailable " (definition-text id info)
+                        " reason=" (string/format "%q" refused)))))
+  (when (pos? omitted) (out (string "wpo-note-summary omitted=" omitted))))

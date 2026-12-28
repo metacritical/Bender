@@ -628,6 +628,7 @@ install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('lib
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
 install_data(
   'tools/wpo/driver.ben', 'tools/wpo/report.ben', 'tools/wpo/cfg.ben',
+  'tools/wpo/notes.ben',
   'tools/wpo/ssa.ben', 'tools/wpo/identity.ben',
   'tools/wpo/effects.ben', 'tools/wpo/call-targets.ben', 'tools/wpo/summaries.ben',
   'tools/wpo/provenance.ben', 'tools/wpo/captures.ben', 'tools/wpo/cross-vector.ben',
