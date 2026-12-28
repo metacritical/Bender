@@ -3,6 +3,9 @@
 (import ./early-verify :as verifier)
 (import ./early-facts :as semantic)
 
+(def default-work-limit 262144)
+(def- max-edges 262144)
+
 (defn- need [condition reason] (unless condition (error reason)))
 
 (defn- index-batch [batch]
@@ -10,8 +13,11 @@
   (def checked @{})
   (def params @{})
   (def returns @{})
+  (def block-rows @{})
+  (def implicit-exits @{})
   (def seen @{})
   (var total-values 0)
+  (var total-blocks 0)
   (need (and (indexed? batch) (<= 1 (length batch) 1024)) :batch-size)
   (each graph batch
     (def path (graph :path))
@@ -20,22 +26,30 @@
     (unless (graph :refusal)
       (+= total-values (length (graph :values)))
       (need (<= total-values 32768) :value-budget)
+      (+= total-blocks (length (graph :blocks)))
+      (need (<= total-blocks max-edges) :edge-budget)
       (def result (verifier/verify graph))
       (need (result :ok) (result :reason))
       (put graphs path graph)
       (put checked path (result :uses))
       (def ps @[])
       (def rs @[])
+      (def rows (map (fn [_] @[]) (graph :blocks)))
       (each v (graph :values)
+        (array/push (rows (v :block)) v)
         (case (v :op)
           :param (do (need (= (length ps) (v :index)) :parameter-order)
                      (array/push ps (v :id)))
           :return (array/push rs (v :id))))
       (need (not (empty? rs)) :missing-return)
       (put params path ps)
-      (put returns path rs)))
+      (put returns path rs)
+      (put block-rows path rows)
+      (eachp [id block] (graph :blocks)
+        (when (and (empty? (block :succ)) (not= :return (get (last (rows id)) :op)))
+          (put implicit-exits path true)))))
   (need (not (empty? graphs)) :no-graphs)
-  [graphs checked params returns])
+  [graphs checked params returns block-rows implicit-exits])
 
 # Only direct local closure creation and immutable forwarding sites establish
 # a target. A use as data makes the function externally callable. Captures
@@ -77,75 +91,135 @@
   (each path (keys escaped) (put private path nil))
   [targets private])
 
-(defn- solve-batch [batch lattice limit]
-  (def [graphs checked params returns] (index-batch batch))
+(defn- solve-batch [batch lattice limit open-paths]
+  (def [graphs checked params returns block-rows implicit-exits] (index-batch batch))
   (def [targets private] (resolve graphs checked params))
   # A refused sibling can capture a lexical alias without publishing a
   # capture row. Retain direct targets but widen all externally supplied args.
   (when (< (length graphs) (length batch)) (table/clear private))
-  (def {:bottom bottom :top top :join combine :transfer transfer} lattice)
+  (def {:bottom bottom :top top :join combine :transfer transfer :branch-edges branch-edges} lattice)
+  # Value keys are [path id]. Block events use [path block :flow], which
+  # also gates argument flow from calls in that block.
   (def facts @{})
   (def deps @{})
   (def inputs @{})
+  (def reached @{})
+  (def taken @{})
   (def todo @[])
   (def pending @{})
   (var edges 0)
+  (var work 0)
+  (defn spend [amount]
+    (+= work amount)
+    (need (<= work limit) :work-budget))
   (defn enqueue [key]
     (unless (pending key)
       (put pending key true)
       (array/push todo key)))
   (defn edge [src dst]
     (++ edges)
-    (need (<= edges 262144) :edge-budget)
+    (need (<= edges max-edges) :edge-budget)
     (unless (deps src) (put deps src @[]))
     (array/push (deps src) dst))
-  (defn forward [src dst]
+  (defn forward [src dst gate]
     (edge src dst)
+    (when gate (edge gate dst))
     (unless (inputs dst) (put inputs dst @[]))
-    (array/push (inputs dst) src))
+    (array/push (inputs dst) [src gate]))
+  (defn enter [path block]
+    (def gate [path block :flow])
+    (unless (reached gate)
+      (put reached gate true)
+      (each row ((block-rows path) block) (enqueue [path (row :id)]))
+      (each user (get deps gate []) (enqueue user))
+      (enqueue gate)))
+  (defn take-edge [path from to]
+    (def key [path from to])
+    (unless (taken key)
+      (put taken key true)
+      (enter path to)
+      # A phi can acquire a new input while its block and that input's
+      # definition are already live, notably on loop backedges.
+      (each row ((block-rows path) to)
+        (unless (= :phi (row :op)) (break))
+        (spend 1)
+        (enqueue [path (row :id)]))))
+  (defn phi-inputs [path phi]
+    (def args @[])
+    (eachp [index pred] (phi :preds)
+      (array/push args (if (taken [path pred (phi :block)])
+                         (facts [path ((phi :args) index)])
+                         bottom)))
+    args)
   (each graph batch
     (def path (graph :path))
     (when (graphs path)
       (each v (graph :values)
         (def key [path (v :id)])
         (put facts key bottom)
-        (enqueue key)
         (each arg (v :args) (edge [path arg] key))
+        (when (and branch-edges (= :branch (v :op)))
+          (edge [path ((v :args) 0)] [path (v :block) :flow]))
         (when-let [target (targets key)]
           (eachp [index param] (params target)
-            (forward [path ((v :args) (inc index))] [target param]))
-          (each ret (returns target) (forward [target ret] key))))))
+            (forward [path ((v :args) (inc index))] [target param] [path (v :block) :flow]))
+          (unless (implicit-exits target)
+            (each ret (returns target) (forward [target ret] key nil)))))))
+  (each graph batch
+    (when (graphs (graph :path)) (enter (graph :path) 0)))
   (var cursor 0)
-  (var work 0)
   (while (< cursor (length todo))
     (def key (todo cursor))
     (++ cursor)
     (put pending key nil)
-    (def [path id] key)
-    (def v (((graphs path) :values) id))
-    (def incoming (get inputs key []))
-    (+= work (+ 1 (length incoming) (length (v :args))))
-    (need (<= work limit) :work-budget)
-    (def candidate
-      (cond
-        (and (= :param (v :op)) (not (private path))) top
-        (not (empty? incoming)) (reduce combine bottom (map |(facts $) incoming))
-        (index-of (v :op) [:param :call :capture]) top
-        (= :return (v :op)) (if (empty? (v :args)) top (facts [path (first (v :args))]))
-        (transfer v (map |(facts [path $]) (v :args)))))
-    (def joined (combine (facts key) candidate))
-    (unless (deep= joined (facts key))
-      (put facts key joined)
-      (each user (get deps key []) (enqueue user))))
+    (def [path id event] key)
+    (def graph (graphs path))
+    (if (= :flow event)
+      (do
+        (def succ (get-in graph [:blocks id :succ]))
+        (def terminator (last ((block-rows path) id)))
+        (spend (+ 1 (length succ)))
+        (when (reached key)
+          (if (and branch-edges (= :branch (get terminator :op)))
+            (each index (branch-edges (facts [path ((terminator :args) 0)]))
+              (take-edge path id (succ index)))
+            (each to succ (take-edge path id to)))))
+      (do
+        (def v ((graph :values) id))
+        (def op (v :op))
+        (def args (v :args))
+        (def incoming (get inputs key []))
+        (spend (+ 1 (length incoming) (length args)))
+        (when (reached [path (v :block) :flow])
+          (def candidate
+            (cond
+              (and (= :param op) (or (not (private path)) (get open-paths path))) top
+              (not (empty? incoming))
+              (reduce combine bottom
+                      (map (fn [[src gate]] (if (or (nil? gate) (reached gate)) (facts src) bottom))
+                           incoming))
+              (index-of op [:param :call :capture]) top
+              (= :return op) (if (empty? args) top (facts [path (args 0)]))
+              (= :phi op) (transfer v (phi-inputs path v))
+              (transfer v (map |(facts [path $]) args))))
+          (def joined (combine (facts key) candidate))
+          (unless (deep= joined (facts key))
+            (put facts key joined)
+            (each user (get deps key []) (enqueue user)))))))
   {:ok true :graphs graphs :facts facts :targets targets :work work :visits cursor})
 
 (defn solve [batch lattice &opt limit]
-  (try (solve-batch batch lattice (or limit 262144))
+  (try (solve-batch batch lattice (or limit default-work-limit) nil)
     ([why] {:ok false :reason (if (keyword? why) why :invalid-batch)})))
 
 (defn infer
   `Solve one fresh compilation sink. Return facts at [function-path value-id].
-  A return marker carries the returned operand fact for callers.`
-  [batch &opt limit]
-  (solve batch {:top semantic/top :bottom semantic/bottom
-                :join semantic/join :transfer semantic/transfer} limit))
+  A return marker carries the returned operand fact for callers. Bottom
+  means no executable observation. Call-only parameter facts rely on the
+  static target set; open-paths can widen entries found by visibility analysis.`
+  [batch &opt limit open-paths]
+  (try (solve-batch batch
+                    {:top semantic/top :bottom semantic/bottom
+                     :join semantic/join :transfer semantic/transfer :branch-edges semantic/branch-edges}
+                    (or limit default-work-limit) open-paths)
+    ([why] {:ok false :reason (if (keyword? why) why :invalid-batch)})))

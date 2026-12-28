@@ -1,6 +1,7 @@
 # AI-authored end-to-end tests from one compile per source revision.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-worklist :as worklist)
 (start-suite)
 (defn capture [source]
   (def env (make-env))
@@ -10,6 +11,11 @@
   (def result (inference/analyze sink))
   (assert (result :ok) "analyze captured graph tree")
   [thunk sink result])
+
+(defn op-facts [sink report path op]
+  (def graph (find |(= path ($ :path)) sink))
+  (map |(get-in report [:facts [path ($ :id)]])
+       (filter |(= op ($ :op)) (graph :values))))
 
 (each [source expected] [[`(do (def f (fn [x] (+ x x))) (f 3))` 6]
                          [`(do (def f (fn [x] (* x x))) (f 3))` 9]]
@@ -27,6 +33,62 @@
   (def exhausted (inference/analyze sink 1))
   (assert (and (= :work-budget (exhausted :reason)) (nil? (exhausted :facts)))
           "budget refusal exposes no candidate facts"))
+
+(each [arg check expected]
+      [[true "flag" 7] [false "flag" :other] [nil "flag" :other]
+       [false "(not flag)" 7] [2 "(< flag 3)" 7]]
+  (def [thunk sink report]
+    (capture (string "(do (def pick (fn [flag] (if " check " 7 :other))) (pick "
+                     (string/format "%q" arg) "))")))
+  (def join-fact (first (op-facts sink report [0] :phi)))
+  (def call-fact (first (op-facts sink report [] :call)))
+  (assert (and (join-fact :constant) (call-fact :constant)
+               (= expected (join-fact :literal) (call-fact :literal) (thunk)))
+          "captured branch order, phi and call agree with the VM"))
+
+(def [joined join-sink join-report]
+  (capture `(fn [flag]
+              (def condition (if flag 0 :nonzero))
+              (if condition 17 :dead))`))
+(def [condition-fact result-fact] (op-facts join-sink join-report [0] :phi))
+(assert (= [:keyword :number] (condition-fact :types)) "an open parameter keeps both incoming types")
+(assert (= 17 (result-fact :literal) ((joined) true) ((joined) false))
+        "a union of truthy types narrows the next join")
+
+(def [multi multi-sink multi-report]
+  (capture `(do (def choose (fn [flag] (if flag 7 :other)))
+                (def later (fn [] false))
+                [(choose true) (choose (later))])`))
+(assert (= [7 :other] (multi)) "both known call sites execute")
+(assert (= [:keyword :number] ((first (op-facts multi-sink multi-report [0] :phi)) :types))
+        "a later call observation widens the argument and activates the other arm")
+
+(def [skip skip-sink skip-report]
+  (capture `(do (def value (fn [x] x))
+                (def condition (fn [] true))
+                (if (condition) (value 3) (value :dead)))`))
+(assert (= 3 (skip) ((first (op-facts skip-sink skip-report [0] :param)) :literal))
+        "a call in an untaken arm cannot widen its callee's parameter")
+
+(def [observer observer-sink observer-report]
+  (capture `(fn [cb]
+              (def observed (fn [flag] (if flag 7 :other)))
+              (cb)
+              (observed true))`))
+(var seen nil)
+(assert (= 7 ((observer) (fn []
+                          (def frame (find |(get-in $ [:locals 'observed]) (debug/stack (fiber/current))))
+                          (set seen ((get-in frame [:locals 'observed]) false)))))
+        "the lexical call uses its ordinary true argument")
+(assert (= :other seen) "an opaque callback actually observes and calls the closure")
+(assert (= :any ((first (op-facts observer-sink observer-report [0 0] :param)) :type))
+        "observed closure entries widen beyond the direct call")
+(assert (= [:keyword :number] ((last (op-facts observer-sink observer-report [0] :call)) :types))
+        "the caller no longer claims a constant result past an opaque observer")
+(def first-pass (worklist/infer observer-sink))
+(assert (= {:ok false :reason :work-budget}
+           (inference/analyze observer-sink (first-pass :work)))
+        "entry widening consumes the same work budget and cannot publish partial facts")
 
 (def [callback graphs report] (capture `(fn [cb] (cb 42))`))
 (def literal (find |(= :const ($ :op)) (get-in graphs [1 :values])))

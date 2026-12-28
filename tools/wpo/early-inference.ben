@@ -17,19 +17,49 @@
     (put out path (assoc graph :values rows)))
   out)
 
+(defn- open-observed-entries [solved escaped open-paths]
+  (var changed false)
+  (eachp [path graph] (solved :graphs)
+    (unless (open-paths path)
+      (each row (graph :values)
+        (def key [path (row :id)])
+        (when (and (= :param (row :op))
+                   (not= :any (get-in solved [:facts key :type]))
+                   (get-in escaped [:values key :unknown-alias?]))
+          (put open-paths path true)
+          (set changed true)
+          (break)))))
+  changed)
+
 (defn analyze
   `Analyze one complete :wpo-ssa sink. Returns semantic :facts, alias and
   materialization :values, function :effects and resolved :targets. A failed
-  stage publishes no partial facts. Refused bodies stay outside the graph.`
+  stage publishes no partial facts. Refused bodies stay outside the graph.
+  Only semantic facts use executable edges; effects and visibility still
+  cover the whole verified graph.`
   [batch &opt limit]
-  (def solved (worklist/infer batch limit))
-  (if-not (solved :ok)
-    solved
-    (do
-      (def escaped (escape/analyze (refined-graphs solved) (solved :targets)))
-      (if-not (escaped :ok)
-        escaped
-        {:ok true :facts (solved :facts) :targets (solved :targets)
-         :values (escaped :values) :effects (escaped :effects)
-         :refusals (filter |(get $ :refusal) batch)
-         :visits (solved :visits) :work (solved :work)}))))
+  (def open-paths @{})
+  (def budget (or limit worklist/default-work-limit))
+  (var work 0)
+  (var visits 0)
+  (var report nil)
+  (while (nil? report)
+    (def solved (worklist/infer batch (- budget work) open-paths))
+    (unless (solved :ok)
+      (set report solved)
+      (break))
+    (+= work (solved :work))
+    (+= visits (solved :visits))
+    (def escaped (escape/analyze (refined-graphs solved) (solved :targets)))
+    (unless (escaped :ok)
+      (set report escaped)
+      (break))
+    # Opaque effects can expose closure slots to frame observers even when
+    # static use links show only direct calls. Recompute once these entries
+    # are opened so the original call-only facts cannot hide reachable arms.
+    (unless (open-observed-entries solved escaped open-paths)
+      (set report {:ok true :facts (solved :facts) :targets (solved :targets)
+                   :values (escaped :values) :effects (escaped :effects)
+                   :refusals (filter |(get $ :refusal) batch)
+                   :visits visits :work work})))
+  report)

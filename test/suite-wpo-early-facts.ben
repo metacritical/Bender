@@ -5,7 +5,7 @@
 (start-suite)
 
 (defn constant [value]
-  (facts/transfer {:op :const :type :any :literal value} []))
+  (facts/transfer {:op :const :type (if (nil? value) :nil :any) :literal value} []))
 
 (defn binary [op a b]
   (facts/transfer {:op op :type :any} [a b]))
@@ -49,6 +49,14 @@
         "phi joins all incoming observations")
 (assert (deep= facts/bottom (facts/transfer {:op :phi :type :any} [facts/bottom facts/bottom]))
         "unobserved incoming edges do not invent a phi fact")
+(assert (= [] (facts/branch-edges facts/bottom)) "a pending condition activates neither edge")
+(assert (= [0 1] (facts/branch-edges facts/top)) "unknown truthiness activates both edges")
+(assert (= [1] (facts/branch-edges (constant false))) "false activates only the falsy edge")
+(assert (= [1] (facts/branch-edges (constant nil))) "nil activates only the falsy edge")
+(assert (= [0] (facts/branch-edges union)) "the number/string union is always truthy")
+(assert (= [0] (facts/branch-edges zero)) "zero is truthy")
+(assert (= [0 1] (facts/branch-edges (facts/join one (constant false))))
+        "a union with uncertain truthiness cannot rule out an edge")
 (each op [:bind :move :read]
   (assert (deep= interval (facts/transfer {:op op :type :any} [interval]))
           "aliases preserve their operand fact"))
@@ -92,6 +100,9 @@
         "deep nesting stops at the shape-depth bound")
 (assert (deep= unknown-boolean (binary :lt left-tuple right-tuple))
         "tuple shape does not justify running a composite comparison")
+(assert (deep= facts/bottom (binary :pair one facts/bottom)) "a pair waits for both fields")
+(assert (deep= facts/bottom (facts/transfer {:op :pair-get :index 0} [facts/bottom]))
+        "projection does not lose precision before its receiver arrives")
 
 (assert (deep= three (binary :add one two)) "numeric constants fold addition")
 (assert (deep= two (binary :sub three one)) "numeric constants fold subtraction")

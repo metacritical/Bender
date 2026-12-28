@@ -101,6 +101,18 @@
     (has-value? (fact :types) kind)
     (= kind (fact :type))))
 
+(defn branch-edges
+  `Possible successor indexes for the compiler's truthy/falsy branch order.
+  Bottom defers the decision; only nil and false are falsy.`
+  [fact]
+  (case (fact :type)
+    :bottom []
+    :any [0 1]
+    :nil [1]
+    :boolean (if (fact :constant) (if (fact :literal) [0] [1]) [0 1])
+    :union (if (or (contains-kind? fact :boolean) (contains-kind? fact :nil)) [0 1] [0])
+    [0]))
+
 (defn- join-types [a b]
   (def types (filter |(or (contains-kind? a $) (contains-kind? b $)) kinds))
   (if (<= (length types) max-union-types)
@@ -216,9 +228,14 @@
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
     (= op :closure) (closure-fact (field value :child-path))
     (= op :pair)
-    {:type :tuple :shape {:length 2 :elements (tuple #@(map |(dissoc $ :shape) arg-facts))}}
+    (if (some |(= :bottom ($ :type)) arg-facts)
+      bottom
+      {:type :tuple :shape {:length 2 :elements (tuple #@(map |(dissoc $ :shape) arg-facts))}})
     (= op :pair-get)
-    (or (get-in (arg-facts 0) [:shape :elements (field value :index)]) top)
+    (let [receiver (arg-facts 0)]
+      (if (= :bottom (receiver :type))
+        bottom
+        (or (get-in receiver [:shape :elements (field value :index)]) top)))
     (binary-ops op)
     (let [a (arg-facts 0) b (arg-facts 1)]
       (cond

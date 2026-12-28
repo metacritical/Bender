@@ -83,4 +83,37 @@
   (fact :literal))
 (assert (= 6 (inferred-call `(do (def f (fn [x] (+ x x))) (f 3))`)) "specialize known argument")
 (assert (= 9 (inferred-call `(do (def f (fn [x] (* x x))) (f 3))`)) "edited body invalidates result")
+(assert (= :nil (inferred-call `(do (def f (fn [x] (if (= x nil) :nil :other))) (f nil))`))
+        "normalize the compiler's nil-test branch")
+(assert (= :other (inferred-call `(do (def f (fn [x] (if (= x nil) :nil :other))) (f false))`))
+        "the normalized nil test distinguishes false from nil")
+
+# Compiler capture currently refuses loops. Exercise verified loop edges
+# directly, using inputs available before either incoming edge is visited.
+(defn branch-loop [succ]
+  {:path []
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ succ} {:id 2 :succ [1]} {:id 3 :succ []}]
+   :values [(assoc (row 0 :const []) :literal true)
+            (assoc (row 1 :const []) :literal false)
+            (merge (row 2 :phi [0 1]) {:block 1 :preds [0 2]})
+            (assoc (row 3 :branch [2]) :block 1)
+            (assoc (row 4 :jump []) :block 2)
+            (assoc (row 5 :return [2]) :block 3)]})
+(defn loop-return [succ]
+  (def solution (solver/infer [(branch-loop succ)]))
+  (assert (solution :ok) "verified branch loop converges")
+  (get-in solution [:facts [[] 5]]))
+(assert (deep= {:type :boolean :constant true :literal true} (loop-return [3 2]))
+        "an available value on an untaken backedge does not reach the phi")
+(assert (deep= {:type :boolean} (loop-return [2 3]))
+        "taking the backedge requeues the phi and widening activates the exit")
+
+(def implicit-exit
+  (assoc child :blocks [{:id 0 :succ [1 2]} {:id 1 :succ []} {:id 2 :succ []}]
+               :values [(assoc (row 0 :param []) :index 0)
+                        (assoc (row 1 :return [0]) :block 1)]))
+(def implicit-result (solver/infer [(parent 3 2) implicit-exit]))
+(assert (implicit-result :ok) "the verifier allows an implicit exit")
+(assert (deep= {:type :any} (get-in implicit-result [:facts [[] 2]]))
+        "a call with an unmodeled exit does not assume all returns are explicit")
 (end-suite)
