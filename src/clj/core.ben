@@ -141,6 +141,8 @@
 # ---- conditional threading -------------------------------------------------
 
 (defn- thread-steps [g steps thread guard]
+  (when (and (not guard) (odd? (length steps)))
+    (error "conditional threading expects test/form pairs"))
   (def out @[])
   (var i 0)
   (while (< i (length steps))

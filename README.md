@@ -101,6 +101,10 @@ tables. `(:k obj)` dispatches a method; `(get obj :k)` looks up a key.
 
 ### Use the built-in core
 
+Threading macros live in core. If upgrading from `bender.thread`, remove
+the import and call `some->`, `some->>`, `cond->` and `cond->>` directly.
+See [pipeline examples](docs/bender-thread.md).
+
 ```clojure
 (def scores (into-array [1 2 2]))
 (push! scores 3)
