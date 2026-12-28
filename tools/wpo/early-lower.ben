@@ -1,4 +1,5 @@
-# AI-authored boxed VM lowering for the fixed-arity acyclic subset of early SSA.
+# AI-authored boxed VM lowering for fixed-arity scalar SSA.
+(import ./early-copies :as copies)
 (import ./early-verify :as verifier)
 (import ./early-admit :as admission)
 
@@ -28,7 +29,7 @@
     (need (and (indexed? items) (empty? items)) :reference-leaf))
   arity)
 
-(defn- topological-order [blocks]
+(defn- layout-order [blocks]
   (def block-count (length blocks))
   (def incoming (array/new-filled block-count 0))
   (each block blocks
@@ -43,8 +44,9 @@
       (put incoming succ remaining)
       (when (zero? remaining) (array/push order succ)))
     (++ cursor))
-  (need (= block-count (length order)) :cycle)
-  order)
+  # Preserve acyclic output exactly. All transfers are explicit, so a
+  # cyclic graph can use block ID order after resolving aliases.
+  (if (= block-count (length order)) order (range block-count)))
 
 (defn- plan-slots [blocks definitions uses arity]
   (def slots (array/new-filled (length definitions) nil))
@@ -89,9 +91,17 @@
       (error :unsupported-value)))
   (need (all identity params) :parameter-slot)
   (each body rows (need (and (not (empty? body)) (control ((last body) :op))) :implicit-transfer))
-  [slots rows edges])
+  (each row definitions
+    (when (forwards (row :op))
+      (var source (first (row :args)))
+      (while (nil? (slots source))
+        (def input (definitions source))
+        (need (forwards (input :op)) :missing-slot)
+        (set source (first (input :args))))
+      (put slots (row :id) (slots source))))
+  [slots rows edges next-slot])
 
-(defn- emit-function [graph reference arity order slots rows edges]
+(defn- emit-function [graph reference arity order slots rows edges scratch]
   (def path (tuple #@(graph :path)))
   (def blocks (graph :blocks))
   (def bytecode @[])
@@ -105,11 +115,11 @@
     (array/push sourcemap [line column])
     (array/push origins {:path path :value id :anchor-pc anchor :line line :column column}))
   (defn transfer [row from to]
-    # Each phi owns a fresh destination slot. In a DAG no source on the
-    # incoming edge can be a phi in its target block, so no scratch slot or
-    # copy cycle is needed. Copies execute only on the selected edge.
-    (each [phi input] (get edges [from to] [])
-      (emit phi (tuple 'movn (slots (phi :id)) (slots input))))
+    (def moves (map (fn [[phi input]] [phi (slots (phi :id)) (slots input)])
+                    (get edges [from to] [])))
+    (each [phi dst src] (copies/schedule moves scratch)
+      (need (< dst max-slots) :slot-budget)
+      (emit phi (tuple 'movn dst src)))
     (emit row (tuple 'jmp (labels to))))
   (each block order
     (def succ ((blocks block) :succ))
@@ -118,7 +128,7 @@
       (def {:id id :op op :args args} row)
       (def destination (slots id))
       (cond
-        (forwards op) (put slots id (slots (args 0)))
+        (forwards op) nil
         (admission/binary op)
         (emit row (tuple (admission/binary op) destination (slots (args 0)) (slots (args 1))))
         (= op :const)
@@ -159,7 +169,7 @@
       (need (all graph-fields (keys graph)) :graph-metadata)
       (def arity (reference-arity reference))
       (def blocks (graph :blocks))
-      (def order (topological-order blocks))
-      (def [slots rows edges] (plan-slots blocks (graph :values) (checked :uses) arity))
-      (emit-function graph reference arity order slots rows edges))
+      (def order (layout-order blocks))
+      (def [slots rows edges scratch] (plan-slots blocks (graph :values) (checked :uses) arity))
+      (emit-function graph reference arity order slots rows edges scratch))
     ([reason] {:ok false :reason (if (keyword? reason) reason :lowering-input)})))
