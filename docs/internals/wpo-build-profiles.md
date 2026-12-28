@@ -11,13 +11,13 @@ Three choices answer different questions:
 1. **Run or build?** Run source now, or produce an executable for later.
 2. **Which application profile?** Choose how much work the compiler does
    before the application starts.
-3. **Which compiler?** Stage 1 and Stage 2 can each build all three profiles.
-   Stage 2 specializes part of the compiler's own analysis.
+3. **Which compiler?** Use Stage 1 for all three profiles. Stage 2 is an
+   experimental alternative for studying compiler self-specialization.
 
 ## Everyday commands
 
 Examples assume `bender` is on `PATH`. From a checkout substitute
-`./build/bender` or `./build/bender-stage2`. Use `bender --help` for the
+`./build/bender`. Use `bender --help` for the
 general interface and `bender build --help` for the profile interface.
 
 ```sh
@@ -333,7 +333,7 @@ inference, SSA passes and native C emission, are written in Bender.
 The bootstrap interpreter embeds the core environment. Stage 1 builds
 without a preinstalled Bender or Stage 2.
 
-Stage 2 currently bundles one dominator-set intersection helper. The
+Stage 2 is experimental and opt-in. It currently bundles one dominator-set intersection helper. The
 static archive contains its initializer image and factory. The linked
 executor comes from the native code generator. At startup the host
 checks ABI, fixed arity, captures and bytecode identity before attaching

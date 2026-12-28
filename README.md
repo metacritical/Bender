@@ -55,6 +55,10 @@ macOS archives and checksums. For third-party taps or package managers, see
 
 ## Try it from a checkout
 
+Use **Stage 1** (`build/bender`) for everyday development and release builds.
+It supports native compilation and WPO. [Stage 2](docs/compiler.md#how-bender-compiles-part-of-its-own-optimizer)
+is an experimental compiler built separately with `make wpo-stage2`.
+
 ```sh
 make
 build/bender                                  # REPL

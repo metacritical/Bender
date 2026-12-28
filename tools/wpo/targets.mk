@@ -32,6 +32,7 @@ WPO_TOOLS+=tools/wpo/unit-abi.ben tools/wpo/unit-shared.ben tools/wpo/unit-libra
 # runtime object rather than the smaller interpreter-only CLI object.
 .PHONY: wpo-stage2 test-wpo-stage2 test-wpo-stage2-host
 wpo-stage2: $(NATIVE_TEST_RUNTIME)
+	@echo "Building experimental Stage 2 compiler (build/bender-stage2). Stage 1 remains the default."
 	@set -e; root=$$(mktemp -d "$(CURDIR)/build/bootstrap.XXXXXXXX"); \
 	trap 'rm -rf "$$root"' EXIT; \
 	BENDER_NO_PROFILE=1 BENDER_NATIVE_TVEC_REGION=0 $(BENDER_TARGET) tools/wpo/stage2-generate.ben "$$root" "$(CURDIR)/build"; \

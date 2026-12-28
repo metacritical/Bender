@@ -344,9 +344,13 @@ for fallback. This optimization applies to verified acyclic leaves.
 
 <!-- AI-authored guide to the optional Stage 2 build. -->
 
-There are two different programs to compile here: Bender itself and your
-application. Stage 2 changes how the compiler runs one analysis routine.
-You can still build native applications with Stage 1 alone.
+**Stage 1 is the default and recommended compiler.** `make all` builds
+`build/bender`. Use it for development, release and production profiles,
+including native builds with `--wpo`.
+
+**Stage 2 is experimental.** It specializes one of the compiler's own
+analysis routines. `make wpo-stage2` creates `build/bender-stage2` alongside
+Stage 1. Neither `--wpo` nor `--production` switches compilers.
 
 ### Building the reference compiler
 
@@ -371,7 +375,7 @@ C runtime + bootstrap sources
     build/bender (Stage 1)
 ```
 
-### Building the optional Stage 2 compiler
+### Building the experimental Stage 2 compiler
 
 Much of the whole-program optimizer is written in Bender. For example,
 `intersect-indexed` in [the control-flow analysis](../tools/native-tvec-cfg.ben)

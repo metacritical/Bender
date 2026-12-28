@@ -873,10 +873,15 @@ AI-authored task split, separate from the pinned `24d35b3f5` benchmark:
   initializes the VM and passes its exact build config. Close live handles
   before VM teardown. The generated header uses boxed Bender values.
 
-### Phase 16.8 — native compiler self-specialisation using these capabilities (active)
+### Phase 16.8 — native compiler self-specialisation using these capabilities (experimental)
 
-AI-authored bootstrap proposal under user direction. Preserve Stage 1 as
-the reference and qualify Stage 2 before changing defaults.
+Stage 1 remains the default, reference and recommended compiler under user
+direction. Keep Stage 2 experimental and opt-in. In the AI-run four-block
+`18a504548` fixture, median analysis fell from 97.55 to 95.34 ms, while
+median total compilation rose from 525.18 to 552.90 ms. This single fixture
+does not establish an end-to-end benefit. Require repeatable total build
+improvements across representative projects and correctness parity before
+reconsidering the default.
 
 The bootstrap interpreter runs `src/boot/boot.ben` to embed a serialized core
 environment in `build/c/bender.c`. Compiling that C embeds the bytecode.

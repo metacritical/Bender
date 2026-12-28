@@ -61,7 +61,8 @@ out of scope. Do not change workloads or weaken correctness checks to win.
   recursion executor. Game had 45/45 and 15/45 flagged blocks.
 - `qualification-18a504548.log`: older detached job ended. Inspect
   `stage2-18a504548/measurements.json` and test evidence separately.
-  Stage 2 specializes the compiler's `intersect-indexed` helper. Native
+  Use Stage 1 for application benchmarks and releases. Keep Stage 2
+  experimental and opt-in. It specializes the compiler's `intersect-indexed` helper. Native
   entries prove activation only. Compare analysis and total compilation
   time, RSS, binary size and bootstrap cost independently of application speed.
 - `compare-db4b19936-24d35b3f5/{baseline,master}/`: default native runs
