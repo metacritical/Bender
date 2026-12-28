@@ -22,6 +22,11 @@ repl:2:> (doc map)
 `(doc name)` prints the same documentation this site shows, and
 `(all-bindings)` lists every bound name.
 
+Try `(nth [10 20] 1)` for `20`, then `(read-string "(+ 1 2)")` to
+read an expression without running it. Both are [built-in core
+helpers](clojure-style.md). For alternate lazy sequence behavior,
+see [qualified imports](module-namespaces.md).
+
 ## Run a script
 
 Save this as `hello.ben`:

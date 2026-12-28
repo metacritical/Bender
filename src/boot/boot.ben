@@ -4228,11 +4228,14 @@
   ``
   Resolve an exact registered name in `module/namespaces`, then try the path patterns in
   `module/paths`.  Returns a tuple `[fullpath kind]` where the kind is
-  one of `:source`, `:native`, or `:image` if the module is found,
+  one of `:source`, `:native`, `:builtin`, `:preload` or `:image` if the module is found,
   otherwise a tuple with nil followed by an error message.
   ``
   [requested &opt find-all]
   (def path (get module/namespaces requested requested))
+  (when (builtin-module path)
+    (def match [path :builtin])
+    (break (if find-all @[match] match)))
   (var ret nil)
   (def mp (dyn *module-paths* module/paths))
   (def all-matches (if find-all @[]))
@@ -4247,6 +4250,11 @@
           (when (fexists fullpath)
             (set ret [fullpath mod-kind])
             (if find-all (array/push all-matches ret) (break)))))))
+  # Bare built-in prefixes are fallbacks; preserve existing library resolution.
+  (when (and (not ret) (or (= path "array") (= path "math") (= path "string"))
+             (builtin-module (string "bender/" path)))
+    (set ret [(string "bender/" path) :builtin])
+    (when find-all (array/push all-matches ret)))
   (if find-all (break all-matches))
   (if ret ret
     (let [expander (fn :expander [[t _ chk]]
@@ -4408,7 +4416,8 @@
   ``A table of loading method names to loading functions.
   This table lets `require` and `import` load many different kinds
   of files as modules.``
-  @{:native (fn native-loader [path &] (native path ((dyn *module-make-env* make-env))))
+  @{:builtin (fn builtin-loader [path &] (builtin-module path))
+    :native (fn native-loader [path &] (native path ((dyn *module-make-env* make-env))))
     :source (fn source-loader [path args]
               (def ml (dyn *module-loading* module/loading))
               (put ml path true)
@@ -4458,8 +4467,11 @@
   [target source &opt prefix export only]
   (def only-set (if only (invert only)))
   (loop [[k v] :pairs source :when (symbol? k) :when (not (v :private)) :when (or (not only) (in only-set k))]
-    (def newv (table/setproto @{:private (not export)} v))
-    (put target (symbol prefix k) newv))
+    (def name (symbol prefix k))
+    (def prior (get target name))
+    (unless (and (not export) (or (= prior v)
+                                  (and (table? prior) (prior :private) (= (table/getproto prior) v))))
+      (put target name (table/setproto @{:private (not export)} v))))
   target)
 
 (defn import*
@@ -8211,7 +8223,7 @@
 ###
 ###
 
-(each name ["core" "maps" "colls" "lazy"]
+(each name ["core" "maps" "colls" "lazy" "prelude"]
   (def path (string "src/clj/" name ".ben"))
   (def p (parser/new))
   (parser/consume p (slurp path))
@@ -8231,6 +8243,7 @@
 
 (do
 
+  (def install-builtins install-core-modules)
   # Modify root-env to remove private symbols and
   # flatten nested tables.
   (loop [[k v] :in (pairs root-env)
@@ -8252,6 +8265,7 @@
       (put root-env k flat)))
   (put root-env 'boot/config nil)
   (put root-env 'boot/args nil)
+  (install-builtins)
 
   # Build dictionary for loading images
   (def load-dict (env-lookup root-env))

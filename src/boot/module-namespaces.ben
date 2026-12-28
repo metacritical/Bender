@@ -3,12 +3,26 @@
 
 (def module/namespaces
   "The registered public library names and their module-loader targets."
-  {"bender.clj.core" "bender/clj/core"
+  {"bender.core" "bender/core"
+   "bender.array" "bender/array"
+   "bender.string" "bender/string"
+   "bender.math" "bender/math"
+   "bender.clj.core" "bender/clj/core"
    "bender.clj.spec.alpha" "bender/clj/spec/alpha"
    "bender.math.linalg" "bender/math/linalg"
    "bender.ml" "bender/ml"
    "bender.ui" "bender/ui"
    "bender.thread" "bender/thread"})
+
+# Filled once by the prelude, after the ordinary source loader has compiled
+# the portable library. Keep these separate from the per-loader file cache.
+(def- builtin-modules @{})
+
+(defn- builtin-module [path]
+  (or (get builtin-modules path)
+      (when (and (string/has-suffix? "/bender/clj/core.ben" path)
+                 (= path (string (dyn *syspath*) "/bender/clj/core.ben")))
+        (get builtin-modules "bender/clj/core"))))
 
 (defn module/import-prefix
   "Return the binding prefix for import. A registered namespace without an alias uses its full name."

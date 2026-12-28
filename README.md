@@ -93,7 +93,18 @@ tables. `(:k obj)` dispatches a method; `(get obj :k)` looks up a key.
 [Run the example](examples/quickstart/scores.ben) or see
 [Clojure-style forms](docs/clojure-style.md).
 
-### Opt into the portable Clojure-style core
+### Use the built-in core
+
+```clojure
+(def scores (into-array [1 2 2]))
+(push! scores 3)
+(print (transduce (dedupe) + 0 scores))  # 6
+(print (nth scores 1))                   # 2
+```
+
+These names work in a fresh REPL or script. `array/push` still works.
+Ordinary `map` stays eager on arrays. Import the qualified library for
+lazy `clj/map` and its one-argument transducer form:
 
 ```clojure
 (import bender.clj.core :as clj)
@@ -102,10 +113,10 @@ tables. `(:k obj)` dispatches a method; `(get obj :k)` looks up a key.
 (print (clj/transduce xf (clj/completing +) (clj/range)))  # 12
 ```
 
-From the checkout, run `build/bender -m "$PWD/lib" examples/quickstart/lazy-pipeline.ben`.
-[`bender.clj.core`](docs/clj-core.md) reuses Bender functions and adds opt-in
-collection, transducer, and syntax helpers. Programs that don't import it
-keep the same default bindings. For validation and parsing token sequences,
+From the checkout, run `build/bender examples/quickstart/lazy-pipeline.ben`.
+See [the core compatibility rules](docs/clj-core.md) and
+[qualified and unqualified imports](docs/module-namespaces.md).
+For validation and parsing token sequences,
 see [`bender.clj.spec.alpha`](docs/clj-spec.md).
 
 ### Send a message between fibers

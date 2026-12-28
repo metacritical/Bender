@@ -130,10 +130,20 @@
                 []))
   (def examples (if core? (dx/load-examples (string docs "/examples")) @{}))
   (def core-items (if core? (ex/core-items) []))
+  (def libraries (if core? (libs/modules docs core-items) []))
+  (def canonical {"bender.clj.core" "core" "bender.math.linalg" "linalg" "bender.ml" "ml"})
+  (def variants @[])
+  (each lib libraries
+    (when (= "bender.clj.core" (lib :id))
+      (each item (lib :items)
+        (def sym (symbol (string/slice (item :label) 4)))
+        (unless (= (module/value (require "bender.core") sym)
+                   (module/value (require "bender.clj.core") sym))
+          (array/push variants (assoc item :module "core"))))))
   (def core-mods
     (if core?
       (map |(with-examples examples (assoc $ :overview (overview-of docs ($ :id))))
-            (core-modules core-items))
+            (core-modules (array/concat @[] core-items variants)))
       []))
   (def pdf (string docs "/bender-cheatsheet.pdf"))
   (def data (if core? (bench/downloads docs) []))
@@ -145,7 +155,9 @@
                       (if (and core? (= :file (os/stat pdf :mode)))
                         {"bender-cheatsheet.pdf" (slurp pdf)} {}))
     :download-paths (tabseq [[file name _] :in data] file name)
-   :modules (array/concat @[] core-mods (if core? (libs/modules docs core-items) [])
+   :redirects (if core? canonical {})
+   :modules (array/concat @[] core-mods
+                          (filter |(not (get canonical ($ :id))) libraries)
                           (project-modules paths (o :all)))})
 
 # --- output -----------------------------------------------------------------

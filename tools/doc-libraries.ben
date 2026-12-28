@@ -4,7 +4,7 @@
 
 (def- libraries
   [["bender.clj.core" "clj" nil
-     "Opt-in portable core: reused Bender bindings, collection operations, transducers, and syntax macros."]
+     "Built-in portable core: shared helpers, lazy sequence variants, transducers, and syntax macros."]
    ["bender.clj.spec.alpha" "s" nil
      "Structural specs for Bender data: validation, conform/unform, explain, and regex specs (s/cat, s/alt, s/*, s/+) over sequences."]
    ["bender.math.linalg" "la" "linalg"

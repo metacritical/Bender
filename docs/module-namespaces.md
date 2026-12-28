@@ -4,6 +4,35 @@ Bender uses **dots in public library names** and **a slash to qualify a binding*
 This AI-authored convention follows the project owner's direction: a library
 name is a logical identifier, not a directory tree.
 
+## Names available at startup
+
+Every ordinary module inherits the built-in core. Use `nth`, `vector`,
+`transduce`, `read-string` and `push!` directly. The original qualified
+operations such as `array/push`, `string/trim` and `math/sqrt` also work.
+
+```bender
+(def items (into-array [1 2]))
+(push! items 3)
+(array/push items 4)
+(import array)                  # the existing array/ bindings stay in place
+(import bender.array :as a)
+(a/peek items)                  # => 4
+(import bender.core :as core)
+(core/nth items 0)              # => 1
+```
+
+`bender.core` exposes the unqualified core. `bender.array`, `bender.string`
+and `bender.math` expose the corresponding qualified groups. Bare imports
+of `array`, `string` and `math` fall back to those groups after ordinary
+module lookup. Repeated imports reuse their bindings.
+
+For a file, `(use ./helpers)` imports its public names without a prefix.
+`(import ./helpers :prefix "" :only [score])` limits that to `score`.
+Unqualified imports can shadow existing names. In particular, use an alias
+for the Clojure variants to keep Bender's ordinary `map`, `let` and `fn`.
+
+## Qualified calls
+
 ```bender
 (import bender.clj.core :as clj)
 (clj/mapv inc [1 2 3])  # => [2 3 4]

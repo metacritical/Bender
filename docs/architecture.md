@@ -1,9 +1,19 @@
 # Compiler and runtime architecture
 
-This AI-authored guide describes Stage 1 at `02bae21bb` (28 December 2026).
+This AI-authored guide covers Stage 1 and the built-in core environment.
 Stage 1 is the default and recommended compiler. Stage 2 is experimental:
 it specializes part of the compiler itself. You can use all seven
 application WPO passes with Stage 1.
+
+## Where core names come from
+
+The bootstrap compiles the [portable core](clj-core.md) into the runtime
+image. A new module inherits the default environment. `nth` and `clj/nth`
+refer to the same function after `(import bender.clj.core :as clj)`.
+When contracts differ, the caller selects one by name: `map` on an array
+is eager and `clj/map` is lazy. This choice happens during name resolution.
+It is independent of Stage 2 native executor selection. See the
+[compiler guide](compiler.md) for the build sequence.
 
 ## Follow a function through the system
 

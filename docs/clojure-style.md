@@ -10,9 +10,25 @@ that existed changed meaning. Where a Clojure name collides with an existing
 Bender name, the Bender meaning wins and the Clojure behaviour has a different
 name (listed at the end).
 
-For opt-in sequence behavior, transducers, and additional destructuring,
+For lazy sequence variants, transducers, and additional destructuring,
 see [the extended `bender.clj.core` library](clj-core.md). Ordinary binding
 forms below still use the original Bender `let`, `fn`, and `defn`.
+
+## Core helpers without imports
+
+| Task | Names | Example |
+|---|---|---|
+| Read data | `read-string` | `(read-string "[1 2]")` returns a tuple |
+| Create or copy mutable arrays | `into-array`, `aclone` | `(into-array [1 2])` returns `@[1 2]` |
+| Access arrays | `alength`, `aget`, `aset` | `(aget [[3]] 0 0)` returns `3`; `aset` takes one index and returns the stored value |
+| Change an array | `push!`, `pop!`, `insert!`, `remove!` | `(push! xs 4)` appends to `xs`; `(pop xs)` instead returns a copy for arrays |
+| Work with strings | `trim`, `starts-with?`, `ends-with?`, `includes?`, `upper-case`, `lower-case` | `(starts-with? "Bender" "Ben")` is true; case conversion is ASCII |
+
+`read-string` uses the Bender reader. Like [Clojure's reader](https://clojure.org/reference/reader),
+it returns data before evaluation. Use `parse-all` for multiple forms.
+The symbol in `array/push` retains its slash; `/` alone is division.
+Existing Bender reader syntax, including `|(* $ $)` for a short function,
+continues to work.
 
 ## Immutable and mutable: the one rule
 

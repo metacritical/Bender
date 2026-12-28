@@ -69,9 +69,9 @@
              ["g-clojure-style.html" "The Clojure-style API"]
              (bend/bend-html thread-pane))
     (when (guide? site "clj-core")
-      (feature "Portable Clojure-style core"
-               "Opt in to lazy sequences, reductions, and transducers. This is a focused library, not the full Clojure core."
-               ["g-clj-core.html" "Portable core"]
+      (feature "Core collections and lazy sequences"
+               "Use nth, vector and transduce directly. Choose clj/map for lazy mapping or a transducer."
+               ["g-clj-core.html" "Collections guide"]
                (bend/bend-html portable-pane)))
     (if-let [pane (and compiler (first-bend (compiler :text)))]
       (feature "Bender to C"

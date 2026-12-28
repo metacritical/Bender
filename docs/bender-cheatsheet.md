@@ -115,8 +115,9 @@ a long string.
 
 ## 02 · Libraries and execution
 
-**Use what you need** · Imports choose local aliases. The portable core,
-hardware libraries, and future UI are separate.
+**Built-in core** · Use `(nth [2 4] 1)`, `(push! xs 3)` and
+`(transduce (dedupe) + 0 [1 1 2])` directly. `array/push` remains available.
+Imports choose local aliases for qualified variants and other libraries.
 
 ### Modules
 

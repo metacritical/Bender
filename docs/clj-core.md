@@ -1,9 +1,20 @@
-# Portable `bender.clj.core`
+# Core collections and lazy sequences
 
 This AI-authored extended core follows the user's direction: reuse Bender's
 existing functions and macros, add portable operations where they differ or
 are missing, and keep host libraries separate. It runs as ordinary Bender in
-source and AOT images and changes no default Bender bindings or reader.
+source and AOT images. The bootstrap installs missing public helpers at
+top level. Existing names keep their Bender behavior, including eager
+`map` on arrays. The compiler special form `fn` stays intact.
+
+```bender
+(nth (vector 10 20) 1)              # => 20
+(transduce (dedupe) + 0 [1 1 2])    # => 3
+(read-string "(+ 1 2)")             # => the form (+ 1 2), unevaluated
+```
+
+Use a qualified call when the contracts differ. For example, `clj/map`
+can produce a lazy sequence or a transducer:
 
 ```bender
 (import bender.clj.core :as clj)
@@ -16,8 +27,9 @@ source and AOT images and changes no default Bender bindings or reader.
 # 12
 ```
 
-From the source checkout, use `build/bender --syspath "$PWD/lib" script.ben`.
-An installed Bender can find the module directly.
+The registered core is embedded, so `build/bender script.ben` works from
+the checkout without a library-path override. Both spellings of `reduced`
+share the same marker, so `(clj/reduced? (reduced 1))` returns `true`.
 See [modules and calls](module-namespaces.md) for the library-name and alias rules.
 
 ## How the extended core is built
@@ -36,9 +48,10 @@ in `syntax.ben` lower to ordinary Bender forms.
 | Running transforms | `reduce`, `reduced`, `unreduced`, `completing`, `transduce`, lazy `sequence`, and `into` |
 | Collections | `vector`, `list`, `conj`, `contains?`, `find`, `keys`, `vals`, `peek`, `pop`, `update`, `update-in`, `update-keys`, `update-vals`, `merge-with`, `reduce-kv`, `group-by`, `frequencies`, `replace` |
 | Higher-order functions | `constantly`, `juxt`, `fnil`, `every-pred`, `some-fn`, `memoize` |
-| Opt-in syntax | `let`, `fn`, `defn`, `if-let`, `when-let`, `if-some`, `when-some`, `for`, `doseq`, `loop`, `condp`, `when-first` |
+| Qualified syntax variants | `let`, `fn`, `defn`, `if-let`, `when-let`, `if-some`, `when-some`, `for`, `doseq`, `loop` |
+| Also available directly | `condp`, `when-first`, `when-not` |
 
-`map`, `filter`, and `take` produce lazy results even over ordinary Bender
+`clj/map`, `clj/filter`, and `clj/take` produce lazy results even over ordinary Bender
 tuples. Maps contribute `[key value]` entries. A `nil` element is not the
 end of a sequence. `seq` returns nil for empty input; `rest` returns an
 empty iterable instead. Stateful transducers get fresh state for each

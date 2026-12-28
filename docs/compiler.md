@@ -474,6 +474,14 @@ collector. A bootstrap interpreter runs `src/boot/boot.ben` to build the core
 environment, including the command-line driver. The build embeds that
 environment as bytecode. This first build needs no installed Bender.
 
+`src/clj/prelude.ben` loads the portable core from `lib/bender/clj/`
+in an isolated module cache. It adds missing public names, keeps existing
+bindings and reserves `fn` for the compiler. The image carries the
+qualified variants alongside the default environment. Rebuild Bender
+after changing the embedded sources. Try `build/bender -e '(print (nth [3 4] 1))'`
+to check the result without an external module path. See
+[core imports](module-namespaces.md) for the lookup rules.
+
 ```text
 C runtime + bootstrap sources
             |

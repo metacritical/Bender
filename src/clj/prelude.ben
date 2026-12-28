@@ -1,0 +1,65 @@
+# AI-authored unified core. Compile the portable library in its own environment
+# before promoting exports, so its references keep the original eager semantics.
+(do
+  (def library
+    (with-dyns [*module-cache* @{}]
+      (require "lib/bender/clj/core.ben" :loader :source)))
+  (def exports @{})
+  (eachp [name binding] library
+    (when (and (symbol? name) (not (binding :private)))
+      (def entry (table/proto-flatten binding))
+      (put exports name entry)
+      # fn is a compiler special form even though it has no root binding.
+      (when (and (not= name 'fn) (not (get root-env name)))
+        (put root-env name entry))))
+  (put builtin-modules "bender/clj/core" exports))
+
+(defn read-string "Read the first Bender form in a string without evaluating it." [s]
+  (parse s))
+(defn into-array "Collect an iterable into a new mutable array." [xs]
+  (def out @[])
+  (each x xs (array/push out x))
+  out)
+(defn alength "Return the length of an array." [xs] (length xs))
+(defn aget "Read an indexed value, optionally following nested indices." [xs i & more]
+  (var result (get xs i))
+  (each j more (set result (get result j)))
+  result)
+(defn aset "Store a value in a mutable array and return that value." [xs i value]
+  (put xs i value)
+  value)
+(defn aclone "Return a shallow mutable copy of an indexed collection." [xs]
+  (array/slice xs))
+(defn push! "Append values to a mutable array and return it." [xs & values]
+  (array/push xs (splice values)))
+(defn pop! "Remove and return the last element of a mutable array." [xs]
+  (array/pop xs))
+(defn insert! "Insert values into a mutable array at index i." [xs i & values]
+  (array/insert xs i (splice values)))
+(defn remove! "Remove n items from a mutable array, defaulting to one." [xs i &opt n]
+  (array/remove xs i (or n 1)))
+(defn trim "Trim surrounding whitespace." [s] (string/trim s))
+(defn starts-with? "Test whether s starts with prefix." [s prefix]
+  (string/has-prefix? prefix s))
+(defn ends-with? "Test whether s ends with suffix." [s suffix]
+  (string/has-suffix? suffix s))
+(defn includes? "Test whether s contains a substring." [s substring]
+  (not (nil? (string/find substring s))))
+(defn upper-case "Convert ASCII letters to uppercase." [s] (string/ascii-upper s))
+(defn lower-case "Convert ASCII letters to lowercase." [s] (string/ascii-lower s))
+
+# Snapshot the public bindings after bootstrap strips private metadata.
+(defn- install-core-modules []
+  (def core @{})
+  (eachp [name binding] root-env
+    (when (and (symbol? name) (not (binding :private))
+               (or (= name '/) (not (string/find "/" (string name)))))
+      (put core name binding)))
+  (put builtin-modules "bender/core" core)
+  (each ns ["array" "string" "math"]
+    (def group @{})
+    (def prefix (string ns "/"))
+    (eachp [name binding] root-env
+      (when (and (symbol? name) (string/has-prefix? prefix (string name)))
+        (put group (symbol (string/slice (string name) (length prefix))) binding)))
+    (put builtin-modules (string "bender/" ns) group)))

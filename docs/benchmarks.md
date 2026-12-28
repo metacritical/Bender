@@ -1,5 +1,10 @@
 # Benchmarks across languages
 
+The [raw Stage 1 samples](../bench/results/stage1-recursion-02bae21bb/results.json)
+describe revision `02bae21bb`. They predate the [unified core environment](architecture.md).
+Use them as a historical baseline. They do not measure the startup cost
+or execution speed of the new core bindings.
+
 ## Stage 1 recursion
 
 **28 December 2026 · `02bae21bb` · Apple M2 Pro, macOS ARM64.**

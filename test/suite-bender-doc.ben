@@ -218,9 +218,7 @@
 (def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
 (assert (> (length core-rows) 900) "core search index is populated")
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
-(each [module alias member] [["bender.clj.core" "clj" "transduce"]
-                            ["bender.clj.spec.alpha" "s" "conform"]
-                            ["bender.math.linalg" "la" "matmul"] ["bender.ml" "ml" "linear"]
+(each [module alias member] [["bender.clj.spec.alpha" "s" "conform"]
                             ["bender.thread" "thread" "some->"]]
   (def name (string module "/" member))
   (def escaped-name (string/slice (search/json-string name) 1 -2))
@@ -236,11 +234,19 @@
         "UI placeholder is explicitly empty")
 (assert (not (find |(string/has-prefix? "bender.ui/" ($ 0)) core-rows)) "no invented UI API")
 (assert (not (os/stat (string proj "/m-bender.clj.core.html"))) "user project docs stay isolated")
-(def clj-exports (require "../lib/bender/clj/core"))
+(each [old target member] [["bender.clj.core" "core" "transduce"]
+                           ["bender.math.linalg" "linalg" "linalg/matmul"]
+                           ["bender.ml" "ml" "ml/linear"]]
+  (assert (contains? (string (slurp (string core-dir "/m-" old ".html")))
+                     (string "url=m-" target ".html")))
+  (assert (find |(= member ($ 0)) core-rows))
+  (assert (not (find |(= old ($ 2)) core-rows))))
+(def clj-exports (require "bender.clj.core"))
 (def clj-recorded
-  (map first (filter |(= ($ 2) "bender.clj.core") core-rows)))
+  (map first (filter |(and (= ($ 2) "core") (string/has-prefix? "bender.clj.core/" ($ 0))) core-rows)))
 (def clj-expected
-  (sort (seq [[k binding] :pairs clj-exports :when (and (symbol? k) (not (binding :private)))]
+  (sort (seq [[k _] :pairs clj-exports :when (not= (module/value clj-exports k)
+                                                       (module/value (require "bender.core") k))]
           (string/slice (search/json-string (string "bender.clj.core/" k)) 1 -2))))
 (assert (deep= (sort clj-recorded) clj-expected)
         (string/format "extended core reference and exports: doc/test lengths %d/%d; missing %q; extra %q"

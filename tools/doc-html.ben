@@ -218,6 +218,10 @@
      ["search-index.js" (search/index-js rows)]
      [".nojekyll" ""]]
     (pairs (or (site :downloads) {}))
+    (seq [[old target] :pairs (or (site :redirects) {})]
+      [(string "m-" old ".html")
+       (string "<!doctype html><meta http-equiv=\"refresh\" content=\"0;url=m-" target
+               ".html\"><a href=\"m-" target ".html\">" target " reference</a>")])
     (map |[(module-href $) (module-page site idx render-doc $)] (site :modules))
     (->> (site :guides)
          (filter |(not= ($ :id) "index"))

@@ -3,6 +3,13 @@ available in every program. Special forms (`def`, `fn`, `if`, `do`, `set`,
 `while`) are here too. Structs (`{:k v}`) and tuples (`[x y]`) are immutable.
 Tables (`@{}`) and arrays (`@[]`) are mutable and change in place.
 
+Use `nth`, `vector`, `transduce`, `read-string` and `push!` directly.
+`(import bender.core :as b)` also gives you `b/nth` and `b/map`.
+For entries marked `clj/`, use `(import bender.clj.core :as clj)`.
+Only distinct variants have separate entries: `map` eagerly returns an
+array for array input, while `clj/map` returns a lazy sequence. Shared
+helpers such as `clj/nth` are documented once under `nth`.
+
 The Clojure-style forms are part of the core too: `defn` with several arities,
 `letfn`, `doseq`, `dotimes`, `cond->`, `some->`, `when-some`, `if-some`,
 `assoc`, `adjust`, `into`, `conj`, `select-keys` and the other names in the

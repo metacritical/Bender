@@ -1,0 +1,11 @@
+# AI-authored parity fixture: embedded core and qualified imports coexist.
+(import bender.core :as b)
+(import bender.clj.core :as clj)
+(import bender.array :as a)
+(import array)
+(def numbers (into-array [1 1 2]))
+(push! numbers 3)
+(print (transduce (dedupe) + 0 numbers))
+(pp [(b/nth numbers 2) (a/peek numbers) (array/peek numbers)])
+(pp [(array? (map inc numbers)) (lazy-seq? (clj/map inc numbers))])
+(print (clj/reduced? (reduced 3)))
