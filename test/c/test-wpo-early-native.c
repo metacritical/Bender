@@ -10,6 +10,8 @@ extern Leaf leaf_predicate;
 extern const char source_predicate[];
 extern Leaf leaf_mixed;
 extern Leaf leaf_narrow, leaf_compute, leaf_nested;
+extern Leaf leaf_split;
+extern const char source_split[];
 extern const char source_narrow[], source_compute[], source_nested[];
 extern const char source_mixed[];
 extern const char source_sub[], source_join[], source_pair[];
@@ -46,6 +48,7 @@ int main(void) {
     Bender narrow = evaluate(env, source_narrow);
     Bender compute = evaluate(env, source_compute);
     Bender nested = evaluate(env, source_nested);
+    Bender split = evaluate(env, source_split);
     Bender join = evaluate(env, source_join);
     Bender pair = evaluate(env, source_pair);
     Bender args[] = {bender_wrap_number(-0.0), bender_wrap_number(0), bender_wrap_number(7)};
@@ -66,6 +69,9 @@ int main(void) {
             Bender inputs[] = {args[0], bender_wrap_boolean(other),
                                bender_wrap_number(-0.0), bender_wrap_number(0.0)};
             compare(nested, leaf_nested, 4, inputs);
+            inputs[2] = bender_wrap_number(-4.5);
+            inputs[3] = bender_wrap_number(1.25);
+            compare(split, leaf_split, 4, inputs);
         }
     }
     Bender zero[] = {bender_wrap_number(0), bender_wrap_number(-0.0), bender_wrap_number(-0.0)};
@@ -100,7 +106,7 @@ int main(void) {
     out = run_vm(sub, 2, args);
     assert(bender_equals(out, args[1]));
     assert(bender_equals(bender_table_get(receiver, calls), bender_wrap_integer(1)));
-    puts("SSA C: 418 native results matched VM; entry fallback dispatched once");
+    puts("SSA C: 422 native results matched VM; entry fallback dispatched once");
     bender_deinit();
     return 0;
 }

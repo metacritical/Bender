@@ -45,6 +45,11 @@
 (def narrow (plan/build "(fn [f x y] (let [z (if f x y)] (+ z 1)))" [] []))
 (assert (= :boxed (get-in narrow [:representations 0 :storage])))
 (assert (string/find "bender_unwrap_number(v" (narrow :c)))
+(def split (plan/build "(fn [f g x y] (let [a (if f x y) b (if g a (+ x y))] (* b b)))" [] []))
+(assert (= :boxed (get-in split [:representations 0 :storage])))
+(assert (= :number (get-in split [:representations 1 :storage])))
+(assert (= 1 (length (string/find-all "bender_unwrap_number(v" (split :c))))
+        "one edge conversion beats either uniform representation")
 
 (def legacy (native/compile-form (parse source) "legacy.ben"))
 (assert (and (legacy :ok) (= (legacy :c) (artifact :c))
