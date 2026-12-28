@@ -28,6 +28,7 @@ for mode in plain pgo; do
  grep -qx 'sq' "$names" || fail "$mode: sq is not a Tier-A kernel ($names)"
  grep -qx 'fl' "$names" || fail "$mode: fl is not a Tier-A kernel ($names)"
  if test "$mode" = plain; then
+  grep -qx 'lexical-shift' "$names" || fail "plain: missing nested kernel"
   # Cover both in-place rewrites: dispatch (boxed fallback) and plain rebind.
   dispatch="$dir/app-native/native-dispatch.txt"
   grep -qx 'sq' "$dispatch" || fail "plain: sq is not a dispatch kernel ($dispatch)"

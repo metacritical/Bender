@@ -17,6 +17,11 @@
 (defn half {:hint {:params [:long :long] :returns :long}} [a b] (div a b))
 (print (half 7 2) " " (half 100 7))
 (def K 7)
+(defn nested-kernel [n]
+  (defn lexical-shift [x] (+ x 3))
+  (var total 0)
+  (for i 0 n (+= total (lexical-shift i)))
+  total)
 (defn drive [n]
   (var acc 0) (var seed 7)
   (for i 0 n
@@ -26,6 +31,7 @@
     (+= acc (fl (/ i 64))))
   acc)
 (defn main [&]
+  (print (nested-kernel 19))
   (print (drive 200000))
   (print (step 12345) " " (sq 9))
   # Native images only: report every executor that was entered (stderr, so
