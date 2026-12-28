@@ -221,11 +221,20 @@ compile() {
 }
 
 compile default "$root/recursive.ben" -c
-# With both recursive tiers enabled, identical definitions share one executor.
+# Both tiers prove the twins. Preserve one resumable chain for multiple
+# call sites. Disabling that tier must still allow shared WPO emission.
 sed -n '2,3p' "$fixture" > "$root/twins.ben"
 sed -n '2,3s/wpo-rec-fib/wpo-rec-twin/gp' "$fixture" >> "$root/twins.ben"
 echo '(assert (= 55 (wpo-rec-fib 10) (wpo-rec-twin 10)))' >> "$root/twins.ben"
-(BENDER_NATIVE_RECURSIVE=1 BENDER_WPO_RECURSIVE=1 compile twins "$root/twins.ben")
+(BENDER_NATIVE_RECURSIVE=1 BENDER_WPO_RECURSIVE=1 BENDER_NATIVE_EXPLAIN_RECURSION=1 compile preferred "$root/twins.ben")
+test "$(grep -Ec '^recursive-native [0-9]+ wpo-rec-(fib|twin)$' "$root/preferred.log")" = 1
+test "$(grep -c 'wpo-recursion .* prefer-resumable ' "$root/preferred.log")" = 2
+if grep -q 'WPO recursive numeric self-call' "$root/preferred-native/native.c"; then
+    echo 'multi-site chain replaced by entry-only WPO executor' >&2
+    exit 1
+fi
+"$root/preferred"
+(BENDER_WPO_RECURSIVE=1 compile twins "$root/twins.ben")
 test "$(grep -c 'WPO recursive numeric self-call' "$root/twins-native/native.c")" = 1
 if grep -E '^recursive-native [0-9]+ wpo-rec-(fib|twin)$' "$root/twins.log"; then
     echo 'duplicate legacy recursive executor' >&2

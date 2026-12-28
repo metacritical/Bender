@@ -56,9 +56,11 @@ out of scope. Do not change workloads or weaken correctness checks to win.
 - `native-wpo-8ee304cd7/`: both serial five-block arms completed successfully.
   Comparison returned 1: 17 of 41 matches require review. Geometric-mean
   elapsed time increased 7.77%. See `bench/results/wpo-serial-8ee304cd7/`.
-  Isolate `BENDER_WPO_RECURSIVE` first: Tak and three Fibonacci rows
-  regressed by 103–203%. Verify the replacement against the default native
-  recursion executor. Game had 45/45 and 15/45 flagged blocks.
+  Tak and three Fibonacci rows regressed by 103–203%. The subsequent
+  [Stage 1 selection change](wpo-executor-evidence.md#stage-1-keep-resumable-recursive-calls)
+  recovered ordinary native performance on Tak and both worker Fibonacci
+  rows. Recheck the warm row and full catalog. Game had 45/45 and 15/45
+  flagged blocks.
 - `qualification-18a504548.log`: older detached job ended. Inspect
   `stage2-18a504548/measurements.json` and test evidence separately.
   Use Stage 1 for application benchmarks and releases. Keep Stage 2

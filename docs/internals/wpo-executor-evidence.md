@@ -129,3 +129,55 @@ WPO promotion or benchmark-specific compiler branches are required.
 The next decision should depend on which cost survives in the executing
 path. Compare with C, SBCL and Chez on identical inputs and collect
 isolated, alternating release timings separately.
+
+## Stage 1: keep resumable recursive calls
+
+The AI-authored planner change retains an existing verified native chain
+when a definition has multiple self-call sites and is within the first 64
+accepted recursive candidates. That chain can resume at the caller's
+original PC. The WPO numeric executor only admits entry at PC zero.
+Keep its existing selection for other eligible cases, including when the
+ordinary recursive tier is disabled. `BENDER_NATIVE_EXPLAIN_RECURSION=1`
+reports `prefer-resumable` for this overlap; the build log and generated
+code establish what was finally emitted.
+
+The instrumented Tak fixture went from 167,877,048 interpreted dispatches
+and 23,223,002 VM exits to 11,033 and 1,002 respectively, matching the
+WPO-off control. Ordinary recursive descriptors are outside the frame
+executor counters, so a zero `native_ops` count here does not imply that
+Tak ran in the interpreter. Takr still has 100 rejected captured environments
+and 413,466,304 interpreted dispatches. It is a separate unresolved case.
+
+### Rerun the interleaved comparison
+
+Requires macOS arm64 with native executors, Python 3, cc, SBCL, Chez Scheme
+(`CHEZ_BIN` can override its path), the original Stalin `tak.sc` and the
+pre-change tools at `f5fe4e626`. Use a fresh output directory. The reference
+tools are executable input; use a trusted local checkout.
+
+```sh
+make -j6 all
+git worktree add --detach ../stage1-reference f5fe4e626
+make bench-wpo-recursion ARGS="--reference-tools ../stage1-reference/tools --tak-source $HOME/Development/Projects/stalin/benchmarks/tak.sc --out build/paired"
+```
+
+The runner uses one Stage 1 executable and changes only the tool directory
+between WPO builds. All compilation precedes timing. It requires a changed
+executor C hash versus the earlier WPO planner and equality with ordinary
+native code for these fixtures. Each process must match the output oracle.
+One warm-up precedes full rotations through every run position. SBCL and
+Chez run as scripts, so their whole-process times include source loading.
+
+Apple M2 Pro, median milliseconds, six Tak blocks and eight Fibonacci
+blocks. Recorded one-minute load ranged from 2.76 to 3.67. No quiet-host
+filter was applied. See [samples, order and hashes](../../bench/results/stage1-recursion-f5fe4e626/results.json).
+
+| Workload | Native off | Previous WPO | Revised WPO | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|
+| Tak | 547.03 | 1624.42 | 541.01 | 55.28 | 187.80 | 147.20 |
+| Fibonacci, 1 worker | 104.16 | 281.30 | 104.41 | 58.99 | — | — |
+| Fibonacci, 12 workers | 20.51 | 43.00 | 20.85 | 9.67 | — | — |
+
+These measurements recover ordinary native performance on the three
+tested rows. They establish neither a gain over ordinary native nor a
+whole-suite speedup. No matching SBCL or Chez worker ports were available.

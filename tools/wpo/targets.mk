@@ -155,6 +155,10 @@ test-wpo-compare:
 test-wpo-evidence: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_evidence.py $(ARGS)
 
+.PHONY: bench-wpo-recursion
+bench-wpo-recursion: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_recursion.py $(ARGS)
+
 .PHONY: test-wpo-stages
 test-wpo-stages: $(BENDER_TARGET)
 	BENDER="$(CURDIR)/build/bender" sh test/wpo-stages.sh

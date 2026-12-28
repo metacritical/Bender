@@ -173,7 +173,7 @@ captured-state regression. With WPO off the profile sets all seven to `0`.
 | `BENDER_WPO_DIRECT` | Guard direct calls to selected fixed-arity closures |
 | `BENDER_WPO_STATE` | Specialize captured numeric state with immediate write-through |
 | `BENDER_WPO_UNBOXED` | Share guarded unboxed numeric leaf helpers |
-| `BENDER_WPO_RECURSIVE` | Specialize eligible self-calls on AArch64 |
+| `BENDER_WPO_RECURSIVE` | Specialize eligible self-calls on AArch64; prefer verified resumable chains for multiple call sites within the registry budget |
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner

@@ -424,6 +424,7 @@
   (def recursive-plans @{})
   (def recursive-claims @{})
   (def recursive-ok @{})
+  (def multi-site-chains @{})
   (var recursive-ok-count 0)
   (when recursive-on
     (def analyze ((get (recursive-load "native-recursive.ben") 'analyze) :value))
@@ -431,13 +432,19 @@
       (def r (analyze ((get defs id) :d)))
       (put recursive-plans id r)
       (when (= :ok (r 0)) (put recursive-ok id true))
+      # Keep resumable native frames for branching self-recursion. The
+      # entry-only WPO executor cannot adopt a caller after a nested exit.
+      # Count all candidates conservatively against the registry limit.
+      (when (and recursive-claim-on (= :ok (r 0)) (< recursive-ok-count 64)
+                 (> (length ((r 1) :sites)) 1))
+        (put multi-site-chains id true))
       (when (and recursive-claim-on (= :ok (r 0)) ((r 1) :extended)
                  (< recursive-ok-count 64))
         (put recursive-claims id true))
       (when (= :ok (r 0)) (++ recursive-ok-count))))
   (timing/finish timings stage-start "native-recursion-plan" (length recursive-plans))
   (set stage-start (timing/start timings))
-  # AI-authored: prefer verified self-calls, preserving pinned fib precedence.
+  # AI-authored: preserve pinned fib and verified multi-site native chains.
   (def raw-plans @{})
   (def raw-owners @{})
   (def raw-module (if fib-frame nil
@@ -447,11 +454,13 @@
     (def explain (= "1" (os/getenv "BENDER_NATIVE_EXPLAIN_RECURSION")))
     (each id (range (length defs))
       (def p (((raw-module 'recursive-plan) :value) ((defs id) :d)))
+      (def keep-chain (and (p :ok) (multi-site-chains id)))
       # Eligibility only: deduplication and executor selection happen later.
       (when explain
-        (print "wpo-recursion " id " " (if (p :ok) "eligible" (string (p :reason)))
+        (print "wpo-recursion " id " " (cond keep-chain "prefer-resumable"
+                                             (p :ok) "eligible" (string (p :reason)))
                " " (string/format "%q" (get-in defs [id :d :name]))))
-      (when (p :ok)
+      (when (and (p :ok) (not keep-chain))
         (put raw-plans id p)
         (put recursive-claims id nil)
         (put recursive-ok id true))))

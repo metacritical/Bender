@@ -78,10 +78,16 @@ def run(directory, scheme):
         if row["off"]["recursive_analysis"]:
             raise RuntimeError("unexpected off-arm recursive WPO diagnostics")
         if case == "tak" and platform.machine().lower() in ("arm64", "aarch64"):
-            if not any(" eligible " in line and "tak" in line for line in row["on"]["recursive_analysis"]):
-                raise RuntimeError("missing Tak recursive proof; inspect tak/on/build.log")
-            if not row["on"]["work"]["deterministic"]["native_entries"]:
-                raise RuntimeError("no native entries in Tak")
+            if not any(" prefer-resumable " in line and "tak" in line for line in row["on"]["recursive_analysis"]):
+                raise RuntimeError("missing Tak native chain decision; inspect tak/on/build.log")
+            for mode in ("off", "on"):
+                if not any(line.startswith("recursive-native ") and line.endswith(" tak")
+                           for line in (path / mode / "build.log").read_text().splitlines()):
+                    raise RuntimeError(f"missing Tak resumable executor: {mode}")
+            # Resumable recursion is outside the frame executor counters.
+            if row["on"]["work"]["deterministic"]["interpreted_dispatches"] > \
+                    row["off"]["work"]["deterministic"]["interpreted_dispatches"] * 2:
+                raise RuntimeError("Tak VM dispatch regression")
         row["same_executor_c"] = row["off"]["executor_sha256"] == row["on"]["executor_sha256"]
         report["cases"][case] = row
         print(case, "same executor C:", row["same_executor_c"], flush=True)
