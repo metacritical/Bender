@@ -1,6 +1,6 @@
 # AI-authored shadow rewrites. No VM instructions or compiler state are edited.
 (import ./early-verify :as verifier)
-(import ./early-inference :as inference)
+(import ./early-inter-flow :as inference)
 
 (def- graph-fields {:path true :source true :blocks true :values true})
 (def- block-fields {:id true :succ true})
@@ -150,7 +150,7 @@
   {:ok true :batch output :solution fresh :folded folded :removed removed})
 
 (defn rewrite
-  `Rewrite a verified sink with its fresh early-inference/analyze result.
+  `Rewrite a verified sink and solve all interprocedural facts again.
   Visibility is only a veto for elimination; literal proofs are graph-local.
   Counts refer to surviving folds and eliminated rows. Inline provenance
   continues to identify the original call sites after dense SSA ID remapping.`

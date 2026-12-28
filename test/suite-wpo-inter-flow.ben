@@ -3,6 +3,7 @@
 (import ../tools/wpo/early-inter-flow :as inter)
 (import ../tools/wpo/early-inference :as baseline)
 (import ../tools/wpo/early-inline :as inline)
+(import ../tools/wpo/early-optimize :as optimizer)
 (start-suite)
 
 (defn capture [form]
@@ -70,6 +71,14 @@
 (assert (and (inlined :ok) (= 1 (inlined :count))) "the admitted site rewrites successfully")
 (assert (= (chain) ((result (analyzed (inlined :batch)) []) :literal))
         "fresh inference agrees after the real consumer renumbers rows")
+(each capacity [0 1 8]
+  (def pipeline (optimizer/optimize chain-batch capacity))
+  (assert (pipeline :ok) (string/format "%q" (pipeline :reason)))
+  (assert (has-value? (pipeline :sites) downstream))
+  (assert (= (chain) ((result (pipeline :solution) []) :literal)))
+  (assert (deep= ((pipeline :solution) :summaries)
+                 ((analyzed (pipeline :batch)) :summaries))
+          "final summaries belong to the rewritten graph"))
 
 (def [observed observed-batch]
   (capture '(fn [observe]

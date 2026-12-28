@@ -1,5 +1,5 @@
 # AI-authored shadow pipeline. Only the caller owns the executable thunk.
-(import ./early-inference :as inference)
+(import ./early-inter-flow :as inference)
 (import ./early-inline :as inline)
 (import ./early-fold :as fold)
 (import ./early-pair :as pair)
