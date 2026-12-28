@@ -74,6 +74,55 @@
                             {0 {:argc 1} 2 {:argc 1}})))
 (assert (empty? (chain-plan '[(call1 2 0 1) (add 0 1 1) (call1 2 0 2) (ret 2)]
                             {0 {:argc 1} 2 {:argc 1}})))
+(def split-chain
+  (chain-plan '[(call1 2 0 1) (call1 2 0 1) (addim 2 2 1) (ret 2)]
+              {0 {:argc 1} 1 {:argc 1}}))
+(assert (nil? (get split-chain 0)) "an unrelated call and its suffix get their own head")
+(assert (= 3 (get-in split-chain [1 :next])))
+
+# Keep a copy of the head result across a boxed overwrite and another
+# call with a boxed input. A validated input can be reused and copied
+# before its boxed home is overwritten. PUSH3 snapshots all three values.
+(def wider-sites {0 {:argc 1}
+                  4 {:argc 1 :fn "independent" :code "independent_descriptor"}
+                  12 {:argc 3 :fn "combine" :code "combine_descriptor"}})
+(def wider-plan
+  (get (chain-plan '[(call1 2 0 1) (movf 2 5) (ldf 2) (noop)
+                     (call1 3 0 1) (addd 4 5 3) (addd 4 4 1) (movn 2 1)
+                     (ldi 1 -7) (muld 4 4 2) (push3 4 1 2) (ldi 4 42)
+                     (call 2 0) (addim 2 2 5) (ret 2)]
+                   wider-sites) 0))
+(assert (= 14 (wider-plan :next)))
+(def wider-source @"")
+(chain/emit (fn [& xs] (buffer/push-string wider-source #@xs "\n")) wider-plan 2)
+(assert (string/find "s[2] = bender_wrap_false();" wider-source))
+(assert (not (string/find "NX_RETIRE(3)" wider-source)))
+(assert (string/find "bender_checktype(s[1], BENDER_NUMBER)" wider-source))
+(assert (string/find "independent(bender_unwrap_number(s[1]))" wider-source))
+(assert (string/find "NXUC_ADD(nxur_, nxuc_r4_)" wider-source))
+(assert (string/find "NXUC_MUL(nxuc_m6_, nxuc_in6_1_)" wider-source))
+(assert (string/find "combine(nxuc_m9_, -7.0, nxuc_in6_1_)" wider-source))
+(assert (string/find (string "s[4] = bender_wrap_number(42.0);\n"
+                             "        s[5] = bender_wrap_number(nxur_);\n"
+                             "        f->data[f->stacktop++] = bender_wrap_number(nxuc_m9_);\n"
+                             "        f->data[f->stacktop++] = bender_wrap_number(-7.0);\n"
+                             "        f->data[f->stacktop++] = bender_wrap_number(nxuc_in6_1_);\n"
+                             "        NX_WPO_UNBOXED_CHAIN_HIT(1);\n"
+                             "        NX_BOUNDARY(12);")
+                      wider-source))
+(assert (string/find "NXUC_ADD(nxuc_r12_, 5.0)" wider-source))
+(assert (string/find "      s[2] = bender_wrap_number(nxuc_m13_);" wider-source))
+
+# A lone head can feed raw arithmetic. An unsupported plain call leaves
+# its pushes at ordinary labels, and a successful side path never exits
+# while those virtual pushes are pending.
+(def lone-plan
+  (get (chain-plan '[(call1 2 0 1) (mulim 2 2 -2) (push2 2 1)
+                     (addim 2 2 3) (call 2 0) (ret 2)]
+                   {0 {:argc 1}}) 0))
+(assert (= 2 (lone-plan :next)))
+(assert (lone-plan :arithmetic))
+(assert (deep= @[1] (map |($ :pc) (lone-plan :rows))))
 
 (each code
   '[[(call1 2 0 1) (ldc 2 0) (call1 2 0 2) (ret 2)]
