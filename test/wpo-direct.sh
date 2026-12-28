@@ -129,11 +129,13 @@ check_fused_guards production
 run production production
 
 for mode in on production; do
-    test "$(grep -c 'WPO guarded closure join' "$root/$mode/image-native/native.c")" -eq 2
+    test "$(grep -c 'WPO guarded closure join' "$root/$mode/image-native/native.c")" -eq 3
 done
 for label in native verify trampoline production; do
     grep -qE '^wpo-direct join 20 [1-9][0-9]+$' "$root/$label.err"
     grep -qE '^wpo-direct join-miss 0 [0-9]+$' "$root/$label.err"
+    grep -qE '^wpo-direct open-join 11 [1-9][0-9]+$' "$root/$label.err"
+    grep -qE '^wpo-direct open-miss 0 [0-9]+$' "$root/$label.err"
 done
 
 for label in native verify trampoline; do
@@ -146,7 +148,7 @@ for label in native verify trampoline; do
     done
 done
 for label in disabled refused; do
-    for case_name in hit same-definition miss arity trace gc unary join join-miss; do
+    for case_name in hit same-definition miss arity trace gc unary join join-miss open-join open-miss; do
         grep -qE "^wpo-direct $case_name 0 [0-9]+$" "$root/$label.err"
     done
 done

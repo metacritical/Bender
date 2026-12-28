@@ -73,7 +73,8 @@
 
 (defn- joined-targets [flow rows pc by-slot]
   # A loop may feed the same value back into a phi. Walk each SSA value
-  # once and require every non-copy origin to be an upvalue load.
+  # once. This is a set of guarded candidates, never an exhaustive call
+  # graph. Unknown arms keep the original call ladder on a guard miss.
   (def uses (flow :uses))
   (def todo @[(get-in uses [pc 0 :value])])
   (def seen @{})
@@ -97,10 +98,9 @@
                  'movn (array/push todo (get-in uses [at 0 :value]))
                  'movf (array/push todo (get-in uses [at 0 :value]))
                  'ldu (let [candidate (by-slot [(args 1) (args 2)])]
-                        (unless (number? candidate) (error :unknown-capture))
-                        (put candidates candidate true))
-                 (error :unknown-origin)))
-        (error :unknown-definition))))
+                         (when (number? candidate) (put candidates candidate true)))
+                  nil))
+         nil)))
   (when (and joined (<= 1 (length candidates) 4))
     (sort (keys candidates))))
 
@@ -135,9 +135,11 @@
           (def op (row :op))
           (when (and ((g :reachable) pc) (or (= op 'call) (unary-calls op)))
             (def ids (try (joined-targets flow (g :rows) pc by-slot) ([_] nil)))
-            (when (and ids (or (= op 'call) (all |(= 1 (((defs $) :d) :arity)) ids)))
-              (put per pc ids)
-              (each tid ids (put seeds tid true)))))
+            (when ids
+              (def eligible (if (= op 'call) ids (filter |(= 1 (((defs $) :d) :arity)) ids)))
+              (unless (empty? eligible)
+                (put per pc eligible)
+                (each tid eligible (put seeds tid true))))))
         (unless (empty? per) (put plans id per)))))
   {:plans plans :seeds seeds})
 

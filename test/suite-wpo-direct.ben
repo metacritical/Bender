@@ -55,6 +55,30 @@
 (assert (deep= (array/new-filled 10 7) seen-choice))
 (report "join-miss" choice-miss)
 
+# The other origin is a parameter, including a callable array. A partial
+# candidate list cannot authorize the unknown arm or skip its effects.
+(defn make-open-choice [seed]
+  (defn wpo-open-plus [x] (+ seed (* 2 x)))
+  (defn wpo-open-run [flag external x]
+    (var i 0)
+    (var result nil)
+    (while (< i 11)
+      (def target (if flag wpo-open-plus external))
+      (set result (target x))
+      (++ i))
+    result)
+  wpo-open-run)
+(def open-choice (make-open-choice 50))
+(def open-start (edge-stats))
+(assert (= 64 (open-choice true nil 7)))
+(report "open-join" open-start)
+(def open-effects @[])
+(def open-miss (edge-stats))
+(assert (= :other (open-choice false (fn [x] (array/push open-effects x) :other) 3)))
+(assert (deep= open-effects (array/new-filled 11 3)))
+(assert (= :array (open-choice false @[:array] 0)))
+(report "open-miss" open-miss)
+
 (def [run-a replace-a leaf-a bad-arity] (wpo-direct-make 100))
 (def [run-b _ leaf-b] (wpo-direct-make 200))
 (def start (edge-stats))
