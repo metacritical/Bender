@@ -1,0 +1,100 @@
+# AI-authored structural checks for inputs to the early machine CFG.
+(def default-work-limit 4194304)
+(def- max-natural 9007199254740991)
+(def storage? {:boxed true :number true})
+(def control? {:branch true :jump true :return true})
+
+(defn need [condition reason] (unless condition (error reason)))
+
+(defn natural? [n &opt limit]
+  (and (not (abstract? n)) (number? n) (<= 0 n (or limit max-natural)) (= n (math/floor n))))
+
+(defn known-fields? [x fields]
+  (and (dictionary? x) (nil? (getproto x)) (all fields (keys x))))
+
+(defn budget [limit]
+  (need (natural? limit default-work-limit) :machine-work-limit)
+  (var left limit)
+  (fn [amount]
+    (-= left amount)
+    (need (>= left 0) :machine-budget)))
+
+(def- option-keys
+  {:entry true :calls true :numeric-ops true :unboxes true :polls true
+   :poll-abi true :recovery true :work-limit true})
+
+(defn check-options [opts]
+  (def config (if (nil? opts) {} opts))
+  (need (known-fields? config option-keys) :machine-options)
+  config)
+
+(defn site-map [config option spend]
+  (def sites (get config option {}))
+  (need (and (dictionary? sites) (nil? (getproto sites))) :machine-site-map)
+  (spend (length sites))
+  (merge @{} sites))
+
+(defn take-site [sites site]
+  (def value (get sites site))
+  (put sites site nil)
+  value)
+
+(defn- location? [location]
+  (or (keyword? location)
+      (and (tuple? location) (= 2 (length location))
+           (keyword? (location 0)) (natural? (location 1)))))
+
+(defn- location-list [locations spend]
+  (need (indexed? locations) :machine-abi-location)
+  (spend (length locations))
+  (def seen @{})
+  (each location locations
+    (need (and (location? location) (not (seen location))) :machine-abi-location)
+    (put seen location true))
+  (tuple #@locations))
+
+(defn- slot? [slot]
+  (and (indexed? slot) (= 2 (length slot)) (storage? (slot 0)) (location? (slot 1))))
+
+(defn- call-slots [descriptor arity spend]
+  (def args (descriptor :args))
+  (need (and (indexed? args) (= arity (length args))) :machine-abi-arity)
+  (need (and (all slot? args) (slot? (descriptor :result))) :machine-abi-slot)
+  (location-list (map last args) spend)
+  {:abi (descriptor :abi) :args (tuple #@(map |(tuple #@$) args))
+   :result (tuple #@(descriptor :result))})
+
+(defn entry [descriptor arity spend]
+  (if (nil? descriptor)
+    {:abi :boxed-entry :args (tuple #@(map |[:boxed [:arg $]] (range arity)))
+     :result [:boxed :result]}
+    (do
+      (need (and (known-fields? descriptor {:abi true :args true :result true})
+                 (keyword? (descriptor :abi))) :machine-entry-abi)
+      (call-slots descriptor arity spend))))
+
+(defn call [descriptor arity spend]
+  (need (and (known-fields? descriptor {:abi true :args true :result true :clobbers true :target true})
+             (keyword? (descriptor :abi))) :machine-call-abi)
+  (def target (descriptor :target))
+  (when-not (nil? target)
+    (need (and (indexed? target) (<= (length target) 1024) (all natural? target)) :machine-call-target)
+    (spend (length target)))
+  (assoc (call-slots descriptor arity spend)
+         :clobbers (location-list (descriptor :clobbers) spend)
+         :target (when target (tuple #@target))))
+
+(defn poll [descriptor spend]
+  (need (and (known-fields? descriptor {:abi true :clobbers true})
+             (keyword? (descriptor :abi))) :machine-poll-abi)
+  {:abi (descriptor :abi) :clobbers (location-list (descriptor :clobbers) spend)})
+
+(defn recovery [record operands spend]
+  (when-not (nil? record)
+    (need (and (known-fields? record {:pc true :roots true})
+               (natural? (record :pc)) (indexed? (record :roots))) :machine-recovery)
+    (def roots (record :roots))
+    (spend (length roots))
+    (each id roots
+      (need (and (natural? id (dec (length operands))) (operands id)) :machine-recovery-root))
+    {:pc (record :pc) :roots (tuple #@(map operands roots))}))

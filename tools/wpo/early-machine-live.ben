@@ -1,0 +1,136 @@
+# AI-authored backward liveness for the lowered early machine CFG.
+(import ./early-machine-contract :as contract)
+
+(defn- reads [instruction]
+  (or (get-in instruction [:recovery :roots]) []))
+
+(defn- block-summary [instructions spend]
+  (def gen @{})
+  (def kill @{})
+  (defn read [operand]
+    (def id (operand :id))
+    (unless (kill id) (put gen id true)))
+  (each instruction instructions
+    (def {:uses uses :defs defs} instruction)
+    (def roots (reads instruction))
+    (spend (+ 1 (length uses) (length defs) (length roots)))
+    (each operand uses (read operand))
+    (each root roots (read root))
+    (each operand defs (put kill (operand :id) true)))
+  [gen kill])
+
+(defn- solve-blocks [cfg spend]
+  (def {:blocks blocks :order order} cfg)
+  (def summaries (map |(block-summary ($ :instructions) spend) blocks))
+  (def n (length blocks))
+  (def predecessors (map (fn [_] @[]) blocks))
+  (eachp [id block] blocks
+    (each succ (block :succ) (array/push (predecessors succ) id)))
+  (def live-in (array/new-filled n {}))
+  (def live-out (array/new-filled n {}))
+  (def queued (array/new-filled n true))
+  (def work (array #@order))
+  # Start at the bottom of the lattice; a predecessor only needs revisiting
+  # when a successor gains a live-in value. Initial pops are in reverse RPO.
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (put queued id false)
+    (def [gen kill] (summaries id))
+    (def next-out @{})
+    (spend (+ 1 (length gen)))
+    (each succ ((blocks id) :succ)
+      (spend (inc (length (live-in succ))))
+      (each value (keys (live-in succ)) (put next-out value true)))
+    (put live-out id next-out)
+    (def next-in (merge @{} gen))
+    (each value (keys next-out)
+      (unless (kill value) (put next-in value true)))
+    # Iteration is monotone, so equal cardinality implies the same set.
+    (when (> (length next-in) (length (live-in id)))
+      (put live-in id next-in)
+      (spend (length (predecessors id)))
+      (each pred (predecessors id)
+        (unless (queued pred)
+          (put queued pred true)
+          (array/push work pred)))))
+  # Entry ABI operands are modeled as definitions, not ambient vregs. A
+  # recovery use lacking a definition on any entry path reaches this point.
+  (contract/need (empty? (live-in (cfg :entry))) :machine-live-in-at-entry)
+  [live-in live-out])
+
+(defn- append-range [ranges start end]
+  (def later (last ranges))
+  (if (and later (= end (later 0)))
+    (put ranges (dec (length ranges)) [start (later 1)])
+    (array/push ranges [start end])))
+
+(defn- record-block [block outgoing ranges use-sites def-sites points operands spend]
+  (def {:instructions instructions :start start :end end} block)
+  # Each active value has a pending half-open end in this block; close it
+  # at its definition or at block entry. No per-position scan of live values.
+  (def active @{})
+  (spend (length outgoing))
+  (each id (keys outgoing) (put active id end))
+  (loop [i :down-to [(dec (length instructions)) 0]]
+    (def instruction (instructions i))
+    (def {:uses uses :defs defs :read read :write write} instruction)
+    (def recovery (reads instruction))
+    (def observed (or (instruction :safepoint) (instruction :recovery)))
+    (spend (+ 1 (length defs) (length uses) (length recovery)))
+    (each operand defs
+      (def id (operand :id))
+      (array/push (def-sites id) write)
+      # Even a dead write occupies its write position.
+      (append-range (ranges id) write (get active id (inc write)))
+      (put active id nil))
+    (def through
+      (when observed
+        (spend (length active))
+        (tuple #@(sort (keys active)))))
+    (defn read-operand [operand]
+      (def id (operand :id))
+      (unless (= read (last (use-sites id))) (array/push (use-sites id) read))
+      (unless (active id) (put active id (inc read))))
+    (each operand uses (read-operand operand))
+    (each operand recovery (read-operand operand))
+    (when observed
+      (spend (length active))
+      (put points read
+        {:read read :write write :live-through through
+         :gc-roots (when (instruction :safepoint)
+                     (tuple #@(sort (filter |(= :boxed ((operands $) :storage)) (keys active)))))
+         :recovery (instruction :recovery) :clobbers (instruction :clobbers)})))
+  (spend (length active))
+  (eachp [id stop] active (append-range (ranges id) start stop)))
+
+(defn analyze
+  `Internal pass for CFGs constructed by early-machine/lower. Charge work to
+   spend. Sets at block boundaries and point maps contain vreg IDs. :values
+   is indexed by vreg ID (including holes for SSA control IDs). Each record
+   has sorted :uses and :defs positions and half-open :ranges; :interval is
+   their half-open hull for a single-interval allocator. :points maps read
+   positions to safepoint or recovery records. :live-through excludes both
+   dying inputs and new outputs; :gc-roots covers boxed pre-write liveness.`
+  [cfg spend]
+  (def {:blocks blocks :order order :operands operands} cfg)
+  (def [live-in live-out] (solve-blocks cfg spend))
+  (def ranges (map (fn [_] @[]) operands))
+  (def use-sites (map (fn [_] @[]) operands))
+  (def def-sites (map (fn [_] @[]) operands))
+  (def points @{})
+  (loop [i :down-to [(dec (length order)) 0]]
+    (def id (order i))
+    (record-block (blocks id) (live-out id) ranges use-sites def-sites points operands spend))
+  (def intervals @[])
+  (eachp [id operand] operands
+    (def pieces (ranges id))
+    (array/push intervals
+      (when operand
+        (contract/need (not (empty? pieces)) :machine-undefined-value)
+        {:operand operand :ranges (tuple #@(reverse pieces))
+         :interval [((last pieces) 0) ((first pieces) 1)]
+         :uses (tuple #@(reverse (use-sites id))) :defs (tuple #@(reverse (def-sites id)))})))
+  (defn sorted-sets [sets]
+    (tuple #@(map (fn [members] (spend (length members)) (tuple #@(sort (keys members)))) sets)))
+  {:values (tuple #@intervals) :points (table/to-struct points)
+   :in (sorted-sets live-in) :out (sorted-sets live-out)})
