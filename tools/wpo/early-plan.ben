@@ -3,7 +3,7 @@
 
 (def- source-name "<early-plan>")
 (def- compiler
-  [:early-plan-v1 bender/version bender/build bender/config-bits
+  [:early-plan-v2 bender/version bender/build bender/config-bits
    (os/which) (os/arch) (os/compiler) source-name])
 
 # These standard bindings cover the admitted leaf language. Isolate the

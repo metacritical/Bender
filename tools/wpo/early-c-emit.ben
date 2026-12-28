@@ -70,7 +70,22 @@
     (need (and (not (empty? body)) (control ((last body) :op))) :implicit-transfer))
   [bodies params edges])
 
-(defn- numeric-requirements [rows]
+(defn- boolean-values [rows order bodies]
+  # Prove the physical representation from definitions, never type hints.
+  # In a verified DAG all incoming definitions precede their phi.
+  (def proven (array/new-filled (length rows) false))
+  (each block order
+    (each row (bodies block)
+      (def {:id id :op op :args args} row)
+      (put proven id
+        (cond
+          (comparison op) true
+          (= :const op) (boolean? (row :literal))
+          (or (forwards op) (= :phi op)) (and (not (empty? args)) (all |(proven $) args))
+          false))))
+  proven)
+
+(defn- numeric-requirements [rows booleans]
   # Interpret types from operations and guards. Inferred parameter and phi
   # types alone are not entry proofs for arbitrary boxed callers.
   (def numeric (array/new-filled (length rows) false))
@@ -81,7 +96,8 @@
       (array/push pending id)))
   (each row rows
     (def op (row :op))
-    (when (or (arithmetic op) (comparison op) (= :return op))
+    (when (or (arithmetic op) (comparison op)
+              (and (= :return op) (not (booleans ((row :args) 0)))))
       (each id (row :args) (require-number id))))
   (while (not (empty? pending))
     (def row (rows (array/pop pending)))
@@ -119,7 +135,7 @@
     (nil? literal) "bender_wrap_nil()"
     (number? literal) (number-constant literal)))
 
-(defn- plan-values [rows order bodies required]
+(defn- plan-values [rows order bodies required booleans]
   (def refs (array/new-filled (length rows) nil))
   (each block order
     (each row (bodies block)
@@ -127,6 +143,8 @@
       (put refs id
         (cond
           (forwards op) (refs (args 0))
+          (booleans id)
+          [:boolean (if (= :const op) (if (row :literal) "1" "0") (variable id))]
           (= :param op)
           (let [arg (string/format "argv[%d]" (row :index))]
             (if (required id) [:number (string "bender_unwrap_number(" arg ")")] [:boxed arg]))
@@ -134,12 +152,14 @@
           (unless (function? (row :literal))
             [(if (number? (row :literal)) :number :boxed) (constant (row :literal))])
           (arithmetic op) [:number (variable id)]
-          (= :phi op) [(if (required id) :number :boxed) (variable id)]
-          (comparison op) [:boxed (variable id)]))))
+          (= :phi op) [(if (required id) :number :boxed) (variable id)]))))
   refs)
 
 (defn- boxed [[kind expr]]
-  (if (= :number kind) (string "bender_wrap_number(" expr ")") expr))
+  (case kind
+    :number (string "bender_wrap_number(" expr ")")
+    :boolean (string "bender_wrap_boolean(" expr ")")
+    expr))
 
 (def- header ``
 #include <bender.h>
@@ -171,7 +191,7 @@ static double ssa_double_bits(uint64_t bits) {
     # A DAG cannot use any target phi as an incoming source on this edge.
     (each [phi input] (get edges [from to] [])
       (line indent (expr phi) " = "
-            (if (required phi) (expr input) (boxed (refs input))) ";"))
+            (if (= :boxed ((refs phi) 0)) (boxed (refs input)) (expr input)) ";"))
     (line indent "goto block_" to ";"))
   (def referenced @{})
   (each row rows
@@ -190,7 +210,7 @@ static double ssa_double_bits(uint64_t bits) {
   (each row rows
     (def {:id id :op op} row)
     (when (or (arithmetic op) (comparison op) (= :phi op))
-      (line (if (= :number ((refs id) 0)) "double " "Bender ") (expr id) ";")))
+      (line (case ((refs id) 0) :number "double " :boolean "int " "Bender ") (expr id) ";")))
   (each block order
     (unless (zero? block) (out "block_" block ":"))
     (def succ ((blocks block) :succ))
@@ -218,11 +238,13 @@ static double ssa_double_bits(uint64_t bits) {
           (line "    " (expr id) " = bender_unwrap_number(bender_wrap_number_safe(rounded));")
           (line "}"))
         (comparison op)
-        (line (expr id) " = bender_wrap_boolean(" (expr (args 0))
-              " " (comparison op) " " (expr (args 1)) ");")
+        (line (expr id) " = " (expr (args 0))
+              " " (comparison op) " " (expr (args 1)) ";")
         (= :branch op)
         (do
-          (line "if (bender_truthy(" (boxed (refs (args 0))) ")) {")
+          (def condition (refs (args 0)))
+          (line "if (" (if (= :boolean (condition 0)) (condition 1)
+                          (string "bender_truthy(" (boxed condition) ")")) ") {")
           (transfer "    " block (succ 0))
           (line "} else {")
           (transfer "    " block (succ 1))
@@ -241,7 +263,7 @@ static double ssa_double_bits(uint64_t bits) {
 (defn emit
   `Emit C99 for one verified, optimized leaf with exact boxed entry guards.
   The caller independently proves equivalence to the original function.
-  Numeric uses and returns require numbers; branch-only inputs retain
+  Returns require numbers or proven Boolean values; branch-only inputs retain
   ordinary Bender truthiness. Return 0 with no output store on any miss.
   Portable C ambiguity (division by zero and dual-NaN add/multiply) also
   falls back, as do arithmetic NaNs on 32-bit NaN-boxing builds.
@@ -260,7 +282,8 @@ static double ssa_double_bits(uint64_t bits) {
       (need (checked :ok) (checked :reason))
       (def order (topological-order blocks))
       (def [bodies params edges] (layout blocks rows (checked :uses) arity))
-      (def required (numeric-requirements rows))
-      (def refs (plan-values rows order bodies required))
+      (def booleans (boolean-values rows order bodies))
+      (def required (numeric-requirements rows booleans))
+      (def refs (plan-values rows order bodies required booleans))
       {:ok true :c (emit-c rows blocks order bodies params edges required refs)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :c-emission-input)})))

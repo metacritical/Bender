@@ -6,7 +6,7 @@
 static BENDER_CFUNCTION_ALIGN Bender run_leaf(int32_t argc, Bender *argv) {
     Bender out;
     if (bender_ssa_leaf(argc, argv, &out)) return out;
-    /* Phase 15 only emits numeric returns, so nil is reserved for a miss. */
+    /* Successful leaves return numbers or booleans. Only nil signals a miss. */
     return bender_wrap_nil();
 }
 

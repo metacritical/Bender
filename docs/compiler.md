@@ -334,6 +334,12 @@ when incremental caching is enabled. Changes to the input identity invalidate
 those counts. These tools are opt-in and separate from ordinary `--native`
 builds. The live loader has been tested on macOS arm64.
 
+For example, `(fn [x y] (if (< x y) true (= x y)))` checks both inputs
+for numbers at entry. The generated C keeps comparison results as integers
+through the branch and the join, then boxes the Boolean once at return.
+The live loader treats `false` as a successful return and reserves `nil`
+for fallback. This optimization applies to verified acyclic leaves.
+
 ## How Bender compiles part of its own optimizer
 
 <!-- AI-authored guide to the optional Stage 2 build. -->

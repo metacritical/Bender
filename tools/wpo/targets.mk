@@ -109,7 +109,7 @@ test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-early-native
 test-wpo-early-native: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) test/wpo-early-native.ben
-	$(HOSTCC) $(BUILD_CFLAGS) -std=c99 -fno-fast-math -ffp-contract=off -UNDEBUG $(LDFLAGS) test/c/test-wpo-early-native.c build/early-sub.c build/early-join.c build/early-pair.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-early-native
+	$(HOSTCC) $(BUILD_CFLAGS) -std=c99 -fno-fast-math -ffp-contract=off -UNDEBUG $(LDFLAGS) test/c/test-wpo-early-native.c build/early-sub.c build/early-join.c build/early-pair.c build/early-predicate.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-early-native
 	./build/test-wpo-early-native
 
 .PHONY: test-wpo-sealed-aot

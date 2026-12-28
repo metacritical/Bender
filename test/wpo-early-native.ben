@@ -3,6 +3,7 @@
 (import ../tools/wpo/early-plan :as plan)
 (each [name source eliminated]
   [["sub" "(fn [x y] (- x y))" 0]
+   ["predicate" "(fn [x y] (if (< x y) true (= x y)))" 0]
    ["join" "(fn [flag x y] (if flag x y))" 0]
    ["pair" "(fn [] (get [(+ 1 2) (* 3 4)] 1))" 1]]
   (def result (plan/build source [] []))

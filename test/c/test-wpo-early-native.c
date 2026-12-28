@@ -6,6 +6,8 @@
 
 typedef int Leaf(int32_t, const Bender *, Bender *);
 extern Leaf leaf_sub, leaf_join, leaf_pair;
+extern Leaf leaf_predicate;
+extern const char source_predicate[];
 extern const char source_sub[], source_join[], source_pair[];
 
 static Bender evaluate(BenderTable *env, const char *src) {
@@ -35,6 +37,7 @@ int main(void) {
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     Bender sub = evaluate(env, source_sub);
+    Bender predicate = evaluate(env, source_predicate);
     Bender join = evaluate(env, source_join);
     Bender pair = evaluate(env, source_pair);
     Bender args[] = {bender_wrap_number(-0.0), bender_wrap_number(0), bender_wrap_number(7)};
@@ -43,6 +46,7 @@ int main(void) {
         args[0] = bender_wrap_number(i * 0.25);
         args[1] = bender_wrap_number(i * 0.5);
         compare(sub, leaf_sub, 2, args);
+        compare(predicate, leaf_predicate, 2, args);
     }
     for (int flag = 0; flag <= 1; flag++) {
         args[0] = bender_wrap_boolean(flag);
@@ -68,6 +72,7 @@ int main(void) {
     assert(!leaf_sub(1, args, &out));
     args[0] = evaluate(env, "@{:- (fn [x y] (put x :calls (+ 1 (x :calls))) y) :calls 0}");
     assert(!leaf_sub(2, args, &out));
+    assert(!leaf_predicate(2, args, &out));
     assert(bender_equals(out, bender_wrap_integer(99)));
     BenderTable *receiver = bender_unwrap_table(args[0]);
     Bender calls = bender_ckeywordv("calls");
@@ -75,7 +80,7 @@ int main(void) {
     out = run_vm(sub, 2, args);
     assert(bender_equals(out, args[1]));
     assert(bender_equals(bender_table_get(receiver, calls), bender_wrap_integer(1)));
-    puts("SSA C: 205 native results matched VM; entry fallback dispatched once");
+    puts("SSA C: 406 native results matched VM; entry fallback dispatched once");
     bender_deinit();
     return 0;
 }
