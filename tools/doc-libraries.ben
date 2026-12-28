@@ -12,9 +12,7 @@
    ["bender.ml" "ml" "ml"
     "Model operations, losses, optimizers, and training policies. The original ml/ names remain available."]
    ["bender.ui" "ui" nil
-    "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]
-   ["bender.thread" "thread" nil
-    "Optional nil-aware and conditional threading macros."]])
+    "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 
 (defn- alias-items [path prefix legacy]
   (def out @[])

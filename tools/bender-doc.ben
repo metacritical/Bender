@@ -131,7 +131,8 @@
   (def examples (if core? (dx/load-examples (string docs "/examples")) @{}))
   (def core-items (if core? (ex/core-items) []))
   (def libraries (if core? (libs/modules docs core-items) []))
-  (def canonical {"bender.clj.core" "core" "bender.math.linalg" "linalg" "bender.ml" "ml"})
+  (def canonical {"bender.clj.core" "core" "bender.thread" "core"
+                  "bender.math.linalg" "linalg" "bender.ml" "ml"})
   (def variants @[])
   (each lib libraries
     (when (= "bender.clj.core" (lib :id))

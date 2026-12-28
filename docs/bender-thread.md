@@ -1,18 +1,15 @@
-# Pipeline macros in `bender.thread`
+# Threading values through a pipeline
 
-The AI-authored `bender.thread` library exports four macros. The examples
-use `thread` as the local alias. None of the four names shadows a
-builtin; `thread/new` and `thread/join` still operate on OS threads.
+Use the core threading macros directly. Choose `some->` when a missing
+value should stop the pipeline and `cond->` when each step has its own test.
 
 ```clojure
-(import bender.thread :as thread)
-
 # :enabled can legitimately be false. A missing key yields nil.
-(thread/some-> {:enabled false} (get :enabled) not)  # true
-(thread/some-> {}               (get :enabled) not)  # nil
+(some-> {:enabled false} (get :enabled) not)  # true
+(some-> {}               (get :enabled) not)  # nil
 
 (defn scale [x center? double?]
-  (thread/cond-> x
+  (cond-> x
     center? (- 10)
     double? (* 2)))
 (scale 13 true true)  # 6
@@ -30,8 +27,7 @@ ordinary expressions: the value is threaded into the form, not the test.
 With no steps, all four macros return the original value.
 
 These macros expand to ordinary bindings, tests and calls. They do not add
-a runtime pipeline object or require a JIT. From a source checkout, use
-`BENDER_PATH="$PWD/lib"` to try the installed import spelling.
+a runtime pipeline object or require a JIT.
 
 **Migration:** Use `(import bender.thread :as thread)` to keep existing
 `thread/` call sites. The older `bender/thread` path still loads the same file.
